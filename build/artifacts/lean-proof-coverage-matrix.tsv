@@ -13,10 +13,10 @@ Slice 17	std_packages	std_packages	proof_current	compiler	collections		none
 Slice 18	wasm	wasm	proof_current	compiler	wasm-bridge		none
 Slice 19	std_packages	std_packages	proof_current	compiler	database-sql		none
 Slice 20	std_packages	std_packages	proof_current	compiler	std-packages		none
-Slice 22	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:af9f45420d49994557139745e6713e1a6889303d44b07ecc0c4b4f24f8029dad
-Slice 23	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:af9f45420d49994557139745e6713e1a6889303d44b07ecc0c4b4f24f8029dad
-Slice 24	vm_runtime	vm_runtime	slice_blocked	vm		vm-execution-subset	sha256:8917ce1bed441d5bc25165b893123a26cfd0b51ef1bb06fc16429bfc3f70af9c
-Slice 25	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:af9f45420d49994557139745e6713e1a6889303d44b07ecc0c4b4f24f8029dad
-Slice 26	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:af9f45420d49994557139745e6713e1a6889303d44b07ecc0c4b4f24f8029dad
-Slice 27	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:af9f45420d49994557139745e6713e1a6889303d44b07ecc0c4b4f24f8029dad
-Slice 28	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:af9f45420d49994557139745e6713e1a6889303d44b07ecc0c4b4f24f8029dad
+Slice 22	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:7edf7dd9b78dd015f93b30a71b0d972e1a800e19c025fb8877a4b986d9b92866
+Slice 23	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:7edf7dd9b78dd015f93b30a71b0d972e1a800e19c025fb8877a4b986d9b92866
+Slice 24	vm_runtime	vm_runtime	slice_blocked	vm		vm-execution-subset	sha256:1e3fff408b73ba8eabc55dedb0030ecf5e926b966de6bed1b2ee23933c34691e
+Slice 25	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:7edf7dd9b78dd015f93b30a71b0d972e1a800e19c025fb8877a4b986d9b92866
+Slice 26	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:7edf7dd9b78dd015f93b30a71b0d972e1a800e19c025fb8877a4b986d9b92866
+Slice 27	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:7edf7dd9b78dd015f93b30a71b0d972e1a800e19c025fb8877a4b986d9b92866
+Slice 28	coreir	coreir	slice_blocked	compiler		typed-coreir-preservation	sha256:7edf7dd9b78dd015f93b30a71b0d972e1a800e19c025fb8877a4b986d9b92866
