@@ -155,8 +155,8 @@ terlc fuzz replay target/fuzz/cases/<case-id>
 
 Two independent runs must produce byte-identical case artifacts.
 
-coverage: 2,703 regions, 136 functions, and 1,760 lines. Its 42-test execution
-is subsecond, and its complete instrumented coverage gate finishes in under 15
+coverage: 5,870 regions, 283 functions, and 3,936 lines. Its 79-test execution
+is subsecond, and its complete instrumented coverage gate finishes in under 17
 seconds. The executor measures the whole process group, enforces combined
 stdout/stderr limits, and cleans up descendants after success, failure,
 timeout, cancellation, or resource exhaustion. Reconnecting the crate to the
@@ -176,6 +176,11 @@ rather than hidden inside the fuzz gate.
 Acceptance: 10,000 deterministic generated programs pass parse, type-check,
 format-idempotence, and managed-execution oracles with zero unexplained skips.
 
+Every checked or native case now runs `terlc fmt --check` before its semantic
+oracle. Formatting and execution share one wall, CPU, RSS, and output budget;
+format failure stops before compilation, while native-planning probes remain
+separate so formatter startup cannot contaminate compiler-work measurements.
+All 17 generated families are byte-canonical under the current formatter.
 ### TF2: Native differential execution
 
 - [ ] Compile the TF1 corpus through native lowering and execution.
