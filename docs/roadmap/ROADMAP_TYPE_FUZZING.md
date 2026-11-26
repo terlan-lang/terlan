@@ -195,6 +195,13 @@ probe immediately found a direct `Option[record]` return losing contextual
 identity after scalar-case normalization. That minimized compiler regression
 must pass before the first TF2 checkbox is closed.
 
+implementation has 69 tests with exact 100% coverage across 4,791 regions, 232
+functions, and 3,229 lines. A two-root profile must remain linear in structural
+Rooted native lowering now releases the frontend-only binding and reference
+inventory after pruning, before specialization and layout planning. The planning
+comparison records those released counts and requires focused, combined, and
+broad graphs to scale linearly in both dimensions.
+
 ### TF3: JavaScript differential execution
 
 - [ ] Select generated cases from an explicit JavaScript capability matrix.
