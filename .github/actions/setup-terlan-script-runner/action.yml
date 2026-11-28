@@ -129,10 +129,11 @@ runs:
         cargo build --locked -p terlan \
           --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality \
           --features quality-tools
-        install -D -m 0755 target/debug/terlc target/script-runner/terlc
-        install -D -m 0755 target/debug/terlan-vm target/script-runner/terlan-vm
-        install -D -m 0755 target/debug/terlan-native-worker target/script-runner/terlan-native-worker
-        install -D -m 0755 target/debug/terlan-quality target/script-runner/terlan-quality
+        mkdir -p target/script-runner
+        install -m 0755 target/debug/terlc target/script-runner/terlc
+        install -m 0755 target/debug/terlan-vm target/script-runner/terlan-vm
+        install -m 0755 target/debug/terlan-native-worker target/script-runner/terlan-native-worker
+        install -m 0755 target/debug/terlan-quality target/script-runner/terlan-quality
 
     - name: Install published Unix script runner
       if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback == 'true' && runner.os != 'Windows' }}
@@ -154,9 +155,10 @@ runs:
           "https://github.com/terlan-lang/terlan/releases/download/v$BOOTSTRAP_VERSION/$archive"
         tar -xzf "$temporary/$archive" -C "$temporary" \
           terlc terlan-vm terlan-native-worker
-        install -D -m 0755 "$temporary/terlc" target/script-runner/terlc
-        install -D -m 0755 "$temporary/terlan-vm" target/script-runner/terlan-vm
-        install -D -m 0755 "$temporary/terlan-native-worker" \
+        mkdir -p target/script-runner
+        install -m 0755 "$temporary/terlc" target/script-runner/terlc
+        install -m 0755 "$temporary/terlan-vm" target/script-runner/terlan-vm
+        install -m 0755 "$temporary/terlan-native-worker" \
           target/script-runner/terlan-native-worker
         target/script-runner/terlc version
 

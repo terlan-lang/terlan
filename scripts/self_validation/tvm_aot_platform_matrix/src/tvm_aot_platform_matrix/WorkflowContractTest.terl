@@ -89,6 +89,8 @@ pub script_runner_cache_is_compact_and_versioned(): Bool ->
         and action.contains("macOS-ARM64) platform=macos-aarch64")
         and action.contains("\"windows-aarch64\"")
         and action.contains("terlc-$platform.zip")
+        and action.contains("mkdir -p target/script-runner")
+        and not action.contains("install -D")
         and action.contains("runner_key=\"published-v$BOOTSTRAP_VERSION\"")
         and action.contains("native-worker=$GITHUB_WORKSPACE/target/script-runner/terlan-native-worker")
         and action.contains("!crates/**/*_test.rs")
