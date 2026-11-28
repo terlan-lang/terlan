@@ -171,6 +171,66 @@ fn type_import_keeps_provider_functions_qualified() {
     assert!(!imports.function_imports.contains_key("unrelated"));
 }
 
+/// Verifies type namespaces never replace an explicit module binding.
+#[test]
+fn type_import_static_operations_preserve_explicit_module_precedence() {
+    let application =
+        parse_interface_module_as_syntax_output("module app.Response.\npub value(): Int.\n")
+            .expect("parse application provider");
+    let standard = parse_interface_module_as_syntax_output(
+        "module std.http.Response.\npub type Response = Int.\npub value(): Int.\n",
+    )
+    .expect("parse type provider");
+    let interfaces = HashMap::from([
+        (
+            application.module_name.clone(),
+            syntax_module_output_to_interface(&application),
+        ),
+        (
+            standard.module_name.clone(),
+            syntax_module_output_to_interface(&standard),
+        ),
+    ]);
+    let consumer = parse_module_as_syntax_output(
+        "module response_consumer.\nimport app.Response.\nimport type std.http.Response.{Response}.\npub value(): Int -> Response.value().\n",
+    )
+    .expect("parse consumer");
+
+    let imports = collect_syntax_import_maps(&consumer, &interfaces);
+
+    assert_eq!(
+        imports.module_aliases.get("Response").map(String::as_str),
+        Some("app.Response")
+    );
+}
+
+/// Verifies legacy implicit callable binders remain explicitly applicable
+/// after crossing an interface boundary.
+#[test]
+fn imported_implicit_generic_accepts_explicit_type_argument() {
+    let provider = parse_interface_module_as_syntax_output(
+        "module fixture.Box.\npub type Box[T].\npub wrap(value: T): Box[T].\n",
+    )
+    .expect("parse implicit generic provider");
+    let mut interfaces = HashMap::new();
+    interfaces.insert(
+        provider.module_name.clone(),
+        syntax_module_output_to_interface(&provider),
+    );
+    let consumer = parse_module_as_syntax_output(
+        "module implicit_generic_consumer.\nimport fixture.Box.{Box, wrap}.\npub value(input: Int): Box[Int] -> wrap[Int](input).\n",
+    )
+    .expect("parse implicit generic consumer");
+
+    let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
+    let diagnostics = type_check_syntax_module_output(&consumer, &resolved);
+
+    assert!(
+        diagnostics.is_empty(),
+        "unexpected implicit generic diagnostics: {diagnostics:?}"
+    );
+}
+
 /// Verifies constructor summaries resolve imported dependency aliases before
 /// overload selection, independently of unrelated loaded interfaces.
 #[test]

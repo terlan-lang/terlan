@@ -193,14 +193,15 @@ pub(super) fn function_decl_to_scheme(
         })
         .collect();
 
+    let mut generic_vars = vars.values().copied().collect::<Vec<_>>();
+    generic_vars.sort_unstable();
+    generic_vars.dedup();
+
     FunctionScheme {
         params,
         ret,
         generic_params: generic_params.to_vec(),
-        generic_vars: generic_params
-            .iter()
-            .filter_map(|param| vars.get(&normalize_type_param_name(param)).copied())
-            .collect(),
+        generic_vars,
         bounds,
     }
 }

@@ -374,7 +374,10 @@ pub commands(paths: List[String]): Bool ->
         or affected(paths, "crates/terlan/src/commands/init/", ".rs").
 
 pub commands_emit_js(paths: List[String]): Bool ->
-    affected(paths, "crates/terlan/src/commands/emit_js/", ".rs").
+    affected(paths, "crates/terlan/src/commands/emit_js/", ".rs")
+        or affected(paths, "crates/terl-docs/terlan/src/terl_docs/Search.terl", "Search.terl")
+        or affected(paths, "crates/terl-docs/src/search-policy.js", "search-policy.js")
+        or affected(paths, "crates/terl-docs/scripts/check-search-policy.sh", "check-search-policy.sh").
 
 pub commands_build(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/commands/build/", ".rs")

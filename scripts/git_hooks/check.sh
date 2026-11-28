@@ -788,15 +788,16 @@ run_affected_rust_lane() {
   case "$lane" in
     commands-test) run_commands_test_lane ;;
     commands)
-      ensure_native_test_companions
+      ensure_native_test_companions || return
       run_compiler_heavy_rust_tests --locked -p terlan --lib commands::
       ;;
     commands-emit-js)
-      run_exact_terlan_test --locked -p terlan --lib commands::emit_js::
+      run_exact_terlan_test --locked -p terlan --lib commands::emit_js:: || return
+      TERLC="$terlc" bash crates/terl-docs/scripts/check-search-policy.sh
       ;;
     commands-build-cache)
       run_exact_terlan_test --locked -p terlan --lib \
-        commands::build::source_roots_test::
+        commands::build::source_roots_test:: || return
       run_exact_terlan_test --locked -p terlan --lib \
         commands::build::vm_artifact::parallel_compile_test::
       ;;
@@ -830,7 +831,7 @@ run_affected_rust_lane() {
         compiler::native_ir::source_constructor_test::
       ;;
     runtime)
-      ensure_native_test_companions
+      ensure_native_test_companions || return
       run_exact_terlan_test --locked -p terlan --lib runtime::
       ;;
     validation)
@@ -871,12 +872,12 @@ run_workspace_suite() {
   local report="$PWD/target/quality/rust-test-suite-report.json"
   local metadata="$PWD/target/quality/rust-cargo-metadata.json"
   local receipts="${TERLAN_RUST_PHASE_RECEIPT_DIR:-${CARGO_TARGET_DIR:-$PWD/target}/validation-results/rust-phases}"
-  ensure_test_program_snapshots
+  ensure_test_program_snapshots || return
   TERLC="$TERLAN_RUST_SUITE_TERLC" \
   TERLAN_VALIDATION_BOOTSTRAPPED=1 \
   TERLAN_RUST_ORCHESTRATOR="$orchestrator_path" \
   TERLAN_CARGO_METADATA_OWNER="$orchestrator_path" \
-    "$orchestrator_path" --cargo-metadata "$metadata" -- cargo
+    "$orchestrator_path" --cargo-metadata "$metadata" -- cargo || return
   if TERLC="$TERLAN_RUST_SUITE_TERLC" \
     TERLAN_VALIDATION_BOOTSTRAPPED=1 \
     TERLAN_RUST_ORCHESTRATOR="$orchestrator_path" \
@@ -904,10 +905,10 @@ run_proof_evidence() {
 }
 
 run_release_contract_lane() {
-  ensure_quality_tools
+  ensure_quality_tools || return
   make --no-print-directory vm-release-install-validation-check \
     TERLAN_VALIDATION_BOOTSTRAPPED=1 \
-    "TERLAN_QUALITY=$quality_path"
+    "TERLAN_QUALITY=$quality_path" || return
   "$terlc" test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseCleanupTest.terl
 }
 run_negative_api_contracts() {
@@ -915,7 +916,7 @@ run_negative_api_contracts() {
   local contract
   for contract in negative-api io-negative-api; do
     TERLAN_REPOSITORY_ROOT="$PWD" TERLAN_STDLIB_VALIDATION_TERLC="$terlc" \
-      "$terlc" run scripts/self_validation/StdlibValidationMain.terl -- "$contract"
+      "$terlc" run scripts/self_validation/StdlibValidationMain.terl -- "$contract" || return
   done
 }
 

@@ -1,7 +1,9 @@
 use super::*;
+use std::collections::BTreeMap;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
+use terlan_native_planning::{SourceModule, SourceModuleIndex};
 
 const MAX_BUILD_OUTPUT_TEMPORARY_ATTEMPTS: usize = 64;
 static NEXT_BUILD_OUTPUT_TEMPORARY_ID: AtomicU64 = AtomicU64::new(0);
@@ -61,11 +63,15 @@ pub(in crate::commands::build) fn run_terlan_vm_source_roots_build(
     state: &CliState,
     policy: crate::compiler::native_ir::NativeCodegenPolicy,
 ) -> ExitCode {
-    let (files, directory_state) = match prepare_source_roots_build(source_roots, state) {
+    let entry_module = project_main_module(source_roots);
+    let prepared = match entry_module.as_deref() {
+        Some(entry) => prepare_source_roots_build_for_entry(source_roots, state, entry),
+        None => prepare_source_roots_build(source_roots, state),
+    };
+    let (files, directory_state) = match prepared {
         Ok(prepared) => prepared,
         Err(status) => return status,
     };
-    let entry_module = project_main_module(source_roots);
     let result = if let Some(entry_module) = entry_module {
         vm_artifact::build_vm_application_artifacts_with_entry(
             &files,
@@ -80,6 +86,139 @@ pub(in crate::commands::build) fn run_terlan_vm_source_roots_build(
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => error.into_exit_code(),
     }
+}
+
+/// Selects implementation sources reachable from one application entry.
+///
+/// Inputs:
+/// - `source_roots`: resolved project source roots.
+/// - `entry_module`: canonical module identity of the executable entry.
+///
+/// Output:
+/// - Deterministic transitive implementation-source closure rooted at the
+///   entry, or a source-layout, duplicate-module, read, or parse diagnostic.
+///
+/// Transformation:
+/// - Indexes source paths without parsing unreachable modules, then follows
+///   module and selected-item provider imports breadth-first. Asset imports and
+///   external modules are deliberately outside this project-source closure.
+pub(in crate::commands::build) fn source_root_entry_closure(
+    source_roots: &[source_roots::SourceRootBuildUnit],
+    entry_module: &str,
+) -> Result<Vec<PathBuf>, String> {
+    let selected = source_root_import_closure(source_roots, vec![entry_module.to_string()])?;
+    if selected.is_empty() {
+        return Err(format!(
+            "application entry module `{entry_module}` is absent from configured source roots"
+        ));
+    }
+    Ok(selected)
+}
+
+/// Selects project implementations reachable from initial module imports.
+pub(in crate::commands::build) fn source_root_import_closure(
+    source_roots: &[source_roots::SourceRootBuildUnit],
+    initial_imports: Vec<String>,
+) -> Result<Vec<PathBuf>, String> {
+    let mut modules = Vec::new();
+    for root in source_roots {
+        for path in crate::formal_pipeline::terlan_sources_in_dir(&root.path)? {
+            let identity = crate::commands::source_layout::expected_module_name_for_source_path(
+                &root.path, &path,
+            )?;
+            modules.push(SourceModule {
+                identity,
+                root: root.path.clone(),
+                path,
+            });
+        }
+    }
+    let modules = SourceModuleIndex::new(modules).map_err(|error| error.to_string())?;
+    let selected = modules.transitive_closure(initial_imports, &mut |module| {
+        let path = module.path.to_string_lossy();
+        let source = crate::support::read_file(&path)?;
+        let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&path, &source)
+            .map_err(|error| {
+                format!(
+                    "cannot parse reachable application module `{}`: {error:?}",
+                    module.identity
+                )
+            })?;
+        Ok(crate::commands::source_layout::syntax_module_source_provider_identities(&syntax))
+    })?;
+    Ok(selected.into_iter().map(|module| module.path).collect())
+}
+
+/// Prepares only the project sources reachable from an executable entry.
+pub(in crate::commands::build) fn prepare_source_roots_build_for_entry(
+    source_roots: &[source_roots::SourceRootBuildUnit],
+    state: &CliState,
+    entry_module: &str,
+) -> Result<(Vec<PathBuf>, CliState), ExitCode> {
+    let files = source_root_entry_closure(source_roots, entry_module).map_err(|message| {
+        eprintln!("{message}");
+        ExitCode::from(1)
+    })?;
+    prepare_selected_source_roots_build(source_roots, state, files)
+}
+
+/// Prepares an already-selected source closure and its current interfaces.
+pub(in crate::commands::build) fn prepare_selected_source_roots_build(
+    source_roots: &[source_roots::SourceRootBuildUnit],
+    state: &CliState,
+    files: Vec<PathBuf>,
+) -> Result<(Vec<PathBuf>, CliState), ExitCode> {
+    for root in source_roots {
+        if let Some(package_path) = root.package_path.as_deref() {
+            for file in files.iter().filter(|file| file.starts_with(&root.path)) {
+                validate_project_source_package_root(&root.path, file, package_path).map_err(
+                    |message| {
+                        eprintln!("{message}");
+                        ExitCode::from(1)
+                    },
+                )?;
+            }
+        }
+    }
+
+    let mut directory_state = state.clone();
+    if directory_state.cache_dir.is_none() {
+        directory_state.cache_dir = Some(state.out_dir.join(".terlan"));
+    }
+    let mut selected_by_root = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
+    for file in &files {
+        let Some(root) = source_roots
+            .iter()
+            .find(|root| file.starts_with(&root.path))
+        else {
+            eprintln!(
+                "reachable source {} is outside configured source roots",
+                file.display()
+            );
+            return Err(ExitCode::from(1));
+        };
+        let interface = file.with_extension("terli");
+        selected_by_root
+            .entry(root.path.clone())
+            .or_default()
+            .push(if interface.is_file() {
+                interface
+            } else {
+                file.clone()
+            });
+    }
+    for root in source_roots {
+        let Some(selected) = selected_by_root.remove(&root.path) else {
+            continue;
+        };
+        source_roots::prepare_source_interfaces(&root.path, &directory_state, selected).map_err(
+            |message| {
+                eprintln!("{message}");
+                ExitCode::from(1)
+            },
+        )?;
+    }
+    Ok((files, directory_state))
 }
 
 /// Emits Wasm core artifacts for all files in source roots.
