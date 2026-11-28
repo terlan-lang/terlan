@@ -5,6 +5,10 @@ inputs:
   target:
     description: Terlan release platform identifier.
     required: true
+  database:
+    description: Install libpq and pkg-config for database-enabled validation.
+    required: false
+    default: "true"
   lean:
     description: Also install the Linux Lean toolchain manager.
     required: false
@@ -18,8 +22,12 @@ runs:
       shell: bash
       env:
         TERLAN_INSTALL_LEAN: ${{ inputs.lean }}
+        TERLAN_INSTALL_DATABASE: ${{ inputs.database }}
       run: |
-        packages=(bubblewrap libpq-dev pkg-config ripgrep)
+        packages=(bubblewrap ripgrep)
+        if [[ "$TERLAN_INSTALL_DATABASE" == true ]]; then
+          packages+=(libpq-dev pkg-config)
+        fi
         if [[ "$TERLAN_INSTALL_LEAN" == true ]]; then
           packages+=(elan zstd)
         fi
@@ -100,7 +108,7 @@ runs:
         elan run "$lean_toolchain" lean --version
 
     - name: Install macOS native dependencies
-      if: startsWith(inputs.target, 'macos-')
+      if: startsWith(inputs.target, 'macos-') && inputs.database == 'true'
       shell: bash
       run: |
         brew install libpq pkg-config
@@ -110,6 +118,16 @@ runs:
     - name: Install Windows native dependencies
       if: startsWith(inputs.target, 'windows-')
       shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+        choco install make --yes --no-progress
+        if ($LASTEXITCODE -ne 0) {
+          throw "Chocolatey failed to install make with exit code $LASTEXITCODE"
+        }
+
+    - name: Install Windows database dependencies
+      if: startsWith(inputs.target, 'windows-') && inputs.database == 'true'
+      shell: pwsh
       env:
         GITHUB_TOKEN: ${{ github.token }}
       run: |
@@ -118,11 +136,6 @@ runs:
           "arm64-windows"
         } else {
           "x64-windows"
-        }
-
-        choco install make --yes --no-progress
-        if ($LASTEXITCODE -ne 0) {
-          throw "Chocolatey failed to install make with exit code $LASTEXITCODE"
         }
 
         $vcpkg = Join-Path $env:VCPKG_INSTALLATION_ROOT "vcpkg.exe"
