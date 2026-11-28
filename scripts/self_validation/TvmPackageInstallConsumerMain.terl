@@ -840,6 +840,13 @@ run_check(): Bool ->
     let vm = vm_path(root);
     check_compiler_exists(root, compiler, vm).
 
+run_explicit_check(): Bool ->
+    let root = repository_root();
+    case {Arguments.get(1), Arguments.get(2), Arguments.get(3)} {
+        {Some(compiler), Some(vm), None} -> check_compiler_exists(root, compiler, vm);
+        _ -> failure("arguments", "check-binaries requires exactly compiler and VM paths")
+    }.
+
 self_test(): Bool ->
     let abi = host_abi();
     let sample =
@@ -873,6 +880,7 @@ pub run(): Bool ->
     case Arguments.get(0) {
         Some("self-test") -> self_test();
         Some("check") -> run_check();
+        Some("check-binaries") -> run_explicit_check();
         Some(value) -> failure("arguments", String.append("unsupported argument: ", value));
         None -> failure("arguments", "expected check or self-test")
     }.

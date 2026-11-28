@@ -421,6 +421,16 @@ release_vm(root: String): String ->
         },
     ).
 
+release_compiler(root: String): String ->
+    let platform = Platform.current();
+    child(
+        root,
+        if {
+            platform.operating_system == "windows" -> "target/release/terlc.exe";
+            true -> "target/release/terlc"
+        },
+    ).
+
 run_package_consumer(root: String): Bool ->
     case run_command(
         root,
@@ -434,7 +444,9 @@ run_package_consumer(root: String): Bool ->
             ),
             "--script-eval",
             "--",
-            "check",
+            "check-binaries",
+            release_compiler(root),
+            release_vm(root),
         ],
     ) {
         Some(_output) -> true;
