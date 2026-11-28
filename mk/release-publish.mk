@@ -368,7 +368,7 @@ type-fuzz-candidate-check: terlan-compiler-bootstrap
 # compilation without strengthening the candidate verdict.
 release-candidate-check: export TERLAN_VALIDATION_VM := target/debug/terlan-vm
 release-candidate-check: export TERLAN_VALIDATION_VM_PREBUILT := 1
-release-candidate-check: editor-release-contract-check terlan-validation-vm-bootstrap
+release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap
 	bash scripts/clean_build_outputs.sh --check-partials
 	$(MAKE) --no-print-directory terlan-quality-tools-bootstrap
 	$(MAKE) --no-print-directory \

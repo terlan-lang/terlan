@@ -880,7 +880,7 @@ build_release_contract(repository: String): Bool ->
         "TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --features terlan/validation-union",
         "release-candidate-check: export TERLAN_VALIDATION_VM := target/debug/terlan-vm",
         "release-candidate-check: export TERLAN_VALIDATION_VM_PREBUILT := 1",
-        "release-candidate-check: editor-release-contract-check terlan-validation-vm-bootstrap",
+        "release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap",
         "$(MAKE) --no-print-directory terlan-quality-tools-bootstrap",
         "TERLAN_BUILD_ARTIFACTS_PREBUILT=1",
         "TERLAN_RELEASE_CONTROL_PRECHECKED=1",
