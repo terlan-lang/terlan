@@ -8,7 +8,7 @@ import std.io.Console.{eprintln}.
 import std.system.Arguments.{get}.
 import tvm_aot_platform_matrix.AotThreadSanitizer.{run as run_tsan, self_test as tsan_self_test}.
 import tvm_aot_platform_matrix.ContractReceipt.
-import tvm_aot_platform_matrix.Core.{aggregate, run_target, verify_hosted_matrix}.
+import tvm_aot_platform_matrix.Core.{aggregate, build_release_binaries, run_prebuilt_target, run_target, verify_hosted_matrix}.
 import tvm_aot_platform_matrix.ErlSuiteAudit.{check as check_erl_suite, self_test as erl_suite_self_test}.
 import tvm_aot_platform_matrix.MulticoreRelease.{record as record_multicore_release, self_test as multicore_release_self_test, verify as verify_multicore_release}.
 import tvm_aot_platform_matrix.MulticoreThreadSanitizer.{run as run_multicore_tsan, self_test as multicore_tsan_self_test}.
@@ -27,6 +27,8 @@ failure(message: String): Bool ->
 entry(): Bool ->
     case get(0) {
         Some("target") -> run_target();
+        Some("build") -> build_release_binaries();
+        Some("target-prebuilt") -> run_prebuilt_target();
         Some("self-test") -> ContractReceipt.record("self-test", self_test());
         Some("tsan-run") -> run_tsan();
         Some("tsan-self-test") -> ContractReceipt.record("tsan-self-test", tsan_self_test());
