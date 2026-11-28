@@ -40,6 +40,25 @@ pub(crate) fn native_enabled() -> bool {
     frontend_enabled() || std::env::var_os(NATIVE_TIMINGS_ENVIRONMENT).is_some()
 }
 
+/// Renders current and process-peak resident memory for phase diagnostics.
+pub(crate) fn memory_fields() -> String {
+    memory_fields_for(terlan_native_planning::process_memory())
+}
+
+fn memory_fields_for(memory: terlan_native_planning::ProcessMemory) -> String {
+    let mib = |bytes: Option<u64>| {
+        bytes.map_or_else(
+            || "unknown".to_string(),
+            |value| (value / 1_048_576).to_string(),
+        )
+    };
+    format!(
+        "rss={}MiB peak-rss={}MiB",
+        mib(memory.resident_bytes),
+        mib(memory.peak_resident_bytes)
+    )
+}
+
 #[cfg(test)]
 #[path = "compiler_timings_test.rs"]
 mod compiler_timings_test;

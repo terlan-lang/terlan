@@ -423,9 +423,10 @@ pub(super) fn run_selected(
 
     if state.timings {
         eprintln!(
-            "terlc timing: check.project-interfaces: discovered={discovered} loaded={} reused={reused} parsed={parsed} elapsed={}ms",
+            "terlc timing: check.project-interfaces: discovered={discovered} loaded={} reused={reused} parsed={parsed} elapsed={}ms {}",
             inputs.len(),
-            interface_started.elapsed().as_millis()
+            interface_started.elapsed().as_millis(),
+            crate::compiler_timings::memory_fields()
         );
     }
 

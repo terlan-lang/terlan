@@ -1,8 +1,8 @@
 //! Declarative test-tier selectors, separate from execution and admission.
 
-use crate::{
-    native_worker_path, PhaseExecutor, TestPhase, TestShard, ValidationTier, INTEGRATION_FILTERS,
-};
+#[cfg(test)]
+use crate::TestShard;
+use crate::{native_worker_path, PhaseExecutor, TestPhase, ValidationTier, INTEGRATION_FILTERS};
 use std::ffi::OsStr;
 
 pub(super) const COMPACT_PHASE_PLAN_ENV: &str = "TERLAN_TEST_COMPACT_PHASE_PLAN";
@@ -28,6 +28,12 @@ pub(super) fn selected_test_phases(
 
 /// Declares each correctness tier once, preserving execution order.
 pub(super) fn test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
+    compact_test_phases(coverage_owns_terlc)
+}
+
+/// Retains the former isolated plan only for direct diagnostic tests.
+#[cfg(test)]
+pub(super) fn partitioned_test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
     let mut phases = candidate_contract_phases();
     if !coverage_owns_terlc {
         phases.extend(terlan_library_partitions());
@@ -39,7 +45,7 @@ pub(super) fn test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
     phases
 }
 
-/// Keeps synthetic acceptance workspaces small without weakening production phases.
+/// Runs every admitted library test once in one bounded shared harness.
 pub(super) fn compact_test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
     let mut phases = candidate_contract_phases();
     if !coverage_owns_terlc {
@@ -87,6 +93,7 @@ fn platform_evidence_phases() -> Vec<TestPhase> {
 /// Splits the shared harness into bounded, independently observed serial owners.
 /// Keep each process serial: compiler fixtures change process-wide environment.
 /// Libtest filters are substrings, so each owner excludes every earlier selector.
+#[cfg(test)]
 pub(super) fn terlan_library_partitions() -> Vec<TestPhase> {
     let groups: &[(&str, &[&str])] = &[
         (
@@ -356,6 +363,7 @@ pub(super) fn terlan_library_partitions() -> Vec<TestPhase> {
         .collect()
 }
 
+#[cfg(test)]
 fn shard_phase(phase: TestPhase, total: usize) -> Vec<TestPhase> {
     if total == 1 {
         return vec![phase];

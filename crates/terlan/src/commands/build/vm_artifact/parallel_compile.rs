@@ -47,14 +47,19 @@ pub(super) fn compile_vm_modules(
     match run_indexed_bounded(paths, worker_limit, |path| {
         let started = Instant::now();
         if state.timings {
-            eprintln!("terlc timing: vm.frontend.start: {}", path.display());
+            eprintln!(
+                "terlc timing: vm.frontend.start: {} {}",
+                path.display(),
+                crate::compiler_timings::memory_fields()
+            );
         }
         let result = compile_vm_module(&path.to_string_lossy(), state);
         if state.timings {
             eprintln!(
-                "terlc timing: vm.frontend.finish: {}: {}ms",
+                "terlc timing: vm.frontend.finish: {}: {}ms {}",
                 path.display(),
-                started.elapsed().as_millis()
+                started.elapsed().as_millis(),
+                crate::compiler_timings::memory_fields()
             );
         }
         result

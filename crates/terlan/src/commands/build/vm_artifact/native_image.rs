@@ -156,9 +156,10 @@ fn compile_native_application_image_with_identity(
         if trace_timings {
             let now = Instant::now();
             eprintln!(
-                "terlc native-aot: image.{phase}: +{}ms total={}ms",
+                "terlc native-aot: image.{phase}: +{}ms total={}ms {}",
                 now.duration_since(timing_previous).as_millis(),
                 now.duration_since(timing_started).as_millis(),
+                crate::compiler_timings::memory_fields(),
             );
             timing_previous = now;
         }
@@ -373,9 +374,10 @@ pub(super) fn compile_rooted_native_application_image(
         if trace_timings {
             let now = Instant::now();
             eprintln!(
-                "terlc native-aot: rooted.{phase}: +{}ms total={}ms",
+                "terlc native-aot: rooted.{phase}: +{}ms total={}ms {}",
                 now.duration_since(previous).as_millis(),
                 now.duration_since(started).as_millis(),
+                crate::compiler_timings::memory_fields(),
             );
             previous = now;
         }
@@ -759,9 +761,10 @@ fn compile_and_publish_image(input: NativeImageBuildInput<'_>) -> Result<Vec<u8>
         if trace_timings {
             let now = Instant::now();
             eprintln!(
-                "terlc native-aot: publish.{phase}: +{}ms total={}ms",
+                "terlc native-aot: publish.{phase}: +{}ms total={}ms {}",
                 now.duration_since(timing_previous).as_millis(),
                 now.duration_since(timing_started).as_millis(),
+                crate::compiler_timings::memory_fields(),
             );
             timing_previous = now;
         }

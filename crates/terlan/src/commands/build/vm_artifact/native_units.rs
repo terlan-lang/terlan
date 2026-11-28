@@ -161,10 +161,11 @@ fn prepare_native_object_unit(
     let started = Instant::now();
     if crate::compiler_timings::native_enabled() {
         eprintln!(
-            "terlc native-aot: module-unit.begin.{} functions={} continuations={}",
+            "terlc native-aot: module-unit.begin.{} functions={} continuations={} {}",
             natives[module_index].name,
             natives[module_index].functions.len(),
             natives[module_index].continuations.len(),
+            crate::compiler_timings::memory_fields(),
         );
     }
     // The object-set root lease already excludes every cooperating publisher.
@@ -179,10 +180,11 @@ fn prepare_native_object_unit(
     let object = object?;
     if crate::compiler_timings::native_enabled() {
         eprintln!(
-            "terlc native-aot: module-unit.{}: {}ms bytes={}",
+            "terlc native-aot: module-unit.{}: {}ms bytes={} {}",
             natives[module_index].name,
             started.elapsed().as_millis(),
             object.len(),
+            crate::compiler_timings::memory_fields(),
         );
     }
     let manifest = native_cache::cache_manifest_bytes(

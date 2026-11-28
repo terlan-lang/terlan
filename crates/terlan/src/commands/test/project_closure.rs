@@ -87,8 +87,9 @@ pub(super) fn prepare_project_source_interface_closure(
     }
     if state.timings {
         eprintln!(
-            "terlc timing: test.interface-closure: discovered={discovered} reachable={selected_count} elapsed={}ms",
-            started.elapsed().as_millis()
+            "terlc timing: test.interface-closure: discovered={discovered} reachable={selected_count} elapsed={}ms {}",
+            started.elapsed().as_millis(),
+            crate::compiler_timings::memory_fields()
         );
     }
     Ok(())
@@ -182,9 +183,10 @@ pub(super) fn compile_project_source_core_modules(
     let started = Instant::now();
     if state.timings {
         eprintln!(
-            "terlc timing: test.project-complete.start: modules={} workers={}",
+            "terlc timing: test.project-complete.start: modules={} workers={} {}",
             files_to_compile.len(),
-            bounded_worker_limit()
+            bounded_worker_limit(),
+            crate::compiler_timings::memory_fields()
         );
     }
     let result = run_indexed_bounded(&files_to_compile, bounded_worker_limit(), |file| {
@@ -192,9 +194,10 @@ pub(super) fn compile_project_source_core_modules(
     });
     if state.timings {
         eprintln!(
-            "terlc timing: test.project-complete.finish: modules={} elapsed={}ms",
+            "terlc timing: test.project-complete.finish: modules={} elapsed={}ms {}",
             files_to_compile.len(),
-            started.elapsed().as_millis()
+            started.elapsed().as_millis(),
+            crate::compiler_timings::memory_fields()
         );
     }
     match result {
@@ -289,9 +292,10 @@ pub(super) fn compile_project_source_core_closure(
         let started = Instant::now();
         if state.timings {
             eprintln!(
-                "terlc timing: test.project-frontier.start: modules={} workers={}",
+                "terlc timing: test.project-frontier.start: modules={} workers={} {}",
                 frontier.len(),
-                bounded_worker_limit()
+                bounded_worker_limit(),
+                crate::compiler_timings::memory_fields()
             );
         }
         let result = run_indexed_bounded(&frontier, bounded_worker_limit(), |source| {
@@ -299,9 +303,10 @@ pub(super) fn compile_project_source_core_closure(
         });
         if state.timings {
             eprintln!(
-                "terlc timing: test.project-frontier.finish: modules={} elapsed={}ms",
+                "terlc timing: test.project-frontier.finish: modules={} elapsed={}ms {}",
                 frontier.len(),
-                started.elapsed().as_millis()
+                started.elapsed().as_millis(),
+                crate::compiler_timings::memory_fields()
             );
         }
         let compiled = match result {

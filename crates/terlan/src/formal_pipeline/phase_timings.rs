@@ -29,10 +29,11 @@ impl<'a> FormalPipelineTimings<'a> {
         }
         let now = Instant::now();
         eprintln!(
-            "terlc timing: frontend.{phase}: {}: +{}ms total={}ms",
+            "terlc timing: frontend.{phase}: {}: +{}ms total={}ms {}",
             self.path,
             now.duration_since(self.last).as_millis(),
-            now.duration_since(self.started).as_millis()
+            now.duration_since(self.started).as_millis(),
+            crate::compiler_timings::memory_fields()
         );
         self.last = now;
     }

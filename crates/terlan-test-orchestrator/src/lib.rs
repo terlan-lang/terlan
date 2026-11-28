@@ -78,10 +78,10 @@ mod test_orchestrator_test;
 #[path = "cargo_runner_test.rs"]
 mod cargo_runner_test;
 
-// Library tests exercise process-global compiler paths and environment
-// contracts. Parallel libtest threads can make one fixture execute another
-// fixture's compiler, so the canonical evidence run is serial by default.
-const DEFAULT_TEST_THREADS: usize = 1;
+// The canonical harness keeps one admitted process and uses bounded libtest
+// parallelism. Eight workers completed the full library inventory without
+// fixture interference while avoiding hundreds of repeated process launches.
+const DEFAULT_TEST_THREADS: usize = 8;
 const DEFAULT_PHASE_TIMEOUT_SECONDS: u64 = 1_800;
 const FAILED_CLOSEOUT_TIMEOUT_SECONDS: u64 = 30;
 const RELEASE_COVERAGE_OWNS_TERLC_ENV: &str = "TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS";

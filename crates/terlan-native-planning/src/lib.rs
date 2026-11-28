@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 mod progress;
 mod source_closure;
 
-pub use progress::{ProgressEvent, ProgressWatch};
+pub use progress::{process_memory, ProcessMemory, ProgressEvent, ProgressWatch};
 pub use source_closure::{DuplicateSourceModule, SourceModule, SourceModuleIndex};
 
 /// Canonical module, function name, and arity for one callable provider.

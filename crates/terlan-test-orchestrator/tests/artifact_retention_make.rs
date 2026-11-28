@@ -59,6 +59,15 @@ fn artifact_retention_uses_the_real_cargo_debug_root() {
         artifact_root(&root, Some("shared/build")),
         root.join("shared/build/debug").display().to_string()
     );
+
+    let physical = root.join("physical-debug");
+    fs::create_dir(&physical).unwrap();
+    fs::create_dir_all(root.join("shared/build")).unwrap();
+    std::os::unix::fs::symlink(&physical, root.join("shared/build/debug")).unwrap();
+    assert_eq!(
+        artifact_root(&root, Some("shared/build")),
+        physical.display().to_string()
+    );
     fs::remove_dir_all(root).unwrap();
 }
 

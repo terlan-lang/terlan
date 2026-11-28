@@ -18,7 +18,12 @@
 TERLAN_RUST_DEPENDENCY_IMPACT_VIRTUAL_MEMORY_KIB := 196608
 TERLAN_RUST_BUILD_GRAPH_VIRTUAL_MEMORY_KIB := 196608
 TERLAN_RUST_LINT_ALLOWANCE_PRECHECKED ?= 0
-TERLAN_CARGO_ARTIFACT_DEBUG_ROOT := $(if $(strip $(CARGO_TARGET_DIR)),$(abspath $(CARGO_TARGET_DIR)),$(CURDIR)/target)/debug
+TERLAN_CARGO_ARTIFACT_DEBUG_PATH := $(if $(strip $(CARGO_TARGET_DIR)),$(abspath $(CARGO_TARGET_DIR)),$(CURDIR)/target)/debug
+# Cargo caches may expose the shared debug directory through a symlink. The
+# retention validator deliberately refuses to traverse symlink roots, so bind
+# it to the physical directory when one exists and retain the prospective path
+# before the first build creates it.
+TERLAN_CARGO_ARTIFACT_DEBUG_ROOT := $(if $(realpath $(TERLAN_CARGO_ARTIFACT_DEBUG_PATH)),$(realpath $(TERLAN_CARGO_ARTIFACT_DEBUG_PATH)),$(TERLAN_CARGO_ARTIFACT_DEBUG_PATH))
 .PHONY: rust-module-structure-check rust-build-graph-boundary-check rust-cargo-metadata-report
 .PHONY: rust-structure-timings-self-test rust-module-structure-self-test
 .PHONY: rust-canonical-type-ownership-check

@@ -1,4 +1,9 @@
 Status date: 2026-11-28
+- [x] Report current and process-peak RSS at every enabled frontend,
+  type-checking, closure, native-planning, code-generation, linking, and test
+  phase boundary and in long-running planning heartbeats.
+- [ ] Report reachable declarations/providers, generated native units, helper
+  reuse, cache hits, and attributed invalidation reasons.
 - [x] Compile focused tests from their transitive import closure rather than the
 - [x] Compile pre-commit compiler binaries, Clippy, and affected Rust tests
   under the single `validation-union` feature graph so Cargo reuses one
@@ -51,4 +56,12 @@ source contracts and reuses it for every focused `terlan` Rust-test lane.
 Clippy remains a release/CI contract instead of compiling the compiler graph a
 second time during pre-commit. Hook contract tests enforce candidate-first
 ordering and reject duplicate pre-commit Clippy builds.
+
+Compiler timing and progress diagnostics now sample `/proc/self/status` once
+per emitted boundary and report both `VmRSS` and `VmHWM` in MiB. Missing host
+measurements are explicit `unknown` values rather than zeroes, and the
+sampling path is inactive unless timings or the bounded planning heartbeat are
+enabled. This attributes memory growth to the same frontend, type-checking,
+closure, NativeIR, object-unit, linking, and test phases that report elapsed
+time.
 
