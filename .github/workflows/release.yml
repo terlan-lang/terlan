@@ -35,6 +35,7 @@ jobs:
       statuses: write
     outputs:
       reuse-release-evidence: ${{ steps.release-evidence.outputs.reuse }}
+      platform-matrix: ${{ steps.platform-matrix.outputs.value }}
     steps:
       - name: Match dispatched revision
         env:
@@ -42,6 +43,11 @@ jobs:
         run: |
           [[ "$EXPECTED_REVISION" =~ ^[0-9a-f]{40}$ ]]
           test "$EXPECTED_REVISION" = "$GITHUB_SHA"
+      - name: Publish platform matrix
+        id: platform-matrix
+        run: >-
+          echo 'value={"include":[{"target":"linux-x86_64","runner":"ubuntu-22.04","archive":"terlc-linux-x86_64.tar.gz"},{"target":"linux-aarch64","runner":"ubuntu-24.04-arm","archive":"terlc-linux-aarch64.tar.gz"},{"target":"macos-x86_64","runner":"macos-15-intel","archive":"terlc-macos-x86_64.tar.gz"},{"target":"macos-aarch64","runner":"macos-15","archive":"terlc-macos-aarch64.tar.gz"},{"target":"windows-x86_64","runner":"windows-2025","archive":"terlc-windows-x86_64.zip"},{"target":"windows-aarch64","runner":"windows-11-arm","archive":"terlc-windows-aarch64.zip"}]}'
+          >> "$GITHUB_OUTPUT"
       - name: Reuse exact Compiler CI evidence
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -270,8 +276,8 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  platform:
-    name: release AOT (${{ matrix.target }})
+  platform-build:
+    name: build release AOT (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
     needs: [revision, dependency-audit]
     if: ${{ needs.revision.outputs.reuse-release-evidence != 'true' }}
@@ -283,26 +289,63 @@ jobs:
       RUST_MIN_STACK: "33554432"
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: linux-x86_64
-            runner: ubuntu-22.04
-            archive: terlc-linux-x86_64.tar.gz
-          - target: linux-aarch64
-            runner: ubuntu-24.04-arm
-            archive: terlc-linux-aarch64.tar.gz
-          - target: macos-x86_64
-            runner: macos-15-intel
-            archive: terlc-macos-x86_64.tar.gz
-          - target: macos-aarch64
-            runner: macos-15
-            archive: terlc-macos-aarch64.tar.gz
-          - target: windows-x86_64
-            runner: windows-2025
-            archive: terlc-windows-x86_64.zip
-          - target: windows-aarch64
-            runner: windows-11-arm
-            archive: terlc-windows-aarch64.zip
+      matrix: ${{ fromJSON(needs.revision.outputs.platform-matrix) }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Bootstrap release validators from 0.0.10
+        uses: ./.github/actions/setup-terlan-script-runner
+        with:
+          allow-compatible-fallback: "true"
+          native-worker: "true"
+          ci-programs: "false"
+
+      - name: Install Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          components: ""
+          cache-build: "true"
+          cache-scope: ${{ matrix.runner }}
+
+      - name: Build target-native release binaries
+        run: >-
+          make tvm-aot-platform-release-build
+          TERLAN_BOOTSTRAP_COMPILER=target/script-runner/terlc
+          TERLAN_BOOTSTRAP_VM=target/script-runner/terlan-vm
+        env:
+          TERLAN_MATRIX_TARGET: ${{ matrix.target }}
+
+      - name: Upload target-native release binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-binaries-${{ matrix.target }}
+          path: |
+            target/release/terlc
+            target/release/terlc.exe
+            target/release/terlan-vm
+            target/release/terlan-vm.exe
+            target/release/terlan-native-worker
+            target/release/terlan-native-worker.exe
+            target/release/terlan-lsp
+            target/release/terlan-lsp.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  platform:
+    name: release AOT (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    needs: [revision, platform-build]
+    if: ${{ needs.revision.outputs.reuse-release-evidence != 'true' }}
+    timeout-minutes: 15
+    env:
+      RUST_MIN_STACK: "33554432"
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.revision.outputs.platform-matrix) }}
 
     steps:
       - name: Checkout
@@ -323,12 +366,21 @@ jobs:
           native-worker: "true"
           ci-programs: "false"
 
-      - name: Install Rust toolchain
+      - name: Download exact target-native release binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-binaries-${{ matrix.target }}
+          path: target/release
+
+      - name: Restore Unix executable permissions
+        if: runner.os != 'Windows'
+        run: chmod 0755 target/release/terlc target/release/terlan-vm target/release/terlan-native-worker target/release/terlan-lsp
+
+      - name: Install Rust for macOS ownership validation
+        if: runner.os == 'macOS'
         uses: ./.github/actions/setup-rust
         with:
           components: ""
-          cache-build: "true"
-          cache-scope: ${{ matrix.runner }}
 
       - name: Validate macOS process ownership
         if: runner.os == 'macOS'
@@ -342,9 +394,6 @@ jobs:
         env:
           TERLAN_MATRIX_TARGET: ${{ matrix.target }}
 
-      # The target validator has already built, packaged, smoked, and installer-
-      # smoked this exact archive. Rebuilding it here duplicated the release
-      # cycle and could exhaust slower hosted runners after all checks passed.
       - name: Require validated native release archive
         shell: bash
         run: |

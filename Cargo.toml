@@ -109,7 +109,10 @@ codegen-units = 256
 # executables within their size budget, including the embedded service runtime.
 [profile.release]
 strip = "symbols"
-lto = "thin"
+# Cross-crate ThinLTO made clean platform archives take longer than the entire
+# bounded release lane. Rust still applies the normal optimized release profile
+# within every crate; avoid a second whole-workspace optimization pass here.
+lto = false
 
 # SQL parsing is compiler-only; keep its parser routines compact.
 [profile.release.package.sqlparser]

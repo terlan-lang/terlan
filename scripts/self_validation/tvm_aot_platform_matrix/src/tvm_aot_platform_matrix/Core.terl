@@ -10,7 +10,7 @@ import std.core.{Int, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all, files_recursive}.
-import std.io.File.{read_text, write_text}.
+import std.io.File.{exists, read_text, write_text}.
 import std.regex.Regex.
 import std.system.{Environment, Platform, Process}.
 import tvm_aot_platform_matrix.ReleaseInstallerSmoke.{smoke as smoke_release_installer}.
@@ -431,6 +431,32 @@ release_compiler(root: String): String ->
         },
     ).
 
+release_worker(root: String): String ->
+    let platform = Platform.current();
+    child(
+        root,
+        if {
+            platform.operating_system == "windows" -> "target/release/terlan-native-worker.exe";
+            true -> "target/release/terlan-native-worker"
+        },
+    ).
+
+release_lsp(root: String): String ->
+    let platform = Platform.current();
+    child(
+        root,
+        if {
+            platform.operating_system == "windows" -> "target/release/terlan-lsp.exe";
+            true -> "target/release/terlan-lsp"
+        },
+    ).
+
+release_binaries_present(root: String): Bool ->
+    exists(release_compiler(root))
+        and exists(release_vm(root))
+        and exists(release_worker(root))
+        and exists(release_lsp(root)).
+
 run_package_consumer(root: String): Bool ->
     case run_command(
         root,
@@ -599,11 +625,11 @@ finish_target(root: String, target: Target): Bool ->
             }
     }.
 
-pub run_target(): Bool ->
+pub build_release_binaries(): Bool ->
     let root = Environment.current_directory();
     case host_target() {
         None -> false;
-        Some(target) ->
+        Some(_target) ->
             let release_build =
                 run_command(
                     root,
@@ -630,16 +656,27 @@ pub run_target(): Bool ->
                 );
             case release_build {
                 None -> false;
-                Some(_release_output) ->
-                    if {
-                        not run_package_consumer(root) -> false;
-                        not run_release_tool(root, "package") -> false;
-                        not run_release_tool(root, "smoke") -> false;
-                        not run_release_tool(root, "installer-smoke") -> false;
-                        true -> finish_target(root, target)
-                    }
+                Some(_release_output) -> release_binaries_present(root)
             }
     }.
+
+pub run_prebuilt_target(): Bool ->
+    let root = Environment.current_directory();
+    case host_target() {
+        None -> false;
+        Some(target) ->
+            if {
+                not release_binaries_present(root) -> failure("target", "prebuilt release binaries are incomplete");
+                not run_package_consumer(root) -> false;
+                not run_release_tool(root, "package") -> false;
+                not run_release_tool(root, "smoke") -> false;
+                not run_release_tool(root, "installer-smoke") -> false;
+                true -> finish_target(root, target)
+            }
+    }.
+
+pub run_target(): Bool ->
+    build_release_binaries() and run_prebuilt_target().
 
 pub occurrences(source: String, fragment: String): Int ->
     length(String.split(source, fragment)) - 1.
@@ -664,14 +701,19 @@ runner_rows_valid(workflow: String, values: List[Target]): Bool ->
                         "\n",
                     ],
                 );
-            occurrences(workflow, row) == 1 and runner_rows_valid(workflow, rest)
+            let json_row =
+                String.concat(
+                    ["{\"target\":\"", target.id, "\",\"runner\":\"", target.runner, "\""],
+                );
+            occurrences(workflow, row) + occurrences(workflow, json_row) == 1
+                and runner_rows_valid(workflow, rest)
     }.
 
 pub workflow_text_valid(workflow: String): Bool ->
     let normalized_workflow = String.replace(workflow, "\r\n", "\n");
     if {
         not normalized_workflow.contains("  workflow_dispatch:\n") -> false;
-        occurrences(normalized_workflow, "          - target:") != 6 -> false;
+        occurrences(normalized_workflow, "          - target:") + occurrences(normalized_workflow, "{\"target\":\"") != 6 -> false;
         not runner_rows_valid(normalized_workflow, targets()) -> false;
         not normalized_workflow.contains("make tvm-aot-platform-target-check")
             and not normalized_workflow.contains("make tvm-aot-platform-release-target-check") -> false;
@@ -740,7 +782,8 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
         and not normalized.contains("needs: changes\n    name: Compiler check and test").
 
 pub release_audit_before_platform_text_valid(workflow: String): Bool ->
-    occurrences(workflow, "needs: [revision, dependency-audit]") == 3.
+    occurrences(workflow, "needs: [revision, dependency-audit]") == 3
+        and occurrences(workflow, "needs: [revision, platform-build]") == 1.
 
 pub compiled_cache_text_valid(action: String): Bool ->
     not action.contains("\"$GITHUB_SHA\"")
@@ -818,6 +861,9 @@ pub platform_runner_text_valid(source: String): Bool ->
         and source.contains("\"release compiler build\"")
         and source.contains("target/release/terlan-vm")
         and not source.contains(duplicate_native_tests)
+        and source.contains("pub build_release_binaries(): Bool")
+        and source.contains("pub run_prebuilt_target(): Bool")
+        and source.contains("prebuilt release binaries are incomplete")
         and source.contains("not run_package_consumer(root) -> false").
 
 pub native_setup_text_valid(action: String): Bool ->

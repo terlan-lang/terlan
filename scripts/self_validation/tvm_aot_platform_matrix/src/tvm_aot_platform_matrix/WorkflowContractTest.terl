@@ -127,21 +127,41 @@ pub release_platforms_use_the_published_bounded_bootstrap(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    workflow.contains("name: release AOT (\${{ matrix.target }})")
+    workflow.contains("name: build release AOT (\${{ matrix.target }})")
+        and workflow.contains("name: release AOT (\${{ matrix.target }})")
         and workflow.contains("timeout-minutes: 15")
+        and workflow.contains("platform-matrix: \${{ steps.platform-matrix.outputs.value }}")
+        and workflow.contains("matrix: \${{ fromJSON(needs.revision.outputs.platform-matrix) }}")
+        and workflow.contains("needs: [revision, platform-build]")
         and workflow.contains("name: Bootstrap release validators from 0.0.10")
         and workflow.contains("allow-compatible-fallback: \"true\"")
         and workflow.contains("ci-programs: \"false\"")
         and workflow.contains("database: \"false\"")
+        and workflow.contains("make tvm-aot-platform-release-build")
         and workflow.contains("make tvm-aot-platform-release-target-check")
+        and workflow.contains("name: release-binaries-\${{ matrix.target }}")
+        and workflow.contains("name: Download exact target-native release binaries")
         and not workflow.contains("cache-profile: native-platform")
         and makefile.contains("terlan-release-platform-validator-bootstrap:")
+        and vm_checks.contains("tvm-aot-platform-release-build: terlan-release-platform-validator-bootstrap")
         and vm_checks
     .contains("tvm-aot-platform-release-target-check: terlan-release-platform-validator-bootstrap")
+        and vm_checks.contains("$(TERLAN_TVM_PLATFORM_MATRIX) target-prebuilt")
         and package_consumer.contains("Some(\"check-binaries\") -> run_explicit_check()")
         and platform_runner.contains("\"check-binaries\"")
         and platform_runner.contains("release_compiler(root)")
         and not platform_runner.contains("run_native_tests").
+
+@test
+pub release_builds_avoid_workspace_wide_lto(): Bool ->
+    when {
+        Ok(manifest) <- read_text("Cargo.toml")
+    } else {
+        Err(_reason) -> false
+    };
+    manifest.contains("[profile.release]\nstrip = \"symbols\"\n")
+        and manifest.contains("lto = false")
+        and not manifest.contains("lto = \"thin\"").
 
 @test
 pub compiled_dependency_cache_survives_source_only_commits(): Bool ->
