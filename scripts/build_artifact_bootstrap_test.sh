@@ -19,12 +19,13 @@ awk '/^TERLAN_SELF_VALIDATION_(DIR|IMAGE) :=/ { print }
 awk '/^release-candidate-check:/ { copying=1 }
   copying && /^$/ { exit }
   copying { print }' "${make_sources[@]}" >> "$temporary/Makefile"
+grep -Fqx \
+  'release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap' \
+  "$temporary/Makefile"
 cat >> "$temporary/Makefile" <<'MAKE'
 .PHONY: terlan-compiler-bootstrap terlan-validation-vm-bootstrap verify editor-release-contract-check terlan-quality-tools-bootstrap build-artifact-budget-record check release-proof-evidence-check release-control-check
 terlan-compiler-bootstrap:
 terlan-validation-vm-bootstrap:
-	test "$(TERLAN_VALIDATION_VM)" = target/debug/terlan-vm
-	test "$(TERLAN_VALIDATION_VM_PREBUILT)" = 1
 editor-release-contract-check terlan-quality-tools-bootstrap:
 verify: terlan-artifact-measurement-bootstrap
 	test -s $(TERLAN_SELF_VALIDATION_IMAGE)
