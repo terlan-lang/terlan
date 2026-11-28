@@ -362,6 +362,12 @@ type-fuzz-candidate-check: terlan-compiler-bootstrap
 	fi
 
 
+# Correctness validation uses the exact candidate debug VM that the compiler
+# bootstrap already produced. Optimized release binaries are built and tested
+# at the artifact boundary; rebuilding one here duplicates the longest Rust
+# compilation without strengthening the candidate verdict.
+release-candidate-check: export TERLAN_VALIDATION_VM := target/debug/terlan-vm
+release-candidate-check: export TERLAN_VALIDATION_VM_PREBUILT := 1
 release-candidate-check: editor-release-contract-check terlan-validation-vm-bootstrap
 	bash scripts/clean_build_outputs.sh --check-partials
 	$(MAKE) --no-print-directory terlan-quality-tools-bootstrap

@@ -22,7 +22,10 @@ awk '/^release-candidate-check:/ { copying=1 }
 cat >> "$temporary/Makefile" <<'MAKE'
 .PHONY: terlan-compiler-bootstrap terlan-validation-vm-bootstrap verify editor-release-contract-check terlan-quality-tools-bootstrap build-artifact-budget-record check release-proof-evidence-check release-control-check
 terlan-compiler-bootstrap:
-terlan-validation-vm-bootstrap editor-release-contract-check terlan-quality-tools-bootstrap:
+terlan-validation-vm-bootstrap:
+	test "$(TERLAN_VALIDATION_VM)" = target/debug/terlan-vm
+	test "$(TERLAN_VALIDATION_VM_PREBUILT)" = 1
+editor-release-contract-check terlan-quality-tools-bootstrap:
 verify: terlan-artifact-measurement-bootstrap
 	test -s $(TERLAN_SELF_VALIDATION_IMAGE)
 build-artifact-budget-record: terlan-artifact-measurement-bootstrap
