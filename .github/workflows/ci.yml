@@ -8,7 +8,7 @@ on:
         required: false
         type: string
       validated_revision:
-        description: Exact ancestor already validated by the normal local hook
+        description: Exact revision already validated by the normal local hook
         required: false
         type: string
   pull_request:
@@ -487,7 +487,6 @@ jobs:
         run: |
           [[ "$VALIDATED_REVISION" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$VALIDATED_REVISION" "$GITHUB_SHA"
-          test "$VALIDATED_REVISION" != "$GITHUB_SHA"
           echo "Compiler inputs unchanged since validated revision $VALIDATED_REVISION"
 
       - name: Validate changed compiler scope
