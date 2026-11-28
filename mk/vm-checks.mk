@@ -691,7 +691,7 @@ tvm-aot-platform-target-check: tvm-aot-platform-matrix-contract-check
 
 
 # Builds the exact native binaries once for a hosted release target.
-tvm-aot-platform-release-build: terlan-release-platform-validator-bootstrap
+tvm-aot-platform-release-build: terlan-release-platform-build-validator-bootstrap
 	$(TERLAN_TVM_PLATFORM_MATRIX) build
 
 
