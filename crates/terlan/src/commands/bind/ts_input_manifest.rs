@@ -157,9 +157,10 @@ pub(super) fn validate_ts_input_manifest(
 /// - `Err(String)` when a required value is missing or not owned by `terlc`.
 ///
 /// Transformation:
-/// - Enforces the committed generator identity and records that Oxc parser
-///   ownership is part of the input contract before parser ingestion begins.
-fn validate_generator_metadata(generator: &TsInputGenerator) -> Result<(), String> {
+/// - Enforces the committed generator identity and records the generator
+///   version as provenance without coupling it to the consuming compiler.
+///   This lets a published bootstrap validate artifacts for the next release.
+pub(super) fn validate_generator_metadata(generator: &TsInputGenerator) -> Result<(), String> {
     if generator.name != "terlc" {
         return Err(format!(
             "ts_bindgen.input_manifest_generator: expected `terlc`, found `{}`",
@@ -168,13 +169,6 @@ fn validate_generator_metadata(generator: &TsInputGenerator) -> Result<(), Strin
     }
     if generator.version.trim().is_empty() {
         return Err("ts_bindgen.input_manifest_generator_version_empty".to_string());
-    }
-    if generator.version != env!("CARGO_PKG_VERSION") {
-        return Err(format!(
-            "ts_bindgen.input_manifest_generator_version_stale: expected `{}`, found `{}`",
-            env!("CARGO_PKG_VERSION"),
-            generator.version
-        ));
     }
     if generator.profile.trim().is_empty() {
         return Err("ts_bindgen.input_manifest_generator_profile_empty".to_string());

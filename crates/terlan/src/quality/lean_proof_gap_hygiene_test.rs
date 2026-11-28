@@ -3,7 +3,7 @@ use crate::terlan_quality::lean_proof_track::lean_proof_gap::{GapPolicy, GAP_HEA
 use time::{Date, Month};
 
 fn policy() -> GapPolicy {
-    toml::from_str("schema = \"terlan.lean-proof-gap-policy.v2\"\napproval_scope = \"release\"\n")
+    toml::from_str("schema = \"terlan.lean-proof-gap-policy.v3\"\napproval_scope = \"owner\"\n")
         .expect("valid gap policy")
 }
 

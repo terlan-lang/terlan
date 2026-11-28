@@ -65,8 +65,6 @@ struct LeanProofGapFile {
 pub(crate) struct GapPolicy {
     schema: String,
     approval_scope: String,
-    #[serde(skip)]
-    pub(crate) release_version: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -122,7 +120,6 @@ pub(crate) fn parse_gap_manifest(text: &str) -> QualityResult<Vec<LeanProofGap>>
 pub(crate) fn validate_gap_toml_mirror(
     root: &Path,
     indexed_gaps: &[LeanProofGap],
-    release_version: &str,
 ) -> QualityResult<Vec<String>> {
     let directory = root.join(GAP_TOML_DIR);
     let entries = fs::read_dir(&directory).map_err(|error| {
@@ -192,7 +189,6 @@ pub(crate) fn validate_gap_toml_mirror(
         diagnostics.extend(validate_lane_exception(
             &relative,
             &record.deadline_or_exception,
-            release_version,
             record.lifecycle_status != "closed",
         ));
         let gap = LeanProofGap {
@@ -231,30 +227,17 @@ pub(crate) fn read_gap_policy(root: &Path) -> QualityResult<GapPolicy> {
     let path = root.join(GAP_POLICY_PATH);
     let text = fs::read_to_string(&path)
         .map_err(|err| format!("{}: failed to read gap policy: {err}", path.display()))?;
-    let mut policy = toml::from_str::<GapPolicy>(&text)
+    let policy = toml::from_str::<GapPolicy>(&text)
         .map_err(|err| format!("{}: invalid gap policy TOML: {err}", path.display()))?;
-    if policy.schema != "terlan.lean-proof-gap-policy.v2" {
+    if policy.schema != "terlan.lean-proof-gap-policy.v3" {
         return Err(format!(
             "{GAP_POLICY_PATH}: unsupported schema `{}`",
             policy.schema
         ));
     }
-    if policy.approval_scope != "release" {
-        return Err(format!(
-            "{GAP_POLICY_PATH}: approval_scope must be `release`"
-        ));
+    if policy.approval_scope != "owner" {
+        return Err(format!("{GAP_POLICY_PATH}: approval_scope must be `owner`"));
     }
-    let manifest = fs::read_to_string(root.join("Cargo.toml"))
-        .map_err(|error| format!("Cargo.toml: failed to read release version: {error}"))?;
-    let manifest: Value = toml::from_str(&manifest)
-        .map_err(|error| format!("Cargo.toml: invalid workspace manifest: {error}"))?;
-    policy.release_version = manifest["workspace"]["package"]["version"]
-        .as_str()
-        .filter(|version| !version.is_empty())
-        .ok_or("Cargo.toml: workspace.package.version must be a nonempty string")?
-        .to_owned();
-    semver::Version::parse(&policy.release_version)
-        .map_err(|error| format!("Cargo.toml: invalid workspace release version: {error}"))?;
     Ok(policy)
 }
 
@@ -350,7 +333,6 @@ pub(crate) fn gap_metrics(
     Ok(json!({
         "policy": {
             "approval_scope": policy.approval_scope,
-            "release_version": policy.release_version,
         },
         "gap_count": metrics.len(),
         "gap_staleness_days": max_staleness,
@@ -397,37 +379,30 @@ fn has_deadline_or_exception(value: &str) -> bool {
     })
 }
 
-fn validate_lane_exception(
-    path: &str,
-    value: &str,
-    release_version: &str,
-    unresolved: bool,
-) -> Vec<String> {
+fn validate_lane_exception(path: &str, value: &str, unresolved: bool) -> Vec<String> {
     let Some(exception) = value.strip_prefix("exception:") else {
         return vec![format!(
-            "`{path}` must carry an owner-approved `exception:<lane>@release-<version>` approval"
-        )];
-    };
-    let Some((lane, approval)) = exception.split_once('@') else {
-        return vec![format!(
-            "`{path}` exception must use `exception:<lane>@release-<version>`"
+            "`{path}` must carry an owner-approved `exception:<lane>` approval"
         )];
     };
     let mut diagnostics = Vec::new();
+    if !unresolved
+        && exception
+            .split_once('@')
+            .is_some_and(|(_, approval)| parse_date(approval).is_ok())
+    {
+        return diagnostics;
+    }
+    let lane = exception
+        .split_once('@')
+        .map_or(exception, |(lane, _)| lane);
     if !PROOF_LANES.contains(&lane) {
         diagnostics.push(format!("`{path}` exception names unknown lane `{lane}`"));
     }
-    if !unresolved && parse_date(approval).is_ok() {
-        return diagnostics;
-    }
-    match approval.strip_prefix("release-") {
-        Some(version) if semver::Version::parse(version).is_ok() && (!unresolved || version == release_version) => {}
-        Some(version) => diagnostics.push(format!(
-            "`{path}` exception approval is for release `{version}`; release `{release_version}` requires owner approval"
-        )),
-        None => diagnostics.push(format!(
-            "`{path}` exception must use `exception:<lane>@release-<version>`; calendar approvals are historical only"
-        )),
+    if unresolved && exception.contains('@') {
+        diagnostics.push(format!(
+            "`{path}` unresolved exception must use `exception:<lane>`; owner approval is not release-scoped"
+        ));
     }
     diagnostics
 }

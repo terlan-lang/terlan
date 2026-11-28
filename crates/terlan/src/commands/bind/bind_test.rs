@@ -208,13 +208,12 @@ fn parse_bind_c_args_accepts_required_options() {
 fn generate_js_dom_bindings_writes_fixture_outputs() {
     let out_dir = temp_output_dir("js_dom_bindings");
     let repo_root = repo_root();
+    let manifest_path = Path::new("std/js/manifests/std_js_dom_inputs.json");
+    let input_manifest = ts_input_manifest::load_ts_input_manifest(&repo_root, manifest_path)
+        .expect("load JS DOM input manifest");
 
-    generate_js_dom_bindings(
-        &repo_root,
-        Path::new("std/js/manifests/std_js_dom_inputs.json"),
-        &out_dir,
-    )
-    .expect("JS DOM generation should succeed");
+    generate_js_dom_bindings(&repo_root, manifest_path, &out_dir)
+        .expect("JS DOM generation should succeed");
 
     assert!(out_dir.join("std/js/dom/Document.terl").exists());
     assert!(out_dir.join("std/js/dom/Document.terli").exists());
@@ -249,7 +248,10 @@ fn generate_js_dom_bindings_writes_fixture_outputs() {
     assert!(document_source.contains("@generated true"));
     assert!(document_source.contains("@do-not-edit true"));
     assert!(document_source.contains("@generator terlc"));
-    assert!(document_source.contains(&format!("@generator-version {}", env!("CARGO_PKG_VERSION"))));
+    assert!(document_source.contains(&format!(
+        "@generator-version {}",
+        input_manifest.generator.version
+    )));
     assert!(document_source.contains("@generator-profile typescript-standard-js-dom"));
     assert!(document_source.contains("@artifact-kind source"));
     assert!(document_source.contains("@input-manifest std/js/manifests/std_js_dom_inputs.json"));
@@ -279,7 +281,10 @@ fn generate_js_dom_bindings_writes_fixture_outputs() {
     assert!(document_test.contains("@generated true"));
     assert!(document_test.contains("@do-not-edit true"));
     assert!(document_test.contains("@generator terlc"));
-    assert!(document_test.contains(&format!("@generator-version {}", env!("CARGO_PKG_VERSION"))));
+    assert!(document_test.contains(&format!(
+        "@generator-version {}",
+        input_manifest.generator.version
+    )));
     assert!(document_test.contains("@generator-profile typescript-standard-js-dom"));
     assert!(document_test.contains("@artifact-kind test"));
     assert!(document_test.contains("@input-manifest std/js/manifests/std_js_dom_inputs.json"));
