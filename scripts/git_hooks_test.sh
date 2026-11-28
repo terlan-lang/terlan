@@ -13,6 +13,30 @@ mkdir -p target
 temporary=$(mktemp -d "$(pwd)/target/git-hooks-test.XXXXXX")
 trap 'result=$?; if (( result != 0 )); then cat "$temporary"/*.log >&2; fi; rm -rf "$temporary"' EXIT
 while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
+
+# Exact Cargo lanes inherit the runtime paired with their selected compiler.
+# Rust test harnesses live below target/debug/deps and cannot infer it safely.
+mkdir -p "$temporary/exact-companion/bin" "$temporary/exact-companion/compiler"
+touch "$temporary/exact-companion/compiler/terlc"
+cat > "$temporary/exact-companion/compiler/terlan-vm" <<'VM'
+#!/usr/bin/env bash
+exit 0
+VM
+cat > "$temporary/exact-companion/bin/cargo" <<'CARGO'
+#!/usr/bin/env bash
+test "$TERLAN_VM_RUNNER" = "$EXPECTED_VM"
+printf 'running 1 test\n'
+CARGO
+chmod +x "$temporary/exact-companion/compiler/terlc" \
+  "$temporary/exact-companion/compiler/terlan-vm" \
+  "$temporary/exact-companion/bin/cargo"
+(
+  expected="$temporary/exact-companion/compiler/terlan-vm"
+  PATH="$temporary/exact-companion/bin:$PATH" \
+    TERLC="$temporary/exact-companion/compiler/terlc" EXPECTED_VM="$expected" \
+    "$exact_cargo_test" --locked -p fixture
+)
+
 git init --quiet --initial-branch=main "$temporary/unborn"
 (
   cd "$temporary/unborn"
@@ -412,6 +436,34 @@ chmod +x "$temporary/early-bindings/cache/debug/terlc" \
   grep -Fq 'early affected Rust lane failed: commands-doctor' \
     "$temporary/early-rust-status-two.log"
 )
+# A successful follow-up command must never hide a failed exact test. This
+# protects every multi-command lane from Bash's disabled-errexit function
+# context when the lane itself is evaluated by an `if`.
+cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+  'run scripts/git_hooks/scripts/Plan.terls -- changes.txt')
+    printf 'commands-emit-js\nshell\n'
+    ;;
+  *) exit 98 ;;
+esac
+TERLC
+chmod +x "$temporary/early-bindings/cache/debug/terlc"
+(
+  cd "$temporary/early-bindings"
+  calls="$temporary/early-rust-follow-up.calls"
+  : > "$calls"
+  status=0
+  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" \
+    HOOK_ORDER_CALLS="$calls" HOOK_CARGO_STATUS=42 \
+    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
+    > "$temporary/early-rust-follow-up.log" 2>&1 || status=$?
+  test "$status" = 42
+  test "$(wc -l < "$calls")" = 1
+  grep -Fq 'early affected Rust lane failed: commands-emit-js' \
+    "$temporary/early-rust-follow-up.log"
+)
 # Successful affected Rust lanes are sealed by their admitted inputs. A retry
 # reuses that result, while an explicit forced run executes it again.
 cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
@@ -731,6 +783,8 @@ grep -Fq -- '--features validation-union' <<< "$candidate_activation_block"
 canonical_test_block=$(sed -n '/^run_exact_terlan_test()/,/^}/p' "$check_driver")
 grep -Fq 'run_exact_cargo_test.sh --features validation-union' \
   <<< "$canonical_test_block"
+emit_js_lane=$(sed -n '/^    commands-emit-js)/,/^      ;;/p' "$check_driver")
+grep -Fq 'crates/terl-docs/scripts/check-search-policy.sh' <<< "$emit_js_lane"
 grep -Fq 'clippy -p terlan --lib --features validation-union' \
   "$(dirname "$driver")/../mk/code-quality.mk"
 test "$(grep -Fc '$(EXACT_CARGO_TEST) --features validation-union' \

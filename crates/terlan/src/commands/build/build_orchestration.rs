@@ -398,6 +398,9 @@ pub(super) fn build_target_inference_sources(path: &Path) -> Result<Vec<PathBuf>
     }
 
     let source_roots = terlan_vm_source_roots_for_directory(path)?;
+    if let Some(entry_module) = project_main_module(&source_roots) {
+        return source_root_entry_closure(&source_roots, &entry_module);
+    }
     let mut files = Vec::new();
     for root in source_roots {
         files.extend(crate::formal_pipeline::terlan_sources_in_dir(&root.path)?);
@@ -471,7 +474,8 @@ pub(super) fn run_terlan_vm_file_build(
         .extension()
         .and_then(|extension| extension.to_str())
         == Some("terls");
-    if is_script && !script_requires_project_closure(source_path)? {
+    let script_needs_source_closure = is_script && script_requires_project_closure(source_path)?;
+    if is_script && !script_needs_source_closure {
         let file_state = standalone_vm_file_state(state);
         return vm_artifact::build_one_vm_artifact(
             &source_path.to_string_lossy(),
@@ -480,6 +484,9 @@ pub(super) fn run_terlan_vm_file_build(
         );
     }
     let Some(project_dir) = owning_project_dir_for_source(source_path) else {
+        if script_needs_source_closure {
+            return build_standalone_script_source_closure(source_path, state, policy);
+        }
         let file_state = standalone_vm_file_state(state);
         return vm_artifact::build_one_vm_artifact(
             &source_path.to_string_lossy(),
@@ -500,7 +507,7 @@ pub(super) fn run_terlan_vm_file_build(
             source_path.display()
         ))
     })?;
-    if !is_script {
+    let selected_entry_module = if !is_script {
         let owning_root = roots
             .source_roots
             .iter()
@@ -518,7 +525,16 @@ pub(super) fn run_terlan_vm_file_build(
             &owning_root.package_path,
         )
         .map_err(BuildOneError::Message)?;
-    }
+        Some(
+            crate::commands::source_layout::expected_module_name_for_source_path(
+                &owning_root.path,
+                &canonical_source,
+            )
+            .map_err(BuildOneError::Message)?,
+        )
+    } else {
+        None
+    };
 
     let source_roots = roots
         .source_roots
@@ -528,8 +544,11 @@ pub(super) fn run_terlan_vm_file_build(
             package_path: Some(root.package_path.clone()),
         })
         .collect::<Vec<_>>();
-    let (mut files, file_state) =
-        prepare_source_roots_build(&source_roots, state).map_err(BuildOneError::Exit)?;
+    let (mut files, file_state) = match selected_entry_module.as_deref() {
+        Some(entry) => prepare_source_roots_build_for_entry(&source_roots, state, entry),
+        None => prepare_source_roots_build(&source_roots, state),
+    }
+    .map_err(BuildOneError::Exit)?;
     if is_script {
         if !files.iter().any(|path| path == &canonical_source) {
             files.push(canonical_source);
@@ -541,7 +560,7 @@ pub(super) fn run_terlan_vm_file_build(
             policy,
             &entry_module,
         )?;
-    } else if let Some(entry_module) = project_main_module(&source_roots) {
+    } else if let Some(entry_module) = selected_entry_module {
         vm_artifact::build_vm_application_artifacts_with_entry(
             &files,
             &file_state,
@@ -562,6 +581,64 @@ pub(super) fn run_terlan_vm_file_build(
         write_package_metadata(&metadata, state).map_err(BuildOneError::Message)?;
     }
     Ok(())
+}
+
+/// Builds a manifest-free script together with repository-local imports.
+fn build_standalone_script_source_closure(
+    source_path: &Path,
+    state: &CliState,
+    policy: crate::compiler::native_ir::NativeCodegenPolicy,
+) -> Result<(), BuildOneError> {
+    let canonical_source = source_path.canonicalize().map_err(|error| {
+        BuildOneError::Message(format!(
+            "terlc build cannot canonicalize script {}: {error}",
+            source_path.display()
+        ))
+    })?;
+    let scripts_dir = canonical_source
+        .ancestors()
+        .find(|path| path.file_name().is_some_and(|name| name == "scripts"))
+        .ok_or_else(|| {
+            BuildOneError::Message(format!(
+                "project-importing script {} must be below a `scripts` directory",
+                source_path.display()
+            ))
+        })?;
+    let root = scripts_dir.parent().ok_or_else(|| {
+        BuildOneError::Message(format!(
+            "cannot resolve source root for script {}",
+            source_path.display()
+        ))
+    })?;
+    let source = crate::support::read_file(&canonical_source.to_string_lossy())
+        .map_err(|error| BuildOneError::Message(error.to_string()))?;
+    let syntax = crate::formal_pipeline::parse_source_as_syntax_output(
+        &canonical_source.to_string_lossy(),
+        &source,
+    )
+    .map_err(|error| {
+        BuildOneError::Message(format!(
+            "terlc build cannot parse script {} for source closure: {error:?}",
+            source_path.display()
+        ))
+    })?;
+    let source_roots = vec![source_roots::SourceRootBuildUnit {
+        path: root.to_path_buf(),
+        package_path: None,
+    }];
+    let imports = crate::commands::source_layout::syntax_module_source_provider_identities(&syntax);
+    let files =
+        source_root_import_closure(&source_roots, imports).map_err(BuildOneError::Message)?;
+    let (mut files, file_state) =
+        prepare_selected_source_roots_build(&source_roots, &standalone_vm_file_state(state), files)
+            .map_err(BuildOneError::Exit)?;
+    files.push(canonical_source);
+    vm_artifact::build_vm_application_artifacts_with_entry(
+        &files,
+        &file_state,
+        policy,
+        &crate::formal_pipeline::script_module_name(source_path),
+    )
 }
 
 /// Gives incremental standalone builds the same compiler-private cache root as

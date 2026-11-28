@@ -1042,3 +1042,15 @@ fn shared_generic_arguments_keep_the_full_union_in_either_order() {
         assert!(!diagnostics.is_empty(), "must reject {expression}");
     }
 }
+
+#[test]
+fn explicit_arguments_bind_implicit_and_declared_generics_in_source_order() {
+    let diagnostics = check_syntax_output(
+        "module generic_argument_order. \
+         pub implicit(value: Value): Value -> value. \
+         pub declared[Output, Input](value: Input, witness: Output): Output -> witness. \
+         pub check(): {Int, String} -> \
+             {implicit[Int](1), declared[String, Int](1, \"ready\")}.",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}

@@ -246,6 +246,57 @@ pub accepts(value: Promise[Int]): Promise[Int] ->
     );
 }
 
+/// Verifies target inference follows the executable module closure.
+///
+/// An unreachable browser module must not make an otherwise VM-only
+/// application require `js.shared`. Once the entry imports that module, its
+/// target evidence must become authoritative.
+#[test]
+fn run_target_inference_ignores_unreachable_js_modules() {
+    let temp = shared_temp_dir("run_command", "reachable_target_evidence");
+    let source = temp.join("src/app");
+    fs::create_dir_all(&source).expect("create source root");
+    fs::write(
+        temp.join("terlan.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.0.1\"\nnamespace = \"app\"\n\n[build]\nsource_roots = [\"src\"]\nartifact = \"terlan-vm\"\n",
+    )
+    .expect("write manifest");
+    fs::write(
+        source.join("Main.terl"),
+        "module app.Main.\n\nimport app.Reachable.\n\npub main(): Int -> Reachable.value().\n",
+    )
+    .expect("write entry");
+    fs::write(
+        source.join("Reachable.terl"),
+        "module app.Reachable.\n\npub value(): Int -> 42.\n",
+    )
+    .expect("write reachable module");
+    fs::write(
+        source.join("Browser.terl"),
+        "module app.Browser.\n\nimport std.js.Array.\n\npub value(): Int -> 7.\n",
+    )
+    .expect("write browser module");
+
+    assert_eq!(
+        infer_run_target_profile(&temp)
+            .expect("infer reachable VM target")
+            .profile,
+        TargetProfile::Vm
+    );
+
+    fs::write(
+        source.join("Main.terl"),
+        "module app.Main.\n\nimport app.Browser.\n\npub main(): Int -> Browser.value().\n",
+    )
+    .expect("make browser reachable");
+    assert_eq!(
+        infer_run_target_profile(&temp)
+            .expect("infer reachable browser target")
+            .profile,
+        TargetProfile::JsShared
+    );
+}
+
 /// Verifies explicit non-VM global profiles cannot select `run` execution.
 ///
 /// Inputs:

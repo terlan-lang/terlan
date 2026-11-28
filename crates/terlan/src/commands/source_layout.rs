@@ -1,5 +1,43 @@
 use std::path::Path;
 
+/// Collects every possible project-source provider for module imports.
+pub(crate) fn syntax_module_source_provider_identities(
+    module: &crate::terlan_syntax::SyntaxModuleOutput,
+) -> Vec<String> {
+    let mut providers = module
+        .declarations
+        .iter()
+        .flat_map(|declaration| {
+            let crate::terlan_syntax::SyntaxDeclarationPayload::Import {
+                import_kind: crate::terlan_syntax::SyntaxImportKind::Module,
+                module_name,
+                items,
+                is_selected,
+                ..
+            } = &declaration.payload
+            else {
+                return Vec::new();
+            };
+            let mut identities = vec![crate::terlan_syntax::syntax_module_import_identity(
+                module_name,
+                items,
+                *is_selected,
+            )];
+            if *is_selected {
+                identities.extend(
+                    items
+                        .iter()
+                        .map(|item| format!("{module_name}.{}", item.name)),
+                );
+            }
+            identities
+        })
+        .collect::<Vec<_>>();
+    providers.sort_unstable();
+    providers.dedup();
+    providers
+}
+
 /// Computes the module name implied by a source-root-relative file path.
 ///
 /// Inputs:

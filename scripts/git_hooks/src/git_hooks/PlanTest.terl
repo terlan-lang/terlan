@@ -333,6 +333,8 @@ pub every_rust_allowance_change_runs_policy_before_expensive_gates(): Bool ->
 @test
 pub javascript_emitter_changes_do_not_run_native_command_suites(): Bool ->
     Plan.lanes(["crates/terlan/src/commands/emit_js/cast_semantics.rs"]) == ["shell", "clippy", "rust-reports", "commands-emit-js"]
+        and Plan.lanes(["crates/terl-docs/src/search-policy.js"]) == ["shell", "commands-emit-js"]
+        and Plan.lanes(["crates/terl-docs/terlan/src/terl_docs/Search.terl"]) == ["shell", "commands-emit-js", "terlan"]
         and Plan.lanes(
     [
         "crates/terlan/src/commands/emit_js/cast_semantics.rs",

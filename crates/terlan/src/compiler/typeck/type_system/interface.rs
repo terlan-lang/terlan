@@ -49,11 +49,7 @@ pub(crate) fn parse_symbol_scheme(symbol: &FunctionSymbol) -> Option<FunctionSch
         params,
         ret,
         generic_params: symbol.generic_params.clone(),
-        generic_vars: symbol
-            .generic_params
-            .iter()
-            .filter_map(|param| vars.get(&normalize_type_param_name(param)).copied())
-            .collect(),
+        generic_vars: ordered_type_variables(&vars),
         bounds,
     })
 }
@@ -191,13 +187,22 @@ fn parse_interface_signature_in_context(
         params,
         ret,
         generic_params: signature.generic_params.clone(),
-        generic_vars: signature
-            .generic_params
-            .iter()
-            .filter_map(|param| vars.get(&normalize_type_param_name(param)).copied())
-            .collect(),
+        generic_vars: ordered_type_variables(&vars),
         bounds,
     })
+}
+
+/// Returns every explicit and inferred callable binder in parser order.
+///
+/// Explicit binders are seeded first and implicit uppercase binders are then
+/// allocated while parameter and return annotations are parsed. Sorting their
+/// numeric identities therefore preserves source order across interfaces
+/// without depending on hash-map iteration order.
+fn ordered_type_variables(vars: &HashMap<String, TypeVarId>) -> Vec<TypeVarId> {
+    let mut ordered = vars.values().copied().collect::<Vec<_>>();
+    ordered.sort_unstable();
+    ordered.dedup();
+    ordered
 }
 
 /// Collects unambiguous short type names from the loaded interface graph.

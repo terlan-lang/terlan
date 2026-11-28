@@ -240,6 +240,48 @@ pub(super) fn build_command_roots_script_only_project_at_synthetic_main() {
         .any(|export| export.name == "scripts.Smoke.main/0"));
 }
 
+/// Verifies manifest-free scripts compile repository-local support modules.
+#[test]
+pub(super) fn build_command_compiles_standalone_script_support_closure() {
+    let root = make_temp_dir("standalone_script_support_closure");
+    let scripts = root.join("scripts/validation");
+    let out_dir = root.join("_build");
+    fs::create_dir_all(&scripts).expect("create scripts root");
+    fs::write(
+        scripts.join("Support.terl"),
+        "module scripts.validation.Support.\n\npub answer(): Int -> 42.\n",
+    )
+    .expect("write support module");
+    let script = scripts.join("Check.terls");
+    fs::write(
+        &script,
+        "import scripts.validation.Support.\n\nassert_equal(Support.answer(), 42).\n",
+    )
+    .expect("write script");
+
+    let status = run(
+        CliCommand {
+            verb: Some("build".to_string()),
+            args: vec![
+                script.display().to_string(),
+                "--target".to_string(),
+                "terlan-vm".to_string(),
+            ],
+        },
+        CliState {
+            out_dir: out_dir.clone(),
+            ..CliState::default()
+        },
+    );
+
+    assert_eq!(status, ExitCode::SUCCESS);
+    let descriptor = inspect_native_descriptor(&out_dir.join("vm/scripts_validation_Check.tvm"));
+    assert!(descriptor
+        .exports
+        .iter()
+        .any(|export| export.name == "scripts.validation.Check.main/0"));
+}
+
 /// Verifies single-file builds can emit a Terlan VM artifact without Vm.
 ///
 /// Inputs:

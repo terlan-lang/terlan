@@ -418,10 +418,9 @@ fn collect_syntax_module_aliases(
                             .map(|_| nested)
                     });
                 if let Some(provider) = provider {
-                    aliases.insert(
-                        item.as_alias.clone().unwrap_or_else(|| item.name.clone()),
-                        provider,
-                    );
+                    aliases
+                        .entry(item.as_alias.clone().unwrap_or_else(|| item.name.clone()))
+                        .or_insert(provider);
                 }
             }
             continue;

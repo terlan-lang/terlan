@@ -139,38 +139,7 @@ fn cached_module_imports(
 }
 
 fn syntax_module_imports(syntax: &crate::terlan_syntax::SyntaxModuleOutput) -> Vec<String> {
-    syntax
-        .declarations
-        .iter()
-        .flat_map(|declaration| {
-            let crate::terlan_syntax::SyntaxDeclarationPayload::Import {
-                import_kind,
-                module_name,
-                items,
-                is_selected,
-                ..
-            } = &declaration.payload
-            else {
-                return Vec::new();
-            };
-            if *import_kind != crate::terlan_syntax::SyntaxImportKind::Module {
-                return Vec::new();
-            }
-            let mut providers = vec![crate::terlan_syntax::syntax_module_import_identity(
-                module_name,
-                items,
-                *is_selected,
-            )];
-            if *is_selected {
-                providers.extend(
-                    items
-                        .iter()
-                        .map(|item| format!("{module_name}.{}", item.name)),
-                );
-            }
-            providers
-        })
-        .collect()
+    crate::commands::source_layout::syntax_module_source_provider_identities(syntax)
 }
 
 /// Compiles every project module for directory and coverage test suites.
