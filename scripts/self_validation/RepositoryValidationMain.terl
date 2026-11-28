@@ -754,6 +754,7 @@ direct_cargo_line(line: String): Bool ->
     let normalized = String.replace(String.trim(line), "\t", " ");
     if {
         normalized == "" or String.starts_with(normalized, "#") -> false;
+        String.starts_with(normalized, "grep ") or String.starts_with(normalized, "rg ") -> false;
         true -> String.contains(normalized, "cargo run")
             or String.contains(normalized, "cargo test")
             or String.contains(normalized, "cargo build")
@@ -874,10 +875,12 @@ build_release_contract(repository: String): Bool ->
     (let make_fragments =
     [
         "CARGO := cargo --locked",
-        "$(CARGO) clippy --workspace --bins -- -D warnings",
+        "$(CARGO) clippy --workspace --lib --bins -- -D warnings",
         "$(CARGO) clippy --workspace --bins --all-features -- -D warnings",
         "TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --features terlan/validation-union",
-        "release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap terlan-validation-vm-bootstrap",
+        "release-candidate-check: export TERLAN_VALIDATION_VM := target/debug/terlan-vm",
+        "release-candidate-check: export TERLAN_VALIDATION_VM_PREBUILT := 1",
+        "release-candidate-check: editor-release-contract-check terlan-validation-vm-bootstrap",
         "$(MAKE) --no-print-directory terlan-quality-tools-bootstrap",
         "TERLAN_BUILD_ARTIFACTS_PREBUILT=1",
         "TERLAN_RELEASE_CONTROL_PRECHECKED=1",
@@ -1070,7 +1073,7 @@ if {
         "test scripts/ci --coverage --coverage-threshold 100",
         "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
         "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-        "cargo build --locked -p terlan --bin terlc --bin terlan-vm",
+        "cargo build --locked -p terlan",
     ],
 ) -> failure(
         "build_release.terlan_script_runner",
@@ -1644,6 +1647,7 @@ self_test(): Bool ->
         and script_has_direct_cargo("#!/bin/sh\ncargo test -p terlan\n")
         and script_has_direct_cargo("#!/bin/sh\ncargo --locked build -p terlan\n")
         and not script_has_direct_cargo("#!/bin/sh\n# cargo test is owned elsewhere\necho ready\n")
+        and not script_has_direct_cargo("#!/bin/sh\ngrep -Fq 'cargo test -p terlan' script.sh\n")
         and approved_direct_cargo_script("/checkout/scripts/run_exact_cargo_test.sh")
         and approved_direct_cargo_script("scripts/git_hooks/check.sh")
         and approved_direct_cargo_script("/checkout/scripts/git_hooks/rust_reports.sh")
