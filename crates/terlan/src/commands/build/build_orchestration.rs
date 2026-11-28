@@ -97,9 +97,10 @@ impl BuildTimings {
         let (interface_requests, interface_parse_attempts) =
             crate::terlan_hir::interface_parse_counts();
         eprintln!(
-            "terlc timing: {phase}: +{}ms total={}ms interface_requests={interface_requests} interface_parse_attempts={interface_parse_attempts}",
+            "terlc timing: {phase}: +{}ms total={}ms interface_requests={interface_requests} interface_parse_attempts={interface_parse_attempts} {}",
             now.duration_since(self.last).as_millis(),
-            now.duration_since(self.started).as_millis()
+            now.duration_since(self.started).as_millis(),
+            crate::compiler_timings::memory_fields()
         );
         self.last = now;
     }

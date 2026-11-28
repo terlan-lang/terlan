@@ -9,6 +9,14 @@ pub struct ProgressEvent {
     pub phase: String,
     pub elapsed_ms: u128,
     pub resident_bytes: Option<u64>,
+    pub peak_resident_bytes: Option<u64>,
+}
+
+/// Process memory sampled from one host snapshot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProcessMemory {
+    pub resident_bytes: Option<u64>,
+    pub peak_resident_bytes: Option<u64>,
 }
 
 /// Background progress reporter stopped and joined automatically on drop.
@@ -53,11 +61,13 @@ impl ProgressWatch {
                     if current.stopped {
                         return;
                     }
+                    let memory = process_memory();
                     let event = ProgressEvent {
                         operation: operation.clone(),
                         phase: current.phase.clone(),
                         elapsed_ms: started.elapsed().as_millis(),
-                        resident_bytes: current_resident_bytes(),
+                        resident_bytes: memory.resident_bytes,
+                        peak_resident_bytes: memory.peak_resident_bytes,
                     };
                     drop(current);
                     emit(event);
@@ -77,31 +87,43 @@ impl ProgressWatch {
 }
 
 #[cfg(target_os = "linux")]
-fn current_resident_bytes() -> Option<u64> {
-    resident_bytes_from_path(std::path::Path::new("/proc/self/status"))
+pub fn process_memory() -> ProcessMemory {
+    process_memory_from_path(std::path::Path::new("/proc/self/status"))
 }
 
-#[cfg(target_os = "linux")]
-fn resident_bytes_from_path(path: &std::path::Path) -> Option<u64> {
-    let status = std::fs::read_to_string(path).ok()?;
-    resident_bytes_from_status(&status)
+#[cfg(any(target_os = "linux", test))]
+fn process_memory_from_path(path: &std::path::Path) -> ProcessMemory {
+    std::fs::read_to_string(path)
+        .ok()
+        .map_or_else(ProcessMemory::default, |status| {
+            process_memory_from_status(&status)
+        })
 }
 
 #[cfg(not(target_os = "linux"))]
-fn current_resident_bytes() -> Option<u64> {
-    None
+pub fn process_memory() -> ProcessMemory {
+    ProcessMemory::default()
 }
 
-fn resident_bytes_from_status(status: &str) -> Option<u64> {
+#[cfg(any(target_os = "linux", test))]
+fn memory_field_bytes(status: &str, field: &str) -> Option<u64> {
     let mut fields = status
         .lines()
-        .find_map(|line| line.strip_prefix("VmRSS:"))?
+        .find_map(|line| line.strip_prefix(field))?
         .split_whitespace();
     let kibibytes = fields.next()?.parse::<u64>().ok()?;
     if fields.next()? != "kB" || fields.next().is_some() {
         return None;
     }
     kibibytes.checked_mul(1024)
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn process_memory_from_status(status: &str) -> ProcessMemory {
+    ProcessMemory {
+        resident_bytes: memory_field_bytes(status, "VmRSS:"),
+        peak_resident_bytes: memory_field_bytes(status, "VmHWM:"),
+    }
 }
 
 impl Drop for ProgressWatch {
@@ -138,7 +160,16 @@ mod tests {
         assert_eq!(event.operation, "native-image");
         assert_eq!(event.phase, "reachability");
         assert!(event.elapsed_ms > 0);
-        assert!(event.resident_bytes.is_some_and(|bytes| bytes > 0));
+        #[cfg(target_os = "linux")]
+        {
+            assert!(event.resident_bytes.is_some_and(|bytes| bytes > 0));
+            assert!(event.peak_resident_bytes.is_some_and(|bytes| bytes > 0));
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            assert_eq!(event.resident_bytes, None);
+            assert_eq!(event.peak_resident_bytes, None);
+        }
         drop(watch);
         assert!(receiver.recv_timeout(Duration::from_millis(20)).is_err());
     }
@@ -177,10 +208,13 @@ mod tests {
     }
 
     #[test]
-    fn parses_linux_resident_memory_without_guessing_units() {
+    fn parses_linux_memory_without_guessing_units() {
         assert_eq!(
-            resident_bytes_from_status("Name:\tterlc\nVmRSS:\t1234 kB\n"),
-            Some(1_263_616)
+            process_memory_from_status("Name:\tterlc\nVmRSS:\t1234 kB\nVmHWM:\t2345 kB\n"),
+            ProcessMemory {
+                resident_bytes: Some(1_263_616),
+                peak_resident_bytes: Some(2_401_280),
+            }
         );
         for status in [
             "Name:\tterlc\n",
@@ -191,11 +225,11 @@ mod tests {
             "VmRSS:\t1 kB trailing\n",
             "VmRSS:\t18014398509481984 kB\n",
         ] {
-            assert_eq!(resident_bytes_from_status(status), None);
+            assert_eq!(memory_field_bytes(status, "VmRSS:"), None);
         }
         assert_eq!(
-            resident_bytes_from_path(std::path::Path::new("/missing/terlan/status")),
-            None
+            process_memory_from_path(std::path::Path::new("/missing/terlan/status")),
+            ProcessMemory::default()
         );
     }
 }

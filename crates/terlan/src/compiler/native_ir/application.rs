@@ -84,9 +84,10 @@ impl ApplicationLoweringTimings {
         if self.enabled {
             let now = Instant::now();
             eprintln!(
-                "terlc native-aot: application.{phase}: +{}ms total={}ms",
+                "terlc native-aot: application.{phase}: +{}ms total={}ms {}",
                 now.duration_since(self.previous).as_millis(),
                 now.duration_since(self.started).as_millis(),
+                crate::compiler_timings::memory_fields(),
             );
             self.previous = now;
         }

@@ -28,8 +28,11 @@ and cannot inherit the native image budget below.
   interface loading, type checking, monomorphization, native planning,
   lowering, C/C++ compilation, linking, test discovery, instrumentation, and
   execution.
-- [ ] Report peak and phase RSS, reachable declarations/providers, generated
-  native units, helper reuse, cache hits, and attributed invalidation reasons.
+- [x] Report current and process-peak RSS at every enabled frontend,
+  type-checking, closure, native-planning, code-generation, linking, and test
+  phase boundary and in long-running planning heartbeats.
+- [ ] Report reachable declarations/providers, generated native units, helper
+  reuse, cache hits, and attributed invalidation reasons.
 - [ ] Plan native providers from the reachable program closure. Adding an
   unused provider must not change helpers, native units, planning time, or RSS.
 - [ ] Reuse unchanged dependency interfaces, native helpers, monomorphized
@@ -139,6 +142,14 @@ source contracts and reuses it for every focused `terlan` Rust-test lane.
 Clippy remains a release/CI contract instead of compiling the compiler graph a
 second time during pre-commit. Hook contract tests enforce candidate-first
 ordering and reject duplicate pre-commit Clippy builds.
+
+Compiler timing and progress diagnostics now sample `/proc/self/status` once
+per emitted boundary and report both `VmRSS` and `VmHWM` in MiB. Missing host
+measurements are explicit `unknown` values rather than zeroes, and the
+sampling path is inactive unless timings or the bounded planning heartbeat are
+enabled. This attributes memory growth to the same frontend, type-checking,
+closure, NativeIR, object-unit, linking, and test phases that report elapsed
+time.
 
 ## Release exit
 

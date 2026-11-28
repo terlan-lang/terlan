@@ -90,13 +90,14 @@ pub(super) fn interfaces_from_roots(
     let (sources, stats) = collect_interfaces_from_roots(roots)?;
     if timings {
         eprintln!(
-            "terlc timing: check.dependency-interfaces: discovered={} loaded={} reused={} parsed={} shadowed={} elapsed={}ms",
+            "terlc timing: check.dependency-interfaces: discovered={} loaded={} reused={} parsed={} shadowed={} elapsed={}ms {}",
             stats.discovered,
             sources.len(),
             stats.reused,
             stats.parsed,
             stats.shadowed,
-            started.elapsed().as_millis()
+            started.elapsed().as_millis(),
+            crate::compiler_timings::memory_fields()
         );
     }
     Ok(sources)

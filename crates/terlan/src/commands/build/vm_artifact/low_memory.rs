@@ -44,9 +44,13 @@ pub(super) fn build_vm_application_artifacts(
                 || "unknown".to_string(),
                 |bytes| (bytes / 1_048_576).to_string(),
             );
+            let peak_rss_mib = event.peak_resident_bytes.map_or_else(
+                || "unknown".to_string(),
+                |bytes| (bytes / 1_048_576).to_string(),
+            );
             eprintln!(
-                "terlc progress: operation={} phase={} elapsed={}ms rss={}MiB",
-                event.operation, event.phase, event.elapsed_ms, rss_mib
+                "terlc progress: operation={} phase={} elapsed={}ms rss={}MiB peak-rss={}MiB",
+                event.operation, event.phase, event.elapsed_ms, rss_mib, peak_rss_mib
             );
         },
     );
@@ -56,9 +60,10 @@ pub(super) fn build_vm_application_artifacts(
         let module = serialize_module(module)?;
         if state.timings {
             eprintln!(
-                "terlc timing: vm.low-memory.frontend: {}: {}ms",
+                "terlc timing: vm.low-memory.frontend: {}: {}ms {}",
                 path.display(),
-                started.elapsed().as_millis()
+                started.elapsed().as_millis(),
+                crate::compiler_timings::memory_fields()
             );
         }
         Ok::<_, BuildOneError>(module)
@@ -113,9 +118,10 @@ pub(super) fn build_vm_application_artifacts(
             let module = serialize_module(module)?;
             if state.timings {
                 eprintln!(
-                    "terlc timing: vm.low-memory.std-frontend: {}: {}ms",
+                    "terlc timing: vm.low-memory.std-frontend: {}: {}ms {}",
                     path.display(),
-                    started.elapsed().as_millis()
+                    started.elapsed().as_millis(),
+                    crate::compiler_timings::memory_fields()
                 );
             }
             Ok::<_, BuildOneError>(module)
@@ -195,9 +201,10 @@ pub(super) fn build_vm_application_artifacts(
         .map_err(|error| BuildOneError::Message(error.to_string()))?;
     if state.timings {
         eprintln!(
-            "terlc timing: vm.low-memory.reachability: {} modules: {}ms",
+            "terlc timing: vm.low-memory.reachability: {} modules: {}ms {}",
             serialized.len(),
-            graph_started.elapsed().as_millis()
+            graph_started.elapsed().as_millis(),
+            crate::compiler_timings::memory_fields()
         );
     }
 
@@ -212,9 +219,10 @@ pub(super) fn build_vm_application_artifacts(
     }
     if state.timings {
         eprintln!(
-            "terlc timing: vm.low-memory.prune: {} modules: {}ms",
+            "terlc timing: vm.low-memory.prune: {} modules: {}ms {}",
             serialized.len(),
-            prune_started.elapsed().as_millis()
+            prune_started.elapsed().as_millis(),
+            crate::compiler_timings::memory_fields()
         );
     }
     let debug_inputs = serialized

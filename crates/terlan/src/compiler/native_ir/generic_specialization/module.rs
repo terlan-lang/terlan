@@ -72,10 +72,11 @@ pub(super) fn specialize_core(
         core.functions.extend(generated);
         if trace && started.elapsed().as_millis() >= 100 {
             eprintln!(
-                "terlc native-aot: generic-specialization.{}.{function_name}: {}ms specializations={}",
+                "terlc native-aot: generic-specialization.{}.{function_name}: {}ms specializations={} {}",
                 core.module,
                 started.elapsed().as_millis(),
                 cache.len().saturating_sub(specialization_count),
+                crate::compiler_timings::memory_fields(),
             );
         }
         cursor += 1;
