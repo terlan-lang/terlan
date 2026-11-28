@@ -801,17 +801,25 @@ endif
 
 # Builds the release-build driver without unrelated runtime consumers.
 terlan-release-platform-build-validator-bootstrap:
+ifeq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
+	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
+else
 	$(TERLAN_BOOTSTRAP_COMPILER) build \
 		scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls \
 		--target terlan-vm --out-dir $(TERLAN_TVM_PLATFORM_MATRIX_DIR)
 	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
+endif
 
 # Adds the package consumer required by the separate validation stage.
 terlan-release-platform-validator-bootstrap: terlan-release-platform-build-validator-bootstrap
+ifeq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
+	test -s $(TERLAN_TVM_PACKAGE_CONSUMER_IMAGE)
+else
 	$(TERLAN_BOOTSTRAP_COMPILER) build \
 		scripts/self_validation/TvmPackageInstallConsumer.terls \
 		--target terlan-vm --out-dir $(TERLAN_TVM_PACKAGE_CONSUMER_DIR)
 	test -s $(TERLAN_TVM_PACKAGE_CONSUMER_IMAGE)
+endif
 
 .PHONY: terlan-validation-vm-bootstrap
 # Builds the release terlan-vm binary (unless prebuilt/bootstrapped) and verifies it exists.
