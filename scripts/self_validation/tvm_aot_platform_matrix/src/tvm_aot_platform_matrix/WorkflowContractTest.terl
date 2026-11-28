@@ -82,6 +82,13 @@ pub script_runner_cache_is_compact_and_versioned(): Bool ->
         and action.contains("--features quality-tools")
         and not action.contains("--features validation-union")
         and action.contains("releases/download/v$BOOTSTRAP_VERSION/$archive")
+        and action.contains("ci-programs:")
+        and action.contains("runner.os != 'Windows'")
+        and action.contains("runner.os == 'Windows'")
+        and action.contains("Linux-ARM64) platform=linux-aarch64")
+        and action.contains("macOS-ARM64) platform=macos-aarch64")
+        and action.contains("\"windows-aarch64\"")
+        and action.contains("terlc-$platform.zip")
         and action.contains("runner_key=\"published-v$BOOTSTRAP_VERSION\"")
         and action.contains("native-worker=$GITHUB_WORKSPACE/target/script-runner/terlan-native-worker")
         and action.contains("!crates/**/*_test.rs")
@@ -103,6 +110,32 @@ pub script_runner_cache_is_compact_and_versioned(): Bool ->
         and action.contains("strip --strip-unneeded \"\${binaries[@]}\"")
         and action.contains("target/script-runner/terlc)\" -le 157286400")
         and action.contains("target/script-runner/terlan-vm)\" -le 125829120").
+
+@test
+pub release_platforms_use_the_published_bounded_bootstrap(): Bool ->
+    when {
+        Ok(workflow) <- read_text(".github/workflows/release.yml");
+        Ok(makefile) <- read_text("Makefile");
+        Ok(vm_checks) <- read_text("mk/vm-checks.mk");
+        Ok(platform_runner) <-
+            read_text(
+                "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl",
+            )
+    } else {
+        Err(_reason) -> false
+    };
+    workflow.contains("name: release AOT (\${{ matrix.target }})")
+        and workflow.contains("timeout-minutes: 15")
+        and workflow.contains("name: Bootstrap release validators from 0.0.10")
+        and workflow.contains("allow-compatible-fallback: \"true\"")
+        and workflow.contains("ci-programs: \"false\"")
+        and workflow.contains("database: \"false\"")
+        and workflow.contains("make tvm-aot-platform-release-target-check")
+        and not workflow.contains("cache-profile: native-platform")
+        and makefile.contains("terlan-release-platform-validator-bootstrap:")
+        and vm_checks
+    .contains("tvm-aot-platform-release-target-check: terlan-release-platform-validator-bootstrap")
+        and not platform_runner.contains("run_native_tests").
 
 @test
 pub compiled_dependency_cache_survives_source_only_commits(): Bool ->

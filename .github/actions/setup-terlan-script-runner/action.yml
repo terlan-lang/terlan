@@ -37,6 +37,10 @@ inputs:
     description: Require validation tools beside the cached compiler
     required: false
     default: "false"
+  ci-programs:
+    description: Compile the change classifier and CI quality programs
+    required: false
+    default: "true"
   bootstrap-version:
     description: Published compiler version for cache-miss script bootstrap
     required: false
@@ -130,15 +134,22 @@ runs:
         install -D -m 0755 target/debug/terlan-native-worker target/script-runner/terlan-native-worker
         install -D -m 0755 target/debug/terlan-quality target/script-runner/terlan-quality
 
-    - name: Install published script runner
-      if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback == 'true' }}
+    - name: Install published Unix script runner
+      if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback == 'true' && runner.os != 'Windows' }}
       shell: bash
       env:
         BOOTSTRAP_VERSION: ${{ inputs.bootstrap-version }}
       run: |
         temporary=$(mktemp -d)
         trap 'rm -rf "$temporary"' EXIT
-        archive="terlc-linux-x86_64.tar.gz"
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) platform=linux-x86_64 ;;
+          Linux-ARM64) platform=linux-aarch64 ;;
+          macOS-X64) platform=macos-x86_64 ;;
+          macOS-ARM64) platform=macos-aarch64 ;;
+          *) echo "unsupported published bootstrap platform: $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        archive="terlc-$platform.tar.gz"
         curl -fsSLo "$temporary/$archive" \
           "https://github.com/terlan-lang/terlan/releases/download/v$BOOTSTRAP_VERSION/$archive"
         tar -xzf "$temporary/$archive" -C "$temporary" \
@@ -149,7 +160,32 @@ runs:
           target/script-runner/terlan-native-worker
         target/script-runner/terlc version
 
+    - name: Install published Windows script runner
+      if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback == 'true' && runner.os == 'Windows' }}
+      shell: pwsh
+      env:
+        BOOTSTRAP_VERSION: ${{ inputs.bootstrap-version }}
+      run: |
+        $ErrorActionPreference = "Stop"
+        $platform = switch ($env:RUNNER_ARCH) {
+          "X64" { "windows-x86_64" }
+          "ARM64" { "windows-aarch64" }
+          default { throw "unsupported published bootstrap platform: Windows-$env:RUNNER_ARCH" }
+        }
+        $temporary = Join-Path $env:RUNNER_TEMP "terlan-published-bootstrap"
+        $archive = "terlc-$platform.zip"
+        Remove-Item -Recurse -Force $temporary -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Path $temporary | Out-Null
+        Invoke-WebRequest -Uri "https://github.com/terlan-lang/terlan/releases/download/v$env:BOOTSTRAP_VERSION/$archive" -OutFile (Join-Path $temporary $archive)
+        Expand-Archive -Path (Join-Path $temporary $archive) -DestinationPath $temporary
+        New-Item -ItemType Directory -Path target/script-runner -Force | Out-Null
+        Copy-Item (Join-Path $temporary "terlc.exe") target/script-runner/terlc
+        Copy-Item (Join-Path $temporary "terlan-vm.exe") target/script-runner/terlan-vm
+        Copy-Item (Join-Path $temporary "terlan-native-worker.exe") target/script-runner/terlan-native-worker
+        & target/script-runner/terlc version
+
     - name: Restore compiled change classifier
+      if: ${{ inputs.ci-programs == 'true' }}
       id: classifier
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -157,7 +193,7 @@ runs:
         key: ${{ steps.program-identity.outputs.classifier-key }}
 
     - name: Compile current change classifier
-      if: ${{ steps.classifier.outputs.cache-hit != 'true' }}
+      if: ${{ inputs.ci-programs == 'true' && steps.classifier.outputs.cache-hit != 'true' }}
       shell: bash
       run: |
         target/script-runner/terlc build \
@@ -167,6 +203,7 @@ runs:
         test -s target/ci-classifier/vm/scripts_ClassifyChanges.tvm
 
     - name: Validate compiled change classifier
+      if: ${{ inputs.ci-programs == 'true' }}
       shell: bash
       run: |
         output=$(mktemp)
@@ -178,6 +215,7 @@ runs:
         rm -f "$output"
 
     - name: Compact candidate script runner
+      if: ${{ inputs.allow-compatible-fallback != 'true' }}
       shell: bash
       run: |
         binaries=(target/script-runner/terlc target/script-runner/terlan-vm)
@@ -210,13 +248,14 @@ runs:
         key: ${{ steps.identity.outputs.key }}
 
     - name: Save compiled change classifier
-      if: ${{ steps.classifier.outputs.cache-hit != 'true' }}
+      if: ${{ inputs.ci-programs == 'true' && steps.classifier.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/ci-classifier
         key: ${{ steps.program-identity.outputs.classifier-key }}
 
     - name: Restore compiled CI programs
+      if: ${{ inputs.ci-programs == 'true' }}
       id: ci-programs
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -224,7 +263,7 @@ runs:
         key: ${{ steps.program-identity.outputs.program-key }}
 
     - name: Compile current CI programs
-      if: ${{ steps.ci-programs.outputs.cache-hit != 'true' }}
+      if: ${{ inputs.ci-programs == 'true' && steps.ci-programs.outputs.cache-hit != 'true' }}
       shell: bash
       run: |
         target/script-runner/terlc build \
@@ -241,6 +280,7 @@ runs:
           --out-dir target/ci-programs/rust-quality
 
     - name: Validate compiled CI programs
+      if: ${{ inputs.ci-programs == 'true' }}
       shell: bash
       run: |
         test -s target/ci-programs/rust-format/vm/scripts_CheckRustFormatting.tvm
@@ -248,7 +288,7 @@ runs:
         test -s target/ci-programs/rust-quality/vm/scripts_RustQuality.tvm
 
     - name: Save compiled CI programs
-      if: ${{ steps.ci-programs.outputs.cache-hit != 'true' }}
+      if: ${{ inputs.ci-programs == 'true' && steps.ci-programs.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/ci-programs
@@ -266,7 +306,9 @@ runs:
         if test '${{ inputs.validation-tools }}' = 'true'; then
           test -x target/script-runner/terlan-quality
         fi
-        test -s target/ci-classifier/vm/scripts_ClassifyChanges.tvm
+        if test '${{ inputs.ci-programs }}' = 'true'; then
+          test -s target/ci-classifier/vm/scripts_ClassifyChanges.tvm
+        fi
         echo "terlc=$GITHUB_WORKSPACE/target/script-runner/terlc" >> "$GITHUB_OUTPUT"
         echo "vm=$GITHUB_WORKSPACE/target/script-runner/terlan-vm" >> "$GITHUB_OUTPUT"
         echo "native-worker=$GITHUB_WORKSPACE/target/script-runner/terlan-native-worker" >> "$GITHUB_OUTPUT"

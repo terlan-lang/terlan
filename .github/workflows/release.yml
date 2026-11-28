@@ -275,7 +275,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     needs: [revision, dependency-audit]
     if: ${{ needs.revision.outputs.reuse-release-evidence != 'true' }}
-    timeout-minutes: ${{ matrix.target == 'macos-x86_64' && 150 || 90 }}
+    timeout-minutes: 15
     # LLVM's optimized Terlan codegen can exhaust rustc's default worker stack
     # on the Intel macOS runner. Keep one explicit envelope for validation and
     # the subsequent archive build so they exercise the same compiler setup.
@@ -314,6 +314,14 @@ jobs:
         uses: ./.github/actions/setup-native-dependencies
         with:
           target: ${{ matrix.target }}
+          database: "false"
+
+      - name: Bootstrap release validators from 0.0.10
+        uses: ./.github/actions/setup-terlan-script-runner
+        with:
+          allow-compatible-fallback: "true"
+          native-worker: "true"
+          ci-programs: "false"
 
       - name: Install Rust toolchain
         uses: ./.github/actions/setup-rust
@@ -321,14 +329,16 @@ jobs:
           components: ""
           cache-build: "true"
           cache-scope: ${{ matrix.runner }}
-          cache-profile: native-platform
 
       - name: Validate macOS process ownership
         if: runner.os == 'macOS'
         run: cargo test --profile dev --locked -p terlan-process-owner
 
       - name: Validate target-native AOT consumers
-        run: make tvm-aot-platform-target-check
+        run: >-
+          make tvm-aot-platform-release-target-check
+          TERLAN_BOOTSTRAP_COMPILER=target/script-runner/terlc
+          TERLAN_BOOTSTRAP_VM=target/script-runner/terlan-vm
         env:
           TERLAN_MATRIX_TARGET: ${{ matrix.target }}
 

@@ -675,7 +675,7 @@ tvm-aot-c-abi-boundary-check: native-binding-consistency-check
 		exit 1; \
 	fi
 
-.PHONY: tvm-aot-platform-matrix-contract-check tvm-aot-platform-target-check tvm-aot-platform-aggregate-check tvm-aot-platform-matrix-check
+.PHONY: tvm-aot-platform-matrix-contract-check tvm-aot-platform-target-check tvm-aot-platform-release-target-check tvm-aot-platform-aggregate-check tvm-aot-platform-matrix-check
 # Validates the cross-platform release-matrix contract: checksums, packaging, cleanup
 tvm-aot-platform-matrix-contract-check: | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
 	$(TERLAN_TVM_CONTRACT_CHECK) self-test
@@ -687,6 +687,11 @@ tvm-aot-platform-matrix-contract-check: | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
 
 # Runs the platform release matrix for the current target
 tvm-aot-platform-target-check: tvm-aot-platform-matrix-contract-check
+	$(TERLAN_TVM_PLATFORM_MATRIX) target
+
+
+# Produces one hosted release artifact from previously validated compiler state.
+tvm-aot-platform-release-target-check: terlan-release-platform-validator-bootstrap
 	$(TERLAN_TVM_PLATFORM_MATRIX) target
 
 

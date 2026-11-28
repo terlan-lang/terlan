@@ -411,9 +411,6 @@ run_command(
             }
     }.
 
-cargo_validation_target(root: String): String ->
-    child(root, "target").
-
 release_vm(root: String): String ->
     let platform = Platform.current();
     child(
@@ -423,36 +420,6 @@ release_vm(root: String): String ->
             true -> "target/release/terlan-vm"
         },
     ).
-
-run_native_tests(root: String): Bool ->
-    let platform = Platform.current();
-    let executable =
-        if {
-            platform.operating_system == "windows" -> "target/validation-tools/terlan-test-orchestrator.exe";
-            true -> "target/validation-tools/terlan-test-orchestrator"
-        };
-    case run_command(
-        root,
-        "native library tests",
-        child(root, executable),
-        [
-            "--run-library-tests",
-            "--target-dir",
-            cargo_validation_target(root),
-            "--",
-            "commands::run::run_test::run_built_native_script_propagates_result",
-            "commands::vm::vm_test::vm_native_reload_executes_two_compiled_generations",
-            "commands::vm::vm_test::vm_native_reload_quarantines_timed_out_generation_without_force_unload",
-            "runtime::vm::pure_native::execution_shard::execution_shard_test::active_shard_crash_recovery_rejects_early_restart_and_stale_execution",
-            "runtime::vm::fixed_scheduler_control::fixed_scheduler_control_stress_test::bounded_seeded_multicore_memory_model_has_deadlock_watchdog",
-            "runtime::vm::fixed_scheduler_control::fixed_scheduler_control_stress_test::deadlock_watchdog_terminates_stuck_child",
-        ],
-    ) {
-        Some(output) ->
-            let _printed = println(output.stdout);
-            true;
-        None -> false
-    }.
 
 run_package_consumer(root: String): Bool ->
     case run_command(
@@ -625,43 +592,40 @@ pub run_target(): Bool ->
     case host_target() {
         None -> false;
         Some(target) ->
-            if {
-                not run_native_tests(root) -> false;
-                true -> let release_build =
-                    run_command(
-                        root,
-                        "release compiler build",
-                        "cargo",
-                        [
-                            "build",
-                            "--locked",
-                            "--no-default-features",
-                            "--release",
-                            "-p",
-                            "terlan",
-                            "--features",
-                            "native-codegen,editor-lsp",
-                            "--bin",
-                            "terlc",
-                            "--bin",
-                            "terlan-vm",
-                            "--bin",
-                            "terlan-native-worker",
-                            "--bin",
-                            "terlan-lsp",
-                        ],
-                    );
-                case release_build {
-                    None -> false;
-                    Some(_release_output) ->
-                        if {
-                            not run_package_consumer(root) -> false;
-                            not run_release_tool(root, "package") -> false;
-                            not run_release_tool(root, "smoke") -> false;
-                            not run_release_tool(root, "installer-smoke") -> false;
-                            true -> finish_target(root, target)
-                        }
-                }
+            let release_build =
+                run_command(
+                    root,
+                    "release compiler build",
+                    "cargo",
+                    [
+                        "build",
+                        "--locked",
+                        "--no-default-features",
+                        "--release",
+                        "-p",
+                        "terlan",
+                        "--features",
+                        "native-codegen,editor-lsp",
+                        "--bin",
+                        "terlc",
+                        "--bin",
+                        "terlan-vm",
+                        "--bin",
+                        "terlan-native-worker",
+                        "--bin",
+                        "terlan-lsp",
+                    ],
+                );
+            case release_build {
+                None -> false;
+                Some(_release_output) ->
+                    if {
+                        not run_package_consumer(root) -> false;
+                        not run_release_tool(root, "package") -> false;
+                        not run_release_tool(root, "smoke") -> false;
+                        not run_release_tool(root, "installer-smoke") -> false;
+                        true -> finish_target(root, target)
+                    }
             }
     }.
 
@@ -697,12 +661,13 @@ pub workflow_text_valid(workflow: String): Bool ->
         not normalized_workflow.contains("  workflow_dispatch:\n") -> false;
         occurrences(normalized_workflow, "          - target:") != 6 -> false;
         not runner_rows_valid(normalized_workflow, targets()) -> false;
+        not normalized_workflow.contains("make tvm-aot-platform-target-check")
+            and not normalized_workflow.contains("make tvm-aot-platform-release-target-check") -> false;
         not normalized_workflow.contains("make tvm-aot-platform-aggregate-check")
             and not normalized_workflow.contains("make release-hosted-validation-check") -> false;
         true -> fragments_present(
             normalized_workflow,
             [
-                "make tvm-aot-platform-target-check",
                 "TERLAN_MATRIX_TARGET: \${{ matrix.target }}",
                 "uses: ./.github/actions/setup-native-dependencies",
                 "retention-days: 90",
@@ -835,11 +800,12 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
 pub platform_runner_text_valid(source: String): Bool ->
     let isolated_target = String.concat(["target/self-validation/tvm-aot-platform-", "cargo"]);
     let duplicate_build = String.concat(["\"debug compiler ", "build\""]);
+    let duplicate_native_tests = String.concat(["run_native", "_tests"]);
     not source.contains(isolated_target)
         and not source.contains(duplicate_build)
-        and source.contains("child(root, \"target\")")
+        and source.contains("\"release compiler build\"")
         and source.contains("target/release/terlan-vm")
-        and source.contains("not run_native_tests(root) -> false")
+        and not source.contains(duplicate_native_tests)
         and source.contains("not run_package_consumer(root) -> false").
 
 pub native_setup_text_valid(action: String): Bool ->
@@ -848,6 +814,10 @@ pub native_setup_text_valid(action: String): Bool ->
         and fragments_present(
     normalized_action,
     [
+        "database:",
+        "TERLAN_INSTALL_DATABASE: \${{ inputs.database }}",
+        "packages+=(libpq-dev pkg-config)",
+        "inputs.database == 'true'",
         "if: startsWith(inputs.target, 'linux-')",
         "if: startsWith(inputs.target, 'macos-')",
         "if: startsWith(inputs.target, 'windows-')",
