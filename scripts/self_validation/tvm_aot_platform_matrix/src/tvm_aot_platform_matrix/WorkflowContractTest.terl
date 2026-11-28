@@ -119,6 +119,7 @@ pub release_platforms_use_the_published_bounded_bootstrap(): Bool ->
         Ok(workflow) <- read_text(".github/workflows/release.yml");
         Ok(makefile) <- read_text("Makefile");
         Ok(vm_checks) <- read_text("mk/vm-checks.mk");
+        Ok(package_consumer) <- read_text("scripts/self_validation/TvmPackageInstallConsumerMain.terl");
         Ok(platform_runner) <-
             read_text(
                 "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl",
@@ -137,6 +138,9 @@ pub release_platforms_use_the_published_bounded_bootstrap(): Bool ->
         and makefile.contains("terlan-release-platform-validator-bootstrap:")
         and vm_checks
     .contains("tvm-aot-platform-release-target-check: terlan-release-platform-validator-bootstrap")
+        and package_consumer.contains("Some(\"check-binaries\") -> run_explicit_check()")
+        and platform_runner.contains("\"check-binaries\"")
+        and platform_runner.contains("release_compiler(root)")
         and not platform_runner.contains("run_native_tests").
 
 @test
