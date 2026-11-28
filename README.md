@@ -19,7 +19,7 @@ native bindings, and VM-owned HTTP/networking.
 
 ## Status
 
-Current version: `0.0.10`.
+Current version: `0.0.11`.
 
 Terlan is still early and experimental. The syntax, runtime, standard library,
 VM, editor integrations, and release tooling are changing quickly. The current
@@ -54,7 +54,7 @@ curl -fsSL https://raw.githubusercontent.com/terlan-lang/terlan/main/install.sh 
 Pin a published release through the installer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/terlan-lang/terlan/main/install.sh | env TERLAN_VERSION=v0.0.10 sh
+curl -fsSL https://raw.githubusercontent.com/terlan-lang/terlan/main/install.sh | env TERLAN_VERSION=v0.0.11 sh
 ```
 
 On Windows, use PowerShell:
