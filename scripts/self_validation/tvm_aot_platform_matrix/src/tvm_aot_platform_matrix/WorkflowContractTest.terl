@@ -132,6 +132,13 @@ pub release_platforms_use_the_published_bounded_bootstrap(): Bool ->
         and workflow.contains("timeout-minutes: 15")
         and workflow.contains("platform-matrix: \${{ steps.platform-matrix.outputs.value }}")
         and workflow.contains("matrix: \${{ fromJSON(needs.revision.outputs.platform-matrix) }}")
+        and workflow.contains("name: build platform-neutral release validators")
+        and workflow.contains("name: release-platform-validators")
+        and workflow.contains("build_runner\":\"macos-15\",\"build_target\":\"x86_64-apple-darwin")
+        and workflow.contains("runs-on: \${{ matrix.build_runner }}")
+        and workflow.contains("targets: \${{ matrix.build_target }}")
+        and workflow.contains("TERLAN_RELEASE_BUILD_TARGET: \${{ matrix.build_target }}")
+        and workflow.contains("TERLAN_VALIDATION_BOOTSTRAPPED=1")
         and workflow.contains("needs: [revision, platform-build]")
         and workflow.contains("name: Bootstrap release validators from 0.0.10")
         and workflow.contains("allow-compatible-fallback: \"true\"")
@@ -143,6 +150,7 @@ pub release_platforms_use_the_published_bounded_bootstrap(): Bool ->
         and workflow.contains("name: Download exact target-native release binaries")
         and not workflow.contains("cache-profile: native-platform")
         and makefile.contains("terlan-release-platform-build-validator-bootstrap:")
+        and makefile.contains("ifeq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)")
         and makefile
     .contains(
         "terlan-release-platform-validator-bootstrap: terlan-release-platform-build-validator-bootstrap",

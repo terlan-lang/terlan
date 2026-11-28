@@ -3,7 +3,7 @@
  */
 module tvm_aot_platform_matrix.Core.
 
-import std.collections.List.{length}.
+import std.collections.List.{concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
@@ -457,6 +457,74 @@ release_binaries_present(root: String): Bool ->
         and exists(release_worker(root))
         and exists(release_lsp(root)).
 
+build_target(): Option[Target] ->
+    let id = environment_value("TERLAN_MATRIX_TARGET");
+    case target_by_id(targets(), id) {
+        None ->
+            let _failed =
+                failure(
+                    "build",
+                    String.append("unsupported release target `", String.append(id, "`")),
+                );
+            None;
+        Some(target) ->
+            let cross_target = environment_value("TERLAN_RELEASE_BUILD_TARGET");
+            if {
+                target.id == normalized_host_id() -> Some(target);
+                cross_target == target.triple -> Some(target);
+                true -> let _failed = failure("build", "cross build target does not match the release target");
+                None
+            }
+    }.
+
+release_build_directory(root: String): String ->
+    let cross_target = environment_value("TERLAN_RELEASE_BUILD_TARGET");
+    if {
+        cross_target == "" -> child(root, "target/release");
+        true -> child(root, String.concat(["target/", cross_target, "/release"]))
+    }.
+
+release_build_binary(root: String, target: Target, name: String): String ->
+    child(
+        release_build_directory(root),
+        if {
+            target.os == "windows" -> String.append(name, ".exe");
+            true -> name
+        },
+    ).
+
+release_build_binaries_present(root: String, target: Target): Bool ->
+    exists(release_build_binary(root, target, "terlc"))
+        and exists(release_build_binary(root, target, "terlan-vm"))
+        and exists(release_build_binary(root, target, "terlan-native-worker"))
+        and exists(release_build_binary(root, target, "terlan-lsp")).
+
+release_build_arguments(): List[String] ->
+    let base =
+        [
+            "build",
+            "--locked",
+            "--no-default-features",
+            "--release",
+            "-p",
+            "terlan",
+            "--features",
+            "native-codegen,editor-lsp",
+            "--bin",
+            "terlc",
+            "--bin",
+            "terlan-vm",
+            "--bin",
+            "terlan-native-worker",
+            "--bin",
+            "terlan-lsp",
+        ];
+    let cross_target = environment_value("TERLAN_RELEASE_BUILD_TARGET");
+    if {
+        cross_target == "" -> base;
+        true -> concat(base, ["--target", cross_target])
+    }.
+
 run_package_consumer(root: String): Bool ->
     case run_command(
         root,
@@ -627,36 +695,13 @@ finish_target(root: String, target: Target): Bool ->
 
 pub build_release_binaries(): Bool ->
     let root = Environment.current_directory();
-    case host_target() {
+    case build_target() {
         None -> false;
-        Some(_target) ->
-            let release_build =
-                run_command(
-                    root,
-                    "release compiler build",
-                    "cargo",
-                    [
-                        "build",
-                        "--locked",
-                        "--no-default-features",
-                        "--release",
-                        "-p",
-                        "terlan",
-                        "--features",
-                        "native-codegen,editor-lsp",
-                        "--bin",
-                        "terlc",
-                        "--bin",
-                        "terlan-vm",
-                        "--bin",
-                        "terlan-native-worker",
-                        "--bin",
-                        "terlan-lsp",
-                    ],
-                );
+        Some(target) ->
+            let release_build = run_command(root, "release compiler build", "cargo", release_build_arguments());
             case release_build {
                 None -> false;
-                Some(_release_output) -> release_binaries_present(root)
+                Some(_release_output) -> release_build_binaries_present(root, target)
             }
     }.
 
@@ -782,7 +827,8 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
         and not normalized.contains("needs: changes\n    name: Compiler check and test").
 
 pub release_audit_before_platform_text_valid(workflow: String): Bool ->
-    occurrences(workflow, "needs: [revision, dependency-audit]") == 3
+    occurrences(workflow, "needs: [revision, dependency-audit]") == 2
+        and occurrences(workflow, "needs: [revision, dependency-audit, release-validators]") == 1
         and occurrences(workflow, "needs: [revision, platform-build]") == 1.
 
 pub compiled_cache_text_valid(action: String): Bool ->
@@ -864,6 +910,8 @@ pub platform_runner_text_valid(source: String): Bool ->
         and source.contains("pub build_release_binaries(): Bool")
         and source.contains("pub run_prebuilt_target(): Bool")
         and source.contains("prebuilt release binaries are incomplete")
+        and source.contains("TERLAN_RELEASE_BUILD_TARGET")
+        and source.contains("cross build target does not match the release target")
         and source.contains("not run_package_consumer(root) -> false").
 
 pub native_setup_text_valid(action: String): Bool ->
