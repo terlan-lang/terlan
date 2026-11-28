@@ -827,8 +827,7 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
         and not normalized.contains("needs: changes\n    name: Compiler check and test").
 
 pub release_audit_before_platform_text_valid(workflow: String): Bool ->
-    occurrences(workflow, "needs: [revision, dependency-audit]") == 2
-        and occurrences(workflow, "needs: [revision, dependency-audit, release-validators]") == 1
+    occurrences(workflow, "needs: [revision, dependency-audit]") == 3
         and occurrences(workflow, "needs: [revision, platform-build]") == 1.
 
 pub compiled_cache_text_valid(action: String): Bool ->
