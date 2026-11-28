@@ -245,7 +245,7 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         and workflow.contains("\"Compiler check and test\"")
         and workflow.contains("compiler_run_id lacks successful required job")
         and compiler.contains("validated_revision:")
-        and compiler.contains("description: Exact ancestor already validated by the normal local hook")
+        and compiler.contains("description: Exact revision already validated by the normal local hook")
         and compiler.contains("timeout-minutes: 15")
         and compiler.contains("Reuse unchanged compiler validation")
         and compiler
@@ -258,6 +258,7 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         "if: \${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler != 'true' }}",
     )
         and compiler.contains("Compiler inputs unchanged since validated revision $VALIDATED_REVISION")
+        and not compiler.contains("test \"$VALIDATED_REVISION\" != \"$GITHUB_SHA\"")
         and compiler
     .contains(
         "if: \${{ github.event_name != 'workflow_dispatch' }}\n        env:\n          BASE_REVISION:",
