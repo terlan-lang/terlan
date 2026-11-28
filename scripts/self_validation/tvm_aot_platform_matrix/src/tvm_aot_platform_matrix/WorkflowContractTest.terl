@@ -262,7 +262,8 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
     .contains(
         "if: \${{ github.event_name != 'workflow_dispatch' }}\n        env:\n          BASE_REVISION:",
     )
-        and compiler.contains("TERLAN_HOOK_MODE=full")
+        and compiler.contains("TERLAN_HOOK_MODE=fast")
+        and not compiler.contains("TERLAN_HOOK_MODE=full")
         and compiler.contains("github.event_name == 'push' || github.event_name == 'workflow_dispatch'")
         and compiler.contains("always() && needs.changes.outputs.compiler == 'true'")
         and compiler
