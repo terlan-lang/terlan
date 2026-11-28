@@ -571,7 +571,7 @@ jobs:
 
       - name: Test local commit policy
         if: ${{ needs.changes.outputs.compiler == 'true' }}
-        run: target/debug/terlc test scripts/git_hooks/src/git_hooks/PlanTest.terl
+        run: ${{ steps.script-runner.outputs.terlc }} test scripts/git_hooks/src/git_hooks/PlanTest.terl
 
       - name: Upload completed compiler coverage
         id: coverage
