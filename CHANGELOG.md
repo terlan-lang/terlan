@@ -1,16 +1,48 @@
 # Changelog
 
+## 0.0.11
+
+### Compiler correctness
+
+- Preserve declared generic parameter order, imported generic trait results,
+  generic receiver specialization, and contextual union identity through
+  package interfaces and native lowering.
+- Make failed compilation transactional: valid dependency interfaces remain
+  available and native planning stops after fatal frontend diagnostics.
+- Make type imports retain their provider's receiver and static operations,
+  while unqualified functions and constructors still require explicit imports.
+- Include type-only dependencies and imported support modules in focused test
+  closures without treating support modules as tests or coverage owners.
+
+### Compilation performance
+
+- Compile focused tests and VM entry points from their reachable import closure,
+  excluding unused modules and native providers from normal and low-memory
+  builds.
+- Reuse unchanged dependency interfaces, compiler candidates, native planning
+  artifacts, and one validation feature graph across local checks.
+- Report phase timings, current RSS, peak RSS, reachable work, cache outcomes,
+  and periodic planning progress for slow compiler operations.
+
+### Standard library and JavaScript
+
+- Add lazy `Option.with_default_else` and overflow-safe
+  `Int.checked_mul_div` operations.
+- Resolve local TypeScript declaration imports, re-exports, class members, and
+  inheritance when generating bindings. Public aliases retain typed members
+  instead of becoming `Dynamic`.
+
+### Before upgrading
+
+Regenerate package interfaces and rebuild applications, tests, and native
+packages with the 0.0.11 compiler. Existing source remains compatible, but
+cached interfaces produced by older compilers do not contain the corrected
+generic and type-import closure metadata.
+
 Release notes describe changes users will notice, compatibility and security
 impacts, and any action required when upgrading. They are not an engineering
 activity log. Internal implementation and validation details belong in maintainer
 documentation; unchanged capabilities do not need a release recap.
-
-## Unreleased
-
-- Resolve local TypeScript declaration imports, re-exports, class members and
-  inheritance when generating bindings. Public aliases retain typed members
-  instead of becoming `Dynamic`. Generated manifests pin transitive inputs and
-  explicitly report incomplete coverage for unsupported declarations.
 
 ## 0.0.10
 

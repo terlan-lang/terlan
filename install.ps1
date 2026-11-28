@@ -57,7 +57,7 @@ function Get-TerlanSha256 {
 }
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    $Version = "v0.0.10"
+    $Version = "v0.0.11"
 }
 
 if ([string]::IsNullOrWhiteSpace($InstallDir)) {
