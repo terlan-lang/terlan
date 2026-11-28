@@ -72,14 +72,12 @@ non-ignored test: a successful process with zero matching tests is not evidence.
   `Review:` rationale; the latest review date must match the
   blocker update date. Review is not remediation or closure and does not approve
   an exception for another release.
-- A released exception uses `exception:<lane>@release-<version>`, must name a fixed
-  proof lane, must be approved by the remediation owner in the TOML record,
-  and must match `workspace.package.version` in the source `Cargo.toml` while
-  the gap is unresolved. A version change requires fresh owner approval.
-  Approvals do not expire with calendar time, and blocker age is informational.
-  `lean_proof_gap_policy.toml` requires release-scoped approval. Closed rows may
-  retain their historical dated exceptions. The blocker update date is ISO
-  `YYYY-MM-DD`.
+- An unresolved exception uses `exception:<lane>`, must name a fixed proof lane,
+  and must be approved by the remediation owner in the TOML record. Approval is
+  tied to the obligation and owner, not a release number or calendar deadline.
+  Version changes therefore cannot invalidate otherwise unchanged proof work.
+  Closed rows may retain historical dated exceptions. The blocker update date
+  is ISO `YYYY-MM-DD`.
 - `lean-proof-gate.json` records maximum unresolved `gap_staleness_days`, aggregate
   `gap_classification_confidence`, unresolved-open count, and per-gap metrics.
 - `lean-proof-runtime-policy.json` separately records validated runner
