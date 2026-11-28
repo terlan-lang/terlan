@@ -142,8 +142,13 @@ pub release_platforms_use_the_published_bounded_bootstrap(): Bool ->
         and workflow.contains("name: release-binaries-\${{ matrix.target }}")
         and workflow.contains("name: Download exact target-native release binaries")
         and not workflow.contains("cache-profile: native-platform")
-        and makefile.contains("terlan-release-platform-validator-bootstrap:")
-        and vm_checks.contains("tvm-aot-platform-release-build: terlan-release-platform-validator-bootstrap")
+        and makefile.contains("terlan-release-platform-build-validator-bootstrap:")
+        and makefile
+    .contains(
+        "terlan-release-platform-validator-bootstrap: terlan-release-platform-build-validator-bootstrap",
+    )
+        and vm_checks
+    .contains("tvm-aot-platform-release-build: terlan-release-platform-build-validator-bootstrap")
         and vm_checks
     .contains("tvm-aot-platform-release-target-check: terlan-release-platform-validator-bootstrap")
         and vm_checks.contains("$(TERLAN_TVM_PLATFORM_MATRIX) target-prebuilt")
@@ -161,6 +166,7 @@ pub release_builds_avoid_workspace_wide_lto(): Bool ->
     };
     manifest.contains("[profile.release]\nstrip = \"symbols\"\n")
         and manifest.contains("lto = false")
+        and manifest.contains("[profile.release.package.terlan]\ncodegen-units = 64")
         and not manifest.contains("lto = \"thin\"").
 
 @test
