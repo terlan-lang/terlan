@@ -17,6 +17,7 @@ use crate::{
 
 const CHECK_BATCH_SIZE: usize = 32;
 const CASE_SOURCE_FILE: &str = "CaseTest.terl";
+const NATIVE_CASE_SOURCE_FILE: &str = "type_fuzz/CaseTest.terl";
 const PROJECT_MANIFEST_FILE: &str = "terlan.toml";
 const PROJECT_SOURCE_ROOT_MARKER: &str = "src/.keep";
 
@@ -90,7 +91,7 @@ fn run_batches(
             &options.out_dir
         };
         let sources = if isolated_native {
-            vec![PathBuf::from(CASE_SOURCE_FILE)]
+            vec![PathBuf::from(NATIVE_CASE_SOURCE_FILE)]
         } else {
             batch
                 .iter()
@@ -104,7 +105,7 @@ fn run_batches(
         };
         let formatting_sources = if isolated_native {
             let case = &batch[0].1;
-            std::iter::once(PathBuf::from(CASE_SOURCE_FILE))
+            std::iter::once(PathBuf::from(NATIVE_CASE_SOURCE_FILE))
                 .chain(
                     case.support_sources
                         .iter()
@@ -291,12 +292,20 @@ pub(super) fn write_case(directory: &Path, case: &GeneratedCase) -> Result<(), S
     validate_fixture(case.fixture.as_ref(), &case.support_sources)?;
     fs::create_dir_all(directory).map_err(io_error("create case directory"))?;
     fs::create_dir_all(directory.join("src")).map_err(io_error("create case source root"))?;
+    fs::create_dir_all(directory.join("type_fuzz"))
+        .map_err(io_error("create case test source root"))?;
     atomic_write(&directory.join(PROJECT_SOURCE_ROOT_MARKER), b"")?;
     atomic_write(
         &directory.join(PROJECT_MANIFEST_FILE),
         case.project.as_bytes(),
     )?;
     atomic_write(&directory.join(CASE_SOURCE_FILE), case.source.as_bytes())?;
+    if case.manifest.oracle == Oracle::Native {
+        atomic_write(
+            &directory.join(NATIVE_CASE_SOURCE_FILE),
+            case.source.as_bytes(),
+        )?;
+    }
     atomic_write(&directory.join("replay.terl"), case.source.as_bytes())?;
     for support in &case.support_sources {
         let path = directory.join(&support.path);
@@ -324,8 +333,13 @@ pub(super) fn write_case(directory: &Path, case: &GeneratedCase) -> Result<(), S
 }
 
 fn run_and_record(directory: &Path, case: &GeneratedCase, compiler: &Path) -> Result<(), String> {
-    let semantic_sources = vec![PathBuf::from(CASE_SOURCE_FILE)];
-    let formatting_sources = std::iter::once(PathBuf::from(CASE_SOURCE_FILE))
+    let semantic_source = if case.manifest.oracle == Oracle::Native {
+        NATIVE_CASE_SOURCE_FILE
+    } else {
+        CASE_SOURCE_FILE
+    };
+    let semantic_sources = vec![PathBuf::from(semantic_source)];
+    let formatting_sources = std::iter::once(PathBuf::from(semantic_source))
         .chain(
             case.support_sources
                 .iter()
@@ -507,6 +521,13 @@ fn verify_case(directory: &Path, case: &GeneratedCase) -> Result<(), String> {
         let path = directory.join(name);
         let actual = fs::read(&path).map_err(io_error("read replay artifact"))?;
         if actual != bytes {
+            return Err(format!("replay input drifted: {}", path.display()));
+        }
+    }
+    if case.manifest.oracle == Oracle::Native {
+        let path = directory.join(NATIVE_CASE_SOURCE_FILE);
+        let actual = fs::read(&path).map_err(io_error("read native replay artifact"))?;
+        if actual != case.source.as_bytes() {
             return Err(format!("replay input drifted: {}", path.display()));
         }
     }

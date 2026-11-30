@@ -99,6 +99,7 @@ fn case_artifacts_are_byte_identical_across_writes() {
     let case = generate(3, &test_options(5), "test");
     write_case(root.path(), &case).expect("first write");
     assert!(root.path().join(PROJECT_MANIFEST_FILE).is_file());
+    assert!(root.path().join(CASE_SOURCE_FILE).is_file());
     assert!(!root.path().join("Cargo.toml").exists());
     assert!(root.path().join("src").is_dir());
     assert!(root.path().join(PROJECT_SOURCE_ROOT_MARKER).is_file());
@@ -727,7 +728,7 @@ fn native_cases_execute_inside_their_own_projects() {
             2
         );
     }
-    assert_eq!(launches.matches("test CaseTest.terl").count(), 2);
+    assert_eq!(launches.matches("test type_fuzz/CaseTest.terl").count(), 2);
     assert!(!launches
         .lines()
         .any(|line| line.starts_with(&format!("{}|", options.out_dir.display()))));
