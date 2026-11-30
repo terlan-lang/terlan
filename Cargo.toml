@@ -116,9 +116,11 @@ lto = false
 
 # Terlan is a large monolithic compiler crate. Match the bounded dev/test
 # partition so release code generation can use every hosted runner core without
-# a workspace-wide LTO merge afterward.
+# a workspace-wide LTO merge afterward. Level two keeps the shipped compiler
+# optimized while bounding LLVM work; dependencies retain release level three.
 [profile.release.package.terlan]
 codegen-units = 256
+opt-level = 2
 
 # SQL parsing is compiler-only; keep its parser routines compact.
 [profile.release.package.sqlparser]
