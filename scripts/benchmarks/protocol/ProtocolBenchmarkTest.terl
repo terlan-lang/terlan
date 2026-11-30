@@ -393,7 +393,7 @@ parse_rows(values: Json): Option[List[BenchmarkRow]] ->
     case values.length() {
         Err(_reason) -> None;
         Ok(0) -> None;
-        Ok(length) -> parse_rows_at(values, 0, length, List.new[BenchmarkRow]())
+        Ok(length) -> parse_rows_at(values, 0, length, List[BenchmarkRow]())
     }.
 
 parse_rows_at(
@@ -403,7 +403,7 @@ parse_rows_at(
     rows: List[BenchmarkRow],
 ): Option[List[BenchmarkRow]] ->
     if {
-        index >= length -> Some(reverse_rows(rows, List.new[BenchmarkRow]()));
+        index >= length -> Some(reverse_rows(rows, List[BenchmarkRow]()));
         true -> case values.at(index) {
             Err(_reason) -> None;
             Ok(value) ->
@@ -626,14 +626,14 @@ pub validate_anchor(anchor: String, manifest: Json): Bool ->
         and if {
     anchor == "binary_protocol_benchmark" -> let path = baseline_json_path();
     let report_result = read_json(path);
-    when {
-        Some(report) <- report_result;
-        Some(values) <- array_member(report, "rows");
-        Some(rows) <- parse_rows(values)
-    } else {
-        _ -> false
-    };
-    row_classes_hold(rows);
+    (when {
+    Some(report) <- report_result;
+    Some(values) <- array_member(report, "rows");
+    Some(rows) <- parse_rows(values)
+} else {
+    _ -> false
+};
+row_classes_hold(rows));
     anchor == "binary_protocol_concurrency_benchmark" -> let path = legacy_http_path();
     let report_result = read_json(path);
     case report_result {
@@ -782,7 +782,7 @@ round_three(value: Float): Float ->
     }.
 
 metric_row(base: ScenarioBase, phase: String, values: List[Int]): Option[BenchmarkRow] ->
-    let ordered = sort_ints(values, List.new[Int]());
+    let ordered = sort_ints(values, List[Int]());
     case {percentile(ordered, 50), percentile(ordered, 95), percentile(ordered, 99)} {
         {Some(median), Some(p95), Some(p99)} ->
             Some(
@@ -814,12 +814,12 @@ metric_row(base: ScenarioBase, phase: String, values: List[Int]): Option[Benchma
 int_values(value: Json): Option[List[Int]] ->
     case value.length() {
         Err(_reason) -> None;
-        Ok(length) -> int_values_at(value, 0, length, List.new[Int]())
+        Ok(length) -> int_values_at(value, 0, length, List[Int]())
     }.
 
 int_values_at(value: Json, index: Int, length: Int, output: List[Int]): Option[List[Int]] ->
     if {
-        index >= length -> Some(reverse_ints(output, List.new[Int]()));
+        index >= length -> Some(reverse_ints(output, List[Int]()));
         true -> when {
             Ok(item) <- value.at(index);
             Ok(number) <- item.as_int()
@@ -917,33 +917,33 @@ normalize_raw_report(raw: Json): Option[List[BenchmarkRow]] ->
     if {
         not int_array_equals(scale_points, scales()) -> None;
         true -> let meta = metadata(raw);
-        when {
-            Some(source_rows) <-
-                normalize_group(
-                    scenarios,
-                    meta,
-                    "cold_end_to_end_us",
-                    "warm_end_to_end_samples_us",
-                    0,
-                    List.new[BenchmarkRow](),
-                );
-            Some(reversed) <-
-                normalize_group(
-                    transport,
-                    meta,
-                    "cold_measurement_us",
-                    "warm_measurement_samples_us",
-                    0,
-                    source_rows,
-                )
-        } else {
-            _ -> None
-        };
-        (let rows = reverse_rows(reversed, List.new[BenchmarkRow]());
+        (when {
+    Some(source_rows) <-
+        normalize_group(
+            scenarios,
+            meta,
+            "cold_end_to_end_us",
+            "warm_end_to_end_samples_us",
+            0,
+            List[BenchmarkRow](),
+        );
+    Some(reversed) <-
+        normalize_group(
+            transport,
+            meta,
+            "cold_measurement_us",
+            "warm_measurement_samples_us",
+            0,
+            source_rows,
+        )
+} else {
+    _ -> None
+};
+(let rows = reverse_rows(reversed, List[BenchmarkRow]());
 if {
     scale_coverage_holds(rows) -> Some(rows);
     true -> None
-})
+}))
     }.
 
 same_key(left: BenchmarkRow, right: BenchmarkRow): Bool ->
@@ -1007,7 +1007,7 @@ pub compare_rows(
 ): Option[List[BenchmarkRow]] ->
     if {
         not blessing and List.length(rows) != List.length(baseline) -> None;
-        true -> compare_rows_at(rows, baseline, blessing, List.new[BenchmarkRow]())
+        true -> compare_rows_at(rows, baseline, blessing, List[BenchmarkRow]())
     }.
 
 compare_rows_at(
@@ -1017,7 +1017,7 @@ compare_rows_at(
     output: List[BenchmarkRow],
 ): Option[List[BenchmarkRow]] ->
     case rows {
-        [] -> Some(reverse_rows(output, List.new[BenchmarkRow]()));
+        [] -> Some(reverse_rows(output, List[BenchmarkRow]()));
         [row | rest] ->
             if {
                 blessing -> compare_rows_at(rest, baseline, blessing, [compared_row(row, row) | output]);
@@ -1220,16 +1220,16 @@ compare_and_publish(
 
 baseline_rows_for(blessing: Bool): Option[List[BenchmarkRow]] ->
     if {
-        blessing -> Some(List.new[BenchmarkRow]());
+        blessing -> Some(List[BenchmarkRow]());
         true -> let path = baseline_json_path();
         let report_result = read_json(path);
-        when {
-            Some(report) <- report_result;
-            Some(values) <- array_member(report, "rows")
-        } else {
-            _ -> None
-        };
-        parse_rows(values)
+        (when {
+    Some(report) <- report_result;
+    Some(values) <- array_member(report, "rows")
+} else {
+    _ -> None
+};
+parse_rows(values))
     }.
 
 publish(raw: Json, manifest: Json, rows: List[BenchmarkRow], blessing: Bool): Bool ->
@@ -1245,7 +1245,7 @@ legacy_templates(manifest: Json): Option[List[LegacyLane]] ->
     } else {
         _ -> None
     };
-    legacy_templates_at(values, 0, length, List.new[LegacyLane]()).
+    legacy_templates_at(values, 0, length, List[LegacyLane]()).
 
 legacy_templates_at(
     values: Json,
@@ -1254,7 +1254,7 @@ legacy_templates_at(
     output: List[LegacyLane],
 ): Option[List[LegacyLane]] ->
     if {
-        index >= length -> Some(reverse_lanes(output, List.new[LegacyLane]()));
+        index >= length -> Some(reverse_lanes(output, List[LegacyLane]()));
         true -> when {
             Ok(value) <- values.at(index);
             Some(lane) <- legacy_template(value)
@@ -1284,13 +1284,13 @@ legacy_template(value: Json): Option[LegacyLane] ->
             scales = lane_scales,
             artifact = string_member(value, "artifact"),
             reason = string_member(value, "reason"),
-            comparisons = List.new[LegacyComparison](),
+            comparisons = List[LegacyComparison](),
         ),
     ).
 
 optional_int_array(value: Json, key: String): Option[List[Int]] ->
     case value.get(key) {
-        Err(_reason) -> Some(List.new[Int]());
+        Err(_reason) -> Some(List[Int]());
         Ok(values) -> int_values(values)
     }.
 
@@ -1318,7 +1318,7 @@ read_legacy_comparisons(
     build_and_persist_report(raw, rows, lanes, blessing).
 
 complete_legacy_lanes(templates: List[LegacyLane], cached: Json): Option[List[LegacyLane]] ->
-    complete_legacy_lanes_at(templates, cached, List.new[LegacyLane]()).
+    complete_legacy_lanes_at(templates, cached, List[LegacyLane]()).
 
 complete_legacy_lanes_at(
     templates: List[LegacyLane],
@@ -1326,7 +1326,7 @@ complete_legacy_lanes_at(
     output: List[LegacyLane],
 ): Option[List[LegacyLane]] ->
     case templates {
-        [] -> Some(reverse_lanes(output, List.new[LegacyLane]()));
+        [] -> Some(reverse_lanes(output, List[LegacyLane]()));
         [lane | rest] ->
             case comparisons_for_lane(lane, cached) {
                 None -> None;
@@ -1349,8 +1349,8 @@ complete_legacy_lanes_at(
 
 comparisons_for_lane(lane: LegacyLane, cached: Json): Option[List[LegacyComparison]] ->
     if {
-        lane.status == "unsupported" -> Some(List.new[LegacyComparison]());
-        lane.status == "comparable-cached" -> comparisons_for_scales(lane.scales, cached, List.new[LegacyComparison]());
+        lane.status == "unsupported" -> Some(List[LegacyComparison]());
+        lane.status == "comparable-cached" -> comparisons_for_scales(lane.scales, cached, List[LegacyComparison]());
         true -> None
     }.
 
@@ -1360,7 +1360,7 @@ comparisons_for_scales(
     output: List[LegacyComparison],
 ): Option[List[LegacyComparison]] ->
     case lane_scales {
-        [] -> Some(reverse_comparisons(output, List.new[LegacyComparison]()));
+        [] -> Some(reverse_comparisons(output, List[LegacyComparison]()));
         [scale | rest] ->
             let group = String.append("socket-crud-c", Int.to_string(scale));
             case find_cached_lane(cached, group, 0) {

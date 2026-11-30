@@ -179,7 +179,7 @@ toolchain_digest(sysroot: String): Result[String, String] ->
         Err(reason) -> Err(reason.message);
         Ok(paths) ->
             when {
-                Ok(relative) <- relative_paths(String.append(sysroot, "/"), paths, List.new[String]())
+                Ok(relative) <- relative_paths(String.append(sysroot, "/"), paths, List[String]())
             } else {
                 Err(reason) -> Err(reason)
             };

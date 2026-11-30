@@ -1,6 +1,7 @@
 //! One-shot tasks implemented in Terlan over VM process primitives.
 
 module std.vm.Task.
+import std.collections.List.{*}.
 import std.core.Unit.{*}.
 import std.vm.Message.{*}.
 import std.vm.Process.{*}.
@@ -60,3 +61,5 @@ pub serve[T](value: T): Unit.
 /// Builds a typed task handle for a statically spawned task entry.
 
 pub start[T](process: std.vm.Process[TaskCommand[T]], witness: T): Task[T].
+
+export type AwaitRequest, SendRequest.

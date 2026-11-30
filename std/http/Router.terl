@@ -321,15 +321,12 @@ pub type SseEndpoint = std.http.Sse.Endpoint.
 pub type ChannelEndpoint = WebSocketEndpoint | SseEndpoint.
 
 /**
- * Creates an empty router.
- *
- * Input: no value input.
- * Output: an empty `Router`.
- * Transformation: creates an ordinary source value without allocating any live
- * transport or scheduler state.
+ * Constructs a Router value.
  */
-pub new(): Router ->
-    Router {#entries: []}.
+pub constructor Router {
+    (): Router ->
+        Router {#entries: []}
+}.
 
 /**
  * Adds a `GET` route.
@@ -504,7 +501,7 @@ pub (router: Router) error(handler: ErrorHandler): Router ->
     append_entry(
         router,
         ErrorEntry(
-            (message: String) -> handler(Error.new(Atom["router_execution_failed"], message, 500)),
+            (message: String) -> handler(HttpError(Atom["router_execution_failed"], message, 500)),
         ),
     ).
 
@@ -540,7 +537,7 @@ pub (router: Router) lifecycle(middleware: LifecycleMiddleware): Router ->
  * router and retains its declarations under the supplied path prefix.
  */
 pub (router: Router) group(prefix: String, configure: GroupBuilder): Router ->
-    let child = configure(new());
+    let child = configure(Router());
     let opened = append_entry(router, GroupStartEntry);
     let entries = prefix_entries(prefix, child.#entries);
     let fallbacks = group_fallbacks(prefix, child.#entries, 0);

@@ -22,8 +22,8 @@ import std.collections.{List, Set}.\n\
 import std.collections.Iterator.{next}.\n\
 import std.core.Option.{None, Some}.\n\
 \n\
-pub values(): Set[Int] -> Set.from_list([1, 1, 2]).\n\
-pub empty(): Set[Int] -> Set.new[Int]().\n\
+pub values(): Set[Int] -> Set(1, 1, 2).\n\
+pub empty(): Set[Int] -> Set[Int]().\n\
 \n\
 pub size_contract(): Bool -> values().size() == 2.\n\
 pub empty_contract(): Bool -> empty().is_empty() and empty().size() == 0.\n\
@@ -46,7 +46,7 @@ pub iterator_contract(): Bool ->\n\
         None -> false\n\
     }.\n\
 pub implicit_new_contract(): Bool ->\n\
-    let items = Set.new();\n\
+    let items = Set();\n\
     items.is_empty().\n\
 pub positional_constructor_contract(): Bool ->\n\
     let items = Set(1, 1, 2);\n\

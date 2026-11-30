@@ -306,8 +306,8 @@ pub protocol_shape_set_resolves_prefix_collisions_exactly(): Bool ->
 @test
 pub protocol_shape_set_rejects_missing_metadata(): Bool ->
     case {
-        protocol_shape_set("", List(tcp_header_shape()), List.new[ProtocolShapeAlias]()),
-        protocol_shape_set("empty", List.new[ProtocolShape](), List.new[ProtocolShapeAlias]()),
+        protocol_shape_set("", List(tcp_header_shape()), List[ProtocolShapeAlias]()),
+        protocol_shape_set("empty", List[ProtocolShape](), List[ProtocolShapeAlias]()),
     } {
         {Err(InvalidShapeSet), Err(InvalidShapeSet)} -> true;
         _ -> false
@@ -318,7 +318,7 @@ pub protocol_shape_set_rejects_duplicate_direct_names(): Bool ->
     case protocol_shape_set(
         "duplicate",
         List(tcp_header_shape(), tcp_header_shape()),
-        List.new[ProtocolShapeAlias](),
+        List[ProtocolShapeAlias](),
     ) {
         Err(reason) -> assert_equal(DuplicateShape, reason);
         Ok(_set) -> false
@@ -373,7 +373,7 @@ pub protocol_shape_set_rejects_alias_chains_and_missing_targets(): Bool ->
 @test
 pub protocol_shape_set_reports_unknown_resolution(): Bool ->
     when {
-        Ok(set) <- protocol_shape_set("wire", List(tcp_header_shape()), List.new[ProtocolShapeAlias]());
+        Ok(set) <- protocol_shape_set("wire", List(tcp_header_shape()), List[ProtocolShapeAlias]());
         Err(reason) <- protocol_shape_set_resolve(set, "absent")
     } else {
         _ -> false
@@ -473,7 +473,7 @@ pub protocol_shape_set_codecs_reject_unknown_names(): Bool ->
             Bytes.from_list([]),
         );
     when {
-        Ok(set) <- protocol_shape_set("wire", List(compact_frame_shape()), List.new[ProtocolShapeAlias]());
+        Ok(set) <- protocol_shape_set("wire", List(compact_frame_shape()), List[ProtocolShapeAlias]());
         {Err(decode_reason), Err(exact_reason), Err(prefix_reason)} <-
             {
                 protocol_shape_set_decode(set, "absent", Bytes.from_list([16, 0, 0])),

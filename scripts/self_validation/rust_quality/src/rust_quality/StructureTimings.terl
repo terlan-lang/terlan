@@ -80,8 +80,8 @@ failure(message: String): Report ->
         valid = false,
         schema = 0,
         policy = empty_policy(),
-        rows = List.new[TimingRow](),
-        diagnostics = List.new[String](),
+        rows = List[TimingRow](),
+        diagnostics = List[String](),
         message = message,
         document = Json.null(),
     ).
@@ -717,11 +717,7 @@ run_rows(
         [scenario | rest] ->
             let measurement = run_scenario(root, artifact_directory, scenario);
             if {
-                not measurement.valid -> Measurements(
-                    valid = false,
-                    rows = List.new[TimingRow](),
-                    message = measurement.message,
-                );
+                not measurement.valid -> Measurements(valid = false, rows = List[TimingRow](), message = measurement.message);
                 true -> run_rows(root, artifact_directory, rest, [measurement.row | rows])
             }
     }.
@@ -744,7 +740,7 @@ run_matrix(root: String, artifact_directory: String): Measurements ->
             if {
                 not clean_result.valid -> Measurements(
                     valid = false,
-                    rows = List.new[TimingRow](),
+                    rows = List[TimingRow](),
                     message = clean_result.message,
                 );
                 true -> let prewarm =
@@ -769,14 +765,14 @@ run_matrix(root: String, artifact_directory: String): Measurements ->
                         ),
                     );
                 if {
-                    prewarm != "" -> Measurements(valid = false, rows = List.new[TimingRow](), message = prewarm);
+                    prewarm != "" -> Measurements(valid = false, rows = List[TimingRow](), message = prewarm);
                     true -> run_rows(root, artifact_directory, rest, [clean_result.row])
                 }
             };
         _ ->
             Measurements(
                 valid = false,
-                rows = List.new[TimingRow](),
+                rows = List[TimingRow](),
                 message = "internal scenario matrix is incomplete",
             )
     }.
@@ -928,7 +924,7 @@ pub measure(root: String, artifact_directory: String): Measurements ->
     if {
         not remove_timing_target(root) -> Measurements(
             valid = false,
-            rows = List.new[TimingRow](),
+            rows = List[TimingRow](),
             message = "cannot clean isolated timing target",
         );
         true -> let measured = run_matrix(root, artifact_directory);

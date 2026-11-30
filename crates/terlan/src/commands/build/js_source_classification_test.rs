@@ -16,7 +16,7 @@ fn delegated_router_is_discovered_without_a_router_provider_import() {
 
 #[test]
 fn grouped_router_import_marks_a_route_source_module() {
-    let source = "module app.Http.\n\nimport std.http.{Response, Router}.\n\nimport type std.http.Router.\n\npub router(): Router -> Router.new().\n";
+    let source = "module app.Http.\n\nimport std.http.{Response, Router}.\n\nimport type std.http.Router.\n\npub router(): Router -> Router().\n";
     let syntax = parse_module_as_syntax_output(source).expect("parse grouped router fixture");
 
     assert!(is_web_route_source_module(&syntax));
@@ -24,7 +24,7 @@ fn grouped_router_import_marks_a_route_source_module() {
 
 #[test]
 fn default_router_import_marks_a_route_source_module() {
-    let source = "module app.Http.\n\nimport std.http.Router.\nimport type std.http.Router.Router.\n\npub router(): Router -> Router.new().\n";
+    let source = "module app.Http.\n\nimport std.http.Router.\nimport type std.http.Router.Router.\n\npub router(): Router -> Router().\n";
     let syntax = parse_module_as_syntax_output(source).expect("parse default router fixture");
 
     assert!(is_web_route_source_module(&syntax));

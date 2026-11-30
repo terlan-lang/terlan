@@ -400,7 +400,7 @@ pub call_reference_pages_preserve_every_unique_site(): Bool ->
         Ok(first) <- query(context, target, 4_096, 10_000, Json.null());
         Ok(cursor) <- first.get("next_cursor");
         true <- not cursor.is_null();
-        Ok(total) <- pages(context, target, Json.null(), Set.new[String](), 10)
+        Ok(total) <- pages(context, target, Json.null(), Set[String](), 10)
     } else {
         _ -> false
     };

@@ -4,6 +4,10 @@ set -euo pipefail
 trap 'status=$?; line=$LINENO; trap - ERR; echo "Git hook regression failed at line $line (status $status)" >&2; exit "$status"' ERR
 unset TERLAN_HOOK_SHARED_TARGET TERLAN_HOOK_TERLAN_CACHE_DIR
 unset TERLAN_HOOK_VALIDATION_RECEIPT_DIR TERLAN_TEST_FORCE_RERUN
+unset TERLAN_HOOK_LATEST_TERLC TERLAN_HOOK_LATEST_IS_EXACT
+# The parent hook owns a shared Cargo target, while these regressions create
+# isolated targets and assert which compiler each nested hook selects.
+unset CARGO_TARGET_DIR
 export TERLAN_HOOK_TIMINGS=0
 export TERLAN_HOOK_MODE=full
 driver="$(cd "$(dirname "$0")" && pwd)/git_hooks.sh"
@@ -65,6 +69,9 @@ if test -n "${EXPECTED_HOOK_CARGO_HOME:-}"; then
   test "$CARGO_HOME" = "$EXPECTED_HOOK_CARGO_HOME"
 fi
 test "$CARGO_INCREMENTAL" = "${EXPECTED_HOOK_CARGO_INCREMENTAL:-0}"
+if test -n "${EXPECTED_LATEST_TERLC:-}"; then
+  test "$TERLAN_HOOK_LATEST_TERLC" = "$EXPECTED_LATEST_TERLC"
+fi
 for descriptor in /proc/$$/fd/*; do
   target=$(readlink "$descriptor" 2>/dev/null || true)
   case "$target" in
@@ -110,6 +117,28 @@ env -u CARGO_INCREMENTAL EXPECTED_HOOK_CARGO_INCREMENTAL=0 \
   bash "$driver" check > "$temporary/incremental-default.log" 2>&1
 CARGO_INCREMENTAL=1 EXPECTED_HOOK_CARGO_INCREMENTAL=1 \
   bash "$driver" check > "$temporary/incremental-explicit.log" 2>&1
+
+# Bootstrap scripting uses the newest local compiler while candidate proof
+# remains owned by the staged checker.
+mkdir -p target/debug target/git-hooks/build/debug
+printf '#!/usr/bin/env bash\nexit 0\n' > target/debug/terlc
+printf '#!/usr/bin/env bash\nexit 0\n' > target/git-hooks/build/debug/terlc
+for directory in target/debug target/git-hooks/build/debug; do
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$directory/terlan-vm"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$directory/terlan-native-worker"
+done
+chmod +x target/debug/terlc target/debug/terlan-vm \
+  target/debug/terlan-native-worker target/git-hooks/build/debug/terlc \
+  target/git-hooks/build/debug/terlan-vm \
+  target/git-hooks/build/debug/terlan-native-worker
+touch -t 202001010000 target/debug/terlc
+touch -t 202001010001 target/git-hooks/build/debug/terlc
+TERLAN_TEST_FORCE_RERUN=1 \
+  EXPECTED_LATEST_TERLC="$PWD/target/git-hooks/build/debug/terlc" \
+  bash "$driver" check > "$temporary/latest-hook-compiler.log" 2>&1
+rm target/debug/terlc target/debug/terlan-vm target/debug/terlan-native-worker \
+  target/git-hooks/build/debug/terlc target/git-hooks/build/debug/terlan-vm \
+  target/git-hooks/build/debug/terlan-native-worker
 
 # The default cache cannot redirect validation into an unrelated global cache.
 mkdir "$temporary/unrelated-cargo"
@@ -196,7 +225,9 @@ test "$(git config --get core.hooksPath)" = /dev/null
 # Grammar and generated binding drift must stop documentation-only commits
 # before the optimized build, using the real checker with bounded stand-ins.
 mkdir -p "$temporary/early-bindings/bin" "$temporary/early-bindings/cache/debug" \
-  "$temporary/early-bindings/scripts"
+  "$temporary/early-bindings/scripts/git_hooks"
+cp "$(dirname "$driver")/git_hooks/lint_changed_lines.sh" \
+  "$temporary/early-bindings/scripts/git_hooks/"
 
 # Default commit admission executes only bounded checks and emits the complete
 # candidate plan without launching its expensive lanes.
@@ -720,6 +751,21 @@ grep -Fq 'compiler/self_host/corpus/*' \
   "$(dirname "$driver")/git_hooks/terlan.sh"
 grep -Fq 'terlc="$target_terlc"' \
   "$(dirname "$driver")/git_hooks/check.sh"
+exact_snapshot_reuse_block=$(sed -n \
+  '/if \[\[ "$compiler_build" == true \\/,/^fi$/p' \
+  "$(dirname "$driver")/git_hooks/check.sh" | head -40)
+grep -Fq 'run_plan "$candidate_snapshot_terlc"' \
+  <<< "$exact_snapshot_reuse_block"
+grep -Fq 'terlc="$candidate_snapshot_terlc"' \
+  <<< "$exact_snapshot_reuse_block"
+grep -Fq 'export TERLAN_NATIVE_WORKER="$candidate_snapshot_worker"' \
+  <<< "$exact_snapshot_reuse_block"
+grep -Fq 'native_test_companions_ready=true' \
+  <<< "$exact_snapshot_reuse_block"
+if grep -Fq 'run_plan "$target_terlc"' <<< "$exact_snapshot_reuse_block"; then
+  echo 'Exact snapshot reuse falls back to the mutable target compiler' >&2
+  exit 1
+fi
 if grep -Fq 'cargo fmt --all' "$(dirname "$driver")/git_hooks/check.sh"; then
   echo 'Hook redundantly formats unchanged Rust sources' >&2; exit 1
 fi
@@ -807,6 +853,7 @@ negative_api_line=$(grep -n -F 'run_negative_api_contracts' "$check_driver" \
 test "$candidate_activation_line" -lt "$negative_api_line"
 test "$negative_api_line" -lt "$affected_lane_loop_line"
 test "$(grep -Fc 'run_negative_api_contracts' "$check_driver")" -eq 2
+grep -Fq 'stop after negative API contract failure' "$check_driver"
 if grep -Fq 'make --no-print-directory rust-clippy-check' "$check_driver"; then
   echo 'Pre-commit still invokes the duplicate all-features Clippy owner' >&2
   exit 1
@@ -825,6 +872,17 @@ test "$(sed -n '/^\[profile.test.package.terlan\]$/,/^$/p' "$profile_manifest" \
   | grep -Fc 'codegen-units = 256')" -eq 1
 grep -Fq "echo 'pre-commit: prepare candidate compiler validation'" \
   "$check_driver"
+grep -Fq "echo 'pre-commit: build exact staged compiler bundle once'" "$driver"
+grep -Fq "':(exclude)compiler/self_host/**'" "$driver"
+grep -Fq 'exact_local_target="$root/target"' "$driver"
+grep -Fq 'CARGO_TARGET_DIR="$exact_local_target"' "$driver"
+grep -Fq 'TERLAN_HOOK_LATEST_TERLC="$exact_local_target/debug/terlc"' "$driver"
+if sed -n '/^exact_local_candidate=false$/,/^fi$/p' "$driver" \
+  | grep -Fq 'CARGO_TARGET_DIR="$cache/build"'; then
+  echo 'Exact local compiler still shares staged-clone Cargo fingerprints' >&2
+  exit 1
+fi
+grep -Fq 'export TERLAN_HOOK_LATEST_IS_EXACT=1' "$driver"
 test "$(grep -Fc 'TERLC="$TERLAN_RUST_SUITE_TERLC" \' \
   "$(dirname "$driver")/git_hooks/check.sh")" -eq 2
 if grep -Fq 'ensure_release_tools' <<< "$proof_evidence_block"; then
@@ -1256,7 +1314,7 @@ git -C "$temporary/terlan-lane" add .
       changes.txt unused "$PWD/terlc" false prechecked.txt specialized.txt \
     > "$temporary/terlan-lane.log" 2>&1
 )
-grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} check src/Legacy.terl src/LegacyTest.terl src/SpecializedTest.terl$" "$temporary/terlan-lane.calls"
+grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} check src/Legacy.terl src/LegacyTest.terl$" "$temporary/terlan-lane.calls"
 grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} test src/DeclaredTest.terl src/SecondTest.terl --coverage --coverage-source src/Declared.terl --coverage-source src/Second.terl --coverage-threshold 100$" "$temporary/terlan-lane.calls"
 if grep -Eq -- ' build ' "$temporary/terlan-lane.calls"; then
   echo 'Hook linked a native image during source validation' >&2; exit 1
@@ -1267,8 +1325,8 @@ fi
 grep -Fq 'compiled legacy self-test module: src/LegacyTest.terl' "$temporary/terlan-lane.log"
 grep -Fq 'reused earlier Terlan validation: src/Prechecked.terls' "$temporary/terlan-lane.log"
 grep -Fq 'specialized owner will execute: src/SpecializedTest.terl' "$temporary/terlan-lane.log"
-if grep -Fq 'test src/SpecializedTest.terl' "$temporary/terlan-lane.calls"; then
-  echo 'Hook executed a specialized integration contract without its owner' >&2; exit 1
+if grep -Fq 'src/SpecializedTest.terl' "$temporary/terlan-lane.calls"; then
+  echo 'Hook validated a specialized integration contract without its owner' >&2; exit 1
 fi
 if grep -Fq 'src/Prechecked.terls' "$temporary/terlan-lane.calls"; then
   echo 'Hook repeated a prechecked Terlan entry build' >&2; exit 1
@@ -1825,3 +1883,4 @@ if PATH="$temporary/exact-cargo/bin:$PATH" \
 fi
 
 echo 'Git hook regression tests passed.'
+bash "$(dirname "$driver")/git_hooks/lint_changed_lines_test.sh"

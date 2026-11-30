@@ -231,7 +231,7 @@ producer_holds(metadata: Json): Bool ->
     }.
 
 command_succeeds(program: String, arguments: List[String], directory: String): Bool ->
-    command_succeeds_with_environment(program, arguments, directory, List.new[EnvironmentEntry]()).
+    command_succeeds_with_environment(program, arguments, directory, List[EnvironmentEntry]()).
 
 command_succeeds_with_environment(
     program: String,
@@ -259,7 +259,7 @@ command_succeeds_with_environment(
     }.
 
 reverse_strings(values: List[String]): List[String] ->
-    reverse_strings_at(values, List.new[String]()).
+    reverse_strings_at(values, List[String]()).
 
 reverse_strings_at(values: List[String], reversed: List[String]): List[String] ->
     case values {
@@ -292,8 +292,7 @@ join_paths(paths: List[String]): String ->
 
 cpp_include_environment(repository: String): IncludeEnvironment ->
     case Environment.get("CPLUS_INCLUDE_PATH") {
-        Some(value) ->
-            IncludeEnvironment(valid = value != "", entries = List.new[EnvironmentEntry]());
+        Some(value) -> IncludeEnvironment(valid = value != "", entries = List[EnvironmentEntry]());
         None ->
             let request =
                 Process.with_output_limit_bytes(
@@ -314,13 +313,13 @@ cpp_include_environment(repository: String): IncludeEnvironment ->
                 );
             case Process.run(request) {
                 Ok(output) ->
-                    let paths = include_paths(String.split(output.stderr, "\n"), false, List.new[String]());
+                    let paths = include_paths(String.split(output.stderr, "\n"), false, List[String]());
                     IncludeEnvironment(
-                        valid = output.status == 0 and paths != List.new[String](),
+                        valid = output.status == 0 and paths != List[String](),
                         entries = [Process.environment_entry("CPLUS_INCLUDE_PATH", join_paths(paths))],
                     );
                 Err(_reason) ->
-                    IncludeEnvironment(valid = false, entries = List.new[EnvironmentEntry]())
+                    IncludeEnvironment(valid = false, entries = List[EnvironmentEntry]())
             }
     }.
 

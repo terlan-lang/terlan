@@ -129,14 +129,19 @@ pub(in crate::compiler::native_ir) fn infer_type(
             constructor_identity,
             type_args,
             args,
-        } => infer_call_type(
-            constructor_identity.as_deref().unwrap_or(constructor),
-            args,
-            type_args,
-            variables,
-            templates,
-            module,
-        ),
+        } => {
+            let identity = constructor_identity.as_deref().unwrap_or(constructor);
+            let structural = args
+                .iter()
+                .map(|argument| infer_type(argument, variables, templates, module))
+                .collect::<Option<Vec<_>>>()
+                .and_then(|arguments| {
+                    templates.structural_constructor_type(identity, &arguments, module)
+                });
+            structural.or_else(|| {
+                infer_call_type(identity, args, type_args, variables, templates, module)
+            })
+        }
         CoreExpr::Intrinsic(call)
             if matches!(
                 call.id,
@@ -328,6 +333,18 @@ fn infer_call_type(
             })
         {
             continue;
+        }
+        let mut bound_bottom = false;
+        for (parameter, argument) in template.params.iter().zip(&argument_types) {
+            if let Some(parameter) = &parameter.core_ty {
+                bind_deferred_bottom_witness(
+                    parameter,
+                    argument,
+                    &template.generic_params,
+                    &mut values,
+                    &mut bound_bottom,
+                );
+            }
         }
         // Output-only parameters can be fixed by declaration-site trait
         // conformance even though no value argument carries their types.
@@ -525,6 +542,19 @@ pub(super) fn infer_generic_argument_types(
     }
     templates.refine_generic_bounds(template, &mut substitution);
     let mut pending = (0..arguments.len()).collect::<Vec<_>>();
+    // An empty list has no element witness. Process inhabited arguments first
+    // so a reused List[Never] binding is contextualized independently at each
+    // call site instead of inheriting an arbitrary earlier specialization.
+    pending.sort_by_key(|index| {
+        infer_generic_argument_type(
+            &arguments[*index],
+            &template.generic_params,
+            variables,
+            templates,
+            module,
+        )
+        .is_some_and(|ty| super::super::empty_list_values::is_bottom_list(&ty))
+    });
     while !pending.is_empty() {
         let mut deferred = Vec::new();
         let mut progressed = false;
@@ -587,18 +617,50 @@ pub(super) fn infer_generic_argument_types(
                 &mut substitution,
             )
             .map_err(|error| {
+                let witnesses = concrete
+                    .iter()
+                    .map(|witness| {
+                        witness
+                            .as_ref()
+                            .map(CoreType::contract_text)
+                            .unwrap_or_else(|| "?".to_string())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 format!(
-                    "{error}; while specializing argument {} of `{}/{}` from `{}`",
+                    "{error}; while specializing argument {} of `{}/{}` from `{}`; explicit=[{}] witnesses=[{witnesses}]",
                     index + 1,
                     template.name,
                     template.arity,
-                    argument.contract_text()
+                    argument.contract_text(),
+                    type_args
+                        .iter()
+                        .map(CoreType::contract_text)
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 )
             })?;
             concrete[index] = Some(inferred);
             progressed = true;
         }
         if !progressed {
+            let mut bound_bottom = false;
+            for (parameter, witness) in template.params.iter().zip(&concrete) {
+                let (Some(parameter), Some(witness)) = (parameter.core_ty.as_ref(), witness) else {
+                    continue;
+                };
+                bind_deferred_bottom_witness(
+                    parameter,
+                    witness,
+                    &template.generic_params,
+                    &mut substitution,
+                    &mut bound_bottom,
+                );
+            }
+            if bound_bottom {
+                pending = deferred;
+                continue;
+            }
             let index = deferred[0];
             let expected = template.params[index].core_ty.as_ref().ok_or_else(|| {
                 "error[native_ir.generic_signature]: generic parameter type is absent".to_string()
@@ -619,6 +681,74 @@ pub(super) fn infer_generic_argument_types(
         .into_iter()
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| "error[native_ir.generic_argument]: incomplete inference".to_string())
+}
+
+/// Uses `Never` only when no inhabited argument can determine a parameter.
+/// This admits callbacks over a provably empty collection without letting the
+/// bottom witness override a concrete sibling argument.
+fn bind_deferred_bottom_witness(
+    template: &CoreType,
+    concrete: &CoreType,
+    generic_params: &[String],
+    substitution: &mut HashMap<String, CoreType>,
+    changed: &mut bool,
+) {
+    match (template, concrete) {
+        (CoreType::Named(name), CoreType::Never)
+            if generic_params.iter().any(|parameter| parameter == name)
+                && substitution.get(name).is_none_or(
+                    |bound| matches!(bound, CoreType::Named(bound) if bound == name),
+                ) =>
+        {
+            substitution.insert(name.clone(), CoreType::Never);
+            *changed = true;
+        }
+        (CoreType::List(template), CoreType::List(concrete)) => {
+            bind_deferred_bottom_witness(template, concrete, generic_params, substitution, changed);
+        }
+        (CoreType::Tuple(templates), CoreType::Tuple(concretes))
+            if templates.len() == concretes.len() =>
+        {
+            for (template, concrete) in templates.iter().zip(concretes) {
+                let template = match template {
+                    CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
+                };
+                let concrete = match concrete {
+                    CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
+                };
+                bind_deferred_bottom_witness(
+                    template,
+                    concrete,
+                    generic_params,
+                    substitution,
+                    changed,
+                );
+            }
+        }
+        (
+            CoreType::Apply {
+                constructor: left,
+                args: templates,
+            },
+            CoreType::Apply {
+                constructor: right,
+                args: concretes,
+            },
+        ) if left.rsplit('.').next() == right.rsplit('.').next()
+            && templates.len() == concretes.len() =>
+        {
+            for (template, concrete) in templates.iter().zip(concretes) {
+                bind_deferred_bottom_witness(
+                    template,
+                    concrete,
+                    generic_params,
+                    substitution,
+                    changed,
+                );
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Binds declaration-order type arguments before contextual argument inference.

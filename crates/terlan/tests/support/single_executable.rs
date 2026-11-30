@@ -23,7 +23,7 @@ const SERVICE: &str = r#"module app.Web.
 import std.http.{Request, Response, Router}.
 import type std.http.{Request, Response, Router}.
 pub health(_request: Request): Response -> Response.text("single executable service", 200).
-pub router(): Router -> Router.new().get("/health", health).
+pub router(): Router -> Router().get("/health", health).
 "#;
 
 fn capture(command: &mut Command) -> String {

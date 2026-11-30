@@ -88,7 +88,7 @@ from_paths_file(path: String): Bool ->
         Some(tracked) <-
             if {
                 RustFormatting.requires_all(changed) -> tracked_sources();
-                true -> Some(List.new[String]())
+                true -> Some(List[String]())
             }
     } else {
         _ -> false

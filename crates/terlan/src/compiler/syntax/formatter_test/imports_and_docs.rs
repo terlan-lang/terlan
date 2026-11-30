@@ -725,7 +725,7 @@ pub trait Enumerable[C[_]] {
 
 pub impl Enumerable[List] for List {
     map[U](collection: List[T], cb: (T) -> U): List[U] ->
-        List.new().
+        List().
     fold[U](collection: List[T], initial: U, reducer: (U, T) -> U): U ->
         initial.
 }.

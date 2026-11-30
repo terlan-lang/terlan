@@ -8,6 +8,7 @@ import release_promotion.{OwnerStorage, PreparationFixture, PrepareStagedDistrib
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.data.Json.
+import std.io.File.{CopyPlan}.
 import std.io.{Console, Directory, File}.
 
 readiness(root: String, attempt: Int, decision: String): Bool ->
@@ -52,23 +53,23 @@ fixture(root: String, origin: String, vm: String, image: String): Bool ->
         Ok(_copies) <-
             File.copy_many(
                 [
-                    File.copy_plan(
+                    CopyPlan(
                         OwnerStorage.child(origin, vm),
                         OwnerStorage.child(root, "target/tools/terlan-vm"),
                     ),
-                    File.copy_plan(
+                    CopyPlan(
                         OwnerStorage.child(origin, image),
                         OwnerStorage.child(root, "target/tools/matrix.tvm"),
                     ),
-                    File.copy_plan(
+                    CopyPlan(
                         OwnerStorage.child(origin, "dist/terlan-release.json"),
                         OwnerStorage.child(root, "dist/terlan-release.json"),
                     ),
-                    File.copy_plan(
+                    CopyPlan(
                         OwnerStorage.child(origin, "dist/terlc-linux-x86_64.tar.gz"),
                         OwnerStorage.child(root, "dist/terlc-linux-x86_64.tar.gz"),
                     ),
-                    File.copy_plan(
+                    CopyPlan(
                         OwnerStorage.child(origin, "dist/terlc-linux-x86_64.tar.gz.sha256"),
                         OwnerStorage.child(root, "dist/terlc-linux-x86_64.tar.gz.sha256"),
                     ),

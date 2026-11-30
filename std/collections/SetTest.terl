@@ -1,5 +1,6 @@
 module std.collections.SetTest.
 
+import std.collections.Set.{ToSet}.
 import std.collections.{List, Set}.
 import std.test.Test.{assert, assert_equal}.
 
@@ -11,30 +12,30 @@ pub constructor_packs_unique_values(): Bool ->
 @test
 pub from_list_packs_unique_values(): Bool ->
     let source = List(1, 1, 2);
-    let values = Set.from_list(source);
+    let values = source.to_set();
     assert_equal(2, values.size()).
 
 @test
 pub new_starts_empty(): Bool ->
-    let values = Set.new();
+    let values = Set();
     assert(values.is_empty()).
 
 @test
 pub add_updates_size_and_membership(): Bool ->
-    let values = Set.new();
+    let values = Set();
     values.add(1);
     values.add(1);
     assert_equal(1, values.size()).
 
 @test
 pub contains_tracks_mutations(): Bool ->
-    let values = Set.new();
+    let values = Set();
     values.add(1);
     assert(values.contains(1)).
 
 @test
 pub clear_removes_values(): Bool ->
-    let values = Set.new();
+    let values = Set();
     values.add(1);
     values.clear();
     assert(values.is_empty()).
@@ -48,3 +49,7 @@ pub enumerable_fold_accumulates_values(): Bool ->
 pub enumerable_map_yields_values(): Bool ->
     let values = Set(1, 1, 2);
     assert(values.contains(2)).
+
+@test
+pub list_conversion_chains_and_eliminates_duplicates(): Bool ->
+    [1, 1, 2].to_set().size() == 2.

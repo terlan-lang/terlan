@@ -6,6 +6,7 @@
  */
 module std.collections.Enumerable.
 
+import std.collections.Set.{ToSet}.
 import std.collections.{Iterator, List, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Unit.
@@ -64,9 +65,9 @@ pub impl Enumerable[std.collections.Set] for std.collections.Set {
     each(collection: Set[T], cb: (T) -> Unit): Unit ->
         collection.iterator().each(cb).
     map[U](collection: Set[T], cb: (T) -> U): Set[U] ->
-        Set.from_list(map_iterator(collection.iterator(), cb)).
+        map_iterator(collection.iterator(), cb).to_set().
     filter(collection: Set[T], predicate: (T) -> Bool): Set[T] ->
-        Set.from_list(filter_iterator(collection.iterator(), predicate)).
+        filter_iterator(collection.iterator(), predicate).to_set().
     fold[U](collection: Set[T], initial: U, reducer: (U, T) -> U): U ->
         fold_iterator(collection.iterator(), initial, reducer).
 }.

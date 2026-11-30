@@ -542,6 +542,22 @@ fn core_intrinsic_call_expr_to_oxc_expression<'a>(
         crate::terlan_typeck::CoreIntrinsicId::Primitive(
             crate::terlan_typeck::CorePrimitiveIntrinsic::IntCheckedMulDiv,
         ) => integer_intrinsics::checked_mul_div_to_oxc_expression(ast, &call.args),
+        crate::terlan_typeck::CoreIntrinsicId::Primitive(
+            crate::terlan_typeck::CorePrimitiveIntrinsic::ListLength,
+        ) => {
+            let [value] = call.args.as_slice() else {
+                return None;
+            };
+            Some(
+                ast.member_expression_static(
+                    oxc_span::SPAN,
+                    core_expr_to_oxc_expression(ast, value)?,
+                    ast.identifier_name(oxc_span::SPAN, "length"),
+                    false,
+                )
+                .into(),
+            )
+        }
         crate::terlan_typeck::CoreIntrinsicId::Primitive(intrinsic)
             if float_math_method(intrinsic).is_some() =>
         {

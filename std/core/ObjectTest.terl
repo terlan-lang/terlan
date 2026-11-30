@@ -1,6 +1,7 @@
 module std.core.ObjectTest.
 
 import std.core.Object.
+import std.core.Object.{ToObject}.
 import std.core.Option.{Option, Some}.
 import std.test.Test.{assert, assert_equal}.
 
@@ -12,16 +13,20 @@ pub constructor_uses_map_backing(): Bool ->
 @test
 pub get_reads_string_keyed_member(): Bool ->
     let payload = Object({"status", "ok"});
-    assert_equal(Some("ok"), payload.get("status")).
+    assert(payload.get("status") == Some("ok")).
 
 @test
 pub put_updates_string_keyed_member(): Bool ->
-    let payload = Object.new();
+    let payload = Object[String]();
     payload.put("status", "ok");
-    assert_equal(Some("ok"), payload.get("status")).
+    assert(payload.get("status") == Some("ok")).
 
 @test
 pub clear_removes_members(): Bool ->
     let payload = Object({"status", "ok"});
     payload.clear();
     assert(payload.is_empty()).
+
+@test
+pub entry_conversion_chains_into_object_lookup(): Bool ->
+    [{"status", "old"}, {"status", "ok"}].to_object().get("status") == Some("ok").

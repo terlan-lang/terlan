@@ -41,13 +41,12 @@ pub home(_request: Incoming): Outgoing -> Rendering.body("imported").
     fs::write(app.join("Model.terl"), "module app.Model.\npub type Request = Int.\npub type Response = String.\npub convert(value: Request): Response -> \"unrelated\".\n").unwrap();
     let source = r#"module app.Http.
 import app.Pages.{home as start}.
-import std.http.Router as Routing.
 import std.http.{Response, Sse, WebSocket}.
 import type std.http.Router.Router.
 pub router(): Router ->
     let prefix = "/v1";
-    let _unused = Routing.new().get("/ghost", start);
-    Routing.new().get("/imported", start)
+    let _unused = Router().get("/ghost", start);
+    Router().get("/imported", start)
         .group(prefix, (child) -> child.get("/hello", (_request) -> Response.text(prefix)))
         .map_response((_request, response) -> response.with_header("X-Owner", "router"))
         .sse(prefix + "/events", Sse.endpoint(2, 256))
@@ -140,7 +139,7 @@ pub home(_request: Incoming): Outgoing -> Response.text("dependency").
         r#"module app.Http.
 import shared.Pages.{home}.
 import std.http.Router.
-pub router(): std.http.Router.Router -> Router.new().get("/dependency", home).
+pub router(): std.http.Router.Router -> Router().get("/dependency", home).
 "#,
     )
     .unwrap();
@@ -181,7 +180,7 @@ fn vm_service_route_discovery_rejects_identity_mismatch_and_nonrouter_values() {
     };
     let error = routes::discover_web_route_manifest_from_sources(&[artifact]).unwrap_err();
     assert!(error.contains("expected Router record"), "{error}");
-    fs::write(&path, "module app.Http.\nimport std.http.Router.\npub router(): std.http.Router.Router -> Router.new().").unwrap();
+    fs::write(&path, "module app.Http.\nimport std.http.Router.\npub router(): std.http.Router.Router -> Router().").unwrap();
     let artifact = WebRouteSourceArtifact {
         module: "app.Wrong".into(),
         source_path: path.to_string_lossy().into_owned(),

@@ -163,7 +163,7 @@ pub(super) fn assert_json_source(row: &serde_json::Value, source_path: &Path) {
 pub(super) fn write_router_source(path: &Path) {
     fs::write(
         path,
-        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    let router = Router.get(Router.new(), \"/\", home);\n    let with_users = Router.get(router, \"/users/:id\", show_user);\n    let with_probe = Router.options(with_users, \"/probe\", home);\n    Router.fallback(with_probe, not_found).\n\npub home(_request: Request): Response ->\n    Response.text(\"home\").\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user\").\n\npub not_found(_request: Request): Response ->\n    Response.text(\"not found\").\n",
+        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    let router = Router.get(Router(), \"/\", home);\n    let with_users = Router.get(router, \"/users/:id\", show_user);\n    let with_probe = Router.options(with_users, \"/probe\", home);\n    Router.fallback(with_probe, not_found).\n\npub home(_request: Request): Response ->\n    Response.text(\"home\").\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user\").\n\npub not_found(_request: Request): Response ->\n    Response.text(\"not found\").\n",
     )
     .expect("write router source");
 }
@@ -183,7 +183,7 @@ pub(super) fn write_router_source(path: &Path) {
 pub(super) fn write_file_router_source(path: &Path) {
     fs::write(
         path,
-        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router.new().get(\"/download\", download).get(\"/manual\", manual).\n\npub download(_request: Request): Response ->\n    Response.file(\"downloads/report.txt\", status = 200, content_type = \"text/plain; charset=utf-8\").\n\npub manual(_request: Request): Response ->\n    Response.file(\"downloads/manual.pdf\", 206, \"application/pdf\").\n",
+        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router().get(\"/download\", download).get(\"/manual\", manual).\n\npub download(_request: Request): Response ->\n    Response.file(\"downloads/report.txt\", status = 200, content_type = \"text/plain; charset=utf-8\").\n\npub manual(_request: Request): Response ->\n    Response.file(\"downloads/manual.pdf\", 206, \"application/pdf\").\n",
     )
     .expect("write file router source");
 }
@@ -203,7 +203,7 @@ pub(super) fn write_file_router_source(path: &Path) {
 pub(super) fn write_redirect_router_source(path: &Path) {
     fs::write(
         path,
-        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router.new().get(\"/old\", old).\n\npub old(_request: Request): Response ->\n    Response.redirect(\"/new\", status = 301).\n",
+        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router().get(\"/old\", old).\n\npub old(_request: Request): Response ->\n    Response.redirect(\"/new\", status = 301).\n",
     )
     .expect("write redirect router source");
 }
@@ -217,12 +217,12 @@ pub(super) fn write_redirect_router_source(path: &Path) {
 /// - No return value.
 ///
 /// Transformation:
-/// - Writes a Terlan module with `Router.new().get(...).fallback(...)` so
+/// - Writes a Terlan module with `Router().get(...).fallback(...)` so
 ///   route discovery covers the receiver-chain surface documented for 0.0.5.
 pub(super) fn write_receiver_router_source(path: &Path) {
     fs::write(
         path,
-        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router.new().get(\"/\", home).get(\"/users/:id\", show_user).options(\"/probe\", home).fallback(not_found).\n\npub home(_request: Request): Response ->\n    Response.text(\"home\").\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user\").\n\npub not_found(_request: Request): Response ->\n    Response.text(\"not found\").\n",
+        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router().get(\"/\", home).get(\"/users/:id\", show_user).options(\"/probe\", home).fallback(not_found).\n\npub home(_request: Request): Response ->\n    Response.text(\"home\").\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user\").\n\npub not_found(_request: Request): Response ->\n    Response.text(\"not found\").\n",
     )
     .expect("write receiver router source");
 }
@@ -241,7 +241,7 @@ pub(super) fn write_receiver_router_source(path: &Path) {
 pub(super) fn write_grouped_router_source(path: &Path) {
     fs::write(
         path,
-        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.{MiddlewareResult, Router}.\n\npub router(): Router ->\n    Router.new().group(\"/users\", (router) -> router.use(require_user).get(\"/\", users).get(\"/:id\", show_user).fallback(users_not_found)).\n\npub require_user(_request: Request): MiddlewareResult ->\n    Atom[\"continue\"].\n\npub users(_request: Request): Response ->\n    Response.text(\"users\").\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user\").\n\npub users_not_found(_request: Request): Response ->\n    Response.text(\"missing\").\n",
+        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.{MiddlewareResult, Router}.\n\npub router(): Router ->\n    Router().group(\"/users\", (router) -> router.use(require_user).get(\"/\", users).get(\"/:id\", show_user).fallback(users_not_found)).\n\npub require_user(_request: Request): MiddlewareResult ->\n    Atom[\"continue\"].\n\npub users(_request: Request): Response ->\n    Response.text(\"users\").\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user\").\n\npub users_not_found(_request: Request): Response ->\n    Response.text(\"missing\").\n",
     )
     .expect("write grouped router source");
 }
@@ -285,7 +285,7 @@ pub(super) fn write_websocket_sources(protocol_path: &Path, websocket_path: &Pat
 pub(super) fn write_dynamic_router_source(path: &Path) {
     fs::write(
         path,
-        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Request.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    let router = Router.get(Router.new(), \"/\", home);\n    Router.fallback(router, not_found).\n\npub home(request: Request): Response ->\n    Response.text(request.path()).\n\npub not_found(request: Request): Response ->\n    Response.text(request.path(), status = 404).\n",
+        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Request.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    let router = Router.get(Router(), \"/\", home);\n    Router.fallback(router, not_found).\n\npub home(request: Request): Response ->\n    Response.text(request.path()).\n\npub not_found(request: Request): Response ->\n    Response.text(request.path(), status = 404).\n",
     )
     .expect("write dynamic router source");
 }
@@ -304,7 +304,7 @@ pub(super) fn write_dynamic_router_source(path: &Path) {
 pub(super) fn write_error_router_source(path: &Path) {
     fs::write(
         path,
-        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Error.HttpError.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router.new().get(\"/\", home).error(render_error).\n\npub home(_request: Request): Response ->\n    Response.text(\"home\").\n\npub render_error(_error: HttpError): Response ->\n    Response.text(\"error\").\n",
+        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Error.HttpError.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router().get(\"/\", home).error(render_error).\n\npub home(_request: Request): Response ->\n    Response.text(\"home\").\n\npub render_error(_error: HttpError): Response ->\n    Response.text(\"error\").\n",
     )
     .expect("write error router source");
 }
@@ -325,7 +325,7 @@ pub(super) fn write_invalid_router_source(path: &Path, handler_decl: &str) {
     fs::write(
         path,
         format!(
-            "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router.get(Router.new(), \"/\", home).\n\n{handler_decl}\n"
+            "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router.get(Router(), \"/\", home).\n\n{handler_decl}\n"
         ),
     )
     .expect("write invalid router source");
@@ -347,7 +347,7 @@ pub(super) fn write_invalid_route_source(path: &Path, route: &str) {
     fs::write(
         path,
         format!(
-            "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router.get(Router.new(), \"{route}\", home).\n\npub home(_request: Request): Response ->\n    Response.text(\"home\").\n"
+            "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router.get(Router(), \"{route}\", home).\n\npub home(_request: Request): Response ->\n    Response.text(\"home\").\n"
         ),
     )
     .expect("write invalid route source");
@@ -367,7 +367,7 @@ pub(super) fn write_invalid_route_source(path: &Path, route: &str) {
 pub(super) fn write_ambiguous_route_source(path: &Path) {
     fs::write(
         path,
-        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    let router = Router.get(Router.new(), \"/users/:id\", show_user);\n    Router.get(router, \"/users/:name\", show_named_user).\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user\").\n\npub show_named_user(_request: Request): Response ->\n    Response.text(\"named user\").\n",
+        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    let router = Router.get(Router(), \"/users/:id\", show_user);\n    Router.get(router, \"/users/:name\", show_named_user).\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user\").\n\npub show_named_user(_request: Request): Response ->\n    Response.text(\"named user\").\n",
     )
     .expect("write ambiguous route source");
 }
@@ -424,7 +424,7 @@ import std.http.{Router, Sse}.
 import type std.http.Router.Router.
 
 pub router(): Router ->
-    Router.group(Router.new(), "/live", (router) ->
+    Router.group(Router(), "/live", (router) ->
         Router.sse(router, "/events", Sse.endpoint(8, 4096))
     ).
 "#,
@@ -495,7 +495,7 @@ pub(super) fn discover_web_handlers_from_modules_resolves_selected_imports() {
     let handler_path = app.join("handlers/Pages.terl");
     fs::write(
         &router_path,
-        "module app.Web.\n\nimport app.handlers.Pages.{index as index_handler}.\nimport std.http.Router.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router.new().get(\"/\", index_handler).\n",
+        "module app.Web.\n\nimport app.handlers.Pages.{index as index_handler}.\nimport std.http.Router.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    Router().get(\"/\", index_handler).\n",
     )
     .expect("write imported router source");
     fs::write(
@@ -565,7 +565,7 @@ import type std.http.Router.Router.
 import type std.http.Request.Request.
 import type std.http.Response.Response.
 pub router(): Router ->
-    Router.new().get("/users/:id", (request) ->
+    Router().get("/users/:id", (request) ->
         case request.param("id") {
             Some(id) -> show_user(request, id);
             None -> Response.text("missing", 400)
@@ -609,7 +609,7 @@ import std.http.{{Router, Response}}.
 import type std.http.Router.Router.
 import type std.http.Request.Request.
 import type std.http.Response.Response.
-pub router(): Router -> Router.new().get("{route}", show_user).
+pub router(): Router -> Router().get("{route}", show_user).
 pub show_user(_request: Request, {parameter}): Response -> Response.text("unused").
 "#
             ),
@@ -625,7 +625,7 @@ pub show_user(_request: Request, {parameter}): Response -> Response.text("unused
 /// Verifies receiver-style router builders become handler rows.
 ///
 /// Inputs:
-/// - One source module with `Router.new().get(...).fallback(...)`.
+/// - One source module with `Router().get(...).fallback(...)`.
 ///
 /// Output:
 /// - Handler rows for exact, parameter, and expanded fallback routes.
@@ -669,7 +669,7 @@ pub(super) fn discover_web_handlers_from_modules_extracts_receiver_router_builde
 /// Verifies grouped router builders become prefixed handler rows.
 ///
 /// Inputs:
-/// - One source module with `Router.new().group("/users", (router) -> ...)`.
+/// - One source module with `Router().group("/users", (router) -> ...)`.
 ///
 /// Output:
 /// - Handler rows whose routes are prefixed by `/users`.

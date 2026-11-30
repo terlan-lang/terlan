@@ -1,6 +1,7 @@
 //! Callable and conformance templates used during monomorphization.
 
 use super::*;
+use crate::terlan_typeck::CoreTupleTypeElem;
 
 /// Every callable candidate grouped by its qualified name and arity.
 #[derive(Default)]
@@ -11,8 +12,10 @@ pub(in crate::compiler::native_ir) struct CallableTemplates {
     nominal_types: HashMap<String, NominalTypeTemplate>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct NominalTypeTemplate {
+    owner: String,
+    identity: String,
     params: Vec<String>,
     body: CoreType,
 }
@@ -33,6 +36,186 @@ impl CallableTemplates {
         self.field_type_inner(ty, field, module, &mut HashSet::new())
     }
 
+    /// Expands one nominal alias with its concrete generic arguments.
+    pub(super) fn structural_type(&self, ty: &CoreType, module: &str) -> Option<CoreType> {
+        let (constructor, args) = match ty {
+            CoreType::Named(name) => (name.as_str(), &[][..]),
+            CoreType::Apply { constructor, args } => (constructor.as_str(), args.as_slice()),
+            _ => return None,
+        };
+        let qualified = (!constructor.contains('.')).then(|| format!("{module}.{constructor}"));
+        let declaration = self.nominal_type(constructor, qualified.as_deref())?;
+        if declaration.params.len() != args.len() {
+            return None;
+        }
+        let values = declaration
+            .params
+            .iter()
+            .cloned()
+            .zip(args.iter().cloned())
+            .collect();
+        Some(substitute(&declaration.body, &declaration.params, &values))
+    }
+
+    /// Infers the declared structural layout of an implicit alias constructor.
+    pub(super) fn structural_constructor_type(
+        &self,
+        constructor: &str,
+        argument_types: &[CoreType],
+        module: &str,
+    ) -> Option<CoreType> {
+        let qualified = (!constructor.contains('.')).then(|| format!("{module}.{constructor}"));
+        let declaration = self.nominal_type(constructor, qualified.as_deref())?;
+        let body = self.expand_nominal_types(
+            &declaration.body,
+            &declaration.owner,
+            &mut HashSet::from([declaration.identity.clone()]),
+        );
+        if !matches!(body, CoreType::Tuple(_) | CoreType::Union(_)) {
+            return None;
+        }
+        let tag = constructor.rsplit('.').next()?;
+        let mut elements = Vec::with_capacity(argument_types.len() + 1);
+        elements.push(CoreTupleTypeElem::Type(CoreType::AtomLiteral(
+            crate::terlan_syntax::type_name_to_atom_payload(tag),
+        )));
+        elements.extend(argument_types.iter().cloned().map(CoreTupleTypeElem::Type));
+        let actual = CoreType::Tuple(elements);
+        let mut values = HashMap::new();
+        unify(&body, &actual, &declaration.params, &mut values).ok()?;
+        declaration
+            .params
+            .iter()
+            .all(|parameter| values.contains_key(parameter))
+            .then(|| substitute(&body, &declaration.params, &values))
+    }
+
+    fn expand_nominal_types(
+        &self,
+        ty: &CoreType,
+        module: &str,
+        active: &mut HashSet<String>,
+    ) -> CoreType {
+        match ty {
+            CoreType::Named(constructor) => self
+                .expand_nominal_reference(constructor, &[], module, active)
+                .unwrap_or_else(|| ty.clone()),
+            CoreType::Apply { constructor, args } => {
+                let args = args
+                    .iter()
+                    .map(|arg| self.expand_nominal_types(arg, module, active))
+                    .collect::<Vec<_>>();
+                self.expand_nominal_reference(constructor, &args, module, active)
+                    .unwrap_or_else(|| CoreType::Apply {
+                        constructor: constructor.clone(),
+                        args,
+                    })
+            }
+            CoreType::List(element) => {
+                CoreType::List(Box::new(self.expand_nominal_types(element, module, active)))
+            }
+            CoreType::Tuple(elements) => CoreType::Tuple(
+                elements
+                    .iter()
+                    .map(|element| match element {
+                        CoreTupleTypeElem::Type(ty) => {
+                            CoreTupleTypeElem::Type(self.expand_nominal_types(ty, module, active))
+                        }
+                        CoreTupleTypeElem::Field { name, ty } => CoreTupleTypeElem::Field {
+                            name: name.clone(),
+                            ty: self.expand_nominal_types(ty, module, active),
+                        },
+                    })
+                    .collect(),
+            ),
+            CoreType::Struct { name, fields } => CoreType::Struct {
+                name: name.clone(),
+                fields: fields
+                    .iter()
+                    .map(|field| {
+                        let mut field = field.clone();
+                        field.ty = self.expand_nominal_types(&field.ty, module, active);
+                        field
+                    })
+                    .collect(),
+            },
+            CoreType::Map(fields) => CoreType::Map(
+                fields
+                    .iter()
+                    .map(|field| {
+                        let mut field = field.clone();
+                        field.value = self.expand_nominal_types(&field.value, module, active);
+                        field
+                    })
+                    .collect(),
+            ),
+            CoreType::Arrow {
+                params,
+                return_type,
+            } => CoreType::Arrow {
+                params: params
+                    .iter()
+                    .map(|param| self.expand_nominal_types(param, module, active))
+                    .collect(),
+                return_type: Box::new(self.expand_nominal_types(return_type, module, active)),
+            },
+            CoreType::Union(variants) => CoreType::Union(
+                variants
+                    .iter()
+                    .map(|variant| self.expand_nominal_types(variant, module, active))
+                    .collect(),
+            ),
+            _ => ty.clone(),
+        }
+    }
+
+    fn expand_nominal_reference(
+        &self,
+        constructor: &str,
+        args: &[CoreType],
+        module: &str,
+        active: &mut HashSet<String>,
+    ) -> Option<CoreType> {
+        let qualified = (!constructor.contains('.')).then(|| format!("{module}.{constructor}"));
+        let declaration = self.nominal_type(constructor, qualified.as_deref())?;
+        if declaration.params.len() != args.len() || !active.insert(declaration.identity.clone()) {
+            return None;
+        }
+        let values = declaration
+            .params
+            .iter()
+            .cloned()
+            .zip(args.iter().cloned())
+            .collect();
+        let body = substitute(&declaration.body, &declaration.params, &values);
+        let expanded = self.expand_nominal_types(&body, &declaration.owner, active);
+        active.remove(&declaration.identity);
+        Some(expanded)
+    }
+
+    /// Resolves a nominal type after generic functions move into a consumer
+    /// module during application specialization.
+    fn nominal_type(
+        &self,
+        constructor: &str,
+        qualified: Option<&str>,
+    ) -> Option<&NominalTypeTemplate> {
+        if let Some(found) = qualified
+            .and_then(|identity| self.nominal_types.get(identity))
+            .or_else(|| self.nominal_types.get(constructor))
+        {
+            return Some(found);
+        }
+        let suffix = format!(".{constructor}");
+        let mut matches = self
+            .nominal_types
+            .iter()
+            .filter(|(name, _)| name.ends_with(&suffix))
+            .map(|(_, template)| template);
+        let first = matches.next()?;
+        matches.all(|candidate| candidate == first).then_some(first)
+    }
+
     fn field_type_inner(
         &self,
         ty: &CoreType,
@@ -43,27 +226,15 @@ impl CallableTemplates {
         if let Some(field_type) = structural_field_type(ty, field) {
             return Some(field_type.clone());
         }
-        let (constructor, args) = match ty {
-            CoreType::Named(name) => (name.as_str(), &[][..]),
-            CoreType::Apply { constructor, args } => (constructor.as_str(), args.as_slice()),
+        let identity = match ty {
+            CoreType::Named(name) => name.as_str(),
+            CoreType::Apply { constructor, .. } => constructor.as_str(),
             _ => return None,
         };
-        let qualified = (!constructor.contains('.')).then(|| format!("{module}.{constructor}"));
-        let identity = qualified.as_deref().unwrap_or(constructor);
-        let declaration = self
-            .nominal_types
-            .get(identity)
-            .or_else(|| self.nominal_types.get(constructor))?;
-        if declaration.params.len() != args.len() || !active.insert(identity.to_string()) {
+        if !active.insert(identity.to_string()) {
             return None;
         }
-        let values = declaration
-            .params
-            .iter()
-            .cloned()
-            .zip(args.iter().cloned())
-            .collect();
-        let body = substitute(&declaration.body, &declaration.params, &values);
+        let body = self.structural_type(ty, module)?;
         let projected = self.field_type_inner(&body, field, module, active);
         active.remove(identity);
         projected
@@ -165,6 +336,8 @@ fn nominal_type_templates(cores: &[CoreModule]) -> HashMap<String, NominalTypeTe
                 continue;
             };
             let template = NominalTypeTemplate {
+                owner: core.module.clone(),
+                identity: format!("{}.{}", core.module, declaration.name),
                 params: declaration.params.clone(),
                 body: body.clone(),
             };

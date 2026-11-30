@@ -89,7 +89,7 @@ fn unconstrained_empty_maps_retain_uninhabited_slots() {
 module empty_map_bottom.
 import std.collections.Map.
 pub check(): Bool ->
-    let values = Map.new();
+    let values = Map();
     let alias = values;
     alias.is_empty() and values.size() == 0.
 "#,
@@ -104,13 +104,46 @@ fn empty_map_observation_preserves_later_mutation() {
 module empty_map_mutation.
 import std.collections.Map.
 pub check(): Bool ->
-    let values = Map.new();
+    let values = Map();
     let before = values.is_empty();
     values.put("first", 42);
     before and values.size() == 1 and values.contains_key("first").
 "#,
         include_str!("../../../../../std/collections/Map.terl"),
     ]);
+}
+
+#[test]
+fn later_callable_argument_completes_result_variant_inference() {
+    check_sources(&[r#"
+module result_callable_inference.
+import std.core.Result.{Err, Ok, Result}.
+
+shrink_result[T, E](
+    value: Result[T, E],
+    shrink_ok: (T) -> List[T],
+    shrink_err: (E) -> List[E],
+): List[Result[T, E]] ->
+    case value {
+        Ok(ok_value) -> case shrink_ok(ok_value) {
+            [value | _] -> [Ok(value)];
+            [] -> []
+        };
+        Err(err_value) -> case shrink_err(err_value) {
+            [value | _] -> [Err(value)];
+            [] -> []
+        }
+    }.
+
+shrink_int(_value: Int): List[Int] -> [0].
+shrink_string(_value: String): List[String] -> [""].
+
+pub check(): Bool ->
+    case shrink_result(Err("bad"), shrink_int, shrink_string) {
+        [Err(value)] -> value == "";
+        _ -> false
+    }.
+"#]);
 }
 
 #[test]
@@ -313,7 +346,10 @@ fn unconstrained_empty_lists_retain_the_checked_bottom_type() {
 module empty_list_bottom.
 import std.collections.List.
 import std.core.Option.{None, Some}.
+pub type Box[T] = {Atom["box"], List[T]}.
+pack[T](values: List[T]): Box[T] -> {Atom["box"], values}.
 observe[T](values: List[T], _predicate: (T) -> Bool): Bool -> values.is_empty().
+observe_box[T](_values: Box[T], _predicate: (T) -> Bool): Bool -> true.
 choose[T](values: List[T], value: T): T ->
     case values.first() { Some(first) -> first; None -> value }.
 pub check(): Bool ->
@@ -321,6 +357,7 @@ pub check(): Bool ->
     values.length() == 0
     and (case values.first() { None -> true; Some(_) -> false })
     and observe([], (value) -> value == value)
+    and observe_box(pack([]), (value) -> value == value)
     and choose([], 42) == 42
     and choose([], "value") == "value".
 "#]);
@@ -356,7 +393,7 @@ pub produced(): List[Never] -> [].
 pub returned_expression(): List[String] -> produced().
 pub check(): Bool ->
     let values = [];
-    let created = List.new();
+    let created = List();
     let output = produced();
     choose(values, 42) == 42
     and choose(values, "value") == "value"

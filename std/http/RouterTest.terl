@@ -48,7 +48,7 @@ pub users(router: Router): Router ->
     router.use(require_user).get("/:id", home).
 
 pub sample_router(): Router ->
-    let router = Router.get(Router.new(), "/", home);
+    let router = Router.get(Router(), "/", home);
     let router_2 = Router.map_response(router, add_response_context);
     let router_3 = Router.options(router_2, "/", home);
     let router_4 = Router.overload(router_3, Atom["reject"], 64);
@@ -61,7 +61,7 @@ pub sample_router(): Router ->
 
 @test
 pub router_builder_records_route_group_fallback_and_error_steps(): Bool ->
-    sample_router() != Router.new().
+    sample_router() != Router().
 
 @test
 pub request_pipeline_continues_and_short_circuits_in_order(): Bool ->

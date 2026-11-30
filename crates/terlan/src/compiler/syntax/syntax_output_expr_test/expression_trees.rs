@@ -604,14 +604,14 @@ pub(super) fn syntax_output_includes_method_call_suffix_trees() {
     assert_eq!(body.children[1].text.as_deref(), Some("\"short\""));
 }
 
-/// Verifies syntax output preserves explicit type args on dotted calls.
+/// Verifies syntax output preserves explicit type args on constructors.
 ///
 /// Inputs:
-/// - A module containing `Vector.new[String]()` in function body position.
+/// - A module containing `Vector[String]()` in function body position.
 ///
 /// Output:
-/// - Test passes when syntax output records a remote call with one
-///   `String` type argument.
+/// - Test passes when syntax output records a local constructor candidate with
+///   one `String` type argument.
 ///
 /// Transformation:
 /// - Parses source through `parse_module_as_syntax_output` and validates
@@ -624,7 +624,7 @@ pub(super) fn syntax_output_includes_dotted_call_type_args() {
         module generic_dotted_call.
 
         demo(): Dynamic ->
-            Vector.new[String]().
+            Vector[String]().
         "#,
     )
     .expect("syntax output generic dotted call");
@@ -635,10 +635,10 @@ pub(super) fn syntax_output_includes_dotted_call_type_args() {
 
     let body = &clauses[0].body;
     assert_eq!(body.kind, SyntaxExprKind::Call);
-    assert_eq!(body.remote.as_deref(), Some("Vector"));
+    assert_eq!(body.remote, None);
     assert_eq!(body.children.len(), 1);
-    assert_eq!(body.children[0].kind, SyntaxExprKind::Atom);
-    assert_eq!(body.children[0].text.as_deref(), Some("new"));
+    assert_eq!(body.children[0].kind, SyntaxExprKind::Var);
+    assert_eq!(body.children[0].text.as_deref(), Some("Vector"));
     assert_eq!(body.type_args.len(), 1);
     assert_eq!(body.type_args[0].text, "String");
 }

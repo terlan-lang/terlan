@@ -298,7 +298,7 @@ import type std.http.Response.Response.
 import type std.http.Router.Router.
 
 pub router(): Router ->
-    let router = Router.get(Router.new(), "/health", health);
+    let router = Router.get(Router(), "/health", health);
     router.get("/packages/:name", package).
 
 pub health(_request: Request): Response -> Response.text("ok").

@@ -417,10 +417,6 @@ struct RequiredCallable {
 
 const NO_PARAMETERS: &[RequiredParameter] = &[];
 const NO_GENERICS: &[&str] = &[];
-const STRING_PARAMETER: &[RequiredParameter] = &[RequiredParameter {
-    name: "value",
-    annotation: "String",
-}];
 const QUERY_PARAMETERS: &[RequiredParameter] = &[
     RequiredParameter {
         name: "sql",
@@ -471,13 +467,6 @@ const POSTGRES_CALLABLES: &[RequiredCallable] = &[
 ];
 
 const SECRET_CALLABLES: &[RequiredCallable] = &[
-    RequiredCallable {
-        name: "new",
-        receiver: None,
-        generic_params: NO_GENERICS,
-        params: STRING_PARAMETER,
-        return_type: "Secret",
-    },
     RequiredCallable {
         name: "redacted",
         receiver: None,
@@ -603,6 +592,28 @@ fn validate_secret_contract(root: &Path) -> QualityResult<Vec<String>> {
     if !secret_matches {
         diagnostics.push(format!(
             "{RELATIVE}: missing public `Secret` struct with one `value: String` field"
+        ));
+    }
+    let constructor_matches = module.declarations.iter().any(|declaration| {
+        matches!(
+            &declaration.payload,
+            SyntaxDeclarationPayload::Constructor {
+                name,
+                params,
+                is_public: true,
+                clauses,
+            } if name == "Secret"
+                && params.is_empty()
+                && clauses.len() == 1
+                && clauses[0].params.len() == 1
+                && clauses[0].params[0].name == "value"
+                && normalized_type(&clauses[0].params[0].annotation.text) == "String"
+                && normalized_type(&clauses[0].return_type.text) == "Secret"
+        )
+    });
+    if !constructor_matches {
+        diagnostics.push(format!(
+            "{RELATIVE}: missing public constructor `Secret(value: String): Secret`"
         ));
     }
     Ok(diagnostics)

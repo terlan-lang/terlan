@@ -21,12 +21,21 @@ pub(in crate::compiler::native_ir) fn unify(
                     Ok(())
                 }
                 Some(_) if concrete == &CoreType::Never => Ok(()),
-                Some(previous) if !equivalent_concrete_types(previous, concrete) => Err(format!(
-                    "error[native_ir.generic_unification]: `{name}` has incompatible concrete types `{}` and `{}`",
-                    previous.contract_text(),
-                    concrete.contract_text()
-                )),
-                Some(_) => Ok(()),
+                Some(previous) => {
+                    if let Some(merged) = merge_repeated_generic_witnesses(previous, concrete) {
+                        substitution.insert(name.clone(), merged);
+                        Ok(())
+                    } else if equivalent_concrete_types(previous, concrete) {
+                        Ok(())
+                    } else {
+                        Err(format!(
+                            "error[native_ir.generic_unification]: `{name}` has incompatible concrete types `{}` and `{}`",
+                            previous.contract_text(),
+                            concrete.contract_text()
+                        ))
+                    }
+                }
+                None if concrete == &CoreType::Never => Ok(()),
                 None => {
                     substitution.insert(name.clone(), concrete.clone());
                     Ok(())
@@ -192,6 +201,179 @@ fn equivalent_concrete_types(left: &CoreType, right: &CoreType) -> bool {
     let mut right_to_left = HashMap::new();
     unify(left, right, &[], &mut left_to_right).is_ok()
         && unify(right, left, &[], &mut right_to_left).is_ok()
+}
+
+/// Merges source-compatible refinements observed for one generic parameter.
+///
+/// Empty collection elements, singleton atoms, and the source-level String
+/// spelling can be more specific than a later witness without changing the
+/// declared generic type. Native specialization must retain the common checked
+/// type instead of treating those refinements as unrelated concrete types.
+fn merge_repeated_generic_witnesses(left: &CoreType, right: &CoreType) -> Option<CoreType> {
+    if left == right {
+        return Some(left.clone());
+    }
+    match (left, right) {
+        (CoreType::Never, concrete) | (concrete, CoreType::Never) => Some(concrete.clone()),
+        (CoreType::Atom, CoreType::AtomLiteral(_))
+        | (CoreType::AtomLiteral(_), CoreType::Atom)
+        | (CoreType::AtomLiteral(_), CoreType::AtomLiteral(_)) => Some(CoreType::Atom),
+        (CoreType::String, CoreType::Binary) | (CoreType::Binary, CoreType::String) => {
+            Some(CoreType::Binary)
+        }
+        (CoreType::Union(variants), concrete)
+            if variants
+                .iter()
+                .any(|variant| equivalent_concrete_types(variant, concrete)) =>
+        {
+            Some(left.clone())
+        }
+        (concrete, CoreType::Union(variants))
+            if variants
+                .iter()
+                .any(|variant| equivalent_concrete_types(variant, concrete)) =>
+        {
+            Some(right.clone())
+        }
+        (CoreType::List(left), CoreType::List(right)) => {
+            merge_repeated_generic_witnesses(left, right)
+                .map(|element| CoreType::List(Box::new(element)))
+        }
+        (CoreType::Tuple(left), CoreType::Tuple(right)) if left.len() == right.len() => left
+            .iter()
+            .zip(right)
+            .map(|(left, right)| {
+                let (left_name, left_type) = match left {
+                    CoreTupleTypeElem::Type(ty) => (None, ty),
+                    CoreTupleTypeElem::Field { name, ty } => (Some(name), ty),
+                };
+                let (right_name, right_type) = match right {
+                    CoreTupleTypeElem::Type(ty) => (None, ty),
+                    CoreTupleTypeElem::Field { name, ty } => (Some(name), ty),
+                };
+                let name = match (left_name, right_name) {
+                    (Some(left), Some(right)) if left != right => return None,
+                    (Some(name), _) | (_, Some(name)) => Some(name.clone()),
+                    (None, None) => None,
+                };
+                let ty = merge_repeated_generic_witnesses(left_type, right_type)?;
+                Some(match name {
+                    Some(name) => CoreTupleTypeElem::Field {
+                        name: name.clone(),
+                        ty,
+                    },
+                    None => CoreTupleTypeElem::Type(ty),
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(CoreType::Tuple),
+        (
+            CoreType::Apply {
+                constructor: left_constructor,
+                args: left_args,
+            },
+            CoreType::Apply {
+                constructor: right_constructor,
+                args: right_args,
+            },
+        ) if left_constructor.rsplit('.').next() == right_constructor.rsplit('.').next()
+            && left_args.len() == right_args.len() =>
+        {
+            left_args
+                .iter()
+                .zip(right_args)
+                .map(|(left, right)| merge_repeated_generic_witnesses(left, right))
+                .collect::<Option<Vec<_>>>()
+                .map(|args| CoreType::Apply {
+                    constructor: left_constructor.clone(),
+                    args,
+                })
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod repeated_generic_witness_tests {
+    use super::*;
+
+    #[test]
+    fn empty_lists_refine_to_the_inhabited_element_type() {
+        let merged = merge_repeated_generic_witnesses(
+            &CoreType::List(Box::new(CoreType::Never)),
+            &CoreType::List(Box::new(CoreType::String)),
+        );
+        assert_eq!(merged, Some(CoreType::List(Box::new(CoreType::String))));
+    }
+
+    #[test]
+    fn never_does_not_bind_a_generic_before_an_inhabited_witness() {
+        let mut substitution = HashMap::new();
+        unify(
+            &CoreType::Named("T".into()),
+            &CoreType::Never,
+            &["T".into()],
+            &mut substitution,
+        )
+        .expect("Never is not a concrete witness");
+        assert!(substitution.is_empty());
+        unify(
+            &CoreType::Named("T".into()),
+            &CoreType::String,
+            &["T".into()],
+            &mut substitution,
+        )
+        .expect("inhabited witness binds the generic");
+        assert_eq!(substitution.get("T"), Some(&CoreType::String));
+    }
+
+    #[test]
+    fn atom_singletons_widen_to_the_atom_type() {
+        let merged = merge_repeated_generic_witnesses(
+            &CoreType::AtomLiteral("invalid".into()),
+            &CoreType::Atom,
+        );
+        assert_eq!(merged, Some(CoreType::Atom));
+    }
+
+    #[test]
+    fn positional_tuple_witnesses_refine_to_named_union_fields() {
+        let declared = CoreType::Tuple(vec![
+            CoreTupleTypeElem::Field {
+                name: "kind".into(),
+                ty: CoreType::Union(vec![
+                    CoreType::AtomLiteral("await".into()),
+                    CoreType::AtomLiteral("cancel".into()),
+                ]),
+            },
+            CoreTupleTypeElem::Field {
+                name: "value".into(),
+                ty: CoreType::Int,
+            },
+        ]);
+        let constructed = CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral("await".into())),
+            CoreTupleTypeElem::Type(CoreType::Int),
+        ]);
+
+        assert_eq!(
+            merge_repeated_generic_witnesses(&declared, &constructed),
+            Some(declared)
+        );
+    }
+
+    #[test]
+    fn nested_string_and_binary_witnesses_share_the_binary_contract() {
+        let left = CoreType::List(Box::new(CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::Int),
+            CoreTupleTypeElem::Type(CoreType::Binary),
+        ])));
+        let right = CoreType::List(Box::new(CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::Int),
+            CoreTupleTypeElem::Type(CoreType::String),
+        ])));
+        assert_eq!(merge_repeated_generic_witnesses(&left, &right), Some(left));
+    }
 }
 
 pub(in crate::compiler::native_ir) fn substitute(

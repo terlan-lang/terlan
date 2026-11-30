@@ -135,7 +135,7 @@ object_nonempty(value: Json, key: String): Bool ->
 @pure
 string_array_at(value: Json, index: Int, count: Int, output: List[String]): List[String] ->
     if {
-        index == count -> sort_strings(output, List.new[String]());
+        index == count -> sort_strings(output, List[String]());
         true -> when {
             Ok(child) <- Json.at(value, index);
             Ok(selected) <- Json.as_string(child)
@@ -151,14 +151,14 @@ string_array(value: Json, key: String): List[String] ->
         Some(array) <- json_get(value, key);
         Ok(count) <- Json.length(array)
     } else {
-        _ -> List.new[String]()
+        _ -> List[String]()
     };
-    string_array_at(array, 0, count, List.new[String]()).
+    string_array_at(array, 0, count, List[String]()).
 
 @pure
 manifest_paths(root: String, members: List[String]): List[String] ->
     case members {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [member | rest] ->
             [SourceInventory.child(root, String.concat([member, "/Cargo.toml"])) | manifest_paths(root, rest)]
     }.
@@ -172,7 +172,7 @@ parse_manifests(root: String, files: List[TextFile], output: List[Manifest]): Ma
                 Err(reason) ->
                     ManifestLoad(
                         valid = false,
-                        manifests = List.new[Manifest](),
+                        manifests = List[Manifest](),
                         message = String.concat([path, ": ", reason.message]),
                     );
                 Ok(document) ->
@@ -186,8 +186,8 @@ parse_manifests(root: String, files: List[TextFile], output: List[Manifest]): Ma
 load_manifests(root: String, members: List[String]): ManifestLoad ->
     case File.read_text_many(manifest_paths(root, members)) {
         Err(reason) ->
-            ManifestLoad(valid = false, manifests = List.new[Manifest](), message = reason.message);
-        Ok(files) -> parse_manifests(root, files, List.new[Manifest]())
+            ManifestLoad(valid = false, manifests = List[Manifest](), message = reason.message);
+        Ok(files) -> parse_manifests(root, files, List[Manifest]())
     }.
 
 @pure
@@ -304,9 +304,9 @@ workspace_dependency_names(document: Json): List[String] ->
         Some(dependencies) <- json_get(workspace, "dependencies");
         Ok(keys) <- Json.keys(dependencies)
     } else {
-        _ -> List.new[String]()
+        _ -> List[String]()
     };
-    sort_strings(keys, List.new[String]()).
+    sort_strings(keys, List[String]()).
 
 @pure
 workspace_true(value: Json): Bool ->
@@ -395,7 +395,7 @@ target_roots(manifest: Manifest, files: List[String]): List[String] ->
     let roots =
         if {
             contains(files, library) -> List[String](library);
-            true -> List.new[String]()
+            true -> List[String]()
         };
     case json_get(manifest.document, "bin") {
         Some(bins) -> bin_roots(bins, manifest.member, 0, roots);
@@ -440,7 +440,7 @@ dependency_rows(
             MemberValidation(
                 diagnostics = diagnostics,
                 owners = owners,
-                crate_roots = List.new[String](),
+                crate_roots = List[String](),
             );
         [name | rest] ->
             case json_get(table, name) {
@@ -489,7 +489,7 @@ member_dependencies(
             MemberValidation(
                 diagnostics = diagnostics,
                 owners = owners,
-                crate_roots = List.new[String](),
+                crate_roots = List[String](),
             );
         [table_name | rest] ->
             when {
@@ -501,7 +501,7 @@ member_dependencies(
             (let checked =
     dependency_rows(
         table,
-        sort_strings(names, List.new[String]()),
+        sort_strings(names, List[String]()),
         manifest.relative,
         table_name,
         roots,
@@ -590,7 +590,7 @@ duplicate_owner_diagnostics(
         "Cargo.toml: dependency `",
         owner.name,
         "` repeats member-selected versions in ",
-        join(owner_labels(owner.name, owners, List.new[String]())),
+        join(owner_labels(owner.name, owners, List[String]())),
     ],
 ) | diagnostics]
                 };
@@ -690,7 +690,7 @@ pub check(root: String): Bool ->
                         let members =
                             case json_get(document, "workspace") {
                                 Some(workspace) -> string_array(workspace, "members");
-                                None -> List.new[String]()
+                                None -> List[String]()
                             };
                         let loaded = load_manifests(root, members);
                         if {
@@ -704,7 +704,7 @@ pub check(root: String): Bool ->
                             true -> let base =
                                 nested_policy_diagnostics(
                                     files,
-                                    workspace_package_diagnostics(document, List.new[String]()),
+                                    workspace_package_diagnostics(document, List[String]()),
                                 );
                             let member =
                                 validate_members(
@@ -712,13 +712,13 @@ pub check(root: String): Bool ->
                                     files,
                                     workspace_dependency_names(document),
                                     base,
-                                    List.new[Owner](),
-                                    List.new[String](),
+                                    List[Owner](),
+                                    List[String](),
                                 );
                             let duplicate =
                                 duplicate_owner_diagnostics(
                                     member.owners,
-                                    List.new[String](),
+                                    List[String](),
                                     member.diagnostics,
                                 );
                             let diagnostics =
@@ -749,7 +749,7 @@ pub self_test(): Bool ->
             "dead_code,unused_imports",
             true,
         );
-    let nested = nested_policy_diagnostics(["crates/example/rustfmt.toml"], List.new[String]());
+    let nested = nested_policy_diagnostics(["crates/example/rustfmt.toml"], List[String]());
     let broad_holds = broad_clippy(broad.lints);
     let crate_root_holds = crate_root_allowance(crate_root);
     if {
@@ -796,15 +796,15 @@ pub manifest_self_test(): Bool ->
                 );
             false
     };
-    (let root_diagnostics = workspace_package_diagnostics(root, List.new[String]());
+    (let root_diagnostics = workspace_package_diagnostics(root, List[String]());
 let member_diagnostics =
     validate_members(
         List[Manifest](fixture_manifest(member)),
         ["crates/example/src/lib.rs"],
         workspace_dependency_names(root),
-        List.new[String](),
-        List.new[Owner](),
-        List.new[String](),
+        List[String](),
+        List[Owner](),
+        List[String](),
     );
 if {
     List.length(root_diagnostics) != 0 -> let _printed =
@@ -843,14 +843,14 @@ pub member_adversarial_self_test(): Bool ->
     };
     (let invalid_manifest = fixture_manifest(invalid);
 let duplicate_manifest = fixture_manifest(duplicate);
-let lint_diagnostics = member_lint_diagnostics(invalid_manifest, List.new[String]());
+let lint_diagnostics = member_lint_diagnostics(invalid_manifest, List[String]());
 let dependency_diagnostics =
     member_dependencies(
         duplicate_manifest,
         dependency_tables(),
         workspace_dependency_names(root),
-        List.new[Owner](),
-        List.new[String](),
+        List[Owner](),
+        List[String](),
     );
 if {
     List.length(lint_diagnostics) != 1 -> let _printed =

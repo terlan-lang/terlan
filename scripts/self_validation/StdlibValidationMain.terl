@@ -65,12 +65,12 @@ reverse_rows(values: List[ApiRow], reversed: List[ApiRow]): List[ApiRow] ->
 
 @pure
 parse_rows(source: String): ParsedRows ->
-    parse_row_lines(String.split(source, "\n"), List.new[ApiRow](), true).
+    parse_row_lines(String.split(source, "\n"), List[ApiRow](), true).
 
 @pure
 parse_row_lines(lines: List[String], rows: List[ApiRow], valid: Bool): ParsedRows ->
     case lines {
-        [] -> ParsedRows(rows = reverse_rows(rows, List.new[ApiRow]()), valid = valid);
+        [] -> ParsedRows(rows = reverse_rows(rows, List[ApiRow]()), valid = valid);
         [line | rest] ->
             let trimmed = String.trim(line);
             if {
@@ -206,7 +206,7 @@ string_member(values: List[String], expected: String): Bool ->
 
 @pure
 release_test_paths(rows: List[ApiRow]): List[String] ->
-    reverse_strings(release_test_paths_at(rows, List.new[String]()), List.new[String]()).
+    reverse_strings(release_test_paths_at(rows, List[String]()), List[String]()).
 
 @pure
 release_test_paths_at(rows: List[ApiRow], paths: List[String]): List[String] ->
@@ -326,9 +326,9 @@ core_backend_sources(repository: String): Bool ->
         Ok(files) <-
             File.read_text_tree_matching(
                 child(repository, "std/core"),
-                List.new[String](),
+                List[String](),
                 [".terl"],
-                List.new[String](),
+                List[String](),
                 0,
                 4_096,
             );

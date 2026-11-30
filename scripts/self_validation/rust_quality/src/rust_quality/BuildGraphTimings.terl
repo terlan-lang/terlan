@@ -140,7 +140,7 @@ without_target(arguments: List[String], output: List[String]): List[String] ->
 
 @pure
 stable_command(scenario: Scenario): String ->
-    command_text(without_target(scenario.arguments, List.new[String]()), scenario.target).
+    command_text(without_target(scenario.arguments, List[String]()), scenario.target).
 
 process_command(root: String, scenario: Scenario): Command ->
     Process.with_output_limit_bytes(
@@ -231,7 +231,7 @@ run_scenarios(root: String, pending: List[Scenario], rows: List[Measurement]): M
         [scenario | rest] ->
             let row = run_scenario(root, scenario);
             if {
-                not row.valid -> Measurements(valid = false, message = row.message, rows = List.new[Measurement]());
+                not row.valid -> Measurements(valid = false, message = row.message, rows = List[Measurement]());
                 true -> run_scenarios(root, rest, [row | rows])
             }
     }.
@@ -318,7 +318,7 @@ print_rows(rows: List[Measurement]): Bool ->
 pub record(root: String): Bool ->
     if {
         not remove_owned_target(root) -> false;
-        true -> let measured = run_scenarios(root, scenarios(root), List.new[Measurement]());
+        true -> let measured = run_scenarios(root, scenarios(root), List[Measurement]());
         if {
             not measured.valid -> let _cleaned = remove_owned_target(root);
             let _printed = eprintln(String.concat(["Rust build-graph timings failed: ", measured.message]));

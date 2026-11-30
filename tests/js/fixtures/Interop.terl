@@ -1,6 +1,7 @@
 module tests.js.Interop.
 
 import std.core.Option.{Some}.
+import std.js.Array.{ToArray}.
 import std.js.{Array, Number, String}.
 
 import type std.core.{Option, Unit}.
@@ -27,9 +28,7 @@ pub get_attribute(element: Element, name: String): Option[JsString] ->
     element.get_attribute(String.from_core(name)).
 
 pub add_classes(element: Element): Unit ->
-    element
-        .class_list()
-        .add(Array.from_list([String.from_core("active"), String.from_core("selected")])).
+    element.class_list().add([String.from_core("active"), String.from_core("selected")].to_array()).
 
 pub has_class(element: Element, token: String): Bool ->
     element.class_list().contains(String.from_core(token)).

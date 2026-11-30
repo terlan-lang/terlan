@@ -103,7 +103,7 @@ pub (_df: DataFrame) width(): Int ->
  * Rust adapter slice will copy column names from Polars into Terlan strings.
  */
 pub (_df: DataFrame) columns(): List[String] ->
-    List.new().
+    List().
 
 /**
  * Selects a subset of columns from a data frame.

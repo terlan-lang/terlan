@@ -110,7 +110,7 @@ parse_inventory_at(lines: List[String], rows: List[InventoryRow]): Option[List[I
     }.
 
 parse_inventory(source: String): Option[List[InventoryRow]] ->
-    parse_inventory_at(String.split(source, "\n"), List.new[InventoryRow]()).
+    parse_inventory_at(String.split(source, "\n"), List[InventoryRow]()).
 
 parse_plan_at(lines: List[String], rows: List[PortPlanRow]): Option[List[PortPlanRow]] ->
     case lines {
@@ -128,7 +128,7 @@ parse_plan_at(lines: List[String], rows: List[PortPlanRow]): Option[List[PortPla
                                         area = area,
                                         source_patterns = split_nonempty(
                                             String.split(raw_patterns, ","),
-                                            List.new[String](),
+                                            List[String](),
                                         ),
                                         classification = classification,
                                         replacement_gate = gate,
@@ -143,7 +143,7 @@ parse_plan_at(lines: List[String], rows: List[PortPlanRow]): Option[List[PortPla
     }.
 
 parse_plan(source: String): Option[List[PortPlanRow]] ->
-    parse_plan_at(String.split(source, "\n"), List.new[PortPlanRow]()).
+    parse_plan_at(String.split(source, "\n"), List[PortPlanRow]()).
 
 parse_status_at(lines: List[String], rows: List[PortStatusRow]): Option[List[PortStatusRow]] ->
     case lines {
@@ -174,7 +174,7 @@ parse_status_at(lines: List[String], rows: List[PortStatusRow]): Option[List[Por
     }.
 
 parse_status(source: String): Option[List[PortStatusRow]] ->
-    parse_status_at(String.split(source, "\n"), List.new[PortStatusRow]()).
+    parse_status_at(String.split(source, "\n"), List[PortStatusRow]()).
 
 parse_file_status_at(
     lines: List[String],
@@ -203,7 +203,7 @@ parse_file_status_at(
     }.
 
 parse_file_status(source: String): Option[List[FileStatusRow]] ->
-    parse_file_status_at(String.split(source, "\n"), List.new[FileStatusRow]()).
+    parse_file_status_at(String.split(source, "\n"), List[FileStatusRow]()).
 
 parse_summary_at(lines: List[String], rows: List[SummaryRow]): Option[List[SummaryRow]] ->
     case lines {
@@ -222,7 +222,7 @@ parse_summary_at(lines: List[String], rows: List[SummaryRow]): Option[List[Summa
     }.
 
 parse_summary(source: String): Option[List[SummaryRow]] ->
-    parse_summary_at(String.split(source, "\n"), List.new[SummaryRow]()).
+    parse_summary_at(String.split(source, "\n"), List[SummaryRow]()).
 
 classification_valid(value: String): Bool ->
     contains(
@@ -287,7 +287,7 @@ plan_rows_valid(
     inventory: List[InventoryRow],
     targets: List[String],
 ): Bool ->
-    unique_plan_areas(rows, List.new[String]())
+    unique_plan_areas(rows, List[String]())
         and List.length(rows) == 11
         and all_required_areas(
     rows,
@@ -372,7 +372,7 @@ status_rows_valid(
     targets: List[String],
 ): Bool ->
     List.length(rows) == List.length(plan)
-        and unique_status_areas(rows, List.new[String]())
+        and unique_status_areas(rows, List[String]())
         and status_row_values_valid(rows, plan, targets).
 
 status_row_values_valid(
@@ -407,10 +407,10 @@ glob_matches(pattern: String, path: String): Bool ->
     }.
 
 matching_rows(path: String, rows: List[InventoryRow]): List[InventoryRow] ->
-    let exact = exact_rows(path, rows, List.new[InventoryRow]());
+    let exact = exact_rows(path, rows, List[InventoryRow]());
     if {
         exact != [] -> exact;
-        true -> glob_rows(path, rows, List.new[InventoryRow]())
+        true -> glob_rows(path, rows, List[InventoryRow]())
     }.
 
 exact_rows(
@@ -571,7 +571,7 @@ unique_plan_values(rows: List[PortPlanRow], kind: String, values: List[String]):
 
 @pure
 plan_summary_valid(rows: List[SummaryRow], plan: List[PortPlanRow]): Bool ->
-    List.length(rows) == 1 + List.length(unique_plan_values(plan, "priority", List.new[String]())) + List.length(unique_plan_values(plan, "classification", List.new[String]())) + List.length(unique_plan_values(plan, "replacement_gate", List.new[String]()))
+    List.length(rows) == 1 + List.length(unique_plan_values(plan, "priority", List[String]())) + List.length(unique_plan_values(plan, "classification", List[String]())) + List.length(unique_plan_values(plan, "replacement_gate", List[String]()))
         and summary_rows_unique_and_valid(rows, rows, plan).
 
 @pure
@@ -665,7 +665,7 @@ validate_inputs(
         not inventory_rows_valid(inventory) -> failure("suite inventory contains an invalid row");
         not plan_rows_valid(plan, inventory, targets) -> failure("port plan is incomplete, inconsistent, or names a missing Make gate");
         not status_rows_valid(status, plan, targets) -> failure("port status lacks executable replacement evidence");
-        not file_rows_valid(file_status, List.new[String](), inventory, targets) -> failure("retired corpus must have no active file-status rows");
+        not file_rows_valid(file_status, List[String](), inventory, targets) -> failure("retired corpus must have no active file-status rows");
         not zero_active_summary_valid(file_summary) -> failure("file-status summary does not prove zero active files");
         not plan_summary_valid(plan_summary, plan) -> failure("port-plan summary has drifted");
         not zero_file_summary_valid(suite_summary) -> failure("suite summary does not prove zero active files");
@@ -782,8 +782,8 @@ external_make_lines_valid(lines: List[String], discovered: List[String]): Bool -
                 not String.contains(line, "erts/rust/terlan_vm/Cargo.toml") -> external_make_lines_valid(rest, discovered);
                 true -> let names =
                     external_test_names(
-                        split_nonempty(String.split(String.trim(line), " "), List.new[String]()),
-                        List.new[String](),
+                        split_nonempty(String.split(String.trim(line), " "), List[String]()),
+                        List[String](),
                     );
                 external_tests_exist(names, discovered)
                     and external_make_lines_valid(rest, discovered)
@@ -845,7 +845,7 @@ parse_rejection_test(): Bool ->
 matching_override_test(): Bool ->
     let broad = fixture_inventory("terlan-vm/erts/rust/**", "port-to-rust-vm-test", "vm-check");
     let exact = fixture_inventory("terlan-vm/erts/rust/beam_only.rs", "remove-non-portable", "");
-    let inventory = [broad | [exact | List.new[InventoryRow]()]];
+    let inventory = [broad | [exact | List[InventoryRow]()]];
     let exact_matches = matching_rows("terlan-vm/erts/rust/beam_only.rs", inventory);
     let broad_matches = matching_rows("terlan-vm/erts/rust/runtime.rs", inventory);
     case {exact_matches, broad_matches} {
@@ -860,7 +860,7 @@ execution_evidence_test(): Bool ->
         and not execution_evidence_valid(fixture_status("native-aot", "vm-check"), ["vm-check"]).
 
 file_status_test(): Bool ->
-    let file_inventory = [fixture_inventory("terlan-vm/a.erl", "port-to-rust-vm-test", "vm-check") | List.new[InventoryRow]()];
+    let file_inventory = [fixture_inventory("terlan-vm/a.erl", "port-to-rust-vm-test", "vm-check") | List[InventoryRow]()];
     let valid =
         FileStatusRow(
             path = "terlan-vm/a.erl",
@@ -868,14 +868,9 @@ file_status_test(): Bool ->
             replacement_evidence = "vm-check",
         );
     let unproven = FileStatusRow(path = "terlan-vm/a.erl", port_status = "ported", replacement_evidence = "-");
-    file_rows_valid(
-    [valid | List.new[FileStatusRow]()],
-    ["terlan-vm/a.erl"],
-    file_inventory,
-    ["vm-check"],
-)
+    file_rows_valid([valid | List[FileStatusRow]()], ["terlan-vm/a.erl"], file_inventory, ["vm-check"])
         and not file_rows_valid(
-    [unproven | List.new[FileStatusRow]()],
+    [unproven | List[FileStatusRow]()],
     ["terlan-vm/a.erl"],
     file_inventory,
     ["vm-check"],
@@ -888,7 +883,7 @@ external_make_test(): Bool ->
 )
         and not external_make_lines_valid(
     ["cargo test --manifest-path erts/rust/terlan_vm/Cargo.toml --test deleted_fixture"],
-    List.new[String](),
+    List[String](),
 ).
 
 /**

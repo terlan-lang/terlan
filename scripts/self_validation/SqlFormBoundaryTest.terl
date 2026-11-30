@@ -42,7 +42,7 @@ required_markers_hold(
         and String.contains(runtime, "VmPostgresCommandClient").
 
 sql_form_sources_hold(sql_root: String): Bool ->
-    case read_text_tree_matching(sql_root, List.new[String](), [".rs"], List.new[String](), 0, 256) {
+    case read_text_tree_matching(sql_root, List[String](), [".rs"], List[String](), 0, 256) {
         Ok(files) -> files_reject_patterns(files, parser_forbidden_patterns());
         _ -> false
     }.

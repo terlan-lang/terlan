@@ -740,17 +740,34 @@ fn receiver_matches(target: &ReceiverTarget, actual: &CoreType) -> bool {
         return true;
     }
     let mut substitution = HashMap::new();
-    unify(
+    if unify(
         &target.receiver,
         actual,
         &target.generic_params,
         &mut substitution,
     )
-    .is_ok()
-        && receiver_types_match(
-            &substitute(&target.receiver, &target.generic_params, &substitution),
-            actual,
-        )
+    .is_err()
+    {
+        return false;
+    }
+    complete_bottom_substitution(&target.generic_params, &mut substitution);
+    receiver_types_match(
+        &substitute(&target.receiver, &target.generic_params, &substitution),
+        actual,
+    )
+}
+
+/// Completes a successful generic match whose only missing witnesses are
+/// bottom-typed values such as an empty list.
+fn complete_bottom_substitution(
+    generic_params: &[String],
+    substitution: &mut HashMap<String, CoreType>,
+) {
+    for parameter in generic_params {
+        substitution
+            .entry(parameter.clone())
+            .or_insert(CoreType::Never);
+    }
 }
 
 #[cfg(test)]

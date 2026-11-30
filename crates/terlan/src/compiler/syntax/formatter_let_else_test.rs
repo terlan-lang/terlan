@@ -142,6 +142,30 @@ pub resolve(first: Option[Int], second: Option[Int]): Option[Int] ->
 }
 
 #[test]
+fn formatter_parenthesizes_grouped_when_inside_boolean_chain() {
+    let source = r#"
+module grouped_case_boolean_format.
+
+pub type Option[T] = Some[T] | None.
+
+pub check(first: Option[Int], second: Option[Int]): Bool ->
+    true and case first {
+        None -> false;
+        Some(left) -> case second {
+            None -> false;
+            Some(right) -> left == right
+        }
+    }.
+"#;
+    let formatted = format_source_module(source).expect("format grouped case boolean operand");
+    assert!(formatted.contains("and (when {"), "{formatted}");
+    assert_eq!(
+        format_source_module(&formatted).expect("reparse grouped case boolean operand"),
+        formatted
+    );
+}
+
+#[test]
 fn formatter_preserves_priority_of_failure_before_an_overlapping_continuation() {
     let source = r#"
 module overlapping_case_format.

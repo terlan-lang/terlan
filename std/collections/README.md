@@ -8,7 +8,7 @@ contracts used by portable source code.
 
 - Define target-neutral collection types and collection traits.
 - Keep portable collection APIs separate from target-native collections.
-- Provide receiver-method surfaces that work naturally with pipes.
+- Provide receiver methods that support natural chaining.
 - Preserve explicit mutation semantics through `mut` receiver methods.
 
 ## Public Surface
@@ -19,6 +19,22 @@ contracts used by portable source code.
 - `std.collections.Iterator`, `Iterable`, and `Enumerable`: traversal
   contracts.
 - `std.collections.Index`: index get/set traits for bracket syntax.
+
+## Construction and conversion
+
+Use constructors for direct values: `List()`, `Set(1, 2)`, and
+`Map({"a", 1}, {"b", 2})`. Use explicit type arguments for empty collections
+when the surrounding code cannot determine their types, such as `Map[String, Int]()`.
+
+Convert an existing list through its receiver: `values.to_set()`,
+`entries.to_map()`, or `entries.to_object()`. Import the conversion trait, for example
+`import std.collections.Set.{ToSet}.`, to enable the receiver method. JavaScript code uses
+`values.to_array()`; native code uses `values.to_vector()`. These methods return
+the converted collection, so the next operation can be chained directly.
+
+The standard library uses constructors for creation and receiver methods for
+conversion. It does not publish duplicate `new`, `from_list`, or `from_entries`
+aliases for these APIs. Static factories remain available to user libraries.
 
 ## Core Model
 

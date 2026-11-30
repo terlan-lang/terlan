@@ -154,7 +154,7 @@ pub bounded_batch_preserves_input_order(): Bool ->
 
 @test
 pub bounded_batch_rejects_zero_concurrency(): Bool ->
-    case Process.run_many(Process.batch(List.new[Command](), 0)) {
+    case Process.run_many(Process.batch(List[Command](), 0)) {
         Err(reason) -> reason.code == InvalidRequest;
         _ -> false
     }.

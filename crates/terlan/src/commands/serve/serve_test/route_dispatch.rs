@@ -772,7 +772,7 @@ pub decorate(_request: Request, response: Response): Response ->
     response.with_status(403).
 
 pub router(): Router ->
-    Router.use(Router.new(), gate)
+    Router.use(Router(), gate)
         .map_response(decorate)
         .sse("/events", Sse.endpoint_with_keep_alive(8, 4096, 15000)).
 "#,

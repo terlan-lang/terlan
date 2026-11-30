@@ -24,13 +24,7 @@ import type std.collections.List.
 pub opaque type Vector[T].
 
 /**
- * Constructs a native vector from positional values.
- *
- * Input: zero or more values of the same element type `T`.
- * Output: a `Vector[T]` containing the supplied values in source order.
- * Transformation: packs constructor varargs into a portable list-shaped
- * argument and delegates to `from_list` so target-native allocation remains
- * behind the vector bridge.
+ * Constructs a native indexed vector from positional values in source order.
  */
 pub constructor Vector[T] {
     (...items: T): Vector[T] ->
@@ -38,25 +32,10 @@ pub constructor Vector[T] {
 }.
 
 /**
- * Creates an empty native vector.
- *
- * Input: no value input.
- * Output: an empty `Vector[T]`.
- * Transformation: requires a target-native vector allocation capability.
+ * Implements allocation for the constructor and `to_vector` conversion.
  */
 @compiler.native
-pub new[T](): Vector[T].
-
-/**
- * Creates a native vector from a portable list.
- *
- * Input: one `List[T]`.
- * Output: a `Vector[T]` containing the list values in order.
- * Transformation: copies or transfers values into the target-native indexed
- * storage representation.
- */
-@compiler.native
-pub from_list[T](values: List[T]): Vector[T].
+from_list[T](values: List[T]): Vector[T].
 
 /**
  * Returns the number of values in a vector.
@@ -180,4 +159,19 @@ pub impl IndexGet[Vector[T], Int, T] for Vector[T] {
 pub impl IndexSet[Vector[T], Int, T] for Vector[T] {
     set_at(mut vector: Vector[T], index: Int, value: T): Unit ->
         vector.set_at(index, value).
+}.
+
+/**
+ * Copies the list values into a native indexed vector in source order.
+ */
+pub trait ToVector[Source, T] {
+    to_vector(values: Source): Vector[T].
+}.
+
+/**
+ * Enables `to_vector()` chaining on a portable list.
+ */
+pub impl ToVector[List[T], T] for List[T] {
+    to_vector(values: List[T]): Vector[T] ->
+        from_list(values).
 }.

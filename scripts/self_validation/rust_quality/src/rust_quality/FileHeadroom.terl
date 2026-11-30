@@ -114,7 +114,7 @@ actual_rows_at(sources: List[RustSource], output: List[HeadroomRow]): List[Headr
 
 @pure
 actual_rows(sources: List[RustSource]): List[HeadroomRow] ->
-    actual_rows_at(sources, List.new[HeadroomRow]()).
+    actual_rows_at(sources, List[HeadroomRow]()).
 
 load_rows_at(root: String, paths: List[String], output: List[HeadroomRow]): RowsLoad ->
     case paths {
@@ -122,7 +122,7 @@ load_rows_at(root: String, paths: List[String], output: List[HeadroomRow]): Rows
         _ ->
             let batch = SourceInventory.load_next(root, paths);
             if {
-                not batch.valid -> RowsLoad(valid = false, rows = List.new[HeadroomRow](), message = batch.message);
+                not batch.valid -> RowsLoad(valid = false, rows = List[HeadroomRow](), message = batch.message);
                 true -> load_rows_at(root, batch.remaining, actual_rows_at(batch.sources, output))
             }
     }.
@@ -130,15 +130,15 @@ load_rows_at(root: String, paths: List[String], output: List[HeadroomRow]): Rows
 load_rows(root: String): RowsLoad ->
     let discovered = SourceInventory.discover(root);
     if {
-        not discovered.valid -> RowsLoad(valid = false, rows = List.new[HeadroomRow](), message = discovered.message);
-        true -> load_rows_at(root, discovered.paths, List.new[HeadroomRow]())
+        not discovered.valid -> RowsLoad(valid = false, rows = List[HeadroomRow](), message = discovered.message);
+        true -> load_rows_at(root, discovered.paths, List[HeadroomRow]())
     }.
 
 load_visible_rows(root: String): RowsLoad ->
     let discovered = SourceInventory.discover_visible(root, ["*.rs"]);
     if {
-        not discovered.valid -> RowsLoad(valid = false, rows = List.new[HeadroomRow](), message = discovered.message);
-        true -> load_rows_at(root, discovered.paths, List.new[HeadroomRow]())
+        not discovered.valid -> RowsLoad(valid = false, rows = List[HeadroomRow](), message = discovered.message);
+        true -> load_rows_at(root, discovered.paths, List[HeadroomRow]())
     }.
 
 @pure
@@ -207,11 +207,11 @@ parse_rows_at(lines: List[String], output: List[HeadroomRow]): List[HeadroomRow]
 @pure
 parse_inventory(source: String): InventoryParse ->
     case String.split(source, "\n") {
-        [] -> InventoryParse(valid_header = false, rows = List.new[HeadroomRow]());
+        [] -> InventoryParse(valid_header = false, rows = List[HeadroomRow]());
         [first | rest] ->
             InventoryParse(
                 valid_header = first == header(),
-                rows = SourceInventory.reverse(parse_rows_at(rest, List.new[HeadroomRow]())),
+                rows = SourceInventory.reverse(parse_rows_at(rest, List[HeadroomRow]())),
             )
     }.
 
@@ -382,7 +382,7 @@ validate(
     if {
         not sorted_unique_at(checked, "", true) -> ["Rust file-headroom rows must be unique and sorted by path"];
         true -> let current = actual_rows(sources);
-        let output = validate_checked_at(checked, current, List.new[String]());
+        let output = validate_checked_at(checked, current, List[String]());
         let with_new = new_actual_at(current, checked, output);
         if {
             enforce_milestone and List.length(checked) > target_rows() -> finding(
@@ -410,7 +410,7 @@ validate_rows(
 ): List[String] ->
     if {
         not sorted_unique_at(checked, "", true) -> ["Rust file-headroom rows must be unique and sorted by path"];
-        true -> let output = validate_checked_at(checked, current, List.new[String]());
+        true -> let output = validate_checked_at(checked, current, List[String]());
         let with_new = new_actual_at(current, checked, output);
         if {
             enforce_milestone and List.length(checked) > target_rows() -> finding(
@@ -460,7 +460,7 @@ render_rows_at(rows: List[HeadroomRow], fragments: List[String]): String ->
 
 @pure
 render_inventory(rows: List[HeadroomRow]): String ->
-    String.append(String.append(header(), "\n"), render_rows_at(rows, List.new[String]())).
+    String.append(String.append(header(), "\n"), render_rows_at(rows, List[String]())).
 
 print_findings(findings: List[String]): Bool ->
     case findings {
@@ -574,8 +574,8 @@ pub self_test(): Bool ->
             ),
             "grew from 950 to 951",
         );
-    let entered = contains(validate(sources, List.new[HeadroomRow](), false), "entered");
-    let many_sources = many_sources_at(0, target_rows() + 1, List.new[RustSource]());
+    let entered = contains(validate(sources, List[HeadroomRow](), false), "entered");
+    let many_sources = many_sources_at(0, target_rows() + 1, List[RustSource]());
     let target = contains(validate(many_sources, actual_rows(many_sources), true), "headroom target");
     if {
         not clean -> let _printed =

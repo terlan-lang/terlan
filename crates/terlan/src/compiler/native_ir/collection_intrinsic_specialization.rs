@@ -39,7 +39,7 @@ pub(super) struct FunctionSignature {
 
 pub(super) type FunctionTypes = HashMap<(String, String, usize), FunctionSignature>;
 
-pub(super) fn specialize_collection_intrinsic_results(cores: &mut [CoreModule]) {
+fn application_function_types(cores: &[CoreModule]) -> FunctionTypes {
     let mut function_types = cores
         .iter()
         .flat_map(|core| {
@@ -83,6 +83,56 @@ pub(super) fn specialize_collection_intrinsic_results(cores: &mut [CoreModule]) 
             }
         }
     }
+    function_types
+}
+
+/// Infers fresh collection layouts while source mutable-receiver calls still
+/// retain their operands. The complete specialization pass remains later in
+/// the pipeline; running it here would prematurely close unrelated generics.
+pub(super) fn specialize_fresh_collection_mutations(cores: &mut [CoreModule]) {
+    let function_types = application_function_types(cores);
+    for core in cores {
+        for function in &mut core.functions {
+            let parameter_types = function
+                .params
+                .iter()
+                .map(|parameter| parameter.core_ty.clone())
+                .collect::<Vec<_>>();
+            let parameter_variables = function
+                .params
+                .iter()
+                .filter_map(|parameter| {
+                    parameter
+                        .core_ty
+                        .clone()
+                        .map(|ty| (parameter.name.clone(), ty))
+                })
+                .collect::<HashMap<_, _>>();
+            for clause in &mut function.clauses {
+                let Some(body) = clause.body.core_expr.as_mut() else {
+                    continue;
+                };
+                let mut has_mutable_receiver = false;
+                crate::terlan_typeck::visit_core_expr_mut(body, &mut |expr| {
+                    has_mutable_receiver |= matches!(expr, CoreExpr::MutableReceiverCall { .. });
+                });
+                if !has_mutable_receiver {
+                    continue;
+                }
+                let mut variables = parameter_variables.clone();
+                for (pattern, ty) in clause.core_patterns.iter().zip(&parameter_types) {
+                    if let (Some(pattern), Some(ty)) = (pattern, ty) {
+                        bind_pattern(pattern, ty, &mut variables);
+                    }
+                }
+                specialize_expr(body, &variables, &function_types, &core.module);
+            }
+        }
+    }
+}
+
+pub(super) fn specialize_collection_intrinsic_results(cores: &mut [CoreModule]) {
+    let function_types = application_function_types(cores);
     for core in cores {
         for function in &mut core.functions {
             let parameter_types = function
@@ -313,6 +363,15 @@ pub(super) fn specialize_expr(
                 .collect::<Vec<_>>();
             if let Some(signature) = signature.as_ref() {
                 specialize_parameter_arguments(args, signature, functions, module);
+            }
+            if args.is_empty() {
+                if let Some(call) = signature.as_ref().and_then(|signature| {
+                    empty_collection_constructor_adapter(function, type_args, signature)
+                }) {
+                    let result = call.return_type.clone();
+                    *expr = CoreExpr::Intrinsic(call);
+                    return Some(result);
+                }
             }
             if function == "IndexGet.get_at" && args.len() == 2 {
                 if let Some(element) = argument_types
@@ -798,6 +857,7 @@ pub(super) fn specialize_expr(
                 functions,
                 module,
             );
+            let persistent_mutation = persistent_collection_mutation(expr);
             let unresolved_list = super::empty_list_values::is_bottom_list(target_type)
                 || list_element(target_type).is_some_and(is_dynamic_type);
             if unresolved_list
@@ -808,6 +868,13 @@ pub(super) fn specialize_expr(
                 })
             {
                 *target_type = inferred.expect("guard requires an inferred concrete list");
+            } else if inferred.as_ref().is_some_and(|inferred| {
+                (persistent_mutation
+                    || unresolved_nominal_collection(target_type, functions, module))
+                    && same_collection_kind(target_type, inferred)
+                    && !unresolved_nominal_collection(inferred, functions, module)
+            }) {
+                *target_type = inferred.expect("guard requires an inferred concrete collection");
             }
             Some(target_type.clone())
         }
@@ -849,6 +916,118 @@ pub(super) fn specialize_expr(
             None
         }
     }
+}
+
+/// Persistent collection mutation returns the new receiver value. Its
+/// specialized result is therefore the authoritative type of the compiler-
+/// generated receiver rebinding, even after generic declaration metadata has
+/// been removed by late application specialization.
+fn persistent_collection_mutation(expr: &CoreExpr) -> bool {
+    let CoreExpr::Intrinsic(call) = expr else {
+        return false;
+    };
+    matches!(
+        call.id,
+        CoreIntrinsicId::Primitive(
+            CorePrimitiveIntrinsic::ListPush
+                | CorePrimitiveIntrinsic::ListClear
+                | CorePrimitiveIntrinsic::MapPut
+                | CorePrimitiveIntrinsic::MapRemove
+                | CorePrimitiveIntrinsic::MapClear
+                | CorePrimitiveIntrinsic::SetAdd
+                | CorePrimitiveIntrinsic::SetRemove
+                | CorePrimitiveIntrinsic::SetClear
+        )
+    )
+}
+
+/// Generated zero-argument source collection adapters contain no user code:
+/// their sole value is the empty persistent collection. Lower them directly so
+/// contextual specialization can retarget the intrinsic without retaining an
+/// open generic adapter across a suspension boundary.
+fn empty_collection_constructor_adapter(
+    function: &str,
+    type_args: &[CoreType],
+    signature: &FunctionSignature,
+) -> Option<CoreIntrinsicCall> {
+    let name = function.rsplit('.').next().unwrap_or(function);
+    if !name.starts_with("$constructor_call_") || !signature.params.is_empty() {
+        return None;
+    }
+    let values = signature
+        .generic_params
+        .iter()
+        .cloned()
+        .zip(
+            type_args
+                .iter()
+                .cloned()
+                .chain(std::iter::repeat(CoreType::Dynamic)),
+        )
+        .collect::<HashMap<_, _>>();
+    let result = super::generic_specialization::substitute(
+        &signature.result,
+        &signature.generic_params,
+        &values,
+    );
+    let set = set_element(&result).is_some();
+    let intrinsic = if list_element(&result).is_some() {
+        CorePrimitiveIntrinsic::ListNew
+    } else if map_elements(&result).is_some() {
+        CorePrimitiveIntrinsic::MapNew
+    } else if set {
+        CorePrimitiveIntrinsic::SetNew
+    } else {
+        return None;
+    };
+    let mut call = CoreIntrinsicCall {
+        id: CoreIntrinsicId::Primitive(intrinsic),
+        args: Vec::new(),
+        return_type: result,
+        effects: crate::terlan_typeck::core_intrinsic_lowering::core_pure_effect_set(),
+        span: crate::terlan_syntax::span::Span::new(0, 0),
+    };
+    normalize_empty_collection_constructor(&mut call);
+    if set && set_element(&call.return_type).is_some_and(is_dynamic_type) {
+        call.return_type = CoreType::Apply {
+            constructor: "Set".to_string(),
+            args: vec![CoreType::Named("Unit".to_string())],
+        };
+    }
+    Some(call)
+}
+
+/// Receiver mutation closure initially preserves the checked generic receiver
+/// in a cast. A later mutation witness may close that receiver to one concrete
+/// collection; retain the concrete identity instead of reintroducing `K`/`V`.
+fn unresolved_nominal_collection(ty: &CoreType, functions: &FunctionTypes, module: &str) -> bool {
+    let CoreType::Apply { constructor, .. } = ty else {
+        return false;
+    };
+    if map_elements(ty).is_none() && set_element(ty).is_none() && list_element(ty).is_none() {
+        return false;
+    }
+    let (owner, local) = constructor
+        .rsplit_once('.')
+        .unwrap_or((module, constructor));
+    let key = nominal_type_key(local);
+    let unresolved = |signature: &FunctionSignature| {
+        super::generic_specialization::contains_generic_parameter(ty, &signature.generic_params)
+    };
+    functions
+        .get(&(owner.to_string(), key.clone(), 0))
+        .is_some_and(unresolved)
+        || (!constructor.contains('.')
+            && functions
+                .iter()
+                .filter(|((_, candidate, arity), _)| candidate == &key && *arity == 0)
+                .any(|(_, signature)| unresolved(signature)))
+}
+
+fn same_collection_kind(left: &CoreType, right: &CoreType) -> bool {
+    (map_elements(left).is_some() && map_elements(right).is_some())
+        || (set_element(left).is_some() && set_element(right).is_some())
+        || (list_element(left).is_some() && list_element(right).is_some())
 }
 
 mod support;

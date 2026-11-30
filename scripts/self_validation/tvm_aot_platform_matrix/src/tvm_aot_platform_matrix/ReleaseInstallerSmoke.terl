@@ -3,12 +3,14 @@
  */
 module tvm_aot_platform_matrix.ReleaseInstallerSmoke.
 
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
+import std.io.File.{CopyPlan}.
 import std.io.{Archive, Directory, File}.
 import std.system.{Environment, Process}.
 import tvm_aot_platform_matrix.{ReleaseCleanup, ReleasePayload, ReleasePlatform, ReleaseSmoke}.
@@ -111,8 +113,8 @@ smoke_in(
     let artifact_copy = ReleasePayload.child(release_dir, platform.artifact);
     let checksum_copy = String.append(artifact_copy, ".sha256");
     let install_bin = ReleasePayload.child(temporary, "install/bin");
-    let environment = [Process.environment_entry("TERLAN_VERSION", release_version) | [Process.environment_entry("TERLAN_INSTALL_DIR", install_bin) | [Process.environment_entry("TERLAN_RELEASE_BASE_URL", file_url(release_root, platform)) | std.collections.List.new[EnvironmentEntry]()]]];
-    let copies = [File.copy_plan(artifact, artifact_copy) | [File.copy_plan(checksum, checksum_copy) | std.collections.List.new[CopyPlan]()]];
+    let environment = [Process.environment_entry("TERLAN_VERSION", release_version) | [Process.environment_entry("TERLAN_INSTALL_DIR", install_bin) | [Process.environment_entry("TERLAN_RELEASE_BASE_URL", file_url(release_root, platform)) | List[EnvironmentEntry]()]]];
+    let copies = [CopyPlan(artifact, artifact_copy) | [CopyPlan(checksum, checksum_copy) | List[CopyPlan]()]];
     case Directory.create_all(release_dir) {
         Err(_reason) -> failure("mirror", "cannot create local release mirror");
         Ok(Unit) ->
@@ -285,7 +287,7 @@ stage_local_mirror(
     let release_dir = ReleasePayload.child(temporary, String.concat(["releases/v", version]));
     let artifact_copy = ReleasePayload.child(release_dir, platform.artifact);
     let checksum_copy = String.append(artifact_copy, ".sha256");
-    let copies = [File.copy_plan(artifact, artifact_copy), File.copy_plan(checksum, checksum_copy)];
+    let copies = [CopyPlan(artifact, artifact_copy), CopyPlan(checksum, checksum_copy)];
     case Directory.create_all(release_dir) {
         Err(_reason) -> failure("mirror", "cannot create local release mirror");
         Ok(Unit) ->

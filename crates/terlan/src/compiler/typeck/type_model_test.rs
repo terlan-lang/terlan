@@ -95,9 +95,10 @@ fn imported_javascript_array_keeps_its_own_arity() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         r#"
 module js_arrays.
-import std.js.Array.{Array, from_list, to_list}.
-pub make(): Array[Int] -> from_list([1, 2]).
-pub portable(values: Array[Int]): List[Int] -> to_list(values).
+import std.js.Array.{ToArray}.
+import type std.js.Array.{Array}.
+pub make(): Array[Int] -> [1, 2].to_array().
+pub portable(values: Array[Int]): List[Int] -> values.to_list().
 pub qualified(values: std.js.Array.Array[Int]): Array[Int] -> values.
 "#,
         "std/js/Array.terl",

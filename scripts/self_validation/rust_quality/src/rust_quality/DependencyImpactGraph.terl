@@ -65,14 +65,14 @@ domain_graph_at(
     case domains {
         [] -> SourceInventory.reverse(output);
         [domain | rest] ->
-            let dependencies = dependencies_for(domain.name, edges, List.new[String]());
+            let dependencies = dependencies_for(domain.name, edges, List[String]());
             let node = CargoMetadata.graph_node(domain.name, dependencies);
             domain_graph_at(rest, edges, [node | output])
     }.
 
 @pure
 pub domain_graph(domains: List[DomainMetric], edges: List[Edge]): List[GraphNode] ->
-    domain_graph_at(domains, edges, List.new[GraphNode]()).
+    domain_graph_at(domains, edges, List[GraphNode]()).
 
 @pure
 cycle_suffix(path: List[String], expected: String): List[String] ->
@@ -147,7 +147,7 @@ search_cycles(pending: List[CycleWork], nodes: List[GraphNode], state: CycleSear
                         );
                     Some(node) ->
                         let path = List.concat(work.active, [work.name]);
-                        let dependencies = cycle_work_at(node.dependencies, path, List.new[CycleWork]());
+                        let dependencies = cycle_work_at(node.dependencies, path, List[CycleWork]());
                         let remaining_work = [CycleWork(name = work.name, active = work.active, exiting = true) | rest];
                         search_cycles(List.concat(dependencies, remaining_work), nodes, state)
                 }
@@ -156,13 +156,8 @@ search_cycles(pending: List[CycleWork], nodes: List[GraphNode], state: CycleSear
 
 @pure
 pub cycles(nodes: List[GraphNode]): List[Cycle] ->
-    let roots = cycle_work_at(CargoMetadata.node_names(nodes), List.new[String](), List.new[CycleWork]());
-    let state =
-        search_cycles(
-            roots,
-            nodes,
-            CycleSearch(cycles = List.new[Cycle](), complete = List.new[String]()),
-        );
+    let roots = cycle_work_at(CargoMetadata.node_names(nodes), List[String](), List[CycleWork]());
+    let state = search_cycles(roots, nodes, CycleSearch(cycles = List[Cycle](), complete = List[String]()));
     SourceInventory.reverse(state.cycles).
 
 @pure
@@ -192,7 +187,7 @@ reachable(
         [name | rest] ->
             if {
                 name == origin or CargoMetadata.contains(reached, name) -> reachable(origin, rest, reached, nodes);
-                true -> let next = direct_dependents(name, nodes, List.new[String]());
+                true -> let next = direct_dependents(name, nodes, List[String]());
                 reachable(
                     origin,
                     List.concat(next, rest),
@@ -204,7 +199,7 @@ reachable(
 
 @pure
 pub transitive_dependents(name: String, nodes: List[GraphNode]): List[String] ->
-    reachable(name, direct_dependents(name, nodes, List.new[String]()), List.new[String](), nodes).
+    reachable(name, direct_dependents(name, nodes, List[String]()), List[String](), nodes).
 
 @pure
 blast_at(
@@ -221,7 +216,7 @@ blast_at(
 
 @pure
 pub blast_radius(nodes: List[GraphNode]): List[BlastRadius] ->
-    blast_at(nodes, nodes, List.new[BlastRadius]()).
+    blast_at(nodes, nodes, List[BlastRadius]()).
 
 @pure
 pub maximum_blast(values: List[BlastRadius], maximum: Int): Int ->

@@ -47,7 +47,7 @@ pub decorate(request: Request, response: Response): Response ->
         None -> response.with_header("X-Source", "missing")
     }.
 pub router(): Router ->
-    Router.new().use(gate).map_response(decorate)
+    Router().use(gate).map_response(decorate)
         .websocket("/socket", WebSocket.endpoint(8, 1024).paired_callbacks(
             "waiting", "first", "second", "left",
             (frame: String) -> Process.sleep(Process.timer(1)); "source:" + frame, cancelled))

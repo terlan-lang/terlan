@@ -17,7 +17,7 @@ pub failed_closed(): Unit ->
     Process.sleep(Process.timer(1));
     let _invalid = Sse.response([Sse.data("never emitted").with_name("bad\nname")]);
     Unit.
-pub router(): Router -> Router.new().websocket("/socket",
+pub router(): Router -> Router().websocket("/socket",
     WebSocket.endpoint(4, 1024).callbacks(opened, inbound, writable, closed, cancelled)).
 "#;
 

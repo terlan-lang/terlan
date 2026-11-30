@@ -92,7 +92,7 @@ pub start[Resource](
  * and normalizes adapter failures into the standard typed error channel.
  */
 @target.vm {process_mailbox: true}
-pub (bridge: NativeBridge[Resource]) call[Command, Reply](
+pub (bridge: NativeBridge[Resource]) call[Resource, Command, Reply](
     command: Command,
 )[NativeTransfer[Command], NativeTransfer[Reply]]: Result[Reply, Error] ->
     native.
@@ -106,7 +106,7 @@ pub (bridge: NativeBridge[Resource]) call[Command, Reply](
  * without exposing handle generations or disposal messages to Terlan source.
  */
 @target.vm {process_mailbox: true}
-pub (mut bridge: NativeBridge[Resource]) dispose(): Unit ->
+pub (mut bridge: NativeBridge[Resource]) dispose[Resource](): Unit ->
     native.
 
 /**
@@ -118,5 +118,5 @@ pub (mut bridge: NativeBridge[Resource]) dispose(): Unit ->
  * any required native disposal policy has run.
  */
 @target.vm {process_mailbox: true}
-pub (mut bridge: NativeBridge[Resource]) stop(): Unit ->
+pub (mut bridge: NativeBridge[Resource]) stop[Resource](): Unit ->
     native.

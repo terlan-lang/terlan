@@ -46,7 +46,7 @@ pub check(): Bool ->
     incoming.put("key", "after");
     jar.get("key") == Some("before") and jar.get("empty") == Some("")
         and jar.get("missing") == None and jar.headers() == {pending}
-        and from_map(Map.new[String, String]()).get("key") == None.
+        and from_map(Map[String, String]()).get("key") == None.
 "#
                 ),
                 include_str!("../../../../../std/core/Atom.terl"),

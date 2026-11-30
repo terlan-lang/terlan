@@ -39,7 +39,7 @@ entry(): Bool ->
 (when {
     Some(paths) <-
         if {
-            force_full -> Some(List.new[String]());
+            force_full -> Some(List[String]());
             true -> changed_paths(base, head)
         };
     Ok(_) <-

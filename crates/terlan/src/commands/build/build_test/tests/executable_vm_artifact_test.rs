@@ -73,7 +73,7 @@ import std.http.{Request, Response, Router}.
 import type std.http.{Request, Response, Router}.
 
 pub health(_request: Request): Response -> Response.text("ok", 200).
-pub router(): Router -> Router.new().get("/health", health).
+pub router(): Router -> Router().get("/health", health).
 "#,
     )
     .expect("write service router");

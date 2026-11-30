@@ -1,11 +1,6 @@
 {
   "functions": [
     {
-      "arity": 0,
-      "name": "new",
-      "operation": "std.native.collections.vector.new"
-    },
-    {
       "arity": 1,
       "name": "from_list",
       "operation": "std.native.collections.vector.from_list"

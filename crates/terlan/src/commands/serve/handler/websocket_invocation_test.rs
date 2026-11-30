@@ -32,7 +32,7 @@ pub terminal_cancelled(_reason: String): Unit ->
     let _wake = Process.receive_string();
     Unit.
 pub router(): Router ->
-    Router.new().websocket(
+    Router().websocket(
         "/socket",
         WebSocket.endpoint(4, 1024).callbacks(opened, inbound, writable, closed, cancelled)
     ).

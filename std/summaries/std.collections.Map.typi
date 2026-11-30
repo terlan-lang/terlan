@@ -39,17 +39,6 @@ pub (mut map: Map[K, V]) clear(): Unit.
 @pure
 pub (map: Map[K, V]) contains_key(key: K): Bool.
 
-/// Creates a map from explicit key-value entry tuples.
-///
-/// Input: one `List[{K, V}]`.
-/// Output: a `Map[K, V]` containing the supplied entries.
-/// Transformation: lowers through the compiler-owned `core.map.from_entries`
-/// intrinsic. Backends choose the efficient map representation and duplicate
-/// key handling behind the portable `Map[K, V]` contract.
-
-@pure
-pub from_entries[K, V](entries: List[{K, V}]): Map[K, V].
-
 /// Looks up a value by key.
 ///
 /// Input: one `Map[K, V]` receiver and one key of type `K`.
@@ -82,16 +71,6 @@ pub (map: Map[K, V]) is_empty(): Bool.
 
 @pure
 pub (map: Map[K, V]) iterator(): std.collections.Iterator[{K, V}].
-
-/// Creates an empty map.
-///
-/// Input: no value input.
-/// Output: an empty `Map[K, V]`.
-/// Transformation: lowers through the compiler-owned `core.map.new`
-/// intrinsic, using the selected backend's canonical empty-map value.
-
-@pure
-pub new[K, V](): Map[K, V].
 
 /// Inserts or replaces a key-value entry.
 ///
@@ -135,14 +114,17 @@ pub (map: Map[K, V]) size(): Int.
 @pure
 pub (map: Map[K, V]) take[K, V](key: K): {std.core.Option[V], Map[K, V]}.
 
-/// Constructs a map from explicit key-value entry tuples.
-///
-/// Input: zero or more `{K, V}` entries.
-/// Output: a `Map[K, V]` containing the supplied entries.
-/// Transformation: uses constructor varargs to pack positional entries into a
-/// portable list and delegates to `from_entries` so backend-specific map
-/// representation stays behind the intrinsic boundary. Later duplicate keys
-/// replace earlier keys according to the backend map contract.
+/// Converts key-value entries into a map. Later entries replace earlier duplicate keys.
+
+pub trait ToMap[Source, K, V] {
+    @pure
+    to_map(values: Source): Map[K, V].
+}.
+
+pub impl ToMap[std.collections.List[{K, V}], K, V] for std.collections.List[{K, V}] {
+}.
+
+/// Constructs a map from positional `{key, value}` pairs. Later duplicate keys replace earlier values.
 
 pub constructor Map[K, V] {
     (...entries: {K, V}): Map[K, V] ->

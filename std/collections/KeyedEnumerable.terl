@@ -6,6 +6,7 @@
  */
 module std.collections.KeyedEnumerable.
 
+import std.collections.Map.{ToMap}.
 import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Some}.
 import std.core.Unit.
@@ -42,9 +43,9 @@ pub impl KeyedEnumerable[std.collections.Map] for std.collections.Map {
     each(collection: Map[K, V], cb: ({K, V}) -> Unit): Unit ->
         collection.iterator().each(cb).
     map[U](collection: Map[K, V], cb: (V) -> U): Map[K, U] ->
-        Map.from_entries(map_keyed_iterator(collection.iterator(), cb)).
+        map_keyed_iterator(collection.iterator(), cb).to_map().
     filter(collection: Map[K, V], predicate: ({K, V}) -> Bool): Map[K, V] ->
-        Map.from_entries(filter_keyed_iterator(collection.iterator(), predicate)).
+        filter_keyed_iterator(collection.iterator(), predicate).to_map().
     fold[U](collection: Map[K, V], initial: U, reducer: (U, {K, V}) -> U): U ->
         fold_iterator(collection.iterator(), initial, reducer).
 }.
@@ -55,7 +56,7 @@ pub impl KeyedEnumerable[std.collections.Map] for std.collections.Map {
  * Input: one `Iterator[{K, V}]` and a callback from `V` to `U`.
  * Output: a `List[{K, U}]` containing transformed values with original keys.
  * Transformation: recursively consumes explicit iterator state and rebuilds
- * entries for `Map.from_entries`.
+ * entries for the `to_map()` conversion.
  */
 map_keyed_iterator[K, V, U](iterator: Iterator[{K, V}], cb: (V) -> U): List[{K, U}] ->
     case Iterator.next(iterator) {
@@ -70,7 +71,7 @@ map_keyed_iterator[K, V, U](iterator: Iterator[{K, V}], cb: (V) -> U): List[{K, 
  * Input: one `Iterator[{K, V}]` and a predicate over map entries.
  * Output: a `List[{K, V}]` containing entries whose predicate result is `true`.
  * Transformation: recursively consumes explicit iterator state and rebuilds
- * entries for `Map.from_entries`.
+ * entries for the `to_map()` conversion.
  */
 filter_keyed_iterator[K, V](
     iterator: Iterator[{K, V}],

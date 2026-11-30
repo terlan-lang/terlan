@@ -278,7 +278,12 @@ pub(super) fn run_terlan_vm_tests(args: &TestArgs, state: CliState) -> ExitCode 
     }
     let mut coverage = args.coverage.then(DeclarationCoverage::default);
     let status = run_terlan_vm_test_file(args, state, coverage.as_mut());
-    finish_declaration_coverage(status, args.coverage_threshold, coverage.as_ref())
+    finish_declaration_coverage(
+        status,
+        args.coverage_threshold,
+        coverage.as_ref(),
+        !args.coverage_sources.is_empty(),
+    )
 }
 
 /// Executes one Terlan VM test file and optionally contributes native coverage.
@@ -535,6 +540,7 @@ pub(super) fn finish_declaration_coverage(
     status: ExitCode,
     threshold: Option<u8>,
     coverage: Option<&DeclarationCoverage>,
+    explicit_sources: bool,
 ) -> ExitCode {
     if status != ExitCode::SUCCESS {
         return status;
@@ -542,7 +548,7 @@ pub(super) fn finish_declaration_coverage(
     let Some(coverage) = coverage else {
         return status;
     };
-    match coverage.finish(threshold) {
+    match coverage.finish(threshold, explicit_sources) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => {
             eprintln!(

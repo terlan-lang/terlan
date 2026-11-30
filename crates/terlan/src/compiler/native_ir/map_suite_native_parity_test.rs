@@ -20,12 +20,12 @@ module map_suite_native.\n\
 \n\
 import std.collections.{List, Map}.\n\
 import std.collections.Iterator.{next}.\n\
-import std.collections.Map.{contains_key as map_contains, size as map_size}.\n\
+import std.collections.Map.{ToMap, contains_key as map_contains, size as map_size}.\n\
 import std.core.Option.{None, Some}.\n\
 \n\
 pub values(): Map[String, Int] ->\n\
-    Map.from_entries([{\"first\", 1}, {\"second\", 2}, {\"first\", 3}]).\n\
-pub empty(): Map[String, Int] -> Map.new[String, Int]().\n\
+    Map({\"first\", 1}, {\"second\", 2}, {\"first\", 3}).\n\
+pub empty(): Map[String, Int] -> Map[String, Int]().\n\
 \n\
 pub size_contract(): Bool -> values().size() == 2.\n\
 pub empty_contract(): Bool -> empty().is_empty() and empty().size() == 0.\n\
@@ -42,17 +42,17 @@ pub missing_contract(): Bool ->\n\
 pub contains_contract(): Bool ->\n\
     values().contains_key(\"second\") and values().contains_key(\"missing\") == false.\n\
 pub pattern_contract(): Bool ->\n\
-    case Map.from_entries([{\"first\", 3}]) {\n\
+    case Map({\"first\", 3}) {\n\
         {first: found} -> found == 3;\n\
         _ -> false\n\
     }.\n\
 pub guarded_pattern_contract(): Bool ->\n\
-    case Map.from_entries([{\"first\", 3}]) {\n\
+    case Map({\"first\", 3}) {\n\
         {first: found} where found == 3 -> true;\n\
         _ -> false\n\
     }.\n\
 pub from_entries_contract(): Bool ->\n\
-    map_size(Map.from_entries([{\"only\", 9}])) == 1.\n\
+    map_size(Map({\"only\", 9})) == 1.\n\
 pub take_contract(): Bool ->\n\
     case Map.take(values(), \"first\") {\n\
         {Some(value), remaining} ->\n\
@@ -65,14 +65,14 @@ pub take_missing_contract(): Bool ->\n\
         {Some(_), _} -> false\n\
     }.\n\
 pub mutation_contract(): Bool ->\n\
-    let users = Map.new[String, Int]();\n\
+    let users = Map[String, Int]();\n\
     users.put(\"first\", 1);\n\
     users.put(\"second\", 2);\n\
     users.put(\"first\", 3);\n\
     users.remove(\"second\");\n\
     users.size() == 1 and users.contains_key(\"second\") == false.\n\
 pub iterator_contract(): Bool ->\n\
-    case next(Map.from_entries([{1, 10}, {2, 20}]).iterator()) {\n\
+    case next(Map({1, 10}, {2, 20}).iterator()) {\n\
         Some({value: {key, value}, next: _rest}) -> key == 1 and value == 10;\n\
         None -> false\n\
     }.\n\
@@ -109,11 +109,11 @@ pub type None = std.core.Option.None.
 pub type Some[T] = {Atom["some"], value: T}.
 pub type Option[T] = None | Some[T].
 pub get(): Bool ->
-    let values = Map.from_entries([{"status", "ok"}]);
+    let values = Map({"status", "ok"});
     values.get("status") == Some("ok")
         and (case values.get("missing") { None -> true; Some(_value) -> false }).
 pub take(): Bool ->
-    case Map.from_entries([{"status", "ok"}]).take("status") {
+    case Map({"status", "ok"}).take("status") {
         {Some(value), remaining} -> value == "ok" and remaining.is_empty();
         {None, _remaining} -> false
     }.
@@ -135,11 +135,12 @@ fn returned_entry_lists_execute_as_map_inputs() {
         r#"
 module returned_map_entries.
 import std.collections.{List, Map}.
+import std.collections.Map.{ToMap}.
 entries(count: Int): List[{String, Int}] ->
     if { count <= 0 -> []; true -> [{"key", count} | entries(count - 1)] }.
-from_parameter(values: List[{String, Int}]): Map[String, Int] -> Map.from_entries(values).
+from_parameter(values: List[{String, Int}]): Map[String, Int] -> values.to_map().
 pub check(): Bool ->
-    Map.from_entries(entries(3)).size() == 1
+    entries(3).to_map().size() == 1
     and from_parameter([{"other", 7}]).size() == 1.
 "#,
     );
@@ -197,7 +198,7 @@ fn large_map_crosses_the_indexed_threshold_through_linked_native_object() {
         "module map_suite_large_native.\n\n\
          import std.collections.Map.\n\
          import std.core.Option.{{None, Some}}.\n\n\
-         pub values(): Map[Int, Int] -> Map.from_entries([{entries}]).\n\
+         pub values(): Map[Int, Int] -> Map({entries}).\n\
          pub contract(): Bool ->\n\
              case values().get(159) {{\n\
                  Some(value) -> values().size() == 160 and value == 477;\n\

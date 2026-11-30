@@ -36,7 +36,7 @@ renderer_sources_hold(root: String): Bool ->
 
 marker_files_hold(files: List[TextFile], markers: List[String]): Bool ->
     case files {
-        [] -> markers == List.new[String]();
+        [] -> markers == List[String]();
         [file | file_rest] ->
             case markers {
                 [] -> false;

@@ -300,7 +300,7 @@ if {
             )
             .put("features", string_array(["metrics", "testing"]))
             .put("license", Json.string("BSD-3-Clause"))
-            .put("selectable_features", string_array(List.new[String]()))
+            .put("selectable_features", string_array(List[String]()))
             .put("version", Json.string("5.11.0")),
     )
 }).

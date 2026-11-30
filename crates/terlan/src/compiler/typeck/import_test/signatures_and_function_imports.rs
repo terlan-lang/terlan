@@ -812,11 +812,11 @@ pub demo(): Int ->\n\
 /// Inputs:
 /// - A provider interface under `std.collections.List`.
 /// - A consumer using `import std.collections.{List}.` and calling
-///   `List.new()`.
+///   `List()`.
 ///
 /// Output:
-/// - Test passes when the selected uppercase import binds `List` as a module
-///   alias for remote-call typechecking.
+/// - Test passes when the selected uppercase type import exposes the matching
+///   constructor without an explicit function import.
 ///
 /// Transformation:
 /// - Expands braced uppercase import items into the same module alias map used
@@ -826,14 +826,14 @@ fn syntax_output_collapsed_uppercase_imports_typecheck_module_alias_calls() {
     let interface_source = "\
 module std.collections.List.\n\
 pub type List[T] = Dynamic.\n\
-pub new[T](): List[T].\n\
+pub constructor List[T] { (): List[T] -> native }.\n\
 ";
     let diagnostics = check_syntax_output_with_interface(
         "\
 module collapsed_module_alias_consumer.\n\
 import std.collections.{List}.\n\
 pub demo(): List[Int] ->\n\
-    List.new().\n\
+    List().\n\
 ",
         interface_source,
     );

@@ -16,7 +16,7 @@ import type release_promotion.PreparationOwner.Owner.
 import type std.core.Result.
 
 source_inputs(paths: List[String]): List[String] ->
-    source_inputs_at(paths, List.new[String]()).
+    source_inputs_at(paths, List[String]()).
 
 /**
  * Stable reverse source order; large inventories use constant caller space.

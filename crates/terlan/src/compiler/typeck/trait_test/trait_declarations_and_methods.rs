@@ -854,6 +854,35 @@ pub describe(value: User): String ->\n\
     );
 }
 
+/// Imported blanket implementations retain receiver and result variables.
+#[test]
+pub(super) fn imported_generic_impl_resolves_receiver_result_relationship() {
+    let provider = r#"
+module conversion.Contract.
+import type std.collections.List.
+pub trait Convert[Source, Value] {
+    convert(value: Source): Value.
+}.
+pub impl Convert[List[T], T] for List[T] {
+    convert(values: List[T]): T -> values[0].
+}.
+"#;
+    let diagnostics = check_syntax_output_with_interfaces(
+        r#"
+module conversion.Consumer.
+import conversion.Contract.{Convert}.
+import type std.collections.List.
+pub sample(values: List[Int]): Int -> values.convert().
+"#,
+        &[
+            provider,
+            include_str!("../../../../../../std/collections/List.terl"),
+        ],
+    );
+
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
+}
+
 /// Verifies HKT trait implementations specialize constructor parameters.
 ///
 /// Inputs:

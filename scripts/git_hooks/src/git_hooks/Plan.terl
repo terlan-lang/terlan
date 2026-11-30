@@ -34,7 +34,20 @@ pub artifact_bootstrap(paths: List[String]): Bool ->
         or affected(paths, "scripts/build_typed_validator.sh", "").
 
 pub grammar(paths: List[String]): Bool ->
-    syntax(paths) or affected(paths, "scripts/self_validation/EbnfValidator.terls", "").
+    syntax_contract_sources(paths)
+        or affected(paths, "docs/grammar/", "")
+        or affected(paths, "tree-sitter-terlan/", "")
+        or affected(paths, "scripts/self_validation/EbnfValidator.terls", "").
+
+syntax_contract_sources(paths: List[String]): Bool ->
+    case paths {
+        [] -> false;
+        [path | rest] ->
+            String.starts_with(path, "crates/terlan/src/compiler/syntax/")
+    and not String.starts_with(path, "crates/terlan/src/compiler/syntax/formatter")
+    and not String.starts_with(path, "crates/terlan/src/compiler/syntax/build_support/")
+                or syntax_contract_sources(rest)
+    }.
 
 pub js_bindings(paths: List[String]): Bool ->
     syntax(paths)
@@ -157,7 +170,7 @@ pub preflight_lanes(paths: List[String]): List[String] ->
                                                                     selected(
                                                                         terlan_format(paths),
                                                                         "terlan-format",
-                                                                        List.new[String](),
+                                                                        List[String](),
                                                                     ),
                                                                 ),
                                                             ),
@@ -192,7 +205,7 @@ pub prefixed_hosted_preflight_lanes(paths: List[String]): List[String] ->
 
 without_hosted_preflight_lanes(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             if {
                 hosted_preflight_owns(value) -> without_hosted_preflight_lanes(rest);
@@ -210,7 +223,7 @@ hosted_preflight_owns(value: String): Bool ->
 
 prefix_preflight_lanes(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [String.append("preflight:", value) | prefix_preflight_lanes(rest)]
     }.
 
@@ -220,7 +233,7 @@ prefix_preflight_lanes(values: List[String]): List[String] ->
  */
 pub specialized_terlan_tests(paths: List[String]): List[String] ->
     case paths {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [path | rest] ->
             if {
                 specialized_terlan_test(path) -> [path | specialized_terlan_tests(rest)];
@@ -233,14 +246,15 @@ pub prefixed_specialized_terlan_tests(paths: List[String]): List[String] ->
 
 prefix_specialized_terlan_tests(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             [String.append("specialized-test:", value) | prefix_specialized_terlan_tests(rest)]
     }.
 
 @pure
 specialized_terlan_test(path: String): Bool ->
-    String.starts_with(path, "scripts/self_validation/") and String.ends_with(path, "Test.terl")
+    String.starts_with(path, "tests/std/negative/") and String.ends_with(path, "Test.terl")
+        or String.starts_with(path, "scripts/self_validation/") and String.ends_with(path, "Test.terl")
         or String.starts_with(path, "scripts/benchmarks/compilation/") and String.ends_with(path, "Test.terl")
         or String.starts_with(path, "scripts/llm_native/") and String.ends_with(path, "Test.terl")
         or String.ends_with(path, "BenchmarkTest.terl").
@@ -453,7 +467,7 @@ pub command_lanes(paths: List[String]): List[String] ->
                                 selected(
                                     affected(paths, "crates/terlan/src/commands/init/", ".rs"),
                                     "commands-init",
-                                    selected(other_commands(paths), "commands", List.new[String]()),
+                                    selected(other_commands(paths), "commands", List[String]()),
                                 ),
                             ),
                         ),
@@ -748,39 +762,39 @@ pub lanes(paths: List[String]): List[String] ->
     let orchestrator_rust =
         if {
             test_orchestrator(paths) and not bootstrap(paths) -> ["test-orchestrator"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let boundary_rust =
         if {
             rust_boundary_audit(paths) -> ["rust-boundary-audit"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let focused_crates =
         append(
             if {
                 native_planning(paths) -> ["native-planning"];
-                true -> List.new[String]()
+                true -> List[String]()
             },
             append(
                 if {
                     process_owner(paths) -> ["process-owner"];
-                    true -> List.new[String]()
+                    true -> List[String]()
                 },
                 if {
                     type_fuzz(paths) -> ["type-fuzz"];
-                    true -> List.new[String]()
+                    true -> List[String]()
                 },
             ),
         );
     let command_rust =
         if {
             commands(paths) -> command_lanes(paths);
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let cli_rust =
         if {
             cli_integration(paths) -> ["cli-integration"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let compiler_rust =
         if {
@@ -790,27 +804,27 @@ pub lanes(paths: List[String]): List[String] ->
             compiler(paths) -> ["compiler", "phase"];
             syntax(paths) or build_support(paths) -> ["syntax", "phase"];
             phase(paths) -> ["phase"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let runtime_rust =
         if {
             runtime(paths) -> ["runtime"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let validation_rust =
         if {
             validation(paths) -> ["validation"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let quality_rust =
         if {
             quality(paths) -> ["quality"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let workspace_rust =
         if {
             workspace(paths) -> ["workspace"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let source_rust =
         append(
@@ -843,7 +857,7 @@ pub lanes(paths: List[String]): List[String] ->
     let workflows =
         if {
             workflow(paths) -> ["workflow"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let sources =
         if {
@@ -889,22 +903,22 @@ pub lanes(paths: List[String]): List[String] ->
     let native =
         if {
             native_bindings(paths) -> ["native-bindings"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let vm =
         if {
             vm_contracts(paths) -> ["vm-contracts"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let core =
         if {
             core_contracts(paths) -> ["core-contracts"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let css =
         if {
             typed_css(paths) -> ["typed-css"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     append(["shell" | native], append(vm, append(core, append(css, append(proved, contracted))))).
 
@@ -932,7 +946,7 @@ minimal_test_lanes(values: List[String]): List[String] ->
 
 retain_minimal_test_lanes(selected: List[String], remaining: List[String]): List[String] ->
     case remaining {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [lane | rest] ->
             if {
                 test_lane_is_superseded(selected, lane) -> retain_minimal_test_lanes(selected, rest);
@@ -1016,7 +1030,7 @@ test_lane_priority(): List[String] ->
 
 selected_priority_lanes(priority: List[String], values: List[String]): List[String] ->
     case priority {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [lane | rest] ->
             if {
                 contains_lane(values, lane) -> [lane | selected_priority_lanes(rest, values)];
@@ -1026,7 +1040,7 @@ selected_priority_lanes(priority: List[String], values: List[String]): List[Stri
 
 remaining_lanes(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [lane | rest] ->
             if {
                 contains_lane(test_lane_priority(), lane) -> remaining_lanes(rest);
@@ -1042,7 +1056,7 @@ contains_lane(values: List[String], expected: String): Bool ->
 
 without_hosted_lanes(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             if {
                 value == "summaries" or value == "workflow" -> without_hosted_lanes(rest);

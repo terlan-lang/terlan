@@ -1,5 +1,8 @@
 use super::*;
-use crate::terlan_hir::resolve_syntax_module_output;
+use crate::terlan_hir::{
+    checked_in_std_interfaces_for_module, resolve_syntax_module_output,
+    resolve_syntax_module_output_with_interfaces,
+};
 use crate::terlan_syntax::parse_module_as_syntax_output;
 
 /// Returns one named function's typed Core body.
@@ -61,10 +64,11 @@ fn explicit_list_element_type_survives_core_lowering() {
     let module = parse_module_as_syntax_output(
         "module core_list_intrinsics.\n\n\
          import std.collections.List.\n\n\
-         pub strings(): List[String] -> List.new[String]().\n",
+         pub strings(): List[String] -> List[String]().\n",
     )
     .expect("parse List intrinsic fixture");
-    let resolved = resolve_syntax_module_output(&module).module;
+    let interfaces = checked_in_std_interfaces_for_module(&module);
+    let resolved = resolve_syntax_module_output_with_interfaces(&module, &interfaces).module;
     let core = lower_syntax_module_output_to_core(&module, &resolved);
 
     assert!(matches!(

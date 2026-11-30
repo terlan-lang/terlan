@@ -10,6 +10,7 @@ module std.js.Array.
 
 import type std.collections.Index.{IndexGet}.
 import type std.collections.{Iterable, Iterator, List}.
+import type std.js.ReadonlyArray.{ReadonlyArray}.
 
 /**
  * Represents a JavaScript-native array value.
@@ -22,14 +23,39 @@ import type std.collections.{Iterable, Iterator, List}.
 pub opaque type Array[T].
 
 /**
- * Converts a portable list into a JavaScript-native array.
- *
- * Input: one portable `List[T]`.
- * Output: one `Array[T]` with the same value order.
- * Transformation: asks the JavaScript target backend to allocate or wrap a
- * JavaScript array from the portable list representation.
+ * Constructs an empty JavaScript array. Convert existing lists with `to_array()`.
  */
-pub from_list(values: List[T]): Array[T] ->
+pub constructor Array[T] {
+    (): Array[T] ->
+        from_list([])
+}.
+
+/**
+ * Copies the list values into a JavaScript array in source order.
+ * Chain array operations directly on the result, for example `values.to_array().length()`.
+ */
+pub trait ToArray[Source, T] {
+    to_array(values: Source): Array[T].
+}.
+
+/**
+ * Enables `to_array()` chaining on a portable list.
+ */
+pub impl ToArray[List[T], T] for List[T] {
+    to_array(values: List[T]): Array[T] ->
+        from_list(values).
+}.
+
+/**
+ * Implements JavaScript array allocation for construction and list conversion.
+ */
+from_list(values: List[T]): Array[T] ->
+    native.
+
+/**
+ * Uses the same native array through its readonly binding type.
+ */
+pub (array: Array[T]) as_readonly(): ReadonlyArray[T] ->
     native.
 
 /**

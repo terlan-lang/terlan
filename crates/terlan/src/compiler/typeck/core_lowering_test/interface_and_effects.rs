@@ -461,7 +461,7 @@ module core_collection_receiver_sequence.\n\
 import std.collections.List.\n\
 \n\
 pub run(): Bool ->\n\
-    let values = List.new();\n\
+    let values = List();\n\
     values.push(1);\n\
     values.push(2);\n\
     values.length() == 2.\n\

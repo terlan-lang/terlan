@@ -38,9 +38,9 @@ fn deployment_evaluates_returned_routes_and_imported_handlers() {
             "{IMPORTS}
 pub home(_request: Request): Response -> Response.text(\"home\").
 pub make(): Router ->
-    let _unused = Router.new().get(\"/phantom\", home);
+    let _unused = Router().get(\"/phantom\", home);
     let prefix = \"/api\";
-    Router.new().get(\"/\", home).group(prefix, (child) ->
+    Router().get(\"/\", home).group(prefix, (child) ->
         child.get(\"/users/:id\", home).get(\"/captured\", (_request) -> Response.text(prefix))).
 "
         ),
@@ -81,7 +81,7 @@ fn deployment_evaluates_grouped_fallback_and_source_edits() {
 pub home(_request: Request): Response -> Response.text(\"home\").
 pub router(): Router ->
     let prefix = \"/admin\";
-    Router.new().group(prefix, (child) -> child.fallback(home)).
+    Router().group(prefix, (child) -> child.fallback(home)).
 "
     );
     write_source(root.path(), "Http", &source);
@@ -116,7 +116,7 @@ pub router(): Router ->
 #[test]
 fn deployment_rejects_conflicting_router_modules_and_invalid_descriptors() {
     let root = project();
-    let source = format!("{IMPORTS}\npub home(_request: Request): Response -> Response.text(\"ok\").\npub router(): Router -> Router.new().get(\"/same\", home).");
+    let source = format!("{IMPORTS}\npub home(_request: Request): Response -> Response.text(\"ok\").\npub router(): Router -> Router().get(\"/same\", home).");
     write_source(root.path(), "Http", &source);
     write_source(root.path(), "Other", &source);
     let error = plan(root.path()).unwrap_err();
@@ -146,8 +146,8 @@ fn deployment_does_not_accept_discarded_health_routes_or_invoke_other_arities() 
             "{IMPORTS}
 pub home(_request: Request): Response -> Response.text(\"ok\").
 pub router(): Router ->
-    let _discarded = Router.new().get(\"/health\", home);
-    Router.new().
+    let _discarded = Router().get(\"/health\", home);
+    Router().
 "
         ),
     );

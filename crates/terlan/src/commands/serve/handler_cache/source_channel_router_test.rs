@@ -30,7 +30,7 @@ import std.http.{Router, Sse, WebSocket}.
 import type std.http.Router.Router.
 pub router(): Router ->
     let prefix = "/computed";
-    Router.new()
+    Router()
         .sse(prefix + "/events", Sse.endpoint_with_keep_alive(2 + 2, 1024, 15000)
             .callbacks(opened, received, writable, closed, cancelled))
         .websocket(prefix + "/socket", WebSocket.endpoint(4, 1024)

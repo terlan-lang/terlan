@@ -18,7 +18,7 @@ pub resolves_and_splits_a_tcp_header(): Bool ->
             protocol_shape_set(
                 "transport",
                 List(tcp_header_shape()),
-                List.new[std.binary.Binary.ProtocolShapeAlias](),
+                List[std.binary.Binary.ProtocolShapeAlias](),
             );
         Ok(shape) <- protocol_shape_set_resolve(set, "tcp_header");
         Ok({header, body}) <- decode_fixed_header(shape, payload)

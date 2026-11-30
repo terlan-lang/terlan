@@ -23,14 +23,7 @@ import type std.collections.List.
 pub opaque type Map[K, V].
 
 /**
- * Constructs a map from explicit key-value entry tuples.
- *
- * Input: zero or more `{K, V}` entries.
- * Output: a `Map[K, V]` containing the supplied entries.
- * Transformation: uses constructor varargs to pack positional entries into a
- * portable list and delegates to `from_entries` so backend-specific map
- * representation stays behind the intrinsic boundary. Later duplicate keys
- * replace earlier keys according to the backend map contract.
+ * Constructs a map from positional `{key, value}` pairs. Later duplicate keys replace earlier values.
  */
 pub constructor Map[K, V] {
     (...entries: {K, V}): Map[K, V] ->
@@ -38,31 +31,12 @@ pub constructor Map[K, V] {
 }.
 
 /**
- * Creates an empty map.
- *
- * Input: no value input.
- * Output: an empty `Map[K, V]`.
- * Transformation: lowers through the compiler-owned `core.map.new`
- * intrinsic, using the selected backend's canonical empty-map value.
+ * Implements allocation for the constructor and `to_map` conversion.
  */
 @pure
 @compiler.intrinsic
-pub new[K, V](): Map[K, V] ->
-    {}.
-
-/**
- * Creates a map from explicit key-value entry tuples.
- *
- * Input: one `List[{K, V}]`.
- * Output: a `Map[K, V]` containing the supplied entries.
- * Transformation: lowers through the compiler-owned `core.map.from_entries`
- * intrinsic. Backends choose the efficient map representation and duplicate
- * key handling behind the portable `Map[K, V]` contract.
- */
-@pure
-@compiler.intrinsic
-pub from_entries[K, V](entries: List[{K, V}]): Map[K, V] ->
-    new().
+from_entries[K, V](entries: List[{K, V}]): Map[K, V] ->
+    native.
 
 /**
  * Returns whether a map contains no entries.
@@ -128,7 +102,7 @@ pub (map: Map[K, V]) contains_key(key: K): Bool -> false.
 @pure
 @compiler.intrinsic
 pub (map: Map[K, V]) take[K, V](key: K): {Option[V], Map[K, V]} ->
-    {None, map}.
+    native.
 
 /**
  * Creates an iterator over key-value entries.
@@ -142,7 +116,7 @@ pub (map: Map[K, V]) take[K, V](key: K): {Option[V], Map[K, V]} ->
 @pure
 @compiler.intrinsic
 pub (map: Map[K, V]) iterator(): Iterator[{K, V}] ->
-    map.
+    native.
 
 /**
  * Inserts or replaces a key-value entry.
@@ -183,3 +157,19 @@ pub (mut map: Map[K, V]) remove(key: K): Unit ->
 @compiler.intrinsic
 pub (mut map: Map[K, V]) clear(): Unit ->
     map.
+
+/**
+ * Converts key-value entries into a map. Later entries replace earlier duplicate keys.
+ */
+pub trait ToMap[Source, K, V] {
+    @pure
+    to_map(values: Source): Map[K, V].
+}.
+
+/**
+ * Enables `to_map()` chaining on a portable list.
+ */
+pub impl ToMap[List[{K, V}], K, V] for List[{K, V}] {
+    to_map(values: List[{K, V}]): Map[K, V] ->
+        from_entries(values).
+}.

@@ -44,23 +44,27 @@ pub struct TreeUsage {
     symbolic_link_count: Int,
 }.
 
-@pure
-pub new(code: Atom, message: String, path: String): DirectoryError ->
-    DirectoryError(code = code, message = message, path = path).
+/**
+ * Constructs a DirectoryError value.
+ */
+pub constructor DirectoryError {
+    (code: DirectoryErrorCode, message: String, path: String): DirectoryError ->
+        DirectoryError {code: code, message: message, path: path}
+}.
 
 /**
  * Returns the sorted immediate children of `path`.
  */
 @compiler.intrinsic
 pub entries(path: String): Result[List[String], DirectoryError] ->
-    Err(new(Unknown, "unknown directory error", path)).
+    Err(DirectoryError(Unknown, "unknown directory error", path)).
 
 /**
  * Returns sorted regular files below `path` without following symlinks.
  */
 @compiler.intrinsic
 pub files_recursive(path: String): Result[List[String], DirectoryError] ->
-    Err(new(Unknown, "unknown directory error", path)).
+    Err(DirectoryError(Unknown, "unknown directory error", path)).
 
 /**
  * Returns sorted regular files while pruning directories by exact basename.
@@ -70,7 +74,7 @@ pub files_recursive_excluding(
     path: String,
     excluded_directory_names: List[String],
 ): Result[List[String], DirectoryError] ->
-    Err(new(Unknown, "unknown directory error", path)).
+    Err(DirectoryError(Unknown, "unknown directory error", path)).
 
 /**
  * Finds directories with one exact basename below `path`.
@@ -86,14 +90,14 @@ pub find_named_recursive_excluding(
     name: String,
     excluded_directory_names: List[String],
 ): Result[List[String], DirectoryError] ->
-    Err(new(Unknown, "unknown directory error", path)).
+    Err(DirectoryError(Unknown, "unknown directory error", path)).
 
 /**
  * Measures a directory tree without following symbolic links.
  */
 @compiler.intrinsic
 pub tree_usage(path: String): Result[TreeUsage, DirectoryError] ->
-    Err(new(Unknown, "unknown directory error", path)).
+    Err(DirectoryError(Unknown, "unknown directory error", path)).
 
 /**
  * Copies one directory tree into a destination that does not yet exist.
@@ -107,7 +111,7 @@ pub copy_tree_excluding(
     destination: String,
     excluded_entry_names: List[String],
 ): Result[Unit, DirectoryError] ->
-    Err(new(Unknown, "unknown directory error", source)).
+    Err(DirectoryError(Unknown, "unknown directory error", source)).
 
 /**
  * Creates a symbolic link at `link_path` pointing to an existing directory.
@@ -117,25 +121,25 @@ pub copy_tree_excluding(
  */
 @compiler.intrinsic
 pub create_symbolic_link(target_directory: String, link_path: String): Result[Unit, DirectoryError] ->
-    Err(new(Unknown, "unknown directory error", link_path)).
+    Err(DirectoryError(Unknown, "unknown directory error", link_path)).
 
 /**
  * Creates `path` and every missing parent.
  */
 @compiler.intrinsic
 pub create_all(path: String): Result[Unit, DirectoryError] ->
-    Err(new(Unknown, "unknown directory error", path)).
+    Err(DirectoryError(Unknown, "unknown directory error", path)).
 
 /**
  * Removes one directory tree without traversing symlink targets.
  */
 @compiler.intrinsic
 pub remove_all(path: String): Result[Unit, DirectoryError] ->
-    Err(new(Unknown, "unknown directory error", path)).
+    Err(DirectoryError(Unknown, "unknown directory error", path)).
 
 /**
  * Atomically creates and returns a unique directory below the host temporary root.
  */
 @compiler.intrinsic
 pub create_temporary(prefix: String): Result[String, DirectoryError] ->
-    Err(new(Unknown, "unknown directory error", prefix)).
+    Err(DirectoryError(Unknown, "unknown directory error", prefix)).

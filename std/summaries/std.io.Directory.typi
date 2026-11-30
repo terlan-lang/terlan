@@ -91,9 +91,6 @@ pub files_recursive_excluding(path: String, excluded_directory_names: List[Strin
 
 pub find_named_recursive_excluding(path: String, name: String, excluded_directory_names: List[String]): Result[List[String], DirectoryError].
 
-@pure
-pub new(code: Atom, message: String, path: String): DirectoryError.
-
 /// Removes one directory tree without traversing symlink targets.
 
 pub remove_all(path: String): Result[Unit, DirectoryError].
@@ -101,3 +98,10 @@ pub remove_all(path: String): Result[Unit, DirectoryError].
 /// Measures a directory tree without following symbolic links.
 
 pub tree_usage(path: String): Result[TreeUsage, DirectoryError].
+
+/// Constructs a DirectoryError value.
+
+pub constructor DirectoryError {
+    (code: DirectoryErrorCode, message: String, path: String): DirectoryError ->
+        DirectoryError {code: code, message: message, path: path}
+}.

@@ -9,6 +9,7 @@
 module std.js.Promise.
 
 import type std.core.Task.
+import type std.js.Unknown.{Unknown}.
 
 /**
  * Represents a JavaScript-native promise.
@@ -40,4 +41,10 @@ pub from_task(task: Task[T]): Promise[T] ->
  * through Terlan's portable task contract.
  */
 pub (promise: Promise[T]) to_task(): Task[T] ->
+    native.
+
+/**
+ * Registers callbacks for the result or rejection of a JavaScript promise.
+ */
+pub (promise: Promise[T]) observe(on_value: (T) -> Unit, on_error: (Unknown) -> Unit): Unit ->
     native.

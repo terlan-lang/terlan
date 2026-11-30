@@ -119,9 +119,9 @@ report_failure(message: String): ReportLoad ->
         message = message,
         parse_failures = 0,
         lint_attributes = 0,
-        errors = List.new[ErrorRow](),
-        public_strings = List.new[String](),
-        oversized_signatures = List.new[String](),
+        errors = List[ErrorRow](),
+        public_strings = List[String](),
+        oversized_signatures = List[String](),
     ).
 
 @pure
@@ -169,11 +169,11 @@ empty_analysis(): FunctionAnalysis ->
                 milestone = milestone(),
             ),
             has_current = false,
-            reversed = List.new[ErrorRow](),
+            reversed = List[ErrorRow](),
         ),
-        public_strings = List.new[String](),
+        public_strings = List[String](),
         public_count = 0,
-        oversized_signatures = List.new[String](),
+        oversized_signatures = List[String](),
         oversized_count = 0,
     ).
 
@@ -260,7 +260,7 @@ load_function_pages(
             message = "",
             parse_failures = 0,
             lint_attributes = 0,
-            errors = sort_error_rows(grouped, List.new[ErrorRow]()),
+            errors = sort_error_rows(grouped, List[ErrorRow]()),
             public_strings = SourceInventory.reverse(analysis.public_strings),
             oversized_signatures = SourceInventory.reverse(analysis.oversized_signatures),
         );
@@ -340,7 +340,7 @@ finish_analysis(analysis: FunctionAnalysis): ReportLoad ->
         message = "",
         parse_failures = 0,
         lint_attributes = 0,
-        errors = sort_error_rows(grouped, List.new[ErrorRow]()),
+        errors = sort_error_rows(grouped, List[ErrorRow]()),
         public_strings = SourceInventory.reverse(analysis.public_strings),
         oversized_signatures = SourceInventory.reverse(analysis.oversized_signatures),
     ).
@@ -499,8 +499,8 @@ sort_error_rows(rows: List[ErrorRow], sorted: List[ErrorRow]): List[ErrorRow] ->
 @pure
 internal_errors(functions: List[FunctionRow]): List[ErrorRow] ->
     sort_error_rows(
-        group_error_runs(functions, new_error_row(""), false, List.new[ErrorRow]()),
-        List.new[ErrorRow](),
+        group_error_runs(functions, new_error_row(""), false, List[ErrorRow]()),
+        List[ErrorRow](),
     ).
 
 @pure
@@ -558,11 +558,11 @@ parse_error_rows(lines: List[String], output: List[ErrorRow]): List[ErrorRow] ->
 @pure
 parse_inventory(source: String): InventoryParse ->
     case String.split(source, "\n") {
-        [] -> InventoryParse(valid_header = false, rows = List.new[ErrorRow]());
+        [] -> InventoryParse(valid_header = false, rows = List[ErrorRow]());
         [first | rest] ->
             InventoryParse(
                 valid_header = first == inventory_header(),
-                rows = parse_error_rows(rest, List.new[ErrorRow]()),
+                rows = parse_error_rows(rest, List[ErrorRow]()),
             )
     }.
 
@@ -611,7 +611,7 @@ render_error_rows(rows: List[ErrorRow], output: List[String]): String ->
 
 @pure
 render_inventory(rows: List[ErrorRow]): String ->
-    String.concat([inventory_header(), "\n", render_error_rows(rows, List.new[String]())]).
+    String.concat([inventory_header(), "\n", render_error_rows(rows, List[String]())]).
 
 @pure
 budget_row(fields: List[String]): BudgetRow ->
@@ -676,11 +676,11 @@ parse_budget_rows(lines: List[String], output: List[BudgetRow]): List[BudgetRow]
 @pure
 parse_budgets(source: String): BudgetParse ->
     case String.split(source, "\n") {
-        [] -> BudgetParse(valid_header = false, rows = List.new[BudgetRow]());
+        [] -> BudgetParse(valid_header = false, rows = List[BudgetRow]());
         [first | rest] ->
             BudgetParse(
                 valid_header = first == budget_header(),
-                rows = parse_budget_rows(rest, List.new[BudgetRow]()),
+                rows = parse_budget_rows(rest, List[BudgetRow]()),
             )
     }.
 
@@ -705,7 +705,7 @@ owner_totals_at(rows: List[ErrorRow], output: List[OwnerTotal]): List[OwnerTotal
 
 @pure
 owner_totals(rows: List[ErrorRow]): List[OwnerTotal] ->
-    owner_totals_at(rows, List.new[OwnerTotal]()).
+    owner_totals_at(rows, List[OwnerTotal]()).
 
 @pure
 find_total(name: String, totals: List[OwnerTotal]): Option[OwnerTotal] ->
@@ -856,7 +856,7 @@ budget_findings(
     missing_budget_findings(
         totals,
         budgets,
-        budget_findings_at(budgets, totals, enforce_milestone, "", true, List.new[String]()),
+        budget_findings_at(budgets, totals, enforce_milestone, "", true, List[String]()),
     ).
 
 @pure
@@ -928,7 +928,7 @@ boundary_findings(source: String): List[String] ->
             "LspAnalysis",
             "CommandExecution",
         ];
-    boundary_markers(source, domains, List.new[String]()).
+    boundary_markers(source, domains, List[String]()).
 
 @pure
 boundary_markers(source: String, markers: List[String], output: List[String]): List[String] ->
@@ -964,8 +964,8 @@ check_inputs_failure(message: String): CheckInputs ->
         valid = false,
         message = message,
         boundary_source = "",
-        inventory = InventoryParse(valid_header = false, rows = List.new[ErrorRow]()),
-        budgets = BudgetParse(valid_header = false, rows = List.new[BudgetRow]()),
+        inventory = InventoryParse(valid_header = false, rows = List[ErrorRow]()),
+        budgets = BudgetParse(valid_header = false, rows = List[BudgetRow]()),
     ).
 
 load_check_inputs(root: String): CheckInputs ->
@@ -998,7 +998,7 @@ check_findings(report: ReportLoad, inputs: CheckInputs, enforce_milestone: Bool)
     let first =
         if {
             report.parse_failures > 0 -> ["the Rust AST audit has parse failures"];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     let second =
         if {
@@ -1176,7 +1176,7 @@ budget_from_total(total: OwnerTotal): BudgetRow ->
 @pure
 budgets_from_totals(totals: List[OwnerTotal]): List[BudgetRow] ->
     case totals {
-        [] -> List.new[BudgetRow]();
+        [] -> List[BudgetRow]();
         [total | rest] -> [budget_from_total(total) | budgets_from_totals(rest)]
     }.
 
@@ -1208,7 +1208,7 @@ render_budgets_at(rows: List[BudgetRow], output: List[String]): String ->
 
 @pure
 render_budgets(rows: List[BudgetRow]): String ->
-    String.concat([budget_header(), "\n", render_budgets_at(rows, List.new[String]())]).
+    String.concat([budget_header(), "\n", render_budgets_at(rows, List[String]())]).
 
 pub record_budgets(root: String): Bool ->
     case load_report(root) {
@@ -1258,8 +1258,8 @@ pub self_test(): Bool ->
     let errors = internal_errors([fixture_function("private", 2)]);
     let rendered = render_inventory(errors);
     let parsed = parse_inventory(rendered);
-    let public = public_sample([fixture_function("public", 2)], 5, List.new[String]());
-    let oversized = oversized_sample([fixture_function("private", 8)], 5, List.new[String]());
+    let public = public_sample([fixture_function("public", 2)], 5, List[String]());
+    let oversized = oversized_sample([fixture_function("private", 8)], 5, List[String]());
     let split_budget =
         BudgetRow(
             valid = true,

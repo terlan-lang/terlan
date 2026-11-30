@@ -620,7 +620,7 @@ filename_finding(path: String, findings: List[Finding]): List[Finding] ->
 
 @pure
 pub scan_source(path: String, contents: String): List[Finding] ->
-    let findings = List.new[Finding]();
+    let findings = List[Finding]();
     if {
         not String.contains(contents, "include!") -> filename_finding(path, findings);
         SourceInventory.looks_generated(path, contents) -> findings;
@@ -656,7 +656,7 @@ scan_sources(
 @pure
 pub baseline_findings(path: String, source: String, label: String): List[Finding] ->
     SourceInventory.reverse(
-        baseline_lines(path, String.split(source, "\n"), label, 1, List.new[Finding]()),
+        baseline_lines(path, String.split(source, "\n"), label, 1, List[Finding]()),
     ).
 
 @pure
@@ -707,11 +707,11 @@ scan_batches(
         _ ->
             let batch = SourceInventory.load_next(root, paths);
             if {
-                not batch.valid -> FindingLoad(valid = false, findings = List.new[Finding](), message = batch.message);
+                not batch.valid -> FindingLoad(valid = false, findings = List[Finding](), message = batch.message);
                 true -> scan_batches(
                     root,
                     batch.remaining,
-                    scan_sources(batch.sources, output, List.new[Finding]()),
+                    scan_sources(batch.sources, output, List[Finding]()),
                     suffix,
                 )
             }
@@ -724,7 +724,7 @@ all_findings(root: String, discovered: SourceDiscovery): FindingLoad ->
             inline,
             load_baseline(root, "tools/quality/rustdoc_missing_baseline.tsv", "Rustdoc"),
         );
-    scan_batches(root, discovered.paths, List.new[Finding](), baselines).
+    scan_batches(root, discovered.paths, List[Finding](), baselines).
 
 print_findings(findings: List[Finding]): Bool ->
     case findings {

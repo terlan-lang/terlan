@@ -139,7 +139,7 @@ pub source_jar_construction_preserves_empty_values_and_map_snapshots(): Bool ->
         and assert_equal(Some(""), jar.get("empty"))
         and assert_equal(None, jar.get("missing"))
         and assert_equal([], jar.headers())
-        and assert_equal(None, Cookies.from_map(Map.new[String, String]()).get("session")).
+        and assert_equal(None, Cookies.from_map(Map[String, String]()).get("session")).
 
 @test
 pub decoded_pairs_keep_first_values_without_sharing_pending_headers(): Bool ->

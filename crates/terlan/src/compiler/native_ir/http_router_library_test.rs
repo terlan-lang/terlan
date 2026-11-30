@@ -82,7 +82,7 @@ fn router_source_preserves_http_methods_order_and_earlier_values() {
     let body = r#"
 handler(_request: Request): Response -> Response.text("source").
 pub check(): Bool ->
-    let empty = new();
+    let empty = Router();
     let first = get(empty, "/one", handler);
     let all = first.post("/two", handler).put("/three", handler)
         .patch("/four", handler).delete("/five", handler)
@@ -122,7 +122,7 @@ handler(_request: Request): Response -> Response.text("source").
 leaf(scoped: Router): Router -> scoped.get("/leaf", handler).
 configure(scoped: Router): Router -> scoped.get("/child", handler).group("/inner", leaf).
 pub check(): Bool ->
-    let router = new().group("/prefix", configure);
+    let router = Router().group("/prefix", configure);
     case router.#entries {
         [GroupStartEntry, RouteEntry("GET", "/prefix/child", _, _, _),
          GroupStartEntry, RouteEntry("GET", "/prefix/inner/leaf", _, _, _),
@@ -186,7 +186,7 @@ scope_sizes(entries: List[Entry]): List[{Int, Int}] ->
         [_ | rest] -> scope_sizes(rest)
     }.
 pub check(): Bool ->
-    let original = new().use(middleware).map_response(response_middleware).get("/outside", handler);
+    let original = Router().use(middleware).map_response(response_middleware).get("/outside", handler);
     let router = original.group("/api", (outer: Router) ->
         outer.use(middleware).map_response(response_middleware)
             .group("/inner", (inner: Router) ->
@@ -251,7 +251,7 @@ recover(_error: HttpError): Response -> Response.text("child", 501).
 parent_recover(_error: HttpError): Response -> Response.text("parent", 502).
 callback_response(callback: (String) -> Response): Response -> callback("test").
 pub check(): Bool ->
-    let original = new();
+    let original = Router();
     let inherited = original.group("/outer", (outer: Router) ->
         outer.group("/inner", (inner: Router) -> inner.error(recover)));
     let promoted = case inherited.#entries {
@@ -259,12 +259,12 @@ pub check(): Bool ->
          ErrorEntry(_), GroupEndEntry, ErrorEntry(callback)] -> callback_response(callback) == Response.text("child", 501);
         _ -> false
     };
-    let parent = new().error(parent_recover).group("/child", (child: Router) -> child.error(recover));
+    let parent = Router().error(parent_recover).group("/child", (child: Router) -> child.error(recover));
     let preserved = case parent.#entries {
         [ErrorEntry(callback), GroupStartEntry, ErrorEntry(_), GroupEndEntry] -> callback_response(callback) == Response.text("parent", 502);
         _ -> false
     };
-    let siblings = new().group("/first", (child: Router) -> child.error(recover))
+    let siblings = Router().group("/first", (child: Router) -> child.error(recover))
         .group("/second", (child: Router) -> child.error(parent_recover));
     let first_wins = case siblings.#entries {
         [GroupStartEntry, ErrorEntry(_), GroupEndEntry, ErrorEntry(callback),
@@ -285,7 +285,7 @@ pub check(): Bool ->
         r#"
 recover(_error: HttpError): Response -> Response.text("child").
 pub check(): Bool ->
-    let router = new().group("/child", (child: Router) -> child.error(recover));
+    let router = Router().group("/child", (child: Router) -> child.error(recover));
     case router.#entries {
         [GroupStartEntry, ErrorEntry(_), GroupEndEntry] -> true;
         _ -> false
@@ -304,7 +304,7 @@ recover(error: HttpError): Response ->
         true -> Response.text("wrong error", 400)
     }.
 pub check(): Bool ->
-    let router = new().error(recover);
+    let router = Router().error(recover);
     case router.#entries {
         [ErrorEntry(callback)] -> callback("host failure") == Response.text("host failure", 503);
         _ -> false
@@ -336,7 +336,7 @@ response_middleware(_request: Request, response: Response): Response -> response
 error_handler(_error: HttpError): Response -> Response.text("error").
 lifecycle_middleware(_event: LifecycleEvent): LifecycleDecision -> LifecycleAllow.
 pub check(): Bool ->
-    let router = new().use(middleware).map_response(response_middleware)
+    let router = Router().use(middleware).map_response(response_middleware)
         .fallback(handler).error(error_handler).overload(Atom["reject"], 41)
         .lifecycle(lifecycle_middleware)
         .sse("/events", std.http.Sse.endpoint(7, 256))

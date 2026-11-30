@@ -586,10 +586,10 @@ pub (set: ProtocolShapeSet) validate_protocol_shape_set(): Result[ProtocolShapeS
     if {
         set.name.is_empty() -> Err(InvalidShapeSet);
         shapes.is_empty() -> Err(InvalidShapeSet);
-        true -> case validate_protocol_shapes(shapes, Map.new[String, Bool]()) {
+        true -> case validate_protocol_shapes(shapes, Map[String, Bool]()) {
             Err(reason) -> Err(reason);
             Ok(shape_names) ->
-                case validate_protocol_shape_aliases(set.aliases, shape_names, Map.new[String, Bool]()) {
+                case validate_protocol_shape_aliases(set.aliases, shape_names, Map[String, Bool]()) {
                     Err(reason) -> Err(reason);
                     Ok(_alias_names) -> Ok(set)
                 }
@@ -781,7 +781,7 @@ pub (shape: ProtocolShape) validate_protocol_shape(): Result[ProtocolShape, Bina
     if {
         shape.name.is_empty() -> Err(UnknownDescriptor);
         fields.is_empty() -> Err(UnknownDescriptor);
-        true -> case validate_protocol_fields(fields, Map.new[String, Bool](), false) {
+        true -> case validate_protocol_fields(fields, Map[String, Bool](), false) {
             Ok(has_rest) ->
                 if {
                     shape.terminal_rest == has_rest -> Ok(shape);
@@ -1051,7 +1051,7 @@ pub (header: ProtocolShape) compose_valid_header_body(body: ProtocolShape): Resu
  * Builds one composed descriptor after both input shapes are validated.
  */
 pub (header: ProtocolShape) composed_protocol_shape(body: ProtocolShape): ProtocolShape ->
-    let fields = List.new[ProtocolField]();
+    let fields = List[ProtocolField]();
     compose_protocol_header_fields(
         header.fields,
         body.fields,
@@ -1163,7 +1163,7 @@ pub (shape: ProtocolShape) decode_prefixed_body(payload: std.vm.Bytes): Result[D
                 validated.endian,
                 payload,
                 0,
-                List.new[DecodedField](),
+                List[DecodedField](),
             )
     }.
 

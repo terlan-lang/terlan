@@ -65,7 +65,7 @@ pub relative_generated_path(output: String, path: String): Option[String] ->
 
 @pure
 reverse_strings(values: List[String]): List[String] ->
-    reverse_strings_at(values, List.new[String]()).
+    reverse_strings_at(values, List[String]()).
 
 @pure
 reverse_strings_at(values: List[String], reversed: List[String]): List[String] ->
@@ -76,7 +76,7 @@ reverse_strings_at(values: List[String], reversed: List[String]): List[String] -
 
 @pure
 path_page(paths: List[String], limit: Int): PathPage ->
-    path_page_at(paths, limit, List.new[String](), 0).
+    path_page_at(paths, limit, List[String](), 0).
 
 @pure
 path_page_at(paths: List[String], limit: Int, selected: List[String], count: Int): PathPage ->
@@ -86,7 +86,7 @@ path_page_at(paths: List[String], limit: Int, selected: List[String], count: Int
             [] ->
                 PathPage(
                     paths = reverse_strings(selected),
-                    remaining = List.new[String](),
+                    remaining = List[String](),
                     count = count,
                 );
             [path | rest] -> path_page_at(rest, limit, [path | selected], count + 1)
@@ -95,7 +95,7 @@ path_page_at(paths: List[String], limit: Int, selected: List[String], count: Int
 
 @pure
 interleaved_paths(root: String, output: String, generated: List[String]): Option[List[String]] ->
-    interleaved_paths_at(root, output, generated, List.new[String]()).
+    interleaved_paths_at(root, output, generated, List[String]()).
 
 @pure
 interleaved_paths_at(

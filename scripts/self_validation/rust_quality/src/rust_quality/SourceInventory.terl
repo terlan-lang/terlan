@@ -61,17 +61,17 @@ struct PathBatch {
 
 @pure
 failure(message: String): SourceLoad ->
-    SourceLoad(valid = false, sources = List.new[RustSource](), message = message).
+    SourceLoad(valid = false, sources = List[RustSource](), message = message).
 
 @pure
 discovery_failure(message: String): SourceDiscovery ->
-    SourceDiscovery(valid = false, paths = List.new[String](), message = message).
+    SourceDiscovery(valid = false, paths = List[String](), message = message).
 
 @pure
 batch_failure(message: String, remaining: List[String]): SourceBatch ->
     SourceBatch(
         valid = false,
-        sources = List.new[RustSource](),
+        sources = List[RustSource](),
         remaining = remaining,
         message = message,
     ).
@@ -133,7 +133,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 pub reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 nonempty_lines_at(lines: List[String], output: List[String]): List[String] ->
@@ -149,7 +149,7 @@ nonempty_lines_at(lines: List[String], output: List[String]): List[String] ->
 
 @pure
 nonempty_lines(source: String): List[String] ->
-    reverse(nonempty_lines_at(String.split(source, "\n"), List.new[String]())).
+    reverse(nonempty_lines_at(String.split(source, "\n"), List[String]())).
 
 @pure
 strip_root_prefix(root: String, absolute: String): Option[String] ->
@@ -200,7 +200,7 @@ workspace_roots(root: String): Option[List[String]] ->
     } else {
         _ -> None
     };
-    package_roots_at(packages, 0, count, root, List.new[String]()).
+    package_roots_at(packages, 0, count, root, List[String]()).
 
 @pure
 under_package(path: String, package: String): Bool ->
@@ -230,7 +230,7 @@ workspace_paths_at(
 
 workspace_paths(root: String, packages: List[String]): Option[List[String]] ->
     case visible_paths(root, ["*.rs"]) {
-        Some(source) -> Some(reverse(workspace_paths_at(source, packages, List.new[String]())));
+        Some(source) -> Some(reverse(workspace_paths_at(source, packages, List[String]())));
         None -> None
     }.
 
@@ -378,14 +378,14 @@ relative_text_file(root: String, file: TextFile): RustSource ->
 @pure
 absolute_paths(root: String, paths: List[String]): List[String] ->
     case paths {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [path | rest] -> [child(root, path) | absolute_paths(root, rest)]
     }.
 
 @pure
 remove_path(paths: List[String], selected: String): List[String] ->
     case paths {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [path | rest] ->
             let retained = remove_path(rest, selected);
             if {
@@ -396,7 +396,7 @@ remove_path(paths: List[String], selected: String): List[String] ->
 
 sources_at(root: String, files: List[TextFile]): List[RustSource] ->
     case files {
-        [] -> List.new[RustSource]();
+        [] -> List[RustSource]();
         [file | rest] -> [relative_text_file(root, file) | sources_at(root, rest)]
     }.
 
@@ -412,7 +412,7 @@ take_path_batch_at(paths: List[String], maximum: Int, selected: List[String]): P
 
 @pure
 take_path_batch(paths: List[String]): PathBatch ->
-    take_path_batch_at(paths, 16, List.new[String]()).
+    take_path_batch_at(paths, 16, List[String]()).
 
 load_prepared_batch(
     root: String,
@@ -461,8 +461,8 @@ pub load_next(root: String, paths: List[String]): SourceBatch ->
         [] ->
             SourceBatch(
                 valid = true,
-                sources = List.new[RustSource](),
-                remaining = List.new[String](),
+                sources = List[RustSource](),
+                remaining = List[String](),
                 message = "",
             );
         _ ->
@@ -491,7 +491,7 @@ pub load(root: String): SourceLoad ->
     let discovered = discover(root);
     if {
         not discovered.valid -> failure(discovered.message);
-        true -> load_paths(root, discovered.paths, List.new[RustSource]())
+        true -> load_paths(root, discovered.paths, List[RustSource]())
     }.
 
 pub self_test(): Bool ->

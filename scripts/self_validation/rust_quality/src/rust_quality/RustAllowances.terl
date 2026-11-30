@@ -213,7 +213,7 @@ parse_attribute(value: String, index: Int): Attribute ->
                         join_lints(
                             lint_tokens_at(
                                 String.split(value.utf8_slice(open + 1, close - open - 1), ","),
-                                List.new[String](),
+                                List[String](),
                             ),
                         );
                     Attribute(
@@ -522,7 +522,7 @@ scan_source_unfiltered(path: String, value: String): List[Allowance] ->
             mode = 0,
             block_depth = 0,
             raw_hashes = 0,
-            allowances = List.new[Allowance](),
+            allowances = List[Allowance](),
         ),
         value.byte_size() + 1,
     ).
@@ -533,14 +533,14 @@ scan_source_unfiltered(path: String, value: String): List[Allowance] ->
 @pure
 pub scan_source(path: String, value: String): List[Allowance] ->
     if {
-        not String.contains(value, "allow") -> List.new[Allowance]();
+        not String.contains(value, "allow") -> List[Allowance]();
         true -> scan_source_unfiltered(path, value)
     }.
 
 @pure
 pub scan_sources(values: List[RustSource]): List[Allowance] ->
     case values {
-        [] -> List.new[Allowance]();
+        [] -> List[Allowance]();
         [value | rest] -> List.concat(scan_source(value.path, value.contents), scan_sources(rest))
     }.
 

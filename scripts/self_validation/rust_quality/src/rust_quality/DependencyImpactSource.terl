@@ -75,11 +75,11 @@ pub struct SourceAnalysis {
 empty(): SourceAnalysis ->
     SourceAnalysis(
         valid = true,
-        production_domains = List.new[DomainMetric](),
-        production_edges = List.new[Edge](),
-        test_domains = List.new[DomainMetric](),
-        test_edges = List.new[Edge](),
-        directory_domains = List.new[String](),
+        production_domains = List[DomainMetric](),
+        production_edges = List[Edge](),
+        test_domains = List[DomainMetric](),
+        test_edges = List[Edge](),
+        directory_domains = List[String](),
         message = "",
     ).
 
@@ -87,11 +87,11 @@ empty(): SourceAnalysis ->
 failure(message: String): SourceAnalysis ->
     SourceAnalysis(
         valid = false,
-        production_domains = List.new[DomainMetric](),
-        production_edges = List.new[Edge](),
-        test_domains = List.new[DomainMetric](),
-        test_edges = List.new[Edge](),
-        directory_domains = List.new[String](),
+        production_domains = List[DomainMetric](),
+        production_edges = List[Edge](),
+        test_domains = List[DomainMetric](),
+        test_edges = List[Edge](),
+        directory_domains = List[String](),
         message = message,
     ).
 

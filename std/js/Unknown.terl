@@ -1,0 +1,6 @@
+/**
+ * A JavaScript value whose type is intentionally unknown.
+ */
+module std.js.Unknown.
+
+pub opaque type Unknown.

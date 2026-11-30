@@ -220,7 +220,6 @@ run_terlan_test() {
     if [[ "$previous" == "$1" ]]; then return 0; fi
   done
   if [[ -f "$specialized_tests" ]] && grep -Fqx -- "$1" "$specialized_tests"; then
-    queue_check "$1"
     tested_terlan+=("$1")
     echo "pre-commit: specialized owner will execute: $1"
     return 0

@@ -254,7 +254,7 @@ json_version_fields(root: String, version: String): List[CheckedField] ->
             tree_root,
             version,
         );
-    [vscode_package_field | [tree_package_field | [vscode_lock_field | [vscode_root_field | [tree_lock_field | [tree_root_field | List.new[CheckedField]()]]]]]].
+    [vscode_package_field | [tree_package_field | [vscode_lock_field | [vscode_root_field | [tree_lock_field | [tree_root_field | List[CheckedField]()]]]]]].
 
 manifest_version(root: String): String ->
     when {
@@ -293,7 +293,7 @@ collect_fields(root: String, version: String): List[CheckedField] ->
     let std_version = manifest_version(root);
     let cargo_field = checked("Cargo.toml", "workspace.package.version", version, version);
     let std_field = checked("std/manifest.toml", "package.version", std_version, version);
-    let base = [cargo_field | [std_field | List.new[CheckedField]()]];
+    let base = [cargo_field | [std_field | List[CheckedField]()]];
     let version_fields = json_version_fields(root, version);
     let json_fields = append_fields(base, version_fields);
     let text = collect_text_fields(root, text_fields(version), json_fields);
@@ -321,7 +321,7 @@ collect_fields(root: String, version: String): List[CheckedField] ->
             bool_text(vm_runtime),
             "true",
         );
-    append_fields(text, [inherited_field | [library_field | [vm_field | List.new[CheckedField]()]]]).
+    append_fields(text, [inherited_field | [library_field | [vm_field | List[CheckedField]()]]]).
 
 append_fields(left: List[CheckedField], right: List[CheckedField]): List[CheckedField] ->
     case left {
@@ -380,17 +380,17 @@ fields_with_release_contract(
             true -> required
         };
     let channel_field = checked("<release>", "channel", config.channel, channel_expected);
-    let with_channel = append_fields(fields, [channel_field | List.new[CheckedField]()]);
+    let with_channel = append_fields(fields, [channel_field | List[CheckedField]()]);
     let with_tag =
         if {
             config.tag == "" -> with_channel;
             true -> let tag_field = checked("<release>", "tag", config.tag, String.append("v", version));
-            append_fields(with_channel, [tag_field | List.new[CheckedField]()])
+            append_fields(with_channel, [tag_field | List[CheckedField]()])
         };
     if {
         config.compiler == "" -> with_tag;
         true -> let binary_field = compiler_field(config.root, config.compiler, version);
-        append_fields(with_tag, [binary_field | List.new[CheckedField]()])
+        append_fields(with_tag, [binary_field | List[CheckedField]()])
     }.
 
 all_fields_ok(fields: List[CheckedField]): Bool ->
@@ -884,7 +884,7 @@ pub stale_package_and_editor_versions_are_rejected(): Bool ->
                     "version = \"0.0.0-stale\"",
                     String.append("version = \"", String.append(version, "\"")),
                 );
-            let fields = [package | [editor | List.new[CheckedField]()]];
+            let fields = [package | [editor | List[CheckedField]()]];
             field_status(fields, "tree-sitter-terlan/package.json", "version") == "mismatch"
                 and field_status(fields, "editors/intellij/build.gradle.kts", "version") == "mismatch";
         None -> false
@@ -923,7 +923,7 @@ pub tag_and_prerelease_channel_mismatches_are_rejected(): Bool ->
             write = false,
             report = "",
         );
-    let fields = fields_with_release_contract(List.new[CheckedField](), stable_config, "0.0.7-rc.1");
+    let fields = fields_with_release_contract(List[CheckedField](), stable_config, "0.0.7-rc.1");
     field_status(fields, "<release>", "channel") == "mismatch"
         and field_status(fields, "<release>", "tag") == "mismatch".
 

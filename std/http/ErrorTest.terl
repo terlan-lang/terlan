@@ -1,6 +1,6 @@
 module std.http.ErrorTest.
 
-import std.http.Error.{new}.
+import std.http.Error.{HttpError}.
 import std.test.Test.{assert_equal}.
 
 import type std.http.Error.HttpError.
@@ -8,7 +8,7 @@ import type std.http.Error.HttpError.
 pub type InvalidBody.
 
 pub sample_error(): HttpError ->
-    new(InvalidBody, "invalid request body", 400).
+    HttpError(InvalidBody, "invalid request body", 400).
 
 @test
 pub new_populates_http_error_code(): Bool ->
@@ -24,8 +24,8 @@ pub new_populates_http_error_status(): Bool ->
 
 @test
 pub source_accessors_preserve_independent_error_values(): Bool ->
-    let empty = new(InvalidBody, "", 0);
-    let text = new(InvalidBody, "\u0000invalid body", 599);
+    let empty = HttpError(InvalidBody, "", 0);
+    let text = HttpError(InvalidBody, "\u0000invalid body", 599);
     assert_equal("", empty.message)
         and assert_equal(0, empty.status)
         and assert_equal("\u0000invalid body", text.message)

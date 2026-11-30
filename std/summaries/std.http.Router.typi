@@ -302,16 +302,6 @@ pub (router: Router) lifecycle(middleware: LifecycleMiddleware): Router.
 
 pub (router: Router) map_response(middleware: ResponseMiddleware): Router.
 
-/// Creates an empty router.
-///
-/// Input: no value input.
-/// Output: an empty `Router`.
-/// Transformation: creates an ordinary source value without allocating any live
-/// transport or scheduler state.
-
-@pure
-pub new(): Router.
-
 /// Adds an `OPTIONS` route.
 ///
 /// Input: one `Router`, one route pattern, and one handler.
@@ -403,5 +393,12 @@ pub (router: Router) use(middleware: Middleware): Router.
 /// owns upgrade, frame, and session state.
 
 pub (router: Router) websocket(pattern: String, endpoint: WebSocketEndpoint): Router.
+
+/// Constructs a Router value.
+
+pub constructor Router {
+    (): Router ->
+        Router {#entries: []}
+}.
 
 export type Entry, ErrorEntry, FallbackEntry, GroupEndEntry, GroupStartEntry, LifecycleEntry, MiddlewareEntry, OverloadEntry, RequestPipeline, ResponseMiddlewareEntry, ResponsePipeline, RouteEntry, SseEntry, WebSocketEntry.

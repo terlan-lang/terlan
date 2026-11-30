@@ -46,7 +46,6 @@ pub (list: List[T]) concat(other: List[T]): List[T].
 /// delegates to `std.collections.Iterator.each`, preserving list contents while the
 /// callback performs any requested effects.
 
-@pure
 pub (list: List[T]) each(cb: (T) -> Unit): Unit.
 
 /// Returns the first value in a list.
@@ -88,7 +87,6 @@ pub (list: List[T]) is_empty(): Bool.
 /// backends choose
 /// the efficient representation behind the opaque iterator type.
 
-@pure
 pub (list: List[T]) iterator(): std.collections.Iterator[T].
 
 /// Returns the number of values in a list.
@@ -100,16 +98,6 @@ pub (list: List[T]) iterator(): std.collections.Iterator[T].
 
 @pure
 pub (list: List[T]) length(): Int.
-
-/// Creates an empty list.
-///
-/// Input: no value input.
-/// Output: an empty `List[T]`.
-/// Transformation: lowers through the compiler-owned `core.list.new`
-/// intrinsic, using the selected backend's canonical empty-list value.
-
-@pure
-pub new[T](): List[T].
 
 /// Appends a value to the end of a list.
 ///

@@ -3,7 +3,7 @@
  */
 module tests.fixtures.postgres_worker.PostgresWorkerTest.
 
-import std.core.Error.{new}.
+import std.core.Error.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, is_err}.
 import std.data.Json.
@@ -75,7 +75,7 @@ commit_body(connection: Connection): Result[Int, Error] ->
 rollback_body(connection: Connection): Result[Int, Error] ->
     case execute(connection, "INSERT INTO source_worker_transaction VALUES (2)", []) {
         Err(reason) -> Err(reason);
-        Ok(_) -> Err(new(Rollback, "intentional rollback"))
+        Ok(_) -> Err(Error(Rollback, "intentional rollback"))
     }.
 
 @test
@@ -106,9 +106,9 @@ pub transaction_returns_captured_managed_value(): Bool ->
             Ok(Some(row)) ->
                 case row.int("number") {
                     Ok(7) -> Ok(captured);
-                    _ -> Err(new(Rollback, "unexpected row"))
+                    _ -> Err(Error(Rollback, "unexpected row"))
                 };
-            _ -> Err(new(Rollback, "missing row"))
+            _ -> Err(Error(Rollback, "missing row"))
         },
 ) == Ok(captured),
     ).

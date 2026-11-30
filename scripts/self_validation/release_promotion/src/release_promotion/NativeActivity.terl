@@ -43,8 +43,8 @@ struct Inventory {
 
 empty(): Inventory ->
     Inventory(
-        attempts = Map.new[String, Event](),
-        work = Map.new[String, Bool](),
+        attempts = Map[String, Event](),
+        work = Map[String, Bool](),
         pending = 0,
         unresolved = 0,
         events = 0,

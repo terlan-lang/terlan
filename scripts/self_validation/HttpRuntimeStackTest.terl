@@ -44,7 +44,7 @@ marker_files_hold(root: String): Bool ->
 
 files_contain_markers(files: List[TextFile], markers: List[String]): Bool ->
     case files {
-        [] -> markers == List.new[String]();
+        [] -> markers == List[String]();
         [file | file_rest] ->
             case markers {
                 [] -> false;
@@ -57,7 +57,7 @@ files_contain_markers(files: List[TextFile], markers: List[String]): Bool ->
 serve_sources_hold(root: String): Bool ->
     case read_text_tree_matching(
         String.append(root, "/crates/terlan/src/commands/serve"),
-        List.new[String](),
+        List[String](),
         [".rs"],
         ["_test.rs"],
         0,

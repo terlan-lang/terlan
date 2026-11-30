@@ -10,6 +10,7 @@ import std.collections.Index.{*}.
 import std.collections.Iterable.{*}.
 import std.collections.Iterator.{*}.
 import std.collections.List.{*}.
+import std.js.ReadonlyArray.{*}.
 
 /// Represents a JavaScript-native array value.
 ///
@@ -20,14 +21,9 @@ import std.collections.List.{*}.
 
 pub opaque type Array[T].
 
-/// Converts a portable list into a JavaScript-native array.
-///
-/// Input: one portable `List[T]`.
-/// Output: one `Array[T]` with the same value order.
-/// Transformation: asks the JavaScript target backend to allocate or wrap a
-/// JavaScript array from the portable list representation.
+/// Uses the same native array through its readonly binding type.
 
-pub from_list(values: List[T]): Array[T].
+pub (array: Array[T]) as_readonly(): std.js.ReadonlyArray[T].
 
 /// Returns the value at a zero-based index.
 ///
@@ -65,8 +61,25 @@ pub (array: Array[T]) length(): Int.
 
 pub (array: Array[T]) to_list(): List[T].
 
+/// Copies the list values into a JavaScript array in source order.
+/// Chain array operations directly on the result, for example `values.to_array().length()`.
+
+pub trait ToArray[Source, T] {
+    to_array(values: Source): Array[T].
+}.
+
+pub impl ToArray[std.collections.List[T], T] for std.collections.List[T] {
+}.
+
 pub impl std.collections.Index.IndexGet[Array[T], Int, T] for Array[T] {
 }.
 
 pub impl std.collections.Iterable[Array[T], T] for Array[T] {
+}.
+
+/// Constructs an empty JavaScript array. Convert existing lists with `to_array()`.
+
+pub constructor Array[T] {
+    (): Array[T] ->
+        from_list([])
 }.

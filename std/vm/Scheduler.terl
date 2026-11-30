@@ -143,7 +143,15 @@ pub node(node_id: String, state: String): Node.
  */
 @target.vm {process_mailbox: true}
 @compiler.native
-pub new(nodes: List[Node]): Scheduler.
+new(nodes: List[Node]): Scheduler.
+
+/**
+ * Constructs a scheduler from the supplied VM nodes.
+ */
+pub constructor Scheduler {
+    (nodes: List[Node]): Scheduler ->
+        new(nodes)
+}.
 
 /**
  * Builds a round-robin placement policy.

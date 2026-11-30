@@ -28,13 +28,9 @@ pub struct HttpError includes Error {
 }.
 
 /**
- * Creates a portable HTTP error.
- *
- * Input: one symbolic error code, one human-readable message, and one HTTP
- * status code.
- * Output: `HttpError`.
- * Transformation: stores the portable code and message included from
- * `std.core.Error` plus HTTP-specific status context.
+ * Constructs a HttpError value.
  */
-pub new(code: Atom, message: String, status: Int): HttpError ->
-    HttpError(code = code, message = message, status = status).
+pub constructor HttpError {
+    (code: Atom, message: String, status: Int): HttpError ->
+        HttpError {code: code, message: message, status: status}
+}.

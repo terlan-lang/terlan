@@ -223,4 +223,4 @@ pub delegated_scheduling(class: SchedulingClass, value: Int): Int ->
     value + 1.
 
 pub typed_empty_collections(): Bool ->
-    Map.new[String, Int]().is_empty() and Set.new[String]().is_empty().
+    Map[String, Int]().is_empty() and Set[String]().is_empty().

@@ -4,7 +4,7 @@
  */
 module tvm_aot_platform_matrix.RuntimeReleaseDependencies.
 
-import std.collections.List.{concat, length}.
+import std.collections.List.{List, concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
@@ -204,11 +204,7 @@ missing_at(
         [requirement | rest] ->
             if {
                 contains(names, requirement.name) -> missing_at(rest, names, result);
-                true -> missing_at(
-                    rest,
-                    names,
-                    concat(result, [requirement | std.collections.List.new[Requirement]()]),
-                )
+                true -> missing_at(rest, names, concat(result, [requirement | List[Requirement]()]))
             }
     }.
 
@@ -302,7 +298,7 @@ diagnostics(lockfile_missing: List[Requirement], manifest_missing: List[Requirem
         ];
     let manifest_action =
         if {
-            manifest_missing == [] -> std.collections.List.new[String]();
+            manifest_missing == [] -> List[String]();
             true -> [
                 String.concat(
                     [
@@ -315,7 +311,7 @@ diagnostics(lockfile_missing: List[Requirement], manifest_missing: List[Requirem
         };
     let lockfile_action =
         if {
-            lockfile_missing == [] -> std.collections.List.new[String]();
+            lockfile_missing == [] -> List[String]();
             true -> [
                 String.concat(
                     [

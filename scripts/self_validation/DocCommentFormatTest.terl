@@ -87,7 +87,7 @@ formatted_pages(root: String, offset: Int): Bool ->
         String.append(root, "/std"),
         ["summaries", "__pycache__"],
         [".terl", ".terli"],
-        List.new[String](),
+        List[String](),
         offset,
         64,
     ) {
@@ -156,7 +156,7 @@ fix_pages(root: String, offset: Int): Bool ->
         String.append(root, "/std"),
         ["summaries", "__pycache__"],
         [".terl", ".terli"],
-        List.new[String](),
+        List[String](),
         offset,
         64,
     ) {

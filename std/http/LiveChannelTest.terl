@@ -10,6 +10,9 @@ pub home(_request: Request): Response ->
 
 pub require_user(_request: Request): MiddlewareResult -> Atom["continue"].
 
+@compiler.native {std.test.fixture.http_request}
+request_fixture(cookie_header: String): Request.
+
 pub counter_events_response(): Response ->
     Sse.response(
         [
@@ -27,7 +30,7 @@ pub live_channels(router: Router): Router ->
     Router.websocket(routed_2, "/ws/counter", WebSocket.endpoint(32, 8_192)).
 
 pub application_router(): Router ->
-    let router = Router.get(Router.new(), "/", home);
+    let router = Router.get(Router(), "/", home);
     Router.group(router, "/live", live_channels).
 
 @test
@@ -45,7 +48,8 @@ pub live_channel_sse_handler_records_queued_events(): Bool ->
 
 @test
 pub live_channel_group_records_sse_and_websocket_endpoints(): Bool ->
-    let empty = Router.new();
+    let empty = Router();
+    let request = request_fixture("");
     let sse_only =
         Router.sse(
             Router.use(empty, require_user),
@@ -55,4 +59,6 @@ pub live_channel_group_records_sse_and_websocket_endpoints(): Bool ->
     let channels = live_channels(empty);
     channels != empty
         and channels != sse_only
-        and application_router() != Router.get(Router.new(), "/", home).
+        and application_router() != Router.get(Router(), "/", home)
+        and home(request) == Response.html("<main>live</main>")
+        and require_user(request) == Atom["continue"].

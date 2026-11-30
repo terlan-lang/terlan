@@ -1,0 +1,5 @@
+//! JavaScript's `undefined` value at target boundaries.
+
+module std.js.Undefined.
+
+pub opaque type Undefined.

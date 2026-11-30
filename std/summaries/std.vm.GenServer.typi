@@ -1,6 +1,7 @@
 //! Typed request servers implemented in Terlan over VM process primitives.
 
 module std.vm.GenServer.
+import std.collections.List.{*}.
 import std.core.Unit.{*}.
 import std.vm.Message.{*}.
 import std.vm.Process.{*}.
@@ -108,3 +109,5 @@ pub (server: ServerRef[Value]) stop[Value](request_id: Int): Value.
 /// Thin policy wrapper for VM-owned deterministic timers.
 
 pub timeout(ticks: Int): Unit.
+
+export type AwaitRequest, ReplyRequest, SendRequest.

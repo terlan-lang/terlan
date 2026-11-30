@@ -53,7 +53,7 @@ model_failure(message: String): Model ->
     Model(
         valid = false,
         document = "",
-        diagnostics = List.new[String](),
+        diagnostics = List[String](),
         production_domains = 0,
         production_edges = 0,
         test_edges = 0,
@@ -142,7 +142,7 @@ workspace_packages_at(values: List[GraphNode], all: List[GraphNode], output: Str
     case values {
         [] -> String.concat(["[", output, "]"]);
         [value | rest] ->
-            let reverse = DependencyImpactGraph.direct_dependents(value.name, all, List.new[String]());
+            let reverse = DependencyImpactGraph.direct_dependents(value.name, all, List[String]());
             let row =
                 String.concat(
                     [
@@ -240,7 +240,7 @@ fan_in_at(domains: List[DomainMetric], edges: List[Edge], output: String): Strin
                         ",\"reference_sites\":",
                         Int.to_string(fan_in_sites(domain.name, edges, 0)),
                         ",\"source_domains\":",
-                        strings_json(fan_in_sources(domain.name, edges, List.new[String]())),
+                        strings_json(fan_in_sources(domain.name, edges, List[String]())),
                         "}",
                     ],
                 );
@@ -440,7 +440,7 @@ load_timings(root: String): TimingResult ->
                                 message = "Rust structure timing report lacks scenarios",
                             )
                     };
-                    timing_rows(values, 0, count, List.new[TimingRow]())
+                    timing_rows(values, 0, count, List[TimingRow]())
             }
     }.
 
@@ -464,7 +464,7 @@ ast_parse_diagnostics(report: Json): List[String] ->
         _ -> ["Rust boundary AST report lacks parse-failure evidence"]
     };
     if {
-        primary_count == 0 and boundary_count == 0 -> List.new[String]();
+        primary_count == 0 and boundary_count == 0 -> List[String]();
         true -> ["Rust boundary AST report contains parse failures"]
     }.
 
@@ -502,7 +502,7 @@ budget_diagnostics(
     source: SourceAnalysis,
     enforce_milestone: Bool,
 ): List[String] ->
-    let diagnostics = List.new[String]();
+    let diagnostics = List[String]();
     let workspace =
         if {
             workspace_cycle_count == 0 -> diagnostics;
@@ -736,7 +736,7 @@ checked_diagnostics(root: String, current: String): List[String] ->
         Ok(source) ->
             if {
                 contains_ephemeral_compilation_hash(source) -> ["checked dependency-impact report contains an ephemeral compilation hash"];
-                same_json(current, source) -> List.new[String]();
+                same_json(current, source) -> List[String]();
                 true -> ["checked dependency-impact report is stale"]
             }
     }.

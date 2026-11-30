@@ -75,9 +75,9 @@ source_page_holds(files: List[TextFile]): Bool ->
 runtime_source_contract(offset: Int): Bool ->
     case read_text_tree_matching(
         "crates/terlan/src",
-        List.new[String](),
+        List[String](),
         [".rs"],
-        List.new[String](),
+        List[String](),
         offset,
         128,
     ) {

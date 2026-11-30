@@ -6,6 +6,7 @@
 
 module std.vm.Process.
 import std.core.Unit.{*}.
+import std.vm.Bytes.{*}.
 import std.vm.Message.{*}.
 
 /// Entry identifies one image-local process entry point.
@@ -207,7 +208,7 @@ pub receive_binary(): Binary.
 /// Transformation: preserves nonmatching mailbox entries and commits removal
 /// only after receiver-side allocation succeeds.
 
-pub receive_bytes(): Bytes.
+pub receive_bytes(): std.vm.Bytes.
 
 /// Receives the oldest scalar Int available to the current native process.
 ///
@@ -297,7 +298,7 @@ pub send_binary(recipient: Int, payload: Binary): Unit.
 /// Transformation: materializes the sender reference before publication so no
 /// actor-local heap reference crosses process ownership.
 
-pub send_bytes(recipient: Int, payload: Bytes): Unit.
+pub send_bytes(recipient: Int, payload: std.vm.Bytes): Unit.
 
 /// Sends one scalar Int through the direct-AOT transition boundary.
 ///

@@ -1,6 +1,7 @@
 module tests.js.std.ArrayTest.
 
-import std.js.Array.{from_list}.
+import std.js.Array.
+import std.js.Array.{ToArray}.
 
 import type std.collections.List.
 import type std.js.Array.
@@ -9,7 +10,7 @@ pub accepts_array(value: Array[Int]): Array[Int] ->
     value.
 
 pub converts_from_list(values: List[Int]): Array[Int] ->
-    from_list(values).
+    values.to_array().
 
 pub converts_to_list(values: Array[Int]): std.collections.List[Int] ->
     values.to_list().
@@ -22,7 +23,7 @@ pub reads_array_index(values: Array[Int], index: Int): Int ->
 
 @test
 pub array_conversion_preserves_length_order_and_indexing(): Bool ->
-    let values = from_list([10, 20, 30]);
+    let values = [10, 20, 30].to_array();
     values.length() == 3
         and values.get_at(1) == 20
         and case values.to_list() {
@@ -32,4 +33,12 @@ pub array_conversion_preserves_length_order_and_indexing(): Bool ->
 
 @test
 pub empty_array_conversion_preserves_zero_length(): Bool ->
-    std.js.Array.from_list[Int]([]).length() == 0.
+    [].to_array().length() == 0.
+
+@test
+pub empty_array_constructor_has_zero_length(): Bool ->
+    Array[Int]().length() == 0.
+
+@test
+pub list_conversion_chains_into_array_operations(): Bool ->
+    [10, 20, 30].to_array().to_list().length() == 3.

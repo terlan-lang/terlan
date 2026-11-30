@@ -341,7 +341,7 @@ import type std.http.Router.Router.
 
 pub home(_request: Request): Response -> Response.text("home").
 pub users(router: Router): Router -> Router.get(router, "/users", home).
-pub router(): Router -> users(Router.new()).
+pub router(): Router -> users(Router()).
 "#,
     )
     .expect("parse source-router fixture");

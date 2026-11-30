@@ -11,7 +11,7 @@ import type std.http.Router.Router.
 pub cancelled(_reason: String): Unit -> Unit.
 pub router(): Router ->
     let prefix = "source:";
-    Router.new()
+    Router()
         .websocket("/pair", WebSocket.endpoint(8, 1024).paired_callbacks(
             "waiting", "first", "second", "left",
             (frame: String) -> case frame { "" -> ""; _ -> prefix + frame }, cancelled))

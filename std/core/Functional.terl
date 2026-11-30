@@ -264,7 +264,13 @@ map_list[A, B](value: List[A], f: (A) -> B): List[B] ->
  * function.
  */
 apply_list[A, B](functions: List[(A) -> B], values: List[A]): List[B] ->
-    flat_map_iterator(List.iterator(functions), (function) -> map_list(values, function)).
+    case functions {
+        [] -> [];
+        [function | rest] ->
+            let mapped = map_list(values, function);
+            let remaining = apply_list(rest, values);
+            append_list(mapped, remaining)
+    }.
 
 /**
  * Flat-maps a list with a callback returning lists.

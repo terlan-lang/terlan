@@ -302,7 +302,7 @@ fn rejects_old_syntax_forms_in_examples() {
         path: PathBuf::from("docs/vector.md"),
         line: 21,
         language: "terlan".to_string(),
-        body: "module docs.Vector.\n\npub value(): Unit ->\n    let users = Vector.new[String]();\n    users.first().match {\n        None -> Unit()\n    }.\n".to_string(),
+    body: "module docs.Vector.\n\npub value(): Unit ->\n    let users = Vector.new[String]();\n    users.first().match {\n        None -> Unit()\n    }.\n".to_string(),
     };
     let diagnostics = validate_terlan_doc_blocks(std::slice::from_ref(&block));
 
