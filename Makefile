@@ -863,14 +863,28 @@ ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 endif
 
 # Builds the release-build driver without unrelated runtime consumers.
-terlan-release-platform-build-validator-bootstrap:
+.PHONY: terlan-release-platform-script-bootstrap
+terlan-release-platform-script-bootstrap:
+	$(CARGO) build --no-default-features --release -p terlan \
+		--features native-codegen,editor-lsp \
+		--bin terlc --bin terlan-vm
+	test -s $(TERLAN_BOOTSTRAP_COMPILER)
+	test -s $(TERLAN_BOOTSTRAP_VM)
+
+# The candidate compiler owns current release scripts. A published compiler may
+# bootstrap Cargo, but it cannot be assumed to understand the candidate stdlib.
+terlan-release-platform-build-validator-bootstrap: terlan-release-platform-script-bootstrap
 	$(TERLAN_BOOTSTRAP_COMPILER) build \
 		scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls \
 		--target terlan-vm --out-dir $(TERLAN_TVM_PLATFORM_MATRIX_DIR)
 	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
 
 # Adds the package consumer required by the separate validation stage.
-terlan-release-platform-validator-bootstrap: terlan-release-platform-build-validator-bootstrap
+terlan-release-platform-validator-bootstrap:
+	$(TERLAN_BOOTSTRAP_COMPILER) build \
+		scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls \
+		--target terlan-vm --out-dir $(TERLAN_TVM_PLATFORM_MATRIX_DIR)
+	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
 	$(TERLAN_BOOTSTRAP_COMPILER) build \
 		scripts/self_validation/TvmPackageInstallConsumer.terls \
 		--target terlan-vm --out-dir $(TERLAN_TVM_PACKAGE_CONSUMER_DIR)

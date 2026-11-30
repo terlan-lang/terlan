@@ -127,7 +127,7 @@ pub script_runner_cache_is_compact_and_versioned(): Bool ->
         and action.contains("target/script-runner/terlan-vm)\" -le 125829120").
 
 @test
-pub release_platforms_use_the_published_bounded_bootstrap(): Bool ->
+pub release_platforms_self_bootstrap_current_validators(): Bool ->
     when {
         Ok(workflow) <- read_text(".github/workflows/release.yml");
         Ok(makefile) <- read_text("Makefile");
@@ -150,20 +150,27 @@ pub release_platforms_use_the_published_bounded_bootstrap(): Bool ->
         and workflow.contains("targets: \${{ matrix.build_target }}")
         and workflow.contains("TERLAN_RELEASE_BUILD_TARGET: \${{ matrix.build_target }}")
         and workflow.contains("needs: [revision, platform-build]")
-        and workflow.contains("name: Bootstrap release validators from 0.0.10")
-        and workflow.contains("allow-compatible-fallback: \"true\"")
-        and workflow.contains("ci-programs: \"false\"")
+        and not workflow.contains("name: Bootstrap release validators from 0.0.10")
+        and not workflow.contains("allow-compatible-fallback: \"true\"")
+        and workflow.contains("TERLAN_BOOTSTRAP_COMPILER=\${{ runner.os == 'Windows'")
+        and workflow.contains("'target/release/terlc.exe' || 'target/release/terlc'")
+        and workflow.contains("TERLAN_BOOTSTRAP_VM=\${{ runner.os == 'Windows'")
+        and workflow.contains("'target/release/terlan-vm.exe' || 'target/release/terlan-vm'")
         and workflow.contains("database: \"false\"")
         and workflow.contains("make tvm-aot-platform-release-build")
         and workflow.contains("make tvm-aot-platform-release-target-check")
         and workflow.contains("name: release-binaries-\${{ matrix.target }}")
         and workflow.contains("name: Download exact target-native release binaries")
         and not workflow.contains("cache-profile: native-platform")
-        and makefile.contains("terlan-release-platform-build-validator-bootstrap:")
         and makefile
     .contains(
-        "terlan-release-platform-validator-bootstrap: terlan-release-platform-build-validator-bootstrap",
+        "terlan-release-platform-build-validator-bootstrap: terlan-release-platform-script-bootstrap",
     )
+        and makefile
+    .contains(
+        "terlan-release-platform-script-bootstrap:\n\t$(CARGO) build --no-default-features --release -p terlan",
+    )
+        and makefile.contains("terlan-release-platform-validator-bootstrap:")
         and vm_checks
     .contains("tvm-aot-platform-release-build: terlan-release-platform-build-validator-bootstrap")
         and vm_checks
