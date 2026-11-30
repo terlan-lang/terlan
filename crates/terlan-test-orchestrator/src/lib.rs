@@ -88,6 +88,7 @@ const RELEASE_COVERAGE_OWNS_TERLC_ENV: &str = "TERLAN_RELEASE_COVERAGE_OWNS_TERL
 const VALIDATION_FEATURES: &str = "validation-union";
 const REPORT_PATH_ENV: &str = "TERLAN_RUST_SUITE_REPORT";
 const PHASE_TIMEOUT_ENV: &str = "TERLAN_TEST_PHASE_TIMEOUT_SECONDS";
+const PREBUILT_HARNESS_ENV: &str = "TERLAN_RUST_SUITE_HARNESS";
 const FAST_UNIT_MAX_TIMEOUT_SECONDS: u64 = 300;
 const TIER_INVENTORY_PATH: &str = "docs/quality/RUST_VALIDATION_TIERS.tsv";
 const TIER_INVENTORY: &str = include_str!("../../../docs/quality/RUST_VALIDATION_TIERS.tsv");
@@ -629,14 +630,22 @@ fn prepare_terlan_harness(
     control: ProcessControl<'_>,
     launched: &mut dyn FnMut(u32) -> Result<(), String>,
 ) -> Result<cargo_harness_admission::DeclaredHarness, PhaseFailure> {
-    let mut command = environment.test_command(cargo);
-    command
-        .args(phase_plan::terlan_harness_arguments())
-        .arg("--no-run");
     let root = home::env::Env::current_dir(environment).map_err(|error| PhaseFailure {
         outcome: "harness-declaration-failed",
         detail: error.to_string(),
     })?;
+    if let Some(executable) = environment.value(PREBUILT_HARNESS_ENV) {
+        println!("[rust-test-suite] reusing the exact cached Terlan library harness");
+        return cargo_harness_admission::DeclaredHarness::prebuilt_library(
+            Path::new(&executable),
+            &root,
+            control,
+        );
+    }
+    let mut command = environment.test_command(cargo);
+    command
+        .args(phase_plan::terlan_harness_arguments())
+        .arg("--no-run");
     let mut artifacts = cargo_artifact_stream::CargoArtifactStream::terlan_library(&root)?;
     artifacts.capture(&mut command, control, launched, |_| Ok(()))?;
     artifacts.finish_terlan_library()

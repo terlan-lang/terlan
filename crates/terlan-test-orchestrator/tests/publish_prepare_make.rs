@@ -1064,7 +1064,7 @@ fn quality_tools_bootstrap_uses_shared_receipt_owner_for_clean_candidates() {
 }
 
 #[test]
-fn release_rust_bootstrap_reuses_exact_prebuilt_validation_binaries() {
+fn release_rust_bootstrap_reuses_exact_prebuilt_harness_and_binaries() {
     let source = crate::support::read_make_sources();
     let start = source
         .find("\nterlan-release-rust-bootstrap:")
@@ -1075,6 +1075,7 @@ fn release_rust_bootstrap_reuses_exact_prebuilt_validation_binaries() {
         .expect("release Rust bootstrap target has a boundary")
         + start;
     let recipe = &source[start..end];
+    assert!(recipe.contains("ifneq ($(TERLAN_RELEASE_HARNESS_PREBUILT),1)"));
     assert!(recipe.contains("$(CARGO) test $(TERLAN_RELEASE_VALIDATION_HARNESS_ARGS) --no-run"));
     assert!(recipe.contains("ifneq ($(TERLAN_RELEASE_BINARIES_PREBUILT),1)"));
     assert!(recipe.contains("$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)"));
@@ -1092,6 +1093,21 @@ fn release_rust_bootstrap_reuses_exact_prebuilt_validation_binaries() {
     }
     let workflow = fs::read_to_string(repository.join(".github/workflows/ci.yml")).unwrap();
     assert!(workflow.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\""));
+    assert!(workflow.contains("uses: ./.github/actions/setup-terlan-release-harness"));
+
+    let harness_action = fs::read_to_string(
+        repository.join(".github/actions/setup-terlan-release-harness/action.yml"),
+    )
+    .unwrap();
+    assert!(harness_action.contains("terlan-release-harness-v1-"));
+    assert!(harness_action.contains("cargo test --locked --profile dev -p terlan --lib"));
+    assert!(harness_action.contains("target/release-harness/terlan-tests"));
+    assert!(harness_action.contains("TERLAN_RELEASE_HARNESS_PREBUILT=1"));
+    assert!(harness_action.contains("TERLAN_RUST_SUITE_HARNESS=$GITHUB_WORKSPACE/"));
+
+    assert!(source
+        .contains("terlan-build-owner-bootstrap:\nifeq ($(TERLAN_RELEASE_HARNESS_PREBUILT),1)"));
+    assert!(source.contains("\ttest -x $(TERLAN_RUST_ORCHESTRATOR)"));
 }
 
 #[test]

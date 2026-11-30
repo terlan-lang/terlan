@@ -53,6 +53,46 @@ fn suite_program_overrides_are_explicit_and_fall_back_to_debug_outputs() {
 }
 
 #[test]
+fn exact_cached_harness_skips_cargo_without_weakening_declaration_admission() {
+    let root = temporary_fixture("cached-suite-harness");
+    let package = root.0.join("crates/terlan");
+    fs::create_dir_all(package.join("src")).unwrap();
+    fs::write(
+        package.join("Cargo.toml"),
+        "[package]\nname=\"terlan\"\nversion=\"0.0.11\"\nedition=\"2021\"\n",
+    )
+    .unwrap();
+    fs::write(package.join("src/lib.rs"), "// fixture\n").unwrap();
+    fs::write(root.0.join("terlan-tests"), "fixture\n").unwrap();
+    let environment = crate::execution_environment::ExecutionEnvironment::from_entries(
+        std::env::vars_os().chain([(
+            "TERLAN_RUST_SUITE_HARNESS".into(),
+            root.0.join("terlan-tests").into_os_string(),
+        )]),
+        &root.0,
+    )
+    .unwrap();
+    let mut launches = 0;
+    let declaration = crate::prepare_terlan_harness(
+        Path::new("/cargo/must-not-run"),
+        &environment,
+        terlan_process_owner::ProcessControl::new(Duration::from_secs(5)),
+        &mut |_| {
+            launches += 1;
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(launches, 0);
+    assert_eq!(declaration.executable, root.0.join("terlan-tests"));
+    declaration
+        .verify(terlan_process_owner::ProcessControl::new(
+            Duration::from_secs(5),
+        ))
+        .unwrap();
+}
+
+#[test]
 fn compact_fixture_plan_preserves_owners_without_production_shards() {
     let phases = super::phase_plan::compact_test_phases(false);
 

@@ -471,6 +471,10 @@ jobs:
           cache-scope: ubuntu-24.04
           cache-profile: compiler-validation
 
+      - name: Setup exact release harness
+        if: ${{ needs.changes.outputs.compiler == 'true' }}
+        uses: ./.github/actions/setup-terlan-release-harness
+
       - name: Validate release candidate
         id: release-candidate
         if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler == 'true' }}
