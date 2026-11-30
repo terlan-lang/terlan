@@ -130,7 +130,7 @@ runs:
       run: |
         cargo build --locked -p terlan \
           --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality \
-          --features quality-tools
+          --features validation-union,hook-test-partitioned
         mkdir -p target/script-runner
         install -m 0755 target/debug/terlc target/script-runner/terlc
         install -m 0755 target/debug/terlan-vm target/script-runner/terlan-vm
