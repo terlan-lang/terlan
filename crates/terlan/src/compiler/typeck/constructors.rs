@@ -450,13 +450,23 @@ pub(crate) fn constructor_coverage_template(
     param_names: &[String],
     aliases: &HashMap<String, TypeAlias>,
 ) -> Option<SyntaxPatternOutput> {
+    let template = constructor_coverage_template_node(body, param_names, aliases)?;
+    constructor_template_is_bijective(&template, param_names.len()).then_some(template)
+}
+
+/// Derives one structural node without deciding whole-constructor invertibility.
+fn constructor_coverage_template_node(
+    body: &SyntaxExprOutput,
+    param_names: &[String],
+    aliases: &HashMap<String, TypeAlias>,
+) -> Option<SyntaxPatternOutput> {
     match body.kind {
         SyntaxExprKind::Tuple => Some(coverage_pattern(
             SyntaxPatternKind::Tuple,
             None,
             body.children
                 .iter()
-                .map(|child| constructor_coverage_template(child, param_names, aliases))
+                .map(|child| constructor_coverage_template_node(child, param_names, aliases))
                 .collect::<Option<Vec<_>>>()?,
         )),
         SyntaxExprKind::Atom => Some(coverage_pattern(
@@ -464,16 +474,16 @@ pub(crate) fn constructor_coverage_template(
             body.text.clone(),
             Vec::new(),
         )),
-        SyntaxExprKind::Var => {
-            let name = body.text.as_deref()?;
-            if let Some(index) = param_names.iter().position(|param| param == name) {
+        SyntaxExprKind::Var | SyntaxExprKind::FieldAccess => {
+            let name = constructor_body_reference(body)?;
+            if let Some(index) = param_names.iter().position(|param| param == &name) {
                 return Some(coverage_pattern(
                     SyntaxPatternKind::Placeholder,
                     Some(format!("$constructor_param:{index}")),
                     Vec::new(),
                 ));
             }
-            let alias = aliases.get(name)?;
+            let alias = aliases.get(&name)?;
             match expand_type_aliases(&alias.body, aliases) {
                 Type::LiteralAtom(atom) => Some(coverage_pattern(
                     SyntaxPatternKind::Atom,
@@ -485,6 +495,55 @@ pub(crate) fn constructor_coverage_template(
         }
         _ => None,
     }
+}
+
+/// Recovers a local or qualified constant reference from a constructor body.
+fn constructor_body_reference(body: &SyntaxExprOutput) -> Option<String> {
+    match body.kind {
+        SyntaxExprKind::Var => body.text.clone(),
+        SyntaxExprKind::FieldAccess => Some(format!(
+            "{}.{}",
+            constructor_body_reference(body.children.first()?)?,
+            body.text.as_ref()?
+        )),
+        _ => None,
+    }
+}
+
+/// Requires every constructor parameter to have one recoverable pattern slot.
+fn constructor_template_is_bijective(
+    template: &SyntaxPatternOutput,
+    parameter_count: usize,
+) -> bool {
+    let mut occurrences = vec![0usize; parameter_count];
+    if !count_constructor_placeholders(template, &mut occurrences) {
+        return false;
+    }
+    occurrences.into_iter().all(|count| count == 1)
+}
+
+fn count_constructor_placeholders(
+    pattern: &SyntaxPatternOutput,
+    occurrences: &mut [usize],
+) -> bool {
+    if pattern.kind == SyntaxPatternKind::Placeholder {
+        let Some(index) = pattern
+            .text
+            .as_deref()
+            .and_then(|text| text.strip_prefix("$constructor_param:"))
+            .and_then(|text| text.parse::<usize>().ok())
+        else {
+            return false;
+        };
+        let Some(count) = occurrences.get_mut(index) else {
+            return false;
+        };
+        *count += 1;
+    }
+    pattern
+        .children
+        .iter()
+        .all(|child| count_constructor_placeholders(child, occurrences))
 }
 
 fn coverage_pattern(

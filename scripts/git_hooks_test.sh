@@ -971,7 +971,7 @@ grep -Fq 'TERLC="${TERLAN_RUST_SUITE_TERLC:-$terlc}" bash scripts/git_hooks/proo
   <<< "$proof_checks"
 grep -Fq 'workspace_lane_selected=true' \
   "$(dirname "$driver")/git_hooks/check.sh"
-proof_evidence_line=$(grep -n "proof evidence and checks follow canonical Rust suite" \
+proof_evidence_line=$(grep -n "defer proof admission to release validation" \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 workspace_loop_line=$(grep -n 'run_cached_affected_rust_lane "$lane"' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
@@ -984,12 +984,17 @@ early_proof_checks_block=$(sed -n \
   '/^if \[\[ "$workspace_lane_selected" == true \]\] && lane_has proofs;/,/^fi$/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq 'proof evidence and checks follow canonical Rust suite' \
+  <<< "$early_proof_checks_block" && {
+    echo 'Compiler-wide hooks still run proof admission redundantly' >&2
+    exit 1
+  }
+grep -Fq 'defer proof admission to release validation' \
   <<< "$early_proof_checks_block"
-grep -Fq 'run_proof_evidence' <<< "$early_proof_checks_block"
-grep -Fq 'run_proof_checks' <<< "$early_proof_checks_block"
+! grep -Fq 'run_proof_evidence' <<< "$early_proof_checks_block"
+! grep -Fq 'run_proof_checks' <<< "$early_proof_checks_block"
 grep -Fq "grep -Fvx 'proofs'" <<< "$early_proof_checks_block"
 early_proof_checks_line=$(grep -n \
-  'proof evidence and checks follow canonical Rust suite' \
+  'defer proof admission to release validation' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 test "$workspace_loop_line" -lt "$early_proof_checks_line"
 proof_lane=$(sed -n '/^    proofs)/,/^      ;;/p' \

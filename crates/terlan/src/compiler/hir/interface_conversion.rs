@@ -500,7 +500,7 @@ pub(super) fn collect_syntax_constructor_signatures(
                         &normalize_type_text(&clause.return_type.text),
                         imported_type_refs,
                     ),
-                    body: clause.body_text.clone(),
+                    body: qualify_constructor_body_refs(&clause.body_text, imported_type_refs),
                     min_arity,
                     varargs: clause.params.iter().any(|param| param.is_varargs),
                     public: *is_public,
@@ -513,6 +513,31 @@ pub(super) fn collect_syntax_constructor_signatures(
     }
 
     constructors
+}
+
+/// Qualifies selected imported type values retained in constructor bodies.
+fn qualify_constructor_body_refs(
+    body: &str,
+    imported_type_refs: &HashMap<String, String>,
+) -> String {
+    let Ok(tokens) = crate::terlan_syntax::lexer::lex(body) else {
+        return body.to_string();
+    };
+    let mut rendered = String::with_capacity(body.len());
+    let mut cursor = 0usize;
+    for token in tokens {
+        if token.kind != crate::terlan_syntax::token::TokenKind::Var {
+            continue;
+        }
+        let Some(qualified) = imported_type_refs.get(&token.text) else {
+            continue;
+        };
+        rendered.push_str(&body[cursor..token.start]);
+        rendered.push_str(qualified);
+        cursor = token.end;
+    }
+    rendered.push_str(&body[cursor..]);
+    rendered
 }
 
 /// Collects public type and struct parameters from syntax output.
