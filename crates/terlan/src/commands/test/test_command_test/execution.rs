@@ -861,6 +861,17 @@ fn focused_project_test_loads_transitive_test_support() {
     )
     .expect("consumer test");
 
+    let transitive_result = run(
+        CliCommand {
+            verb: Some("test".to_string()),
+            args: vec![test.to_string_lossy().into_owned()],
+        },
+        CliState {
+            out_dir: root.join("transitive-out"),
+            cache_dir: Some(root.join(".terlan-transitive")),
+            ..CliState::default()
+        },
+    );
     let explicit_result = run(
         CliCommand {
             verb: Some("test".to_string()),
@@ -870,19 +881,8 @@ fn focused_project_test_loads_transitive_test_support() {
             ],
         },
         CliState {
-            out_dir: root.join("out"),
-            cache_dir: Some(root.join(".terlan")),
-            ..CliState::default()
-        },
-    );
-    let transitive_result = run(
-        CliCommand {
-            verb: Some("test".to_string()),
-            args: vec![test.to_string_lossy().into_owned()],
-        },
-        CliState {
-            out_dir: root.join("out"),
-            cache_dir: Some(root.join(".terlan")),
+            out_dir: root.join("explicit-out"),
+            cache_dir: Some(root.join(".terlan-explicit")),
             ..CliState::default()
         },
     );
