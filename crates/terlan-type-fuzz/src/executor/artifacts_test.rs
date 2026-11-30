@@ -288,7 +288,7 @@ fn batched_package_comparison_honors_deadlines_and_failures() {
             "  cp \"$source\" \"$project/src/.terlan/$module.typi\"\n",
             "done\n",
             "case \"$PWD\" in\n",
-            "  *.package-roundtrip-*/consumer) exit 1 ;;\n",
+            "  *.package-roundtrip-*/consumer|*.package-roundtrip-*/consumer/*) exit 1 ;;\n",
             "esac\n",
         ),
     )

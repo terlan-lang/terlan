@@ -107,7 +107,8 @@ fn staging_contains_only_consumer_and_provider_sources() {
         PROVIDER_MANIFEST
     );
     assert!(consumer.join("src").is_dir());
-    assert!(consumer.join(ENTRY_SOURCE).is_file());
+    assert!(consumer.join("src/type_fuzz/Case000018.terl").is_file());
+    assert!(!consumer.join("CaseTest.terl").exists());
     assert!(!consumer.join(".terlan").exists());
     assert!(!provider.join(".terlan").exists());
     for source in &case.support_sources {
@@ -116,6 +117,31 @@ fn staging_contains_only_consumer_and_provider_sources() {
             source.source
         );
     }
+}
+
+#[test]
+fn native_staging_uses_its_declared_module_path() {
+    let (root, case) = prepared_case(Oracle::Native);
+    let workspace = tempfile::tempdir().expect("package workspace");
+    let consumer = stage(workspace.path(), root.path(), &case).expect("stage native packages");
+
+    assert_eq!(
+        consumer_entry(&consumer, &case).expect("native consumer entry"),
+        consumer.join("src/type_fuzz/CaseTest.terl")
+    );
+    assert!(consumer.join("src/type_fuzz/CaseTest.terl").is_file());
+    assert!(!consumer.join("CaseTest.terl").exists());
+}
+
+#[test]
+fn staging_rejects_an_invalid_consumer_module() {
+    let (root, mut case) = prepared_case(Oracle::Check);
+    case.source = "module invalid-module.\n".into();
+    let workspace = tempfile::tempdir().expect("package workspace");
+
+    assert!(stage(workspace.path(), root.path(), &case)
+        .expect_err("invalid consumer module")
+        .contains("has no valid module declaration"));
 }
 
 #[test]
