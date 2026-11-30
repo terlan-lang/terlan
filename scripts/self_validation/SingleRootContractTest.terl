@@ -89,24 +89,26 @@ release_candidate_uses_single_rust_bootstrap(makefile: String): Bool ->
     when {
         Some({_prefix, candidate}) <- String.split_once(makefile, "release-candidate-check:");
         Some({recipe, _after_recipe}) <- String.split_once(candidate, "\n\n");
-        Some({_before_test_graph, after_test_graph}) <-
+        Some({_before_harness, after_harness}) <-
             String.split_once(
                 makefile,
-                "$(CARGO) test $(TERLAN_RELEASE_VALIDATION_TEST_ARGS) --no-run",
-            )
+                "$(CARGO) test $(TERLAN_RELEASE_VALIDATION_HARNESS_ARGS) --no-run",
+            );
+        Some({_before_harness_args, harness_args_and_after}) <- String.split_once(makefile, "TERLAN_RELEASE_VALIDATION_HARNESS_ARGS := \\");
+        Some({harness_args, _after_harness_args}) <- String.split_once(harness_args_and_after, "TERLAN_RELEASE_VALIDATION_BUILD_ARGS")
     } else {
         _ -> false
     };
     String.contains(makefile, "TERLAN_RELEASE_VALIDATION_TARGET_ARGS := \\")
-        and String.contains(makefile, "TERLAN_RELEASE_VALIDATION_TEST_ARGS := \\")
+        and String.contains(makefile, "TERLAN_RELEASE_VALIDATION_HARNESS_ARGS := \\")
         and String.contains(
     makefile,
     "TERLAN_RELEASE_VALIDATION_BUILD_ARGS := $(TERLAN_RELEASE_VALIDATION_TARGET_ARGS)",
 )
         and String.contains(makefile, "\t--lib \\")
-        and String.contains(makefile, "\t--tests \\")
-        and String.contains(makefile, "$(CARGO) test $(TERLAN_RELEASE_VALIDATION_TEST_ARGS) --no-run")
-        and String.contains(after_test_graph, "$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)")
+        and not String.contains(harness_args, "--tests")
+        and String.contains(makefile, "$(CARGO) test $(TERLAN_RELEASE_VALIDATION_HARNESS_ARGS) --no-run")
+        and String.contains(after_harness, "$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)")
         and String.contains(recipe, "terlan-release-rust-bootstrap")
         and not String.contains(recipe, "terlan-compiler-bootstrap")
         and not String.contains(recipe, "$(MAKE) --no-print-directory terlan-quality-tools-bootstrap").
@@ -237,7 +239,7 @@ child(root: String, path: String): String ->
 @pure
 valid_makefile(): String ->
     String.append(
-        "COVERAGE_MIN ?= 84.20\nCOVERAGE_VM_RUNNER ?= $(CURDIR)/target/debug/terlan-vm\nTERLAN_RELEASE_VALIDATION_TARGET_ARGS := \\\n\t--bin terlan-rust-boundary-audit \\\n\nTERLAN_RELEASE_VALIDATION_TEST_ARGS := \\\n\t--lib \\\n\t--tests \\\n\t$(TERLAN_RELEASE_VALIDATION_TARGET_ARGS)\nTERLAN_RELEASE_VALIDATION_BUILD_ARGS := $(TERLAN_RELEASE_VALIDATION_TARGET_ARGS)\n\nterlan-release-rust-bootstrap:\n\t$(CARGO) test $(TERLAN_RELEASE_VALIDATION_TEST_ARGS) --no-run\n\t$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)\n\nrelease-hosted-multicore-evidence-check: vm-multicore-memory-model-check vm-multicore-release-contract-check\nrelease-hosted-validation-check: tvm-aot-platform-aggregate-check release-artifact-set-check release-hosted-multicore-evidence-check tvm-aot-release-closeout-contract-check\n",
+        "COVERAGE_MIN ?= 84.20\nCOVERAGE_VM_RUNNER ?= $(CURDIR)/target/debug/terlan-vm\nTERLAN_RELEASE_VALIDATION_TARGET_ARGS := \\\n\t--bin terlan-rust-boundary-audit \\\n\nTERLAN_RELEASE_VALIDATION_HARNESS_ARGS := \\\n\t-p terlan \\\n\t--lib \\\n\t--features $(TERLAN_RELEASE_VALIDATION_FEATURES)\nTERLAN_RELEASE_VALIDATION_BUILD_ARGS := $(TERLAN_RELEASE_VALIDATION_TARGET_ARGS)\n\nterlan-release-rust-bootstrap:\n\t$(CARGO) test $(TERLAN_RELEASE_VALIDATION_HARNESS_ARGS) --no-run\n\t$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)\n\nrelease-hosted-multicore-evidence-check: vm-multicore-memory-model-check vm-multicore-release-contract-check\nrelease-hosted-validation-check: tvm-aot-platform-aggregate-check release-artifact-set-check release-hosted-multicore-evidence-check tvm-aot-release-closeout-contract-check\n",
         String.append(
             "CHECK_GATES := \\\n\tterlan-self-validation-capabilities-check \\\n\truntime-aot-only-check \\\n\tvm-multicore-release-contract-check \\\n\tno-vmir-interpreter-check\nifeq ($(TERLAN_RELEASE_CONTROL_PRECHECKED),1)\nCHECK_GATES := $(filter-out release-control-check,$(CHECK_GATES))\nendif\n",
             "check: rust-test-suite\n\tTERLAN_VALIDATION_BOOTSTRAPPED=1 $(MAKE) --no-print-directory check-gates\ntest: cli-test\nVERSION ?= $(RELEASE_VERSION)\npublish-preflight:\n\t$(MAKE) --no-print-directory publish-evidence-check\n\t@echo refusing to regenerate immutable publication inputs\npublish-evidence-plan-check:\n\nrelease-candidate-check: export TERLAN_VALIDATION_VM := target/debug/terlan-vm\nrelease-candidate-check: export TERLAN_VALIDATION_VM_PREBUILT := 1\nrelease-candidate-check: editor-release-contract-check terlan-release-rust-bootstrap\n\t$(MAKE) --no-print-directory TERLAN_BUILD_ARTIFACTS_PREBUILT=1 release-control-check\n\t$(MAKE) --no-print-directory TERLAN_RELEASE_CONTROL_PRECHECKED=1 TERLAN_TYPED_VALIDATOR_FINGERPRINT_PREBUILT=1 check\n\nrelease-artifact-current:\nrelease-artifact-linux:\nrelease-boundary-check:\ninstaller-contract-check:\n",
@@ -343,12 +345,12 @@ pub duplicate_quality_bootstrap_is_rejected_from_candidate_tests(): Bool ->
 ).
 
 @test
-pub release_test_graph_must_precede_binary_build(): Bool ->
+pub release_harness_must_precede_binary_build(): Bool ->
     not contract_holds(
     String.replace(
         valid_makefile(),
-        "\t$(CARGO) test $(TERLAN_RELEASE_VALIDATION_TEST_ARGS) --no-run\n\t$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)",
-        "\t$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)\n\t$(CARGO) test $(TERLAN_RELEASE_VALIDATION_TEST_ARGS) --no-run",
+        "\t$(CARGO) test $(TERLAN_RELEASE_VALIDATION_HARNESS_ARGS) --no-run\n\t$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)",
+        "\t$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)\n\t$(CARGO) test $(TERLAN_RELEASE_VALIDATION_HARNESS_ARGS) --no-run",
     ),
     valid_ci_workflow(),
     valid_release_workflow(),
