@@ -524,7 +524,7 @@ endif
 # and aggregate targets whose parent owns this prerequisite set
 # `TERLAN_VALIDATION_BOOTSTRAPPED=1`; nested Make processes therefore trust the
 # already-verified boundary instead of repeating fingerprints and file probes.
-.PHONY: terlan-compiler-bootstrap terlan-release-rust-bootstrap terlan-quality-tools-bootstrap terlan-quality-bootstrap terlan-benchmark-release-bootstrap terlan-native-worker-bootstrap terlan-typed-validator-fingerprint terlan-artifact-measurement-bootstrap terlan-make-recipe-bootstrap terlan-self-validation-bootstrap terlan-ebnf-validator-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-tvm-package-consumer-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-release-platform-build-validator-bootstrap terlan-release-platform-validator-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap
+.PHONY: terlan-compiler-bootstrap terlan-release-rust-bootstrap terlan-quality-tools-bootstrap terlan-quality-bootstrap terlan-benchmark-release-bootstrap terlan-native-worker-bootstrap terlan-typed-validator-fingerprint terlan-artifact-measurement-bootstrap terlan-make-recipe-bootstrap terlan-self-validation-bootstrap terlan-ebnf-validator-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-tvm-package-consumer-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-release-platform-validator-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap
 # Build the small process owner before the compiler. Linux admits disk/cache
 # resources through that same support build; no second Cargo bootstrap is added.
 # Prebuilt consumers and read-only publication never request this prerequisite.
@@ -862,24 +862,8 @@ ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
 endif
 
-# Builds the release-build driver without unrelated runtime consumers.
-.PHONY: terlan-release-platform-script-bootstrap
-terlan-release-platform-script-bootstrap:
-	$(CARGO) build --no-default-features --release -p terlan \
-		--features native-codegen,editor-lsp \
-		--bin terlc --bin terlan-vm
-	test -s $(TERLAN_BOOTSTRAP_COMPILER)
-	test -s $(TERLAN_BOOTSTRAP_VM)
-
-# The candidate compiler owns current release scripts. A published compiler may
-# bootstrap Cargo, but it cannot be assumed to understand the candidate stdlib.
-terlan-release-platform-build-validator-bootstrap: terlan-release-platform-script-bootstrap
-	$(TERLAN_BOOTSTRAP_COMPILER) build \
-		scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls \
-		--target terlan-vm --out-dir $(TERLAN_TVM_PLATFORM_MATRIX_DIR)
-	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
-
-# Adds the package consumer required by the separate validation stage.
+# Builds current validators with the exact downloaded candidate. A published
+# compiler cannot be assumed to understand the candidate standard library.
 terlan-release-platform-validator-bootstrap:
 	$(TERLAN_BOOTSTRAP_COMPILER) build \
 		scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls \

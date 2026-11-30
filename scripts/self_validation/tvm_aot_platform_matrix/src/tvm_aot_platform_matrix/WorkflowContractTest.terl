@@ -152,27 +152,25 @@ pub release_platforms_self_bootstrap_current_validators(): Bool ->
         and workflow.contains("needs: [revision, platform-build]")
         and not workflow.contains("name: Bootstrap release validators from 0.0.10")
         and not workflow.contains("allow-compatible-fallback: \"true\"")
-        and workflow.contains("TERLAN_BOOTSTRAP_COMPILER=\${{ runner.os == 'Windows'")
+        and occurrences(workflow, "TERLAN_BOOTSTRAP_COMPILER=\${{ runner.os == 'Windows'") == 1
         and workflow.contains("'target/release/terlc.exe' || 'target/release/terlc'")
-        and workflow.contains("TERLAN_BOOTSTRAP_VM=\${{ runner.os == 'Windows'")
+        and occurrences(workflow, "TERLAN_BOOTSTRAP_VM=\${{ runner.os == 'Windows'") == 1
         and workflow.contains("'target/release/terlan-vm.exe' || 'target/release/terlan-vm'")
+        and workflow.contains("cache-build: \"false\"")
         and workflow.contains("database: \"false\"")
         and workflow.contains("make tvm-aot-platform-release-build")
         and workflow.contains("make tvm-aot-platform-release-target-check")
         and workflow.contains("name: release-binaries-\${{ matrix.target }}")
         and workflow.contains("name: Download exact target-native release binaries")
         and not workflow.contains("cache-profile: native-platform")
-        and makefile
-    .contains(
-        "terlan-release-platform-build-validator-bootstrap: terlan-release-platform-script-bootstrap",
-    )
-        and makefile
-    .contains(
-        "terlan-release-platform-script-bootstrap:\n\t$(CARGO) build --no-default-features --release -p terlan",
-    )
+        and not makefile.contains("terlan-release-platform-build-validator-bootstrap")
         and makefile.contains("terlan-release-platform-validator-bootstrap:")
         and vm_checks
-    .contains("tvm-aot-platform-release-build: terlan-release-platform-build-validator-bootstrap")
+    .contains(
+        "tvm-aot-platform-release-build:\n\t$(CARGO) build --no-default-features --release -p terlan",
+    )
+        and vm_checks.contains("--bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-lsp")
+        and vm_checks.contains("TERLAN_RELEASE_BUILD_TARGET_ARGS")
         and vm_checks
     .contains("tvm-aot-platform-release-target-check: terlan-release-platform-validator-bootstrap")
         and vm_checks.contains("$(TERLAN_TVM_PLATFORM_MATRIX) target-prebuilt")
