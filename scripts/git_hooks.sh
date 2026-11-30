@@ -55,6 +55,11 @@ cache="$root/target/git-hooks"
 test ! -L "$root/target"
 test ! -L "$cache"
 mkdir -p "$cache"
+# Hook artifacts are disposable validation executables. Full Rust debuginfo
+# makes the monolithic compiler test harness hundreds of megabytes larger and
+# materially increases peak rustc memory without improving test diagnostics.
+# Keep explicit diagnostic overrides authoritative.
+export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}"
 validation_lock="$cache/validation.lock"
 if [[ -L "$validation_lock" || ( -e "$validation_lock" && ! -f "$validation_lock" ) ]]; then
   echo "Invalid staged validation lock path: $validation_lock" >&2

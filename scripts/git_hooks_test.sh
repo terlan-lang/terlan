@@ -5,6 +5,7 @@ trap 'status=$?; line=$LINENO; trap - ERR; echo "Git hook regression failed at l
 unset TERLAN_HOOK_SHARED_TARGET TERLAN_HOOK_TERLAN_CACHE_DIR
 unset TERLAN_HOOK_VALIDATION_RECEIPT_DIR TERLAN_TEST_FORCE_RERUN
 unset TERLAN_HOOK_LATEST_TERLC TERLAN_HOOK_LATEST_IS_EXACT
+unset CARGO_PROFILE_DEV_DEBUG
 # The parent hook owns a shared Cargo target, while these regressions create
 # isolated targets and assert which compiler each nested hook selects.
 unset CARGO_TARGET_DIR
@@ -69,6 +70,7 @@ if test -n "${EXPECTED_HOOK_CARGO_HOME:-}"; then
   test "$CARGO_HOME" = "$EXPECTED_HOOK_CARGO_HOME"
 fi
 test "$CARGO_INCREMENTAL" = "${EXPECTED_HOOK_CARGO_INCREMENTAL:-0}"
+test "$CARGO_PROFILE_DEV_DEBUG" = "${EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG:-0}"
 if test -n "${EXPECTED_LATEST_TERLC:-}"; then
   test "$TERLAN_HOOK_LATEST_TERLC" = "$EXPECTED_LATEST_TERLC"
 fi
@@ -117,6 +119,10 @@ env -u CARGO_INCREMENTAL EXPECTED_HOOK_CARGO_INCREMENTAL=0 \
   bash "$driver" check > "$temporary/incremental-default.log" 2>&1
 CARGO_INCREMENTAL=1 EXPECTED_HOOK_CARGO_INCREMENTAL=1 \
   bash "$driver" check > "$temporary/incremental-explicit.log" 2>&1
+env -u CARGO_PROFILE_DEV_DEBUG EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG=0 \
+  bash "$driver" check > "$temporary/debug-default.log" 2>&1
+CARGO_PROFILE_DEV_DEBUG=1 EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG=1 \
+  bash "$driver" check > "$temporary/debug-explicit.log" 2>&1
 
 # Bootstrap scripting uses the newest local compiler while candidate proof
 # remains owned by the staged checker.
