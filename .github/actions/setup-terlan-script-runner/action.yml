@@ -53,22 +53,25 @@ runs:
       id: identity
       shell: bash
       run: |
-        key="${RUNNER_OS}-${RUNNER_ARCH}-terlan-script-runner-v7-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'crates/**/*.rs', 'std/summaries/**/*.typi', '!crates/**/*_test.rs', '!crates/**/*_tests.rs', '!crates/**/*_test/**/*.rs', '!crates/**/*_tests/**/*.rs', '!crates/**/test/**/*.rs', '!crates/**/tests/**/*.rs') }}"
+        scope=base
+        source="${{ hashFiles('.github/actions/setup-terlan-script-runner/**', 'Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'crates/terlan/Cargo.toml', 'crates/terlan/build.rs', 'crates/terlan/src/**/*.rs', 'crates/terlan/src/**/*.lalrpop', 'crates/terl-docs/Cargo.toml', 'crates/terl-docs/src/**', 'crates/terlan-archive/Cargo.toml', 'crates/terlan-archive/src/**/*.rs', 'crates/terlan-native-planning/Cargo.toml', 'crates/terlan-native-planning/src/**/*.rs', 'crates/terlan-process-owner/Cargo.toml', 'crates/terlan-process-owner/src/**/*.rs', 'crates/terlan-runtime-abi/Cargo.toml', 'crates/terlan-runtime-abi/src/**/*.rs', 'crates/terlan-service-foundation/Cargo.toml', 'crates/terlan-service-foundation/src/**/*.rs', 'crates/terlan-storage/Cargo.toml', 'crates/terlan-storage/src/**/*.rs', 'crates/terlan-type-fuzz/Cargo.toml', 'crates/terlan-type-fuzz/src/**/*.rs', 'std/Cargo.toml', 'std/src/**/*.rs', 'std/crypto/native/Cargo.toml', 'std/crypto/native/src/**/*.rs', 'std/data/native/Cargo.toml', 'std/data/native/src/**/*.rs', 'std/encoding/native/Cargo.toml', 'std/encoding/native/src/**/*.rs', 'std/http/native/Cargo.toml', 'std/http/native/src/**/*.rs', 'std/net/native/Cargo.toml', 'std/net/native/src/**/*.rs', 'std/time/native/Cargo.toml', 'std/time/native/src/**/*.rs', 'std/summaries/**/*.typi', 'docs/grammar/TERLAN_SYNTAX_SPEC.ebnf', 'benchmarks/baselines/*.json', '!crates/**/*_test.rs', '!crates/**/*_tests.rs', '!crates/**/*_test/**/*.rs', '!crates/**/*_tests/**/*.rs', '!crates/**/test/**/*.rs', '!crates/**/tests/**/*.rs', '!std/**/*_test.rs', '!std/**/*_tests.rs') }}"
+        if test '${{ inputs.validation-tools }}' = 'true'; then
+          scope=validation
+          source="$source-${{ hashFiles('tools/rust_boundary_audit/Cargo.toml', 'tools/rust_boundary_audit/src/**/*.rs') }}"
+        fi
+        key="${RUNNER_OS}-${RUNNER_ARCH}-terlan-script-runner-v8-$scope-$source"
         echo "key=$key" >> "$GITHUB_OUTPUT"
         echo "classifier-sources=${{ hashFiles('std/**/*.terl', 'std/**/*.terli', 'scripts/ci/scripts/ClassifyChanges.terls', 'scripts/ci/src/ci/ChangeClassifier.terl') }}" >> "$GITHUB_OUTPUT"
-        echo "program-sources=${{ hashFiles('std/**/*.terl', 'std/**/*.terli', 'scripts/ci/scripts/CheckRustFormatting.terls', 'scripts/ci/scripts/CheckTerlanStyle.terls', 'scripts/ci/src/ci/FormattingTools.terl', 'scripts/ci/src/ci/RustFormatting.terl', 'scripts/ci/src/ci/TerlanStyle.terl', 'scripts/self_validation/rust_quality/**/*.terl', 'scripts/self_validation/rust_quality/**/*.terls', 'scripts/self_validation/rust_quality/terlan.toml') }}" >> "$GITHUB_OUTPUT"
+        echo "program-sources=${{ hashFiles('.github/actions/setup-terlan-ci-programs/**', 'std/**/*.terl', 'std/**/*.terli', 'scripts/ci/scripts/CheckRustFormatting.terls', 'scripts/ci/scripts/CheckTerlanStyle.terls', 'scripts/ci/src/ci/FormattingTools.terl', 'scripts/ci/src/ci/RustFormatting.terl', 'scripts/ci/src/ci/TerlanStyle.terl', 'scripts/self_validation/rust_quality/**/*.terl', 'scripts/self_validation/rust_quality/**/*.terls', 'scripts/self_validation/rust_quality/terlan.toml') }}" >> "$GITHUB_OUTPUT"
 
     - name: Restore script runner
       id: restore
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          target/script-runner/terlc
-          target/script-runner/terlan-vm
-          target/script-runner/terlan-native-worker
-          target/script-runner/terlan-quality
+        path: target/script-runner
         key: ${{ steps.identity.outputs.key }}
         restore-keys: |
+          ${{ inputs.allow-compatible-fallback == 'true' && format('{0}-{1}-terlan-script-runner-v8-base-', runner.os, runner.arch) || '' }}
           ${{ inputs.allow-compatible-fallback == 'true' && format('{0}-{1}-terlan-script-runner-v7-', runner.os, runner.arch) || '' }}
           ${{ inputs.allow-compatible-fallback == 'true' && format('{0}-{1}-terlan-script-runner-v6-', runner.os, runner.arch) || '' }}
           ${{ inputs.allow-compatible-fallback == 'true' && format('{0}-{1}-terlan-script-runner-v5-', runner.os, runner.arch) || '' }}
@@ -103,13 +106,18 @@ runs:
       shell: bash
       run: |
         usable=false
+        validation_usable=true
+        if test '${{ inputs.validation-tools }}' = 'true'; then
+          while read -r binary; do
+            test -x "target/script-runner/$binary" || validation_usable=false
+          done < .github/actions/setup-terlan-script-runner/validation-binaries.txt
+        fi
         if test -x target/script-runner/terlc \
           && test -x target/script-runner/terlan-vm \
           && target/script-runner/terlc version >/dev/null 2>&1 \
           && { test '${{ inputs.native-worker }}' != 'true' \
             || test -x target/script-runner/terlan-native-worker; } \
-          && { test '${{ inputs.validation-tools }}' != 'true' \
-            || test -x target/script-runner/terlan-quality; }; then
+          && test "$validation_usable" = true; then
           usable=true
         fi
         echo "usable=$usable" >> "$GITHUB_OUTPUT"
@@ -128,14 +136,21 @@ runs:
       if: ${{ steps.restored.outputs.usable != 'true' && (inputs.allow-compatible-fallback != 'true' || inputs.ci-programs == 'true') }}
       shell: bash
       run: |
-        cargo build --locked -p terlan \
-          --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality \
-          --features validation-union,hook-test-partitioned
+        mapfile -t binaries < .github/actions/setup-terlan-script-runner/validation-binaries.txt
+        targets=(--bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality)
+        features=terlan/validation-union,terlan/hook-test-partitioned
+        if test '${{ inputs.validation-tools }}' = 'true'; then
+          targets=(-p terlan-rust-boundary-audit)
+          for binary in "${binaries[@]}"; do targets+=(--bin "$binary"); done
+          features+=,terlan/hook-test-quality,terlan/hook-test-root
+        fi
+        cargo build --locked -p terlan "${targets[@]}" --features "$features"
         mkdir -p target/script-runner
-        install -m 0755 target/debug/terlc target/script-runner/terlc
-        install -m 0755 target/debug/terlan-vm target/script-runner/terlan-vm
-        install -m 0755 target/debug/terlan-native-worker target/script-runner/terlan-native-worker
-        install -m 0755 target/debug/terlan-quality target/script-runner/terlan-quality
+        for binary in "${binaries[@]}"; do
+          if test -x "target/debug/$binary"; then
+            install -m 0755 "target/debug/$binary" "target/script-runner/$binary"
+          fi
+        done
 
     - name: Install published Unix script runner
       if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback == 'true' && inputs.ci-programs != 'true' && runner.os != 'Windows' }}
@@ -222,13 +237,8 @@ runs:
       if: ${{ inputs.allow-compatible-fallback != 'true' || steps.candidate.outcome == 'success' }}
       shell: bash
       run: |
-        binaries=(target/script-runner/terlc target/script-runner/terlan-vm)
-        if test -x target/script-runner/terlan-native-worker; then
-          binaries+=(target/script-runner/terlan-native-worker)
-        fi
-        if test -x target/script-runner/terlan-quality; then
-          binaries+=(target/script-runner/terlan-quality)
-        fi
+        mapfile -t binaries < <(find target/script-runner -maxdepth 1 -type f -perm -u+x | sort)
+        test "${#binaries[@]}" -ge 2
         strip --strip-unneeded "${binaries[@]}"
         test "$(wc -c < target/script-runner/terlc)" -le 157286400
         test "$(wc -c < target/script-runner/terlan-vm)" -le 125829120
@@ -244,11 +254,7 @@ runs:
       if: ${{ steps.candidate.outcome == 'success' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          target/script-runner/terlc
-          target/script-runner/terlan-vm
-          target/script-runner/terlan-native-worker
-          target/script-runner/terlan-quality
+        path: target/script-runner
         key: ${{ steps.identity.outputs.key }}
 
     - name: Save compiled change classifier
@@ -258,45 +264,11 @@ runs:
         path: target/ci-classifier
         key: ${{ steps.program-identity.outputs.classifier-key }}
 
-    - name: Restore compiled CI programs
+    - name: Setup compiled CI programs
       if: ${{ inputs.ci-programs == 'true' }}
-      id: ci-programs
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: ./.github/actions/setup-terlan-ci-programs
       with:
-        path: target/ci-programs
-        key: ${{ steps.program-identity.outputs.program-key }}
-
-    - name: Compile current CI programs
-      if: ${{ inputs.ci-programs == 'true' && steps.ci-programs.outputs.cache-hit != 'true' }}
-      shell: bash
-      run: |
-        target/script-runner/terlc build \
-          scripts/ci/scripts/CheckRustFormatting.terls \
-          --target terlan-vm \
-          --out-dir target/ci-programs/rust-format
-        target/script-runner/terlc build \
-          scripts/ci/scripts/CheckTerlanStyle.terls \
-          --target terlan-vm \
-          --out-dir target/ci-programs/terlan-style
-        target/script-runner/terlc build \
-          scripts/self_validation/rust_quality/scripts/RustQuality.terls \
-          --target terlan-vm \
-          --out-dir target/ci-programs/rust-quality
-
-    - name: Validate compiled CI programs
-      if: ${{ inputs.ci-programs == 'true' }}
-      shell: bash
-      run: |
-        test -s target/ci-programs/rust-format/vm/scripts_CheckRustFormatting.tvm
-        test -s target/ci-programs/terlan-style/vm/scripts_CheckTerlanStyle.tvm
-        test -s target/ci-programs/rust-quality/vm/scripts_RustQuality.tvm
-
-    - name: Save compiled CI programs
-      if: ${{ inputs.ci-programs == 'true' && steps.ci-programs.outputs.cache-hit != 'true' }}
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: target/ci-programs
-        key: ${{ steps.program-identity.outputs.program-key }}
+        cache-key: ${{ steps.program-identity.outputs.program-key }}
 
     - name: Validate script runner
       id: paths
@@ -308,7 +280,11 @@ runs:
           test -x target/script-runner/terlan-native-worker
         fi
         if test '${{ inputs.validation-tools }}' = 'true'; then
-          test -x target/script-runner/terlan-quality
+          mkdir -p target/debug
+          while read -r binary; do
+            test -x "target/script-runner/$binary"
+            install -m 0755 "target/script-runner/$binary" "target/debug/$binary"
+          done < .github/actions/setup-terlan-script-runner/validation-binaries.txt
         fi
         if test '${{ inputs.ci-programs }}' = 'true'; then
           test -s target/ci-classifier/vm/scripts_ClassifyChanges.tvm

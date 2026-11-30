@@ -1,0 +1,13 @@
+terlc
+terlan-vm
+terlan-native-worker
+terlan-quality
+terlan-native-target-feasibility
+terlan-accelerator-value-contract
+terlan-accelerator-target-admission
+terlan-accelerator-ir
+terlan-accelerator-aot-backend
+terlan-accelerator-placement
+terlan-accelerator-vm-integration
+terlan-accelerator-specialized-artifact
+terlan-rust-boundary-audit

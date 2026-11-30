@@ -592,9 +592,11 @@ terlan-release-rust-bootstrap: | terlan-build-owner-bootstrap rust-build-resourc
 	$(TERLAN_BOOTSTRAP_LOCK) \
 		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
 		$(CARGO) test $(TERLAN_RELEASE_VALIDATION_HARNESS_ARGS) --no-run
+ifneq ($(TERLAN_RELEASE_BINARIES_PREBUILT),1)
 	$(TERLAN_BOOTSTRAP_LOCK) \
 		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
 		$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)
+endif
 	@for binary in \
 		terlc \
 		terlan-vm \
