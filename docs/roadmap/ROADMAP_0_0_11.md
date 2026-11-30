@@ -31,7 +31,7 @@ and cannot inherit the native image budget below.
 - [x] Report current and process-peak RSS at every enabled frontend,
   type-checking, closure, native-planning, code-generation, linking, and test
   phase boundary and in long-running planning heartbeats.
-- [ ] Report reachable declarations/providers, generated native units, helper
+- [x] Report reachable declarations/providers, generated native units, helper
   reuse, cache hits, and attributed invalidation reasons.
 - [ ] Plan native providers from the reachable program closure. Adding an
   unused provider must not change helpers, native units, planning time, or RSS.
@@ -51,6 +51,10 @@ and cannot inherit the native image budget below.
   parse or reload unchanged interfaces.
 - [ ] Keep a focused native regression below 30 seconds and 1 GiB peak RSS, and
   a broad release-candidate compiler gate below 5 minutes and 4 GiB peak RSS.
+- [ ] Partition the Rust compiler test harness so an affected test lane does
+  not compile all 8,811 unrelated tests. The focused `commands-build` lane must
+  stay below 1 GiB peak RSS; its unpartitioned harness reached about 7.2 GiB
+  before executing 380 selected tests on 2026-11-30.
 - [ ] Stop immediately with an attributed phase and resource diagnostic when a
   declared budget is exceeded.
 - [x] Replace per-expression linear provider scans and import-set rebuilding
@@ -150,6 +154,13 @@ sampling path is inactive unless timings or the bounded planning heartbeat are
 enabled. This attributes memory growth to the same frontend, type-checking,
 closure, NativeIR, object-unit, linking, and test phases that report elapsed
 time.
+
+Native planning diagnostics report the reachable declaration and provider
+inventory before image construction, environment and Cargo helper reuse,
+generated and cache-hit object-unit counts, and verified rooted-image hits or
+attributed misses. Exact formatter and behavior regressions keep every event
+bounded and machine-readable. These events distinguish an intentionally broad
+closure from failed cache reuse before a long native plan completes.
 
 ## Release exit
 
