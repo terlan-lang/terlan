@@ -20,11 +20,11 @@ awk '/^release-candidate-check:/ { copying=1 }
   copying && /^$/ { exit }
   copying { print }' "${make_sources[@]}" >> "$temporary/Makefile"
 grep -Fqx \
-  'release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap' \
+  'release-candidate-check: editor-release-contract-check terlan-release-rust-bootstrap' \
   "$temporary/Makefile"
 cat >> "$temporary/Makefile" <<'MAKE'
-.PHONY: terlan-compiler-bootstrap terlan-validation-vm-bootstrap verify editor-release-contract-check terlan-quality-tools-bootstrap build-artifact-budget-record check release-proof-evidence-check release-control-check
-terlan-compiler-bootstrap:
+.PHONY: terlan-compiler-bootstrap terlan-release-rust-bootstrap terlan-validation-vm-bootstrap verify editor-release-contract-check terlan-quality-tools-bootstrap build-artifact-budget-record check release-proof-evidence-check release-control-check
+terlan-compiler-bootstrap terlan-release-rust-bootstrap:
 terlan-validation-vm-bootstrap:
 editor-release-contract-check terlan-quality-tools-bootstrap:
 verify: terlan-artifact-measurement-bootstrap
