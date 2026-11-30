@@ -138,39 +138,6 @@ if [[ "$rust_report_input" == true ]]; then
   dependency_report_refresh=true
 fi
 
-# When every tracked and untracked source byte matches the staged tree, build
-# the candidate once in the real checkout and pass that exact bundle into the
-# isolated validator. This avoids recompiling the same Rust dependency graph
-# merely because the staged validation clone has a different absolute path.
-exact_local_candidate=false
-exact_local_target="$root/target"
-test ! -L "$exact_local_target"
-while IFS= read -r path; do
-  case "$path" in
-    Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/*|*.rs|*.lalrpop)
-      exact_local_candidate=true
-      break
-      ;;
-  esac
-done < "$changes"
-if [[ "$exact_local_candidate" == true \
-  && -z $(git ls-files --others --exclude-standard -- . \
-    ':(exclude)compiler/self_host/**') ]] \
-  && git diff --quiet -- . ':(exclude)compiler/self_host/**'; then
-  echo 'pre-commit: build exact staged compiler bundle once'
-  # Keep the real checkout's compiler artifacts separate from the staged
-  # clone's Rust-test target. Cargo fingerprints contain absolute source paths;
-  # alternating one target between both checkouts otherwise forces a complete
-  # dependency rebuild on every retry of an unchanged staged tree.
-  CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0} \
-    CARGO_TARGET_DIR="$exact_local_target" \
-    cargo build --locked -p terlan \
-      --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality \
-      --features validation-union
-  export TERLAN_HOOK_LATEST_TERLC="$exact_local_target/debug/terlc"
-  export TERLAN_HOOK_LATEST_IS_EXACT=1
-fi
-
 snapshot="$cache/source"
 echo "pre-commit: validating staged tree $tree in $snapshot"
 (

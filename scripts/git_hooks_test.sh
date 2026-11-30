@@ -878,17 +878,11 @@ test "$(sed -n '/^\[profile.test.package.terlan\]$/,/^$/p' "$profile_manifest" \
   | grep -Fc 'codegen-units = 256')" -eq 1
 grep -Fq "echo 'pre-commit: prepare candidate compiler validation'" \
   "$check_driver"
-grep -Fq "echo 'pre-commit: build exact staged compiler bundle once'" "$driver"
-grep -Fq "':(exclude)compiler/self_host/**'" "$driver"
-grep -Fq 'exact_local_target="$root/target"' "$driver"
-grep -Fq 'CARGO_TARGET_DIR="$exact_local_target"' "$driver"
-grep -Fq 'TERLAN_HOOK_LATEST_TERLC="$exact_local_target/debug/terlc"' "$driver"
-if sed -n '/^exact_local_candidate=false$/,/^fi$/p' "$driver" \
-  | grep -Fq 'CARGO_TARGET_DIR="$cache/build"'; then
-  echo 'Exact local compiler still shares staged-clone Cargo fingerprints' >&2
+if grep -Eq 'exact_local_candidate|TERLAN_HOOK_LATEST_IS_EXACT|exact_local_target' \
+  "$driver"; then
+  echo 'Pre-commit still builds a duplicate real-checkout compiler' >&2
   exit 1
 fi
-grep -Fq 'export TERLAN_HOOK_LATEST_IS_EXACT=1' "$driver"
 test "$(grep -Fc 'TERLC="$TERLAN_RUST_SUITE_TERLC" \' \
   "$(dirname "$driver")/git_hooks/check.sh")" -eq 2
 if grep -Fq 'ensure_release_tools' <<< "$proof_evidence_block"; then
