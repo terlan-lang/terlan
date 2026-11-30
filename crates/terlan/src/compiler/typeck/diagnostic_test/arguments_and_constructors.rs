@@ -425,6 +425,166 @@ pub unwrap(input: Dynamic): Dynamic ->\n\
     );
 }
 
+/// Verifies executable construction logic does not acquire fictitious inverse semantics.
+#[test]
+fn syntax_output_rejects_computed_constructors_as_patterns() {
+    let diagnostics = check_syntax_output(
+        "\
+module computed_constructor_pattern.\n\
+pub type Tagged = {Atom[\"tagged\"], Int}.\n\
+pub constructor Computed {\n\
+    (value: Int): Tagged -> {Atom[\"tagged\"], value + 1}\n\
+}.\n\
+pub read(input: Tagged): Int ->\n\
+    case input {\n\
+        Computed(value) -> value;\n\
+        _ -> 0\n\
+    }.\n\
+",
+    );
+    assert!(
+        diagnostics.iter().any(|diag| {
+            diag.message
+                == "constructor Computed is construction-only and cannot be used as a pattern"
+        }),
+        "diagnostics: {:?}",
+        diagnostics
+    );
+}
+
+/// Verifies every pattern-capable constructor parameter is recoverable exactly once.
+#[test]
+fn syntax_output_rejects_lossy_constructors_as_patterns() {
+    let diagnostics = check_syntax_output(
+        "\
+module lossy_constructor_pattern.\n\
+pub type Marker = Atom[\"marker\"].\n\
+pub constructor MarkerFrom {\n\
+    (_value: Int): Marker -> Atom[\"marker\"]\n\
+}.\n\
+pub inspect(input: Marker): Bool ->\n\
+    case input {\n\
+        MarkerFrom(_value) -> true;\n\
+        _ -> false\n\
+    }.\n\
+",
+    );
+    assert!(
+        diagnostics.iter().any(|diag| {
+            diag.message
+                == "constructor MarkerFrom is construction-only and cannot be used as a pattern"
+        }),
+        "diagnostics: {:?}",
+        diagnostics
+    );
+}
+
+/// Verifies repeated storage of one argument is not treated as reversible binding.
+#[test]
+fn syntax_output_rejects_duplicate_constructor_parameters_as_patterns() {
+    let diagnostics = check_syntax_output(
+        "\
+module duplicate_constructor_pattern.\n\
+pub type Duplicated = {Atom[\"duplicated\"], Int, Int}.\n\
+pub constructor Duplicate {\n\
+    (value: Int): Duplicated -> {Atom[\"duplicated\"], value, value}\n\
+}.\n\
+pub inspect(input: Duplicated): Int ->\n\
+    case input {\n\
+        Duplicate(value) -> value;\n\
+        _ -> 0\n\
+    }.\n\
+",
+    );
+    assert!(
+        diagnostics.iter().any(|diag| {
+            diag.message
+                == "constructor Duplicate is construction-only and cannot be used as a pattern"
+        }),
+        "diagnostics: {:?}",
+        diagnostics
+    );
+}
+
+/// Verifies checked constructors do not create aliases for `Option` alternatives.
+#[test]
+fn syntax_output_rejects_checked_constructors_as_patterns() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        "\
+module checked_constructor_pattern.\n\
+import std.core.Option.{None, Option, Some}.\n\
+pub constructor Positive {\n\
+    (value: Int): Option[Int] -> {Atom[\"some\"], value}\n\
+}.\n\
+pub inspect(input: Option[Int]): Int ->\n\
+    case input {\n\
+        Positive(value) -> value;\n\
+        None -> 0\n\
+    }.\n\
+",
+        "std/core/Option.terl",
+    );
+    assert!(
+        diagnostics.iter().any(|diag| {
+            diag.message
+                == "constructor Positive is construction-only and cannot be used as a pattern"
+        }),
+        "diagnostics: {:?}",
+        diagnostics
+    );
+}
+
+/// Verifies checked constructors do not create aliases for `Result` alternatives.
+#[test]
+fn syntax_output_rejects_result_constructors_as_patterns() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        "\
+module result_constructor_pattern.\n\
+import std.core.Result.{Err, Ok, Result}.\n\
+pub constructor Accepted {\n\
+    (value: Int): Result[Int, String] -> {Atom[\"ok\"], value}\n\
+}.\n\
+pub inspect(input: Result[Int, String]): Int ->\n\
+    case input {\n\
+        Accepted(value) -> value;\n\
+        Err(_reason) -> 0\n\
+    }.\n\
+",
+        "std/core/Result.terl",
+    );
+    assert!(
+        diagnostics.iter().any(|diag| {
+            diag.message
+                == "constructor Accepted is construction-only and cannot be used as a pattern"
+        }),
+        "diagnostics: {:?}",
+        diagnostics
+    );
+}
+
+/// Verifies construction defaults do not weaken the full structural pattern shape.
+#[test]
+fn syntax_output_accepts_bijective_defaulted_constructor_patterns() {
+    let diagnostics = check_syntax_output(
+        "\
+module defaulted_constructor_pattern.\n\
+pub type Tagged = {Atom[\"tagged\"], Int}.\n\
+pub constructor Tagged {\n\
+    (value: Int = 1): Tagged -> {Atom[\"tagged\"], value}\n\
+}.\n\
+pub read(input: Tagged): Int ->\n\
+    case input {\n\
+        Tagged(value) -> value\n\
+    }.\n\
+",
+    );
+    assert!(
+        diagnostics.is_empty(),
+        "unexpected diagnostics: {:?}",
+        diagnostics
+    );
+}
+
 /// Verifies missing constructor imports are reported at constructor use sites.
 ///
 /// Inputs:

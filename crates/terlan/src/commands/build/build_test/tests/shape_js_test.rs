@@ -405,11 +405,11 @@ fn build_command_emits_imported_constructor_shape_for_js_target() {
         r#"module app.Shapes.
 
 pub constructor Box {
-    (value: Int, marker: Int): Dynamic -> {box, value, marker}
+    (value: Int, marker: Int): Dynamic -> {Atom["box"], value, marker}
 }.
 
 pub constructor Envelope {
-    (value: Dynamic): Dynamic -> {envelope, value}
+    (value: Dynamic): Dynamic -> {Atom["envelope"], value}
 }.
 
 pub shape MarkedBox(value) = Envelope(Box(value, 7)).

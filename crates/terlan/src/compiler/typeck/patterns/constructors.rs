@@ -144,6 +144,12 @@ pub(super) fn check_syntax_constructor_pattern(
     let Some(schemes) = constructor_pattern_schemes(name, ctx) else {
         return Some(Err(format!("unknown constructor pattern {}", name)));
     };
+    if schemes.is_empty() {
+        return Some(Err(format!(
+            "constructor {} is construction-only and cannot be used as a pattern",
+            name
+        )));
+    }
     let mut last_error = None;
 
     for scheme in schemes {
@@ -298,7 +304,7 @@ fn constructor_pattern_schemes(
     ctx: &ExprInferContext<'_>,
 ) -> Option<Vec<ConstructorScheme>> {
     if let Some(schemes) = ctx.constructors.get(name) {
-        return Some(schemes.clone());
+        return Some(pattern_capable_constructor_schemes(schemes));
     }
 
     if let Some(schemes) = alias_constructor_schemes(name, ctx.aliases) {
@@ -315,6 +321,49 @@ fn constructor_pattern_schemes(
         interface,
         ctx.aliases,
     )
+    .map(|schemes| pattern_capable_constructor_schemes(&schemes))
+}
+
+/// Retains only fixed, total constructors whose bodies can be inverted safely.
+fn pattern_capable_constructor_schemes(schemes: &[ConstructorScheme]) -> Vec<ConstructorScheme> {
+    schemes
+        .iter()
+        .filter_map(|scheme| {
+            (scheme.coverage_template.is_some()
+                && scheme.vararg.is_none()
+                && !is_checked_constructor_return(&scheme.ret))
+            .then(|| {
+                let mut pattern_scheme = scheme.clone();
+                pattern_scheme.min_arity = pattern_scheme.fixed_params.len();
+                pattern_scheme
+            })
+        })
+        .collect()
+}
+
+/// Checked construction results expose `Some`/`None` or `Ok`/`Err`, not a new pattern.
+fn is_checked_constructor_return(ty: &Type) -> bool {
+    let Type::Union(variants) = ty else {
+        return false;
+    };
+    let has_atom = |expected: &str| {
+        variants
+            .iter()
+            .any(|variant| matches!(variant, Type::LiteralAtom(atom) if atom == expected))
+    };
+    let has_unary_tuple = |expected: &str| {
+        variants.iter().any(|variant| {
+            matches!(
+                variant,
+                Type::Tuple(items)
+                    if items.len() == 2
+                        && matches!(items.first(), Some(Type::LiteralAtom(atom)) if atom == expected)
+            )
+        })
+    };
+    variants.len() == 2
+        && ((has_atom("none") && has_unary_tuple("some"))
+            || (has_unary_tuple("ok") && has_unary_tuple("error")))
 }
 
 /// Expands an explicit constructor pattern into its physical coverage shape.
