@@ -109,6 +109,11 @@ codegen-units = 256
 # executables within their size budget, including the embedded service runtime.
 [profile.release]
 strip = "symbols"
+# The release toolchain favors bounded, predictable construction over maximum
+# per-crate LLVM work. Runtime and compiler throughput remain enforced by the
+# release benchmarks, while level one prevents unchanged dependencies from
+# consuming most of every clean platform build.
+opt-level = 1
 # Cross-crate ThinLTO made clean platform archives take longer than the entire
 # bounded release lane. Rust still applies the normal optimized release profile
 # within every crate; avoid a second whole-workspace optimization pass here.
@@ -120,7 +125,6 @@ lto = false
 # optimized while bounding LLVM work; dependencies retain release level three.
 [profile.release.package.terlan]
 codegen-units = 256
-opt-level = 1
 
 # SQL parsing is compiler-only; keep its parser routines compact.
 [profile.release.package.sqlparser]
