@@ -67,6 +67,18 @@ fn application_fingerprint_invalidates_units_when_a_sibling_body_changes() {
     );
 }
 
+#[test]
+fn native_unit_event_attributes_generated_and_reused_objects() {
+    assert_eq!(
+        native_object_unit_event(5, 3),
+        "terlc native-aot: module-units: total=5 generated=2 cache-hits=3"
+    );
+    assert_eq!(
+        native_object_unit_event(0, 0),
+        "terlc native-aot: module-units: total=0 generated=0 cache-hits=0"
+    );
+}
+
 /// Application metadata is an object input even when the NativeIR is identical.
 #[test]
 fn module_cache_separates_application_identity_and_reuses_matching_objects() -> Result<(), String> {

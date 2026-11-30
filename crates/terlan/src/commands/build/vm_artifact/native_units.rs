@@ -38,6 +38,11 @@ struct NativeObjectUnitContext<'a> {
     policy: NativeCodegenPolicy,
 }
 
+struct PreparedNativeObjectUnit {
+    path: PathBuf,
+    cache_hit: bool,
+}
+
 /// Loads or builds independently reusable module objects with bounded workers.
 ///
 /// Inputs:
@@ -90,10 +95,16 @@ pub(super) fn prepare_native_object_units(
         prepare_native_object_unit(&context, *index)
     });
     match result {
-        Ok(paths) => Ok(NativeObjectUnits {
-            paths,
-            _cache: cache,
-        }),
+        Ok(units) => {
+            let cache_hits = units.iter().filter(|unit| unit.cache_hit).count();
+            if crate::compiler_timings::native_enabled() {
+                eprintln!("{}", native_object_unit_event(units.len(), cache_hits));
+            }
+            Ok(NativeObjectUnits {
+                paths: units.into_iter().map(|unit| unit.path).collect(),
+                _cache: cache,
+            })
+        }
         Err(ParallelTaskError::Task(error)) => Err(error),
         Err(ParallelTaskError::WorkerPanicked) => Err(BuildOneError::Message(
             "error[tvm.native_unit.worker_panic]: native object worker panicked".to_string(),
@@ -121,7 +132,7 @@ fn unit_identity(
 fn prepare_native_object_unit(
     context: &NativeObjectUnitContext<'_>,
     module_index: usize,
-) -> Result<PathBuf, BuildOneError> {
+) -> Result<PreparedNativeObjectUnit, BuildOneError> {
     let NativeObjectUnitContext {
         cache,
         identities,
@@ -156,7 +167,10 @@ fn prepare_native_object_unit(
     };
     if load().is_some() {
         cache.touch(identity)?;
-        return Ok(object_path);
+        return Ok(PreparedNativeObjectUnit {
+            path: object_path,
+            cache_hit: true,
+        });
     }
     let started = Instant::now();
     if crate::compiler_timings::native_enabled() {
@@ -194,7 +208,17 @@ fn prepare_native_object_unit(
         &[(object_name, object.as_slice())],
     );
     cache.publish(identity, object_name, &object, &manifest)?;
-    Ok(object_path)
+    Ok(PreparedNativeObjectUnit {
+        path: object_path,
+        cache_hit: false,
+    })
+}
+
+fn native_object_unit_event(total: usize, cache_hits: usize) -> String {
+    let generated = total.saturating_sub(cache_hits);
+    format!(
+        "terlc native-aot: module-units: total={total} generated={generated} cache-hits={cache_hits}"
+    )
 }
 
 /// Hashes the complete implementation closure consumed by every object unit.
