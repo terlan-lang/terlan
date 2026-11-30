@@ -6,7 +6,7 @@ pub(super) use comprehension::{infer_syntax_let_expr, infer_syntax_list_comprehe
 
 mod function;
 mod let_else;
-pub(super) use function::infer_syntax_fun_expr;
+pub(super) use function::{infer_syntax_fun_expr, infer_syntax_fun_expr_with_expected};
 use let_else::infer_syntax_let_else;
 
 /// Infers a case expression.

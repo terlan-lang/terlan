@@ -25,8 +25,9 @@ use construction::{
     infer_syntax_record_construct, infer_syntax_record_update, infer_syntax_template_instantiation,
 };
 use control_flow::{
-    infer_syntax_case_expr, infer_syntax_fun_expr, infer_syntax_if_expr, infer_syntax_let_expr,
-    infer_syntax_list_comprehension, infer_syntax_try_expr,
+    infer_syntax_case_expr, infer_syntax_fun_expr, infer_syntax_fun_expr_with_expected,
+    infer_syntax_if_expr, infer_syntax_let_expr, infer_syntax_list_comprehension,
+    infer_syntax_try_expr,
 };
 pub(super) use function_inference::refine_by_syntax_guard;
 use function_inference::*;

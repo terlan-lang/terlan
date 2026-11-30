@@ -83,40 +83,62 @@ fn run_batches(
         let batch_cases = batch.len() as u64;
         let wall_ms = remaining_ms.min(options.case_timeout_ms.saturating_mul(batch_cases));
         let cpu_ms = options.cpu_limit_ms.saturating_mul(batch_cases);
-        let sources = batch
-            .iter()
-            .map(|(directory, _)| {
-                directory
-                    .strip_prefix(&options.out_dir)
-                    .expect("case directory belongs to fuzz output")
-                    .join(CASE_SOURCE_FILE)
-            })
-            .collect::<Vec<_>>();
-        let formatting_sources = batch
-            .iter()
-            .flat_map(|(directory, case)| {
-                let relative = directory
-                    .strip_prefix(&options.out_dir)
-                    .expect("case directory belongs to fuzz output");
-                std::iter::once(relative.join(CASE_SOURCE_FILE))
-                    .chain(
-                        case.support_sources
-                            .iter()
-                            .map(|support| relative.join(&support.path)),
-                    )
-                    .chain(
-                        fixture_sources(case)
-                            .into_iter()
-                            .map(|path| relative.join(path)),
-                    )
-            })
-            .collect::<Vec<_>>();
+        let isolated_native = options.oracle == Oracle::Native;
+        let invocation_root = if isolated_native {
+            &batch[0].0
+        } else {
+            &options.out_dir
+        };
+        let sources = if isolated_native {
+            vec![PathBuf::from(CASE_SOURCE_FILE)]
+        } else {
+            batch
+                .iter()
+                .map(|(directory, _)| {
+                    directory
+                        .strip_prefix(&options.out_dir)
+                        .expect("case directory belongs to fuzz output")
+                        .join(CASE_SOURCE_FILE)
+                })
+                .collect::<Vec<_>>()
+        };
+        let formatting_sources = if isolated_native {
+            let case = &batch[0].1;
+            std::iter::once(PathBuf::from(CASE_SOURCE_FILE))
+                .chain(
+                    case.support_sources
+                        .iter()
+                        .map(|support| support.path.clone()),
+                )
+                .chain(fixture_sources(case))
+                .collect::<Vec<_>>()
+        } else {
+            batch
+                .iter()
+                .flat_map(|(directory, case)| {
+                    let relative = directory
+                        .strip_prefix(&options.out_dir)
+                        .expect("case directory belongs to fuzz output");
+                    std::iter::once(relative.join(CASE_SOURCE_FILE))
+                        .chain(
+                            case.support_sources
+                                .iter()
+                                .map(|support| relative.join(&support.path)),
+                        )
+                        .chain(
+                            fixture_sources(case)
+                                .into_iter()
+                                .map(|path| relative.join(path)),
+                        )
+                })
+                .collect::<Vec<_>>()
+        };
         let environment = batch_environment(batch)?;
         let result = oracle::run_formatted_batch_inputs(
             compiler,
             options.oracle,
             oracle::FormattedBatchInputs {
-                root: &options.out_dir,
+                root: invocation_root,
                 semantic_sources: &sources,
                 formatting_sources: &formatting_sources,
                 environment: &environment,
@@ -185,6 +207,9 @@ fn run_batches(
 }
 
 fn next_batch(pending: &[(PathBuf, GeneratedCase)]) -> &[(PathBuf, GeneratedCase)] {
+    if pending[0].1.manifest.oracle == Oracle::Native {
+        return &pending[..1];
+    }
     let bounded = &pending[..pending.len().min(CHECK_BATCH_SIZE)];
     match bounded.iter().position(|(_, case)| case.fixture.is_some()) {
         Some(0) => &bounded[..1],

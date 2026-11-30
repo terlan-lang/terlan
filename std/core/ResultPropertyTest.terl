@@ -7,9 +7,11 @@
  */
 module std.core.ResultPropertyTest.
 
-import std.core.Result.{Err, Ok, is_err, is_ok, map, map_error, with_default}.
+import std.core.Result.{Err, Ok}.
 import std.test.Gen.{elements, for_all, result_of}.
 import std.test.Test.{each}.
+
+import type std.core.Result.
 
 /**
  * Increments an integer payload.
@@ -35,8 +37,8 @@ pub generated_results_are_classified_by_shape(): Bool ->
         result_of(elements([1, 2, 3]), elements([4, 5])),
         (value) ->
             case value {
-                Ok(_) -> is_ok(value) and is_err(value) == false;
-                Err(_) -> is_err(value) and is_ok(value) == false
+                Ok(_) -> value.is_ok() and value.is_err() == false;
+                Err(_) -> value.is_err() and value.is_ok() == false
             },
     ).
 
@@ -54,8 +56,8 @@ pub generated_results_with_default_respects_shape(): Bool ->
         result_of(elements([1, 2, 3]), elements([4, 5])),
         (value) ->
             case value {
-                Ok(payload) -> with_default(value, 7) == payload;
-                Err(_) -> with_default(value, 7) == 7
+                Ok(payload) -> value.with_default(7) == payload;
+                Err(_) -> value.with_default(7) == 7
             },
     ).
 
@@ -72,8 +74,8 @@ pub generated_results_map_only_success_values(): Bool ->
         result_of(elements([1, 2, 3]), elements([4, 5])),
         (value) ->
             case value {
-                Ok(payload) -> map(value, (item) -> item + 1) == Ok(payload + 1);
-                Err(reason) -> map(value, (item) -> item + 1) == Err(reason)
+                Ok(payload) -> value.map((item) -> item + 1) == Ok(payload + 1);
+                Err(reason) -> value.map((item) -> item + 1) == Err(reason)
             },
     ).
 
@@ -90,7 +92,7 @@ pub generated_results_map_error_only_error_values(): Bool ->
         result_of(elements([1, 2, 3]), elements([4, 5])),
         (value) ->
             case value {
-                Ok(payload) -> map_error(value, (item) -> item + 1) == Ok(payload);
-                Err(reason) -> map_error(value, (item) -> item + 1) == Err(reason + 1)
+                Ok(payload) -> value.map_error((item) -> item + 1) == Ok(payload);
+                Err(reason) -> value.map_error((item) -> item + 1) == Err(reason + 1)
             },
     ).

@@ -4,8 +4,10 @@
 module std.http.WebSocketIdentityTest.
 
 import std.core.Option.{None, Some}.
-import std.core.Result.{Ok, is_err}.
+import std.core.Result.{Ok}.
 import std.http.WebSocketIdentity.{resolve}.
+
+import type std.core.Result.
 
 @test
 pub fresh_or_restored_identity_follows_source_policy(): Bool ->
@@ -17,7 +19,7 @@ pub fresh_or_restored_identity_follows_source_policy(): Bool ->
 @test
 pub last_duplicate_value_wins_and_partial_identity_is_rejected(): Bool ->
     resolve("/ws?room=old&room=new&player=wrong&player=two", "room", "player", "one", "two") == Ok(Some({"new", 2}))
-        and is_err(resolve("/ws?room=r", "room", "player", "one", "two"))
-        and is_err(resolve("/ws?player=one", "room", "player", "one", "two"))
-        and is_err(resolve("/ws?room=r&player=one&room=", "room", "player", "one", "two"))
-        and is_err(resolve("/ws?room=r&player=unknown", "room", "player", "one", "two")).
+        and resolve("/ws?room=r", "room", "player", "one", "two").is_err()
+        and resolve("/ws?player=one", "room", "player", "one", "two").is_err()
+        and resolve("/ws?room=r&player=one&room=", "room", "player", "one", "two").is_err()
+        and resolve("/ws?room=r&player=unknown", "room", "player", "one", "two").is_err().

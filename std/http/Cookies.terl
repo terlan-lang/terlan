@@ -9,7 +9,7 @@
 module std.http.Cookies.
 
 import std.collections.{Enumerable, List, Map}.
-import std.core.Option.{None, Some, is_some, with_default}.
+import std.core.Option.{None, Some}.
 import std.core.{String, Unit}.
 
 import type std.core.Option.
@@ -298,11 +298,11 @@ pub set_header_options(name: String, value: String, options: Options): String ->
     set_header_with_options(
         name,
         value,
-        with_default(options.path, "/"),
-        with_default(options.domain, ""),
-        with_default(options.max_age, 0),
-        is_some(options.max_age),
-        with_default(options.expires, ""),
+        options.path.with_default("/"),
+        options.domain.with_default(""),
+        options.max_age.with_default(0),
+        options.max_age.is_some(),
+        options.expires.with_default(""),
         options.http_only,
         options.secure,
         same_site_to_string(options.same_site),

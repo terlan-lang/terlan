@@ -8,7 +8,7 @@ module std.net.UriTest.
 
 import std.core.Atom.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok, is_err}.
+import std.core.Result.{Err, Ok}.
 import std.net.Uri.
 import std.test.Test.{assert, assert_equal}.
 
@@ -89,7 +89,7 @@ pub optional_components_return_none_when_absent(): Bool ->
 
 @test
 pub parse_reports_invalid_uri_text(): Bool ->
-    assert(is_err(Uri.parse("not a uri"))).
+    assert(Uri.parse("not a uri").is_err()).
 
 @test
 pub query_pairs_preserve_order_duplicates_and_decoding(): Bool ->

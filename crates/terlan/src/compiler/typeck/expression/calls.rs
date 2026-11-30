@@ -98,31 +98,45 @@ fn infer_syntax_call_arg_types(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Vec<Type> {
-    let expected_arg_types = exact_local_call_expected_arg_types(expr, ctx, subst);
-    expr.children
-        .iter()
-        .skip(1)
-        .enumerate()
-        .map(|(index, arg)| {
-            if arg.kind == SyntaxExprKind::Var {
-                let name = arg.text.as_deref().unwrap_or_default();
-                if infer_syntax_var(name, locals, ctx, &mut Vec::new()).is_none()
-                    && !ctx.signatures.keys().any(|(function, _)| function == name)
-                    && !ctx.function_imports.contains_key(name)
-                {
-                    errors.push(format!("unresolved value `{name}`"));
-                }
+    let expected_arg_types = exact_call_expected_arg_types(expr, ctx, subst);
+    let mut inferred = Vec::with_capacity(expr.children.len().saturating_sub(1));
+    for (index, arg) in expr.children.iter().skip(1).enumerate() {
+        if arg.kind == SyntaxExprKind::Var {
+            let name = arg.text.as_deref().unwrap_or_default();
+            if infer_syntax_var(name, locals, ctx, &mut Vec::new()).is_none()
+                && !ctx.signatures.keys().any(|(function, _)| function == name)
+                && !ctx.function_imports.contains_key(name)
+            {
+                errors.push(format!("unresolved value `{name}`"));
             }
-            expected_arg_types
-                .as_ref()
-                .and_then(|expected| expected.get(index))
-                .and_then(Option::as_ref)
-                .and_then(|expected| {
-                    infer_syntax_expr_with_expected(arg, expected, locals, ctx, subst, errors)
-                })
-                .unwrap_or_else(|| infer_syntax_expr(arg, locals, ctx, subst, errors))
-        })
-        .collect()
+        }
+        let expected = expected_arg_types
+            .as_ref()
+            .and_then(|types| types.get(index))
+            .and_then(Option::as_ref)
+            .map(|expected| apply_subst(expected, subst));
+        let arg_type = expected
+            .as_ref()
+            .and_then(|expected| {
+                infer_syntax_expr_with_expected(arg, expected, locals, ctx, subst, errors)
+            })
+            .unwrap_or_else(|| infer_syntax_expr(arg, locals, ctx, subst, errors));
+        if let Some(expected) = expected {
+            let _ = unify(&expected, &arg_type, subst);
+        }
+        inferred.push(apply_subst(&arg_type, subst));
+    }
+    inferred
+}
+
+/// Builds contextual argument types for an exact local or selected import.
+fn exact_call_expected_arg_types(
+    expr: &SyntaxExprOutput,
+    ctx: &ExprInferContext,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Option<Vec<Option<Type>>> {
+    exact_local_call_expected_arg_types(expr, ctx, subst)
+        .or_else(|| exact_imported_call_expected_arg_types(expr, ctx, subst))
 }
 
 /// Builds positional expected argument types for an exact local function call.
@@ -167,17 +181,66 @@ fn exact_local_call_expected_arg_types(
         .map(|param| param.name.as_str())
         .collect::<Vec<_>>();
 
+    expected_types_in_source_order(&expr.arg_names, &param_names, &instantiated.params)
+}
+
+/// Builds contextual argument types for one unambiguous selected import.
+fn exact_imported_call_expected_arg_types(
+    expr: &SyntaxExprOutput,
+    ctx: &ExprInferContext,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Option<Vec<Option<Type>>> {
+    if expr.remote.is_some() || !syntax_callee_is_var(expr) {
+        return None;
+    }
+    let function_name = syntax_callee_name(expr)?;
+    let targets = ctx.function_imports.get(function_name)?;
+    let [target] = targets.as_slice() else {
+        return None;
+    };
+    let module = ctx
+        .module_aliases
+        .get(&target.module)
+        .map(String::as_str)
+        .unwrap_or(target.module.as_str());
+    let interface = ctx.interface_map.get(module)?;
+    let signatures = interface_function_signatures(
+        interface,
+        &target.function,
+        expr.children.len().saturating_sub(1),
+    );
+    let [signature] = signatures.as_slice() else {
+        return None;
+    };
+    let scheme = InterfaceSignatureContext::new(interface, ctx.aliases).parse(signature)?;
+    let instantiated = ctx.instantiate_function(
+        &scheme,
+        next_function_type_var(&[], subst).max(ctx.fresh_type_var_floor),
+    );
+    let param_names = signature
+        .params
+        .iter()
+        .map(|param| param.name.as_str())
+        .collect::<Vec<_>>();
+    expected_types_in_source_order(&expr.arg_names, &param_names, &instantiated.params)
+}
+
+/// Reorders declaration parameter types into source argument order.
+fn expected_types_in_source_order(
+    arg_names: &[Option<String>],
+    param_names: &[&str],
+    param_types: &[Type],
+) -> Option<Vec<Option<Type>>> {
     let mut next_positional = 0;
     Some(
-        expr.arg_names
+        arg_names
             .iter()
             .map(|arg_name| {
                 let slot = if let Some(arg_name) = arg_name {
                     param_names.iter().position(|param| param == arg_name)
                 } else {
                     while next_positional < param_names.len()
-                        && expr
-                            .arg_names
+                        && arg_names
                             .iter()
                             .any(|name| name.as_deref() == Some(param_names[next_positional]))
                     {
@@ -187,7 +250,7 @@ fn exact_local_call_expected_arg_types(
                     next_positional += 1;
                     slot
                 }?;
-                instantiated.params.get(slot).cloned()
+                param_types.get(slot).cloned()
             })
             .collect(),
     )
@@ -210,11 +273,14 @@ fn exact_local_call_expected_arg_types(
 pub(crate) fn infer_syntax_expr_with_expected(
     expr: &SyntaxExprOutput,
     expected: &Type,
-    _locals: &HashMap<String, Type>,
+    locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Option<Type> {
+    if expr.kind == SyntaxExprKind::Fun {
+        return infer_syntax_fun_expr_with_expected(expr, expected, locals, ctx, subst, errors);
+    }
     infer_imported_module_member_function_value_with_expected(expr, expected, ctx, subst, errors)
 }
 

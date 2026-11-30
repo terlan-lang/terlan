@@ -7,8 +7,8 @@
 module std.data.JsonTest.
 
 import std.core.Atom.
-import std.core.Option.{None, Some, is_none}.
-import std.core.Result.{Err, Ok, is_err, with_default}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
 import std.data.Json.
 import std.test.Test.{assert, assert_equal}.
 
@@ -103,15 +103,14 @@ pub accepts_string_result(value: Result[String, JsonError]): Result[String, Json
 @pure
 string_then_none(values: List[Option[String]], expected: String): Bool ->
     case values {
-        [first | [second | []]] ->
-            std.core.Option.with_default(first, "") == expected and is_none(second);
+        [first | [second | []]] -> first.with_default("") == expected and second.is_none();
         _ -> false
     }.
 
 @pure
 none_then_none(values: List[Option[String]]): Bool ->
     case values {
-        [first | [second | []]] -> is_none(first) and is_none(second);
+        [first | [second | []]] -> first.is_none() and second.is_none();
         _ -> false
     }.
 
@@ -141,7 +140,7 @@ pub string_field_rows_project_large_manifest_shapes_in_one_call(): Bool ->
 @test
 pub string_field_rows_reject_non_array_receivers(): Bool ->
     case Json.parse("{}") {
-        Ok(value) -> is_err(value.string_field_rows(["name"]));
+        Ok(value) -> value.string_field_rows(["name"]).is_err();
         Err(_reason) -> false
     }.
 
@@ -151,7 +150,7 @@ nested_projection_holds(rows: List[NestedStringFieldRow]): Bool ->
         [first | [second | []]] ->
             let parent_values_hold =
                 case first.values {
-                    [module_name | []] -> std.core.Option.with_default(module_name, "") == "alpha";
+                    [module_name | []] -> module_name.with_default("") == "alpha";
                     _ -> false
                 };
             first.object
@@ -170,8 +169,7 @@ projected_child_holds(rows: List[StringFieldRow]): Bool ->
             let values_hold =
                 case first.values {
                     [kind | [name | []]] ->
-                        std.core.Option.with_default(kind, "") == "function"
-                            and std.core.Option.with_default(name, "") == "run";
+                        kind.with_default("") == "function" and name.with_default("") == "run";
                     _ -> false
                 };
             first.object and values_hold;
@@ -204,7 +202,7 @@ pub nested_string_field_rows_page_preserves_bounds_and_order(): Bool ->
     } else {
         _ -> false
     };
-    std.core.Option.with_default(name, "") == "one".
+    name.with_default("") == "one".
 
 @test
 pub array_extend_appends_source_array_values(): Bool ->
@@ -214,7 +212,7 @@ pub array_extend_appends_source_array_values(): Bool ->
     } else {
         _ -> false
     };
-    (let _extend = target.extend(values); assert_equal("[1,2,3]", with_default(Json.stringify(target), ""))).
+    (let _extend = target.extend(values); assert_equal("[1,2,3]", Json.stringify(target).with_default(""))).
 
 @test
 pub string_object_rows_build_exact_width_objects(): Bool ->
@@ -228,8 +226,8 @@ pub string_object_rows_build_exact_width_objects(): Bool ->
 
 @test
 pub string_object_rows_reject_duplicate_fields_and_bad_widths(): Bool ->
-    is_err(Json.string_object_rows(["name", "name"], []))
-        and is_err(Json.string_object_rows(["name"], [[]])).
+    Json.string_object_rows(["name", "name"], []).is_err()
+        and Json.string_object_rows(["name"], [[]]).is_err().
 
 @test
 pub string_fields_preserve_order_and_missing_members(): Bool ->
@@ -240,7 +238,7 @@ pub string_fields_preserve_order_and_missing_members(): Bool ->
     } else {
         _ -> false
     };
-    is_none(missing) and std.core.Option.with_default(name, "") == "Ada" and is_none(count).
+    missing.is_none() and name.with_default("") == "Ada" and count.is_none().
 
 @test
 pub string_fields_preserve_duplicates_empty_strings_and_nonstring_members(): Bool ->
@@ -278,7 +276,7 @@ pub required_fields_project_owned_values_in_one_call(): Bool ->
 pub required_fields_reject_missing_or_mistyped_values(): Bool ->
     case Json.parse("{\"count\":3}") {
         Err(_reason) -> false;
-        Ok(value) -> is_err(value.required_fields(["count"], [], []))
+        Ok(value) -> value.required_fields(["count"], [], []).is_err()
     }.
 
 @test
@@ -300,7 +298,7 @@ pub required_field_rows_project_owned_scalars_in_source_order(): Bool ->
 pub required_field_rows_reject_type_drift(): Bool ->
     case Json.parse("[{\"name\":\"Ada\"},{\"name\":2}]") {
         Err(_reason) -> false;
-        Ok(value) -> is_err(value.required_field_rows(["name"], [], []))
+        Ok(value) -> value.required_field_rows(["name"], [], []).is_err()
     }.
 
 @test
@@ -312,7 +310,7 @@ pub required_field_rows_page_is_bounded_and_ordered(): Bool ->
                 Err(_reason) -> false;
                 Ok([row]) ->
                     row.strings == ["Lin"]
-                        and is_err(value.required_field_rows_page(0, 257, [], [], []));
+                        and value.required_field_rows_page(0, 257, [], [], []).is_err();
                 Ok(_rows) -> false
             }
     }.
@@ -352,11 +350,11 @@ pub accepts_bool_result(value: Result[Bool, JsonError]): Result[Bool, JsonError]
 
 @test
 pub stringify_renders_json_string_values(): Bool ->
-    assert_equal("\"Ada\"", with_default(Json.stringify(Json.string("Ada")), "")).
+    assert_equal("\"Ada\"", Json.stringify(Json.string("Ada")).with_default("")).
 
 @test
 pub stringify_renders_json_scalar_values(): Bool ->
-    assert_equal("true", with_default(Json.stringify(Json.bool(true)), "")).
+    assert_equal("true", Json.stringify(Json.bool(true)).with_default("")).
 
 @test
 pub stringify_pretty_uses_two_space_indentation(): Bool ->
@@ -364,7 +362,7 @@ pub stringify_pretty_uses_two_space_indentation(): Bool ->
         Ok(value) ->
             assert_equal(
                 "{\n  \"a\": true,\n  \"z\": [\n    1,\n    2\n  ]\n}",
-                with_default(Json.stringify_pretty(value), ""),
+                Json.stringify_pretty(value).with_default(""),
             );
         Err(_reason) -> false
     }.
@@ -372,7 +370,7 @@ pub stringify_pretty_uses_two_space_indentation(): Bool ->
 @test
 pub parse_reads_json_string_values(): Bool ->
     case Json.parse("\"Ada\"") {
-        Ok(value) -> assert_equal("Ada", with_default(value.as_string(), ""));
+        Ok(value) -> assert_equal("Ada", value.as_string().with_default(""));
         Err(_reason) -> false
     }.
 
@@ -384,7 +382,7 @@ pub parse_object_get_reads_member_values(): Bool ->
     } else {
         _ -> false
     };
-    assert_equal("Ada", with_default(name.as_string(), "")).
+    assert_equal("Ada", name.as_string().with_default("")).
 
 @test
 pub parse_array_at_reads_element_values(): Bool ->
@@ -394,14 +392,14 @@ pub parse_array_at_reads_element_values(): Bool ->
     } else {
         _ -> false
     };
-    assert_equal("Ada", with_default(element.as_string(), "")).
+    assert_equal("Ada", element.as_string().with_default("")).
 
 @test
 pub array_set_replaces_one_existing_element(): Bool ->
     case Json.parse("[\"Ada\",\"Grace\"]") {
         Ok(value) ->
             let _set = value.set(0, Json.string("Margaret"));
-            assert_equal("[\"Margaret\",\"Grace\"]", with_default(Json.stringify(value), ""));
+            assert_equal("[\"Margaret\",\"Grace\"]", Json.stringify(value).with_default(""));
         Err(_reason) -> false
     }.
 
@@ -534,17 +532,17 @@ pub object_keys_are_sorted_and_typed(): Bool ->
 @test
 pub object_length_counts_members_without_materializing_keys(): Bool ->
     case Json.parse("{\"z\":1,\"a\":2}") {
-        Ok(value) -> assert_equal(2, with_default(value.object_length(), -1));
+        Ok(value) -> assert_equal(2, value.object_length().with_default(-1));
         Err(_reason) -> false
     }.
 
 @test
 pub object_keys_reject_non_objects(): Bool ->
     case Json.parse("[]") {
-        Ok(value) -> is_err(value.keys());
+        Ok(value) -> value.keys().is_err();
         Err(_reason) -> false
     }.
 
 @test
 pub parse_reports_invalid_json(): Bool ->
-    assert(is_err(Json.parse("{bad"))).
+    assert(Json.parse("{bad").is_err()).

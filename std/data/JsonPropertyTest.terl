@@ -6,12 +6,12 @@
  */
 module std.data.JsonPropertyTest.
 
-import std.core.Result.{Err, Ok, with_default}.
+import std.core.Result.{Err, Ok}.
 import std.data.Json.
 import std.test.Gen.{elements, for_all}.
 import std.test.Test.{assert_equal}.
 
-import type std.core.Result.
+import type std.core.{Option, Result}.
 import type std.data.Json.{Json, JsonError}.
 
 /**
@@ -28,9 +28,9 @@ pub generated_strings_roundtrip_through_json_text(): Bool ->
     for_all(
         elements(["Ada", "Grace", "Linus"]),
         (text) ->
-            let encoded = with_default(Json.stringify(Json.string(text)), "");
+            let encoded = Json.stringify(Json.string(text)).with_default("");
             case Json.parse(encoded) {
-                Ok(value) -> assert_equal(text, with_default(value.as_string(), ""));
+                Ok(value) -> assert_equal(text, value.as_string().with_default(""));
                 Err(_reason) -> false
             },
     ).

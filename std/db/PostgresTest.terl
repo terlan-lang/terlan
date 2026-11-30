@@ -1,6 +1,6 @@
 module std.db.PostgresTest.
 
-import std.core.Result.{Err, Ok, is_err, is_ok}.
+import std.core.Result.{Err, Ok}.
 import std.db.Postgres.{connect, execute, query, query_one, transaction}.
 import std.test.Test.{assert}.
 
@@ -109,9 +109,9 @@ pub accepts_json_params(value: List[Json]): List[Json] ->
  */
 pub connect_result_is_matchable(config: Config): Bool ->
     let result = connect(config);
-    case is_ok(result) {
+    case result.is_ok() {
         true -> true;
-        false -> is_err(result)
+        false -> result.is_err()
     }.
 
 /**
@@ -123,9 +123,9 @@ pub connect_result_is_matchable(config: Config): Bool ->
  */
 pub query_result_is_matchable(pool: Pool, sql: String, params: List[Json]): Bool ->
     let result = query(pool, sql, params);
-    case is_ok(result) {
+    case result.is_ok() {
         true -> true;
-        false -> is_err(result)
+        false -> result.is_err()
     }.
 
 /**
@@ -137,9 +137,9 @@ pub query_result_is_matchable(pool: Pool, sql: String, params: List[Json]): Bool
  */
 pub query_one_result_is_matchable(pool: Pool, sql: String, params: List[Json]): Bool ->
     let result = query_one(pool, sql, params);
-    case is_ok(result) {
+    case result.is_ok() {
         true -> true;
-        false -> is_err(result)
+        false -> result.is_err()
     }.
 
 /**
@@ -151,9 +151,9 @@ pub query_one_result_is_matchable(pool: Pool, sql: String, params: List[Json]): 
  */
 pub execute_result_is_matchable(pool: Pool, sql: String, params: List[Json]): Bool ->
     let result = execute(pool, sql, params);
-    case is_ok(result) {
+    case result.is_ok() {
         true -> true;
-        false -> is_err(result)
+        false -> result.is_err()
     }.
 
 /**
@@ -166,9 +166,9 @@ pub execute_result_is_matchable(pool: Pool, sql: String, params: List[Json]): Bo
  */
 pub transaction_result_is_matchable(pool: Pool): Bool ->
     let result = transaction(pool, (_connection) -> Ok(1));
-    case is_ok(result) {
+    case result.is_ok() {
         true -> true;
-        false -> is_err(result)
+        false -> result.is_err()
     }.
 
 /**
@@ -180,9 +180,9 @@ pub transaction_result_is_matchable(pool: Pool): Bool ->
  */
 pub row_string_result_is_matchable(row: Row, name: String): Bool ->
     let result = row.string(name);
-    case is_ok(result) {
+    case result.is_ok() {
         true -> true;
-        false -> is_err(result)
+        false -> result.is_err()
     }.
 
 /**
@@ -194,9 +194,9 @@ pub row_string_result_is_matchable(row: Row, name: String): Bool ->
  */
 pub row_int_result_is_matchable(row: Row, name: String): Bool ->
     let result = row.int(name);
-    case is_ok(result) {
+    case result.is_ok() {
         true -> true;
-        false -> is_err(result)
+        false -> result.is_err()
     }.
 
 /**
@@ -208,9 +208,9 @@ pub row_int_result_is_matchable(row: Row, name: String): Bool ->
  */
 pub row_bool_result_is_matchable(row: Row, name: String): Bool ->
     let result = row.bool(name);
-    case is_ok(result) {
+    case result.is_ok() {
         true -> true;
-        false -> is_err(result)
+        false -> result.is_err()
     }.
 
 /**
@@ -222,9 +222,9 @@ pub row_bool_result_is_matchable(row: Row, name: String): Bool ->
  */
 pub row_json_result_is_matchable(row: Row, name: String): Bool ->
     let result = row.json(name);
-    case is_ok(result) {
+    case result.is_ok() {
         true -> true;
-        false -> is_err(result)
+        false -> result.is_err()
     }.
 
 /**
@@ -238,4 +238,4 @@ pub row_json_result_is_matchable(row: Row, name: String): Bool ->
 @test
 pub connect_rejects_invalid_url_scheme(): Bool ->
     let config = {url: "sqlite://local/test"};
-    assert(is_err(connect(config))).
+    assert(connect(config).is_err()).

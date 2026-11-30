@@ -210,6 +210,7 @@ fn checked_oracle_is_encoded_in_identity_and_manifest() {
     assert!(native.manifest.case_id.ends_with("-onative"));
     assert!(native.manifest.case_id.starts_with("v7-"));
     assert_eq!(native.manifest.generator, GENERATOR_V7);
+    assert!(native.source.starts_with("module CaseTest.\n"));
 }
 
 #[test]
