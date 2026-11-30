@@ -15,7 +15,7 @@ fn unreachable_native_helpers_are_not_materialized() {
     let dependency = missing_candidate("unused.native");
     let reachable = std::collections::BTreeSet::from(["application.Main".to_string()]);
     assert_eq!(
-        build_reachable_test_native_helpers(&[dependency], &reachable).unwrap(),
+        build_reachable_test_native_helpers(&[dependency], &reachable, false).unwrap(),
         Vec::<(String, PathBuf)>::new()
     );
 }
@@ -24,7 +24,7 @@ fn unreachable_native_helpers_are_not_materialized() {
 fn reachable_native_helpers_require_their_provider_manifest() {
     let dependency = missing_candidate("used.native");
     let reachable = std::collections::BTreeSet::from(["used.native.Frame".to_string()]);
-    let error = build_reachable_test_native_helpers(&[dependency], &reachable)
+    let error = build_reachable_test_native_helpers(&[dependency], &reachable, false)
         .expect_err("reachable native provider must be materialized");
     assert!(error.contains("manifest is missing"), "{error}");
 }
@@ -51,8 +51,9 @@ fn reachable_native_helpers_refresh_existing_binary_after_source_changes() {
     };
     let reachable = std::collections::BTreeSet::from(["refresh.Frame".to_string()]);
 
-    let first = build_reachable_test_native_helpers(std::slice::from_ref(&dependency), &reachable)
-        .expect("build first helper");
+    let first =
+        build_reachable_test_native_helpers(std::slice::from_ref(&dependency), &reachable, false)
+            .expect("build first helper");
     let helper = &first[0].1;
     let output = std::process::Command::new(helper)
         .output()
@@ -61,10 +62,37 @@ fn reachable_native_helpers_refresh_existing_binary_after_source_changes() {
 
     std::fs::write(&source, "fn main() { println!(\"second-version\"); }\n")
         .expect("write second helper source");
-    let second = build_reachable_test_native_helpers(&[dependency], &reachable)
+    let second = build_reachable_test_native_helpers(&[dependency], &reachable, false)
         .expect("refresh existing helper");
     let output = std::process::Command::new(&second[0].1)
         .output()
         .expect("run refreshed helper");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "second-version\n");
+}
+
+#[test]
+fn native_helper_reuse_line_is_bounded_and_exact() {
+    let reuse = NativeHelperReuse {
+        candidates: 6,
+        reachable: 5,
+        skipped: 1,
+        environment: 2,
+        cargo_reused: 2,
+        cargo_built: 1,
+    };
+    assert_eq!(
+        reuse.line(),
+        "terlc native-aot: helpers: candidates=6 reachable=5 skipped=1 environment-reused=2 cargo-reused=2 cargo-built=1"
+    );
+}
+
+#[test]
+fn cargo_helper_artifacts_report_reuse_and_rebuilds() {
+    let fresh = br#"{"reason":"compiler-artifact","target":{"name":"helper"},"executable":"/tmp/helper","fresh":true}"#;
+    let rebuilt = br#"{"reason":"compiler-artifact","target":{"name":"helper"},"executable":"/tmp/helper","fresh":false}"#;
+    let library = br#"{"reason":"compiler-artifact","target":{"name":"helper"},"executable":null,"fresh":true}"#;
+    assert_eq!(cargo_helper_was_fresh(fresh, "helper"), Some(true));
+    assert_eq!(cargo_helper_was_fresh(rebuilt, "helper"), Some(false));
+    assert_eq!(cargo_helper_was_fresh(library, "helper"), None);
+    assert_eq!(cargo_helper_was_fresh(b"not json", "helper"), None);
 }

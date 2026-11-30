@@ -423,14 +423,17 @@ pub(super) fn run_terlan_vm_test_file(
         application_cores.push(module.core);
         debug_inputs.push(module.native_debug);
     }
-    let native_helper_environment =
-        match reachable_native_helper_environment(project_context.as_ref(), &application_cores) {
-            Ok(environment) => environment,
-            Err(message) => {
-                eprintln!("{message}");
-                return ExitCode::from(1);
-            }
-        };
+    let native_helper_environment = match reachable_native_helper_environment(
+        project_context.as_ref(),
+        &application_cores,
+        state.timings,
+    ) {
+        Ok(environment) => environment,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(1);
+        }
+    };
     super::planning_facts::emit(
         state.timings,
         &application_cores,
