@@ -50,6 +50,10 @@ pub(crate) fn run(
     let mut runs = plan(request)?;
     fs::create_dir_all(&request.out_dir)
         .map_err(|error| format!("create fuzz profile output: {error}"))?;
+    for run in &runs {
+        fs::create_dir_all(&run.options.out_dir)
+            .map_err(|error| format!("create planned fuzz run output: {error}"))?;
+    }
     let execution = execute_bounded(&mut runs, &mut |options| {
         timed_run(options, compiler, compiler_revision)
     });

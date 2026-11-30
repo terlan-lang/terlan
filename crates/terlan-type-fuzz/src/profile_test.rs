@@ -230,6 +230,22 @@ fn profile_and_result_failures_are_attributed() {
     assert_eq!(failed_metrics["status"], "failed");
     assert_eq!(oracle_name(Oracle::None), "none");
 
+    let scheduled_root = root.path().join("scheduled-execution");
+    let mut scheduled = request(FuzzProfile::Scheduled, &scheduled_root);
+    scheduled.rotation = 1;
+    assert!(run(&scheduled, Path::new("missing-compiler"), "revision").is_err());
+    for label in [
+        "check-s2",
+        "native-s2",
+        "javascript-s2",
+        "check-s11562461410679940141",
+        "native-s11562461410679940141",
+        "javascript-s11562461410679940141",
+    ] {
+        assert!(scheduled_root.join(label).is_dir(), "missing {label}");
+    }
+    assert!(scheduled_root.join("metrics.json").is_file());
+
     let serialization = attributed_serialization(Err(serde_json::Error::io(
         std::io::Error::other("rejected"),
     )))

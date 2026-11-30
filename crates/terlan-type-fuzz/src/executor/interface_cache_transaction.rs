@@ -132,10 +132,36 @@ fn mutate(workspace: &Path, case: &GeneratedCase) -> Result<(), String> {
 }
 
 fn interface_state(root: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, String> {
-    let cache = root.join(".terlan");
-    let mut entries =
-        fs::read_dir(&cache).map_err(|error| format!("read interface cache state: {error}"))?;
-    interface_state_from_entries(root, &mut entries)
+    let mut state = BTreeMap::new();
+    collect_interface_caches(root, root, &mut state)?;
+    Ok(state)
+}
+
+fn collect_interface_caches(
+    root: &Path,
+    directory: &Path,
+    state: &mut BTreeMap<PathBuf, Vec<u8>>,
+) -> Result<(), String> {
+    let entries =
+        fs::read_dir(directory).map_err(|error| format!("read interface cache state: {error}"))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("read interface cache entry: {error}"))?;
+        let path = entry.path();
+        let file_type = entry
+            .file_type()
+            .map_err(|error| format!("read interface cache entry type: {error}"))?;
+        if !file_type.is_dir() {
+            continue;
+        }
+        if entry.file_name() == ".terlan" {
+            let mut cache_entries = fs::read_dir(&path)
+                .map_err(|error| format!("read interface cache state: {error}"))?;
+            state.extend(interface_state_from_entries(root, &mut cache_entries)?);
+        } else {
+            collect_interface_caches(root, &path, state)?;
+        }
+    }
+    Ok(())
 }
 
 fn interface_state_from_entries(
@@ -382,6 +408,20 @@ mod tests {
         assert!(interface_state(root.path())
             .expect("empty cache")
             .is_empty());
+
+        let source_root = tempfile::tempdir().expect("source-root cache");
+        fs::create_dir_all(source_root.path().join("src/.terlan"))
+            .expect("source-root cache directory");
+        fs::write(
+            source_root.path().join("src/.terlan/demo.typi"),
+            "source-root",
+        )
+        .expect("source-root interface");
+        let state = interface_state(source_root.path()).expect("source-root cache state");
+        assert_eq!(
+            state.get(Path::new("src/.terlan/demo.typi")),
+            Some(&b"source-root".to_vec())
+        );
 
         let blocked = tempfile::tempdir().expect("blocked root");
         fs::create_dir(blocked.path().join("terlan.toml")).expect("block manifest");
