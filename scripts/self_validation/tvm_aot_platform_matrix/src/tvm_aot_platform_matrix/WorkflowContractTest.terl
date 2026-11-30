@@ -293,6 +293,7 @@ pub script_runner_never_relabels_an_old_compiler_as_current(): Bool ->
         and workflow.contains("TERLAN_HOOK_LATEST_IS_EXACT: \"1\"")
         and action.contains("target/script-runner/terlan-quality")
         and workflow.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"")
+        and workflow.contains("uses: ./.github/actions/setup-terlan-release-harness")
         and occurrences(workflow, "allow-compatible-fallback: \"true\"") == 1.
 
 @test

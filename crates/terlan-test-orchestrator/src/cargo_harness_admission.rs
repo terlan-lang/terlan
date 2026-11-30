@@ -107,6 +107,31 @@ pub(super) struct DeclaredHarness {
 }
 
 impl DeclaredHarness {
+    /// Admits an exact source-bound library harness restored by hosted CI.
+    pub(super) fn prebuilt_library(
+        executable: &Path,
+        root: &Path,
+        control: ProcessControl<'_>,
+    ) -> Result<Self, PhaseFailure> {
+        let root = fs::canonicalize(root).map_err(failure)?;
+        let manifest = root.join("crates/terlan/Cargo.toml");
+        let source = root.join("crates/terlan/src/lib.rs");
+        let executable = fs::canonicalize(executable).map_err(failure)?;
+        let artifact = serde_json::json!({
+            "reason": "compiler-artifact",
+            "profile": {"test": true},
+            "executable": executable,
+            "manifest_path": manifest,
+            "target": {
+                "kind": ["lib"],
+                "name": "terlan",
+                "src_path": source,
+                "edition": "2021"
+            }
+        });
+        ManifestAdmission::new(&root)?.admit(&artifact, control)
+    }
+
     /// Re-admits a saved library declaration without launching Cargo or the harness.
     pub(super) fn restore_library(
         evidence: &Value,

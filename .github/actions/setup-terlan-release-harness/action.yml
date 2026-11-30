@@ -1,0 +1,73 @@
+name: Setup exact Terlan release harness
+description: Restore or compile the source-bound release test harness
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve release harness identity
+      id: identity
+      shell: bash
+      run: |
+        source="${{ hashFiles('.github/actions/setup-terlan-release-harness/**', 'Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'crates/terlan/Cargo.toml', 'crates/terlan/build.rs', 'crates/terlan/src/**', 'crates/terlan-test-orchestrator/Cargo.toml', 'crates/terlan-test-orchestrator/src/**', 'crates/terl-docs/Cargo.toml', 'crates/terl-docs/src/**', 'crates/terlan-archive/Cargo.toml', 'crates/terlan-archive/src/**', 'crates/terlan-native-planning/Cargo.toml', 'crates/terlan-native-planning/src/**', 'crates/terlan-process-owner/Cargo.toml', 'crates/terlan-process-owner/src/**', 'crates/terlan-runtime-abi/Cargo.toml', 'crates/terlan-runtime-abi/src/**', 'crates/terlan-service-foundation/Cargo.toml', 'crates/terlan-service-foundation/src/**', 'crates/terlan-storage/Cargo.toml', 'crates/terlan-storage/src/**', 'crates/terlan-type-fuzz/Cargo.toml', 'crates/terlan-type-fuzz/src/**', 'std/Cargo.toml', 'std/src/**', 'std/crypto/native/**', 'std/data/native/**', 'std/encoding/native/**', 'std/http/native/**', 'std/net/native/**', 'std/time/native/**', 'std/summaries/**', 'docs/grammar/TERLAN_SYNTAX_SPEC.ebnf', 'benchmarks/baselines/*.json') }}"
+        test -n "$source"
+        echo "key=${RUNNER_OS}-${RUNNER_ARCH}-terlan-release-harness-v1-$source" >> "$GITHUB_OUTPUT"
+
+    - name: Restore exact release harness
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target/release-harness
+        key: ${{ steps.identity.outputs.key }}
+
+    - name: Validate restored release harness
+      id: restored
+      shell: bash
+      run: |
+        usable=false
+        if test -x target/release-harness/terlan-tests \
+          && test -x target/release-harness/terlan-test-orchestrator; then
+          count=$(target/release-harness/terlan-tests --list --format terse | wc -l)
+          test "$count" -ge 8000
+          usable=true
+        fi
+        echo "usable=$usable" >> "$GITHUB_OUTPUT"
+
+    - name: Compile exact release harness
+      if: ${{ steps.restored.outputs.usable != 'true' }}
+      shell: bash
+      run: |
+        cargo build --locked -p terlan-test-orchestrator
+        mapfile -t harnesses < <(
+          cargo test --locked --profile dev -p terlan --lib \
+            --features terlan/validation-union,terlan/hook-test-partitioned,terlan/hook-test-quality,terlan/hook-test-root \
+            --no-run --message-format=json \
+          | jq -r 'select(.reason == "compiler-artifact" and .target.name == "terlan" and .target.kind == ["lib"] and .profile.test == true) | .executable' \
+          | sort -u
+        )
+        test "${#harnesses[@]}" -eq 1
+        mkdir -p target/release-harness
+        install -m 0755 "${harnesses[0]}" target/release-harness/terlan-tests
+        install -m 0755 target/debug/terlan-test-orchestrator \
+          target/release-harness/terlan-test-orchestrator
+        strip --strip-unneeded target/release-harness/terlan-tests \
+          target/release-harness/terlan-test-orchestrator
+        count=$(target/release-harness/terlan-tests --list --format terse | wc -l)
+        test "$count" -ge 8000
+
+    - name: Save exact release harness
+      if: ${{ steps.restored.outputs.usable != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: target/release-harness
+        key: ${{ steps.identity.outputs.key }}
+
+    - name: Install exact release harness
+      shell: bash
+      run: |
+        test -x target/release-harness/terlan-tests
+        test -x target/release-harness/terlan-test-orchestrator
+        mkdir -p target/validation-tools
+        install -m 0755 target/release-harness/terlan-test-orchestrator \
+          target/validation-tools/terlan-test-orchestrator
+        echo "TERLAN_RELEASE_HARNESS_PREBUILT=1" >> "$GITHUB_ENV"
+        echo "TERLAN_RUST_SUITE_HARNESS=$GITHUB_WORKSPACE/target/release-harness/terlan-tests" >> "$GITHUB_ENV"

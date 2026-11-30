@@ -11,6 +11,7 @@ TERLAN_BOOTSTRAP_VM := target/debug/terlan-vm
 TERLAN_RUST_SUITE_TERLC ?= $(CURDIR)/target/debug/terlc
 TERLAN_RUST_SUITE_VM ?= $(CURDIR)/target/debug/terlan-vm
 TERLAN_RUST_SUITE_NATIVE_WORKER ?= $(CURDIR)/target/debug/terlan-native-worker
+TERLAN_RUST_SUITE_HARNESS ?=
 TERLAN_VALIDATION_VM := target/release/terlan-vm
 TERLAN_SELF_HOST_IMAGE ?= target/quality/self-host-bootstrap-current-40/bin/terlan-self-host
 TERLAN_SELF_HOST_PHASE2_EVIDENCE ?= target/quality/self-host-phase2-current
@@ -589,9 +590,11 @@ endif
 # ordering prevents the later suite from rebuilding the library harness and
 # its dependency graph under Cargo's test target identity.
 terlan-release-rust-bootstrap: | terlan-build-owner-bootstrap rust-build-resource-admission
+ifneq ($(TERLAN_RELEASE_HARNESS_PREBUILT),1)
 	$(TERLAN_BOOTSTRAP_LOCK) \
 		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
 		$(CARGO) test $(TERLAN_RELEASE_VALIDATION_HARNESS_ARGS) --no-run
+endif
 ifneq ($(TERLAN_RELEASE_BINARIES_PREBUILT),1)
 	$(TERLAN_BOOTSTRAP_LOCK) \
 		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
@@ -1155,12 +1158,16 @@ endif
 .PHONY: terlan-build-owner-bootstrap rust-build-cache-bootstrap rust-build-resource-admission rust-incremental-cache-audit rust-incremental-cache-prune
 # Builds the Rust test orchestrator and installs its build-owner snapshot
 terlan-build-owner-bootstrap:
+ifeq ($(TERLAN_RELEASE_HARNESS_PREBUILT),1)
+	test -x $(TERLAN_RUST_ORCHESTRATOR)
+else
 ifeq ($(shell uname -s),Linux)
 	$(MAKE) --no-print-directory -f mk/hermetic-support.mk hermetic-support-root
 else
 	CARGO_BUILD_JOBS=1 $(CARGO) build -p terlan-test-orchestrator
 endif
 	target/debug/terlan-test-orchestrator --install-snapshot $(TERLAN_RUST_ORCHESTRATOR)
+endif
 
 # Bootstraps validation tooling, then runs the covered evidence gates (dry-run aware)
 publish-evidence-refresh: release-version-metadata-check terlan-self-validation-bootstrap terlan-release-closeout-image-bootstrap terlan-quality-tools-bootstrap terlan-native-worker-bootstrap terlan-benchmark-release-bootstrap publish-preparation-admission

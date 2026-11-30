@@ -47,6 +47,7 @@ fn command(environment: &ExecutionEnvironment, cargo: &Path) -> std::process::Co
         "TERLAN_RUST_SUITE_TERLC",
         "TERLAN_RUST_SUITE_VM",
         "TERLAN_RUST_SUITE_NATIVE_WORKER",
+        "TERLAN_RUST_SUITE_HARNESS",
         "TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS",
         "TERLAN_RUST_PHASE_RECEIPT_DIR",
         "TERLAN_TEST_THREADS",

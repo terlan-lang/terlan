@@ -32,6 +32,10 @@ fn make_bookkeeping_changes_do_not_erase_runtime_or_compiler_inputs() {
             "TERLAN_RUST_SUITE_NATIVE_WORKER",
             "/bound/test-programs/terlan-native-worker",
         )
+        .env(
+            "TERLAN_RUST_SUITE_HARNESS",
+            "/bound/test-programs/terlan-tests",
+        )
         .env("TERLAN_VALIDATION_BOOTSTRAPPED", "1")
         .env("TERLAN_PROOF_RUNTIME_RUN", ":")
         .env("TERLAN_PROOF_TRACK_RUN", ":");

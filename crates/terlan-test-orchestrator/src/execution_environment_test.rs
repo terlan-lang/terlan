@@ -56,6 +56,7 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
                 "TERLAN_RUST_SUITE_NATIVE_WORKER",
                 "first/terlan-native-worker",
             ),
+            ("TERLAN_RUST_SUITE_HARNESS", "first/terlan-tests"),
             ("TMPDIR", "/first/tmp"),
             ("INPUT", "same"),
         ],
@@ -80,6 +81,7 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
                 "TERLAN_RUST_SUITE_NATIVE_WORKER",
                 "second/terlan-native-worker",
             ),
+            ("TERLAN_RUST_SUITE_HARNESS", "second/terlan-tests"),
             ("TMPDIR", "/second/tmp"),
             ("INPUT", "same"),
         ],
@@ -350,6 +352,7 @@ fn actual_children_receive_only_snapshot_and_declared_phase_overrides() {
                 "TERLAN_RUST_SUITE_NATIVE_WORKER",
                 "/outer/terlan-native-worker",
             ),
+            ("TERLAN_RUST_SUITE_HARNESS", "/outer/terlan-tests"),
         ],
         &fixture.0,
     );
@@ -368,7 +371,7 @@ fn actual_children_receive_only_snapshot_and_declared_phase_overrides() {
     control.run(&mut command, &mut observe).unwrap();
     let mut phase = crate::terlan_library_phase();
     phase.environment = vec![("FIXTURE_VALUE", "override".into())];
-    phase.args = vec!["-c", "test \"$FIXTURE_VALUE\" = override && test -z \"${HOME+x}\" && test -z \"${TERLAN_RUST_SUITE_TERLC+x}\" && test -z \"${TERLAN_RUST_SUITE_VM+x}\" && test -z \"${TERLAN_RUST_SUITE_NATIVE_WORKER+x}\" && test \"${PATH%%:*}\" = \"$PWD/target/debug\" || exit 9; while test \"$1\" != --logfile; do shift; done; printf 'ok fixture\\n' > \"$2\""];
+    phase.args = vec!["-c", "test \"$FIXTURE_VALUE\" = override && test -z \"${HOME+x}\" && test -z \"${TERLAN_RUST_SUITE_TERLC+x}\" && test -z \"${TERLAN_RUST_SUITE_VM+x}\" && test -z \"${TERLAN_RUST_SUITE_NATIVE_WORKER+x}\" && test -z \"${TERLAN_RUST_SUITE_HARNESS+x}\" && test \"${PATH%%:*}\" = \"$PWD/target/debug\" || exit 9; while test \"$1\" != --logfile; do shift; done; printf 'ok fixture\\n' > \"$2\""];
     crate::test_execution::run(
         &phase,
         Path::new("/bin/sh"),
@@ -398,6 +401,7 @@ fn owning_make_commands_restore_only_the_immutable_program_routes() {
                 "TERLAN_RUST_SUITE_NATIVE_WORKER",
                 "/snapshot/terlan-native-worker",
             ),
+            ("TERLAN_RUST_SUITE_HARNESS", "/snapshot/terlan-tests"),
         ],
         &fixture.0,
     );
@@ -418,6 +422,7 @@ fn owning_make_commands_restore_only_the_immutable_program_routes() {
             "TERLAN_RUST_SUITE_NATIVE_WORKER",
             "/snapshot/terlan-native-worker",
         ),
+        ("TERLAN_RUST_SUITE_HARNESS", "/snapshot/terlan-tests"),
     ] {
         assert_eq!(command_value(&ordinary, key), None);
         assert_eq!(command_value(&owned, key), Some(expected.into()));
