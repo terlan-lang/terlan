@@ -220,7 +220,9 @@ pub fn dispatch(
         }
         operation @ ("std.io.file.exists"
         | "std.io.file.read_text"
+        | "std.io.file.read_text_bounded"
         | "std.io.file.read_bytes"
+        | "std.io.file.read_bytes_bounded"
         | "std.io.file.size"
         | "std.io.file.timestamps"
         | "std.io.file.set_timestamps"

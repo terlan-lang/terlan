@@ -56,10 +56,29 @@ fn runtime_capability_return_type_maps_simple_capabilities() {
 /// - Guards the backend-neutral contract for file read lowering.
 #[test]
 fn runtime_capability_return_type_maps_file_read_text() {
-    assert_eq!(
-        core_runtime_capability_return_type(&CoreRuntimeCapability::FileReadText),
-        file_result(CoreType::String)
-    );
+    for capability in [
+        CoreRuntimeCapability::FileReadText,
+        CoreRuntimeCapability::FileReadTextBounded,
+    ] {
+        assert_eq!(
+            core_runtime_capability_return_type(&capability),
+            file_result(CoreType::String)
+        );
+    }
+}
+
+/// Verifies byte reads return `Result[Bytes, FileError]`.
+#[test]
+fn runtime_capability_return_type_maps_file_read_bytes() {
+    for capability in [
+        CoreRuntimeCapability::FileReadBytes,
+        CoreRuntimeCapability::FileReadBytesBounded,
+    ] {
+        assert_eq!(
+            core_runtime_capability_return_type(&capability),
+            file_result(CoreType::Named("std.vm.Bytes.Bytes".to_owned()))
+        );
+    }
 }
 
 #[test]

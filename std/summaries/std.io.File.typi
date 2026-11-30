@@ -45,6 +45,8 @@ pub type FileErrorCode =
     NotFound
   | PermissionDenied
   | InvalidPath
+  | InvalidLimit
+  | LimitExceeded
   | Unknown.
 
 /// Portable nanosecond file timestamps.
@@ -58,10 +60,20 @@ pub struct FileTimestamps {
     modified_unix_ns: Int
 }.
 
+/// A bounded read received a negative or unsupported allocation limit.
+
+pub type InvalidLimit =
+    Atom["invalid_limit"].
+
 /// The supplied path cannot be represented by the selected target.
 
 pub type InvalidPath =
     Atom["invalid_path"].
+
+/// A file exceeded the caller's bounded-read allocation limit.
+
+pub type LimitExceeded =
+    Atom["limit_exceeded"].
 
 /// The file path did not resolve to an existing file.
 
@@ -153,6 +165,15 @@ pub is_executable(path: String): Result[Bool, FileError].
 
 pub read_bytes(path: String): Result[std.vm.Bytes, FileError].
 
+/// Reads at most `maximum_bytes` from one opened file identity.
+///
+/// The runtime opens the path once and enforces the limit while reading that
+/// handle. Replacing the path concurrently cannot redirect the read, and a
+/// file that grows beyond the limit fails before an oversized value is
+/// allocated in the VM.
+
+pub read_bytes_bounded(path: String, maximum_bytes: Int): Result[std.vm.Bytes, FileError].
+
 /// Reads a UTF-8 text file.
 ///
 /// Input: one UTF-8 path string interpreted by the selected target runtime.
@@ -162,6 +183,10 @@ pub read_bytes(path: String): Result[std.vm.Bytes, FileError].
 /// successful file bytes are decoded as UTF-8 text for Terlan `String`.
 
 pub read_text(path: String): Result[String, FileError].
+
+/// Reads UTF-8 text through the same atomic bounded-file contract.
+
+pub read_text_bounded(path: String, maximum_bytes: Int): Result[String, FileError].
 
 /// Reads every immediate regular UTF-8 file in one directory.
 ///

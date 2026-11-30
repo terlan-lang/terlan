@@ -354,6 +354,14 @@ pub(super) fn capability_identity(tag: i64) -> VmRuntimeResult<(String, String)>
             "filesystem".to_string(),
             "std.io.file.read_bytes".to_string(),
         )),
+        65 => Ok((
+            "filesystem".to_string(),
+            "std.io.file.read_text_bounded".to_string(),
+        )),
+        66 => Ok((
+            "filesystem".to_string(),
+            "std.io.file.read_bytes_bounded".to_string(),
+        )),
         61 => Ok((
             "filesystem".to_string(),
             "std.io.file.write_bytes".to_string(),

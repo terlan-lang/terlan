@@ -75,7 +75,9 @@ pub(crate) fn dispatch_vm_capability_with_program_arguments(
     if matches!(
         request.operation.as_str(),
         "std.io.file.read_text"
+            | "std.io.file.read_text_bounded"
             | "std.io.file.read_bytes"
+            | "std.io.file.read_bytes_bounded"
             | "std.io.file.write_bytes"
             | "std.io.file.write_bytes_many"
             | "std.io.file.size"
@@ -317,12 +319,16 @@ fn dispatch_file_result(
                 "file.not_found" => "not_found",
                 "file.permission_denied" => "permission_denied",
                 "file.invalid_path" => "invalid_path",
+                "file.invalid_limit" => "invalid_limit",
+                "file.limit_exceeded" => "limit_exceeded",
                 _ => "unknown",
             };
             let message = match code {
                 "not_found" => "file not found".to_string(),
                 "permission_denied" => "permission denied".to_string(),
                 "invalid_path" => "invalid path".to_string(),
+                "invalid_limit" => "invalid bounded read limit".to_string(),
+                "limit_exceeded" => "bounded read limit exceeded".to_string(),
                 _ => error.message().to_string(),
             };
             Ok(NativeBoundaryTerm::Record {

@@ -138,6 +138,9 @@ pub(in crate::validation::target_profile) fn target_profile_supports_vm_intrinsi
                     | CoreRuntimeCapability::ConsoleEprintln
                     | CoreRuntimeCapability::FileExists
                     | CoreRuntimeCapability::FileReadText
+                    | CoreRuntimeCapability::FileReadTextBounded
+                    | CoreRuntimeCapability::FileReadBytes
+                    | CoreRuntimeCapability::FileReadBytesBounded
                     | CoreRuntimeCapability::FileWriteText
                     | CoreRuntimeCapability::FileWriteTextMany
                     | CoreRuntimeCapability::FileWriteBytes

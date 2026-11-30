@@ -18,6 +18,7 @@ interface publication remain thin compiler adapters; directory coverage still
 prepares the complete package by design.
 
 - [x] Add `Int.checked_mul_div` with widened, overflow-safe intermediate
+- [x] Add atomic bounded file reads that enforce their allocation limit across
 - [x] Make a type import admit its provider's receiver and static operation
   namespace while keeping unqualified calls behind explicit function imports
   and constructors behind explicit value imports.
