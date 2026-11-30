@@ -88,9 +88,7 @@ runs:
         PROGRAM_SOURCES: ${{ steps.identity.outputs.program-sources }}
       run: |
         runner_key="$MATCHED_RUNNER_KEY"
-        if [[ "$CI_PROGRAMS" == true ]]; then
-          runner_key="$CANDIDATE_RUNNER_KEY"
-        elif [[ -z "$runner_key" ]]; then
+        if [[ -z "$runner_key" ]]; then
           if [[ "$ALLOW_COMPATIBLE_FALLBACK" == true ]]; then
             runner_key="published-v$BOOTSTRAP_VERSION"
           else
@@ -117,7 +115,7 @@ runs:
         echo "usable=$usable" >> "$GITHUB_OUTPUT"
 
     - name: Install Rust for self-bootstrap
-      if: ${{ steps.restore.outputs.cache-hit != 'true' && (inputs.allow-compatible-fallback != 'true' || inputs.ci-programs == 'true') }}
+      if: ${{ steps.restored.outputs.usable != 'true' && (inputs.allow-compatible-fallback != 'true' || inputs.ci-programs == 'true') }}
       uses: ./.github/actions/setup-rust
       with:
         components: ""
@@ -127,7 +125,7 @@ runs:
 
     - name: Build candidate script runner
       id: candidate
-      if: ${{ steps.restore.outputs.cache-hit != 'true' && (inputs.allow-compatible-fallback != 'true' || inputs.ci-programs == 'true') }}
+      if: ${{ steps.restored.outputs.usable != 'true' && (inputs.allow-compatible-fallback != 'true' || inputs.ci-programs == 'true') }}
       shell: bash
       run: |
         cargo build --locked -p terlan \
