@@ -210,7 +210,16 @@ fn workspace_execution_separates_owned_units_from_integration_targets() {
         .any(|args| args == ["--test", "*"]));
     assert!(!integration.args.contains(&"--lib"));
     assert!(!integration.args.contains(&"--bins"));
-    assert!(!integration.args.contains(&"--features"));
+    assert!(integration
+        .args
+        .windows(2)
+        .any(|args| {
+            args
+                == [
+                    "--features",
+                    "terlan/validation-union,terlan/hook-test-partitioned,terlan/hook-test-quality,terlan/hook-test-root",
+                ]
+        }));
     assert!(integration
         .args
         .windows(2)
@@ -236,6 +245,15 @@ fn harness_preparation_builds_only_the_library_before_workspace_targets() {
     assert!(!harness.contains(&"--tests"));
     assert!(workspace.contains(&"--workspace"));
     assert!(workspace.windows(2).any(|args| args == ["--test", "*"]));
+    assert!(workspace
+        .windows(2)
+        .any(|args| {
+            args
+                == [
+                    "--features",
+                    "terlan/validation-union,terlan/hook-test-partitioned,terlan/hook-test-quality,terlan/hook-test-root",
+                ]
+        }));
     assert!(!workspace.contains(&"--lib"));
     assert_eq!(
         harness
@@ -243,7 +261,7 @@ fn harness_preparation_builds_only_the_library_before_workspace_targets() {
             .filter(|argument| workspace.contains(argument))
             .copied()
             .collect::<Vec<_>>(),
-        super::phase_plan::cargo_test_arguments(&[])
+        super::phase_plan::union_feature_arguments(&[])
     );
 }
 
@@ -574,7 +592,7 @@ fn cargo_capture_selects_and_executes_a_real_compiled_harness() {
     ));
     fs::create_dir(&path).expect("exclusively reserve Cargo fixture");
     let root = CargoFixture(path);
-    fs::write(root.0.join("Cargo.toml"), "[package]\nname = \"terlan\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[lib]\npath = \"lib.rs\"\n[features]\nquality-tools=[]\neditor-lsp=[]\nbenchmark-tools=[]\nserve-runtime-bin=[]\nvalidation-union=[\"quality-tools\",\"editor-lsp\",\"benchmark-tools\",\"serve-runtime-bin\"]\n[[bin]]\nname = \"terlan-serve-runtime\"\npath = \"runtime.rs\"\nrequired-features = [\"serve-runtime-bin\"]\n[[test]]\nname = \"paired\"\npath = \"paired.rs\"\n[workspace]\n").unwrap();
+    fs::write(root.0.join("Cargo.toml"), "[package]\nname = \"terlan\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[lib]\npath = \"lib.rs\"\n[features]\nquality-tools=[]\neditor-lsp=[]\nbenchmark-tools=[]\nserve-runtime-bin=[]\nhook-test-partitioned=[]\nhook-test-quality=[\"hook-test-partitioned\"]\nhook-test-root=[\"hook-test-partitioned\"]\nvalidation-union=[\"quality-tools\",\"editor-lsp\",\"benchmark-tools\",\"serve-runtime-bin\"]\n[[bin]]\nname = \"terlan-serve-runtime\"\npath = \"runtime.rs\"\nrequired-features = [\"serve-runtime-bin\"]\n[[test]]\nname = \"paired\"\npath = \"paired.rs\"\n[workspace]\n").unwrap();
     fs::write(
         root.0.join("Cargo.lock"),
         "version = 4\n[[package]]\nname = \"terlan\"\nversion = \"0.0.0\"\n",
