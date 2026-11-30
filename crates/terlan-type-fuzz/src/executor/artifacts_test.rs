@@ -9,6 +9,22 @@ fn every_oracle_has_stable_artifact_spelling() {
 }
 
 #[test]
+fn javascript_manifest_spelling_roundtrips() {
+    let root = tempfile::tempdir().expect("temporary fuzz root");
+    let options = RunOptions {
+        oracle: Oracle::JavaScript,
+        ..test_options(5)
+    };
+    let case = generate(0, &options, "test");
+    write_case(root.path(), &case).expect("write JavaScript case");
+    let loaded = load_generated_case(root.path()).expect("load JavaScript case");
+    assert_eq!(loaded.manifest.oracle, Oracle::JavaScript);
+    assert!(fs::read_to_string(root.path().join("case.toml"))
+        .expect("manifest")
+        .contains("oracle = \"js\""));
+}
+
+#[test]
 fn batch_failures_name_implicated_cases_or_the_exact_batch() {
     let options = test_options(5);
     let batch = [0, 17]

@@ -65,12 +65,14 @@ fn run_in_workspace(
     };
     let stage = workspace.join("src");
     let output = workspace.join("out");
+    let stage_argument = workspace_argument(root, &stage);
+    let output_argument = workspace_argument(root, &output);
     let mut build = oracle::base_command(compiler);
     build
         .arg("--out-dir")
-        .arg(&output)
+        .arg(output_argument)
         .arg("build")
-        .arg(&stage)
+        .arg(stage_argument)
         .arg("--target")
         .arg("js.shared")
         .current_dir(root);
@@ -107,6 +109,10 @@ fn run_in_workspace(
             )
         },
     )
+}
+
+fn workspace_argument<'a>(root: &Path, path: &'a Path) -> &'a Path {
+    path.strip_prefix(root).unwrap_or(path)
 }
 
 fn prepare_workspace(
