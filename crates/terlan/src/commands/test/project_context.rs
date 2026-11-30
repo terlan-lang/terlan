@@ -313,6 +313,7 @@ fn infer_test_source_root(test_path: &Path, project_root: &Path) -> Result<PathB
 pub(super) fn reachable_native_helper_environment(
     context: Option<&TestProjectContext>,
     cores: &[crate::terlan_typeck::CoreModule],
+    timings: bool,
 ) -> Result<Vec<(String, PathBuf)>, String> {
     let Some(context) = context else {
         return Ok(Vec::new());
@@ -325,6 +326,7 @@ pub(super) fn reachable_native_helper_environment(
     environment.extend(crate::commands::build::build_reachable_test_native_helpers(
         &context.native_helper_candidates,
         &reachable_modules,
+        timings,
     )?);
     environment.sort_by(|left, right| left.0.cmp(&right.0));
     environment.dedup_by(|left, right| left.0 == right.0 && left.1 == right.1);

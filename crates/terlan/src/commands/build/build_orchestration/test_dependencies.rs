@@ -115,8 +115,10 @@ fn test_native_helper_candidate(
 pub(crate) fn build_reachable_test_native_helpers(
     dependencies: &[TestNativeHelperCandidate],
     reachable_modules: &std::collections::BTreeSet<String>,
+    timings: bool,
 ) -> Result<Vec<(String, PathBuf)>, String> {
     let mut bindings = Vec::with_capacity(dependencies.len());
+    let mut reuse = NativeHelperReuse::new(dependencies.len());
     for dependency in dependencies {
         if dependency.namespace.as_ref().is_some_and(|namespace| {
             !reachable_modules.iter().any(|module| {
@@ -126,8 +128,10 @@ pub(crate) fn build_reachable_test_native_helpers(
                         .is_some_and(|suffix| suffix.starts_with('.'))
             })
         }) {
+            reuse.skipped += 1;
             continue;
         }
+        reuse.reachable += 1;
         if let Some(path) = std::env::var_os(&dependency.helper_env) {
             let path = PathBuf::from(path);
             if !path.is_file() {
@@ -137,6 +141,7 @@ pub(crate) fn build_reachable_test_native_helpers(
                     path.display()
                 ));
             }
+            reuse.environment += 1;
             bindings.push((dependency.helper_env.clone(), path));
             continue;
         }
@@ -161,6 +166,9 @@ pub(crate) fn build_reachable_test_native_helpers(
             .arg(&manifest_path)
             .arg("--bin")
             .arg(&dependency.helper);
+        if timings {
+            command.arg("--message-format=json-render-diagnostics");
+        }
         if !dependency.features.is_empty() {
             command.arg("--features").arg(dependency.features.join(","));
         }
@@ -178,6 +186,18 @@ pub(crate) fn build_reachable_test_native_helpers(
                 String::from_utf8_lossy(&output.stderr)
             ));
         }
+        if timings {
+            match cargo_helper_was_fresh(&output.stdout, &dependency.helper) {
+                Some(true) => reuse.cargo_reused += 1,
+                Some(false) => reuse.cargo_built += 1,
+                None => {
+                    return Err(format!(
+                        "native helper `{}` Cargo build omitted its compiler artifact",
+                        dependency.helper
+                    ));
+                }
+            }
+        }
         if !helper_path.is_file() {
             return Err(format!(
                 "native helper `{}` was not found after Cargo build at {}",
@@ -187,5 +207,52 @@ pub(crate) fn build_reachable_test_native_helpers(
         }
         bindings.push((dependency.helper_env.clone(), helper_path));
     }
+    if timings {
+        eprintln!("{}", reuse.line());
+    }
     Ok(bindings)
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct NativeHelperReuse {
+    candidates: usize,
+    reachable: usize,
+    skipped: usize,
+    environment: usize,
+    cargo_reused: usize,
+    cargo_built: usize,
+}
+
+impl NativeHelperReuse {
+    fn new(candidates: usize) -> Self {
+        Self {
+            candidates,
+            ..Self::default()
+        }
+    }
+
+    fn line(&self) -> String {
+        format!(
+            "terlc native-aot: helpers: candidates={} reachable={} skipped={} environment-reused={} cargo-reused={} cargo-built={}",
+            self.candidates,
+            self.reachable,
+            self.skipped,
+            self.environment,
+            self.cargo_reused,
+            self.cargo_built
+        )
+    }
+}
+
+fn cargo_helper_was_fresh(output: &[u8], helper: &str) -> Option<bool> {
+    std::str::from_utf8(output).ok()?.lines().find_map(|line| {
+        let message = serde_json::from_str::<serde_json::Value>(line).ok()?;
+        (message.get("reason")?.as_str()? == "compiler-artifact"
+            && message.get("target")?.get("name")?.as_str()? == helper
+            && message
+                .get("executable")
+                .is_some_and(|value| !value.is_null()))
+        .then(|| message.get("fresh").and_then(serde_json::Value::as_bool))
+        .flatten()
+    })
 }
