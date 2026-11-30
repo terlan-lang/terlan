@@ -91,6 +91,11 @@ fn orchestrator_runs_shared_runtime_tests_in_the_library_harness() {
 
     assert_eq!(library.name, "Terlan library");
     assert_eq!(library.executor, PhaseExecutor::TerlanHarness);
+    assert_eq!(library.process_shards, 8);
+    assert!(phases
+        .iter()
+        .filter(|phase| phase.name != "Terlan library")
+        .all(|phase| phase.process_shards == 1));
     for filter in INTEGRATION_FILTERS {
         assert!(library
             .args
@@ -398,6 +403,7 @@ fn orchestrator_report_is_atomic_and_machine_readable() {
         wall_time_ms: 12,
         outcome: "passed",
         child_pid: Some(123),
+        child_pids: vec![123],
         test_execution: None,
         reused: false,
     }];
