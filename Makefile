@@ -24,10 +24,9 @@ TERLAN_SERVE_RUNTIME_BUILD := $(CARGO) build --profile $(TERLAN_SERVE_RUNTIME_PR
 # the large `terlan` crate again under a second feature identity.
 TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality --features terlan/validation-union
 TERLAN_RELEASE_VALIDATION_FEATURES := terlan/validation-union,terlan/hook-test-partitioned,terlan/hook-test-quality,terlan/hook-test-root
-TERLAN_RELEASE_VALIDATION_BUILD_ARGS := \
+TERLAN_RELEASE_VALIDATION_TARGET_ARGS := \
 	-p terlan \
 	-p terlan-rust-boundary-audit \
-	--tests \
 	--bin terlc \
 	--bin terlan-vm \
 	--bin terlan-native-worker \
@@ -42,6 +41,12 @@ TERLAN_RELEASE_VALIDATION_BUILD_ARGS := \
 	--bin terlan-accelerator-specialized-artifact \
 	--bin terlan-rust-boundary-audit \
 	--features $(TERLAN_RELEASE_VALIDATION_FEATURES)
+TERLAN_RELEASE_VALIDATION_TEST_ARGS := \
+	--profile dev \
+	--lib \
+	--tests \
+	$(TERLAN_RELEASE_VALIDATION_TARGET_ARGS)
+TERLAN_RELEASE_VALIDATION_BUILD_ARGS := $(TERLAN_RELEASE_VALIDATION_TARGET_ARGS)
 TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS ?= 3600
 TERLAN_CHECK_GRAPH_TIMEOUT_SECONDS ?= 3600
 TERLAN_BOOTSTRAP_LOCK_WAIT_SECONDS ?= 120
@@ -579,11 +584,14 @@ endif
 	mv "$$temporary" "$$stamp"
 endif
 
-# Builds every Rust binary and test harness consumed by release validation in
-# one Cargo feature graph. This release-only owner prevents compiler, quality,
-# and test preparation from recompiling the same dependency graph while
-# focused development bootstraps remain small.
+# Builds the exact Rust test graph before materializing the normal release
+# validation binaries from its already-compiled dependencies. Test-first
+# ordering prevents the later suite from rebuilding the library harness and
+# its dependency graph under Cargo's test target identity.
 terlan-release-rust-bootstrap: | terlan-build-owner-bootstrap rust-build-resource-admission
+	$(TERLAN_BOOTSTRAP_LOCK) \
+		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
+		$(CARGO) test $(TERLAN_RELEASE_VALIDATION_TEST_ARGS) --no-run
 	$(TERLAN_BOOTSTRAP_LOCK) \
 		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
 		$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)
