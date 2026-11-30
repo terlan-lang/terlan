@@ -41,11 +41,11 @@ TERLAN_RELEASE_VALIDATION_TARGET_ARGS := \
 	--bin terlan-accelerator-specialized-artifact \
 	--bin terlan-rust-boundary-audit \
 	--features $(TERLAN_RELEASE_VALIDATION_FEATURES)
-TERLAN_RELEASE_VALIDATION_TEST_ARGS := \
+TERLAN_RELEASE_VALIDATION_HARNESS_ARGS := \
 	--profile dev \
+	-p terlan \
 	--lib \
-	--tests \
-	$(TERLAN_RELEASE_VALIDATION_TARGET_ARGS)
+	--features $(TERLAN_RELEASE_VALIDATION_FEATURES)
 TERLAN_RELEASE_VALIDATION_BUILD_ARGS := $(TERLAN_RELEASE_VALIDATION_TARGET_ARGS)
 TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS ?= 3600
 TERLAN_CHECK_GRAPH_TIMEOUT_SECONDS ?= 3600
@@ -584,14 +584,14 @@ endif
 	mv "$$temporary" "$$stamp"
 endif
 
-# Builds the exact Rust test graph before materializing the normal release
-# validation binaries from its already-compiled dependencies. Test-first
+# Builds the exact Rust library harness before materializing the normal release
+# validation binaries from its already-compiled dependencies. Harness-first
 # ordering prevents the later suite from rebuilding the library harness and
 # its dependency graph under Cargo's test target identity.
 terlan-release-rust-bootstrap: | terlan-build-owner-bootstrap rust-build-resource-admission
 	$(TERLAN_BOOTSTRAP_LOCK) \
 		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
-		$(CARGO) test $(TERLAN_RELEASE_VALIDATION_TEST_ARGS) --no-run
+		$(CARGO) test $(TERLAN_RELEASE_VALIDATION_HARNESS_ARGS) --no-run
 	$(TERLAN_BOOTSTRAP_LOCK) \
 		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
 		$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)
