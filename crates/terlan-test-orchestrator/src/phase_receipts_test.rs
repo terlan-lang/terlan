@@ -13,6 +13,7 @@ fn phase() -> TestPhase {
         environment: vec![("FIXTURE", "one".into())],
         shard: Some(TestShard { index: 0, total: 2 }),
         test_threads: Some(2),
+        process_shards: 1,
     }
 }
 

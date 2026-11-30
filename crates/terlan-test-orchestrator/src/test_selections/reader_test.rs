@@ -26,6 +26,7 @@ fn evidence(path: &Path) -> (Value, Value) {
         environment: vec![],
         shard: None,
         test_threads: None,
+        process_shards: 1,
     };
     let mut inventory =
         TestSelections::create(path, "completed-suite", &[phase], &plan, &harness, control)
@@ -40,6 +41,7 @@ fn evidence(path: &Path) -> (Value, Value) {
                 wall_time_ms: 1,
                 outcome: "passed",
                 child_pid: Some(17),
+                child_pids: vec![17],
                 test_execution: Some(completion.clone()),
                 reused: false,
             }],

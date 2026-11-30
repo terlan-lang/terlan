@@ -402,7 +402,7 @@ fn ignored_observation_errors_cannot_be_sealed_as_success() {
             "cargo-build",
             |observe| {
                 observe(42).unwrap();
-                let _ = observe(43);
+                let _ = observe(42);
                 Ok(())
             }
         )

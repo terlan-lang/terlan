@@ -394,6 +394,7 @@ pub(super) fn terlan_library_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
+        process_shards: 8,
     }
 }
 
@@ -407,6 +408,7 @@ fn phase_contract_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
+        process_shards: 1,
     }
 }
 
@@ -422,6 +424,7 @@ pub(super) fn terlan_integration_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
+        process_shards: 1,
     }
 }
 
@@ -434,6 +437,7 @@ fn workspace_support_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
+        process_shards: 1,
     }
 }
 
@@ -446,6 +450,7 @@ fn workspace_integration_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
+        process_shards: 1,
     }
 }
 
@@ -500,6 +505,7 @@ pub(super) fn workspace_doctest_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
+        process_shards: 1,
     }
 }
 
@@ -516,6 +522,7 @@ fn generated_cpp_package_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
+        process_shards: 1,
     }
 }
 
@@ -533,6 +540,7 @@ pub(super) fn ignored_std_collection_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
+        process_shards: 1,
     }
 }
 
@@ -549,6 +557,7 @@ fn ignored_native_phase(
         environment,
         shard: None,
         test_threads: None,
+        process_shards: 1,
     }
 }
 
@@ -623,5 +632,6 @@ fn epmd_bootstrap_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
+        process_shards: 1,
     }
 }
