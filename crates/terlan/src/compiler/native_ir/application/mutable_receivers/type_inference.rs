@@ -48,10 +48,14 @@ pub(super) fn infer_core_type(
             .or_else(|| functions.get(&(qualified, args.len())).cloned())
         }
         CoreExpr::Cast { target_type, .. } => Some(target_type.clone()),
-        CoreExpr::List(items) => items
-            .first()
-            .and_then(|item| infer_core_type(item, variables, functions, targets, types, module))
-            .map(|item| CoreType::List(Box::new(item))),
+        CoreExpr::List(items) => Some(CoreType::List(Box::new(
+            items
+                .first()
+                .and_then(|item| {
+                    infer_core_type(item, variables, functions, targets, types, module)
+                })
+                .unwrap_or(CoreType::Never),
+        ))),
         CoreExpr::ListCons { tail, .. } => {
             infer_core_type(tail, variables, functions, targets, types, module)
         }
@@ -159,6 +163,7 @@ fn specialized_call_result(
         &mut substitution,
     )
     .ok()?;
+    super::complete_bottom_substitution(&target.generic_params, &mut substitution);
     Some(super::super::super::generic_specialization::substitute(
         result,
         &target.generic_params,

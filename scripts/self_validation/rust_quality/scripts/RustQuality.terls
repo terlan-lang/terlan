@@ -39,7 +39,7 @@ entry(): Bool ->
         Some("lint-allowance-changed-check") ->
             LintAllowances.check_changed(
                 repository_root(),
-                arguments_at(1, count(), List.new[String]()),
+                arguments_at(1, count(), List[String]()),
             );
         Some("lint-allowance-record") -> LintAllowances.record_new(repository_root());
         Some("lint-allowance-replace-reviewed-registry") ->

@@ -6,7 +6,7 @@
  */
 module std.collections.List.
 
-import std.collections.Iterator.{each}.
+import std.collections.Iterator.
 import std.core.Option.{None, Option}.
 import std.core.Unit.
 
@@ -34,17 +34,6 @@ pub constructor List[T] {
     (...items: T): List[T] ->
         items
 }.
-
-/**
- * Creates an empty list.
- *
- * Input: no value input.
- * Output: an empty `List[T]`.
- * Transformation: lowers through the compiler-owned `core.list.new`
- * intrinsic, using the selected backend's canonical empty-list value.
- */
-@compiler.intrinsic
-pub new[T](): List[T] -> [].
 
 /**
  * Returns whether a list contains no values.
@@ -147,7 +136,7 @@ pub (list: List[T]) subtract(values: List[T]): List[T] ->
  */
 @compiler.intrinsic
 pub (list: List[T]) iterator(): std.collections.Iterator[T] ->
-    list.
+    native.
 
 /**
  * Applies a callback to each value in a list.
@@ -159,7 +148,8 @@ pub (list: List[T]) iterator(): std.collections.Iterator[T] ->
  * callback performs any requested effects.
  */
 pub (list: List[T]) each(cb: (T) -> Unit): Unit ->
-    each(iterator(list), cb).
+    let state = iterator(list);
+    Iterator.each(state, cb).
 
 /**
  * Appends a value to the end of a list.

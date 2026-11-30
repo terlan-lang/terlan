@@ -29,7 +29,7 @@ markdown_paths(root: String, paths: List[String], output: List[String]): List[St
 
 @pure
 trailing_whitespace(lines: List[String], line_number: Int, path: String): List[String] ->
-    trailing_whitespace_at(lines, line_number, path, List.new[String]()).
+    trailing_whitespace_at(lines, line_number, path, List[String]()).
 
 @pure
 trailing_whitespace_at(
@@ -99,7 +99,7 @@ pub check(root: String): Bool ->
                     let _printed = eprintln(reason.message);
                     false;
                 Ok(sources) ->
-                    let diagnostics = file_diagnostics(sources, List.new[String]());
+                    let diagnostics = file_diagnostics(sources, List[String]());
                     if {
                         List.length(diagnostics) > 0 -> let _printed = eprintln("docs-light failures:");
                         print_diagnostics(diagnostics);

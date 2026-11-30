@@ -25,7 +25,7 @@ pub selected(keys: List[String]): List[EnvironmentEntry] ->
                 "CARGO_PROFILE_TEST_DEBUG",
             ],
         ),
-        List.new[EnvironmentEntry](),
+        List[EnvironmentEntry](),
     ).
 
 contains(keys: List[String], key: String): Bool ->

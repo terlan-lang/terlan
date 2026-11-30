@@ -25,6 +25,7 @@ pub(super) struct CargoArtifactStream {
     build_finished: bool,
     capture_started: bool,
     failed: bool,
+    compiler_error: Option<String>,
 }
 
 impl CargoArtifactStream {
@@ -50,6 +51,7 @@ impl CargoArtifactStream {
             build_finished: false,
             capture_started: false,
             failed: false,
+            compiler_error: None,
         })
     }
 
@@ -149,11 +151,23 @@ impl CargoArtifactStream {
         match message["reason"].as_str() {
             Some("build-finished") => {
                 if message["success"] != true {
-                    return Err(failure("Cargo did not report a successful build"));
+                    return Err(failure(
+                        self.compiler_error
+                            .as_deref()
+                            .unwrap_or("Cargo did not report a successful build"),
+                    ));
                 }
                 self.build_finished = true;
             }
-            Some("compiler-message" | "build-script-executed") => {}
+            Some("compiler-message") => {
+                if message["message"]["level"] == "error" && self.compiler_error.is_none() {
+                    self.compiler_error = message["message"]["rendered"]
+                        .as_str()
+                        .or_else(|| message["message"]["message"].as_str())
+                        .map(str::to_owned);
+                }
+            }
+            Some("build-script-executed") => {}
             Some("compiler-artifact") => {
                 if !(self.selected)(&message) {
                     return Ok(());

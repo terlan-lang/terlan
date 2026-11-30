@@ -122,13 +122,13 @@ smoke_command(installed: String, smoke: Smoke): Command ->
 
 smoke_commands(installed: String, pending: List[Smoke]): List[Command] ->
     case pending {
-        [] -> List.new[Command]();
+        [] -> List[Command]();
         [smoke | rest] -> [smoke_command(installed, smoke) | smoke_commands(installed, rest)]
     }.
 
 smoke_labels(pending: List[Smoke]): List[String] ->
     case pending {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [smoke | rest] -> [smoke.label | smoke_labels(rest)]
     }.
 

@@ -42,7 +42,7 @@ pub opaque type TcpListener.
  * diagnostics to the selected VM runtime.
  */
 @target.vm {process_mailbox: true}
-pub listen(address: String): Result < TcpListener, Error > ->
+pub listen(address: String): Result[TcpListener, Error] ->
     native.
 
 /**
@@ -55,7 +55,7 @@ pub listen(address: String): Result < TcpListener, Error > ->
  * overloaded listeners expose backpressure instead of hidden host queues.
  */
 @target.vm {process_mailbox: true}
-pub listen_with_backlog(address: String, backlog: Int): Result < TcpListener, Error > ->
+pub listen_with_backlog(address: String, backlog: Int): Result[TcpListener, Error] ->
     native.
 
 /**
@@ -68,7 +68,7 @@ pub listen_with_backlog(address: String, backlog: Int): Result < TcpListener, Er
  * listener ownership inside the VM runtime.
  */
 @target.vm {process_mailbox: true}
-pub (listener: TcpListener) accept(timeout: Timeout): Result < TcpSocket, Error > ->
+pub (listener: TcpListener) accept(timeout: Timeout): Result[TcpSocket, Error] ->
     native.
 
 /**

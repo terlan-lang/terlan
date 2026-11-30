@@ -39,7 +39,7 @@ pub decorate(request: Request, response: Response): Response ->
         None -> response.with_status(500)
     }.
 pub router(): Router ->
-    Router.new()
+    Router()
         .sse("/events", Sse.endpoint(1, 256).producer(next))
         .sse("/empty", Sse.endpoint(1, 256).producer(end))
         .sse("/invalid", Sse.endpoint(1, 256).producer(invalid))

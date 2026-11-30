@@ -3,6 +3,7 @@
  */
 module scripts.self_validation.JsGeneratedReviewSurfaceTest.
 
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
@@ -822,7 +823,7 @@ reverse_checks_at(
 @pure
 check_paths(checks: List[ArtifactCheck]): List[String] ->
     case checks {
-        [] -> std.collections.List.new[String]();
+        [] -> List[String]();
         [check | rest] -> [check.absolute | check_paths(rest)]
     }.
 

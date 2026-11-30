@@ -75,7 +75,7 @@ targets_at(lines: List[String], targets: List[String]): List[String] ->
  * Returns unique concrete target names in declaration order.
  */
 pub targets(source: String): List[String] ->
-    targets_at(String.split(source, "\n"), List.new[String]()).
+    targets_at(String.split(source, "\n"), List[String]()).
 
 /**
  * Returns whether one concrete target is declared.
@@ -109,7 +109,7 @@ collect_prerequisites(
 ): List[String] ->
     let trimmed = String.trim(declaration);
     let continued = String.ends_with(trimmed, "\\");
-    let words = nonempty_words(String.split(without_continuation(trimmed), " "), List.new[String]());
+    let words = nonempty_words(String.split(without_continuation(trimmed), " "), List[String]());
     let next = List.concat(result, words);
     if {
         not continued -> next;
@@ -129,8 +129,8 @@ prerequisites_at(lines: List[String], expected: String): Option[List[String]] ->
                         name != expected -> prerequisites_at(rest, expected);
                         true -> case String.split_once(line, ":") {
                             Some({_target, declaration}) ->
-                                Some(collect_prerequisites(rest, declaration, List.new[String]()));
-                            None -> Some(List.new[String]())
+                                Some(collect_prerequisites(rest, declaration, List[String]()));
+                            None -> Some(List[String]())
                         }
                     };
                 None -> prerequisites_at(rest, expected)

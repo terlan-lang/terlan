@@ -9,6 +9,7 @@ import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
+import std.io.File.{CopyPlan}.
 import std.io.{Directory, File}.
 
 import type std.data.Json.
@@ -49,26 +50,23 @@ artifact_plans(
                 {[path, digest], [size]} ->
                     let source = child(root, path);
                     let destination = child(staging, path);
-                    when {
-                        true <- artifact_path(path);
-                        true <- contains(regular_files, source);
-                        Ok(actual_size) <- File.size(source);
-                        true <- actual_size == size;
-                        Ok(actual_digest) <- Hash.sha256_file(source);
-                        true <- digest == "sha256:" + actual_digest
-                    } else {
-                        _ ->
-                            Err(
-                                "publication plan artifact does not match a regular release file: " + path,
-                            )
-                    };
-                    artifact_plans(
-                        root,
-                        staging,
-                        regular_files,
-                        rest,
-                        List.concat(output, [File.copy_plan(source, destination)]),
-                    );
+                    (when {
+    true <- artifact_path(path);
+    true <- contains(regular_files, source);
+    Ok(actual_size) <- File.size(source);
+    true <- actual_size == size;
+    Ok(actual_digest) <- Hash.sha256_file(source);
+    true <- digest == "sha256:" + actual_digest
+} else {
+    _ -> Err("publication plan artifact does not match a regular release file: " + path)
+};
+artifact_plans(
+    root,
+    staging,
+    regular_files,
+    rest,
+    List.concat(output, [CopyPlan(source, destination)]),
+));
                 _ -> Err("publication plan artifact row is malformed")
             }
     }.
@@ -78,13 +76,13 @@ manifest_rows(staging: String, paths: List[String], output: String): Result[Stri
         [] -> Ok(output);
         [path | rest] ->
             let prefix = staging + "/";
-            when {
-                true <- path.starts_with(prefix);
-                Ok(digest) <- Hash.sha256_file(path)
-            } else {
-                _ -> Err("cannot hash sealed publication bundle")
-            };
-            (let relative = path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size()); manifest_rows(staging, rest, output + digest + "  ./" + relative + "\n"))
+            (when {
+    true <- path.starts_with(prefix);
+    Ok(digest) <- Hash.sha256_file(path)
+} else {
+    _ -> Err("cannot hash sealed publication bundle")
+};
+(let relative = path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size()); manifest_rows(staging, rest, output + digest + "  ./" + relative + "\n")))
     }.
 
 stage(root: String, staging: String, plan: Json): Result[Unit, String] ->

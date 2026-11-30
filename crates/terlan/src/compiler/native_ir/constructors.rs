@@ -392,6 +392,84 @@ pub(super) fn lower_structural_constructor_call(
             fields.len()
         ));
     }
+    if let CoreType::Tuple(elements) = target {
+        let Some((first, payload_types)) = elements.split_first() else {
+            return Ok(None);
+        };
+        let tag = match first {
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag))
+            | CoreTupleTypeElem::Field {
+                ty: CoreType::AtomLiteral(tag),
+                ..
+            } => tag,
+            _ => return Ok(None),
+        };
+        if payload_types.len() != args.len() {
+            return Err(format!(
+                "error[native_ir.structural_constructor_arity]: `{name}` expects {} fields",
+                payload_types.len()
+            ));
+        }
+        let mut lowered = Vec::with_capacity(elements.len());
+        lowered.push(NativeExpr::AtomLiteral(Arc::from(tag.as_str())));
+        for (index, (argument, element)) in args.iter().zip(payload_types).enumerate() {
+            let field_type = match element {
+                CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
+            };
+            let expected =
+                native_type(Some(field_type), &field_type.contract_text()).ok_or_else(|| {
+                    format!(
+                        "error[native_ir.structural_constructor_type]: unsupported `{}`",
+                        field_type.contract_text()
+                    )
+                })?;
+            let (field, actual) = if let Some(field) =
+                lower_zero_field_managed_variant(argument, expected, layouts)?
+            {
+                (field, expected)
+            } else {
+                lower_field(argument, field_type)?
+            };
+            if actual != expected {
+                return Err(format!(
+                    "error[native_ir.structural_constructor_field]: `{name}` field {index} requires {expected:?}, found {actual:?}"
+                ));
+            }
+            lowered.push(field);
+        }
+        let descriptor_fields = elements
+            .iter()
+            .map(|element| match element {
+                CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
+            })
+            .map(|field_type| {
+                native_type(Some(field_type), &field_type.contract_text())
+                    .ok_or_else(|| {
+                        format!(
+                            "error[native_ir.structural_constructor_type]: unsupported `{}`",
+                            field_type.contract_text()
+                        )
+                    })
+                    .and_then(managed_field_type)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let descriptor = Arc::new(
+            ManagedAggregateDescriptor::tuple(
+                &super::expression::managed_semantic_contract(target),
+                descriptor_fields,
+            )
+            .map_err(|error| format!("error[native_ir.structural_constructor_layout]: {error}"))?,
+        );
+        let encoded_layout =
+            Arc::<[u8]>::from(encode_aggregate_layout(&descriptor).map_err(|error| {
+                format!("error[native_ir.structural_constructor_abi]: {error}")
+            })?);
+        return Ok(Some(NativeExpr::Construct {
+            descriptor,
+            encoded_layout,
+            fields: lowered,
+        }));
+    }
     let mut lowered = Vec::with_capacity(fields.len());
     let mut descriptor_fields = Vec::with_capacity(fields.len());
     for (index, (argument, (field_name, field_type))) in args.iter().zip(&fields).enumerate() {
@@ -517,12 +595,13 @@ pub(super) fn structural_constructor_fields(
             ))
         }),
         CoreType::Tuple(elements) => {
-            let CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag)) = elements.first()? else {
+            let CoreTupleTypeElem::Type(CoreType::AtomLiteral(_tag)) = elements.first()? else {
                 return None;
             };
-            if constructor_tag(name) != *tag {
-                return None;
-            }
+            // The checked constructor may be named for its type alias rather
+            // than its physical tag (for example `ChildSpec` constructing a
+            // `{supervisor_child, ...}` tuple). The contextual target already
+            // proves the selected alias and owns the physical discriminant.
             let fields = elements
                 .iter()
                 .skip(1)

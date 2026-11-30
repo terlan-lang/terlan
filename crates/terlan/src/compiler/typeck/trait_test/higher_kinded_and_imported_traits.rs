@@ -489,3 +489,23 @@ pub impl not JsonEncode[SecretKey].\n",
         diagnostics
     );
 }
+
+/// Each argument of an imported generic conformance shares one variable namespace.
+#[test]
+fn imported_conversion_traits_keep_key_and_value_parameters_distinct() {
+    let diagnostics = check_syntax_output_with_interface(
+        r#"module conversion.Consumer.
+import conversion.Entries.{Table, ToTable}.
+pub convert(values: List[{String, Int}]): Table[String, Int] -> values.to_table().
+pub generic[V](values: List[{String, V}]): Table[String, V] -> values.to_table().
+"#,
+        r#"module conversion.Entries.
+pub opaque type Table[K, V].
+pub trait ToTable[Source, K, V] {
+    to_table(values: Source): Table[K, V].
+}.
+pub impl ToTable[List[{K, V}], K, V] for List[{K, V}] {}.
+"#,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}

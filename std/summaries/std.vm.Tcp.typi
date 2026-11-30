@@ -37,7 +37,7 @@ pub opaque type TcpSocket.
 /// Transformation: parks or resumes through the VM scheduler while preserving
 /// listener ownership inside the VM runtime.
 
-pub (listener: TcpListener) accept(timeout: std.vm.Timeout): Result < TcpSocket, std.core.Error >.
+pub (listener: TcpListener) accept(timeout: std.vm.Timeout): Result[TcpSocket, std.core.Error].
 
 /// Closes a connected socket.
 ///
@@ -73,7 +73,7 @@ pub connect(host: String, port: Int, timeout: std.vm.Timeout): Result[TcpSocket,
 /// Transformation: delegates address binding, listener ownership, and resource
 /// diagnostics to the selected VM runtime.
 
-pub listen(address: String): Result < TcpListener, std.core.Error >.
+pub listen(address: String): Result[TcpListener, std.core.Error].
 
 /// Starts listening on a TCP address with an explicit accept backlog.
 ///
@@ -83,7 +83,7 @@ pub listen(address: String): Result < TcpListener, std.core.Error >.
 /// Transformation: delegates bounded accept queue setup to the VM runtime so
 /// overloaded listeners expose backpressure instead of hidden host queues.
 
-pub listen_with_backlog(address: String, backlog: Int): Result < TcpListener, std.core.Error >.
+pub listen_with_backlog(address: String, backlog: Int): Result[TcpListener, std.core.Error].
 
 /// Receives bytes from a connected socket.
 ///

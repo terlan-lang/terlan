@@ -63,8 +63,8 @@ const CASES: &[&str] = &[
     "timer_call_capture(41) == 42",
     "resource_capture(Process.resource_kind[Int](7), 41) == 42",
     "resource_call_capture(Process.resource_kind[Int](7), 41) == 42",
-    "map_identity(Map.new[String, Int]()).is_empty()",
-    "set_identity(Set.new[String]()).is_empty()",
+    "map_identity(Map[String, Int]()).is_empty()",
+    "set_identity(Set[String]()).is_empty()",
     "list_identity([1, 2]) == [1, 2]",
     "atom_identity(Ready) == Ready",
 ];

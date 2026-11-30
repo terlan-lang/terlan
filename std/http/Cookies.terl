@@ -138,7 +138,7 @@ pub from_pairs(incoming: List[{String, String}]): Jar ->
     from_map(
         Enumerable[List].fold(
             incoming,
-            Map.new[String, String](),
+            Map[String, String](),
             (values, pair) ->
                 case pair {
                     {name, value} ->

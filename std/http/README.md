@@ -79,7 +79,7 @@ typed request, response, and error modules rather than backend server values.
 - `std.http.Session.current`, session receiver `get`, `set`, `delete`,
   `rotate`, `expire`, and `with_response`: source-facing actor-backed session
   helpers with explicit response cookie threading.
-- `std.http.Router.new`, method route builders, `sse`, `websocket`, and
+- `Router()`, method route builders, `sse`, `websocket`, and
   `fallback`: typed route builder contract for generated web manifests and
   VM-owned long-lived channel routes.
 
@@ -107,7 +107,7 @@ pub api(router: Router): Router ->
         .get("/users/:id", show_user).
 
 pub application_router(): Router ->
-    Router.new()
+    Router()
         .use(propagate_trace)
         .map_response(normalize_headers)
         .group("/api", api)
@@ -852,7 +852,7 @@ global middleware list. When the parent has no error handler, source
 also emits the child's selected error handler in the parent scope. The first
 group supplying recovery wins; an existing parent handler takes precedence.
 The stored recovery callback is a source closure accepting a failure message.
-It constructs `HttpError` through `Error.new` before calling the public
+It constructs `HttpError` through the `HttpError` constructor before calling the public
 `ErrorHandler`; the compiler does not inject its error atom and the host does
 not construct an HTTP-specific record. Renamed and modified provider tests
 verify that error codes and status values follow the source implementation.

@@ -12,6 +12,9 @@ import std.test.Gen.{case_count, classify, collect, cover, discard_report, eleme
 import std.test.Shrink.{shrink_int}.
 import std.test.Test.{assert_equal, assert_false, lifecycle}.
 
+missing_int(): std.core.Option[Int] ->
+    None.
+
 /**
  * Verifies a property passes for every generated value.
  *
@@ -127,7 +130,7 @@ pub shrink_failure_reports_smaller_failing_case(): Bool ->
 pub shrink_report_records_minimal_failure_and_path(): Bool ->
     assert_equal({false, Some(0), [0]}, shrink_report(elements([42]), (value) -> value < 0, shrink_int))
         and assert_equal(
-    {true, None, List.new[Int]()},
+    {true, missing_int(), List[Int]()},
     shrink_report(elements([1]), (value) -> value > 0, shrink_int),
 ).
 
@@ -173,7 +176,7 @@ pub property_run_report_includes_case_count(): Bool ->
 pub property_distribution_observations_are_stable(): Bool ->
     assert_equal({true, ["positive"]}, label("positive", true))
         and assert_equal({true, ["small"]}, classify(true, "small", true))
-        and assert_equal({true, List.new[String]()}, classify(false, "large", true))
+        and assert_equal({true, List[String]()}, classify(false, "large", true))
         and assert_equal({true, ["size=3"]}, collect("size=3", true))
         and assert_equal({true, ["small"]}, cover(2, 3, "small", true))
         and assert_equal({false, ["large"]}, cover(4, 3, "large", true)).

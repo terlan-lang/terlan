@@ -147,14 +147,14 @@ parse(source: String): ClassificationResult ->
                     diagnostics = [],
                     message = "docs/quality/RUST_DUPLICATE_DEPENDENCY_CLASSIFICATION.tsv: invalid header",
                 );
-                true -> parse_rows(rest, List.new[Classification](), List.new[String]())
+                true -> parse_rows(rest, List[Classification](), List[String]())
             }
     }.
 
 @pure
 names(rows: List[Classification]): List[String] ->
     case rows {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [row | rest] -> [row.name | names(rest)]
     }.
 

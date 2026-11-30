@@ -121,7 +121,10 @@ pub(super) fn seed(
                 let mut locals = variables.clone();
                 clear_bindings(&clause.pattern, &mut locals);
                 if let Some(ty) = &scrutinee_type {
-                    bind_pattern_types(&clause.pattern, ty, &mut locals);
+                    let structural = templates
+                        .structural_type(ty, module)
+                        .unwrap_or_else(|| ty.clone());
+                    bind_pattern_types(&clause.pattern, &structural, &mut locals);
                 }
                 seed(&mut clause.body, expected, &locals, templates, module);
             }

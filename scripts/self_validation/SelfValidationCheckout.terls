@@ -193,9 +193,7 @@ scan(checkout: String): Bool ->
                                 ),
                             );
                         None ->
-                            case first_python_command(
-                                collect_command_surfaces(paths, List.new[String]()),
-                            ) {
+                            case first_python_command(collect_command_surfaces(paths, List[String]())) {
                                 Err(reason) -> failure(reason.message);
                                 Ok(Some(path)) ->
                                     failure(

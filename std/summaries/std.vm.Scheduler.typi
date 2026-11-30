@@ -194,15 +194,6 @@ pub (migration: Migration) migration_stateful(): Bool.
 
 pub (migration: Migration) migration_to_node_id(): String.
 
-/// Builds a distributed scheduler from a node set.
-///
-/// Input: node descriptors.
-/// Output: scheduler descriptor.
-/// Transformation: delegates active-node filtering and invalid-membership
-/// rejection to the VM distributed scheduler.
-
-pub new(nodes: List[Node]): Scheduler.
-
 /// Builds one schedulable VM node descriptor.
 ///
 /// Input: node id and lifecycle state such as `active` or `unreachable`.
@@ -346,3 +337,10 @@ pub shard_affinity(shard_key: String, fallback: String): Policy.
 /// least-connections placement.
 
 pub (scheduler: Scheduler) update_load(node_id: String, active_connections: Int): Scheduler.
+
+/// Constructs a scheduler from the supplied VM nodes.
+
+pub constructor Scheduler {
+    (nodes: List[Node]): Scheduler ->
+        new(nodes)
+}.

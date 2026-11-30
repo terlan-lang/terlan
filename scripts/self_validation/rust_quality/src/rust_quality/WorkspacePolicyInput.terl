@@ -33,12 +33,7 @@ pub allowance(path: String, lints: String, inner: Bool): Allowance ->
 
 @pure
 failure(message: String): Input ->
-    Input(
-        valid = false,
-        paths = List.new[String](),
-        allowances = List.new[Allowance](),
-        message = message,
-    ).
+    Input(valid = false, paths = List[String](), allowances = List[Allowance](), message = message).
 
 @pure
 json_get(value: Json, key: String): Option[Json] ->
@@ -73,7 +68,7 @@ source_paths(rows: Json, index: Int, count: Int, output: List[String]): Input ->
         index == count -> Input(
             valid = true,
             paths = SourceInventory.reverse(output),
-            allowances = List.new[Allowance](),
+            allowances = List[Allowance](),
             message = "",
         );
         true -> when {
@@ -90,7 +85,7 @@ allowance_rows(rows: Json, index: Int, count: Int, output: List[Allowance]): Inp
     if {
         index == count -> Input(
             valid = true,
-            paths = List.new[String](),
+            paths = List[String](),
             allowances = SourceInventory.reverse(output),
             message = "",
         );
@@ -125,8 +120,8 @@ pub load(root: String): Input ->
             } else {
                 _ -> failure("Rust structural input is malformed")
             };
-            (let paths = source_paths(files, 0, file_count, List.new[String]());
-let allowances = allowance_rows(attributes, 0, attribute_count, List.new[Allowance]());
+            (let paths = source_paths(files, 0, file_count, List[String]());
+let allowances = allowance_rows(attributes, 0, attribute_count, List[Allowance]());
 if {
     schema != "terlan.rust-structural-input.v1" -> failure("Rust structural input has an unsupported schema");
     not paths.valid -> paths;

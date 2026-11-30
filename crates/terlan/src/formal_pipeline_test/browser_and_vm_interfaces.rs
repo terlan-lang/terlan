@@ -474,7 +474,7 @@ fn embedded_std_interfaces_include_vm_scheduler_contract() {
     assert!(scheduler.opaque_types.contains("MigrationOutcomeResult"));
     assert!(scheduler.opaque_types.contains("Event"));
     assert!(scheduler.functions.contains_key(&("node".to_string(), 2)));
-    assert!(scheduler.functions.contains_key(&("new".to_string(), 1)));
+    assert!(scheduler.constructors.contains_key("Scheduler"));
     assert!(scheduler
         .functions
         .contains_key(&("round_robin".to_string(), 0)));

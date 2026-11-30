@@ -36,7 +36,7 @@ import type std.http.Request.{Request}.
 import type std.http.Response.{Response}.
 import type std.http.Router.{Router}.
 pub router(): Router ->
-    Router.new().get("/text", text).get("/html", html)
+    Router().get("/text", text).get("/html", html)
         .get("/redirect", redirect).get("/file", file).
 pub text(_request: Request): Response -> Response.text("body").
 pub html(_request: Request): Response -> Response.html("body").

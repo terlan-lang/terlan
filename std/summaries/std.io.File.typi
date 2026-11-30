@@ -107,11 +107,6 @@ pub type Unknown =
 
 pub append_text(path: String, content: String): Result[Unit, FileError].
 
-/// Constructs one typed exact-byte publication plan.
-
-@pure
-pub bytes_write_plan(path: String, contents: std.vm.Bytes): BytesWritePlan.
-
 /// Copies one regular file to a new path while preserving host permissions.
 ///
 /// The destination parent must already exist and the destination itself must
@@ -129,11 +124,6 @@ pub copy(source: String, destination: String): Result[Unit, FileError].
 /// in deterministic packaging and validation staging.
 
 pub copy_many(plans: List[CopyPlan]): Result[Unit, FileError].
-
-/// Constructs one typed regular-file copy plan.
-
-@pure
-pub copy_plan(source: String, destination: String): CopyPlan.
 
 /// Deletes a file.
 ///
@@ -158,16 +148,6 @@ pub exists(path: String): Bool.
 /// Unix reads the executable mode bits; Windows uses executable extensions.
 
 pub is_executable(path: String): Result[Bool, FileError].
-
-/// Builds a portable file error.
-///
-/// Input: a symbolic file error code, human-readable message, and source path.
-/// Output: `FileError`.
-/// Transformation: stores the portable code and message included from
-/// `std.core.Error` plus file-specific path context.
-
-@pure
-pub new(code: Atom, message: String, path: String): FileError.
 
 /// Reads one file without UTF-8 decoding into VM-owned immutable bytes.
 
@@ -248,11 +228,6 @@ pub set_timestamps(path: String, accessed_unix_ns: Int, modified_unix_ns: Int): 
 
 pub size(path: String): Result[Int, FileError].
 
-/// Constructs one typed UTF-8 text publication plan.
-
-@pure
-pub text_write_plan(path: String, contents: String): TextWritePlan.
-
 /// Returns access and modification timestamps for one regular file.
 
 pub timestamps(path: String): Result[FileTimestamps, FileError].
@@ -297,6 +272,18 @@ pub write_text_many(plans: List[TextWritePlan]): Result[Unit, FileError].
 pub constructor BytesWritePlan {
     (path: String, contents: std.vm.Bytes): BytesWritePlan ->
         BytesWritePlan {path: path, contents: contents}
+}.
+
+pub constructor CopyPlan {
+    (source: String, destination: String): CopyPlan ->
+        CopyPlan {source: source, destination: destination}
+}.
+
+/// Constructs a FileError value.
+
+pub constructor FileError {
+    (code: FileErrorCode, message: String, path: String): FileError ->
+        FileError {code: code, message: message, path: path}
 }.
 
 pub constructor TextWritePlan {

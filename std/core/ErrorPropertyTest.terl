@@ -7,7 +7,7 @@
  */
 module std.core.ErrorPropertyTest.
 
-import std.core.Error.{new, to_string}.
+import std.core.Error.{Error, to_string}.
 import std.test.Gen.{atoms, for_all, pair_of, strings}.
 import std.test.Test.{each}.
 
@@ -26,7 +26,7 @@ pub constructor_preserves_generated_fields(): Bool ->
         (pair) ->
             case pair {
                 {error_code, error_message} ->
-                    let value = new(error_code, error_message);
+                    let value = Error(error_code, error_message);
                     value.code == error_code and value.message == error_message
             },
     ).
@@ -45,7 +45,7 @@ pub generated_errors_to_string_is_message_projection(): Bool ->
         (pair) ->
             case pair {
                 {error_code, error_message} ->
-                    let value = new(error_code, error_message);
+                    let value = Error(error_code, error_message);
                     to_string(value) == error_message
             },
     ).

@@ -258,7 +258,7 @@ pub decorate(_request: Request, response: Response): Response ->
     response.with_status(403).
 
 pub router(): Router ->
-    Router.use(Router.new(), gate)
+    Router.use(Router(), gate)
         .map_response(decorate)
         .websocket("/ws", endpoint(4, 1024)).
 "#,
@@ -336,7 +336,7 @@ pub protocol(): String -> "app.room.v1".
 
 pub wrong_target(_request: Request): Response -> Response.text("wrong target").
 
-pub router(): Router -> Router.get(Router.new(), "/ws", wrong_target).
+pub router(): Router -> Router.get(Router(), "/ws", wrong_target).
 "#,
     )
     .expect("replace WebSocket router with wrong target");

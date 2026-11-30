@@ -46,7 +46,7 @@ pub struct ProcessInventory {
  */
 pub empty(): ProcessInventory ->
     ProcessInventory(
-        attempts = Map.new[String, Event](),
+        attempts = Map[String, Event](),
         events = 0,
         launches = 0,
         reaped = 0,

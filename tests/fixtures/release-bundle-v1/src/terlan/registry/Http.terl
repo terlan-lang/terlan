@@ -5,7 +5,7 @@ import std.http.{Response, Router}.
 import type std.http.{Request, Response, Router}.
 
 pub router(): Router ->
-    let router = Router.get(Router.new(), "/health", health);
+    let router = Router.get(Router(), "/health", health);
     router.get("/packages/:name", package).
 
 pub health(_request: Request): Response ->

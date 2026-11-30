@@ -1,14 +1,16 @@
 module std.native.collections.VectorTest.
 
+import std.collections.Index.{IndexGet, IndexSet}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.native.collections.Vector.
+import std.native.collections.Vector.{ToVector}.
 import std.test.Test.{assert_equal}.
 
 import type std.native.collections.Vector.
 
 empty_vector(): Vector[Int] ->
-    Vector.new().
+    Vector().
 
 @test
 pub constructor_packs_values(): Bool ->
@@ -21,7 +23,7 @@ pub new_starts_empty(): Bool ->
 
 @test
 pub from_list_and_to_list_roundtrip(): Bool ->
-    let values = Vector.from_list(List(1, 2, 3));
+    let values = List(1, 2, 3).to_vector();
     assert_equal(List(1, 2, 3), values.to_list()).
 
 @test

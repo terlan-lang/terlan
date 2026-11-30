@@ -3,7 +3,7 @@
  */
 module tvm_aot_platform_matrix.ReleasePackage.
 
-import std.collections.List.{concat, length}.
+import std.collections.List.{List, concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
@@ -357,7 +357,7 @@ finish_package(
     payloads: List[Payload],
 ): Bool ->
     let native_entry = ReleasePayload.payload(native.image, "share/terlan/runtime/release-self-test.tvm");
-    let packaged_payloads = concat(payloads, [native_entry | std.collections.List.new[Payload]()]);
+    let packaged_payloads = concat(payloads, [native_entry | List[Payload]()]);
     when {
         Some(version) <- ReleasePlatform.cargo_version(root);
         Some(metadata) <-
@@ -373,7 +373,7 @@ finish_package(
         _ -> failure("metadata", "cannot build release metadata")
     };
     (let release_metadata_entry = metadata_entry(metadata_path);
-let binary_metadata = concat(binaries.payloads, [release_metadata_entry | std.collections.List.new[Payload]()]);
+let binary_metadata = concat(binaries.payloads, [release_metadata_entry | List[Payload]()]);
 let checksum_entries = concat(binary_metadata, packaged_payloads);
 case ReleasePayload.write_install_metadata(dist(root), platform, version, checksum_entries) {
     None -> failure("metadata", "cannot write install metadata");

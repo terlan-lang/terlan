@@ -305,9 +305,9 @@ artifact_paths(candidate: Json): List[String] ->
         Ok(rows) <- candidate.get("artifacts");
         Ok(values) <- Json.required_field_rows(rows, ["path"], [], [])
     } else {
-        _ -> List.new[String]()
+        _ -> List[String]()
     };
-    artifact_paths_at(values, List.new[String]()).
+    artifact_paths_at(values, List[String]()).
 
 artifact_paths_at(values: List[RequiredFieldRow], output: List[String]): List[String] ->
     case values {
@@ -315,13 +315,13 @@ artifact_paths_at(values: List[RequiredFieldRow], output: List[String]): List[St
         [value | rest] ->
             case value.strings {
                 [path] -> artifact_paths_at(rest, [path | output]);
-                _ -> List.new[String]()
+                _ -> List[String]()
             }
     }.
 
 @pure
 reverse(values: List[String]): List[String] ->
-    reverse_at(values, List.new[String]()).
+    reverse_at(values, List[String]()).
 
 @pure
 reverse_at(values: List[String], output: List[String]): List[String] ->
@@ -428,7 +428,7 @@ self_test(root: String, report: Bool): Bool ->
             let paths =
                 if {
                     verified.valid -> artifact_paths(verified.document);
-                    true -> List.new[String]()
+                    true -> List[String]()
                 };
             let bookkeeping_ignored =
                 if {

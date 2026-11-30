@@ -235,7 +235,7 @@ packages(document: Json): PackageRows ->
                 message = "policy package inventory is missing",
             )
     };
-    package_rows(values, 0, count, List.new[String](), List.new[String]()).
+    package_rows(values, 0, count, List[String](), List[String]()).
 
 @pure
 strings_from_rows(rows: List[RequiredFieldRow], output: List[String]): Option[List[String]] ->
@@ -255,7 +255,7 @@ string_inventory(document: Json, field: String, member: String): Option[List[Str
     } else {
         _ -> None
     };
-    strings_from_rows(rows, List.new[String]()).
+    strings_from_rows(rows, List[String]()).
 
 @pure
 required_owners(): List[String] ->
@@ -351,7 +351,7 @@ measurements(document: Json): MeasurementRows ->
                 message = "timing evidence inventory has an unsupported shape",
             )
     };
-    measurement_rows(rows, List.new[String](), List.new[String]()).
+    measurement_rows(rows, List[String](), List[String]()).
 
 policy_failure(message: String): PolicyResult ->
     PolicyResult(valid = false, diagnostics = [], message = message).

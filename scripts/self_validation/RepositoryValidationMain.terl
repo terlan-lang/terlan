@@ -55,7 +55,7 @@ reverse_strings(values: List[String], reversed: List[String]): List[String] ->
 
 @pure
 append_strings(left: List[String], right: List[String]): List[String] ->
-    prepend_reversed(reverse_strings(left, List.new[String]()), right).
+    prepend_reversed(reverse_strings(left, List[String]()), right).
 
 @pure
 prepend_reversed(left: List[String], right: List[String]): List[String] ->
@@ -329,14 +329,7 @@ accelerator_roots_hold(repository: String, roots: List[String], pattern: Regex):
                             true -> accelerator_roots_hold(repository, rest, pattern)
                         }
                 };
-                true -> case File.read_text_tree_matching(
-                    path,
-                    List.new[String](),
-                    [".rs"],
-                    ["_test.rs"],
-                    0,
-                    10_000,
-                ) {
+                true -> case File.read_text_tree_matching(path, List[String](), [".rs"], ["_test.rs"], 0, 10_000) {
                     Err(reason) -> failure("accelerator.read", reason.message);
                     Ok(files) ->
                         accelerator_files_hold(files, pattern)
@@ -366,7 +359,7 @@ accelerator_hard_contract(repository: String): Bool ->
                 repository,
                 [".git", "target", "node_modules"],
                 ["Cargo.toml"],
-                List.new[String](),
+                List[String](),
                 0,
                 1_000,
             );
@@ -495,7 +488,7 @@ release_archives(): List[String] ->
 @pure
 release_expected(local_payload: Bool): List[String] ->
     let archives = release_archives();
-    let with_sidecars = release_names(archives, List.new[String]());
+    let with_sidecars = release_names(archives, List[String]());
     if {
         local_payload -> append_strings(
             with_sidecars,
@@ -515,14 +508,14 @@ release_expected(local_payload: Bool): List[String] ->
 @pure
 release_names(archives: List[String], names: List[String]): List[String] ->
     case archives {
-        [] -> reverse_strings(names, List.new[String]());
+        [] -> reverse_strings(names, List[String]());
         [archive | rest] ->
             release_names(rest, [String.append(archive, ".sha256") | [archive | names]])
     }.
 
 entry_names(paths: List[String], names: List[String]): List[String] ->
     case paths {
-        [] -> reverse_strings(names, List.new[String]());
+        [] -> reverse_strings(names, List[String]());
         [path | rest] ->
             let name = file_name(path);
             entry_names(rest, [name | names])
@@ -570,7 +563,7 @@ release_artifact_set(root_path: String, local_payload: Bool): Bool ->
     case Directory.entries(root_path) {
         Err(reason) -> failure("artifacts.directory", reason.message);
         Ok(paths) ->
-            let actual = entry_names(paths, List.new[String]());
+            let actual = entry_names(paths, List[String]());
             let expected = release_expected(local_payload);
             if {
                 not same_set(actual, expected) -> failure("artifacts.inventory", "release artifact set is incomplete or unexpected");
@@ -615,7 +608,7 @@ release_artifact_self_test(): Bool ->
 } else {
     _ -> cleanup_temporary(temporary, false)
 };
-(let rejected = not same_set(entry_names(paths, List.new[String]()), release_expected(false));
+(let rejected = not same_set(entry_names(paths, List[String]()), release_expected(false));
 case File.delete(child(temporary, "unexpected.txt")) {
     Err(_reason) -> cleanup_temporary(temporary, false);
     Ok(Unit) -> cleanup_temporary(temporary, accepted and rejected)
@@ -663,7 +656,7 @@ bootstrap_order_holds(plan: String): Bool ->
             compiler_planned and quality_planned -> [compiler, quality];
             compiler_planned -> [compiler];
             quality_planned -> [quality];
-            true -> List.new[String]()
+            true -> List[String]()
         };
     ordered_fragments(
         String.split(plan, "\n"),
@@ -844,27 +837,27 @@ build_release_contract(repository: String): Bool ->
         Ok(workflows) <-
             File.read_text_tree_matching(
                 child(repository, ".github"),
-                List.new[String](),
+                List[String](),
                 [".yml", ".yaml"],
-                List.new[String](),
+                List[String](),
                 0,
                 1_000,
             );
         Ok(make_sources) <-
             File.read_text_tree_matching(
                 child(repository, "mk"),
-                List.new[String](),
+                List[String](),
                 [".mk"],
-                List.new[String](),
+                List[String](),
                 0,
                 1_000,
             );
         Ok(shell_scripts) <-
             File.read_text_tree_matching(
                 child(repository, "scripts"),
-                List.new[String](),
+                List[String](),
                 [".sh"],
-                List.new[String](),
+                List[String](),
                 0,
                 10_000,
             )
@@ -1384,7 +1377,7 @@ check_build_plan_report(repository: String): Bool ->
     }.
 
 duplicate_validator_output(plan: String): String ->
-    duplicate_validator_rows(String.split(plan, "\n"), List.new[String]()).
+    duplicate_validator_rows(String.split(plan, "\n"), List[String]()).
 
 rust_orchestrator_count(plan: String): Int ->
     when {

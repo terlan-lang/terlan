@@ -3,13 +3,14 @@
  */
 module tvm_aot_platform_matrix.ReleasePayload.
 
-import std.collections.List.{concat, length}.
+import std.collections.List.{List, concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.Lt.
 import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
+import std.io.File.{CopyPlan}.
 import std.io.{Directory, File}.
 import tvm_aot_platform_matrix.ReleasePlatform.{target_triple}.
 import tvm_aot_platform_matrix.{ReleaseChecksums, ReleasePlatform}.
@@ -238,7 +239,7 @@ labeled_files(
     reversed: List[LabeledFile],
 ): List[LabeledFile] ->
     case values {
-        [] -> reverse_labeled_files(reversed, std.collections.List.new[LabeledFile]());
+        [] -> reverse_labeled_files(reversed, List[LabeledFile]());
         [value | rest] ->
             if {
                 not String.starts_with(value.archive, prefix) -> labeled_files(rest, prefix, reversed);
@@ -257,7 +258,7 @@ reverse_labeled_files(values: List[LabeledFile], reversed: List[LabeledFile]): L
  * Reproduces the release payload-tree digest over archive path and file digest rows.
  */
 pub tree_hash(values: List[Payload], prefix: String): Option[String] ->
-    let files = labeled_files(values, prefix, std.collections.List.new[LabeledFile]());
+    let files = labeled_files(values, prefix, List[LabeledFile]());
     when {
         _ <- files;
         Ok(digest) <- Hash.sha256_labeled_file_digests(files)
@@ -275,11 +276,7 @@ copy_plans(
         [] -> reverse_plans(reversed, []);
         [value | rest] ->
             let destination = child(destination_root, value.archive);
-            copy_plans(
-                rest,
-                destination_root,
-                [File.copy_plan(value.source, destination) | reversed],
-            )
+            copy_plans(rest, destination_root, [CopyPlan(value.source, destination) | reversed])
     }.
 
 reverse_plans(values: List[CopyPlan], reversed: List[CopyPlan]): List[CopyPlan] ->

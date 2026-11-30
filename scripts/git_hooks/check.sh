@@ -178,10 +178,12 @@ if [[ "$hook_mode" == full && "$compiler_build" == false ]]; then
 fi
 if [[ "$compiler_build" == true \
   && "$exact_compiler_inputs" == true ]] \
-  && run_plan "$target_terlc"; then
+  && run_plan "$candidate_snapshot_terlc"; then
   compiler_build=false
-  terlc="$target_terlc"
+  terlc="$candidate_snapshot_terlc"
   export TERLC="$terlc"
+  export TERLAN_NATIVE_WORKER="$candidate_snapshot_worker"
+  native_test_companions_ready=true
   echo 'pre-commit: reuse exact staged compiler inputs'
 fi
 if [[ "$compiler_build" == true ]]; then
@@ -464,9 +466,21 @@ if preflight_has terlan-format; then
   done < "$changes"
   if (( ${#terlan_paths[@]} > 0 )); then
     echo 'pre-commit: early Terlan readability canonicalization'
-    "$terlc" lint --only TL0009 --only TL0010 "${terlan_paths[@]}"
-    echo 'pre-commit: early Terlan formatting'
-    "$terlc" fmt --check "${terlan_paths[@]}"
+    bash scripts/git_hooks/lint_changed_lines.sh "$base" "$terlc" "${terlan_paths[@]}"
+    format_paths=()
+    for path in "${terlan_paths[@]}"; do
+      case "$path" in
+        compiler/self_host/*)
+          # Bootstrap sources straddle previous and candidate syntax while the
+          # self-host convergence lane owns their canonical formatting.
+          ;;
+        *) format_paths+=("$path") ;;
+      esac
+    done
+    if (( ${#format_paths[@]} > 0 )); then
+      echo 'pre-commit: early Terlan formatting'
+      "$terlc" fmt --check "${format_paths[@]}"
+    fi
   fi
 fi
 
@@ -1065,7 +1079,11 @@ if lane_has clippy; then
   echo 'pre-commit: defer Clippy to release validation'
 fi
 if preflight_has negative-api; then
-  run_negative_api_contracts
+  run_negative_api_contracts || {
+    negative_api_status=$?
+    echo 'pre-commit: stop after negative API contract failure' >&2
+    exit "$negative_api_status"
+  }
 fi
 while IFS= read -r lane; do
   if [[ "$lane" == clippy ]]; then

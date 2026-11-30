@@ -124,7 +124,7 @@ pub fault_recovery_and_migration_plan_rollback_preserve_event_history(): Bool ->
             ["node-a", "node-b"],
             Fault.resolve_policy(Fault.policy(2, 5, 9), Fault.policy(3, 6, 12)),
         );
-    let scheduler = Scheduler.new([Scheduler.node("node-a", "active"), Scheduler.node("node-b", "active")]);
+    let scheduler = Scheduler([Scheduler.node("node-a", "active"), Scheduler.node("node-b", "active")]);
     case monitor.suspect("node-a", 4, "heartbeat missed") {
         Some(suspected) -> accepted_recovery_and_rollback(monitor, scheduler, suspected);
         None -> false
@@ -148,7 +148,7 @@ pub fault_monitor_bounds_recovery_and_suppresses_transition_replay(): Bool ->
 
 @test
 pub migration_plan_timeout_records_rollback_and_failure(): Bool ->
-    let scheduler = Scheduler.new([Scheduler.node("node-a", "active"), Scheduler.node("node-b", "active")]);
+    let scheduler = Scheduler([Scheduler.node("node-a", "active"), Scheduler.node("node-b", "active")]);
     let requested = scheduler.request_migration("actor-a", "node-a", "node-b", true);
     let migration = Scheduler.migration(requested);
     let migrating = Scheduler.migration_scheduler(requested);

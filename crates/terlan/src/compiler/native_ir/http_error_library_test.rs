@@ -8,11 +8,11 @@ fn http_error_library_uses_inherited_source_fields() {
         r#"
 module http_error_fields.
 import std.http.Error.
-import std.http.Error.{new as make}.
+import type std.http.Error.{HttpError}.
 pub type InvalidBody.
 pub check(): Bool ->
-    let value = make(InvalidBody, "", 400);
-    let other = Error.new(InvalidBody, "invalid body", 503);
+    let value = HttpError(InvalidBody, "", 400);
+    let other = HttpError(InvalidBody, "invalid body", 503);
     value.code == InvalidBody and value.message == ""
         and value.status == 400
         and other.code == InvalidBody and other.message == "invalid body"
@@ -28,21 +28,24 @@ fn http_error_library_can_change_body_layout_and_namespace() {
     let provider = r#"
 module std.http.Error.
 pub struct HttpError { status: Int, message: String, code: Atom }.
-pub new(code: Atom, message: String, status: Int): HttpError ->
-    HttpError(status = status + 1, message = message + "!", code = code).
+pub constructor HttpError {
+    (code: Atom, message: String, status: Int): HttpError ->
+        HttpError {status: status + 1, message: message + "!", code: code}
+}.
 pub (error: HttpError) message(): String -> "source:" + error.message.
 pub (error: HttpError) status(): Int -> error.status + 2.
 "#;
     let caller = r#"
 module http_error_authority.
 import std.http.Error.
-import std.http.Error.{new as make, status as read_status}.
+import std.http.Error.{status as read_status}.
+import type std.http.Error.{HttpError}.
 pub type InvalidBody.
 pub check(): Bool ->
-    let value = Error.new(InvalidBody, "bad", 400);
+    let value = HttpError(InvalidBody, "bad", 400);
     value.code == InvalidBody and value.message() == "source:bad!"
         and read_status(value) == 403 and value.status() == 403
-        and value.status == 401 and make(InvalidBody, "", 0).message() == "source:!".
+        and value.status == 401 and HttpError(InvalidBody, "", 0).message() == "source:!".
 "#;
     check_sources(&[caller, provider]);
     check_sources(&[
@@ -54,12 +57,12 @@ pub check(): Bool ->
 #[test]
 fn http_error_calls_reject_wrong_arity_and_field_types() {
     for expression in [
-        "Error.new(InvalidBody)",
-        "Error.new(InvalidBody, 42, 400)",
-        "Error.new(InvalidBody, \"bad\", true)",
+        "HttpError(InvalidBody)",
+        "HttpError(InvalidBody, 42, 400)",
+        "HttpError(InvalidBody, \"bad\", true)",
     ] {
         let source = format!(
-            "module invalid_http_error. import std.http.Error. pub type InvalidBody. \
+            "module invalid_http_error. import type std.http.Error. pub type InvalidBody. \
              pub check(): Bool -> let value = {expression}; value.status == 400."
         );
         assert!(

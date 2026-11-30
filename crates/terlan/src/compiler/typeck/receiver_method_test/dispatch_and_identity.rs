@@ -65,7 +65,7 @@ pub (map: Map) size(): Int ->\n\
 ///
 /// Inputs:
 /// - A source module importing `std.collections.Set` as a bare module.
-/// - A `Set.new()` binding followed by `add(1)` and `contains(1)`
+/// - A `Set()` binding followed by `add(1)` and `contains(1)`
 ///   receiver calls.
 ///
 /// Output:
@@ -85,7 +85,7 @@ module collection_simple.SetTest.\n\
 import std.collections.Set.\n\
 \n\
 pub add_int(): Bool ->\n\
-    let values = Set.new();\n\
+    let values = Set();\n\
     values.add(1);\n\
     values.contains(1).\n\
 ",
@@ -99,7 +99,7 @@ pub add_int(): Bool ->\n\
 ///
 /// Inputs:
 /// - A source module importing `std.collections.List` and `std.collections.Map`.
-/// - A list of tuple entries passed through `Map.from_entries`, followed by a
+/// - A list of tuple entries converted through `to_map`, followed by a
 ///   `size()` receiver-method call.
 ///
 /// Output:
@@ -118,10 +118,11 @@ module collection_simple.MapTest.\n\
 \n\
 import std.collections.List.\n\
 import std.collections.Map.\n\
+import std.collections.Map.{ToMap}.\n\
 \n\
 pub map_size(): Int ->\n\
     let entries = List({\"alice\", 1});\n\
-    let users = Map.from_entries(entries);\n\
+    let users = entries.to_map();\n\
     users.size().\n\
 ",
         "std/collections/Map.terl",

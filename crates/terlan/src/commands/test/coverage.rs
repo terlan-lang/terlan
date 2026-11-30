@@ -106,8 +106,16 @@ impl DeclarationCoverage {
     }
 
     /// Prints a deterministic report and evaluates an optional percentage gate.
-    pub(super) fn finish(&self, threshold: Option<u8>) -> Result<bool, String> {
+    pub(super) fn finish(
+        &self,
+        threshold: Option<u8>,
+        explicit_sources: bool,
+    ) -> Result<bool, String> {
         if self.declarations.is_empty() {
+            if explicit_sources {
+                println!("Terlan declaration coverage: 0/0 (100.00%)");
+                return Ok(true);
+            }
             return Err(
                 "error[test.coverage.empty]: no project source declarations were present in the native test images"
                     .to_string(),

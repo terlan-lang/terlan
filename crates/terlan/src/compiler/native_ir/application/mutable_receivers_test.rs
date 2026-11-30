@@ -212,6 +212,10 @@ fn generic_receiver_dispatch_preserves_types_visibility_and_ambiguity() {
     };
     let actual = CoreType::List(Box::new(CoreType::Int));
     assert!(super::receiver_matches(&target, &actual));
+    assert!(super::receiver_matches(
+        &target,
+        &CoreType::List(Box::new(CoreType::Never))
+    ));
     assert!(!super::receiver_matches(&target, &CoreType::Int));
     let mut concrete = target.clone();
     concrete.receiver = CoreType::List(Box::new(CoreType::String));

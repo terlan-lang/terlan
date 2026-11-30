@@ -34,14 +34,7 @@ append_sources(source: String, files: List[TextFile]): String ->
 pub source(root: String): Option[String] ->
     case {
         read_text(child(root, "Makefile")),
-        read_text_tree_matching(
-            child(root, "mk"),
-            List.new[String](),
-            [".mk"],
-            List.new[String](),
-            0,
-            512,
-        ),
+        read_text_tree_matching(child(root, "mk"), List[String](), [".mk"], List[String](), 0, 512),
     } {
         {Ok(root_makefile), Ok(fragments)} -> Some(append_sources(root_makefile, fragments));
         _ -> None

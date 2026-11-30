@@ -277,7 +277,7 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
     true <-
         project(
             output,
-            Set.new(),
+            Set(),
             artifact,
             module_name(artifact),
             snapshot,

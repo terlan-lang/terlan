@@ -3,6 +3,7 @@
  */
 module std.vm.GenServer.
 
+import std.collections.List.
 import std.core.Unit.
 import std.vm.Process.{ActorMessage}.
 import std.vm.{Message, Process}.
@@ -53,6 +54,45 @@ pub type GenServerCommand[Value] =
  */
 pub type ServerRef[Value] = {Atom["gen_server"], process: std.vm.Process[GenServerCommand[Value]], witness: Value}.
 
+struct SendRequest[T] {
+    process: std.vm.Process[T],
+    value: T,
+}.
+
+struct ReplyRequest[T] {
+    reply_to: std.vm.Process[GenServerReply[T]],
+    request_id: Int,
+    value: T,
+}.
+
+struct AwaitRequest[T] {
+    request_id: Int,
+    witness: T,
+}.
+
+receive_value[T](_witness: List[T]): T ->
+    let message = Process.receive[T]();
+    Message.unwrap[T](message).
+
+send_value[T](request: SendRequest[T])[ActorMessage[T]]: Unit ->
+    let message = Message.wrap[T](request.value);
+    Process.send[T](request.process, message).
+
+send_reply_value[T](request: ReplyRequest[T]): Unit ->
+    let reply = GenServerReply(request.request_id, request.value);
+    send_value(SendRequest {process: request.reply_to, value: reply}).
+
+await_reply_value[T](request: AwaitRequest[T]): T ->
+    let reply = receive_value(List[GenServerReply[T]]());
+    case reply {
+        {GenServerReplyTag, received_id, value} ->
+            if {
+                received_id == request.request_id -> value;
+                true -> await_reply_value(request)
+            };
+        _unexpected -> await_reply_value(request)
+    }.
+
 /**
  * Builds a source-owned service handle after initialization succeeds.
  *
@@ -61,7 +101,7 @@ pub type ServerRef[Value] = {Atom["gen_server"], process: std.vm.Process[GenServ
  */
 @target.vm {process_mailbox: true}
 pub start[Value](process: std.vm.Process[GenServerCommand[Value]], witness: Value): ServerRef[Value] ->
-    make_ref[Value](process, witness).
+    ServerRef(process, witness).
 
 /**
  * Converts a callback's initialization outcome into explicit service policy.
@@ -85,7 +125,7 @@ pub make_ref[Value](
  */
 @target.vm {process_mailbox: true}
 pub serve[Value](initial: Value): Unit ->
-    serve_state[Value](initial).
+    serve_state(initial).
 
 /**
  * Performs a correlated synchronous request and discards stale replies.
@@ -95,14 +135,9 @@ pub (server: ServerRef[Value]) call[Value](request_id: Int, request: Value): Val
     let reply_to = Process.current[GenServerReply[Value]]();
     case server {
         {GenServerTag, process, witness} ->
-            let _sent =
-                Process.send[GenServerCommand[Value]](
-                    process,
-                    Message.wrap[GenServerCommand[Value]](
-                        GenServerCommand(GenServerCall, request_id, reply_to, request),
-                    ),
-                );
-            await_reply[Value](request_id, witness)
+            let command = GenServerCommand(GenServerCall, request_id, reply_to, request);
+            let _sent = send_value(SendRequest {process: process, value: command});
+            await_reply_value(AwaitRequest {request_id: request_id, witness: witness})
     }.
 
 /**
@@ -113,12 +148,8 @@ pub (server: ServerRef[Value]) cast[Value](event: Value): Unit ->
     let reply_to = Process.current[GenServerReply[Value]]();
     case server {
         {GenServerTag, process, _witness} ->
-            Process.send[GenServerCommand[Value]](
-                process,
-                Message.wrap[GenServerCommand[Value]](
-                    GenServerCommand(GenServerCast, 0, reply_to, event),
-                ),
-            )
+            let command = GenServerCommand(GenServerCast, 0, reply_to, event);
+            send_value(SendRequest {process: process, value: command})
     }.
 
 /**
@@ -129,14 +160,9 @@ pub (server: ServerRef[Value]) stop[Value](request_id: Int): Value ->
     let reply_to = Process.current[GenServerReply[Value]]();
     case server {
         {GenServerTag, process, witness} ->
-            let _sent =
-                Process.send[GenServerCommand[Value]](
-                    process,
-                    Message.wrap[GenServerCommand[Value]](
-                        GenServerCommand(GenServerStop, request_id, reply_to, witness),
-                    ),
-                );
-            await_reply[Value](request_id, witness)
+            let command = GenServerCommand(GenServerStop, request_id, reply_to, witness);
+            let _sent = send_value(SendRequest {process: process, value: command});
+            await_reply_value(AwaitRequest {request_id: request_id, witness: witness})
     }.
 
 /**
@@ -176,14 +202,19 @@ pub (server: ServerRef[Value]) cancel[Value](): Unit ->
     }.
 
 pub serve_state[Value](state: Value): Unit ->
-    let message = Process.receive[GenServerCommand[Value]]();
-    case Message.unwrap[GenServerCommand[Value]](message) {
+    let command = receive_value(List[GenServerCommand[Value]]());
+    case command {
         {GenServerCommandTag, kind, request_id, reply_to, value} ->
             if {
-                kind == GenServerCall -> let _sent = send_reply[Value](reply_to, request_id, state);
-                serve_state[Value](value);
-                kind == GenServerCast -> serve_state[Value](value);
-                true -> send_reply[Value](reply_to, request_id, state)
+                kind == GenServerCall -> let _sent =
+                    send_reply_value(
+                        ReplyRequest {reply_to: reply_to, request_id: request_id, value: state},
+                    );
+                serve_state(value);
+                kind == GenServerCast -> serve_state(value);
+                true -> send_reply_value(
+                    ReplyRequest {reply_to: reply_to, request_id: request_id, value: state},
+                )
             }
     }.
 
@@ -192,18 +223,7 @@ pub send_reply[Value](
     request_id: Int,
     reply: Value,
 ): Unit ->
-    Process.send[GenServerReply[Value]](
-        reply_to,
-        Message.wrap[GenServerReply[Value]](GenServerReply(request_id, reply)),
-    ).
+    send_reply_value(ReplyRequest {reply_to: reply_to, request_id: request_id, value: reply}).
 
 pub await_reply[Value](request_id: Int, witness: Value): Value ->
-    let message = Process.receive[GenServerReply[Value]]();
-    case Message.unwrap[GenServerReply[Value]](message) {
-        {GenServerReplyTag, received_id, reply} ->
-            if {
-                received_id == request_id -> reply;
-                true -> await_reply[Value](request_id, witness)
-            };
-        _unexpected -> await_reply[Value](request_id, witness)
-    }.
+    await_reply_value(AwaitRequest {request_id: request_id, witness: witness}).

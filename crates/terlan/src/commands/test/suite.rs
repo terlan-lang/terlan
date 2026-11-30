@@ -245,7 +245,12 @@ pub(super) fn run_terlan_vm_test_files(
     } else {
         ExitCode::SUCCESS
     };
-    finish_declaration_coverage(status, args.coverage_threshold, coverage.as_ref())
+    finish_declaration_coverage(
+        status,
+        args.coverage_threshold,
+        coverage.as_ref(),
+        !args.coverage_sources.is_empty(),
+    )
 }
 
 struct SuiteTestModule {

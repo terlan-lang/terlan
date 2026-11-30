@@ -113,7 +113,7 @@ pub shrink_result(
 pub shrink_list(value: List[T]): List[List[T]] ->
     case value {
         [] -> [];
-        [_head | _tail] -> [List.new[T]()]
+        [_head | _tail] -> [List[T]()]
     }.
 
 /**

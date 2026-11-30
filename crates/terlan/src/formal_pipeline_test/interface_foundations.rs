@@ -420,7 +420,7 @@ fn embedded_std_interfaces_include_native_vector_contract() {
         .get("std.native.collections.Vector")
         .expect("embedded native vector interface");
     assert!(interface.opaque_types.contains("Vector"));
-    assert!(interface.functions.contains_key(&("new".to_string(), 0)));
+    assert!(interface.constructors.contains_key("Vector"));
     let length = interface
         .functions
         .get(&("length".to_string(), 1))
@@ -726,7 +726,7 @@ fn embedded_std_interfaces_include_web_data_utility_contracts() {
     assert!(!router.opaque_types.contains("Router"));
     assert!(router.struct_fields.contains_key("Router"));
     assert!(router.public_types.contains("Handler"));
-    assert!(router.functions.contains_key(&("new".to_string(), 0)));
+    assert!(router.constructors.contains_key("Router"));
     assert!(router.functions.contains_key(&("get".to_string(), 3)));
     assert!(router.functions.contains_key(&("post".to_string(), 3)));
     assert!(router.functions.contains_key(&("put".to_string(), 3)));
@@ -764,7 +764,7 @@ fn embedded_std_interfaces_include_js_std_contracts() {
     let string = interfaces
         .get("std.js.String")
         .expect("embedded JS String interface");
-    assert!(string.opaque_types.contains("JsString"));
+    assert!(string.public_types.contains("JsString"));
     assert!(string.functions.contains_key(&("from_core".to_string(), 1)));
     let to_core = string
         .functions
@@ -776,7 +776,8 @@ fn embedded_std_interfaces_include_js_std_contracts() {
         .get("std.js.Array")
         .expect("embedded JS Array interface");
     assert!(array.opaque_types.contains("Array"));
-    assert!(array.functions.contains_key(&("from_list".to_string(), 1)));
+    assert!(array.constructors.contains_key("Array"));
+    assert!(array.traits.contains_key("ToArray"));
     let length = array
         .functions
         .get(&("length".to_string(), 1))

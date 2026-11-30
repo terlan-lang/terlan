@@ -14,7 +14,7 @@ import type std.io.File.{TextFile}.
 
 pub repository_safe_rust_holds(root: String): Bool ->
     let cargo = read_text(root_path(root, "crates/terlan/Cargo.toml"));
-    let source = read_text_tree_excluding(root_path(root, "crates/terlan/src"), List.new[String]());
+    let source = read_text_tree_excluding(root_path(root, "crates/terlan/src"), List[String]());
     let summaries = read_text_directory(root_path(root, "std/summaries"));
     case {cargo, source, summaries} {
         {Ok(cargo_text), Ok(source_files), Ok(summary_files)} ->

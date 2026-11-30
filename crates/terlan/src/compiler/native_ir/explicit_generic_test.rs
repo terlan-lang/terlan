@@ -131,9 +131,9 @@ module empty_generic_arguments.
 import std.collections.List.
 pub type Gen[T] = {Atom["gen"], List[T]}.
 elements[T](values: List[T]): Gen[T] -> {Atom["gen"], values}.
-empty_binary(): Gen[Binary] -> elements(List.new[Binary]()).
-empty_integer(): Gen[Int] -> elements(List.new[Int]()).
-empty_binding(): Gen[Binary] -> let values = List.new[Binary](); elements(values).
+empty_binary(): Gen[Binary] -> elements(List[Binary]()).
+empty_integer(): Gen[Int] -> elements(List[Int]()).
+empty_binding(): Gen[Binary] -> let values = List[Binary](); elements(values).
 sample[T](generator: Gen[T]): List[T] -> case generator { {_tag, values} -> values }.
 pub check(): Bool -> sample(empty_binary()).length() == 0 and sample(empty_integer()).length() == 0 and sample(empty_binding()).length() == 0.
 "#,

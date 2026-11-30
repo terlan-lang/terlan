@@ -39,7 +39,7 @@ yielded(): Int ->
     7.
 
 pub make_state(): State ->
-    State(entries = Map.new[String, Event](), marker = yielded()).
+    State(entries = Map[String, Event](), marker = yielded()).
 "#,
     )
     .map_err(|error| format!("{error:?}"))?;

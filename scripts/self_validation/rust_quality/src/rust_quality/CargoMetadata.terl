@@ -49,7 +49,7 @@ metadata_failure(message: String): Metadata ->
 
 @pure
 graph_failure(message: String): Graph ->
-    Graph(valid = false, nodes = List.new[GraphNode](), message = message).
+    Graph(valid = false, nodes = List[GraphNode](), message = message).
 
 /**
  * Loads the completed Make-owned handoff after verifying its generation and bytes.
@@ -136,7 +136,7 @@ pub insert_sorted_unique(value: String, values: List[String]): List[String] ->
 
 @pure
 pub sort_unique(values: List[String]): List[String] ->
-    sort_unique_at(values, List.new[String]()).
+    sort_unique_at(values, List[String]()).
 
 @pure
 sort_unique_at(values: List[String], output: List[String]): List[String] ->
@@ -160,7 +160,7 @@ string_array_at(value: Json, index: Int, output: List[String]): Option[List[Stri
 pub string_array(value: Json): Option[List[String]] ->
     case Json.length(value) {
         Err(_reason) -> None;
-        Ok(count) -> string_array_at(value, count - 1, List.new[String]())
+        Ok(count) -> string_array_at(value, count - 1, List[String]())
     }.
 
 pub object_string_array(value: Json, field: String): Option[List[String]] ->
@@ -235,7 +235,7 @@ node_dependencies(nodes: Json, index: Int, packages: List[PackageName]): Option[
     } else {
         _ -> None
     };
-    dependency_names(ids, packages, List.new[String]()).
+    dependency_names(ids, packages, List[String]()).
 
 @pure
 dependency_names(
@@ -301,11 +301,11 @@ pub workspace_graph(metadata: Json): Graph ->
         Ok(members_value) <- Json.get(metadata, "workspace_members");
         Some(members) <- string_array(members_value);
         Ok(packages_value) <- Json.get(metadata, "packages");
-        Some(packages) <- package_page(packages_value, members, 0, List.new[PackageName]());
+        Some(packages) <- package_page(packages_value, members, 0, List[PackageName]());
         Ok(resolve) <- Json.get(metadata, "resolve");
         Ok(nodes) <- Json.get(resolve, "nodes");
         Ok(node_count) <- Json.length(nodes);
-        Some(graph_nodes) <- nodes_at(nodes, 0, node_count, packages, List.new[GraphNode]())
+        Some(graph_nodes) <- nodes_at(nodes, 0, node_count, packages, List[GraphNode]())
     } else {
         _ -> graph_failure("cargo metadata does not match the supported format-version 1 shape")
     };
@@ -314,7 +314,7 @@ pub workspace_graph(metadata: Json): Graph ->
 @pure
 pub node_names(nodes: List[GraphNode]): List[String] ->
     case nodes {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [node | rest] -> [node.name | node_names(rest)]
     }.
 

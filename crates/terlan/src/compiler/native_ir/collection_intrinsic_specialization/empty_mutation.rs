@@ -28,7 +28,7 @@ pub(super) fn infer_binding_use(
     };
     let inference = UseInference {
         name,
-        collection: empty_collection(&binding.value).or_else(|| {
+        collection: empty_collection(&binding.value, functions, module).or_else(|| {
             specialize_expr(&mut binding.value.clone(), variables, functions, module)
                 .filter(super::super::super::empty_list_values::is_bottom_list)
                 .map(|_| Collection::BottomList)
@@ -36,13 +36,14 @@ pub(super) fn infer_binding_use(
         functions,
         module,
     };
-    if matches!(inference.collection, Some(Collection::BottomList)) {
-        return None;
-    }
     inference.sequence(later, body, variables)
 }
 
-fn empty_collection(expr: &CoreExpr) -> Option<Collection> {
+fn empty_collection(
+    expr: &CoreExpr,
+    functions: &FunctionTypes,
+    module: &str,
+) -> Option<Collection> {
     match expr {
         CoreExpr::List(items) if items.is_empty() => Some(Collection::BottomList),
         CoreExpr::Intrinsic(call) => match call.id {
@@ -61,9 +62,39 @@ fn empty_collection(expr: &CoreExpr) -> Option<Collection> {
                 || map_elements(target_type).is_some()
                 || set_element(target_type).is_some() =>
         {
-            empty_collection(expr)
+            empty_collection(expr, functions, module)
         }
+        CoreExpr::Call {
+            function,
+            args,
+            type_args,
+        } if args.is_empty() && type_args.is_empty() => {
+            function_signature(functions, module, function, 0)
+                .and_then(|signature| collection_result(&signature.result))
+        }
+        CoreExpr::RemoteCall {
+            module: owner,
+            function,
+            args,
+            type_args,
+        } if args.is_empty() && type_args.is_empty() => functions
+            .get(&(owner.clone(), function.clone(), 0))
+            .and_then(|signature| collection_result(&signature.result)),
         _ => None,
+    }
+}
+
+fn collection_result(result: &CoreType) -> Option<Collection> {
+    if super::super::super::empty_list_values::is_bottom_list(result) {
+        Some(Collection::BottomList)
+    } else if list_element(result).is_some() {
+        Some(Collection::List)
+    } else if map_elements(result).is_some() {
+        Some(Collection::Map)
+    } else if set_element(result).is_some() {
+        Some(Collection::Set)
+    } else {
+        None
     }
 }
 
@@ -85,6 +116,12 @@ impl UseInference<'_> {
         for binding in bindings {
             if let Some(ty) = self.expression(&binding.value, &variables) {
                 return Some(ty);
+            }
+            if matches!(self.collection, Some(Collection::BottomList))
+                && super::super::super::expression::free_variables(&binding.value)
+                    .contains(self.name)
+            {
+                return None;
             }
             let names =
                 super::super::super::expression::free_variable_analysis::pattern_bound_names(
@@ -120,6 +157,7 @@ impl UseInference<'_> {
         if !matches!(self.collection, Some(Collection::BottomList)) {
             if let Some(ty) =
                 expected_call_argument_type(self.name, expr, variables, self.functions, self.module)
+                    .filter(|ty| !self.is_bottom_witness(ty))
             {
                 return Some(ty);
             }
@@ -133,6 +171,13 @@ impl UseInference<'_> {
                     .or_else(|| self.expression(right, variables));
             }
             CoreExpr::UnaryOp { operand, .. } => return self.expression(operand, variables),
+            CoreExpr::Call { function, args, .. }
+                if collection_mutation_method(function, args.len()).is_some() =>
+            {
+                let method = collection_mutation_method(function, args.len())?;
+                let (receiver, args) = args.split_first()?;
+                (receiver, method, args)
+            }
             CoreExpr::Call { args, .. }
             | CoreExpr::RemoteCall { args, .. }
             | CoreExpr::Tuple(args)
@@ -226,5 +271,37 @@ impl UseInference<'_> {
             }),
             _ => None,
         }
+    }
+
+    /// Read-only operations on a fresh empty collection can retain the
+    /// constructor's `Never` placeholders. They do not determine the
+    /// collection layout and must not hide a later concrete mutation.
+    fn is_bottom_witness(&self, ty: &CoreType) -> bool {
+        match self.collection {
+            Some(Collection::List | Collection::BottomList) => {
+                matches!(list_element(ty), Some(CoreType::Never))
+            }
+            Some(Collection::Map) => map_elements(ty)
+                .is_some_and(|(key, value)| key == &CoreType::Never || value == &CoreType::Never),
+            Some(Collection::Set) => matches!(set_element(ty), Some(CoreType::Never)),
+            None => false,
+        }
+    }
+}
+
+/// Receiver resolution converts these source-owned mutable methods into
+/// canonical free calls before collection specialization. Match only their
+/// qualified identities so an unrelated user function cannot retype a fresh
+/// collection merely by sharing a method name.
+fn collection_mutation_method(function: &str, arity: usize) -> Option<&'static str> {
+    let source = function
+        .strip_prefix("$aot_generic_")
+        .and_then(|generated| generated.rsplit_once('_').map(|(source, _ordinal)| source))
+        .unwrap_or(function);
+    match (source, arity) {
+        ("std.collections.List.push", 2) => Some("push"),
+        ("std.collections.Map.put", 3) => Some("put"),
+        ("std.collections.Set.add", 2) => Some("add"),
+        _ => None,
     }
 }

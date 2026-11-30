@@ -84,7 +84,7 @@ prepend_string(value: String, values: List[String]): List[String] ->
 
 insert_string(value: String, sorted: List[String]): List[String] ->
     case sorted {
-        [] -> prepend_string(value, List.new[String]());
+        [] -> prepend_string(value, List[String]());
         [head | rest] ->
             case String.compare(value, head) {
                 Lt -> prepend_string(value, sorted);
@@ -95,7 +95,7 @@ insert_string(value: String, sorted: List[String]): List[String] ->
 
 pub sort_strings(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> insert_string(value, sort_strings(rest))
     }.
 

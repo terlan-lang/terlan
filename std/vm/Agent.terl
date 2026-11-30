@@ -3,6 +3,7 @@
  */
 module std.vm.Agent.
 
+import std.collections.List.
 import std.core.Unit.
 import std.vm.Process.{ActorMessage}.
 import std.vm.{Message, Process}.
@@ -38,14 +39,35 @@ pub type AgentCommand[T] =
 
 pub type Agent[T] = {Atom["agent"], process: std.vm.Process[AgentCommand[T]], placeholder: T}.
 
+struct SendRequest[T] {
+    process: std.vm.Process[T],
+    value: T,
+}.
+
+struct ReplyRequest[T] {
+    reply_to: std.vm.Process[AgentReply[T]],
+    request_id: Int,
+    value: T,
+}.
+
+receive_value[T](_witness: List[T]): T ->
+    let message = Process.receive[T]();
+    Message.unwrap[T](message).
+
+send_value[T](request: SendRequest[T])[ActorMessage[T]]: Unit ->
+    let message = Message.wrap[T](request.value);
+    Process.send[T](request.process, message).
+
+send_reply_value[T](request: ReplyRequest[T]): Unit ->
+    let reply = AgentReply(request.request_id, request.value);
+    send_value(SendRequest {process: request.reply_to, value: reply}).
+
 @target.vm {process_mailbox: true}
 pub start[T](process: std.vm.Process[AgentCommand[T]], initial: T): Agent[T] ->
-    let agent = make_agent[T](process, initial);
+    let agent = Agent(process, initial);
     let reply_to = Process.current[AgentReply[T]]();
-    Process.send[AgentCommand[T]](
-        process,
-        Message.wrap[AgentCommand[T]](AgentCommand(AgentInit, 0, reply_to, initial)),
-    );
+    let command = AgentCommand(AgentInit, 0, reply_to, initial);
+    let _sent = send_value(SendRequest {process: process, value: command});
     agent.
 
 pub make_agent[T](process: std.vm.Process[AgentCommand[T]], initial: T): Agent[T] ->
@@ -53,13 +75,12 @@ pub make_agent[T](process: std.vm.Process[AgentCommand[T]], initial: T): Agent[T
 
 @target.vm {process_mailbox: true}
 pub serve[T](witness: T): Unit ->
-    let message = Process.receive[AgentCommand[T]]();
-    let command = Message.unwrap[AgentCommand[T]](message);
+    let command = receive_value(List[AgentCommand[T]]());
     case command {
         {AgentCommandTag, kind, _request_id, _reply_to, value} ->
             if {
-                kind == AgentInit -> serve_state[T](value);
-                true -> serve[T](witness)
+                kind == AgentInit -> serve_state(value);
+                true -> serve(witness)
             }
     }.
 
@@ -68,13 +89,8 @@ pub (agent: Agent[T]) get[T](request_id: Int): T ->
     let reply_to = Process.current[AgentReply[T]]();
     case agent {
         {AgentTag, process, placeholder} ->
-            let _sent =
-                Process.send[AgentCommand[T]](
-                    process,
-                    Message.wrap[AgentCommand[T]](
-                        AgentCommand(AgentGet, request_id, reply_to, placeholder),
-                    ),
-                );
+            let command = AgentCommand(AgentGet, request_id, reply_to, placeholder);
+            let _sent = send_value(SendRequest {process: process, value: command});
             await_reply[T](request_id, placeholder)
     }.
 
@@ -82,12 +98,8 @@ pub (agent: Agent[T]) get[T](request_id: Int): T ->
 pub (agent: Agent[T]) request_get[T](request_id: Int, reply_to: std.vm.Process[AgentReply[T]]): Unit ->
     case agent {
         {AgentTag, process, placeholder} ->
-            Process.send[AgentCommand[T]](
-                process,
-                Message.wrap[AgentCommand[T]](
-                    AgentCommand(AgentGet, request_id, reply_to, placeholder),
-                ),
-            )
+            let command = AgentCommand(AgentGet, request_id, reply_to, placeholder);
+            send_value(SendRequest {process: process, value: command})
     }.
 
 @target.vm {process_mailbox: true}
@@ -95,10 +107,8 @@ pub (agent: Agent[T]) update[T](value: T): Unit ->
     let reply_to = Process.current[AgentReply[T]]();
     case agent {
         {AgentTag, process, _placeholder} ->
-            Process.send[AgentCommand[T]](
-                process,
-                Message.wrap[AgentCommand[T]](AgentCommand(AgentUpdate, 0, reply_to, value)),
-            )
+            let command = AgentCommand(AgentUpdate, 0, reply_to, value);
+            send_value(SendRequest {process: process, value: command})
     }.
 
 @target.vm {process_mailbox: true}
@@ -106,10 +116,8 @@ pub (agent: Agent[T]) cast[T](value: T): Unit ->
     let reply_to = Process.current[AgentReply[T]]();
     case agent {
         {AgentTag, process, _placeholder} ->
-            Process.send[AgentCommand[T]](
-                process,
-                Message.wrap[AgentCommand[T]](AgentCommand(AgentUpdate, 0, reply_to, value)),
-            )
+            let command = AgentCommand(AgentUpdate, 0, reply_to, value);
+            send_value(SendRequest {process: process, value: command})
     }.
 
 @target.vm {process_mailbox: true}
@@ -117,13 +125,8 @@ pub (agent: Agent[T]) get_and_update[T](request_id: Int, value: T): T ->
     let reply_to = Process.current[AgentReply[T]]();
     case agent {
         {AgentTag, process, _placeholder} ->
-            let _sent =
-                Process.send[AgentCommand[T]](
-                    process,
-                    Message.wrap[AgentCommand[T]](
-                        AgentCommand(AgentGetAndUpdate, request_id, reply_to, value),
-                    ),
-                );
+            let command = AgentCommand(AgentGetAndUpdate, request_id, reply_to, value);
+            let _sent = send_value(SendRequest {process: process, value: command});
             await_reply[T](request_id, value)
     }.
 
@@ -132,39 +135,37 @@ pub (agent: Agent[T]) stop[T](request_id: Int): Unit ->
     let reply_to = Process.current[AgentReply[T]]();
     case agent {
         {AgentTag, process, placeholder} ->
-            let _sent =
-                Process.send[AgentCommand[T]](
-                    process,
-                    Message.wrap[AgentCommand[T]](
-                        AgentCommand(AgentStop, request_id, reply_to, placeholder),
-                    ),
-                );
+            let command = AgentCommand(AgentStop, request_id, reply_to, placeholder);
+            let _sent = send_value(SendRequest {process: process, value: command});
             let _final_state = await_reply[T](request_id, placeholder);
             Unit
     }.
 
 pub serve_state[T](state: T): Unit ->
-    let message = Process.receive[AgentCommand[T]]();
-    let command = Message.unwrap[AgentCommand[T]](message);
+    let command = receive_value(List[AgentCommand[T]]());
     case command {
         {AgentCommandTag, kind, request_id, reply_to, value} ->
             if {
-                kind == AgentInit -> serve_state[T](state);
-                kind == AgentGet -> (Process.send[AgentReply[T]](reply_to, Message.wrap[AgentReply[T]](AgentReply(request_id, state))); serve_state[T](state));
-                kind == AgentUpdate -> serve_state[T](value);
-                kind == AgentGetAndUpdate -> (Process.send[AgentReply[T]](reply_to, Message.wrap[AgentReply[T]](AgentReply(request_id, state))); serve_state[T](value));
-                true -> Process.send[AgentReply[T]](
-                    reply_to,
-                    Message.wrap[AgentReply[T]](AgentReply(request_id, state)),
+                kind == AgentInit -> serve_state(state);
+                kind == AgentGet -> let _sent =
+                    send_reply_value(
+                        ReplyRequest {reply_to: reply_to, request_id: request_id, value: state},
+                    );
+                serve_state(state);
+                kind == AgentUpdate -> serve_state(value);
+                kind == AgentGetAndUpdate -> let _sent =
+                    send_reply_value(
+                        ReplyRequest {reply_to: reply_to, request_id: request_id, value: state},
+                    );
+                serve_state(value);
+                true -> send_reply_value(
+                    ReplyRequest {reply_to: reply_to, request_id: request_id, value: state},
                 )
             }
     }.
 
 pub send_reply[T](reply_to: std.vm.Process[AgentReply[T]], request_id: Int, value: T): Unit ->
-    Process.send[AgentReply[T]](
-        reply_to,
-        Message.wrap[AgentReply[T]](AgentReply(request_id, value)),
-    ).
+    send_reply_value(ReplyRequest {reply_to: reply_to, request_id: request_id, value: value}).
 
 pub await_reply[T](request_id: Int, witness: T): T ->
     let message = Process.receive[AgentReply[T]]();

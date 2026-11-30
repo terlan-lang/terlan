@@ -208,6 +208,9 @@ impl NativeModule {
         // Resolve source receiver names before overloads rename their declarations.
         // Otherwise a method sharing a name with a free function loses its target.
         normalize_application_remote_calls(&mut normalized_cores, true);
+        super::collection_intrinsic_specialization::specialize_fresh_collection_mutations(
+            &mut normalized_cores,
+        );
         mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
         let deferred_overloads = overloads::resolve_typed_overloads(&mut normalized_cores)?;
         timings.mark("early-calls-receivers-and-overloads");
@@ -327,6 +330,13 @@ impl NativeModule {
         }
         normalize_application_remote_calls(&mut normalized_cores, false);
         mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
+        // The final mutable-receiver pass can expose a concrete collection
+        // result beneath the checked receiver's open Map[K, V], List[T], or
+        // Set[T] type. Re-close those idempotent collection results here so
+        // native admission observes the concrete receiver specialization.
+        super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(
+            &mut normalized_cores,
+        );
         super::callee_scalar_replacement::specialize_projection_callees_with_budget(
             &mut normalized_cores,
             &mut specialization_budget,

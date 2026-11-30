@@ -1,6 +1,7 @@
 //! Typed state cells implemented in Terlan over VM process primitives.
 
 module std.vm.Agent.
+import std.collections.List.{*}.
 import std.core.Unit.{*}.
 import std.vm.Message.{*}.
 import std.vm.Process.{*}.
@@ -65,3 +66,5 @@ pub start[T](process: std.vm.Process[AgentCommand[T]], initial: T): Agent[T].
 pub (agent: Agent[T]) stop[T](request_id: Int): Unit.
 
 pub (agent: Agent[T]) update[T](value: T): Unit.
+
+export type ReplyRequest, SendRequest.

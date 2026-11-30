@@ -387,7 +387,7 @@ pub inner_after(_request: Request, response: Response): Response ->
     response.with_status(208).
 
 pub router(): Router ->
-    Router.use(Router.new(), gate)
+    Router.use(Router(), gate)
         .map_response(outer_after)
         .map_response(inner_after)
         .post("/api/users", handle)

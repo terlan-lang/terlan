@@ -33,7 +33,7 @@ pub shrink_int_returns_zero_for_nonzero_value(): Bool ->
  */
 @test
 pub shrink_int_stops_at_zero(): Bool ->
-    assert_equal(List.new[Int](), shrink_int(0)).
+    assert_equal(List[Int](), shrink_int(0)).
 
 /**
  * Verifies non-zero floats shrink toward zero.
@@ -55,7 +55,7 @@ pub shrink_float_returns_zero_for_nonzero_value(): Bool ->
  */
 @test
 pub shrink_float_stops_at_zero(): Bool ->
-    assert_equal(List.new[Float](), shrink_float(0.0)).
+    assert_equal(List[Float](), shrink_float(0.0)).
 
 /**
  * Verifies `true` shrinks to `false`.
@@ -77,7 +77,7 @@ pub shrink_bool_simplifies_true(): Bool ->
  */
 @test
 pub shrink_bool_stops_at_false(): Bool ->
-    assert_equal(List.new[Bool](), shrink_bool(false)).
+    assert_equal(List[Bool](), shrink_bool(false)).
 
 /**
  * Verifies non-empty strings shrink to the empty string.
@@ -99,7 +99,7 @@ pub shrink_string_simplifies_nonempty_to_empty(): Bool ->
  */
 @test
 pub shrink_string_stops_at_empty(): Bool ->
-    assert_equal(List.new[String](), shrink_string("")).
+    assert_equal(List[String](), shrink_string("")).
 
 /**
  * Verifies `Some` shrinks to `None`.
@@ -121,7 +121,7 @@ pub shrink_option_simplifies_some_to_none(): Bool ->
  */
 @test
 pub shrink_option_stops_at_none(): Bool ->
-    assert_equal(List.new[Option[Int]](), shrink_option(none_int_option())).
+    assert_equal(List[Option[Int]](), shrink_option(none_int_option())).
 
 /**
  * Verifies `Ok` results shrink through the success-payload shrinker.
@@ -154,7 +154,7 @@ pub shrink_result_simplifies_err_payload(): Bool ->
  */
 @test
 pub shrink_list_simplifies_nonempty_to_empty(): Bool ->
-    assert_equal([List.new[Int]()], shrink_list([1, 2, 3])).
+    assert_equal([List[Int]()], shrink_list([1, 2, 3])).
 
 /**
  * Verifies empty lists have no smaller candidate.
@@ -165,7 +165,7 @@ pub shrink_list_simplifies_nonempty_to_empty(): Bool ->
  */
 @test
 pub shrink_list_stops_at_empty(): Bool ->
-    assert_equal(List.new[List[Int]](), shrink_list(List.new[Int]())).
+    assert_equal(List[List[Int]](), shrink_list(List[Int]())).
 
 /**
  * Verifies pairs shrink left candidates before right candidates.
@@ -189,7 +189,7 @@ pub shrink_pair_simplifies_left_then_right_payloads(): Bool ->
  */
 @test
 pub shrink_pair_stops_when_payloads_stop(): Bool ->
-    assert_equal(List.new[{Int, String}](), shrink_pair({0, ""}, shrink_int, shrink_string)).
+    assert_equal(List[{Int, String}](), shrink_pair({0, ""}, shrink_int, shrink_string)).
 
 /**
  * Verifies non-empty maps shrink to an empty map.
@@ -201,7 +201,7 @@ pub shrink_pair_stops_when_payloads_stop(): Bool ->
  */
 @test
 pub shrink_map_simplifies_nonempty_to_empty(): Bool ->
-    case shrink_map(Map({"alice", 1}, {"bob", 2}), Map.new[String, Int]()) {
+    case shrink_map(Map({"alice", 1}, {"bob", 2}), Map[String, Int]()) {
         [empty] -> assert_equal(0, empty.size());
         _ -> false
     }.
@@ -216,8 +216,8 @@ pub shrink_map_simplifies_nonempty_to_empty(): Bool ->
 @test
 pub shrink_map_stops_at_empty(): Bool ->
     assert_equal(
-        List.new[std.collections.Map[String, Int]](),
-        shrink_map(Map.new[String, Int](), Map.new[String, Int]()),
+        List[std.collections.Map[String, Int]](),
+        shrink_map(Map[String, Int](), Map[String, Int]()),
     ).
 
 /**
@@ -230,7 +230,7 @@ pub shrink_map_stops_at_empty(): Bool ->
  */
 @test
 pub shrink_object_simplifies_nonempty_to_empty(): Bool ->
-    case shrink_object(Object({"status", "ok"}, {"mode", "test"}), std.core.Object.new[String]()) {
+    case shrink_object(Object({"status", "ok"}, {"mode", "test"}), Object[String]()) {
         [empty] -> assert_equal(0, empty.size());
         _ -> false
     }.
@@ -244,10 +244,7 @@ pub shrink_object_simplifies_nonempty_to_empty(): Bool ->
  */
 @test
 pub shrink_object_stops_at_empty(): Bool ->
-    assert_equal(
-        List.new[Object[String]](),
-        shrink_object(std.core.Object.new[String](), std.core.Object.new[String]()),
-    ).
+    assert_equal(List[Object[String]](), shrink_object(Object[String](), Object[String]())).
 
 /**
  * Verifies custom shrinkers can remove self candidates.
@@ -271,8 +268,7 @@ pub guard_self_removes_original_candidate(): Bool ->
  */
 @test
 pub limit_bounds_candidate_count(): Bool ->
-    assert_equal([1, 2], limit(2, [1, 2, 3, 4]))
-        and assert_equal(List.new[Int](), limit(0, [1, 2, 3])).
+    assert_equal([1, 2], limit(2, [1, 2, 3, 4])) and assert_equal(List[Int](), limit(0, [1, 2, 3])).
 
 none_int_option(): Option[Int] ->
     None.

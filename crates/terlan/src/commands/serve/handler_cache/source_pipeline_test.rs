@@ -22,7 +22,7 @@ stop(label: String): MiddlewareResult -> Respond(Response.text(Cookies.set_heade
 unreachable(label: String): MiddlewareResult -> Respond(Response.text(Cookies.set_header("unreachable", label))).
 pub router(): Router ->
     let label = "captured";
-    Router.new()
+    Router()
         .use((_request: Request) -> first(label))
         .use((_request: Request) -> stop(label))
         .use((_request: Request) -> unreachable(label))

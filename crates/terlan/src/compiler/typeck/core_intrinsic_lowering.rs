@@ -1,6 +1,7 @@
 use super::core_expr_lowering::core_expr_from_syntax;
 use super::*;
 
+mod collection_constructors;
 mod effects;
 mod process_intrinsics;
 mod registry;
@@ -11,6 +12,7 @@ mod collection_test;
 #[cfg(test)]
 mod effect_test;
 
+pub(crate) use collection_constructors::lower_collection_constructors;
 pub(crate) use effects::{
     core_io_effect_set, core_pure_effect_set, core_receiver_mutation_effect_set,
     core_vm_effect_execution_set,

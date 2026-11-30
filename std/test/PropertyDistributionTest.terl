@@ -24,7 +24,7 @@ import std.test.Test.{assert_equal}.
 pub distribution_observations_are_stable(): Bool ->
     assert_equal({true, ["positive"]}, label("positive", true))
         and assert_equal({true, ["small"]}, classify(true, "small", true))
-        and assert_equal({true, List.new[String]()}, classify(false, "large", true))
+        and assert_equal({true, List[String]()}, classify(false, "large", true))
         and assert_equal({true, ["size=3"]}, collect("size=3", true))
         and assert_equal({true, ["small"]}, cover(2, 3, "small", true))
         and assert_equal({false, ["large"]}, cover(4, 3, "large", true)).

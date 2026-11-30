@@ -164,7 +164,7 @@ pub filter_generator_keeps_matching_samples(): Bool ->
  */
 @test
 pub filter_generator_returns_empty_when_no_samples_match(): Bool ->
-    assert_equal(List.new[Int](), sample(filter(int_range(1, 5), (value) -> value > 10))).
+    assert_equal(List[Int](), sample(filter(int_range(1, 5), (value) -> value > 10))).
 
 /**
  * Verifies mapped generators can create typed custom records.
@@ -246,7 +246,7 @@ pub result_of_generator_wraps_success_then_error_samples(): Bool ->
  */
 @test
 pub list_of_generator_returns_empty_and_sample_list(): Bool ->
-    assert_equal([List.new[Int](), [1, 2]], sample(list_of(elements([1, 2])))).
+    assert_equal([List[Int](), [1, 2]], sample(list_of(elements([1, 2])))).
 
 /**
  * Verifies pair generators emit a deterministic Cartesian product.
@@ -312,13 +312,13 @@ pub object_of_generator_returns_empty_and_pair_object(): Bool ->
     }.
 
 empty_int_generator(): Gen[Int] ->
-    elements(List.new[Int]()).
+    elements(List[Int]()).
 
 empty_binary_generator(): Gen[Binary] ->
-    elements(List.new[Binary]()).
+    elements(List[Binary]()).
 
 empty_pair_rows(): List[{Int, Binary}] ->
-    List.new[{Int, Binary}]().
+    List[{Int, Binary}]().
 
 ok_int_result(): Result[Int, String] ->
     Ok(1).

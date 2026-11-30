@@ -18,10 +18,9 @@ and target paths that can provide efficient vector-like memory.
 ## Public Surface
 
 - `std.native.collections.Vector[T]`: opaque native indexed collection.
-- `std.native.collections.Vector.new`: native vector allocation.
-- `std.native.collections.Vector.from_list`: portable list to vector
-  conversion.
-- `std.native.collections.Vector.to_list`: vector to portable list conversion.
+- `Vector()` and `Vector(1, 2)`: native vector construction.
+- `values.to_vector()`: portable list to vector conversion.
+- `vector.to_list()`: native vector to portable list conversion.
 - Vector receiver methods for length, recoverable `Option` reads, strict index
   read/write, swap, and push.
 
@@ -41,7 +40,8 @@ Important invariants:
 
 - Native vectors are not portable `std.collections.List` values.
 - Mutating vector operations require `mut` receiver methods.
-- Bracket access is trait-backed, not a special vector-only parser path.
+- Bracket access is trait-backed, not a special vector-only parser path. Import
+  `std.collections.Index.{IndexGet, IndexSet}` when using bracket access.
 - `get(index)` is the default recoverable lookup surface; `get_at(index)` and
   bracket syntax remain strict operations for callers that already establish
   the index invariant.

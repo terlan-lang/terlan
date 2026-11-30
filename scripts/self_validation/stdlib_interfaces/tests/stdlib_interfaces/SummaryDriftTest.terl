@@ -4,6 +4,7 @@
 module stdlib_interfaces.SummaryDriftTest.
 
 import std.collections.Set.
+import std.collections.Set.{ToSet}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
@@ -114,7 +115,7 @@ pub generated_js_header(contents: String): Bool ->
         and leading_contains(lines, "@generator-profile typescript-standard-js-dom", 12).
 
 generated_js_summary_names(files: List[TextFile]): Set[String] ->
-    Set.from_list(generated_js_summary_names_at(files, [])).
+    generated_js_summary_names_at(files, []).to_set().
 
 @pure
 generated_js_summary_names_at(files: List[TextFile], names: List[String]): List[String] ->
@@ -131,7 +132,7 @@ generated_js_summary_names_at(files: List[TextFile], names: List[String]): List[
     }.
 
 committed_summary_names(files: List[TextFile]): Set[String] ->
-    Set.from_list(committed_summary_names_at(files, [])).
+    committed_summary_names_at(files, []).to_set().
 
 @pure
 committed_summary_names_at(files: List[TextFile], names: List[String]): List[String] ->
@@ -177,7 +178,7 @@ build_plan_at(
             ArtifactPlan(
                 checks = reverse_checks(checks),
                 read_paths = reverse_strings(read_paths),
-                generated_names = Set.from_list(names),
+                generated_names = names.to_set(),
                 generated_count = count,
             );
         [path | rest] ->

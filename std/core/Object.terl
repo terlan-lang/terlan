@@ -8,6 +8,7 @@
 module std.core.Object.
 
 import std.collections.Map.
+import std.collections.Map.{ToMap}.
 import std.core.Option.
 
 import type std.collections.List.
@@ -29,36 +30,14 @@ pub type Object[V] = std.collections.Map[String, V].
  *
  * Input: zero or more `{String, V}` entries.
  * Output: an `Object[V]` containing the supplied entries.
- * Transformation: delegates to `std.collections.Map.from_entries`, preserving
+ * Transformation: converts entries with `to_map()`, preserving
  * the exact `Map[String, V]` runtime representation behind the `Object[V]`
  * source contract.
  */
 pub constructor Object[V] {
     (...entries: {String, V}): Object[V] ->
-        Map.from_entries(entries)
+        entries.to_map()
 }.
-
-/**
- * Creates an empty object.
- *
- * Input: no value input.
- * Output: an empty `Object[V]`.
- * Transformation: delegates to `Map.new`, preserving the map-backed runtime
- * representation.
- */
-pub new[V](): Object[V] ->
-    Map.new().
-
-/**
- * Creates an object from explicit string-keyed entry tuples.
- *
- * Input: one list of `{String, V}` entries.
- * Output: an `Object[V]` containing the supplied entries.
- * Transformation: delegates to `Map.from_entries` so duplicate-key handling and
- * backend representation remain identical to `Map[String, V]`.
- */
-pub from_entries[V](entries: List[{String, V}]): Object[V] ->
-    Map.from_entries(entries).
 
 /**
  * Returns whether an object contains no members.
@@ -133,3 +112,19 @@ pub (mut object: Object[V]) remove(key: String): Unit ->
 pub (mut object: Object[V]) clear(): Unit ->
     object.clear();
     object.
+
+/**
+ * Converts string-keyed entries into an object. Later duplicate keys replace earlier values.
+ */
+pub trait ToObject[Source, V] {
+    @pure
+    to_object(values: Source): Object[V].
+}.
+
+/**
+ * Enables `to_object()` chaining on a portable list.
+ */
+pub impl ToObject[List[{String, V}], V] for List[{String, V}] {
+    to_object(values: List[{String, V}]): Object[V] ->
+        values.to_map().
+}.

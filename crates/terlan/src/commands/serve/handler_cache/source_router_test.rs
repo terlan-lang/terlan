@@ -36,7 +36,7 @@ pub idle(): Unit -> Unit.
 pub event(_value: String): Unit -> Unit.
 pub router(): Router ->
     let part = "computed";
-    Router.new()
+    Router()
         .map_response((_request: Request, response: Response) ->
             response.with_header("X-Source", part))
         .group("/api", (child: Router) ->
@@ -220,7 +220,7 @@ import type std.http.Request.Request.
 marker(): String -> "{marker}".
 pub router(): Router ->
     let value = marker();
-    Router.new().get("/" + value, (_request: Request) -> Response.text(value)).
+    Router().get("/" + value, (_request: Request) -> Response.text(value)).
 "#
         )
     };
@@ -282,31 +282,31 @@ pub router(): Router ->
 fn source_router_rejects_invalid_executed_policy_before_admission() {
     let variants = [
         (
-            "Router.new().fallback(handle).fallback(handle)",
+            "Router().fallback(handle).fallback(handle)",
             "duplicate fallback",
         ),
         (
-            "Router.new().group(\"/api\", (child: Router) -> child.fallback(handle).fallback(handle))",
+            "Router().group(\"/api\", (child: Router) -> child.fallback(handle).fallback(handle))",
             "duplicate fallback",
         ),
         (
-            "Router.new().group(\"/api\", (child: Router) -> child.error(recover).error(recover))",
+            "Router().group(\"/api\", (child: Router) -> child.error(recover).error(recover))",
             "duplicate error handler",
         ),
         (
-            "Router.new().group(\"/api\", (child: Router) -> child.error(recover)).error(recover)",
+            "Router().group(\"/api\", (child: Router) -> child.error(recover)).error(recover)",
             "duplicate error handler",
         ),
         (
-            "Router.new().group(\"/api\", (child: Router) -> child.group(\"/nested\", (inner: Router) -> inner.error(recover)).error(recover))",
+            "Router().group(\"/api\", (child: Router) -> child.group(\"/nested\", (inner: Router) -> inner.error(recover)).error(recover))",
             "duplicate error handler",
         ),
         (
-            "Router.new().sse(\"/events\", Sse.endpoint(1, 8).callbacks(idle, event, idle, idle, event).callbacks(idle, event, idle, idle, event))",
+            "Router().sse(\"/events\", Sse.endpoint(1, 8).callbacks(idle, event, idle, idle, event).callbacks(idle, event, idle, idle, event))",
             "SSE callbacks already configured",
         ),
         (
-            "Router.new().websocket(\"/socket\", WebSocket.endpoint(0, 8))",
+            "Router().websocket(\"/socket\", WebSocket.endpoint(0, 8))",
             "positive Int limit",
         ),
     ];
@@ -366,7 +366,7 @@ import type std.http.Request.Request.
 import type std.http.Response.Response.
 pub handle(_request: Request): Response -> Response.text("group").
 pub router(): Router ->
-    Router.new()
+    Router()
         .group("/", (root: Router) -> root.get("/", handle))
         .group("/api///", (outer: Router) ->
             outer.use((_request: Request) -> Continue)

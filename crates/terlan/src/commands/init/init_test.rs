@@ -223,11 +223,11 @@ fn write_project_web_profile_creates_browser_and_http_modules() {
     let http_source = fs::read_to_string(dir.join("src/hello_web/Http.terl")).expect("http module");
     assert!(http_source.contains("Page(title = \"Hello from Terlan\")"));
     assert!(http_source.contains("Response.html(page())"));
-    assert!(http_source.contains("Router.new()"));
+    assert!(http_source.contains("Router()"));
     assert!(http_source.contains(".get(\"/\", home)"));
     assert!(http_source.contains(".get(\"/users/:id\", show_user)"));
     assert!(http_source.contains(".fallback(not_found)"));
-    assert!(!http_source.contains("Router.get(Router.new()"));
+    assert!(!http_source.contains("Router.get(Router()"));
     assert!(!http_source.contains("let router ="));
     assert!(!http_source.contains("Dynamic"));
     assert!(!http_source.contains("terlan_response"));

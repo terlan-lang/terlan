@@ -557,6 +557,25 @@ fn resolve_expr(
                     return;
                 }
             }
+            // An implicit generic alias constructor still needs its argument
+            // witnesses during application-wide specialization. Erasing it to
+            // a tuple here would lose declared named fields or infer only the
+            // selected literal union branch. The specialization pass attaches
+            // the concrete structural cast before later alias expansion.
+            if type_args.is_empty()
+                && find_alias(identity, module, imports, aliases).is_some_and(|(_, alias)| {
+                    !alias.params.is_empty()
+                        && storage_layer_requires_declared_layout(
+                            &alias.body,
+                            &alias.module,
+                            &alias.imports,
+                            aliases,
+                            &mut HashSet::new(),
+                        )
+                })
+            {
+                return;
+            }
             if let Some(tag) =
                 transparent_alias_constructor_tag(identity, args.len(), module, imports, aliases)
             {
@@ -712,6 +731,56 @@ fn resolve_expr(
         | CoreExpr::Atom(_)
         | CoreExpr::Var(_)
         | CoreExpr::RemoteFunRef { .. } => {}
+    }
+}
+
+fn storage_layer_requires_declared_layout(
+    ty: &CoreType,
+    module: &str,
+    imports: &[String],
+    aliases: &HashMap<String, Alias>,
+    active: &mut HashSet<String>,
+) -> bool {
+    match ty {
+        CoreType::Union(_) => true,
+        CoreType::Named(name) => {
+            let Some((identity, alias)) = find_alias(name, module, imports, aliases) else {
+                return false;
+            };
+            if !alias.params.is_empty() || !active.insert(identity.clone()) {
+                return false;
+            }
+            let contains = storage_layer_requires_declared_layout(
+                &alias.body,
+                &alias.module,
+                &alias.imports,
+                aliases,
+                active,
+            );
+            active.remove(&identity);
+            contains
+        }
+        CoreType::Tuple(elements) => {
+            elements
+                .iter()
+                .filter(|element| matches!(element, CoreTupleTypeElem::Field { .. }))
+                .count()
+                > 1
+                || elements.iter().any(|element| match element {
+                    CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
+                        storage_layer_requires_declared_layout(ty, module, imports, aliases, active)
+                    }
+                })
+        }
+        CoreType::Struct { fields, .. } => fields.iter().any(|field| {
+            storage_layer_requires_declared_layout(&field.ty, module, imports, aliases, active)
+        }),
+        CoreType::Map(fields) => fields.iter().any(|field| {
+            storage_layer_requires_declared_layout(&field.value, module, imports, aliases, active)
+        }),
+        // Applied, list, and function values cross a separate storage boundary;
+        // unions inside their parameters do not widen this constructor.
+        _ => false,
     }
 }
 

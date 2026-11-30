@@ -62,7 +62,7 @@ pub digest(root: String): DigestResult ->
         );
     if {
         not discovery.valid -> DigestResult(valid = false, digest = "", file_count = 0, message = discovery.message);
-        true -> let selected = select(root, discovery.paths, List.new[LabeledFile]());
+        true -> let selected = select(root, discovery.paths, List[LabeledFile]());
         if {
             List.length(selected) == 0 -> DigestResult(
                 valid = false,

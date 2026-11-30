@@ -47,6 +47,15 @@ pub grammar_requires_phase_goldens(): Bool ->
 ].
 
 @test
+pub formatter_changes_do_not_regenerate_syntax_contracts(): Bool ->
+    not Plan.grammar(
+    [
+        "crates/terlan/src/compiler/syntax/formatter/precedence.rs",
+        "crates/terlan/src/compiler/syntax/formatter_let_else_test.rs",
+    ],
+).
+
+@test
 pub proof_metadata_changes_replay_proofs(): Bool ->
     Plan.lanes(["proofs/lean/artifacts/shape-implication.json"]) == ["shell", "proofs"].
 
@@ -428,6 +437,10 @@ pub exact_version_metadata_uses_only_its_owned_gate(): Bool ->
 @test
 pub standard_library_changes_select_owned_contracts(): Bool ->
     Plan.preflight_lanes(["std/core/Int.terl"]) == ["negative-api", "release-manifest", "terlan-format"].
+
+@test
+pub negative_api_fixtures_use_their_owning_gate(): Bool ->
+    Plan.specialized_terlan_tests(["tests/std/negative/core/SecretRejectsEqualTest.terl"]) == ["tests/std/negative/core/SecretRejectsEqualTest.terl"].
 
 @test
 pub terlan_manifests_trigger_package_validation(): Bool ->

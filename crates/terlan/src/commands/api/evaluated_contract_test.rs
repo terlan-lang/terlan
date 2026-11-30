@@ -20,7 +20,7 @@ pub home(_request: Request): Response -> Response.text("home").
 pub router(): Router ->
     let prefix = "/api";
     let segment = "users";
-    Router.new()
+    Router()
         .get("/", home)
         .group(prefix, (child) ->
             child.get("/" + segment, (_request) -> Response.text(segment)))

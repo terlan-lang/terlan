@@ -140,6 +140,22 @@ fn framing_protocol_and_ignored_callback_errors_cannot_seal_success() {
 }
 
 #[test]
+fn failed_build_reports_the_first_compiler_error() {
+    let (root, _) = fixture();
+    let mut stream = CargoArtifactStream::terlan_library(&root.0).unwrap();
+    let records = concat!(
+        "{\"reason\":\"compiler-message\",\"message\":{\"level\":\"error\",",
+        "\"message\":\"short diagnostic\",\"rendered\":\"error: precise diagnostic\\n\"}}\n",
+        "{\"reason\":\"build-finished\",\"success\":false}\n"
+    );
+    let error = stream
+        .observe(records.as_bytes(), control(), |_| Ok(()))
+        .unwrap_err();
+    assert_eq!(error.detail, "error: precise diagnostic\n");
+    assert!(stream.finish().is_err());
+}
+
+#[test]
 fn byte_and_artifact_limits_reject_before_additional_notifications() {
     let (root, artifact) = fixture();
     let mut stream = CargoArtifactStream::terlan_library(&root.0).unwrap();

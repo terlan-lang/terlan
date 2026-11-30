@@ -466,8 +466,13 @@ pub(crate) fn trait_method_candidate_matches_call(
     ctx: &ExprInferContext,
     subst: &HashMap<TypeVarId, Type>,
 ) -> bool {
+    // Imported conformance variables start at zero, just like variables in the
+    // calling declaration. Freshen the candidate before matching so a caller's
+    // `V` cannot accidentally become the candidate's unrelated `K`.
+    let first_var = next_function_type_var(arg_types, subst).max(ctx.fresh_type_var_floor);
+    let candidate_scheme = instantiate_function_scheme_from(&candidate.scheme, first_var);
     if let (Some(first_param_type), Some(first_arg_type)) =
-        (candidate.scheme.params.first(), arg_types.first())
+        (candidate_scheme.params.first(), arg_types.first())
     {
         let mut trial_subst = subst.clone();
         if unify(first_param_type, first_arg_type, &mut trial_subst).is_ok() {

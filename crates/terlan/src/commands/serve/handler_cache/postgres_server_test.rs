@@ -49,8 +49,8 @@ module app.Database.
 import std.db.Postgres.{connect, query_one, transaction}.
 import std.core.Result.{Ok, Err}.
 import std.core.Option.{Some}.
-import std.core.Error.{new}.
 import std.data.Json.
+import type std.core.Error.
 import type std.db.Postgres.{Connection}.
 pub type Failed = Atom["fixture.failed"].
 pub check(url: String): Bool ->
@@ -62,13 +62,13 @@ pub check(url: String): Bool ->
                     Ok(7) -> case row.json("document") {
                         Ok(document) -> case Json.as_int(document) {
                             Ok(7) -> Ok(captured);
-                            _ -> Err(new(Failed, "unexpected JSON value"))
+                            _ -> Err(Error(Failed, "unexpected JSON value"))
                         };
-                        _ -> Err(new(Failed, "missing JSON value"))
+                        _ -> Err(Error(Failed, "missing JSON value"))
                     };
-                    _ -> Err(new(Failed, "unexpected row"))
+                    _ -> Err(Error(Failed, "unexpected row"))
                 };
-                _ -> Err(new(Failed, "missing row"))
+                _ -> Err(Error(Failed, "missing row"))
             }) == Ok(captured);
         Err(_) -> false
     }.

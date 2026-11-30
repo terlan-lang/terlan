@@ -3,7 +3,7 @@
  */
 module release_manifest.ValidationTest.
 
-import std.collections.{List, Set}.
+import std.collections.Set.{ToSet}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
@@ -85,7 +85,7 @@ manifest_header(): String -> "kind\tid\tsource\tsummary\ttests\tdocs".
 
 @pure
 reverse_strings(values: List[String]): List[String] ->
-    reverse_strings_at(values, List.new[String]()).
+    reverse_strings_at(values, List[String]()).
 
 @pure
 reverse_strings_at(values: List[String], reversed: List[String]): List[String] ->
@@ -96,7 +96,7 @@ reverse_strings_at(values: List[String], reversed: List[String]): List[String] -
 
 @pure
 reverse_manifest_rows(values: List[ManifestRow]): List[ManifestRow] ->
-    reverse_manifest_rows_at(values, List.new[ManifestRow]()).
+    reverse_manifest_rows_at(values, List[ManifestRow]()).
 
 @pure
 reverse_manifest_rows_at(
@@ -110,7 +110,7 @@ reverse_manifest_rows_at(
 
 @pure
 reverse_api_rows(values: List[ApiRow]): List[ApiRow] ->
-    reverse_api_rows_at(values, List.new[ApiRow]()).
+    reverse_api_rows_at(values, List[ApiRow]()).
 
 @pure
 reverse_api_rows_at(values: List[ApiRow], reversed: List[ApiRow]): List[ApiRow] ->
@@ -121,7 +121,7 @@ reverse_api_rows_at(values: List[ApiRow], reversed: List[ApiRow]): List[ApiRow] 
 
 @pure
 reverse_doc_sources(values: List[DocSource]): List[DocSource] ->
-    reverse_doc_sources_at(values, List.new[DocSource]()).
+    reverse_doc_sources_at(values, List[DocSource]()).
 
 @pure
 reverse_doc_sources_at(values: List[DocSource], reversed: List[DocSource]): List[DocSource] ->
@@ -132,13 +132,7 @@ reverse_doc_sources_at(values: List[DocSource], reversed: List[DocSource]): List
 
 @pure
 parse_manifest(source: String): ParsedManifest ->
-    parse_manifest_lines(
-        String.split(source, "\n"),
-        1,
-        false,
-        List.new[ManifestRow](),
-        List.new[String](),
-    ).
+    parse_manifest_lines(String.split(source, "\n"), 1, false, List[ManifestRow](), List[String]()).
 
 @pure
 parse_manifest_lines(
@@ -211,7 +205,7 @@ parse_manifest_lines(
 
 @pure
 parse_api_manifest(source: String): ParsedApiManifest ->
-    parse_api_lines(String.split(source, "\n"), 1, List.new[ApiRow](), List.new[String]()).
+    parse_api_lines(String.split(source, "\n"), 1, List[ApiRow](), List[String]()).
 
 @pure
 parse_api_lines(
@@ -333,7 +327,7 @@ source_module(source: String): String ->
     name.
 
 discover_doc_inventory(root: String): DocInventory ->
-    discover_doc_pages(root, 0, List.new[DocSource](), List.new[String]()).
+    discover_doc_pages(root, 0, List[DocSource](), List[String]()).
 
 discover_doc_pages(
     root: String,
@@ -345,7 +339,7 @@ discover_doc_pages(
         child(root, "std"),
         ["summaries", "disabled", "__pycache__"],
         [".terl"],
-        List.new[String](),
+        List[String](),
         offset,
         128,
     ) {
@@ -399,7 +393,7 @@ string_member(values: List[String], expected: String): Bool ->
 
 @pure
 unique_strings(values: List[String]): List[String] ->
-    reverse_strings(unique_strings_at(values, List.new[String]())).
+    reverse_strings(unique_strings_at(values, List[String]())).
 
 @pure
 unique_strings_at(values: List[String], selected: List[String]): List[String] ->
@@ -417,7 +411,7 @@ unique_strings_at(values: List[String], selected: List[String]): List[String] ->
 
 @pure
 doc_source_paths(sources: List[DocSource]): List[String] ->
-    reverse_strings(doc_source_paths_at(sources, List.new[String]())).
+    reverse_strings(doc_source_paths_at(sources, List[String]())).
 
 @pure
 doc_source_paths_at(sources: List[DocSource], paths: List[String]): List[String] ->
@@ -428,7 +422,7 @@ doc_source_paths_at(sources: List[DocSource], paths: List[String]): List[String]
 
 @pure
 module_source_paths(rows: List[ManifestRow]): List[String] ->
-    reverse_strings(module_source_paths_at(rows, List.new[String]())).
+    reverse_strings(module_source_paths_at(rows, List[String]())).
 
 @pure
 module_source_paths_at(rows: List[ManifestRow], paths: List[String]): List[String] ->
@@ -454,7 +448,7 @@ prepend_reversed_strings(left: List[String], right: List[String]): List[String] 
 
 @pure
 artifact_paths(rows: List[ManifestRow]): List[String] ->
-    unique_strings(reverse_strings(artifact_paths_at(rows, List.new[String]()))).
+    unique_strings(reverse_strings(artifact_paths_at(rows, List[String]()))).
 
 @pure
 artifact_paths_at(rows: List[ManifestRow], paths: List[String]): List[String] ->
@@ -469,7 +463,7 @@ artifact_paths_at(rows: List[ManifestRow], paths: List[String]): List[String] ->
 
 @pure
 text_file_paths(files: List[TextFile]): List[String] ->
-    reverse_strings(text_file_paths_at(files, List.new[String]())).
+    reverse_strings(text_file_paths_at(files, List[String]())).
 
 @pure
 text_file_paths_at(files: List[TextFile], paths: List[String]): List[String] ->
@@ -623,7 +617,7 @@ api_test_paths(rows: List[ApiRow]): List[String] ->
 
 @pure
 api_test_paths_at(rows: List[ApiRow]): List[String] ->
-    reverse_strings(api_test_paths_collect(rows, List.new[String]())).
+    reverse_strings(api_test_paths_collect(rows, List[String]())).
 
 @pure
 api_test_paths_collect(rows: List[ApiRow], paths: List[String]): List[String] ->
@@ -665,7 +659,7 @@ public_function_name(line: String): String ->
 
 @pure
 annotated_function_keys(files: List[TextFile]): List[String] ->
-    annotated_function_keys_at(files, List.new[String]()).
+    annotated_function_keys_at(files, List[String]()).
 
 @pure
 annotated_function_keys_at(files: List[TextFile], keys: List[String]): List[String] ->
@@ -707,7 +701,7 @@ annotated_line_keys(
 
 @pure
 public_function_keys(files: List[TextFile]): List[String] ->
-    public_function_keys_at(files, List.new[String]()).
+    public_function_keys_at(files, List[String]()).
 
 @pure
 public_function_keys_at(files: List[TextFile], keys: List[String]): List[String] ->
@@ -811,12 +805,11 @@ validate_after_docs(context: ValidationContext): Bool ->
             ),
         );
     let present_paths =
-        Set.from_list(
-            append_strings(
-                existing_paths(artifact_paths_to_check),
-                expected_doc_paths(context.docs, context.manifest.rows, context.inventory.sources),
-            ),
-        );
+        append_strings(
+            existing_paths(artifact_paths_to_check),
+            expected_doc_paths(context.docs, context.manifest.rows, context.inventory.sources),
+        )
+            .to_set();
     let api_paths = paths_with_root(context.root, api_test_paths(context.api.rows));
     case read_text_many(api_paths) {
         Err(_reason) -> print_diagnostics(["cannot read release manifest artifacts"]);
@@ -824,7 +817,7 @@ validate_after_docs(context: ValidationContext): Bool ->
     }.
 
 existing_paths(paths: List[String]): List[String] ->
-    reverse_strings(existing_paths_at(paths, List.new[String]())).
+    reverse_strings(existing_paths_at(paths, List[String]())).
 
 existing_paths_at(paths: List[String], present: List[String]): List[String] ->
     case paths {
@@ -848,8 +841,8 @@ expected_doc_paths(
 ): List[String] ->
     unique_strings(
         append_strings(
-            manifest_doc_paths(docs, rows, List.new[String]()),
-            inventory_doc_paths(docs, sources, List.new[String]()),
+            manifest_doc_paths(docs, rows, List[String]()),
+            inventory_doc_paths(docs, sources, List[String]()),
         ),
     ).
 
@@ -920,8 +913,8 @@ validate_sets(
             present_paths,
             artifacts,
         );
-    let annotated_functions = Set.from_list(annotated_function_keys(files));
-    let public_functions = Set.from_list(public_function_keys(files));
+    let annotated_functions = annotated_function_keys(files).to_set();
+    let public_functions = public_function_keys(files).to_set();
     let api_checks =
         api_diagnostics(
             context.root,
@@ -951,7 +944,7 @@ doc_path_diagnostics(rows: List[ManifestRow], diagnostics: List[String]): List[S
 
 finish_validation(outcome: ValidationOutcome): Bool ->
     if {
-        outcome.diagnostics == List.new[String]() -> let _printed =
+        outcome.diagnostics == List[String]() -> let _printed =
             println(
                 String.append(
                     "[std-release-manifest] ",
@@ -967,7 +960,7 @@ finish_validation(outcome: ValidationOutcome): Bool ->
 
 @pure
 paths_with_root(root: String, paths: List[String]): List[String] ->
-    reverse_strings(paths_with_root_at(root, paths, List.new[String]())).
+    reverse_strings(paths_with_root_at(root, paths, List[String]())).
 
 @pure
 paths_with_root_at(root: String, paths: List[String], rooted: List[String]): List[String] ->
@@ -1050,7 +1043,7 @@ pub parser_rejects_malformed_manifest_rows(): Bool ->
         parse_manifest(
             String.append(manifest_header(), "\nmodule\tstd.core.Unit\tstd/core/Unit.terl\n"),
         );
-    parsed.diagnostics != List.new[String]().
+    parsed.diagnostics != List[String]().
 
 @test
 pub release_manifest_requires_exact_documentation_path(): Bool ->
@@ -1063,7 +1056,7 @@ pub release_manifest_requires_exact_documentation_path(): Bool ->
             tests = "std/core/UnitTest.terl",
             docs = "wrong.html",
         );
-    doc_path_diagnostics([row], List.new[String]()).length() == 1.
+    doc_path_diagnostics([row], List[String]()).length() == 1.
 
 @test
 pub diagnostic_printer_visits_every_failure_row(): Bool ->
@@ -1089,4 +1082,4 @@ pub longest_module_prefix_owns_nested_api(): Bool ->
             tests = "",
             docs = "",
         );
-    owning_module("std.core.Ordering.Bool.lt", [broad | [exact | List.new[ManifestRow]()]]) == "std.core.Ordering".
+    owning_module("std.core.Ordering.Bool.lt", [broad | [exact | List[ManifestRow]()]]) == "std.core.Ordering".

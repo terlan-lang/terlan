@@ -102,9 +102,9 @@ pub struct CargoAnalysis {
 @pure
 empty_state(): State ->
     State(
-        versions = List.new[PackageVersions](),
-        fanout = List.new[PackageFanout](),
-        integration_targets = List.new[String](),
+        versions = List[PackageVersions](),
+        fanout = List[PackageFanout](),
+        integration_targets = List[String](),
         direct_dependency_count = 0,
         found_terlan = false,
     ).
@@ -112,11 +112,11 @@ empty_state(): State ->
 failure(message: String): CargoAnalysis ->
     CargoAnalysis(
         valid = false,
-        nodes = List.new[GraphNode](),
-        integration_targets = List.new[String](),
+        nodes = List[GraphNode](),
+        integration_targets = List[String](),
         direct_dependency_count = 0,
-        duplicates = List.new[Duplicate](),
-        feature_fanout = List.new[PackageFanout](),
+        duplicates = List[Duplicate](),
+        feature_fanout = List[PackageFanout](),
         message = message,
     ).
 
@@ -156,7 +156,7 @@ insert_version(
     version: String,
     values: List[PackageVersions],
 ): List[PackageVersions] ->
-    insert_version_at(name, version, values, List.new[PackageVersions]()).
+    insert_version_at(name, version, values, List[PackageVersions]()).
 
 @pure
 join(values: List[String], output: String): String ->
@@ -195,7 +195,7 @@ insert_feature(
     value: DependencyFeature,
     values: List[DependencyFeature],
 ): List[DependencyFeature] ->
-    insert_feature_at(value, values, List.new[DependencyFeature]()).
+    insert_feature_at(value, values, List[DependencyFeature]()).
 
 optional_string(value: Json, field: String, fallback: String): Option[String] ->
     case Json.get(value, field) {
@@ -260,7 +260,7 @@ package_dependencies(package: Json): Option[List[DependencyFeature]] ->
     } else {
         _ -> None
     };
-    dependencies_at(values, 0, count, List.new[DependencyFeature]()).
+    dependencies_at(values, 0, count, List[DependencyFeature]()).
 
 @pure
 external_normal_dependency_count(values: List[DependencyFeature], count: Int): Int ->
@@ -310,7 +310,7 @@ integration_targets(package: Json): Option[List[String]] ->
     } else {
         _ -> None
     };
-    target_names_at(targets, 0, count, List.new[String]()).
+    target_names_at(targets, 0, count, List[String]()).
 
 @pure
 insert_fanout_at(
@@ -329,7 +329,7 @@ insert_fanout_at(
 
 @pure
 insert_fanout(value: PackageFanout, values: List[PackageFanout]): List[PackageFanout] ->
-    insert_fanout_at(value, values, List.new[PackageFanout]()).
+    insert_fanout_at(value, values, List[PackageFanout]()).
 
 package_state(
     package: Json,
@@ -445,7 +445,7 @@ pub analyze(metadata: Json): CargoAnalysis ->
                 nodes = graph.nodes,
                 integration_targets = state.integration_targets,
                 direct_dependency_count = state.direct_dependency_count,
-                duplicates = duplicates_at(state.versions, List.new[Duplicate]()),
+                duplicates = duplicates_at(state.versions, List[Duplicate]()),
                 feature_fanout = state.fanout,
                 message = "",
             )

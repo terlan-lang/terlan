@@ -31,7 +31,7 @@ pub repeated(prefix: String): List[Callback] ->
     let callback = make(prefix);
     [callback, callback].
 pub make_router(prefix: String): Router ->
-    Router.new().get("/source", (_request: Request) -> Response.text(prefix)).
+    Router().get("/source", (_request: Request) -> Response.text(prefix)).
 pub extend_router(router: Router, suffix: String): Router ->
     router.post("/next", (_request: Request) -> Response.text(suffix)).
 pub same_router(router: Router): Router -> router.

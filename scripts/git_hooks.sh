@@ -133,6 +133,39 @@ if [[ "$rust_report_input" == true ]]; then
   dependency_report_refresh=true
 fi
 
+# When every tracked and untracked source byte matches the staged tree, build
+# the candidate once in the real checkout and pass that exact bundle into the
+# isolated validator. This avoids recompiling the same Rust dependency graph
+# merely because the staged validation clone has a different absolute path.
+exact_local_candidate=false
+exact_local_target="$root/target"
+test ! -L "$exact_local_target"
+while IFS= read -r path; do
+  case "$path" in
+    Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/*|*.rs|*.lalrpop)
+      exact_local_candidate=true
+      break
+      ;;
+  esac
+done < "$changes"
+if [[ "$exact_local_candidate" == true \
+  && -z $(git ls-files --others --exclude-standard -- . \
+    ':(exclude)compiler/self_host/**') ]] \
+  && git diff --quiet -- . ':(exclude)compiler/self_host/**'; then
+  echo 'pre-commit: build exact staged compiler bundle once'
+  # Keep the real checkout's compiler artifacts separate from the staged
+  # clone's Rust-test target. Cargo fingerprints contain absolute source paths;
+  # alternating one target between both checkouts otherwise forces a complete
+  # dependency rebuild on every retry of an unchanged staged tree.
+  CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0} \
+    CARGO_TARGET_DIR="$exact_local_target" \
+    cargo build --locked -p terlan \
+      --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality \
+      --features validation-union
+  export TERLAN_HOOK_LATEST_TERLC="$exact_local_target/debug/terlc"
+  export TERLAN_HOOK_LATEST_IS_EXACT=1
+fi
+
 snapshot="$cache/source"
 echo "pre-commit: validating staged tree $tree in $snapshot"
 (
@@ -155,6 +188,14 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$cache/build}"
   case "$CARGO_TARGET_DIR" in /*) ;; *) export CARGO_TARGET_DIR="$root/$CARGO_TARGET_DIR" ;; esac
   export TERLAN_HOOK_VALIDATION_RECEIPT_DIR="$cache/validation-results/terlan"
+  compiler_bundle_is_complete() {
+    local compiler=$1 directory
+    directory=$(dirname "$compiler")
+    [[ -x "$compiler" && ! -L "$compiler" \
+      && -x "$directory/terlan-vm" && ! -L "$directory/terlan-vm" \
+      && -x "$directory/terlan-native-worker" \
+      && ! -L "$directory/terlan-native-worker" ]]
+  }
   # Commit admission intentionally uses the newest locally built scripting
   # compiler. Candidate validation separately proves the staged compiler.
   if [[ -n ${TERLAN_HOOK_LATEST_TERLC:-} ]]; then
@@ -167,10 +208,22 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
       echo "TERLAN_HOOK_LATEST_TERLC is not an executable regular file: $TERLAN_HOOK_LATEST_TERLC" >&2
       exit 2
     }
-  elif [[ -x "$root/target/debug/terlc" && ! -L "$root/target/debug/terlc" ]]; then
-    export TERLAN_HOOK_LATEST_TERLC="$root/target/debug/terlc"
   else
-    unset TERLAN_HOOK_LATEST_TERLC
+    checkout_terlc="$root/target/debug/terlc"
+    hook_terlc="$CARGO_TARGET_DIR/debug/terlc"
+    latest_terlc=
+    if compiler_bundle_is_complete "$checkout_terlc"; then
+      latest_terlc="$checkout_terlc"
+    fi
+    if compiler_bundle_is_complete "$hook_terlc" \
+      && [[ -z "$latest_terlc" || "$hook_terlc" -nt "$latest_terlc" ]]; then
+      latest_terlc="$hook_terlc"
+    fi
+    if [[ -n "$latest_terlc" ]]; then
+      export TERLAN_HOOK_LATEST_TERLC="$latest_terlc"
+    else
+      unset TERLAN_HOOK_LATEST_TERLC
+    fi
   fi
   # Repository-level Terlan tests use the conventional target/debug paths.
   # Share only the hook-owned binaries; keep generated evidence inside this

@@ -1,9 +1,19 @@
 module std.js.Callable.
 
+import type std.js.Array.{Array}.
+import type std.js.Undefined.{Undefined}.
+import type std.js.Unknown.{Unknown}.
+
 /**
  * Compiler-provided evidence that a value has a checked function type.
  */
 pub trait Callable[Value] {
+}.
+
+/**
+ * A checked TypeScript method application supplied by a binding manifest.
+ */
+pub trait TypeScriptMethod[Operation, Receiver, Input, Output] {
 }.
 
 /**
@@ -12,6 +22,8 @@ pub trait Callable[Value] {
 pub opaque type NeverArguments.
 
 pub opaque type AnyArguments.
+
+pub opaque type UnknownArguments.
 
 /**
  * A callable value whose argument signature and result are unavailable.
@@ -22,6 +34,83 @@ pub opaque type VariadicCallable[Arguments].
  * A constructable value whose argument signature and instance type are unavailable.
  */
 pub opaque type VariadicConstructor[Arguments].
+
+/**
+ * A variadic JavaScript function with a declared result type.
+ */
+pub opaque type VariadicFunction[Arguments, Result].
+
+/**
+ * A variadic JavaScript constructor with a declared instance type.
+ */
+pub opaque type VariadicConstructorOf[Arguments, Instance].
+
+/**
+ * TypeScript's unrestricted union of function and abstract constructor signatures.
+ */
+pub opaque type FunctionOrConstructor.
+
+/**
+ * Converts a constructor signature into its factory signature.
+ */
+pub opaque type FromConstructor[Value].
+
+/**
+ * A slot for the instance type in a constructor-conditional result.
+ */
+pub opaque type ConstructorInstance.
+
+/**
+ * Applies a unary type to the instance of each constructor in a union.
+ */
+pub opaque type MapConstructorInstance[Value, Result].
+
+/**
+ * Arguments accepted by every constructor signature in a host union.
+ */
+pub opaque type ConstructorArguments[Value].
+
+/**
+ * The instance types of the known constructor signatures in a host union.
+ */
+pub opaque type ConstructorResult[Value].
+
+/**
+ * The JavaScript global String constructor value.
+ */
+pub opaque type StringConstructor.
+
+/**
+ * The JavaScript global Number constructor value.
+ */
+pub opaque type NumberConstructor.
+
+/**
+ * The JavaScript global Boolean constructor value.
+ */
+pub opaque type BooleanConstructor.
+
+pub string_constructor(): StringConstructor ->
+    native.
+
+pub number_constructor(): NumberConstructor ->
+    native.
+
+pub boolean_constructor(): BooleanConstructor ->
+    native.
+
+/**
+ * The result slot of a JavaScript signature that returns a value or undefined.
+ */
+pub type UndefinedOr[Result] = Result | Undefined.
+
+/**
+ * Preserves a parameterless callback and its result type as a never-rest function.
+ */
+pub from_nullary_function[Result](
+    callback: () -> Result,
+)[std.js.Callable.Callable[() -> Result]]: VariadicFunction[NeverArguments, Result] ->
+    native.
 
 /**
  * Converts a checked function to a reference accepted by a never-rest signature.
@@ -37,4 +126,12 @@ pub from_function[Value](
 pub from_function_with_any_arguments[Value](
     callback: Value,
 )[std.js.Callable.Callable[Value]]: VariadicCallable[AnyArguments] ->
+    native.
+
+/**
+ * Collects the supplied JavaScript arguments into a typed host array.
+ */
+pub from_rest_function[Result](
+    callback: (Array[Unknown]) -> Result,
+): VariadicCallable[UnknownArguments] ->
     native.

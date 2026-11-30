@@ -20,26 +20,6 @@ pub struct Error {
     message: String
 }.
 
-/// Creates an `Error`.
-///
-/// Input: one symbolic error code and one human-readable message.
-/// Output: an `Error` value with both fields populated.
-/// Transformation: constructs the public base error struct without relying on a
-/// target-specific exception or atom representation.
-///
-/// ```terlan
-/// module error_new_example.
-///
-/// import std.core.Error.{new}.
-///
-/// pub type Invalid = Atom["invalid"].
-///
-/// pub demo(): Error ->
-///    new(Invalid, "invalid input").
-/// ```
-
-pub new(code: Atom, message: String): Error.
-
 /// Converts an error to display text.
 ///
 /// Input: one `Error` receiver.
@@ -48,3 +28,10 @@ pub new(code: Atom, message: String): Error.
 
 @pure
 pub (error: Error) to_string(): String.
+
+/// Constructs a Error value.
+
+pub constructor Error {
+    (code: Atom, message: String): Error ->
+        Error {code: code, message: message}
+}.

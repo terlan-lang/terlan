@@ -1,3 +1,4 @@
+use super::core_intrinsic_lowering::lower_collection_constructors;
 use super::*;
 
 mod constructor_functions;
@@ -243,6 +244,7 @@ pub fn lower_syntax_module_output_to_core(
         &mut function_clauses,
         &constructor_identities,
     );
+    lower_collection_constructors(&mut function_clauses);
     refresh_core_evidence_in_function_clauses(&mut function_clauses);
     core.functions.extend(structural_impl_functions);
     for function in &mut core.functions {

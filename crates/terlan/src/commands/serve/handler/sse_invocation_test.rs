@@ -39,7 +39,7 @@ pub waiting_open(): Unit ->
     Unit.
 pub deny(_request: Request): MiddlewareResult -> Respond(Response.text("denied", 401)).
 pub router(): Router ->
-    Router.new().sse(
+    Router().sse(
         "/events",
         Sse.endpoint_with_keep_alive(4, 1024, 15000)
             .callbacks(opened, event_ready, keep_alive, drained, cancelled)

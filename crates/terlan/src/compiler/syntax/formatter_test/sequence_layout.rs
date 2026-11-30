@@ -18,7 +18,7 @@ pub(super) fn formatter_splits_sequence_after_ordinary_let() {
 module let_sequence_fmt.
 
 pub main(): Bool ->
-    let values = List.new();
+    let values = List();
     values.push(1);
     values.push(2);
     values.length() == 2.
@@ -27,7 +27,7 @@ pub main(): Bool ->
     .expect("format ordinary let continuation sequence");
 
     assert!(output.contains(
-        "pub main(): Bool ->\n    let values = List.new();\n    values.push(1);\n    values.push(2);\n    values.length() == 2."
+        "pub main(): Bool ->\n    let values = List();\n    values.push(1);\n    values.push(2);\n    values.length() == 2."
     ));
     assert!(!output.contains("(values.push(1);"));
 }
@@ -40,14 +40,14 @@ pub(super) fn formatter_splits_sequence_after_lambda_let() {
 module lambda_let_sequence_fmt.
 
 pub apply(): Bool ->
-    for_all(values(), (value) -> let state = Set.new[Int](); state.add(value); state.contains(value)).
+    for_all(values(), (value) -> let state = Set[Int](); state.add(value); state.contains(value)).
 "#,
     )
     .expect("format lambda let continuation sequence");
 
     assert!(
         output.contains(
-            "(value) ->\n            let state = Set.new[Int]();\n            state.add(value);\n            state.contains(value)"
+            "(value) ->\n            let state = Set[Int]();\n            state.add(value);\n            state.contains(value)"
         ),
         "unexpected lambda layout:\n{output}"
     );

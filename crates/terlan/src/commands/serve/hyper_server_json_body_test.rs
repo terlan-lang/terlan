@@ -199,7 +199,7 @@ pub captured(request: Request): Response ->
         None -> Response.text("missing capture").with_status(500)
     }.
 pub router(): Router ->
-    Router.new()
+    Router()
         .use(root_before)
         .map_response((_request: Request, response: Response) -> response.with_header("X-Scope", "root-before"))
         .fallback((_request: Request) -> Response.text("root").with_status(404))
@@ -293,7 +293,7 @@ pub handle(_request: Request): Response -> Response.text("manifest fallback must
 route_name(): String -> "json".
 pub router(): Router ->
     let prefix = "source:";
-    Router.new()
+    Router()
         .use((_request: Request) -> Continue)
         .post("/" + route_name(), (request: Request) -> Response.text(prefix + request.body_text()))
         .map_response((_request: Request, response: Response) -> response.with_status(202)).
@@ -330,7 +330,7 @@ pub gate(request: Request): MiddlewareResult ->
         Err(_) -> Respond(Response.text("invalid URI").with_status(400))
     }.
 pub router(): Router ->
-    Router.new()
+    Router()
         .use(gate)
         .post("/json", (request: Request) -> Response.text("accepted:" + request.body_text()))
         .map_response((request: Request, response: Response) ->
@@ -396,7 +396,7 @@ pub gate(request: Request): MiddlewareResult ->
         true -> Continue
     }.
 pub router(): Router ->
-    Router.new().use(gate).post("/json", handle)
+    Router().use(gate).post("/json", handle)
         .map_response((_request: Request, response: Response) ->
             response.with_header("X-Source", "unwound")).
 "#,

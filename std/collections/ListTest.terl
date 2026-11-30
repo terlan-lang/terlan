@@ -7,7 +7,7 @@ import std.test.Test.{assert, assert_equal}.
 
 @test
 pub new_starts_empty(): Bool ->
-    let values = List.new();
+    let values = List();
     assert(values.is_empty()).
 
 @test
@@ -17,14 +17,14 @@ pub constructor_packs_values(): Bool ->
 
 @test
 pub push_updates_length(): Bool ->
-    let values = List.new();
+    let values = List();
     values.push(1);
     values.push(2);
     assert_equal(2, values.length()).
 
 @test
 pub first_returns_present_value(): Bool ->
-    let values = List.new();
+    let values = List();
     values.push(1);
     values.push(2);
     case values.first() {
@@ -34,7 +34,7 @@ pub first_returns_present_value(): Bool ->
 
 @test
 pub first_returns_none_for_empty_list(): Bool ->
-    let values = List.new();
+    let values = List();
     case values.first() {
         None -> true;
         Some(_value) -> false
@@ -42,7 +42,7 @@ pub first_returns_none_for_empty_list(): Bool ->
 
 @test
 pub rest_preserves_empty_and_singleton_boundaries(): Bool ->
-    case List.new[Int]().rest() {
+    case List[Int]().rest() {
         None -> singleton_tail_is_empty();
         Some(_) -> false
     }.
@@ -95,8 +95,8 @@ pub subtract_removes_first_occurrence_per_value(): Bool ->
 @test
 pub subtract_ignores_missing_values_and_handles_empty_lists(): Bool ->
     let missing_value_is_ignored = List(1).subtract(List(2)).length() == 1;
-    let empty_source_stays_empty = List.new[Int]().subtract(List(1)).is_empty();
-    let empty_subtraction_is_identity = List(1).subtract(List.new[Int]()).length() == 1;
+    let empty_source_stays_empty = List[Int]().subtract(List(1)).is_empty();
+    let empty_subtraction_is_identity = List(1).subtract(List[Int]()).length() == 1;
     missing_value_is_ignored and empty_source_stays_empty and empty_subtraction_is_identity.
 
 @test
@@ -122,14 +122,14 @@ pub enumerable_fold_accumulates_values(): Bool ->
 
 @test
 pub enumerable_each_returns_unit(): Bool ->
-    let values = List.new();
+    let values = List();
     values.push(1);
     values.push(2);
     assert_equal(Unit, values.each((_value) -> Unit)).
 
 @test
 pub clear_removes_values(): Bool ->
-    let values = List.new();
+    let values = List();
     values.push(1);
     values.clear();
     assert(values.is_empty()).

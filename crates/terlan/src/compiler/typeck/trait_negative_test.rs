@@ -170,7 +170,7 @@ fn syntax_output_rejects_std_equal_for_secret_with_canonical_trait_name() {
 
     assert!(
         diagnostics.iter().any(|diagnostic| diagnostic.message
-            == "at `equal` call site: trait bound `Equal[std.core.Secret]` is explicitly denied"),
+            == "at `equal` call site: expected trait bound `Equal[std.core.Secret]`"),
         "diagnostics: {:?}",
         diagnostics
     );
@@ -186,7 +186,7 @@ fn syntax_output_rejects_std_ordering_for_secret_with_canonical_trait_name() {
 
     assert!(
         diagnostics.iter().any(|diagnostic| diagnostic.message
-            == "at `compare` call site: trait bound `Ordering[std.core.Secret]` is explicitly denied"),
+            == "at `compare` call site: expected trait bound `Ordering[std.core.Secret]`"),
         "diagnostics: {:?}",
         diagnostics
     );

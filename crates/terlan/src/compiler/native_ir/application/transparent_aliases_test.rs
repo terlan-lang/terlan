@@ -78,6 +78,79 @@ fn later_alias_passes_do_not_unroll_recursive_storage_again() {
 }
 
 #[test]
+fn implicit_generic_alias_constructor_survives_until_specialization() {
+    let aliases = HashMap::from([
+        (
+            "app.Kind".to_string(),
+            Alias {
+                module: "app".to_string(),
+                imports: Vec::new(),
+                params: Vec::new(),
+                body: CoreType::Union(vec![
+                    CoreType::AtomLiteral("read".to_string()),
+                    CoreType::AtomLiteral("write".to_string()),
+                ]),
+                recursive: false,
+            },
+        ),
+        (
+            "app.Command".to_string(),
+            Alias {
+                module: "app".to_string(),
+                imports: Vec::new(),
+                params: vec!["Value".to_string()],
+                body: CoreType::Tuple(vec![
+                    CoreTupleTypeElem::Type(CoreType::AtomLiteral("command".to_string())),
+                    CoreTupleTypeElem::Type(CoreType::Named("Kind".to_string())),
+                    CoreTupleTypeElem::Type(CoreType::Named("Value".to_string())),
+                ]),
+                recursive: false,
+            },
+        ),
+    ]);
+    let mut expression = CoreExpr::ConstructorCall {
+        constructor: "Command".to_string(),
+        constructor_identity: Some("app.Command".to_string()),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Atom("read".to_string()), CoreExpr::Int(7)],
+    };
+
+    resolve_expr(&mut expression, "app", &[], &aliases, true);
+
+    assert!(matches!(expression, CoreExpr::ConstructorCall { .. }));
+}
+
+#[test]
+fn ordinary_generic_alias_constructor_keeps_early_tuple_lowering() {
+    let aliases = HashMap::from([(
+        "app.Envelope".to_string(),
+        Alias {
+            module: "app".to_string(),
+            imports: Vec::new(),
+            params: vec!["Value".to_string()],
+            body: CoreType::Tuple(vec![
+                CoreTupleTypeElem::Type(CoreType::AtomLiteral("envelope".to_string())),
+                CoreTupleTypeElem::Type(CoreType::Named("Value".to_string())),
+            ]),
+            recursive: false,
+        },
+    )]);
+    let mut expression = CoreExpr::ConstructorCall {
+        constructor: "Envelope".to_string(),
+        constructor_identity: Some("app.Envelope".to_string()),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Int(7)],
+    };
+
+    resolve_expr(&mut expression, "app", &[], &aliases, true);
+
+    assert_eq!(
+        expression,
+        CoreExpr::Tuple(vec![CoreExpr::Atom("envelope".into()), CoreExpr::Int(7)])
+    );
+}
+
+#[test]
 fn effect_run_keeps_its_declared_result_after_alias_expansion() {
     use crate::terlan_typeck::{CoreExpr, CoreIntrinsicId, CorePrimitiveIntrinsic};
 

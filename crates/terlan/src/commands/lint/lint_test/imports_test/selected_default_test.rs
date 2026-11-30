@@ -132,7 +132,7 @@ import std.collections.List.
 
 pub main(): Int ->
     let values = List(1, 2);
-    values.length() + List.new().length().
+    values.length() + List().length().
 "#,
     );
 

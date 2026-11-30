@@ -1,6 +1,7 @@
 module std.collections.MapTest.
 
 import std.collections.Iterator.{next}.
+import std.collections.Map.{ToMap}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.test.Test.{assert, assert_equal}.
@@ -30,7 +31,7 @@ pub constructor_replaces_duplicate_keys(): Bool ->
 @test
 pub sequential_put_matches_bulk_construction(): Bool ->
     let bulk = Map({"alice", 1}, {"bob", 2}, {"alice", 3});
-    let sequential = Map.new[String, Int]();
+    let sequential = Map[String, Int]();
     sequential.put("alice", 1);
     sequential.put("bob", 2);
     sequential.put("alice", 3);
@@ -41,17 +42,17 @@ pub sequential_put_matches_bulk_construction(): Bool ->
 @test
 pub from_entries_packs_entries(): Bool ->
     let entries = List({"alice", 1});
-    let users = Map.from_entries(entries);
+    let users = entries.to_map();
     assert_equal(1, users.size()).
 
 @test
 pub new_starts_empty(): Bool ->
-    let users = Map.new();
+    let users = Map();
     assert(users.is_empty()).
 
 @test
 pub put_updates_size_and_lookup(): Bool ->
-    let users = Map.new();
+    let users = Map();
     users.put("alice", 1);
     case users.get("alice") {
         Some(found) -> assert_equal(1, found);
@@ -60,7 +61,7 @@ pub put_updates_size_and_lookup(): Bool ->
 
 @test
 pub contains_key_tracks_mutations(): Bool ->
-    let users = Map.new();
+    let users = Map();
     users.put("alice", 1);
     users.remove("alice");
     assert_equal(false, users.contains_key("alice")).
@@ -91,7 +92,7 @@ pub take_missing_key_returns_original_map_value(): Bool ->
 
 @test
 pub clear_removes_entries(): Bool ->
-    let users = Map.new();
+    let users = Map();
     users.put("alice", 1);
     users.put("bob", 2);
     users.clear();
@@ -114,3 +115,7 @@ pub enumerable_map_yields_entry_pairs(): Bool ->
 pub iterator_visits_every_entry_once(): Bool ->
     let values = Map({1, 10}, {2, 20}, {3, 30});
     assert_equal({3, 66}, count_entries(values.iterator(), 0, 0)).
+
+@test
+pub entry_conversion_chains_and_replaces_duplicate_keys(): Bool ->
+    [{"key", 1}, {"key", 2}].to_map().get("key") == Some(2).

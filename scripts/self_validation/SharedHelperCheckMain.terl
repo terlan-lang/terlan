@@ -1024,7 +1024,7 @@ repository_input_rows(lines: List[String]): Option[List[DuplicateGroup]] ->
             or header != "hash\tcomplexity_units\tpath\tline\tname" -> None;
         true -> groups_from_input_rows(
             rows,
-            GroupIndex(groups = Map.new[String, DuplicateGroup](), hashes = List.new[String]()),
+            GroupIndex(groups = Map[String, DuplicateGroup](), hashes = List[String]()),
         )
     }.
 
@@ -1495,7 +1495,7 @@ self_test_source(name: String): String ->
 self_test(): Bool ->
     let first = extract_bodies("crates/a.rs", self_test_source("alpha"));
     let second = extract_bodies("crates/b.rs", self_test_source("beta"));
-    let empty = GroupIndex(groups = Map.new[String, DuplicateGroup](), hashes = List.new[String]());
+    let empty = GroupIndex(groups = Map[String, DuplicateGroup](), hashes = List[String]());
     let indexed = add_functions_to_groups(add_functions_to_groups(empty, first), second);
     let groups = duplicate_groups(indexed.hashes, indexed.groups, []);
     let complete =

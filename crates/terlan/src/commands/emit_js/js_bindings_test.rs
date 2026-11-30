@@ -6,8 +6,9 @@ use super::*;
 fn real_array_program_compiles_with_explicit_type_arguments_and_call_scrutinee() {
     let source = r#"module tests.js.ArrayCompilation.
 import std.js.Array.
+import std.js.Array.{ToArray}.
 pub check(): Bool ->
-    let values = Array.from_list[Int]([10, 20, 30]);
+    let values = [10, 20, 30].to_array();
     values.length() == 3 and values.get_at(1) == 20
         and case values.to_list() { [10, 20, 30] -> true; _ -> false }.
 "#;

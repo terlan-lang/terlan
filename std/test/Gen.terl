@@ -7,9 +7,10 @@
  */
 module std.test.Gen.
 
+import std.collections.Map.{ToMap}.
 import std.collections.{List, Map}.
 import std.core.Object.
-import std.core.Object.{from_entries}.
+import std.core.Object.{ToObject}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.range.Range.
@@ -344,7 +345,7 @@ pub result_values[T, E](ok_payloads: List[T], err_payloads: List[E]): List[Resul
  * later sized/recursive generator slices add more list shapes.
  */
 pub (generator: Gen[T]) list_of(): Gen[List[T]] ->
-    {Atom["gen"], [List.new[T](), sample(generator)]}.
+    {Atom["gen"], [List[T](), sample(generator)]}.
 
 /**
  * Builds a pair generator from two generators.
@@ -368,7 +369,7 @@ pub (left: Gen[A]) pair_of[B](right: Gen[B]): Gen[{A, B}] ->
  * or unbounded growth.
  */
 pub (keys: Gen[K]) map_of[V](values: Gen[V]): Gen[std.collections.Map[K, V]] ->
-    {Atom["gen"], [Map.new[K, V](), Map.from_entries(pair_values(sample(keys), sample(values)))]}.
+    {Atom["gen"], [Map[K, V](), pair_values(sample(keys), sample(values)).to_map()]}.
 
 /**
  * Builds an object generator from string-key and value generators.
@@ -380,10 +381,7 @@ pub (keys: Gen[K]) map_of[V](values: Gen[V]): Gen[std.collections.Map[K, V]] ->
  * map-backed `std.core.Object` surface.
  */
 pub (keys: Gen[String]) object_of[V](values: Gen[V]): Gen[Object[V]] ->
-    {
-        Atom["gen"],
-        [std.core.Object.new[V](), from_entries(pair_values(sample(keys), sample(values)))],
-    }.
+    {Atom["gen"], [Object[V](), pair_values(sample(keys), sample(values)).to_object()]}.
 
 /**
  * Returns all generated samples.
@@ -521,7 +519,7 @@ pub label(name: String, property: Assertion): PropertyObservation ->
 pub classify(condition: Bool, name: String, property: Assertion): PropertyObservation ->
     if {
         condition -> {property, [name]};
-        true -> {property, List.new[String]()}
+        true -> {property, List[String]()}
     }.
 
 /**
@@ -763,7 +761,7 @@ pub shrink_report_values(
     shrinker: (T) -> List[T],
 ): PropertyShrinkReport[T] ->
     case values {
-        [] -> {true, None, List.new[T]()};
+        [] -> {true, None, List[T]()};
         [head | tail] ->
             if {
                 property(head) -> shrink_report_values(tail, property, shrinker);

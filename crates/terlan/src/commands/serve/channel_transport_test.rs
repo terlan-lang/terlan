@@ -27,7 +27,7 @@ pub websocket_closed(): Unit -> Unit.
 pub websocket_cancelled(_reason: String): Unit -> Unit.
 
 pub router(): Router ->
-    Router.new().websocket(
+    Router().websocket(
         "/socket",
         WebSocket.endpoint(2, 1024).callbacks(
             websocket_opened,
@@ -55,7 +55,7 @@ pub sse_drained(): Unit -> Unit.
 pub sse_cancelled(_reason: String): Unit -> Unit.
 
 pub router(): Router ->
-    Router.new().sse(
+    Router().sse(
         "/events",
         Sse.endpoint_with_keep_alive(2, 1024, 1).callbacks(
             sse_opened,

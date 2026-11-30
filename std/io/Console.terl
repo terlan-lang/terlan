@@ -56,4 +56,4 @@ pub eprintln(value: String): Unit ->
  */
 @compiler.intrinsic
 pub read_line(max_bytes: Int): Result[Option[String], Error] ->
-    Err(Error.new(Atom["console.unavailable"], "Console input is unavailable on this target.")).
+    Err(Error(Atom["console.unavailable"], "Console input is unavailable on this target.")).

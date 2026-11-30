@@ -162,7 +162,7 @@ pub is_generated_js_binding_source(path: String, text: String): Bool ->
 
 @pure
 candidate_paths(paths: List[String]): List[String] ->
-    reverse_strings(candidate_paths_at(paths, List.new[String]())).
+    reverse_strings(candidate_paths_at(paths, List[String]())).
 
 @pure
 candidate_paths_at(paths: List[String], selected: List[String]): List[String] ->
@@ -177,7 +177,7 @@ candidate_paths_at(paths: List[String], selected: List[String]): List[String] ->
 
 @pure
 source_inventory(files: List[TextFile]): SourceInventory ->
-    source_inventory_at(files, List.new[String](), List.new[String]()).
+    source_inventory_at(files, List[String](), List[String]()).
 
 @pure
 source_inventory_at(
@@ -201,7 +201,7 @@ source_inventory_at(
 
 @pure
 reverse_strings(values: List[String]): List[String] ->
-    reverse_strings_at(values, List.new[String]()).
+    reverse_strings_at(values, List[String]()).
 
 @pure
 reverse_strings_at(values: List[String], reversed: List[String]): List[String] ->
@@ -256,7 +256,7 @@ native_commands(
     output: String,
     sources: List[String],
 ): List[Command] ->
-    reverse_commands(native_commands_at(compiler, root, output, sources, List.new[Command]())).
+    reverse_commands(native_commands_at(compiler, root, output, sources, List[Command]())).
 
 native_commands_at(
     compiler: String,
@@ -289,7 +289,7 @@ native_commands_at(
     }.
 
 reverse_commands(values: List[Command]): List[Command] ->
-    reverse_commands_at(values, List.new[Command]()).
+    reverse_commands_at(values, List[Command]()).
 
 reverse_commands_at(values: List[Command], reversed: List[Command]): List[Command] ->
     case values {

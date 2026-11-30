@@ -3,6 +3,7 @@
  */
 module std.vm.Task.
 
+import std.collections.List.
 import std.core.Unit.
 import std.vm.Process.{ActorMessage}.
 import std.vm.{Message, Process}.
@@ -34,12 +35,41 @@ pub type TaskCommand[T] =
 
 pub type Task[T] = {Atom["task"], process: std.vm.Process[TaskCommand[T]], witness: T}.
 
+struct SendRequest[T] {
+    process: std.vm.Process[T],
+    value: T,
+}.
+
+struct AwaitRequest[T] {
+    request_id: Int,
+    witness: T,
+}.
+
+receive_value[T](_witness: List[T]): T ->
+    let message = Process.receive[T]();
+    Message.unwrap[T](message).
+
+send_value[T](request: SendRequest[T])[ActorMessage[T]]: Unit ->
+    let message = Message.wrap[T](request.value);
+    Process.send[T](request.process, message).
+
+await_reply_value[T](request: AwaitRequest[T]): T ->
+    let reply = receive_value(List[TaskReply[T]]());
+    case reply {
+        {TaskReplyTag, received_id, value} ->
+            if {
+                received_id == request.request_id -> value;
+                true -> await_reply_value(request)
+            };
+        _unexpected -> await_reply_value(request)
+    }.
+
 /**
  * Builds a typed task handle for a statically spawned task entry.
  */
 @target.vm {process_mailbox: true}
 pub start[T](process: std.vm.Process[TaskCommand[T]], witness: T): Task[T] ->
-    make_task[T](process, witness).
+    Task(process, witness).
 
 pub make_task[T](process: std.vm.Process[TaskCommand[T]], witness: T): Task[T] ->
     Task(process, witness).
@@ -49,16 +79,13 @@ pub make_task[T](process: std.vm.Process[TaskCommand[T]], witness: T): Task[T] -
  */
 @target.vm {process_mailbox: true}
 pub serve[T](value: T): Unit ->
-    let message = Process.receive[TaskCommand[T]]();
-    case Message.unwrap[TaskCommand[T]](message) {
+    let command = receive_value(List[TaskCommand[T]]());
+    case command {
         {TaskCommandTag, kind, request_id, reply_to, _witness} ->
             if {
-                kind == TaskAwait -> let _sent =
-                    Process.send[TaskReply[T]](
-                        reply_to,
-                        Message.wrap[TaskReply[T]](TaskReply(request_id, value)),
-                    );
-                serve[T](value);
+                kind == TaskAwait -> let reply = TaskReply(request_id, value);
+                let _sent = send_value(SendRequest {process: reply_to, value: reply});
+                serve(value);
                 true -> Unit
             }
     }.
@@ -71,14 +98,9 @@ pub (task: Task[T]) result[T](request_id: Int): T ->
     let reply_to = Process.current[TaskReply[T]]();
     case task {
         {TaskTag, process, witness} ->
-            let _sent =
-                Process.send[TaskCommand[T]](
-                    process,
-                    Message.wrap[TaskCommand[T]](
-                        TaskCommand(TaskAwait, request_id, reply_to, witness),
-                    ),
-                );
-            await_reply[T](request_id, witness)
+            let command = TaskCommand(TaskAwait, request_id, reply_to, witness);
+            let _sent = send_value(SendRequest {process: process, value: command});
+            await_reply_value(AwaitRequest {request_id: request_id, witness: witness})
     }.
 
 /**
@@ -89,11 +111,8 @@ pub (task: Task[T]) cancel[T](): Unit ->
     let reply_to = Process.current[TaskReply[T]]();
     case task {
         {TaskTag, process, witness} ->
-            let _sent =
-                Process.send[TaskCommand[T]](
-                    process,
-                    Message.wrap[TaskCommand[T]](TaskCommand(TaskCancel, 0, reply_to, witness)),
-                );
+            let command = TaskCommand(TaskCancel, 0, reply_to, witness);
+            let _sent = send_value(SendRequest {process: process, value: command});
             Unit
     }.
 
@@ -118,12 +137,4 @@ pub (task: Task[T]) relate_peer[T](): Unit ->
     }.
 
 pub await_reply[T](request_id: Int, witness: T): T ->
-    let message = Process.receive[TaskReply[T]]();
-    case Message.unwrap[TaskReply[T]](message) {
-        {TaskReplyTag, received_id, value} ->
-            if {
-                received_id == request_id -> value;
-                true -> await_reply[T](request_id, witness)
-            };
-        _unexpected -> await_reply[T](request_id, witness)
-    }.
+    await_reply_value(AwaitRequest {request_id: request_id, witness: witness}).

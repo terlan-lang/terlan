@@ -448,7 +448,7 @@ let report =
         .put("baseline_sha256", Json.string(file_hash(baseline_path)))
         .put("regressions", Json.array())
         .put("accepted_regressions", Json.array())
-        .put("linked_evidence", Support.string_array(List.new[String]()))
+        .put("linked_evidence", Support.string_array(List[String]()))
         .put(
             "raw_outputs",
             Support.string_array(

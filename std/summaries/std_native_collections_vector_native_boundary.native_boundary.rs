@@ -11,7 +11,6 @@ pub const NATIVE_MODULE: &str = "std_native_collections_vector_native_boundary";
 pub const SCHEDULER: &str = "normal";
 
 pub const FUNCTIONS: &[(&str, usize)] = &[
-    ("new", 0),
     ("from_list", 1),
     ("length", 1),
     ("len", 1),
@@ -24,7 +23,6 @@ pub const FUNCTIONS: &[(&str, usize)] = &[
 ];
 
 pub const OPERATIONS: &[(&str, &str, usize)] = &[
-    ("new", "std.native.collections.vector.new", 0),
     ("from_list", "std.native.collections.vector.from_list", 1),
     ("length", "std.native.collections.vector.length", 1),
     ("len", "std.native.collections.vector.length", 1),
@@ -161,7 +159,6 @@ fn worker_loop(rx: Receiver<NativeBoundaryCommand>, credit_window: usize) {
             NativeBoundaryCommand::Call { request_id, operation, args, reply } => {
                 let result = match validate_args(&resources, &args) {
                     Ok(()) => match operation {
-                        "std.native.collections.vector.new" => native_unimplemented_operation(operation),
                         "std.native.collections.vector.from_list" => native_unimplemented_operation(operation),
                         "std.native.collections.vector.length" => native_unimplemented_operation(operation),
                         "std.native.collections.vector.length" => native_unimplemented_operation(operation),

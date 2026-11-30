@@ -19,15 +19,6 @@ import std.core.Unit.{*}.
 
 pub opaque type Vector[T].
 
-/// Creates a native vector from a portable list.
-///
-/// Input: one `List[T]`.
-/// Output: a `Vector[T]` containing the list values in order.
-/// Transformation: copies or transfers values into the target-native indexed
-/// storage representation.
-
-pub from_list[T](values: List[T]): Vector[T].
-
 /// Safely returns the value at a zero-based index.
 ///
 /// Input: one `Vector[T]` receiver and one `Int` index.
@@ -75,14 +66,6 @@ pub (vector: Vector[T]) len(): Int.
 
 pub (vector: Vector[T]) length(): Int.
 
-/// Creates an empty native vector.
-///
-/// Input: no value input.
-/// Output: an empty `Vector[T]`.
-/// Transformation: requires a target-native vector allocation capability.
-
-pub new[T](): Vector[T].
-
 /// Appends a value to the end of a vector.
 ///
 /// Input: one mutable `Vector[T]` receiver and one value.
@@ -117,19 +100,22 @@ pub (mut vector: Vector[T]) swap(left: Int, right: Int): Unit.
 
 pub (vector: Vector[T]) to_list(): List[T].
 
+/// Copies the list values into a native indexed vector in source order.
+
+pub trait ToVector[Source, T] {
+    to_vector(values: Source): Vector[T].
+}.
+
+pub impl ToVector[std.collections.List[T], T] for std.collections.List[T] {
+}.
+
 pub impl std.collections.Index.IndexGet[Vector[T], Int, T] for Vector[T] {
 }.
 
 pub impl std.collections.Index.IndexSet[Vector[T], Int, T] for Vector[T] {
 }.
 
-/// Constructs a native vector from positional values.
-///
-/// Input: zero or more values of the same element type `T`.
-/// Output: a `Vector[T]` containing the supplied values in source order.
-/// Transformation: packs constructor varargs into a portable list-shaped
-/// argument and delegates to `from_list` so target-native allocation remains
-/// behind the vector bridge.
+/// Constructs a native indexed vector from positional values in source order.
 
 pub constructor Vector[T] {
     (...items: T): Vector[T] ->

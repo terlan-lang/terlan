@@ -12,7 +12,7 @@ pub active_nodes(): List[Node] ->
 
 @test
 pub pinned_workload_placement_executes(): Bool ->
-    let scheduler = Scheduler.new(active_nodes());
+    let scheduler = Scheduler(active_nodes());
     let policy = Scheduler.pinned("node-a");
     let result = scheduler.place("actor-a", policy);
     let placement = Scheduler.placement(result);
@@ -23,7 +23,7 @@ pub pinned_workload_placement_executes(): Bool ->
 
 @test
 pub least_connections_uses_load_and_stable_tie_breaks(): Bool ->
-    let scheduler = Scheduler.new(active_nodes());
+    let scheduler = Scheduler(active_nodes());
     let policy = Scheduler.least_connections();
     let tie_result = scheduler.place("actor-tie", policy);
     let tie = Scheduler.placement(tie_result);
@@ -39,7 +39,7 @@ pub least_connections_uses_load_and_stable_tie_breaks(): Bool ->
 
 @test
 pub sharded_workload_reacts_to_membership_refresh(): Bool ->
-    let scheduler = Scheduler.new(active_nodes());
+    let scheduler = Scheduler(active_nodes());
     let policy = Scheduler.shard_affinity("tenant-a", "round_robin");
     let first_result = scheduler.place("actor-a", policy);
     let first = Scheduler.placement(first_result);
@@ -55,7 +55,7 @@ pub sharded_workload_reacts_to_membership_refresh(): Bool ->
 
 @test
 pub scoped_policy_precedence_executes(): Bool ->
-    let scheduler = Scheduler.new(active_nodes());
+    let scheduler = Scheduler(active_nodes());
     let route_scoped = scheduler.declare_route_policy("/rooms", Scheduler.pinned("node-b"));
     let group_scoped = route_scoped.declare_actor_group_policy("/rooms", "moderators", Scheduler.pinned("node-a"));
     let route_result = group_scoped.place_for_route("actor-route", "/rooms", Scheduler.round_robin());
@@ -68,7 +68,7 @@ pub scoped_policy_precedence_executes(): Bool ->
 
 @test
 pub undeclared_scope_uses_call_site_default(): Bool ->
-    let scheduler = Scheduler.new(active_nodes());
+    let scheduler = Scheduler(active_nodes());
     let result = scheduler.place_for_route("actor-default", "/health", Scheduler.round_robin());
     let placement = Scheduler.placement(result);
     assert_equal("node-a", Scheduler.placement_node_id(placement))
@@ -76,7 +76,7 @@ pub undeclared_scope_uses_call_site_default(): Bool ->
 
 @test
 pub migration_plan_commits_in_order(): Bool ->
-    let scheduler = Scheduler.new(active_nodes());
+    let scheduler = Scheduler(active_nodes());
     let requested_result = scheduler.request_migration("actor-a", "node-a", "node-b", true);
     let requested = Scheduler.migration(requested_result);
     let requested_scheduler = Scheduler.migration_scheduler(requested_result);
@@ -106,7 +106,7 @@ pub migration_plan_commits_in_order(): Bool ->
 
 @test
 pub migration_plan_rolls_back_with_reason(): Bool ->
-    let scheduler = Scheduler.new(active_nodes());
+    let scheduler = Scheduler(active_nodes());
     let requested_result = scheduler.request_migration("actor-a", "node-a", "node-b", true);
     let migration = Scheduler.migration(requested_result);
     let requested_scheduler = Scheduler.migration_scheduler(requested_result);
@@ -121,7 +121,7 @@ pub migration_plan_rolls_back_with_reason(): Bool ->
 
 @test
 pub migration_plan_aborts_with_reason(): Bool ->
-    let scheduler = Scheduler.new(active_nodes());
+    let scheduler = Scheduler(active_nodes());
     let requested_result = scheduler.request_migration("actor-a", "node-a", "node-b", false);
     let migration = Scheduler.migration(requested_result);
     let requested_scheduler = Scheduler.migration_scheduler(requested_result);
@@ -133,7 +133,7 @@ pub migration_plan_aborts_with_reason(): Bool ->
 
 @test
 pub placement_preserves_original_plan_and_event_replay(): Bool ->
-    let original = Scheduler.new(active_nodes());
+    let original = Scheduler(active_nodes());
     let first = original.place("actor-a", Scheduler.round_robin());
     let updated = Scheduler.placement_scheduler(first);
     let next = updated.place("actor-b", Scheduler.round_robin());

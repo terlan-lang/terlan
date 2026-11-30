@@ -7,6 +7,7 @@
 
 module std.js.Promise.
 import std.core.Task.{*}.
+import std.js.Unknown.{*}.
 
 /// Represents a JavaScript-native promise.
 ///
@@ -25,6 +26,10 @@ pub opaque type Promise[T].
 /// task as a promise at the target boundary.
 
 pub from_task(task: std.core.Task[T]): Promise[T].
+
+/// Registers callbacks for the result or rejection of a JavaScript promise.
+
+pub (promise: Promise[T]) observe(on_value: (T) -> Unit, on_error: (std.js.Unknown) -> Unit): Unit.
 
 /// Converts a JavaScript-native promise into a portable task.
 ///

@@ -122,6 +122,8 @@ pub(super) const EMBEDDED_STD_INTERFACES: &[EmbeddedStdInterface] = &[
     embedded!("std.js.Number"),
     embedded!("std.js.Promise"),
     embedded!("std.js.String"),
+    embedded!("std.js.Undefined"),
+    embedded!("std.js.Unknown"),
     embedded!("std.net.Uri"),
     embedded!("std.sync.Resource"),
     embedded!("std.system.Arguments"),

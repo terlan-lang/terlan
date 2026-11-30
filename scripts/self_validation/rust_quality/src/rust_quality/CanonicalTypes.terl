@@ -38,7 +38,7 @@ array_length(report: Json, field: String): Option[Int] ->
 report_diagnostics(parse_count: Int, exact_count: Int): List[String] ->
     let parse_diagnostics =
         if {
-            parse_count == 0 -> List.new[String]();
+            parse_count == 0 -> List[String]();
             true -> ["Rust boundary AST inventory contains parse failures"]
         };
     if {

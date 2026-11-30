@@ -43,7 +43,7 @@ pub start(name: String, version: String, tools: Bool, resources: Bool): Session 
         server_version = version,
         tools = tools,
         resources = resources,
-        used_ids = Set.new(),
+        used_ids = Set(),
         request_count = 0,
     ).
 

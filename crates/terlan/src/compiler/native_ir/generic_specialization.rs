@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreModule, CorePattern, CoreType};
+use crate::terlan_typeck::{
+    CoreExpr, CoreFunction, CoreModule, CorePattern, CoreTupleTypeElem, CoreType,
+};
 
 const MAX_GENERIC_SPECIALIZATIONS: usize = 128;
 
@@ -401,8 +403,33 @@ fn rewrite_expr(
             for arg in args {
                 rewrite_expr(arg, variables, templates, cache, generated, module, budget)?;
             }
-            if let Some(target_type) = infer_type(expr, variables, templates, module) {
+            let structural_alias_type = if let CoreExpr::ConstructorCall {
+                constructor,
+                constructor_identity,
+                args,
+                ..
+            } = &*expr
+            {
+                let identity = constructor_identity.as_deref().unwrap_or(constructor);
+                args.iter()
+                    .map(|argument| infer_type(argument, variables, templates, module))
+                    .collect::<Option<Vec<_>>>()
+                    .and_then(|arguments| {
+                        templates.structural_constructor_type(identity, &arguments, module)
+                    })
+            } else {
+                None
+            };
+            if let Some(target_type) = structural_alias_type
+                .clone()
+                .or_else(|| infer_type(expr, variables, templates, module))
+            {
                 let constructor = std::mem::replace(expr, CoreExpr::Atom("Unit".to_string()));
+                let constructor = if structural_alias_type.is_some() {
+                    materialize_structural_alias(constructor, &target_type)
+                } else {
+                    constructor
+                };
                 *expr = CoreExpr::Cast {
                     expr: Box::new(constructor),
                     target_type,
@@ -641,7 +668,10 @@ fn rewrite_expr(
             for clause in clauses {
                 let mut locals = variables.clone();
                 if let Some(scrutinee_type) = scrutinee_type.as_ref() {
-                    bind_pattern_types(&clause.pattern, scrutinee_type, &mut locals);
+                    let structural = templates
+                        .structural_type(scrutinee_type, module)
+                        .unwrap_or_else(|| scrutinee_type.clone());
+                    bind_pattern_types(&clause.pattern, &structural, &mut locals);
                 }
                 if let Some(guard) = &mut clause.guard {
                     rewrite_expr(guard, &locals, templates, cache, generated, module, budget)?;
@@ -748,6 +778,60 @@ fn rewrite_expr(
         | CoreExpr::RemoteFunRef { .. } => {}
     }
     Ok(())
+}
+
+fn materialize_structural_alias(constructor: CoreExpr, target: &CoreType) -> CoreExpr {
+    let CoreType::Tuple(elements) = target else {
+        return constructor;
+    };
+    let Some(CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag))) = elements.first() else {
+        return constructor;
+    };
+    let CoreExpr::ConstructorCall { mut args, .. } = constructor else {
+        return constructor;
+    };
+    let mut items = Vec::with_capacity(args.len().saturating_add(1));
+    items.push(CoreExpr::Atom(tag.clone()));
+    items.append(&mut args);
+    CoreExpr::Tuple(items)
+}
+
+#[cfg(test)]
+mod structural_alias_value_test {
+    use super::*;
+
+    #[test]
+    fn materializes_the_declared_alias_tag_as_a_tuple() {
+        let constructor = CoreExpr::ConstructorCall {
+            constructor: "Envelope".into(),
+            constructor_identity: Some("app.Envelope".into()),
+            type_args: Vec::new(),
+            args: vec![CoreExpr::Int(7)],
+        };
+        let target = CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral("envelope".into())),
+            CoreTupleTypeElem::Type(CoreType::Int),
+        ]);
+
+        assert_eq!(
+            materialize_structural_alias(constructor, &target),
+            CoreExpr::Tuple(vec![CoreExpr::Atom("envelope".into()), CoreExpr::Int(7)])
+        );
+    }
+
+    #[test]
+    fn retains_non_alias_constructor_shapes() {
+        let constructor = CoreExpr::ConstructorCall {
+            constructor: "Record".into(),
+            constructor_identity: None,
+            type_args: Vec::new(),
+            args: Vec::new(),
+        };
+        assert_eq!(
+            materialize_structural_alias(constructor.clone(), &CoreType::Int),
+            constructor
+        );
+    }
 }
 
 fn contextual_literal_type(argument: &CoreExpr, expected: &CoreType) -> Option<CoreType> {

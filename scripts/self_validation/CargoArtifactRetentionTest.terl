@@ -106,7 +106,7 @@ usage_bytes(path: String): Int ->
 
 @pure
 reverse_strings(values: List[String]): List[String] ->
-    reverse_strings_at(values, List.new[String]()).
+    reverse_strings_at(values, List[String]()).
 
 @pure
 reverse_strings_at(values: List[String], reversed: List[String]): List[String] ->
@@ -170,15 +170,14 @@ artifact_inventory_at(
 artifact_inventory(debug_root: String, stem: String): ArtifactInventory ->
     let dependencies = child(debug_root, "deps");
     if {
-        not exists(dependencies) -> ArtifactInventory(artifacts = List.new[CargoTestArtifact](), valid = true);
+        not exists(dependencies) -> ArtifactInventory(artifacts = List[CargoTestArtifact](), valid = true);
         true -> case entries(dependencies) {
-            Err(_reason) ->
-                ArtifactInventory(artifacts = List.new[CargoTestArtifact](), valid = false);
+            Err(_reason) -> ArtifactInventory(artifacts = List[CargoTestArtifact](), valid = false);
             Ok(paths) ->
                 artifact_inventory_at(
                     paths,
                     executable_prefix(debug_root, stem),
-                    ArtifactInventory(artifacts = List.new[CargoTestArtifact](), valid = true),
+                    ArtifactInventory(artifacts = List[CargoTestArtifact](), valid = true),
                 )
         }
     }.
@@ -293,9 +292,9 @@ findings(target_root: String, debug_root: String, maximum: Int): List[String] ->
     let root_entries =
         case entries(target_root) {
             Ok(paths) -> paths;
-            Err(_reason) -> List.new[String]()
+            Err(_reason) -> List[String]()
         };
-    let isolated = isolated_findings(target_root, root_entries, ephemeral_names(), List.new[String]());
+    let isolated = isolated_findings(target_root, root_entries, ephemeral_names(), List[String]());
     let prefixed = prefixed_findings(root_entries, ephemeral_prefix(target_root), isolated);
     let artifact_diagnostics =
         workspace_artifact_findings(
@@ -594,7 +593,7 @@ clean(target_root: String, debug_root: String, maximum: Int): CleanupOutcome ->
     let root_entries =
         case entries(target_root) {
             Ok(paths) -> paths;
-            Err(_reason) -> List.new[String]()
+            Err(_reason) -> List[String]()
         };
     let prefixed = cleanup_prefixed_targets(root_entries, ephemeral_prefix(target_root), isolated);
     let test_artifacts =
@@ -870,13 +869,13 @@ run_self_test(workspace: String): Bool ->
     } else {
         _ -> false
     };
-    before != List.new[String]()
+    before != List[String]()
         and cleaned.valid
         and cleaned.reclaimed_bytes == 50
         and cleaned.removed_count == 6
         and stale_a_removed
         and stale_b_removed
-        and after_findings == List.new[String]()
+        and after_findings == List[String]()
         and shared.
 
 repository_gate(): Bool ->

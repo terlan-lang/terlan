@@ -36,6 +36,12 @@ pub(super) fn core_intrinsic_call_expr_to_js(call: &CoreIntrinsicCall) -> Option
                 core_expr_to_js(value)?
             ))
         }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListLength) => {
+            let [value] = call.args.as_slice() else {
+                return None;
+            };
+            Some(format!("{}.length", core_expr_to_js(value)?))
+        }
         CoreIntrinsicId::Primitive(intrinsic) if float_math_method(intrinsic).is_some() => {
             let method = float_math_method(intrinsic)?;
             let arguments = call

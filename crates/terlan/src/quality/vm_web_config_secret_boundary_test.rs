@@ -100,7 +100,9 @@ pub env(key: String, value: String): EnvVar
             r#"
 module std.core.Secret.
 pub struct Secret { value: String }.
-pub new(value: String): Secret -> Secret(value = value).
+pub constructor Secret {
+    (value: String): Secret -> Secret {value: value}
+}.
 pub redacted(): String -> "[secret]".
 pub (secret: Secret) diagnostic(): String -> redacted().
 pub (secret: Secret) editor_hover(): String -> redacted().
@@ -305,6 +307,26 @@ fn vm_web_config_secret_boundary_rejects_placeholder_report_entries() {
 fn vm_web_config_secret_boundary_accepts_repository_sources() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     run_vm_web_config_secret_boundary(&root).expect("repository config and secret policy");
+}
+
+#[test]
+fn vm_web_config_secret_boundary_requires_secret_constructor() {
+    let repo = TestRepo::new("secret-constructor").expect("fixture");
+    repo.write_complete_fixture().expect("write fixture");
+    let path = repo.root().join("std/core/Secret.terl");
+    let source = fs::read_to_string(&path).expect("Secret source");
+    repo.write(
+        "std/core/Secret.terl",
+        &source.replace(
+            "pub constructor Secret {\n    (value: String): Secret -> Secret {value: value}\n}.\n",
+            "pub new(value: String): Secret -> Secret {value: value}.\n",
+        ),
+    )
+    .expect("rewrite Secret source");
+
+    let error = run_vm_web_config_secret_boundary(repo.root())
+        .expect_err("free-function construction should fail");
+    assert!(error.contains("public constructor `Secret(value: String): Secret`"));
 }
 
 #[test]

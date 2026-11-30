@@ -479,11 +479,34 @@ pub(super) fn qualify_interface_trait_type_args(
     interface: &ModuleInterface,
     interfaces: &HashMap<String, ModuleInterface>,
 ) -> Vec<String> {
+    // All arguments belong to one conformance. Reuse its variable namespace so
+    // `Trait[List[{K, V}], K, V]` does not rename both K and V to T0.
+    let mut vars = HashMap::new();
+    let mut next_var = 0usize;
+    let alias_names = interface_type_names(interface);
+    let qualified_names = interface_qualified_type_names(interface);
     type_args
         .iter()
         .map(|arg| {
-            qualify_interface_trait_type_text(arg, interface, interfaces)
-                .unwrap_or_else(|| arg.clone())
+            let Some(parsed) = parse_type_expr(arg, &alias_names, &mut vars, &mut next_var) else {
+                return arg.clone();
+            };
+            let qualified = qualify_type_names(&parsed, &qualified_names);
+            let names = vars
+                .iter()
+                .map(|(name, id)| {
+                    (
+                        *id,
+                        Type::Named {
+                            module: None,
+                            name: name.clone(),
+                            args: Vec::new(),
+                        },
+                    )
+                })
+                .collect();
+            let qualified = pretty_type(&substitute_type_vars(&qualified, &names));
+            qualify_default_module_type_text(&qualified, interfaces)
         })
         .collect()
 }
@@ -512,7 +535,21 @@ pub(super) fn qualify_interface_trait_type_text(
     let alias_names = interface_type_names(interface);
     let qualified_names = interface_qualified_type_names(interface);
     let parsed = parse_type_expr(text, &alias_names, &mut vars, &mut next_var)?;
-    let qualified = pretty_type(&qualify_type_names(&parsed, &qualified_names));
+    let qualified = qualify_type_names(&parsed, &qualified_names);
+    let names = vars
+        .iter()
+        .map(|(name, id)| {
+            (
+                *id,
+                Type::Named {
+                    module: None,
+                    name: name.clone(),
+                    args: Vec::new(),
+                },
+            )
+        })
+        .collect();
+    let qualified = pretty_type(&substitute_type_vars(&qualified, &names));
     Some(qualify_default_module_type_text(&qualified, interfaces))
 }
 
@@ -794,7 +831,11 @@ fn collect_trait_method_candidates(
 
     for (method_name, method_sig) in &inherited_methods {
         let mut method_vars = HashMap::new();
-        let mut next_method_var = 0usize;
+        // Implementation arguments and trait signature parameters occupy
+        // separate variable namespaces. Reusing zero-based IDs here makes a
+        // blanket impl such as `Convert[List[T], T]` substitute a trait
+        // parameter with itself and loses the relationship at import sites.
+        let mut next_method_var = next_arg_var;
         for name in &trait_signature.type_params {
             method_vars.insert(normalize_type_param_name(name), next_method_var);
             next_method_var += 1;
@@ -866,6 +907,13 @@ fn collect_trait_method_candidates(
             alias_names,
         ));
 
+        let mut generic_vars = (0..next_arg_var).collect::<Vec<_>>();
+        generic_vars.extend(
+            method_sig
+                .generic_params
+                .iter()
+                .filter_map(|param| method_vars.get(&normalize_type_param_name(param)).copied()),
+        );
         let specialized = FunctionScheme {
             params: parsed_params
                 .into_iter()
@@ -873,11 +921,7 @@ fn collect_trait_method_candidates(
                 .collect(),
             ret: substitute_type_vars(&parsed_return, &substitution),
             generic_params: method_sig.generic_params.clone(),
-            generic_vars: method_sig
-                .generic_params
-                .iter()
-                .filter_map(|param| method_vars.get(&normalize_type_param_name(param)).copied())
-                .collect(),
+            generic_vars,
             bounds: specialized_bounds,
         };
 

@@ -21,13 +21,7 @@ import type std.collections.List.
 pub opaque type Set[T].
 
 /**
- * Constructs a set from positional values.
- *
- * Input: zero or more values of the same element type `T`.
- * Output: a `Set[T]` containing each distinct supplied value.
- * Transformation: uses constructor varargs to pack positional values into a
- * portable list and delegates to `from_list` so backend-specific set
- * representation stays behind the intrinsic boundary.
+ * Constructs a set from zero or more positional values. Duplicate values are kept once.
  */
 pub constructor Set[T] {
     (...items: T): Set[T] ->
@@ -35,29 +29,12 @@ pub constructor Set[T] {
 }.
 
 /**
- * Creates an empty set.
- *
- * Input: no value input.
- * Output: an empty `Set[T]`.
- * Transformation: lowers through the compiler-owned `core.set.new`
- * intrinsic, using the selected backend's canonical empty-set value.
+ * Implements allocation for the constructor and `to_set` conversion.
  */
+@pure
 @compiler.intrinsic
-pub new[T](): Set[T] ->
-    Set().
-
-/**
- * Creates a set from list values.
- *
- * Input: one `List[T]`.
- * Output: a `Set[T]` containing each distinct list value.
- * Transformation: lowers through the compiler-owned `core.set.from_list`
- * intrinsic. Backends choose the efficient set representation and duplicate
- * handling behind the portable `Set[T]` contract.
- */
-@compiler.intrinsic
-pub from_list[T](values: List[T]): Set[T] ->
-    new().
+from_list[T](values: List[T]): Set[T] ->
+    native.
 
 /**
  * Returns whether a set contains no values.
@@ -105,7 +82,7 @@ pub (set: Set[T]) contains(value: T): Bool -> false.
  */
 @compiler.intrinsic
 pub (set: Set[T]) iterator(): Iterator[T] ->
-    set.
+    native.
 
 /**
  * Adds a value to a set.
@@ -143,3 +120,19 @@ pub (mut set: Set[T]) remove(value: T): Unit ->
 @compiler.intrinsic
 pub (mut set: Set[T]) clear(): Unit ->
     set.
+
+/**
+ * Converts the list into a set, keeping each distinct value.
+ */
+pub trait ToSet[Source, T] {
+    @pure
+    to_set(values: Source): std.collections.Set[T].
+}.
+
+/**
+ * Enables `to_set()` chaining on a portable list.
+ */
+pub impl ToSet[List[T], T] for List[T] {
+    to_set(values: List[T]): Set[T] ->
+        from_list(values).
+}.

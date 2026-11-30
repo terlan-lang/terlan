@@ -12,10 +12,10 @@ fn typed_collection_constructors_preserve_all_type_arguments() {
         "module typed_collection_constructors.\n\
          import std.collections.{List, Map, Set}.\n\
          import std.core.Object.\n\
-         pub list(): List[Int] -> List.new[Int]().\n\
-         pub map(): Map[String, Int] -> Map.new[String, Int]().\n\
-         pub object(): Object[Int] -> Object.new[Int]().\n\
-         pub set(): Set[String] -> Set.new[String]().\n",
+         pub list(): List[Int] -> List[Int]().\n\
+         pub map(): Map[String, Int] -> Map[String, Int]().\n\
+         pub object(): Object[Int] -> Object[Int]().\n\
+         pub set(): Set[String] -> Set[String]().\n",
     )
     .expect("typed constructor source");
     let interfaces = checked_in_std_interfaces_for_module(&syntax);

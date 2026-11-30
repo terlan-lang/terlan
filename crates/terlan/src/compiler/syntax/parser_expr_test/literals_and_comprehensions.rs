@@ -650,18 +650,18 @@ pub(super) fn formal_method_call_suffix_parses_before_field_access() {
 /// Verifies method-call suffixes can follow call results.
 ///
 /// Inputs:
-/// - Expression source using `Router.new().get("/", home)`.
+/// - Expression source using `Router().get("/", home)`.
 ///
 /// Output:
 /// - Test passes when the outer expression is a receiver-method call whose
-///   receiver is the inner `Router.new()` call.
+///   receiver is the inner `Router()` call.
 ///
 /// Transformation:
-/// - Exercises the postfix suffix loop after uppercase dotted calls so
+/// - Exercises the postfix suffix loop after uppercase constructor calls so
 ///   router-builder chains remain normal expression syntax.
 #[test]
 pub(super) fn formal_method_call_suffix_parses_after_call_result() {
-    let expr = parse_terlan_expr(r#"Router.new().get("/", home)"#)
+    let expr = parse_terlan_expr(r#"Router().get("/", home)"#)
         .expect("parse call-result method call suffix");
     let Expr::Call {
         callee,
@@ -688,8 +688,8 @@ pub(super) fn formal_method_call_suffix_parses_after_call_result() {
         panic!("expected call-result receiver");
     };
     assert!(inner_args.is_empty());
-    assert_eq!(inner_remote.as_deref(), Some("Router"));
-    assert!(matches!(inner_callee.as_ref(), Expr::Atom(name) if name == "new"));
+    assert!(inner_remote.is_none());
+    assert!(matches!(inner_callee.as_ref(), Expr::Var(name) if name == "Router"));
 }
 
 /// Verifies grouped callable expressions use ordinary call syntax.
@@ -735,21 +735,20 @@ pub(super) fn formal_grouped_callable_expression_uses_normal_call_suffix() {
     assert!(matches!(inner_callee.as_ref(), Expr::Var(name) if name == "make_reducer"));
 }
 
-/// Verifies generic type arguments on dotted calls parse before call args.
+/// Verifies generic type arguments on constructors parse before call args.
 ///
 /// Inputs:
-/// - Expression source using `Vector.new[String]()`.
+/// - Expression source using `Vector[String]()`.
 ///
 /// Output:
-/// - Test passes when the call is remote `Vector.new` with one explicit
-///   call type argument.
+/// - Test passes when the `Vector` constructor has one explicit type argument.
 ///
 /// Transformation:
-/// - Exercises the dotted-call parser path that must consume `[String]`
+/// - Exercises the constructor-call parser path that must consume `[String]`
 ///   as call metadata rather than mistaking it for an index expression.
 #[test]
 pub(super) fn formal_dotted_call_preserves_explicit_type_args() {
-    let expr = parse_terlan_expr("Vector.new[String]()").expect("parse generic dotted call");
+    let expr = parse_terlan_expr("Vector[String]()").expect("parse generic dotted call");
     let Expr::Call {
         callee,
         type_args,
@@ -764,10 +763,10 @@ pub(super) fn formal_dotted_call_preserves_explicit_type_args() {
 
     assert!(!is_fun_value);
     assert!(args.is_empty());
-    assert_eq!(remote.as_deref(), Some("Vector"));
+    assert_eq!(remote, None);
     assert_eq!(type_args.len(), 1);
     assert_eq!(type_args[0].text, "String");
-    assert!(matches!(callee.as_ref(), Expr::Atom(name) if name == "new"));
+    assert!(matches!(callee.as_ref(), Expr::Var(name) if name == "Vector"));
 }
 
 /// Verifies generic type arguments on bare calls parse before call args.

@@ -117,7 +117,7 @@ load_allowances_at(root: String, paths: List[String], output: List[Allowance]): 
             if {
                 not batch.valid -> AllowanceLoad(
                     valid = false,
-                    allowances = List.new[Allowance](),
+                    allowances = List[Allowance](),
                     message = batch.message,
                 );
                 true -> load_allowances_at(root, batch.remaining, scan_sources(batch.sources, output))
@@ -125,7 +125,7 @@ load_allowances_at(root: String, paths: List[String], output: List[Allowance]): 
     }.
 
 all_allowances(root: String, discovery: SourceDiscovery): AllowanceLoad ->
-    load_allowances_at(root, discovery.paths, List.new[Allowance]()).
+    load_allowances_at(root, discovery.paths, List[Allowance]()).
 
 @pure
 policy(classification: String): Policy ->
@@ -351,19 +351,15 @@ parse_registry(source: String): Registry ->
     case String.split(source, "\n") {
         [first | rest] ->
             if {
-                first == header() -> parse_rows(rest, 2, List.new[RegistryRow](), List.new[String]());
+                first == header() -> parse_rows(rest, 2, List[RegistryRow](), List[String]());
                 true -> Registry(
                     valid_header = false,
-                    rows = List.new[RegistryRow](),
-                    diagnostics = List.new[String](),
+                    rows = List[RegistryRow](),
+                    diagnostics = List[String](),
                 )
             };
         [] ->
-            Registry(
-                valid_header = false,
-                rows = List.new[RegistryRow](),
-                diagnostics = List.new[String](),
-            )
+            Registry(valid_header = false, rows = List[RegistryRow](), diagnostics = List[String]())
     }.
 
 @pure
@@ -495,25 +491,15 @@ selected_rows(
 
 @pure
 validate(values: List[Allowance], registry: Registry): List[String] ->
-    let rows_checked =
-        validate_rows(
-            registry.rows,
-            List.new[String](),
-            SourceInventory.reverse(registry.diagnostics),
-        );
+    let rows_checked = validate_rows(registry.rows, List[String](), SourceInventory.reverse(registry.diagnostics));
     let actual_checked = unclassified(values, registry.rows, rows_checked);
     SourceInventory.reverse(stale(registry.rows, values, actual_checked)).
 
 @pure
 validate_changed(values: List[Allowance], registry: Registry, paths: List[String]): List[String] ->
-    let rows_checked =
-        validate_rows(
-            registry.rows,
-            List.new[String](),
-            SourceInventory.reverse(registry.diagnostics),
-        );
+    let rows_checked = validate_rows(registry.rows, List[String](), SourceInventory.reverse(registry.diagnostics));
     let actual_checked = unclassified(values, registry.rows, rows_checked);
-    let relevant_rows = selected_rows(registry.rows, paths, List.new[RegistryRow]());
+    let relevant_rows = selected_rows(registry.rows, paths, List[RegistryRow]());
     SourceInventory.reverse(stale(relevant_rows, values, actual_checked)).
 
 @pure
@@ -552,7 +538,7 @@ render_rows(values: List[Allowance], output: List[String]): String ->
 
 @pure
 render_registry(values: List[Allowance]): String ->
-    String.concat([header(), "\n", render_rows(values, List.new[String]())]).
+    String.concat([header(), "\n", render_rows(values, List[String]())]).
 
 print_diagnostics(values: List[String]): Bool ->
     case values {
@@ -613,7 +599,7 @@ pub check(root: String): Bool ->
     }.
 
 pub check_changed(root: String, paths: List[String]): Bool ->
-    check_loaded(root, load_allowances_at(root, paths, List.new[Allowance]()), Some(paths)).
+    check_loaded(root, load_allowances_at(root, paths, List[Allowance]()), Some(paths)).
 
 write_registry(path: String, rendered: String, count: Int): Bool ->
     case File.write_text(path, rendered) {
@@ -686,7 +672,7 @@ pub self_test(): Bool ->
     let rendered = render_registry(values);
     let complete = validate(values, parse_registry(rendered));
     let empty = parse_registry(String.concat([header(), "\n"]));
-    let stale_registry = validate(List.new[Allowance](), parse_registry(rendered));
+    let stale_registry = validate(List[Allowance](), parse_registry(rendered));
     let placeholder_registry =
         parse_registry(
             String.replace(

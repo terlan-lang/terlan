@@ -223,10 +223,10 @@ pub limits(): Limits ->
 pub command(program: String): Command ->
     Command(
         program = program,
-        arguments = List.new[String](),
+        arguments = List[String](),
         working_directory = None,
-        environment = List.new[EnvironmentEntry](),
-        removed_environment = List.new[String](),
+        environment = List[EnvironmentEntry](),
+        removed_environment = List[String](),
         stdin = "",
         timeout_ms = 60_000,
         output_limit_bytes = 1_048_576,
