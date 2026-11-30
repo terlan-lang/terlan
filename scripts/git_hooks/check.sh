@@ -926,10 +926,9 @@ run_proof_evidence() {
 }
 
 run_release_contract_lane() {
-  ensure_quality_tools || return
-  make --no-print-directory vm-release-install-validation-check \
-    TERLAN_VALIDATION_BOOTSTRAPPED=1 \
-    "TERLAN_QUALITY=$quality_path" || return
+  TERLAN_REPOSITORY_ROOT="$PWD" \
+    "$terlc" run scripts/self_validation/RepositoryValidation.terls -- \
+      build-release-source-contract || return
   "$terlc" test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseCleanupTest.terl
 }
 run_negative_api_contracts() {
