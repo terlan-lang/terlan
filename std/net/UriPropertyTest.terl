@@ -7,12 +7,12 @@
 module std.net.UriPropertyTest.
 
 import std.core.Option.{None, Some}.
-import std.core.Result.{Ok, is_err}.
+import std.core.Result.{Ok}.
 import std.net.Uri.{parse}.
 import std.test.Gen.{elements, for_all}.
 import std.test.Test.{assert_equal}.
 
-import type std.core.Option.
+import type std.core.{Option, Result}.
 
 pub option_text_equals(left: Option[String], right: Option[String]): Bool ->
     case left {
@@ -111,5 +111,5 @@ pub generated_malformed_uris_return_typed_errors(): Bool ->
         elements(
             ["not a uri", "://missing-scheme", "https://[::1", "https://exa mple.com", "http://"],
         ),
-        (text) -> is_err(parse(text)),
+        (text) -> parse(text).is_err(),
     ).

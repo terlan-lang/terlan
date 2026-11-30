@@ -131,6 +131,38 @@ pub map_size(): Int ->\n\
     assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
 }
 
+/// Verifies imported higher-order context selects the receiver's provider.
+///
+/// `Gen` and `Result` both expose a generic `map` receiver. The callback
+/// parameter is unannotated, so the selected imported `for_all` signature must
+/// propagate `Result[Int, Int]` before receiver dispatch considers candidates.
+#[test]
+pub(super) fn imported_callback_context_disambiguates_generic_receiver_methods() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        "\
+module receiver_contextual_imported_callback.\n\
+\n\
+import std.core.Result.{Err, Ok}.\n\
+import std.test.Gen.{elements, for_all, result_of}.\n\
+\n\
+import type std.core.Result.\n\
+\n\
+pub mapped_results_keep_provider_identity(): Bool ->\n\
+    for_all(\n\
+        result_of(elements([1, 2]), elements([3, 4])),\n\
+        (value) ->\n\
+            case value {\n\
+                Ok(_) -> value.map((item) -> item).is_ok();\n\
+                Err(_) -> value.map((item) -> item).is_err()\n\
+            },\n\
+    ).\n\
+",
+        "std/test/Gen.terl",
+    );
+
+    assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
+}
+
 /// Verifies an imported receiver generic wins over an unrelated global type
 /// with the same short name.
 ///

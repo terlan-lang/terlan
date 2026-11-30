@@ -3,11 +3,12 @@
  */
 module scripts.self_validation.AcceleratorPlacement.
 
-import std.core.Result.{Ok, with_default}.
+import std.core.Result.{Ok}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
 
+import type std.core.Option.
 import type std.data.Json.
 
 /**
@@ -87,7 +88,7 @@ artifact_identities_are_valid(report: Json): Bool ->
 
 identity_at_is_valid(identities: Json, index: Int): Bool ->
     case identities.at(index) {
-        Ok(identity) -> is_lowercase_sha256(with_default(identity.as_string(), ""));
+        Ok(identity) -> is_lowercase_sha256(identity.as_string().with_default(""));
         _ -> false
     }.
 
@@ -99,24 +100,24 @@ package_optimizer_inventory_is_empty(report: Json): Bool ->
 
 string_field(value: Json, name: String): String ->
     case value.get(name) {
-        Ok(field) -> with_default(field.as_string(), "");
+        Ok(field) -> field.as_string().with_default("");
         _ -> ""
     }.
 
 int_field(value: Json, name: String): Int ->
     case value.get(name) {
-        Ok(field) -> with_default(field.as_int(), -1);
+        Ok(field) -> field.as_int().with_default(-1);
         _ -> -1
     }.
 
 bool_field(value: Json, name: String): Bool ->
     case value.get(name) {
-        Ok(field) -> with_default(field.as_bool(), false);
+        Ok(field) -> field.as_bool().with_default(false);
         _ -> false
     }.
 
 array_length(value: Json): Int ->
-    with_default(value.length(), -1).
+    value.length().with_default(-1).
 
 is_lowercase_sha256(value: String): Bool ->
     String.byte_size(value) == 64 and strip_hex_digits(value) == "".

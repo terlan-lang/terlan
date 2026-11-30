@@ -1,6 +1,6 @@
 module std.random.RandomTest.
 
-import std.core.Result.{Err, Ok, is_err}.
+import std.core.Result.{Err, Ok}.
 import std.random.Random.
 import std.test.Test.{assert, assert_equal}.
 
@@ -124,7 +124,7 @@ pub different_seeds_diverge_on_first_int(): Bool ->
 
 @test
 pub invalid_seed_returns_typed_error(): Bool ->
-    assert(is_err(Random.seed(-1))).
+    assert(Random.seed(-1).is_err()).
 
 @test
 pub bounded_int_respects_exclusive_upper_bound(): Bool ->
@@ -139,7 +139,7 @@ pub bounded_int_respects_exclusive_upper_bound(): Bool ->
 @test
 pub invalid_bounds_return_typed_error(): Bool ->
     case Random.seed(7) {
-        Ok(generator) -> assert(is_err(Random.bounded_int(generator, 9, 3)));
+        Ok(generator) -> assert(Random.bounded_int(generator, 9, 3).is_err());
         Err(_reason) -> false
     }.
 
@@ -169,7 +169,7 @@ pub choice_returns_one_input_value(): Bool ->
 @test
 pub empty_choice_returns_typed_error(): Bool ->
     case Random.seed(13) {
-        Ok(generator) -> assert(is_err(Random.choice[String](generator, [])));
+        Ok(generator) -> assert(Random.choice[String](generator, []).is_err());
         Err(_reason) -> false
     }.
 
@@ -206,14 +206,14 @@ pub zero_size_sample_returns_empty_list(): Bool ->
 @test
 pub oversized_sample_returns_typed_error(): Bool ->
     case Random.seed(16) {
-        Ok(generator) -> assert(is_err(Random.sample(generator, [1, 2], 3)));
+        Ok(generator) -> assert(Random.sample(generator, [1, 2], 3).is_err());
         Err(_reason) -> false
     }.
 
 @test
 pub negative_sample_size_returns_typed_error(): Bool ->
     case Random.seed(17) {
-        Ok(generator) -> assert(is_err(Random.sample(generator, [1, 2], -1)));
+        Ok(generator) -> assert(Random.sample(generator, [1, 2], -1).is_err());
         Err(_reason) -> false
     }.
 

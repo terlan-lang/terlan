@@ -678,6 +678,61 @@ fn checked_cases_share_bounded_compiler_batches() {
     assert!(launches < options.cases as usize);
 }
 
+#[cfg(unix)]
+#[test]
+fn native_cases_execute_inside_their_own_projects() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().expect("native case root");
+    let ledger = root.path().join("launches");
+    let compiler = root.path().join("compiler");
+    fs::write(
+        &compiler,
+        format!(
+            "#!/bin/sh\nprintf '%s|%s\\n' \"$PWD\" \"$*\" >> {}\n",
+            ledger.display()
+        ),
+    )
+    .expect("compiler fixture");
+    fs::set_permissions(&compiler, fs::Permissions::from_mode(0o700))
+        .expect("compiler permissions");
+    let options = RunOptions {
+        cases: 2,
+        oracle: Oracle::Native,
+        out_dir: root.path().join("cases"),
+        case_timeout_ms: 5_000,
+        total_timeout_ms: 20_000,
+        rss_limit_bytes: 1024 * 1024 * 1024,
+        cpu_limit_ms: 5_000,
+        ..RunOptions::default()
+    };
+    let pending = (0..options.cases)
+        .map(|index| {
+            let case = generate(index, &options, "test");
+            let directory = options.out_dir.join(&case.manifest.case_id);
+            write_case(&directory, &case).expect("native case artifacts");
+            (directory, case)
+        })
+        .collect::<Vec<_>>();
+    let mut elapsed = || Duration::ZERO;
+    run_batches(&options, &compiler, &pending, &mut elapsed).expect("native case execution");
+
+    let launches = fs::read_to_string(ledger).expect("launch ledger");
+    for (directory, _) in &pending {
+        assert_eq!(
+            launches
+                .lines()
+                .filter(|line| line.starts_with(&format!("{}|", directory.display())))
+                .count(),
+            2
+        );
+    }
+    assert_eq!(launches.matches("test CaseTest.terl").count(), 2);
+    assert!(!launches
+        .lines()
+        .any(|line| line.starts_with(&format!("{}|", options.out_dir.display()))));
+}
+
 #[test]
 fn batch_artifact_failure_is_attributed() {
     let root = tempfile::tempdir().expect("temporary fuzz root");
@@ -1139,6 +1194,18 @@ fn native_fixture_cases_own_their_compiler_batch() {
         .map(|index| (PathBuf::from(index.to_string()), ordinary.clone()))
         .collect::<Vec<_>>();
     assert_eq!(next_batch(&many).len(), CHECK_BATCH_SIZE);
+
+    let mut native_options = options;
+    native_options.oracle = Oracle::Native;
+    let native_many = (0..3)
+        .map(|index| {
+            (
+                PathBuf::from(index.to_string()),
+                generate(index, &native_options, "test"),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(next_batch(&native_many).len(), 1);
 }
 
 fn test_options(seed: u64) -> RunOptions {

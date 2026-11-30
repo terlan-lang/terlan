@@ -1,7 +1,7 @@
 module std.regex.RegexTest.
 
 import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok, is_err}.
+import std.core.Result.{Err, Ok}.
 import std.regex.Regex.
 import std.test.Test.{assert, assert_equal}.
 
@@ -49,7 +49,7 @@ pub matching_line_numbers_preserves_one_based_source_order(): Bool ->
 
 @test
 pub compile_reports_invalid_pattern(): Bool ->
-    assert(is_err(Regex.compile("("))).
+    assert(Regex.compile("(").is_err()).
 
 @test
 pub find_returns_first_match(): Bool ->

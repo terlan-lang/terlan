@@ -6,7 +6,7 @@
  */
 module std.encoding.Base64Test.
 
-import std.core.Result.{Err, Ok, is_err}.
+import std.core.Result.{Err, Ok}.
 import std.encoding.Base64.
 import std.test.Test.{assert, assert_equal, each, row}.
 import std.vm.Bytes.{from_list}.
@@ -75,7 +75,7 @@ pub decode_rows_report_invalid_base64_text(): Bool ->
         ],
         (current) ->
             case current {
-                {_name, input, _expected} -> assert(is_err(Base64.decode(input)))
+                {_name, input, _expected} -> assert(Base64.decode(input).is_err())
             },
     ).
 
@@ -97,7 +97,7 @@ pub url_byte_operations_preserve_non_utf8_octets(): Bool ->
 
 @test
 pub byte_decoders_reject_malformed_input(): Bool ->
-    assert(is_err(Base64.decode_bytes("!!!!")) and is_err(Base64.decode_url_bytes("!!!!"))).
+    assert(Base64.decode_bytes("!!!!").is_err() and Base64.decode_url_bytes("!!!!").is_err()).
 
 @test
 pub unpadded_url_encoding_preserves_padding_boundaries_and_binary_values(): Bool ->
@@ -120,8 +120,8 @@ pub byte_modes_use_distinct_rfc_4648_alphabets(): Bool ->
 @test
 pub byte_decoders_reject_cross_alphabet_input(): Bool ->
     assert(
-        is_err(Base64.decode_bytes("F-o_o--B_a-r"))
-            and is_err(Base64.decode_url_bytes("F+o/o++B/a+r")),
+        Base64.decode_bytes("F-o_o--B_a-r").is_err()
+            and Base64.decode_url_bytes("F+o/o++B/a+r").is_err(),
     ).
 
 @test
@@ -135,7 +135,7 @@ pub strict_decoder_rejects_missing_padding_trailing_data_and_whitespace(): Bool 
         ],
         (current) ->
             case current {
-                {_name, input, _expected} -> assert(is_err(Base64.decode_bytes(input)))
+                {_name, input, _expected} -> assert(Base64.decode_bytes(input).is_err())
             },
     ).
 

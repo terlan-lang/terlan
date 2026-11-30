@@ -5,7 +5,7 @@ module tests.fixtures.postgres_worker.PostgresWorkerTest.
 
 import std.core.Error.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok, is_err}.
+import std.core.Result.{Err, Ok}.
 import std.data.Json.
 import std.db.Postgres.{connect, execute, query, query_one, transaction}.
 import std.system.Environment.
@@ -61,10 +61,12 @@ pub query_one_preserves_some_and_none(): Bool ->
 pub database_and_decode_errors_are_typed(): Bool ->
     with_pool(
         (pool) ->
-            is_err(execute(pool, "SELECT nonexistent_fixture_column", []))
+            execute(pool, "SELECT nonexistent_fixture_column", []).is_err()
                 and case query_one(pool, "SELECT NULL::text AS empty, 1::bigint AS number", []) {
     Ok(Some(row)) ->
-        is_err(row.string("empty")) and is_err(row.string("number")) and is_err(row.int("missing"));
+        row.string("empty").is_err()
+            and row.string("number").is_err()
+            and row.int("missing").is_err();
     _ -> false
 },
     ).
@@ -84,7 +86,7 @@ pub transaction_commits_and_rolls_back_with_local_callbacks(): Bool ->
         (pool) ->
             execute(pool, "CREATE TABLE source_worker_transaction (number bigint)", []) == Ok(0)
                 and transaction(pool, commit_body) == Ok(1)
-                and is_err(transaction(pool, rollback_body))
+                and transaction(pool, rollback_body).is_err()
                 and case query(pool, "SELECT number FROM source_worker_transaction ORDER BY number", []) {
     Ok([row]) ->
         row.int("number") == Ok(1)
