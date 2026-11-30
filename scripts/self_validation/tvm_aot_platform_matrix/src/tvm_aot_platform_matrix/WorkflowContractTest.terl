@@ -188,7 +188,7 @@ pub release_builds_avoid_workspace_wide_lto(): Bool ->
     };
     manifest.contains("[profile.release]\nstrip = \"symbols\"\n")
         and manifest.contains("lto = false")
-        and manifest.contains("[profile.release.package.terlan]\ncodegen-units = 64")
+        and manifest.contains("[profile.release.package.terlan]\ncodegen-units = 256")
         and not manifest.contains("lto = \"thin\"").
 
 @test
