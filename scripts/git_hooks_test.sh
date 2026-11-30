@@ -452,7 +452,7 @@ chmod +x "$temporary/early-bindings/cache/debug/terlc" \
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/early-rust-order.log" 2>&1 || status=$?
   test "$status" = 42
-  grep -Fq 'cargo:test --profile dev --features validation-union --locked -p terlan --lib commands::doctor::doctor_test' "$calls"
+  grep -Fq 'cargo:test --profile dev --features validation-union,hook-test-partitioned --locked -p terlan --lib commands::doctor::doctor_test' "$calls"
   test "$(wc -l < "$calls")" = 1
   grep -Fq 'early affected Rust lane failed: commands-doctor' \
     "$temporary/early-rust-order.log"
@@ -570,8 +570,8 @@ chmod +x "$temporary/early-bindings/cache/debug/terlc" \
     RUST_TEST_THREADS=2 TERLAN_BUILD_JOBS=3 TERLAN_TEST_FORCE_RERUN=1 \
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/compiler-heavy-rust.log" 2>&1
-  grep -Fq 'cargo:test --profile dev --features validation-union --locked -p terlan --lib commands::build::vm_artifact:::tests=2:builds=3' "$calls"
-  grep -Fq 'cargo:test --profile dev --features validation-union --locked -p terlan --lib commands::build::build_test::tests::artifact_test::vm_artifacts:::tests=2:builds=3' "$calls"
+  grep -Fq 'cargo:test --profile dev --features validation-union,hook-test-partitioned --locked -p terlan --lib commands::build::vm_artifact:::tests=2:builds=3' "$calls"
+  grep -Fq 'cargo:test --profile dev --features validation-union,hook-test-partitioned --locked -p terlan --lib commands::build::build_test::tests::artifact_test::vm_artifacts:::tests=2:builds=3' "$calls"
   grep -Fq 'compiler-heavy Rust shape: tests=2 builds=3' \
     "$temporary/compiler-heavy-rust.log"
 )
@@ -831,10 +831,18 @@ grep -Fq 'latest_compiler_is_exact' <<< "$candidate_activation_block"
 grep -Fq -- '--bin terlc --bin terlan-vm --bin terlan-native-worker' \
   <<< "$candidate_activation_block"
 grep -Fq -- '--bin terlan-quality' <<< "$candidate_activation_block"
-grep -Fq -- '--features validation-union' <<< "$candidate_activation_block"
+grep -Fq -- '--features "$hook_test_features"' <<< "$candidate_activation_block"
 canonical_test_block=$(sed -n '/^run_exact_terlan_test()/,/^}/p' "$check_driver")
-grep -Fq 'run_exact_cargo_test.sh --features validation-union' \
+grep -Fq 'run_exact_cargo_test.sh --features "$hook_test_features"' \
   <<< "$canonical_test_block"
+grep -Fq 'hook_test_features=validation-union,hook-test-partitioned' \
+  "$check_driver"
+grep -Fq 'hook_test_features+=,hook-test-quality' "$check_driver"
+grep -Fq 'hook_test_features+=,hook-test-root' "$check_driver"
+grep -Fq 'feature = "hook-test-quality"' \
+  "$(dirname "$driver")/../crates/terlan/src/lib.rs"
+grep -Fq 'feature = "hook-test-root"' \
+  "$(dirname "$driver")/../crates/terlan/src/lib.rs"
 emit_js_lane=$(sed -n '/^    commands-emit-js)/,/^      ;;/p' "$check_driver")
 grep -Fq 'crates/terl-docs/scripts/check-search-policy.sh' <<< "$emit_js_lane"
 grep -Fq 'clippy -p terlan --lib --features validation-union' \
@@ -1160,7 +1168,7 @@ git -C "$temporary/report-handoff" add .
   test "$status" = 44
   grep -Fq 'defer full Rust inventories to release validation' \
     "$temporary/report-handoff.log"
-  grep -Fq 'cargo:test --profile dev --features validation-union --locked -p terlan --lib commands::doctor::doctor_test' \
+  grep -Fq 'cargo:test --profile dev --features validation-union,hook-test-partitioned --locked -p terlan --lib commands::doctor::doctor_test' \
     "$temporary/report-handoff.calls"
 )
 

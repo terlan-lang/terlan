@@ -25,5 +25,8 @@ use evaluation::{
 #[cfg(test)]
 use interactive::parse_repl_command_args;
 pub(crate) use interactive::run;
-#[cfg(test)]
+#[cfg(all(
+    test,
+    any(not(feature = "hook-test-partitioned"), feature = "hook-test-root")
+))]
 pub(crate) use interactive::run_with_input;

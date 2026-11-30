@@ -449,7 +449,7 @@ fn workspace_integration_phase() -> TestPhase {
     }
 }
 
-const UNION_FEATURES: &str = "terlan/validation-union";
+const UNION_FEATURES: &str = "terlan/validation-union,terlan/hook-test-partitioned,terlan/hook-test-quality,terlan/hook-test-root";
 
 pub(super) fn cargo_test_arguments(selection: &[&'static str]) -> Vec<&'static str> {
     let mut arguments = vec!["test", "--profile", "dev", "--locked"];
@@ -479,7 +479,7 @@ pub(super) fn workspace_support_arguments() -> Vec<&'static str> {
 
 /// Runs every integration target without selecting any package library or binary target.
 pub(super) fn workspace_integration_arguments() -> Vec<&'static str> {
-    cargo_test_arguments(&["--workspace", "--test", "*"])
+    union_feature_arguments(&["--workspace", "--test", "*"])
 }
 
 /// Keeps Rustdoc execution independent of the native Cargo runner.

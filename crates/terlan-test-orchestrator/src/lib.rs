@@ -91,7 +91,13 @@ const PHASE_TIMEOUT_ENV: &str = "TERLAN_TEST_PHASE_TIMEOUT_SECONDS";
 const FAST_UNIT_MAX_TIMEOUT_SECONDS: u64 = 300;
 const TIER_INVENTORY_PATH: &str = "docs/quality/RUST_VALIDATION_TIERS.tsv";
 const TIER_INVENTORY: &str = include_str!("../../../docs/quality/RUST_VALIDATION_TIERS.tsv");
-const INTEGRATION_FILTERS: [&str; 4] = ["quality::", "lsp::", "benchmark::", "comprehension"];
+const INTEGRATION_FILTERS: [&str; 5] = [
+    "quality::",
+    "lsp::",
+    "benchmark::",
+    "comprehension",
+    "compiler::native_ir::http_router_library_test::",
+];
 const MAX_CARGO_PHASES: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

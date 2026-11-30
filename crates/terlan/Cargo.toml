@@ -116,6 +116,13 @@ axum-baseline = ["dep:axum", "dep:hyper-util", "dep:tokio", "tokio/macros", "tok
 benchmark-tools = []
 multicore-tsan-harness = ["native-codegen"]
 quality-tools = ["dep:shell-words"]
+# Pre-commit selects one additive feature set for every affected Rust lane so
+# Cargo builds one test harness containing only independently owned test
+# groups. Ordinary `cargo test` does not enable this feature and retains the
+# complete crate suite.
+hook-test-partitioned = []
+hook-test-quality = ["hook-test-partitioned"]
+hook-test-root = ["hook-test-partitioned"]
 # One canonical feature graph for local and hosted validation. Every validation
 # owner uses this alias so Cargo can reuse dependency and harness artifacts.
 validation-union = ["quality-tools", "editor-lsp", "benchmark-tools", "serve-runtime-bin"]

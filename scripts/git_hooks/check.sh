@@ -644,7 +644,7 @@ activate_staged_candidate_compiler() {
     echo 'pre-commit: build and activate exact staged compiler'
     cargo build --locked -p terlan \
       --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality \
-      --features validation-union
+      --features "$hook_test_features"
     source_directory="$CARGO_TARGET_DIR/debug"
   fi
   [[ -x "$source_directory/terlc" && ! -L "$source_directory/terlc" ]]
@@ -719,8 +719,15 @@ run_compiler_heavy_rust_tests() {
   RUST_TEST_THREADS=$test_threads TERLAN_BUILD_JOBS=$build_threads \
     run_exact_terlan_test "$@"
 }
+hook_test_features=validation-union,hook-test-partitioned
+if lane_has quality || lane_has workspace; then
+  hook_test_features+=,hook-test-quality
+fi
+if lane_has phase || lane_has commands-test || lane_has workspace; then
+  hook_test_features+=,hook-test-root
+fi
 run_exact_terlan_test() {
-  bash scripts/run_exact_cargo_test.sh --features validation-union "$@"
+  bash scripts/run_exact_cargo_test.sh --features "$hook_test_features" "$@"
 }
 run_commands_test_lane() {
   run_compiler_heavy_rust_tests --locked -p terlan --lib commands::test:: \
