@@ -29,6 +29,16 @@ pub type PermissionDenied.
 pub type InvalidPath.
 
 /**
+ * A bounded read received a negative or unsupported allocation limit.
+ */
+pub type InvalidLimit.
+
+/**
+ * A file exceeded the caller's bounded-read allocation limit.
+ */
+pub type LimitExceeded.
+
+/**
  * The selected target reported an unclassified filesystem failure.
  */
 pub type Unknown.
@@ -36,7 +46,13 @@ pub type Unknown.
 /**
  * Portable file error codes returned by `std.io.File`.
  */
-pub type FileErrorCode = NotFound | PermissionDenied | InvalidPath | Unknown.
+pub type FileErrorCode =
+      NotFound
+    | PermissionDenied
+    | InvalidPath
+    | InvalidLimit
+    | LimitExceeded
+    | Unknown.
 
 /**
  * Portable file error returned by `std.io.File`.
@@ -162,6 +178,25 @@ pub read_text(path: String): Result[String, FileError] ->
  */
 @compiler.intrinsic
 pub read_bytes(path: String): Result[Bytes, FileError] ->
+    Err(FileError(Unknown, "unknown file error", path)).
+
+/**
+ * Reads at most `maximum_bytes` from one opened file identity.
+ *
+ * The runtime opens the path once and enforces the limit while reading that
+ * handle. Replacing the path concurrently cannot redirect the read, and a
+ * file that grows beyond the limit fails before an oversized value is
+ * allocated in the VM.
+ */
+@compiler.intrinsic
+pub read_bytes_bounded(path: String, maximum_bytes: Int): Result[Bytes, FileError] ->
+    Err(FileError(Unknown, "unknown file error", path)).
+
+/**
+ * Reads UTF-8 text through the same atomic bounded-file contract.
+ */
+@compiler.intrinsic
+pub read_text_bounded(path: String, maximum_bytes: Int): Result[String, FileError] ->
     Err(FileError(Unknown, "unknown file error", path)).
 
 /**

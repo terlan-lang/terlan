@@ -94,7 +94,7 @@ application-level workarounds do not satisfy them.
 
 - [x] Add `Int.checked_mul_div` with widened, overflow-safe intermediate
   arithmetic and complete boundary coverage.
-- [ ] Add atomic bounded file reads that enforce their allocation limit across
+- [x] Add atomic bounded file reads that enforce their allocation limit across
   concurrent file replacement.
 - [ ] Add bounded, correlated, monitor-aware request/reply through a stable
   supervised service reference across physical process replacement.

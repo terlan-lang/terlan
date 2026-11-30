@@ -6,12 +6,15 @@ use super::{DispatchError, NativeBoundaryValue};
 static TEMPORARY_DIRECTORY_SEQUENCE: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
 
+#[path = "filesystem/bounded_read.rs"]
+mod bounded_read;
 #[path = "filesystem/directory_copy.rs"]
 mod directory_copy;
 #[path = "filesystem/text_batch.rs"]
 mod text_batch;
 #[path = "filesystem/traversal.rs"]
 mod traversal;
+use bounded_read::read_bounded_file;
 pub(super) use directory_copy::{
     copy_directory_tree_excluding, create_directory_symbolic_link, dispatch_directory_error,
 };
@@ -46,6 +49,10 @@ pub(super) fn dispatch_direct_file_operation(
         "std.io.file.read_bytes" => std::fs::read(path)
             .map(NativeBoundaryValue::Bytes)
             .map_err(|error| dispatch_file_error(operation, path, error)),
+        "std.io.file.read_text_bounded" | "std.io.file.read_bytes_bounded" => {
+            let maximum_bytes = expect_int(operation, args, 1)?;
+            read_bounded_file(operation, path, maximum_bytes)
+        }
         "std.io.file.size" => file_size(path),
         "std.io.file.timestamps" => file_timestamps(path),
         "std.io.file.set_timestamps" => {

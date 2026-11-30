@@ -257,55 +257,7 @@ impl PureNativeBoundary {
             .iter()
             .enumerate()
             .map(|(index, value)| {
-                let boundary_type = match (arguments[0], index) {
-                    (9, 0) | (62, 0) => TvmBoundaryType::Int,
-                    (41, 1) | (41, 2) => TvmBoundaryType::Int,
-                    (50, 1) => TvmBoundaryType::Bool,
-                    (21, 4) | (21, 5) => TvmBoundaryType::Int,
-                    (22, 0) => managed_capability_type("Named(std.system.Process.Command)")?,
-                    (31, 0) => managed_capability_type("Named(std.system.Process.BatchRequest)")?,
-                    (48, 0) => managed_capability_type("Named(std.system.Process.FramedRequest)")?,
-                    (54, 0) => managed_capability_type("List(Named(std.io.File.CopyPlan))")?,
-                    (63, 0) => managed_capability_type("List(Named(std.io.File.TextWritePlan))")?,
-                    (64, 0) => managed_capability_type("List(Named(std.io.File.BytesWritePlan))")?,
-                    (61, 1) => TvmBoundaryType::Bytes,
-                    (55 | 56 | 58, 0) => {
-                        managed_capability_type("List(Named(std.crypto.Hash.LabeledFile))")?
-                    }
-                    (57, 1) => {
-                        managed_capability_type("List(Named(std.crypto.Hash.LabeledFilePattern))")?
-                    }
-                    (17, 1) | (24, 2) | (39, 2) | (47, 1) | (56, 1) | (57, 2) => {
-                        TvmBoundaryType::Managed(
-                            crate::runtime::native_image::managed::SemanticTypeId::from_canonical(
-                                "List(String)",
-                            )
-                            .map_err(|error| {
-                                format!("error[pure_native_capability_argument]: {error}")
-                            })?
-                            .bytes(),
-                        )
-                    }
-                    (18, 0) => TvmBoundaryType::Managed(
-                        crate::runtime::native_image::managed::SemanticTypeId::from_canonical(
-                            "List(String)",
-                        )
-                        .map_err(|error| {
-                            format!("error[pure_native_capability_argument]: {error}")
-                        })?
-                        .bytes(),
-                    ),
-                    (20, 1) | (21, 1) | (21, 2) | (21, 3) => TvmBoundaryType::Managed(
-                        crate::runtime::native_image::managed::SemanticTypeId::from_canonical(
-                            "List(String)",
-                        )
-                        .map_err(|error| {
-                            format!("error[pure_native_capability_argument]: {error}")
-                        })?
-                        .bytes(),
-                    ),
-                    _ => TvmBoundaryType::String,
-                };
+                let boundary_type = fixed_capability_argument_type(arguments[0], index)?;
                 backend
                     .decode_transition_value(context, &boundary_type, *value)
                     .and_then(|value| repl_value_to_boundary_term(value).map_err(String::from))
@@ -818,4 +770,37 @@ fn managed_capability_type(
     crate::runtime::native_image::managed::SemanticTypeId::from_canonical(canonical)
         .map(|semantic| TvmBoundaryType::Managed(semantic.bytes()))
         .map_err(|error| format!("error[pure_native_capability_argument]: {error}").into())
+}
+
+fn fixed_capability_argument_type(
+    tag: i64,
+    index: usize,
+) -> crate::runtime::vm::VmRuntimeResult<TvmBoundaryType> {
+    match (tag, index) {
+        (9, 0) | (62, 0) | (65 | 66, 1) => Ok(TvmBoundaryType::Int),
+        (41, 1) | (41, 2) => Ok(TvmBoundaryType::Int),
+        (50, 1) => Ok(TvmBoundaryType::Bool),
+        (21, 4) | (21, 5) => Ok(TvmBoundaryType::Int),
+        (22, 0) => managed_capability_type("Named(std.system.Process.Command)"),
+        (31, 0) => managed_capability_type("Named(std.system.Process.BatchRequest)"),
+        (48, 0) => managed_capability_type("Named(std.system.Process.FramedRequest)"),
+        (54, 0) => managed_capability_type("List(Named(std.io.File.CopyPlan))"),
+        (63, 0) => managed_capability_type("List(Named(std.io.File.TextWritePlan))"),
+        (64, 0) => managed_capability_type("List(Named(std.io.File.BytesWritePlan))"),
+        (61, 1) => Ok(TvmBoundaryType::Bytes),
+        (55 | 56 | 58, 0) => managed_capability_type("List(Named(std.crypto.Hash.LabeledFile))"),
+        (57, 1) => managed_capability_type("List(Named(std.crypto.Hash.LabeledFilePattern))"),
+        (17, 1)
+        | (24, 2)
+        | (39, 2)
+        | (47, 1)
+        | (56, 1)
+        | (57, 2)
+        | (18, 0)
+        | (20, 1)
+        | (21, 1)
+        | (21, 2)
+        | (21, 3) => managed_capability_type("List(String)"),
+        _ => Ok(TvmBoundaryType::String),
+    }
 }

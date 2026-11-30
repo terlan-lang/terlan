@@ -506,6 +506,48 @@ fn vm_owned_batch_text_read_returns_typed_records_and_exact_error_path() {
 }
 
 #[test]
+fn vm_owned_bounded_reads_return_typed_limit_errors() {
+    let root = crate::support::test_fs::temp_dir("package_native_helper", "bounded_read");
+    let path = root.join("value.txt");
+    std::fs::write(&path, "value").expect("write bounded read fixture");
+    let request = |maximum_bytes| PureNativeCapabilityRequest {
+        capability: "filesystem".to_string(),
+        operation: "std.io.file.read_text_bounded".to_string(),
+        arguments: vec![
+            NativeBoundaryTerm::Text(path.to_string_lossy().into_owned()),
+            NativeBoundaryTerm::Int(maximum_bytes),
+        ],
+        package_arguments: None,
+        result_type: TvmBoundaryType::Managed([0; 16]),
+    };
+
+    for (maximum_bytes, expected_code, expected_message) in [
+        (-1, "invalid_limit", "invalid bounded read limit"),
+        (4, "limit_exceeded", "bounded read limit exceeded"),
+    ] {
+        let reply = dispatch_vm_capability(&request(maximum_bytes)).expect("typed bounded failure");
+        let NativeBoundaryReplyTerm::Ok(NativeBoundaryTerm::Record { fields, .. }) = reply else {
+            panic!("expected typed result failure, found {reply:?}");
+        };
+        let NativeBoundaryTerm::Record { fields: error, .. } = &fields[0].1 else {
+            panic!("expected typed file error, found {:?}", fields[0].1);
+        };
+        assert_eq!(
+            error[0].1,
+            NativeBoundaryTerm::Atom(expected_code.to_string())
+        );
+        assert_eq!(
+            error[1].1,
+            NativeBoundaryTerm::Text(expected_message.to_string())
+        );
+        assert_eq!(
+            error[2].1,
+            NativeBoundaryTerm::Text(path.to_string_lossy().into_owned())
+        );
+    }
+}
+
+#[test]
 fn vm_owned_argument_capabilities_read_only_the_application_context() {
     let count = PureNativeCapabilityRequest {
         capability: "system.arguments".to_string(),

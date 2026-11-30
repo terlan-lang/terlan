@@ -53,6 +53,31 @@ fn binary_file_write_has_a_fixed_typed_capability_frame() {
 }
 
 #[test]
+fn bounded_file_reads_have_fixed_typed_capability_frames() {
+    for (tag, operation) in [
+        (65, "std.io.file.read_text_bounded"),
+        (66, "std.io.file.read_bytes_bounded"),
+    ] {
+        assert_eq!(
+            crate::runtime::native_image::control::tvm_fixed_capability_frame_words(tag),
+            Some(6)
+        );
+        assert_eq!(
+            capability_identity(tag).unwrap(),
+            ("filesystem".to_string(), operation.to_string())
+        );
+        assert_eq!(
+            fixed_capability_argument_type(tag, 0).unwrap(),
+            TvmBoundaryType::String
+        );
+        assert_eq!(
+            fixed_capability_argument_type(tag, 1).unwrap(),
+            TvmBoundaryType::Int
+        );
+    }
+}
+
+#[test]
 fn batch_text_write_has_a_fixed_typed_capability_frame() {
     assert_eq!(
         crate::runtime::native_image::control::tvm_fixed_capability_frame_words(63),

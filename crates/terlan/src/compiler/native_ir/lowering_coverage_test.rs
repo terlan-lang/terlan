@@ -175,13 +175,17 @@ fn intrinsic_families_have_explicit_lowering_dispositions() {
         .disposition,
         LoweringDisposition::NativeLowered
     );
-    assert_eq!(
-        intrinsic_coverage(&CoreIntrinsicId::Runtime(
-            CoreRuntimeCapability::FileReadText
-        ))
-        .disposition,
-        LoweringDisposition::NativeLowered
-    );
+    for capability in [
+        CoreRuntimeCapability::FileReadText,
+        CoreRuntimeCapability::FileReadTextBounded,
+        CoreRuntimeCapability::FileReadBytes,
+        CoreRuntimeCapability::FileReadBytesBounded,
+    ] {
+        assert_eq!(
+            intrinsic_coverage(&CoreIntrinsicId::Runtime(capability)).disposition,
+            LoweringDisposition::NativeLowered
+        );
+    }
 
     let expression = CoreExpr::Intrinsic(CoreIntrinsicCall {
         id: CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmProcessReceiveInt),

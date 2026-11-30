@@ -4,7 +4,7 @@ import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.Unit.
 import std.io.Directory.{create_all, remove_all}.
-import std.io.File.{BytesWritePlan, CopyPlan, NotFound, TextWritePlan, append_text, copy, copy_many, delete, exists, is_executable, read_bytes, read_text, read_text_directory, read_text_many, read_text_tree_excluding, read_text_tree_matching, set_executable, set_timestamps, size, timestamps, write_bytes, write_bytes_many, write_text, write_text_many}.
+import std.io.File.{BytesWritePlan, CopyPlan, InvalidLimit, LimitExceeded, NotFound, TextWritePlan, append_text, copy, copy_many, delete, exists, is_executable, read_bytes, read_bytes_bounded, read_text, read_text_bounded, read_text_directory, read_text_many, read_text_tree_excluding, read_text_tree_matching, set_executable, set_timestamps, size, timestamps, write_bytes, write_bytes_many, write_text, write_text_many}.
 import std.test.Test.{assert_equal}.
 import std.vm.Bytes.{from_list, from_utf8}.
 
@@ -98,6 +98,51 @@ pub read_bytes_preserves_non_utf8_octets(): Bool ->
     let file = "target/terlan-file-bytes-test.txt";
     case write_text(file, "Aé") {
         Ok(Unit) -> read_bytes_fixture_holds(file);
+        _ -> false
+    }.
+
+@test
+pub bounded_text_read_accepts_an_exact_utf8_limit(): Bool ->
+    let file = "target/terlan-file-bounded-text-test.txt";
+    let written = write_text(file, "Aé");
+    let read = read_text_bounded(file, 3);
+    let removed = delete(file);
+    case {written, read, removed} {
+        {Ok(Unit), Ok("Aé"), Ok(Unit)} -> true;
+        _ -> false
+    }.
+
+@test
+pub bounded_text_read_reports_the_typed_limit_error(): Bool ->
+    let file = "target/terlan-file-bounded-text-limit-test.txt";
+    let written = write_text(file, "value");
+    let read = read_text_bounded(file, 4);
+    let removed = delete(file);
+    case {written, read, removed} {
+        {Ok(Unit), Err(reason), Ok(Unit)} -> reason.code == LimitExceeded and reason.path == file;
+        _ -> false
+    }.
+
+@test
+pub bounded_byte_read_preserves_non_utf8_octets(): Bool ->
+    let file = "target/terlan-file-bounded-bytes-test.bin";
+    let expected = from_list([0, 127, 128, 255]);
+    let written = write_bytes(file, expected);
+    let read = read_bytes_bounded(file, 4);
+    let removed = delete(file);
+    case {written, read, removed} {
+        {Ok(Unit), Ok(actual), Ok(Unit)} -> actual == expected;
+        _ -> false
+    }.
+
+@test
+pub bounded_byte_read_rejects_negative_limits(): Bool ->
+    let file = "target/terlan-file-bounded-bytes-limit-test.bin";
+    let written = write_bytes(file, from_list([1]));
+    let read = read_bytes_bounded(file, -1);
+    let removed = delete(file);
+    case {written, read, removed} {
+        {Ok(Unit), Err(reason), Ok(Unit)} -> reason.code == InvalidLimit and reason.path == file;
         _ -> false
     }.
 

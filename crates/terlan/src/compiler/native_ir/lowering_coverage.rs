@@ -154,8 +154,14 @@ pub(super) fn intrinsic_coverage(intrinsic: &CoreIntrinsicId) -> LoweringCoverag
         CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadText) => {
             LoweringCoverage::native("Intrinsic.runtime.file.read_text")
         }
+        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadTextBounded) => {
+            LoweringCoverage::native("Intrinsic.runtime.file.read_text_bounded")
+        }
         CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadBytes) => {
             LoweringCoverage::native("Intrinsic.runtime.file.read_bytes")
+        }
+        CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileReadBytesBounded) => {
+            LoweringCoverage::native("Intrinsic.runtime.file.read_bytes_bounded")
         }
         CoreIntrinsicId::Runtime(CoreRuntimeCapability::FileWriteBytes) => {
             LoweringCoverage::native("Intrinsic.runtime.file.write_bytes")

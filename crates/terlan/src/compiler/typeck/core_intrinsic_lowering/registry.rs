@@ -167,7 +167,11 @@ pub(super) fn core_runtime_capability(
         ("std.io.Console", "read_line", 1) => Some(CoreRuntimeCapability::ConsoleReadLine),
         ("std.io.File", "exists", 1) => Some(CoreRuntimeCapability::FileExists),
         ("std.io.File", "read_text", 1) => Some(CoreRuntimeCapability::FileReadText),
+        ("std.io.File", "read_text_bounded", 2) => Some(CoreRuntimeCapability::FileReadTextBounded),
         ("std.io.File", "read_bytes", 1) => Some(CoreRuntimeCapability::FileReadBytes),
+        ("std.io.File", "read_bytes_bounded", 2) => {
+            Some(CoreRuntimeCapability::FileReadBytesBounded)
+        }
         ("std.io.File", "write_bytes", 2) => Some(CoreRuntimeCapability::FileWriteBytes),
         ("std.io.File", "write_bytes_many", 1) => Some(CoreRuntimeCapability::FileWriteBytesMany),
         ("std.io.File", "size", 1) => Some(CoreRuntimeCapability::FileSize),

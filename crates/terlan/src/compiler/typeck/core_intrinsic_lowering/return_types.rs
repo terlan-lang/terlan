@@ -28,20 +28,24 @@ pub(super) fn core_runtime_capability_return_type(capability: &CoreRuntimeCapabi
                 CoreType::Named("std.core.Error.Error".to_string()),
             ],
         },
-        CoreRuntimeCapability::FileReadText => CoreType::Apply {
-            constructor: "Result".to_string(),
-            args: vec![
-                CoreType::String,
-                CoreType::Named("std.io.File.FileError".to_string()),
-            ],
-        },
-        CoreRuntimeCapability::FileReadBytes => CoreType::Apply {
-            constructor: "Result".to_string(),
-            args: vec![
-                CoreType::Named("std.vm.Bytes.Bytes".to_string()),
-                CoreType::Named("std.io.File.FileError".to_string()),
-            ],
-        },
+        CoreRuntimeCapability::FileReadText | CoreRuntimeCapability::FileReadTextBounded => {
+            CoreType::Apply {
+                constructor: "Result".to_string(),
+                args: vec![
+                    CoreType::String,
+                    CoreType::Named("std.io.File.FileError".to_string()),
+                ],
+            }
+        }
+        CoreRuntimeCapability::FileReadBytes | CoreRuntimeCapability::FileReadBytesBounded => {
+            CoreType::Apply {
+                constructor: "Result".to_string(),
+                args: vec![
+                    CoreType::Named("std.vm.Bytes.Bytes".to_string()),
+                    CoreType::Named("std.io.File.FileError".to_string()),
+                ],
+            }
+        }
         CoreRuntimeCapability::FileSize => CoreType::Apply {
             constructor: "Result".to_string(),
             args: vec![

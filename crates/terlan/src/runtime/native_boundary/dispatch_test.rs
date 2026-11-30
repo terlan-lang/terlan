@@ -571,6 +571,40 @@ fn batch_text_reads_preserve_order_and_attach_failing_path() {
     assert_eq!(error.path(), Some(missing.to_string_lossy().as_ref()));
 }
 
+#[test]
+fn bounded_file_reads_dispatch_text_bytes_and_typed_limits() {
+    let root = crate::support::test_fs::temp_dir("native_boundary_dispatch", "bounded_reads");
+    let path = root.join("value.bin");
+    std::fs::write(&path, [65_u8, 0, 255]).expect("write bounded read fixture");
+    let path = NativeBoundaryValue::Text(path.to_string_lossy().into_owned());
+
+    assert_eq!(
+        dispatch(
+            "std.io.file.read_bytes_bounded",
+            &[path.clone(), NativeBoundaryValue::Int(3)],
+        ),
+        Ok(NativeBoundaryValue::Bytes(vec![65, 0, 255]))
+    );
+    assert_eq!(
+        dispatch(
+            "std.io.file.read_text_bounded",
+            &[path.clone(), NativeBoundaryValue::Int(3)],
+        )
+        .expect_err("non-UTF-8 text must fail")
+        .code(),
+        "file.invalid_path"
+    );
+    assert_eq!(
+        dispatch(
+            "std.io.file.read_bytes_bounded",
+            &[path, NativeBoundaryValue::Int(2)],
+        )
+        .expect_err("oversized read must fail")
+        .code(),
+        "file.limit_exceeded"
+    );
+}
+
 fn text_write_plan(path: &std::path::Path, contents: &str) -> NativeBoundaryValue {
     NativeBoundaryValue::Record {
         name: "TextWritePlan".to_string(),
