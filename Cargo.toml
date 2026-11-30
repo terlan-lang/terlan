@@ -114,10 +114,11 @@ strip = "symbols"
 # within every crate; avoid a second whole-workspace optimization pass here.
 lto = false
 
-# Terlan is a large monolithic compiler crate. More release codegen units let
-# rustc use hosted runner cores without a workspace-wide LTO merge afterward.
+# Terlan is a large monolithic compiler crate. Match the bounded dev/test
+# partition so release code generation can use every hosted runner core without
+# a workspace-wide LTO merge afterward.
 [profile.release.package.terlan]
-codegen-units = 64
+codegen-units = 256
 
 # SQL parsing is compiler-only; keep its parser routines compact.
 [profile.release.package.sqlparser]
