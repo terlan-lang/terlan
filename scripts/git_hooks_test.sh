@@ -623,10 +623,10 @@ for scenario in failure success unrelated; do
 done
 unset TERLAN_HOOK_LATEST_TERLC
 
-# Release-facing source changes must execute the concrete installer validator
-# before the broader repository contract. This would have caught stale getter
-# spellings during the struct-field migration rather than at publication time.
-release_install_line=$(grep -n -F 'make --no-print-directory vm-release-install-validation-check' \
+# Release-facing source changes execute the Terlan-owned repository contract
+# before broader compiler work. Commit admission must not compile the
+# monolithic Rust quality binary merely to inspect unchanged repository text.
+release_install_line=$(grep -n -F 'build-release-source-contract || return' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 test -n "$release_install_line"
 release_contract_body=$(sed -n '/^run_release_contract_lane() {/,/^}/p' \
@@ -636,9 +636,12 @@ bootstrap_body=$(sed -n '/^    bootstrap)/,/^      ;;/p' \
 publication_test_pattern='cargo '
 publication_test_pattern+='test --profile dev --locked -p terlan-test-orchestrator --test publish_preflight'
 grep -Fq "$publication_test_pattern" <<< "$bootstrap_body"
-grep -Fq 'ensure_quality_tools' <<< "$release_contract_body"
-grep -Fq 'reuse latest validation quality tool' \
-  "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq 'RepositoryValidation.terls' <<< "$release_contract_body"
+if grep -Eq 'ensure_quality_tools|vm-release-install-validation-check|TERLAN_QUALITY' \
+  <<< "$release_contract_body"; then
+  echo 'Release contract still compiles or invokes the Rust quality tool' >&2
+  exit 1
+fi
 if grep -Fq '"$quality_path" rust-docs' \
   "$(dirname "$driver")/git_hooks/check.sh"; then
   echo 'Pre-commit still runs repository-wide Rust documentation' >&2; exit 1
@@ -650,8 +653,6 @@ if grep -Fq 'ensure_optimized_compiler' <<< "$release_contract_body" \
   || grep -Fq 'ensure_release_tools' <<< "$release_contract_body"; then
   echo 'Release contract rebuilt optimized compiler tools unnecessarily' >&2; exit 1
 fi
-grep -Fq 'TERLAN_VALIDATION_BOOTSTRAPPED=1' <<< "$release_contract_body"
-grep -Fq 'TERLAN_QUALITY=$quality_path' <<< "$release_contract_body"
 if grep -Eq 'repository-build-release-contract-check|build_typed_validator|ensure_orchestrator' \
   <<< "$release_contract_body"; then
   echo 'Release contract still executes broad inventory validation' >&2
@@ -692,6 +693,9 @@ grep -Fq 'reuse compiler; no compiler inputs changed' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'reuse latest compiler; staged changes are not compiler inputs' \
   "$(dirname "$driver")/git_hooks/check.sh"
+compiler_bundle_body=$(sed -n '/^  compiler_bundle_is_complete() {/,/^  }/p' "$driver")
+grep -Fq 'terlan-vm' <<< "$compiler_bundle_body"
+grep -Fq 'terlan-native-worker' <<< "$compiler_bundle_body"
 grep -Fq 'git ls-files -s -z -- "std/summaries/$module.typi"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq "! grep -Fxq 'preflight:compiler-build'" \

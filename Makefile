@@ -22,7 +22,26 @@ TERLAN_SERVE_RUNTIME_BUILD := $(CARGO) build --profile $(TERLAN_SERVE_RUNTIME_PR
 # Validation always needs the quality-tool feature superset later in the same
 # graph. Build the compiler with that superset once so Cargo does not compile
 # the large `terlan` crate again under a second feature identity.
-TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --features terlan/validation-union
+TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality --features terlan/validation-union
+TERLAN_RELEASE_VALIDATION_FEATURES := terlan/validation-union,terlan/hook-test-partitioned,terlan/hook-test-quality,terlan/hook-test-root
+TERLAN_RELEASE_VALIDATION_BUILD_ARGS := \
+	-p terlan \
+	-p terlan-rust-boundary-audit \
+	--tests \
+	--bin terlc \
+	--bin terlan-vm \
+	--bin terlan-native-worker \
+	--bin terlan-quality \
+	--bin terlan-native-target-feasibility \
+	--bin terlan-accelerator-value-contract \
+	--bin terlan-accelerator-target-admission \
+	--bin terlan-accelerator-ir \
+	--bin terlan-accelerator-aot-backend \
+	--bin terlan-accelerator-placement \
+	--bin terlan-accelerator-vm-integration \
+	--bin terlan-accelerator-specialized-artifact \
+	--bin terlan-rust-boundary-audit \
+	--features $(TERLAN_RELEASE_VALIDATION_FEATURES)
 TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS ?= 3600
 TERLAN_CHECK_GRAPH_TIMEOUT_SECONDS ?= 3600
 TERLAN_BOOTSTRAP_LOCK_WAIT_SECONDS ?= 120
@@ -499,7 +518,7 @@ endif
 # and aggregate targets whose parent owns this prerequisite set
 # `TERLAN_VALIDATION_BOOTSTRAPPED=1`; nested Make processes therefore trust the
 # already-verified boundary instead of repeating fingerprints and file probes.
-.PHONY: terlan-compiler-bootstrap terlan-quality-tools-bootstrap terlan-quality-bootstrap terlan-benchmark-release-bootstrap terlan-native-worker-bootstrap terlan-typed-validator-fingerprint terlan-artifact-measurement-bootstrap terlan-make-recipe-bootstrap terlan-self-validation-bootstrap terlan-ebnf-validator-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-tvm-package-consumer-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-release-platform-build-validator-bootstrap terlan-release-platform-validator-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap
+.PHONY: terlan-compiler-bootstrap terlan-release-rust-bootstrap terlan-quality-tools-bootstrap terlan-quality-bootstrap terlan-benchmark-release-bootstrap terlan-native-worker-bootstrap terlan-typed-validator-fingerprint terlan-artifact-measurement-bootstrap terlan-make-recipe-bootstrap terlan-self-validation-bootstrap terlan-ebnf-validator-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-tvm-package-consumer-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-release-platform-build-validator-bootstrap terlan-release-platform-validator-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap
 # Build the small process owner before the compiler. Linux admits disk/cache
 # resources through that same support build; no second Cargo bootstrap is added.
 # Prebuilt consumers and read-only publication never request this prerequisite.
@@ -518,6 +537,7 @@ ifeq ($(TERLAN_BUILD_ARTIFACTS_PREBUILT),1)
 	test -x $(TERLAN_BOOTSTRAP_COMPILER)
 	test -x $(TERLAN_BOOTSTRAP_VM)
 	test -x target/debug/terlan-native-worker
+	test -x target/debug/terlan-quality
 	test -x $(TERLAN_RUST_ORCHESTRATOR)
 else
 	@if test "$(shell uname -s)" = Linux; then \
@@ -542,6 +562,7 @@ else
 				--output "$(TERLAN_BOOTSTRAP_COMPILER)" \
 				--output "$(TERLAN_BOOTSTRAP_VM)" \
 				--output "target/debug/terlan-native-worker" \
+				--output "target/debug/terlan-quality" \
 				--output "$(patsubst $(CURDIR)/%,%,$(TERLAN_RUST_ORCHESTRATOR))" \
 				-- /bin/sh -c "$$build_command"; \
 		else \
@@ -557,6 +578,35 @@ endif
 	printf '%s\n' validation-union > "$$temporary"; \
 	mv "$$temporary" "$$stamp"
 endif
+
+# Builds every Rust binary and test harness consumed by release validation in
+# one Cargo feature graph. This release-only owner prevents compiler, quality,
+# and test preparation from recompiling the same dependency graph while
+# focused development bootstraps remain small.
+terlan-release-rust-bootstrap: | terlan-build-owner-bootstrap rust-build-resource-admission
+	$(TERLAN_BOOTSTRAP_LOCK) \
+		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
+		$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)
+	@for binary in \
+		terlc \
+		terlan-vm \
+		terlan-native-worker \
+		terlan-quality \
+		terlan-native-target-feasibility \
+		terlan-accelerator-value-contract \
+		terlan-accelerator-target-admission \
+		terlan-accelerator-ir \
+		terlan-accelerator-aot-backend \
+		terlan-accelerator-placement \
+		terlan-accelerator-vm-integration \
+		terlan-accelerator-specialized-artifact \
+		terlan-rust-boundary-audit; do \
+		test -x "target/debug/$$binary"; \
+	done
+	@stamp=target/debug/.terlan-prebuilt-terlc.profile; \
+	temporary="$$stamp.tmp"; \
+	printf '%s\n' validation-union > "$$temporary"; \
+	mv "$$temporary" "$$stamp"
 
 # Seal the quality and structural-analysis CLIs in one Cargo invocation. The
 # release aggregate orders this after the canonical suite, while a focused

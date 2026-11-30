@@ -782,7 +782,7 @@ first_unowned_script_cargo(files: List[TextFile]): String ->
             }
     }.
 
-build_release_contract(repository: String): Bool ->
+pub build_release_source_contract(repository: String): Bool ->
     let required =
         [
             "Makefile",
@@ -869,11 +869,16 @@ build_release_contract(repository: String): Bool ->
         "CARGO := cargo --locked",
         "$(CARGO) clippy --workspace --lib --bins -- -D warnings",
         "$(CARGO) clippy --workspace --bins --all-features -- -D warnings",
-        "TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --features terlan/validation-union",
+        "TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality --features terlan/validation-union",
+        "TERLAN_RELEASE_VALIDATION_FEATURES := terlan/validation-union,terlan/hook-test-partitioned,terlan/hook-test-quality,terlan/hook-test-root",
+        "TERLAN_RELEASE_VALIDATION_BUILD_ARGS := \\",
+        "\t--tests \\",
+        "\t--bin terlan-rust-boundary-audit \\",
+        "terlan-release-rust-bootstrap: | terlan-build-owner-bootstrap rust-build-resource-admission",
+        "$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)",
         "release-candidate-check: export TERLAN_VALIDATION_VM := target/debug/terlan-vm",
         "release-candidate-check: export TERLAN_VALIDATION_VM_PREBUILT := 1",
-        "release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap",
-        "$(MAKE) --no-print-directory terlan-quality-tools-bootstrap",
+        "release-candidate-check: editor-release-contract-check terlan-release-rust-bootstrap",
         "TERLAN_BUILD_ARTIFACTS_PREBUILT=1",
         "TERLAN_RELEASE_CONTROL_PRECHECKED=1",
         "TERLAN_TYPED_VALIDATOR_FINGERPRINT_PREBUILT=1",
@@ -1110,8 +1115,11 @@ if {
     ["--draft --verify-tag", "uploaded asset set does not exactly match", "--draft=false"],
 ) -> failure("build_release.publish", "draft publication verification drifted");
     not workflow_contract(workflows) -> false;
-    true -> build_release_process_contract(repository)
+    true -> true
 }).
+
+build_release_contract(repository: String): Bool ->
+    build_release_source_contract(repository) and build_release_process_contract(repository).
 
 build_release_process_contract(repository: String): Bool ->
     when {
@@ -1639,6 +1647,7 @@ dispatch(
         Some("readme-hello-world") -> readme_hello_world(repository);
         Some("release-artifact-set") -> release_artifact_command(argument, option);
         Some("release-artifact-self-test") -> release_artifact_self_test();
+        Some("build-release-source-contract") -> build_release_source_contract(repository);
         Some("build-release-contract") -> build_release_contract(repository);
         Some("build-plan-report") -> check_build_plan_report(repository);
         Some("self-test") -> self_test();
