@@ -302,14 +302,11 @@ jobs:
         with:
           targets: ${{ matrix.build_target }}
           components: ""
-          cache-build: "true"
+          cache-build: "false"
           cache-scope: ${{ matrix.build_runner }}
 
       - name: Build target-native release binaries
-        run: >-
-          make tvm-aot-platform-release-build
-          TERLAN_BOOTSTRAP_COMPILER=${{ runner.os == 'Windows' && 'target/release/terlc.exe' || 'target/release/terlc' }}
-          TERLAN_BOOTSTRAP_VM=${{ runner.os == 'Windows' && 'target/release/terlan-vm.exe' || 'target/release/terlan-vm' }}
+        run: make tvm-aot-platform-release-build
         env:
           TERLAN_MATRIX_TARGET: ${{ matrix.target }}
           TERLAN_RELEASE_BUILD_TARGET: ${{ matrix.build_target }}
