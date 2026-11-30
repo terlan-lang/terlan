@@ -476,6 +476,8 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler == 'true' }}
         run: make release-candidate-check
         env:
+          # Exact validation binaries were restored by the script-runner action.
+          TERLAN_RELEASE_BINARIES_PREBUILT: "1"
           TERLAN_TEST_PHASE_TIMEOUT_SECONDS: "600"
           # The required source-preflight job already ran the exact policy.
           TERLAN_RUST_LINT_ALLOWANCE_PRECHECKED: "1"
