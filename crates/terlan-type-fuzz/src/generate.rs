@@ -177,11 +177,12 @@ fn generate_family_version(
         config.max_depth
     );
     // Native cases execute as focused tests from their own generated project.
-    // Their declaration must therefore match the stable `CaseTest.terl` root;
+    // Their declaration must therefore match the stable
+    // `type_fuzz/CaseTest.terl` root;
     // check and JavaScript cases retain globally unique module identities so
     // they can share bounded compiler batches.
     let module = if config.oracle == Oracle::Native {
-        "CaseTest".to_string()
+        "type_fuzz.CaseTest".to_string()
     } else {
         format!("type_fuzz.Case{index:06}")
     };
