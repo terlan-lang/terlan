@@ -27,6 +27,20 @@ fn source(module: &str) -> String {
 }
 
 #[test]
+fn workspace_arguments_are_relative_to_the_case_root() {
+    let relative_root = Path::new("target/fuzz/case");
+    assert_eq!(
+        workspace_argument(relative_root, &relative_root.join(".type-fuzz-js/src")),
+        Path::new(".type-fuzz-js/src")
+    );
+    let absolute_root = Path::new("/tmp/type-fuzz/case");
+    assert_eq!(
+        workspace_argument(absolute_root, &absolute_root.join(".type-fuzz-js/out")),
+        Path::new(".type-fuzz-js/out")
+    );
+}
+
+#[test]
 fn module_paths_are_canonical_and_reject_malformed_declarations() {
     assert_eq!(
         module_relative_path(&source("type_fuzz.Case000001")),
