@@ -82,12 +82,15 @@ runs:
         MATCHED_RUNNER_KEY: ${{ steps.restore.outputs.cache-matched-key }}
         CANDIDATE_RUNNER_KEY: ${{ steps.identity.outputs.key }}
         ALLOW_COMPATIBLE_FALLBACK: ${{ inputs.allow-compatible-fallback }}
+        CI_PROGRAMS: ${{ inputs.ci-programs }}
         BOOTSTRAP_VERSION: ${{ inputs.bootstrap-version }}
         CLASSIFIER_SOURCES: ${{ steps.identity.outputs.classifier-sources }}
         PROGRAM_SOURCES: ${{ steps.identity.outputs.program-sources }}
       run: |
         runner_key="$MATCHED_RUNNER_KEY"
-        if [[ -z "$runner_key" ]]; then
+        if [[ "$CI_PROGRAMS" == true ]]; then
+          runner_key="$CANDIDATE_RUNNER_KEY"
+        elif [[ -z "$runner_key" ]]; then
           if [[ "$ALLOW_COMPATIBLE_FALLBACK" == true ]]; then
             runner_key="published-v$BOOTSTRAP_VERSION"
           else
@@ -114,7 +117,7 @@ runs:
         echo "usable=$usable" >> "$GITHUB_OUTPUT"
 
     - name: Install Rust for self-bootstrap
-      if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback != 'true' }}
+      if: ${{ steps.restore.outputs.cache-hit != 'true' && (inputs.allow-compatible-fallback != 'true' || inputs.ci-programs == 'true') }}
       uses: ./.github/actions/setup-rust
       with:
         components: ""
@@ -123,7 +126,8 @@ runs:
         cache-profile: compiler-bootstrap
 
     - name: Build candidate script runner
-      if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback != 'true' }}
+      id: candidate
+      if: ${{ steps.restore.outputs.cache-hit != 'true' && (inputs.allow-compatible-fallback != 'true' || inputs.ci-programs == 'true') }}
       shell: bash
       run: |
         cargo build --locked -p terlan \
@@ -136,7 +140,7 @@ runs:
         install -m 0755 target/debug/terlan-quality target/script-runner/terlan-quality
 
     - name: Install published Unix script runner
-      if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback == 'true' && runner.os != 'Windows' }}
+      if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback == 'true' && inputs.ci-programs != 'true' && runner.os != 'Windows' }}
       shell: bash
       env:
         BOOTSTRAP_VERSION: ${{ inputs.bootstrap-version }}
@@ -163,7 +167,7 @@ runs:
         target/script-runner/terlc version
 
     - name: Install published Windows script runner
-      if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback == 'true' && runner.os == 'Windows' }}
+      if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback == 'true' && inputs.ci-programs != 'true' && runner.os == 'Windows' }}
       shell: pwsh
       env:
         BOOTSTRAP_VERSION: ${{ inputs.bootstrap-version }}
@@ -217,7 +221,7 @@ runs:
         rm -f "$output"
 
     - name: Compact candidate script runner
-      if: ${{ inputs.allow-compatible-fallback != 'true' }}
+      if: ${{ inputs.allow-compatible-fallback != 'true' || steps.candidate.outcome == 'success' }}
       shell: bash
       run: |
         binaries=(target/script-runner/terlc target/script-runner/terlan-vm)
@@ -239,7 +243,7 @@ runs:
 
     - name: Save candidate script runner
       # A compatible fallback is never saved under the exact candidate key.
-      if: ${{ steps.restored.outputs.usable != 'true' && inputs.allow-compatible-fallback != 'true' }}
+      if: ${{ steps.candidate.outcome == 'success' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
