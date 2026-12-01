@@ -15,7 +15,8 @@ TERLC=${TERLC:-$ROOT/target/bootstrap/terlc1/terlc}
 # available explicitly for final distribution validation.
 PROFILE=${TERLAN_SELF_HOST_PROFILE:-development}
 CACHE=${TERLAN_SELF_HOST_CACHE:-$ROOT/target/quality/self-host-build-cache}
-JOBS=${TERLAN_SELF_HOST_JOBS:-8}
+source "$ROOT/compiler/self_host/scripts/worker_limit.sh"
+JOBS=$(self_host_worker_limit "${TERLAN_SELF_HOST_JOBS:-8}")
 
 case "$TERLC" in
     */target/debug/terlc|*/target/bootstrap/terlc0/terlc|target/debug/terlc|target/bootstrap/terlc0/terlc)
@@ -24,10 +25,6 @@ case "$TERLC" in
         ;;
 esac
 
-if [[ ! "$JOBS" =~ ^[1-9][0-9]*$ ]]; then
-    echo "TERLAN_SELF_HOST_JOBS must be a positive integer" >&2
-    exit 2
-fi
 
 case "$PROFILE" in
     development)

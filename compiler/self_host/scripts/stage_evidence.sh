@@ -7,10 +7,11 @@ if [[ $# -ne 2 ]]; then
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+source "$ROOT/compiler/self_host/scripts/worker_limit.sh"
 IMAGE=${TERLAN_SELF_HOST_IMAGE:-}
 SOURCES=$1
 OUTPUT=$2
-JOBS=${TERLAN_SELF_HOST_JOBS:-8}
+JOBS=$(self_host_worker_limit "${TERLAN_SELF_HOST_JOBS:-8}")
 
 if [[ -z "$IMAGE" || ! -x "$IMAGE" ]]; then
     echo "TERLAN_SELF_HOST_IMAGE must name an executable self-host image" >&2
@@ -20,11 +21,6 @@ if [[ ! -s "$SOURCES" ]]; then
     echo "source manifest is missing or empty: $SOURCES" >&2
     exit 2
 fi
-if [[ ! "$JOBS" =~ ^[1-9][0-9]*$ ]]; then
-    echo "TERLAN_SELF_HOST_JOBS must be a positive integer" >&2
-    exit 2
-fi
-
 mkdir -p "$OUTPUT/tokens" "$OUTPUT/syntax" "$OUTPUT/semantic-common" \
     "$OUTPUT/semantic-supplemental" "$OUTPUT/pending"
 export IMAGE OUTPUT

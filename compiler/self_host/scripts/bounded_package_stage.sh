@@ -10,7 +10,8 @@ IMAGE=$1
 SOURCES=$2
 OUTPUT=$3
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-JOBS=${TERLAN_SELF_HOST_JOBS:-8}
+source "$ROOT/compiler/self_host/scripts/worker_limit.sh"
+JOBS=$(self_host_worker_limit "${TERLAN_SELF_HOST_JOBS:-8}")
 BATCH_UNITS=${TERLAN_SELF_HOST_BATCH_UNITS:-8}
 
 if [[ ! -x "$IMAGE" ]]; then
@@ -19,10 +20,6 @@ if [[ ! -x "$IMAGE" ]]; then
 fi
 if [[ ! -s "$SOURCES" ]]; then
     echo "source manifest is missing or empty: $SOURCES" >&2
-    exit 2
-fi
-if [[ ! "$JOBS" =~ ^[1-9][0-9]*$ ]]; then
-    echo "TERLAN_SELF_HOST_JOBS must be a positive integer" >&2
     exit 2
 fi
 if [[ ! "$BATCH_UNITS" =~ ^[1-9][0-9]*$ ]]; then
