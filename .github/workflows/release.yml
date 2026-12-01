@@ -275,10 +275,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     needs: [revision, dependency-audit]
     if: ${{ needs.revision.outputs.reuse-release-evidence != 'true' }}
-    timeout-minutes: ${{ matrix.target == 'macos-x86_64' && 150 || 90 }}
-    # LLVM's optimized Terlan codegen can exhaust rustc's default worker stack
-    # on the Intel macOS runner. Keep one explicit envelope for validation and
-    # the subsequent archive build so they exercise the same compiler setup.
+    timeout-minutes: 15
+    # LLVM's optimized Terlan codegen needs a larger worker stack on Intel
+    # macOS. Every platform still shares the same hard fifteen-minute ceiling.
     env:
       RUST_MIN_STACK: "33554432"
     strategy:
@@ -328,6 +327,8 @@ jobs:
         run: cargo test --profile dev --locked -p terlan-process-owner
 
       - name: Validate target-native AOT consumers
+        # Exact Compiler CI owns the Rust test suite. Platform jobs own the
+        # release archive, package consumer, binary smoke, and installer smoke.
         run: make tvm-aot-platform-target-check
         env:
           TERLAN_MATRIX_TARGET: ${{ matrix.target }}

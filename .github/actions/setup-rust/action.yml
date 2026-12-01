@@ -160,6 +160,7 @@ runs:
         key: ${{ steps.compiled-cache-key.outputs.value }}
         restore-keys: |
           terlan-rust-dependencies-v1-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
+        save-always: true
 
     - name: Install exact Rust toolchain
       shell: bash
