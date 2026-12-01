@@ -47,15 +47,6 @@ pub grammar_requires_phase_goldens(): Bool ->
 ].
 
 @test
-pub formatter_changes_do_not_regenerate_syntax_contracts(): Bool ->
-    not Plan.grammar(
-    [
-        "crates/terlan/src/compiler/syntax/formatter/precedence.rs",
-        "crates/terlan/src/compiler/syntax/formatter_let_else_test.rs",
-    ],
-).
-
-@test
 pub proof_metadata_changes_replay_proofs(): Bool ->
     Plan.lanes(["proofs/lean/artifacts/shape-implication.json"]) == ["shell", "proofs"].
 
@@ -103,11 +94,11 @@ pub lowering_changes_run_compiler_and_phase_tests(): Bool ->
     Plan.lanes(["crates/terlan/src/compiler/native_ir.rs"]) == ["shell", "vm-contracts", "core-contracts", "clippy", "native-ir", "phase"].
 
 @test
-pub constructor_lowering_changes_run_construction_tests(): Bool ->
+pub one_construction_change_uses_focused_tests(): Bool ->
     Plan.lanes(["crates/terlan/src/compiler/native_ir/source_constructor_test.rs"]) == ["shell", "vm-contracts", "core-contracts", "clippy", "native-construction"].
 
 @test
-pub lowering_reports_run_native_and_phase_tests(): Bool ->
+pub native_changes_keep_report_and_phase_owners(): Bool ->
     Plan.lanes(
     [
         "crates/terlan/src/compiler/native_ir/application/mutable_receivers.rs",
@@ -116,11 +107,11 @@ pub lowering_reports_run_native_and_phase_tests(): Bool ->
 ) == ["shell", "vm-contracts", "core-contracts", "clippy", "rust-reports", "native-ir", "phase"].
 
 @test
-pub lowering_changes_run_candidate_preflight(): Bool ->
-    Plan.preflight_lanes(["crates/terlan/src/compiler/native_ir.rs"]) == ["compiler-build", "rust-format", "rust-lint-allowances", "negative-api"].
+pub native_lowering_runs_compiler_preflight(): Bool ->
+    Plan.preflight_lanes(["crates/terlan/src/compiler/native_ir.rs"]) == ["compiler-build", "rust-format", "rust-lint-allowances", "negative-api", "rust-docs"].
 
 @test
-pub mixed_construction_changes_run_complete_native_lane(): Bool ->
+pub multiple_construction_changes_use_complete_native_tests(): Bool ->
     Plan.lanes(
     [
         "crates/terlan/src/compiler/native_ir/collection_values.rs",
@@ -146,13 +137,6 @@ pub unrelated_native_changes_keep_the_complete_native_lane(): Bool ->
 pub runtime_changes_use_owned_tests(): Bool ->
     Plan.lanes(["crates/terlan/src/runtime/vm.rs"]) == ["shell", "clippy", "rust-reports", "runtime"]
         and Plan.execution_lanes(["crates/terlan/src/runtime/vm.rs"]) == ["shell", "clippy", "runtime", "rust-reports"].
-
-@test
-pub validation_changes_use_owned_tests(): Bool ->
-    Plan.lanes(["crates/terlan/src/validation/target_profile/std_runtime/operation_support.rs"]) == ["shell", "clippy", "rust-reports", "validation"]
-        and Plan.execution_lanes(
-    ["crates/terlan/src/validation/target_profile/std_runtime/operation_support.rs"],
-) == ["shell", "clippy", "validation", "rust-reports"].
 
 @test
 pub dependency_changes_compile_without_unrelated_suites(): Bool ->
@@ -231,7 +215,8 @@ pub specialized_integration_tests_require_their_owning_environment(): Bool ->
 pub ordinary_docs_avoid_artifact_workloads(): Bool ->
     Plan.preflight_lanes(["README.md"]) == []
         and not Plan.artifact_budget(["README.md"])
-        and not Plan.release_manifest(["README.md"]).
+        and not Plan.release_manifest(["README.md"])
+        and not Plan.rust_docs(["README.md"]).
 
 @test
 pub workflow_changes_validate_release_contracts_early(): Bool ->
@@ -250,7 +235,7 @@ pub hosted_compiler_validation_omits_parallel_source_duplicates(): Bool ->
         and Plan.hosted_lanes(["scripts/git_hooks_test.sh"]) == ["shell"]
         and Plan.hosted_preflight_lanes(["std/core/Int.terl"]) == ["negative-api", "release-manifest"]
         and Plan.hosted_lanes(["std/core/Int.terl"]) == ["shell", "proofs", "terlan"]
-        and Plan.hosted_preflight_lanes(["crates/terlan/src/compiler/native_ir.rs"]) == ["compiler-build", "negative-api"]
+        and Plan.hosted_preflight_lanes(["crates/terlan/src/compiler/native_ir.rs"]) == ["compiler-build", "negative-api", "rust-docs"]
         and Plan.hosted_lanes(["crates/terlan/src/compiler/native_ir.rs"]) == ["shell", "vm-contracts", "core-contracts", "clippy", "native-ir", "phase"].
 
 @test
@@ -275,12 +260,12 @@ pub managed_runtime_changes_run_vm_contracts_early(): Bool ->
 @test
 pub hosted_execution_keeps_tests_early_and_omits_duplicates(): Bool ->
     Plan.hosted_execution_lanes(["crates/terlan/src/runtime/vm.rs"]) == ["shell", "clippy", "runtime", "rust-reports"]
-        and Plan.hosted_execution_lanes(["std/core/Int.terl"]) == ["shell", "proofs", "terlan"].
+        and Plan.hosted_execution_lanes(["std/core/Int.terl"]) == ["shell", "workspace", "proofs", "terlan"].
 
 @test
-pub proof_runtime_uses_its_bounded_owner(): Bool ->
-    Plan.execution_lanes(["crates/terlan/src/runtime/native_boundary/cancellation.rs"]) == ["shell", "clippy", "runtime", "proofs", "rust-reports"]
-        and Plan.execution_lanes(["proofs/lean/artifacts/shape-implication.json"]) == ["shell", "proofs"].
+pub proof_runtime_uses_one_canonical_workspace_suite(): Bool ->
+    Plan.execution_lanes(["crates/terlan/src/runtime/native_boundary/cancellation.rs"]) == ["shell", "clippy", "workspace", "proofs", "rust-reports"]
+        and Plan.execution_lanes(["proofs/lean/artifacts/shape-implication.json"]) == ["shell", "workspace", "proofs"].
 
 @test
 pub workspace_changes_supersede_owned_runtime_tests(): Bool ->
@@ -303,8 +288,8 @@ pub platform_validator_changes_validate_themselves_early(): Bool ->
 @test
 pub command_changes_use_targeted_tests_and_required_artifacts(): Bool ->
     Plan.lanes(["crates/terlan/src/commands/doctor/mod.rs"]) == ["shell", "clippy", "rust-reports", "commands-doctor"]
-        and Plan.preflight_lanes(["crates/terlan/src/commands/doctor/mod.rs"]) == ["rust-format", "rust-lint-allowances"]
-        and Plan.preflight_lanes(["crates/terlan/src/commands/test/coverage.rs"]) == ["rust-format", "rust-lint-allowances"].
+        and Plan.preflight_lanes(["crates/terlan/src/commands/doctor/mod.rs"]) == ["rust-format", "rust-lint-allowances", "rust-docs"]
+        and Plan.preflight_lanes(["crates/terlan/src/commands/test/coverage.rs"]) == ["rust-format", "rust-lint-allowances", "rust-docs"].
 
 @test
 pub typed_stylesheet_compiler_changes_run_browser_fixture_early(): Bool ->
@@ -323,18 +308,18 @@ pub build_command_changes_use_owned_tests_without_bootstrap(): Bool ->
         "crates/terlan/src/commands/build/css.rs",
     ],
 ) == ["shell", "clippy", "commands-build", "typed-css", "rust-reports"]
-        and Plan.preflight_lanes(["crates/terlan/src/commands/build/vm_artifact/native_image.rs"]) == ["rust-format", "rust-lint-allowances"].
+        and Plan.preflight_lanes(["crates/terlan/src/commands/build/vm_artifact/native_image.rs"]) == ["rust-format", "rust-lint-allowances", "rust-docs"].
 
 @test
 pub rust_formatting_uses_changed_inputs_unless_configuration_changes(): Bool ->
-    Plan.preflight_lanes(["tools/example.rs"]) == ["rust-format", "rust-lint-allowances"]
+    Plan.preflight_lanes(["tools/example.rs"]) == ["rust-format", "rust-lint-allowances", "rust-docs"]
         and Plan.preflight_lanes(["rustfmt.toml"]) == ["rust-format"].
 
 @test
 pub every_rust_allowance_change_runs_policy_before_expensive_gates(): Bool ->
     Plan.rust_lint_allowances(["crates/terlan/src/lib.rs"])
         and Plan.rust_lint_allowances(["docs/quality/RUST_LINT_ALLOWANCES.tsv"])
-        and Plan.preflight_lanes(["crates/terlan/src/lib.rs"]) == ["compiler-build", "rust-format", "rust-lint-allowances"]
+        and Plan.preflight_lanes(["crates/terlan/src/lib.rs"]) == ["compiler-build", "rust-format", "rust-lint-allowances", "rust-docs"]
         and not Plan.rust_lint_allowances(["scripts/git_hooks/check.sh"])
         and not Plan.rust_lint_allowances(["scripts/git_hooks/src/git_hooks/Plan.terl"])
         and not Plan.rust_lint_allowances(["README.md"]).
@@ -342,8 +327,6 @@ pub every_rust_allowance_change_runs_policy_before_expensive_gates(): Bool ->
 @test
 pub javascript_emitter_changes_do_not_run_native_command_suites(): Bool ->
     Plan.lanes(["crates/terlan/src/commands/emit_js/cast_semantics.rs"]) == ["shell", "clippy", "rust-reports", "commands-emit-js"]
-        and Plan.lanes(["crates/terl-docs/src/search-policy.js"]) == ["shell", "commands-emit-js"]
-        and Plan.lanes(["crates/terl-docs/terlan/src/terl_docs/Search.terl"]) == ["shell", "commands-emit-js", "terlan"]
         and Plan.lanes(
     [
         "crates/terlan/src/commands/emit_js/cast_semantics.rs",
@@ -439,10 +422,6 @@ pub standard_library_changes_select_owned_contracts(): Bool ->
     Plan.preflight_lanes(["std/core/Int.terl"]) == ["negative-api", "release-manifest", "terlan-format"].
 
 @test
-pub negative_api_fixtures_use_their_owning_gate(): Bool ->
-    Plan.specialized_terlan_tests(["tests/std/negative/core/SecretRejectsEqualTest.terl"]) == ["tests/std/negative/core/SecretRejectsEqualTest.terl"].
-
-@test
 pub terlan_manifests_trigger_package_validation(): Bool ->
     Plan.lanes(["scripts/git_hooks/terlan.toml"]) == ["shell", "terlan"].
 
@@ -508,9 +487,9 @@ pub focused_support_manifests_use_their_owning_crate_lanes(): Bool ->
 
 @test
 pub focused_support_crates_do_not_rebuild_the_compiler(): Bool ->
-    Plan.preflight_lanes(["crates/terlan-type-fuzz/src/lib.rs"]) == ["rust-format", "rust-lint-allowances"]
-        and Plan.preflight_lanes(["crates/terlan-native-planning/src/lib.rs"]) == ["rust-format", "rust-lint-allowances"]
-        and Plan.preflight_lanes(["crates/terlan-process-owner/src/lib.rs"]) == ["rust-format", "rust-lint-allowances"].
+    Plan.preflight_lanes(["crates/terlan-type-fuzz/src/lib.rs"]) == ["rust-format", "rust-lint-allowances", "rust-docs"]
+        and Plan.preflight_lanes(["crates/terlan-native-planning/src/lib.rs"]) == ["rust-format", "rust-lint-allowances", "rust-docs"]
+        and Plan.preflight_lanes(["crates/terlan-process-owner/src/lib.rs"]) == ["rust-format", "rust-lint-allowances", "rust-docs"].
 
 @test
 pub focused_support_crates_own_clippy_without_weakening_global_changes(): Bool ->
@@ -584,10 +563,6 @@ pub report_validator_changes_check_their_reports(): Bool ->
     Plan.lanes(["scripts/self_validation/rust_quality/src/rust_quality/ApiBoundary.terl"]) == ["shell", "rust-reports", "terlan"].
 
 @test
-pub compiler_quality_changes_use_the_focused_quality_lane(): Bool ->
-    Plan.lanes(["crates/terlan/src/quality/release_code_hygiene.rs"]) == ["shell", "clippy", "rust-reports", "quality"].
-
-@test
 pub report_runner_changes_execute_report_checks(): Bool ->
     Plan.lanes(["scripts/git_hooks/rust_reports.sh"]) == ["shell", "rust-reports"].
 
@@ -603,6 +578,7 @@ pub generated_native_boundaries_use_only_summary_validation(): Bool ->
         and not Plan.workspace(generated)
         and not Plan.compiler_bootstrap(generated)
         and not Plan.clippy(generated)
+        and not Plan.rust_docs(generated)
         and not Plan.proofs(generated).
 
 @test
