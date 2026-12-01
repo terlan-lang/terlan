@@ -3,6 +3,7 @@
  */
 module self_host.SelfHostParallelInterfaceDriver.
 
+import self_host.SelfHostProcessBatchPlan.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -40,14 +41,14 @@ has_duplicate(values: List[String]): Bool ->
 @pure
 identities(values: List[InterfaceWorkerJob]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.identity | identities(rest)]
     }.
 
 @pure
 outputs(values: List[InterfaceWorkerJob]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.output | outputs(rest)]
     }.
 
@@ -85,9 +86,9 @@ job_count(values: List[InterfaceWorkerJob]): Int ->
 @pure
 take_jobs(values: List[InterfaceWorkerJob], count: Int): List[InterfaceWorkerJob] ->
     if {
-        count <= 0 -> List.new[InterfaceWorkerJob]();
+        count <= 0 -> List[InterfaceWorkerJob]();
         true -> case values {
-            [] -> List.new[InterfaceWorkerJob]();
+            [] -> List[InterfaceWorkerJob]();
             [value | rest] -> [value | take_jobs(rest, count - 1)]
         }
     }.
@@ -97,30 +98,42 @@ drop_jobs(values: List[InterfaceWorkerJob], count: Int): List[InterfaceWorkerJob
     if {
         count <= 0 -> values;
         true -> case values {
-            [] -> List.new[InterfaceWorkerJob]();
+            [] -> List[InterfaceWorkerJob]();
             [_ | rest] -> drop_jobs(rest, count - 1)
         }
     }.
 
 @pure
-batch_width(values: List[InterfaceWorkerJob], worker_limit: Int): Int ->
-    let count = job_count(values);
-    if {
-        count <= worker_limit -> 1;
-        true -> (count + worker_limit - 1) div worker_limit
+job_batches(values: List[InterfaceWorkerJob], width: Int): List[List[InterfaceWorkerJob]] ->
+    case values {
+        [] -> List[List[InterfaceWorkerJob]]();
+        _ -> [take_jobs(values, width) | job_batches(drop_jobs(values, width), width)]
     }.
 
 @pure
-job_batches(values: List[InterfaceWorkerJob], width: Int): List[List[InterfaceWorkerJob]] ->
-    case values {
-        [] -> List.new[List[InterfaceWorkerJob]]();
-        _ -> [take_jobs(values, width) | job_batches(drop_jobs(values, width), width)]
+take_batches(values: List[List[InterfaceWorkerJob]], count: Int): List[List[InterfaceWorkerJob]] ->
+    if {
+        count <= 0 -> List[List[InterfaceWorkerJob]]();
+        true -> case values {
+            [] -> List[List[InterfaceWorkerJob]]();
+            [value | rest] -> [value | take_batches(rest, count - 1)]
+        }
+    }.
+
+@pure
+drop_batches(values: List[List[InterfaceWorkerJob]], count: Int): List[List[InterfaceWorkerJob]] ->
+    if {
+        count <= 0 -> values;
+        true -> case values {
+            [] -> List[List[InterfaceWorkerJob]]();
+            [_ | rest] -> drop_batches(rest, count - 1)
+        }
     }.
 
 @pure
 job_arguments(values: List[InterfaceWorkerJob]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.input | [value.output | job_arguments(rest)]]
     }.
 
@@ -130,7 +143,7 @@ commands(
     timeout_ms: Int,
 ): List[Command] ->
     case values {
-        [] -> List.new[Command]();
+        [] -> List[Command]();
         [value | rest] ->
             [Process.command(worker_program)
     .with_arguments(["interface-units" | job_arguments(value)])
@@ -168,10 +181,19 @@ output_succeeded(job: InterfaceWorkerJob, value: Output): Bool ->
     }.
 
 completion_succeeded(job: InterfaceWorkerJob, value: BatchCompletion): Bool ->
-    case {value.output, value.error} {
-        {Some(output), None} -> output_succeeded(job, output);
-        {None, Some(reason)} -> report_process_error(reason);
-        _ -> report(String.concat([job.identity, ": invalid process completion envelope"]))
+    case value.output {
+        Some(output) ->
+            case value.error {
+                None -> output_succeeded(job, output);
+                Some(_) ->
+                    report(String.concat([job.identity, ": invalid process completion envelope"]))
+            };
+        None ->
+            case value.error {
+                Some(reason) -> report_process_error(reason);
+                None ->
+                    report(String.concat([job.identity, ": invalid process completion envelope"]))
+            }
     }.
 
 jobs_succeeded(values: List[InterfaceWorkerJob]): Bool ->
@@ -201,10 +223,17 @@ batch_output_succeeded(jobs: List[InterfaceWorkerJob], value: Output): Bool ->
     }.
 
 batch_completion_succeeded(jobs: List[InterfaceWorkerJob], value: BatchCompletion): Bool ->
-    case {value.output, value.error} {
-        {Some(output), None} -> batch_output_succeeded(jobs, output);
-        {None, Some(reason)} -> report_process_error(reason);
-        _ -> report("invalid interface process shard completion envelope")
+    case value.output {
+        Some(output) ->
+            case value.error {
+                None -> batch_output_succeeded(jobs, output);
+                Some(_) -> report("invalid interface process shard completion envelope")
+            };
+        None ->
+            case value.error {
+                Some(reason) -> report_process_error(reason);
+                None -> report("invalid interface process shard completion envelope")
+            }
     }.
 
 completions_succeeded(
@@ -220,6 +249,26 @@ completions_succeeded(
         _ -> report("interface process batch returned an invalid completion count")
     }.
 
+run_batch_waves(
+    worker_program: String,
+    batches: List[List[InterfaceWorkerJob]],
+    worker_limit: Int,
+): Bool ->
+    case batches {
+        [] -> true;
+        _ ->
+            let wave = take_batches(batches, worker_limit);
+            let remaining = drop_batches(batches, worker_limit);
+            case Process.run_many(Process.batch(commands(worker_program, wave, 900_000), worker_limit)) {
+                Err(reason) -> report_process_error(reason);
+                Ok(output) ->
+                    if {
+                        completions_succeeded(wave, output.completions) -> run_batch_waves(worker_program, remaining, worker_limit);
+                        true -> false
+                    }
+            }
+    }.
+
 /**
  * Runs interface jobs with a VM-enforced OS-process concurrency bound.
  */
@@ -227,11 +276,10 @@ pub run(worker_program: String, values: List[InterfaceWorkerJob], worker_limit: 
     case plan(values, worker_limit) {
         Err(reason) -> report(reason);
         Ok(planned) ->
-            let batches = job_batches(planned, batch_width(planned, worker_limit));
-            case Process.run_many(
-                Process.batch(commands(worker_program, batches, 1_800_000), worker_limit),
-            ) {
-                Err(reason) -> report_process_error(reason);
-                Ok(output) -> completions_succeeded(batches, output.completions)
-            }
+            let batches =
+                job_batches(
+                    planned,
+                    SelfHostProcessBatchPlan.width(job_count(planned), worker_limit),
+                );
+            run_batch_waves(worker_program, batches, worker_limit)
     }.
