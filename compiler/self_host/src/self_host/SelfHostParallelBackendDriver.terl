@@ -1,21 +1,20 @@
-/** VM-process execution for bounded self-hosted backend compilation batches. */
+/**
+ * VM-process execution for bounded self-hosted backend compilation batches.
+ */
 module self_host.SelfHostParallelBackendDriver.
-
-import std.collections.List.
-import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok, Result}.
-import std.core.{Bool, Int, String, Unit}.
-import std.vm.{Message, Process}.
-import std.vm.Process.{ActorMessage}.
 
 import self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
 import self_host.SelfHostWorkerOrchestrator.{WorkerSchedulerState}.
 import self_host.SelfHostWorkerPlan.{WorkerBatch}.
-import self_host.ProjectedInterfaceCatalog.
-import self_host.SelfHostWorkerOrchestrator.
+import self_host.{ProjectedInterfaceCatalog, SelfHostWorkerOrchestrator}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Bool, Int, String, Unit}.
+import std.vm.Process.{ActorMessage}.
+import std.vm.{Message, Process}.
 
-
-const BACKEND_WORKER_ENTRY: Int = 7001.
+const BACKEND_WORKER_ENTRY: Int = 7_001.
 
 pub struct BackendWorkerJob {
     identity: String,
@@ -42,7 +41,7 @@ pub struct BackendWorkerCommand {
 
 pub constructor BackendWorkerCommand {
     (job: BackendWorkerJob, catalog: InterfaceCatalog, reply_to: std.vm.Process.Process[BackendWorkerReply]): BackendWorkerCommand ->
-        BackendWorkerCommand { job: job, catalog: catalog, reply_to: reply_to }
+        BackendWorkerCommand {job: job, catalog: catalog, reply_to: reply_to}
 }.
 
 pub struct BackendWorkerReply {
@@ -52,7 +51,7 @@ pub struct BackendWorkerReply {
 
 pub constructor BackendWorkerReply {
     (identity: String, success: Bool): BackendWorkerReply ->
-        BackendWorkerReply { identity: identity, success: success }
+        BackendWorkerReply {identity: identity, success: success}
 }.
 
 struct ActiveBackendWorker {
@@ -62,7 +61,7 @@ struct ActiveBackendWorker {
 
 constructor ActiveBackendWorker {
     (identity: String, process: std.vm.Process.Process[BackendWorkerCommand]): ActiveBackendWorker ->
-        ActiveBackendWorker { identity: identity, process: process }
+        ActiveBackendWorker {identity: identity, process: process}
 }.
 
 @pure
@@ -111,12 +110,13 @@ append[T](left: List[T], right: List[T]): List[T] ->
 valid_paths(values: List[BackendWorkerJob]): Bool ->
     case values {
         [] -> true;
-        [value | rest] -> value.identity != ""
-            and value.input != ""
-            and value.output != ""
-            and value.diagnostics != ""
-            and value.output != value.diagnostics
-            and valid_paths(rest)
+        [value | rest] ->
+            value.identity != ""
+                and value.input != ""
+                and value.output != ""
+                and value.diagnostics != ""
+                and value.output != value.diagnostics
+                and valid_paths(rest)
     }.
 
 @pure
@@ -150,11 +150,13 @@ job_identities(values: List[BackendWorkerJob]): List[String] ->
 batches(values: List[BackendWorkerJob], width: Int, index: Int): List[WorkerBatch] ->
     case values {
         [] -> List[WorkerBatch]();
-        [_ | _] -> [WorkerBatch(index, job_identities(take_jobs(values, width)))
-            | batches(drop_jobs(values, width), width, index + 1)]
+        [_ | _] ->
+            [WorkerBatch(index, job_identities(take_jobs(values, width))) | batches(drop_jobs(values, width), width, index + 1)]
     }.
 
-/** Validates jobs and constructs deterministic bounded execution batches. */
+/**
+ * Validates jobs and constructs deterministic bounded execution batches.
+ */
 @pure
 pub plan(values: List[BackendWorkerJob], worker_limit: Int): Result[List[WorkerBatch], String] ->
     let job_identities = identities(values);
@@ -173,10 +175,11 @@ pub plan(values: List[BackendWorkerJob], worker_limit: Int): Result[List[WorkerB
 job(identity: String, values: List[BackendWorkerJob]): Option[BackendWorkerJob] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            value.identity == identity -> Some(value);
-            true -> job(identity, rest)
-        }
+        [value | rest] ->
+            if {
+                value.identity == identity -> Some(value);
+                true -> job(identity, rest)
+            }
     }.
 
 @pure
@@ -190,17 +193,19 @@ active_contains(identity: String, values: List[ActiveBackendWorker]): Bool ->
 remove_active(identity: String, values: List[ActiveBackendWorker]): List[ActiveBackendWorker] ->
     case values {
         [] -> List[ActiveBackendWorker]();
-        [value | rest] -> if {
-            value.identity == identity -> rest;
-            true -> [value | remove_active(identity, rest)]
-        }
+        [value | rest] ->
+            if {
+                value.identity == identity -> rest;
+                true -> [value | remove_active(identity, rest)]
+            }
     }.
 
 cancel_active(values: List[ActiveBackendWorker]): Unit ->
     case values {
         [] -> Unit;
-        [value | rest] -> let _cancelled = Process.cancel[BackendWorkerCommand](value.process);
-        cancel_active(rest)
+        [value | rest] ->
+            let _cancelled = Process.cancel[BackendWorkerCommand](value.process);
+            cancel_active(rest)
     }.
 
 spawn_workers(
@@ -211,22 +216,29 @@ spawn_workers(
 ): Result[List[ActiveBackendWorker], String] ->
     case modules {
         [] -> Ok(List[ActiveBackendWorker]());
-        [identity | rest] -> case job(identity, jobs) {
-            None -> Err("worker batch names an unknown backend job");
-            Some(value) -> let process = Process.spawn[BackendWorkerCommand](
-                Process.entry[BackendWorkerCommand](BACKEND_WORKER_ENTRY),
-            );
-            let _linked = Process.link[BackendWorkerCommand](process);
-            let _sent = Process.send[BackendWorkerCommand](
-                process,
-                Message.wrap[BackendWorkerCommand](BackendWorkerCommand(value, catalog, reply_to)),
-            );
-            case spawn_workers(rest, jobs, catalog, reply_to) {
-                Err(reason) -> let _cancelled = Process.cancel[BackendWorkerCommand](process);
-                Err(reason);
-                Ok(active) -> Ok([ActiveBackendWorker(identity, process) | active])
+        [identity | rest] ->
+            case job(identity, jobs) {
+                None -> Err("worker batch names an unknown backend job");
+                Some(value) ->
+                    let process =
+                        Process.spawn[BackendWorkerCommand](
+                            Process.entry[BackendWorkerCommand](BACKEND_WORKER_ENTRY),
+                        );
+                    let _linked = Process.link[BackendWorkerCommand](process);
+                    let _sent =
+                        Process.send[BackendWorkerCommand](
+                            process,
+                            Message.wrap[BackendWorkerCommand](
+                                BackendWorkerCommand(value, catalog, reply_to),
+                            ),
+                        );
+                    case spawn_workers(rest, jobs, catalog, reply_to) {
+                        Err(reason) ->
+                            let _cancelled = Process.cancel[BackendWorkerCommand](process);
+                            Err(reason);
+                        Ok(active) -> Ok([ActiveBackendWorker(identity, process) | active])
+                    }
             }
-        }
     }.
 
 run_state(
@@ -238,11 +250,12 @@ run_state(
         SelfHostWorkerOrchestrator.finished(state) -> SelfHostWorkerOrchestrator.succeeded(state);
         true -> case SelfHostWorkerOrchestrator.dispatch(state) {
             Err(_) -> false;
-            Ok(dispatched) -> let reply_to = Process.current[BackendWorkerReply]();
-            case spawn_workers(dispatched.modules, jobs, catalog, reply_to) {
-                Err(_) -> false;
-                Ok(active) -> collect_batch(dispatched.state, active, jobs, catalog)
-            }
+            Ok(dispatched) ->
+                let reply_to = Process.current[BackendWorkerReply]();
+                case spawn_workers(dispatched.modules, jobs, catalog, reply_to) {
+                    Err(_) -> false;
+                    Ok(active) -> collect_batch(dispatched.state, active, jobs, catalog)
+                }
         }
     }.
 
@@ -254,51 +267,71 @@ collect_batch(
 ): Bool ->
     case active {
         [] -> run_state(state, jobs, catalog);
-        [_ | _] -> let reply = Message.unwrap[BackendWorkerReply](Process.receive[BackendWorkerReply]());
-        if {
-            not active_contains(reply.identity, active) -> let _cancelled = cancel_active(active);
-            false;
-            true -> case SelfHostWorkerOrchestrator.complete(state, reply.identity, reply.success) {
-                Err(_) -> let _cancelled = cancel_active(active);
+        [_ | _] ->
+            collect_reply(
+                Message.unwrap[BackendWorkerReply](Process.receive[BackendWorkerReply]()),
+                state,
+                active,
+                jobs,
+                catalog,
+            )
+    }.
+
+collect_reply(
+    reply: BackendWorkerReply,
+    state: WorkerSchedulerState,
+    active: List[ActiveBackendWorker],
+    jobs: List[BackendWorkerJob],
+    catalog: InterfaceCatalog,
+): Bool ->
+    if {
+        not active_contains(reply.identity, active) -> let _cancelled = cancel_active(active);
+        false;
+        true -> case SelfHostWorkerOrchestrator.complete(state, reply.identity, reply.success) {
+            Err(_) ->
+                let _cancelled = cancel_active(active);
                 false;
-                Ok(next) -> if {
+            Ok(next) ->
+                if {
                     not reply.success -> let _cancelled = cancel_active(remove_active(reply.identity, active));
                     false;
-                    true -> collect_batch(
-                        next,
-                        remove_active(reply.identity, active),
-                        jobs,
-                        catalog,
-                    )
+                    true -> collect_batch(next, remove_active(reply.identity, active), jobs, catalog)
                 }
-            }
         }
     }.
 
-/** Runs backend jobs with at most worker_limit VM processes at a time. */
+run_valid(values: List[BackendWorkerJob], catalog: InterfaceCatalog, worker_limit: Int): Bool ->
+    when {
+        Ok(worker_batches) <- plan(values, worker_limit);
+        Ok(state) <- SelfHostWorkerOrchestrator.start(worker_batches)
+    } else {
+        _ -> false
+    };
+    run_state(state, values, catalog).
+
+/**
+ * Runs backend jobs with at most worker_limit VM processes at a time.
+ */
 @target.vm {process_mailbox: true}
 pub run(values: List[BackendWorkerJob], catalog: InterfaceCatalog, worker_limit: Int): Bool ->
     if {
         not catalog.valid -> false;
-        true -> case plan(values, worker_limit) {
-            Err(_) -> false;
-            Ok(worker_batches) -> case SelfHostWorkerOrchestrator.start(worker_batches) {
-                Err(_) -> false;
-                Ok(state) -> run_state(state, values, catalog)
-            }
-        }
+        true -> run_valid(values, catalog, worker_limit)
     }.
 
-/** Static image entry used by all compiler backend worker processes. */
+/**
+ * Static image entry used by all compiler backend worker processes.
+ */
 @target.vm {process_mailbox: true}
 pub spawn_7001(): Unit ->
     let command = Message.unwrap[BackendWorkerCommand](Process.receive[BackendWorkerCommand]());
-    let success = ProjectedInterfaceCatalog.write_backend_catalog(
-        command.job.input,
-        command.catalog,
-        command.job.output,
-        command.job.diagnostics,
-    );
+    let success =
+        ProjectedInterfaceCatalog.write_backend_catalog(
+            command.job.input,
+            command.catalog,
+            command.job.output,
+            command.job.diagnostics,
+        );
     Process.send[BackendWorkerReply](
         command.reply_to,
         Message.wrap[BackendWorkerReply](BackendWorkerReply(command.job.identity, success)),

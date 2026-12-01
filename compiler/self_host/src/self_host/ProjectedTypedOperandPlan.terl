@@ -1,15 +1,10 @@
-/** Derives operand type evidence for canonical semantic IR instructions. */
+/**
+ * Derives operand type evidence for canonical semantic IR instructions.
+ */
 module self_host.ProjectedTypedOperandPlan.
 
-import std.core.String.
-
 import self_host.SelfHostIrSyntax.{IrParameter}.
-import self_host.SelfHostSemanticIrSyntax.{
-    SemanticBlockPlan,
-    SemanticFunctionPlan,
-    SemanticInstructionPlan,
-    SemanticModulePlan
-}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Float, Int, String}.
@@ -21,30 +16,33 @@ pub struct OperandTypeBinding {
 
 pub constructor OperandTypeBinding {
     (name: String, type_name: String): OperandTypeBinding ->
-        OperandTypeBinding { name: name, type_name: type_name }
+        OperandTypeBinding {name: name, type_name: type_name}
 }.
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
-    case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
 
 @pure
 parameter_bindings(values: List[IrParameter]): List[OperandTypeBinding] ->
     case values {
         [] -> List[OperandTypeBinding]();
-        [value | rest] -> [OperandTypeBinding(value.name, value.type_name)
-            | parameter_bindings(rest)]
+        [value | rest] ->
+            [OperandTypeBinding(value.name, value.type_name) | parameter_bindings(rest)]
     }.
 
 @pure
 instruction_binding(value: SemanticInstructionPlan): List[OperandTypeBinding] ->
-    case value.result {
-        None -> List[OperandTypeBinding]();
-        Some(name) -> case value.resolved_type {
-            None -> List[OperandTypeBinding]();
-            Some(type_name) -> [OperandTypeBinding(name, type_name)]
-        }
-    }.
+    when {
+        Some(name) <- value.result;
+        Some(type_name) <- value.resolved_type
+    } else {
+        _ -> List[OperandTypeBinding]()
+    };
+    [OperandTypeBinding(name, type_name)].
 
 @pure
 instruction_bindings(values: List[SemanticInstructionPlan]): List[OperandTypeBinding] ->
@@ -86,10 +84,7 @@ operand_type(value: String, bindings: List[OperandTypeBinding]): Option[String] 
     }.
 
 @pure
-operand_types(
-    values: List[String],
-    bindings: List[OperandTypeBinding],
-): List[Option[String]] ->
+operand_types(values: List[String], bindings: List[OperandTypeBinding]): List[Option[String]] ->
     case values {
         [] -> List[Option[String]]();
         [value | rest] -> [operand_type(value, bindings) | operand_types(rest, bindings)]
@@ -102,14 +97,15 @@ instructions(
 ): List[SemanticInstructionPlan] ->
     case values {
         [] -> List[SemanticInstructionPlan]();
-        [value | rest] -> [SemanticInstructionPlan(
-            value.opcode,
-            value.result,
-            value.operands,
-            operand_types(value.operands, bindings),
-            value.resolved_type,
-            value.continuation_ordinal,
-        ) | instructions(rest, bindings)]
+        [value | rest] ->
+            [SemanticInstructionPlan(
+    value.opcode,
+    value.result,
+    value.operands,
+    operand_types(value.operands, bindings),
+    value.resolved_type,
+    value.continuation_ordinal,
+) | instructions(rest, bindings)]
     }.
 
 @pure
@@ -119,11 +115,8 @@ blocks(
 ): List[SemanticBlockPlan] ->
     case values {
         [] -> List[SemanticBlockPlan]();
-        [value | rest] -> [SemanticBlockPlan(
-            value.label,
-            instructions(value.instructions, bindings),
-            value.terminator,
-        ) | blocks(rest, bindings)]
+        [value | rest] ->
+            [SemanticBlockPlan(value.label, instructions(value.instructions, bindings), value.terminator) | blocks(rest, bindings)]
     }.
 
 @pure
@@ -149,7 +142,9 @@ functions(values: List[SemanticFunctionPlan]): List[SemanticFunctionPlan] ->
         [value | rest] -> [function(value) | functions(rest)]
     }.
 
-/** Adds canonical operand type vectors to every semantic instruction. */
+/**
+ * Adds canonical operand type vectors to every semantic instruction.
+ */
 @pure
 pub annotate(value: SemanticModulePlan): SemanticModulePlan ->
     SemanticModulePlan(value.name, value.structs, functions(value.functions)).

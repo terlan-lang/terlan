@@ -1,19 +1,12 @@
-/** Rewrites semantic IR plan types to resolver-owned canonical spellings. */
+/**
+ * Rewrites semantic IR plan types to resolver-owned canonical spellings.
+ */
 module self_host.ProjectedCanonicalIrPlan.
 
-import self_host.CanonicalLexer.
-import self_host.CanonicalToken.{CanonicalToken}.
-import self_host.ProjectedCanonicalType.
-import self_host.ProjectedTypeParser.
 import self_host.ProjectedTypeResolutionSyntax.{ProjectedTypeResolution}.
-import self_host.ProjectionAdapter.
 import self_host.SelfHostIrSyntax.{IrParameter, IrStructField, IrStructLayout}.
-import self_host.SelfHostSemanticIrSyntax.{
-    SemanticBlockPlan,
-    SemanticFunctionPlan,
-    SemanticInstructionPlan,
-    SemanticModulePlan
-}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan}.
+import self_host.{CanonicalLexer, CanonicalToken, ProjectedCanonicalType, ProjectedTypeParser, ProjectionAdapter}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -23,10 +16,11 @@ import std.core.String.
 without_eof(values: List[CanonicalToken]): List[CanonicalToken] ->
     case values {
         [] -> List[CanonicalToken]();
-        [value | rest] -> if {
-            value.terminal == "eof" -> without_eof(rest);
-            true -> [value | without_eof(rest)]
-        }
+        [value | rest] ->
+            if {
+                value.terminal == "eof" -> without_eof(rest);
+                true -> [value | without_eof(rest)]
+            }
     }.
 
 @pure
@@ -34,25 +28,19 @@ canonical_type(value: String, resolution: ProjectedTypeResolution): Result[Strin
     let lexical = CanonicalLexer.lex(value);
     if {
         not lexical.valid -> Err(String.append("canonical ABI type lexing failed: ", value));
-        true ->
-            let projected = ProjectionAdapter.rewrite(value, without_eof(lexical.tokens));
-            let parsed = ProjectedTypeParser.parse(projected);
-            if {
-                not parsed.valid -> Err(String.concat([
-                    "canonical ABI type parsing failed for `",
-                    value,
-                    "`: ",
-                    parsed.message,
-                ]));
-                true -> case parsed.node {
-                    None -> Err(String.append("canonical ABI type is empty: ", value));
-                    Some(node) -> ProjectedCanonicalType.qualify(
-                        node,
-                        resolution,
-                        List[String](),
-                    )
-                }
+        true -> let projected = ProjectionAdapter.rewrite(value, without_eof(lexical.tokens));
+        let parsed = ProjectedTypeParser.parse(projected);
+        if {
+            not parsed.valid -> Err(
+                String.concat(
+                    ["canonical ABI type parsing failed for `", value, "`: ", parsed.message],
+                ),
+            );
+            true -> case parsed.node {
+                None -> Err(String.append("canonical ABI type is empty: ", value));
+                Some(node) -> ProjectedCanonicalType.qualify(node, resolution, List[String]())
             }
+        }
     }.
 
 @pure
@@ -62,10 +50,11 @@ canonical_optional(
 ): Result[Option[String], String] ->
     case value {
         None -> Ok(None);
-        Some(type_name) -> case canonical_type(type_name, resolution) {
-            Err(message) -> Err(message);
-            Ok(canonical) -> Ok(Some(canonical))
-        }
+        Some(type_name) ->
+            case canonical_type(type_name, resolution) {
+                Err(message) -> Err(message);
+                Ok(canonical) -> Ok(Some(canonical))
+            }
     }.
 
 @pure
@@ -75,13 +64,15 @@ canonical_optional_types(
 ): Result[List[Option[String]], String] ->
     case values {
         [] -> Ok(List[Option[String]]());
-        [value | rest] -> case canonical_optional(value, resolution) {
-            Err(message) -> Err(message);
-            Ok(canonical) -> case canonical_optional_types(rest, resolution) {
+        [value | rest] ->
+            case canonical_optional(value, resolution) {
                 Err(message) -> Err(message);
-                Ok(output) -> Ok([canonical | output])
+                Ok(canonical) ->
+                    case canonical_optional_types(rest, resolution) {
+                        Err(message) -> Err(message);
+                        Ok(output) -> Ok([canonical | output])
+                    }
             }
-        }
     }.
 
 @pure
@@ -91,13 +82,15 @@ parameters(
 ): Result[List[IrParameter], String] ->
     case values {
         [] -> Ok(List[IrParameter]());
-        [value | rest] -> case canonical_type(value.type_name, resolution) {
-            Err(message) -> Err(message);
-            Ok(type_name) -> case parameters(rest, resolution) {
+        [value | rest] ->
+            case canonical_type(value.type_name, resolution) {
                 Err(message) -> Err(message);
-                Ok(output) -> Ok([IrParameter(value.name, type_name) | output])
+                Ok(type_name) ->
+                    case parameters(rest, resolution) {
+                        Err(message) -> Err(message);
+                        Ok(output) -> Ok([IrParameter(value.name, type_name) | output])
+                    }
             }
-        }
     }.
 
 @pure
@@ -107,23 +100,29 @@ instructions(
 ): Result[List[SemanticInstructionPlan], String] ->
     case values {
         [] -> Ok(List[SemanticInstructionPlan]());
-        [value | rest] -> case canonical_optional(value.resolved_type, resolution) {
-            Err(message) -> Err(message);
-            Ok(resolved_type) -> case canonical_optional_types(value.operand_types, resolution) {
+        [value | rest] ->
+            case canonical_optional(value.resolved_type, resolution) {
                 Err(message) -> Err(message);
-                Ok(operand_types) -> case instructions(rest, resolution) {
-                    Err(message) -> Err(message);
-                    Ok(output) -> Ok([SemanticInstructionPlan(
-                        value.opcode,
-                        value.result,
-                        value.operands,
-                        operand_types,
-                        resolved_type,
-                        value.continuation_ordinal,
-                    ) | output])
-                }
+                Ok(resolved_type) ->
+                    case canonical_optional_types(value.operand_types, resolution) {
+                        Err(message) -> Err(message);
+                        Ok(operand_types) ->
+                            case instructions(rest, resolution) {
+                                Err(message) -> Err(message);
+                                Ok(output) ->
+                                    Ok(
+                                        [SemanticInstructionPlan(
+    value.opcode,
+    value.result,
+    value.operands,
+    operand_types,
+    resolved_type,
+    value.continuation_ordinal,
+) | output],
+                                    )
+                            }
+                    }
             }
-        }
     }.
 
 @pure
@@ -133,17 +132,18 @@ blocks(
 ): Result[List[SemanticBlockPlan], String] ->
     case values {
         [] -> Ok(List[SemanticBlockPlan]());
-        [value | rest] -> case instructions(value.instructions, resolution) {
-            Err(message) -> Err(message);
-            Ok(block_instructions) -> case blocks(rest, resolution) {
+        [value | rest] ->
+            case instructions(value.instructions, resolution) {
                 Err(message) -> Err(message);
-                Ok(output) -> Ok([SemanticBlockPlan(
-                    value.label,
-                    block_instructions,
-                    value.terminator,
-                ) | output])
+                Ok(block_instructions) ->
+                    case blocks(rest, resolution) {
+                        Err(message) -> Err(message);
+                        Ok(output) ->
+                            Ok(
+                                [SemanticBlockPlan(value.label, block_instructions, value.terminator) | output],
+                            )
+                    }
             }
-        }
     }.
 
 @pure
@@ -153,33 +153,37 @@ functions(
 ): Result[List[SemanticFunctionPlan], String] ->
     case values {
         [] -> Ok(List[SemanticFunctionPlan]());
-        [value | rest] -> case parameters(value.parameters, resolution) {
-            Err(message) -> Err(message);
-            Ok(function_parameters) -> case canonical_optional(
-                value.resolved_return_type,
-                resolution,
-            ) {
+        [value | rest] ->
+            case parameters(value.parameters, resolution) {
                 Err(message) -> Err(message);
-                Ok(return_type) -> case blocks(value.blocks, resolution) {
-                    Err(message) -> Err(message);
-                    Ok(function_blocks) -> case functions(rest, resolution) {
+                Ok(function_parameters) ->
+                    case canonical_optional(value.resolved_return_type, resolution) {
                         Err(message) -> Err(message);
-                        Ok(output) -> Ok([SemanticFunctionPlan(
-                            value.module_name,
-                            value.name,
-                            value.arity,
-                            value.capture_count,
-                            value.receiver_mutable,
-                            value.receiver_command,
-                            function_parameters,
-                            return_type,
-                            function_blocks,
-                            value.native_symbol,
-                        ) | output])
+                        Ok(return_type) ->
+                            case blocks(value.blocks, resolution) {
+                                Err(message) -> Err(message);
+                                Ok(function_blocks) ->
+                                    case functions(rest, resolution) {
+                                        Err(message) -> Err(message);
+                                        Ok(output) ->
+                                            Ok(
+                                                [SemanticFunctionPlan(
+    value.module_name,
+    value.name,
+    value.arity,
+    value.capture_count,
+    value.receiver_mutable,
+    value.receiver_command,
+    function_parameters,
+    return_type,
+    function_blocks,
+    value.native_symbol,
+) | output],
+                                            )
+                                    }
+                            }
                     }
-                }
             }
-        }
     }.
 
 @pure
@@ -189,13 +193,15 @@ struct_fields(
 ): Result[List[IrStructField], String] ->
     case values {
         [] -> Ok(List[IrStructField]());
-        [value | rest] -> case canonical_type(value.type_name, resolution) {
-            Err(message) -> Err(message);
-            Ok(type_name) -> case struct_fields(rest, resolution) {
+        [value | rest] ->
+            case canonical_type(value.type_name, resolution) {
                 Err(message) -> Err(message);
-                Ok(output) -> Ok([IrStructField(value.name, type_name) | output])
+                Ok(type_name) ->
+                    case struct_fields(rest, resolution) {
+                        Err(message) -> Err(message);
+                        Ok(output) -> Ok([IrStructField(value.name, type_name) | output])
+                    }
             }
-        }
     }.
 
 @pure
@@ -205,16 +211,20 @@ structs(
 ): Result[List[IrStructLayout], String] ->
     case values {
         [] -> Ok(List[IrStructLayout]());
-        [value | rest] -> case struct_fields(value.fields, resolution) {
-            Err(message) -> Err(message);
-            Ok(fields) -> case structs(rest, resolution) {
+        [value | rest] ->
+            case struct_fields(value.fields, resolution) {
                 Err(message) -> Err(message);
-                Ok(output) -> Ok([IrStructLayout(value.name, fields) | output])
+                Ok(fields) ->
+                    case structs(rest, resolution) {
+                        Err(message) -> Err(message);
+                        Ok(output) -> Ok([IrStructLayout(value.name, fields) | output])
+                    }
             }
-        }
     }.
 
-/** Canonicalizes every ABI-visible type position in one semantic plan. */
+/**
+ * Canonicalizes every ABI-visible type position in one semantic plan.
+ */
 @pure
 pub canonicalize(
     value: SemanticModulePlan,
@@ -222,12 +232,10 @@ pub canonicalize(
 ): Result[SemanticModulePlan, String] ->
     case structs(value.structs, resolution) {
         Err(message) -> Err(message);
-        Ok(module_structs) -> case functions(value.functions, resolution) {
-            Err(message) -> Err(message);
-            Ok(module_functions) -> Ok(SemanticModulePlan(
-                value.name,
-                module_structs,
-                module_functions,
-            ))
-        }
+        Ok(module_structs) ->
+            case functions(value.functions, resolution) {
+                Err(message) -> Err(message);
+                Ok(module_functions) ->
+                    Ok(SemanticModulePlan(value.name, module_structs, module_functions))
+            }
     }.

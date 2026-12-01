@@ -1,21 +1,15 @@
-/** Normalized self-hosted public documentation model and Markdown renderer. */
+/**
+ * Normalized self-hosted public documentation model and Markdown renderer.
+ */
 module self_host.SelfHostDocumentation.
 
-import std.core.String.
-
+import self_host.CanonicalToken.{CanonicalToken, CommentToken, DocCommentToken, ModuleDocCommentToken}.
+import self_host.SelfHostToolingDocument.{ToolingDocument}.
+import self_host.Syntax.{AnnotationSchemaDeclaration, ConfigDeclaration, ConstFunctionDeclaration, ConstantDeclaration, ConstructorDeclaration, ExportDeclaration, FunctionDeclaration, ImportDeclaration, MethodDeclaration, NativeDeclaration, OpaqueTypeDeclaration, ShapeDeclaration, StructDeclaration, TemplateDeclaration, TraitDeclaration, TraitImplDeclaration, TypeDeclaration, UnknownDeclaration}.
+import self_host.{DeclarationSyntax, ProjectedDeclarationLowering, SelfHostToolingDocument, TokenSegment, TokenSegmenter}.
 import std.collections.List.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.{Bool, Int, String}.
-
-import self_host.CanonicalToken.{CanonicalToken, CommentToken, DocCommentToken, ModuleDocCommentToken}.
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
-import self_host.SelfHostToolingDocument.{ToolingDocument}.
-import self_host.Syntax.{AnnotationSchemaDeclaration, ConfigDeclaration, ConstFunctionDeclaration, ConstantDeclaration, ConstructorDeclaration, ExportDeclaration, FunctionDeclaration, ImportDeclaration, MethodDeclaration, NativeDeclaration, OpaqueTypeDeclaration, ShapeDeclaration, StructDeclaration, TemplateDeclaration, TraitDeclaration, TraitImplDeclaration, TypeDeclaration, UnknownDeclaration}.
-import self_host.TokenSegment.{TokenSegment}.
-import self_host.ProjectedDeclarationLowering.
-import self_host.SelfHostToolingDocument.
-import self_host.TokenSegmenter.
-
 
 pub struct DocumentationItem {
     kind: String,
@@ -27,23 +21,16 @@ pub struct DocumentationItem {
 }.
 
 pub constructor DocumentationItem {
-    (
-        kind: String,
-        name: String,
-        signature: String,
-        docs: String,
-        start_byte: Int,
-        end_byte: Int,
-    ): DocumentationItem -> DocumentationItem {
-        kind: kind,
-        name: name,
-        signature: signature,
-        docs: docs,
-        start_byte: start_byte,
-        end_byte: end_byte,
-    }
+    (kind: String, name: String, signature: String, docs: String, start_byte: Int, end_byte: Int): DocumentationItem ->
+        DocumentationItem {
+            kind: kind,
+            name: name,
+            signature: signature,
+            docs: docs,
+            start_byte: start_byte,
+            end_byte: end_byte,
+        }
 }.
-
 
 pub struct DocumentationModule {
     valid: Bool,
@@ -54,19 +41,14 @@ pub struct DocumentationModule {
 }.
 
 pub constructor DocumentationModule {
-    (
-        valid: Bool,
-        module_name: String,
-        module_docs: String,
-        items: List[DocumentationItem],
-        message: String,
-    ): DocumentationModule -> DocumentationModule {
-        valid: valid,
-        module_name: module_name,
-        module_docs: module_docs,
-        items: items,
-        message: message,
-    }
+    (valid: Bool, module_name: String, module_docs: String, items: List[DocumentationItem], message: String): DocumentationModule ->
+        DocumentationModule {
+            valid: valid,
+            module_name: module_name,
+            module_docs: module_docs,
+            items: items,
+            message: message,
+        }
 }.
 
 @pure
@@ -78,10 +60,8 @@ is_trivia(value: CanonicalToken): Bool ->
 @pure
 clean_doc(value: String): String ->
     if {
-        String.starts_with(value, "///") or String.starts_with(value, "//!") ->
-            String.trim(value.utf8_slice(3, value.byte_size() - 3));
-        String.starts_with(value, "/**") and value.byte_size() >= 5 ->
-            String.trim(value.utf8_slice(3, value.byte_size() - 5));
+        String.starts_with(value, "///") or String.starts_with(value, "//!") -> String.trim(value.utf8_slice(3, value.byte_size() - 3));
+        String.starts_with(value, "/**") and value.byte_size() >= 5 -> String.trim(value.utf8_slice(3, value.byte_size() - 5));
         true -> String.trim(value)
     }.
 
@@ -94,31 +74,27 @@ append_doc(output: String, value: String): String ->
     }.
 
 @pure
-leading_docs(
-    values: List[CanonicalToken],
-    module_docs: Bool,
-    output: String,
-): String ->
+leading_docs(values: List[CanonicalToken], module_docs: Bool, output: String): String ->
     case values {
         [] -> output;
-        [value | rest] -> if {
-            value.category == ModuleDocCommentToken and module_docs ->
-                leading_docs(rest, module_docs, append_doc(output, clean_doc(value.text)));
-            value.category == DocCommentToken and not module_docs ->
-                leading_docs(rest, module_docs, append_doc(output, clean_doc(value.text)));
-            value.category == CommentToken -> leading_docs(rest, module_docs, output);
-            true -> output
-        }
+        [value | rest] ->
+            if {
+                value.category == ModuleDocCommentToken and module_docs -> leading_docs(rest, module_docs, append_doc(output, clean_doc(value.text)));
+                value.category == DocCommentToken and not module_docs -> leading_docs(rest, module_docs, append_doc(output, clean_doc(value.text)));
+                value.category == CommentToken -> leading_docs(rest, module_docs, output);
+                true -> output
+            }
     }.
 
 @pure
 first_significant(values: List[CanonicalToken]): Int ->
     case values {
         [] -> -1;
-        [value | rest] -> if {
-            is_trivia(value) -> first_significant(rest);
-            true -> value.start_byte
-        }
+        [value | rest] ->
+            if {
+                is_trivia(value) -> first_significant(rest);
+                true -> value.start_byte
+            }
     }.
 
 @pure
@@ -163,7 +139,10 @@ documentable(value: DeclarationSyntax): Bool ->
 
 @pure
 item_name(value: DeclarationSyntax): String ->
-    if { value.name != "" -> value.name; true -> kind(value) }.
+    if {
+        value.name != "" -> value.name;
+        true -> kind(value)
+    }.
 
 @pure
 items(
@@ -171,26 +150,26 @@ items(
     segments: List[TokenSegment],
     declarations: List[DeclarationSyntax],
 ): Result[List[DocumentationItem], String] ->
-    case { segments, declarations } {
+    case {segments, declarations} {
         {[], []} -> Ok(List[DocumentationItem]());
-        {[segment | segment_rest], [declaration | declaration_rest]} -> case items(
-            source,
-            segment_rest,
-            declaration_rest,
-        ) {
-            Err(reason) -> Err(reason);
-            Ok(rest) -> if {
-                not documentable(declaration) -> Ok(rest);
-                true -> Ok([DocumentationItem(
-                    kind(declaration),
-                    item_name(declaration),
-                    signature(source, segment),
-                    leading_docs(segment.tokens, false, ""),
-                    declaration.span.start_byte,
-                    declaration.span.end_byte,
-                ) | rest])
-            }
-        };
+        {[segment | segment_rest], [declaration | declaration_rest]} ->
+            case items(source, segment_rest, declaration_rest) {
+                Err(reason) -> Err(reason);
+                Ok(rest) ->
+                    if {
+                        not documentable(declaration) -> Ok(rest);
+                        true -> Ok(
+                            [DocumentationItem(
+    kind(declaration),
+    item_name(declaration),
+    signature(source, segment),
+    leading_docs(segment.tokens, false, ""),
+    declaration.span.start_byte,
+    declaration.span.end_byte,
+) | rest],
+                        )
+                    }
+            };
         _ -> Err("documentation declaration segments do not match projected declarations")
     }.
 
@@ -198,10 +177,13 @@ items(
 missing_docs(values: List[DocumentationItem]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if {
-            value.docs == "" -> String.concat(["public ", value.kind, " `", value.name, "` is missing documentation"]);
-            true -> missing_docs(rest)
-        }
+        [value | rest] ->
+            if {
+                value.docs == "" -> String.concat(
+                    ["public ", value.kind, " `", value.name, "` is missing documentation"],
+                );
+                true -> missing_docs(rest)
+            }
     }.
 
 @pure
@@ -209,25 +191,35 @@ build_document(value: ToolingDocument): DocumentationModule ->
     let segments = TokenSegmenter.split(value.canonical_tokens).segments;
     let lowered = ProjectedDeclarationLowering.lower(value.frontend.surface);
     case segments {
-        [] -> DocumentationModule(false, lowered.name, "", [], "documentation source has no module segment");
-        [module_segment | declaration_segments] -> case items(
-            value.source,
-            declaration_segments,
-            lowered.declarations,
-        ) {
-            Err(reason) -> DocumentationModule(false, lowered.name, "", [], reason);
-            Ok(documentation_items) -> let missing = missing_docs(documentation_items);
+        [] ->
             DocumentationModule(
-                missing == "",
+                false,
                 lowered.name,
-                leading_docs(module_segment.tokens, true, ""),
-                documentation_items,
-                if { missing == "" -> "ok"; true -> missing },
-            )
-        }
+                "",
+                [],
+                "documentation source has no module segment",
+            );
+        [module_segment | declaration_segments] ->
+            case items(value.source, declaration_segments, lowered.declarations) {
+                Err(reason) -> DocumentationModule(false, lowered.name, "", [], reason);
+                Ok(documentation_items) ->
+                    let missing = missing_docs(documentation_items);
+                    DocumentationModule(
+                        missing == "",
+                        lowered.name,
+                        leading_docs(module_segment.tokens, true, ""),
+                        documentation_items,
+                        if {
+                            missing == "" -> "ok";
+                            true -> missing
+                        },
+                    )
+            }
     }.
 
-/** Builds validated public documentation from the shared tooling document. */
+/**
+ * Builds validated public documentation from the shared tooling document.
+ */
 @pure
 pub build(source: String): DocumentationModule ->
     let document = SelfHostToolingDocument.build(source);
@@ -240,24 +232,45 @@ pub build(source: String): DocumentationModule ->
 render_items(values: List[DocumentationItem]): String ->
     case values {
         [] -> "";
-        [value | rest] -> String.concat([
-            "\n## ", value.name, "\n\n",
-            "**", value.kind, "**\n\n",
-            "```terlan\n", value.signature, "\n```\n\n",
-            value.docs, "\n",
-            render_items(rest),
-        ])
+        [value | rest] ->
+            String.concat(
+                [
+                    "\n## ",
+                    value.name,
+                    "\n\n",
+                    "**",
+                    value.kind,
+                    "**\n\n",
+                    "```terlan\n",
+                    value.signature,
+                    "\n```\n\n",
+                    value.docs,
+                    "\n",
+                    render_items(rest),
+                ],
+            )
     }.
 
-/** Renders deterministic source-order Markdown for one validated module. */
+/**
+ * Renders deterministic source-order Markdown for one validated module.
+ */
 @pure
 pub markdown(value: DocumentationModule): Result[String, String] ->
     if {
         not value.valid -> Err(value.message);
-        true -> Ok(String.concat([
-            "# ", value.module_name, "\n\n",
-            value.module_docs,
-            if { value.module_docs == "" -> ""; true -> "\n" },
-            render_items(value.items),
-        ]))
+        true -> Ok(
+            String.concat(
+                [
+                    "# ",
+                    value.module_name,
+                    "\n\n",
+                    value.module_docs,
+                    if {
+                        value.module_docs == "" -> "";
+                        true -> "\n"
+                    },
+                    render_items(value.items),
+                ],
+            ),
+        )
     }.

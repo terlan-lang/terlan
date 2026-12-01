@@ -1,4 +1,6 @@
-/** Direct imported-interface identities for dependency-scoped package caching. */
+/**
+ * Direct imported-interface identities for dependency-scoped package caching.
+ */
 module self_host.SelfHostPackageDependencies.
 
 import self_host.ProjectedInterfaceCatalog.
@@ -45,8 +47,7 @@ selected_modules_at(parent: String, values: List[String]): List[String] ->
             let name = without_alias(value);
             if {
                 name == "" -> selected_modules_at(parent, rest);
-                true -> [String.concat([parent, ".", name])
-                    | selected_modules_at(parent, rest)]
+                true -> [String.concat([parent, ".", name]) | selected_modules_at(parent, rest)]
             }
     }.
 
@@ -55,66 +56,56 @@ declaration_modules(declaration: String): List[String] ->
     let normalized = declaration.trim();
     if {
         not normalized.starts_with("import ") -> List[String]();
-        true ->
-            let imported = normalized.utf8_slice(7, normalized.byte_size() - 7).trim();
-            let typed = if {
-                imported.starts_with("type ") ->
-                    imported.utf8_slice(5, imported.byte_size() - 5).trim();
+        true -> let imported = normalized.utf8_slice(7, normalized.byte_size() - 7).trim();
+        let typed =
+            if {
+                imported.starts_with("type ") -> imported.utf8_slice(5, imported.byte_size() - 5).trim();
                 true -> imported
             };
-            let body = if {
+        let body =
+            if {
                 typed.ends_with(".") -> typed.utf8_slice(0, typed.byte_size() - 1).trim();
                 true -> typed
             };
-            case body.split(".{") {
-                [parent, selected] ->
-                    let items = if {
-                        selected.ends_with("}") ->
-                            selected.utf8_slice(0, selected.byte_size() - 1);
+        case body.split(".{") {
+            [parent, selected] ->
+                let items =
+                    if {
+                        selected.ends_with("}") -> selected.utf8_slice(0, selected.byte_size() - 1);
                         true -> selected
                     };
-                    [parent.trim() | selected_modules(parent.trim(), items)];
-                _ -> [without_alias(body)]
-            }
+                [parent.trim() | selected_modules(parent.trim(), items)];
+            _ -> [without_alias(body)]
+        }
     }.
 
 @pure
-collect_imports(
-    lines: List[String],
-    declaration: String,
-    values: List[String],
-): List[String] ->
+collect_imports(lines: List[String], declaration: String, values: List[String]): List[String] ->
     case lines {
-        [] -> if {
-            declaration == "" -> values;
-            true -> append(values, declaration_modules(declaration))
-        };
+        [] ->
+            if {
+                declaration == "" -> values;
+                true -> append(values, declaration_modules(declaration))
+            };
         [line | rest] ->
             let normalized = line.trim();
             if {
-                declaration != "" ->
-                    let combined = String.concat([declaration, " ", normalized]);
-                    if {
-                        normalized.ends_with(".") -> collect_imports(
-                            rest,
-                            "",
-                            append(values, declaration_modules(combined)),
-                        );
-                        true -> collect_imports(rest, combined, values)
-                    };
+                declaration != "" -> let combined = String.concat([declaration, " ", normalized]);
+                if {
+                    normalized.ends_with(".") -> collect_imports(rest, "", append(values, declaration_modules(combined)));
+                    true -> collect_imports(rest, combined, values)
+                };
                 normalized.starts_with("import ") -> if {
-                    normalized.ends_with(".") -> collect_imports(
-                        rest,
-                        "",
-                        append(values, declaration_modules(normalized)),
-                    );
+                    normalized.ends_with(".") -> collect_imports(rest, "", append(values, declaration_modules(normalized)));
                     true -> collect_imports(rest, normalized, values)
                 };
                 true -> collect_imports(rest, "", values)
             }
     }.
 
-/** Returns source-ordered module candidates named by imports. */
+/**
+ * Returns source-ordered module candidates named by imports.
+ */
 @pure
 pub imports(source: String): List[String] ->
     collect_imports(source.split("\n"), "", List[String]()).
@@ -129,43 +120,45 @@ matches_import(module_name: String, imported: List[String]): Bool ->
                 or matches_import(module_name, rest)
     }.
 
-dependency_fields(
-    values: List[DependencyInterface],
-    imported: List[String],
-): List[String] ->
+dependency_fields(values: List[DependencyInterface], imported: List[String]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> if {
-            matches_import(value.module_name, imported) ->
-                [value.module_name | [value.text | dependency_fields(rest, imported)]];
-            true -> dependency_fields(rest, imported)
-        }
+        [value | rest] ->
+            if {
+                matches_import(value.module_name, imported) -> [value.module_name | [value.text | dependency_fields(rest, imported)]];
+                true -> dependency_fields(rest, imported)
+            }
     }.
 
-/** Loads and decodes the package interface catalog exactly once. */
+/**
+ * Loads and decodes the package interface catalog exactly once.
+ */
 pub load(paths: List[String]): Result[List[DependencyInterface], String] ->
     case paths {
         [] -> Ok(List[DependencyInterface]());
-        [path | rest] -> case File.read_text(path) {
-            Err(_reason) -> Err(String.concat(["cannot read package interface: ", path]));
-            Ok(text) -> case ProjectedInterfaceCatalog.decode(text) {
-                None -> Err(String.concat(["cannot decode package interface: ", path]));
-                Some(catalog) -> case load(rest) {
-                    Err(reason) -> Err(reason);
-                    Ok(values) -> Ok([DependencyInterface(catalog.module_name, text) | values])
-                }
+        [path | rest] ->
+            case File.read_text(path) {
+                Err(_reason) -> Err(String.concat(["cannot read package interface: ", path]));
+                Ok(text) ->
+                    case ProjectedInterfaceCatalog.decode(text) {
+                        None -> Err(String.concat(["cannot decode package interface: ", path]));
+                        Some(catalog) ->
+                            case load(rest) {
+                                Err(reason) -> Err(reason);
+                                Ok(values) ->
+                                    Ok([DependencyInterface(catalog.module_name, text) | values])
+                            }
+                    }
             }
-        }
     }.
 
-/** Hashes exactly the local interfaces imported by one source module. */
+/**
+ * Hashes exactly the local interfaces imported by one source module.
+ */
 pub identity(source_path: String, interfaces: List[DependencyInterface]): String ->
     case File.read_text(source_path) {
         Err(_reason) -> "";
         Ok(source) ->
             let fields = dependency_fields(interfaces, imports(source));
-            Hash.sha256_domain_framed(
-                "terlan.self-host.direct-interface-dependencies/v1",
-                fields,
-            )
+            Hash.sha256_domain_framed("terlan.self-host.direct-interface-dependencies/v1", fields)
     }.

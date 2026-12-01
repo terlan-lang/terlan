@@ -1,15 +1,14 @@
-/** JSON and filesystem adapter for ten-layer bootstrap convergence. */
+/**
+ * JSON and filesystem adapter for ten-layer bootstrap convergence.
+ */
 module self_host.SelfHostConvergenceTool.
 
-import std.core.Int.
-
-import std.core.String.
-
-import self_host.SelfHostConvergenceEvidence.{ConvergenceEvidence, StageEvidence}.
 import self_host.SelfHostConvergenceEvidence.
+import self_host.SelfHostConvergenceEvidence.{ConvergenceEvidence, StageEvidence}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.{Int, String}.
 import std.data.Json.
 import std.io.File.
 
@@ -31,7 +30,9 @@ document(value: StageEvidence): Json ->
         .put("runtime_behavior", Json.string(value.runtime_behavior))
         .put("executable_artifacts", Json.string(value.executable_artifacts)).
 
-/** Renders canonical compact stage evidence. */
+/**
+ * Renders canonical compact stage evidence.
+ */
 pub render(value: StageEvidence): Option[String] ->
     case Json.stringify(document(value)) {
         Ok(text) -> Some(text);
@@ -40,7 +41,11 @@ pub render(value: StageEvidence): Option[String] ->
 
 string_value(value: Json): Option[String] ->
     case value.as_string() {
-        Ok(text) -> if { text == "" -> None; true -> Some(text) };
+        Ok(text) ->
+            if {
+                text == "" -> None;
+                true -> Some(text)
+            };
         Err(_reason) -> None
     }.
 
@@ -53,48 +58,57 @@ string_field(document: Json, name: String): Option[String] ->
 fields(document: Json, names: List[String]): Option[List[String]] ->
     case names {
         [] -> Some(List[String]());
-        [name | rest] -> case string_field(document, name) {
-            None -> None;
-            Some(value) -> case fields(document, rest) {
-                None -> None;
-                Some(values) -> Some([value | values])
-            }
-        }
+        [name | rest] ->
+            when {
+                Some(value) <- string_field(document, name);
+                Some(values) <- fields(document, rest)
+            } else {
+                _ -> None
+            };
+            Some([value | values])
     }.
 
 decode_document(document: Json): Option[StageEvidence] ->
     case string_field(document, "schema") {
-        Some(schema) where schema == SCHEMA -> case fields(document, [
-            "tokens",
-            "syntax",
-            "interfaces",
-            "diagnostics",
-            "typed_syntax",
-            "core_ir",
-            "actor_ir",
-            "managed_layouts",
-            "runtime_behavior",
-            "executable_artifacts",
-        ]) {
-            Some([tokens, syntax, interfaces, diagnostics, typed_syntax, core_ir, actor_ir, managed_layouts, runtime_behavior, executable_artifacts]) ->
-                Some(StageEvidence(
-                    tokens,
-                    syntax,
-                    interfaces,
-                    diagnostics,
-                    typed_syntax,
-                    core_ir,
-                    actor_ir,
-                    managed_layouts,
-                    runtime_behavior,
-                    executable_artifacts,
-                ));
-            _ -> None
-        };
+        Some(schema) where schema == SCHEMA ->
+            case fields(
+                document,
+                [
+                    "tokens",
+                    "syntax",
+                    "interfaces",
+                    "diagnostics",
+                    "typed_syntax",
+                    "core_ir",
+                    "actor_ir",
+                    "managed_layouts",
+                    "runtime_behavior",
+                    "executable_artifacts",
+                ],
+            ) {
+                Some([tokens, syntax, interfaces, diagnostics, typed_syntax, core_ir, actor_ir, managed_layouts, runtime_behavior, executable_artifacts]) ->
+                    Some(
+                        StageEvidence(
+                            tokens,
+                            syntax,
+                            interfaces,
+                            diagnostics,
+                            typed_syntax,
+                            core_ir,
+                            actor_ir,
+                            managed_layouts,
+                            runtime_behavior,
+                            executable_artifacts,
+                        ),
+                    );
+                _ -> None
+            };
         _ -> None
     }.
 
-/** Decodes only the exact versioned evidence schema with non-empty digests. */
+/**
+ * Decodes only the exact versioned evidence schema with non-empty digests.
+ */
 pub decode(text: String): Option[StageEvidence] ->
     case Json.parse(text) {
         Ok(document) -> decode_document(document);
@@ -116,13 +130,24 @@ difference_lines(values: List[String]): String ->
 
 @pure
 report(value: ConvergenceEvidence): String ->
-    String.concat([
-        "schema\tterlan.self-host.convergence-report/v1\n",
-        "converged\t", if { value.converged -> "true"; true -> "false" }, "\n",
-        "compared_layers\t", Int.to_string(value.compared_layers), "\n",
-        "first_difference\t", value.first_difference, "\n",
-        difference_lines(value.differences),
-    ]).
+    String.concat(
+        [
+            "schema\tterlan.self-host.convergence-report/v1\n",
+            "converged\t",
+            if {
+                value.converged -> "true";
+                true -> "false"
+            },
+            "\n",
+            "compared_layers\t",
+            Int.to_string(value.compared_layers),
+            "\n",
+            "first_difference\t",
+            value.first_difference,
+            "\n",
+            difference_lines(value.differences),
+        ],
+    ).
 
 write_report(path: String, value: ConvergenceEvidence): Bool ->
     case File.write_text(path, report(value)) {
@@ -130,14 +155,21 @@ write_report(path: String, value: ConvergenceEvidence): Bool ->
         Err(_reason) -> false
     }.
 
-compare_candidate(reference: StageEvidence, candidate: Option[StageEvidence], output: String): Bool ->
+compare_candidate(
+    reference: StageEvidence,
+    candidate: Option[StageEvidence],
+    output: String,
+): Bool ->
     case candidate {
         None -> false;
-        Some(value) -> let comparison = SelfHostConvergenceEvidence.compare(reference, value);
+        Some(value) ->
+            let comparison = SelfHostConvergenceEvidence.compare(reference, value);
             write_report(output, comparison) and comparison.converged
     }.
 
-/** Compares two retained stage files and writes ordered mismatch evidence. */
+/**
+ * Compares two retained stage files and writes ordered mismatch evidence.
+ */
 pub compare_files(reference: String, candidate: String, output: String): Bool ->
     case read(reference) {
         None -> false;

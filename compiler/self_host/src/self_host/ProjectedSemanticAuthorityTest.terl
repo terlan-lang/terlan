@@ -1,9 +1,9 @@
-/** End-to-end projected type and guard authority contracts. */
+/**
+ * End-to-end projected type and guard authority contracts.
+ */
 module self_host.ProjectedSemanticAuthorityTest.
 
-import self_host.CanonicalLexer.
-import self_host.ProjectedFrontend.
-import self_host.ProjectedSemanticAnalysis.
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedSemanticAnalysis}.
 import std.collections.List.
 
 analyze(source: String): self_host.ProjectedSemanticSyntax.ProjectedSemanticModule ->

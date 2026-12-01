@@ -1,15 +1,12 @@
-/** Deterministic Terlan source-closure discovery for bootstrap stages. */
+/**
+ * Deterministic Terlan source-closure discovery for bootstrap stages.
+ */
 module self_host.SelfHostSourceClosure.
 
-import std.core.String.
-
-
-import std.core.Result.{Err, Ok, Result}.
 import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.{Bool, String}.
-import std.io.Directory.
-import std.io.File.
-
+import std.io.{Directory, File}.
 
 struct ClosureState {
     queue: List[String],
@@ -25,25 +22,27 @@ struct DependencyRecord {
 
 constructor ClosureState {
     (queue: List[String], seen: List[String], unresolved: List[String]): ClosureState ->
-        ClosureState {
-            queue: queue,
-            seen: seen,
-            unresolved: unresolved,
-        }
+        ClosureState {queue: queue, seen: seen, unresolved: unresolved}
 }.
 
 constructor DependencyRecord {
     (path: String, module_name: String, imports: List[String]): DependencyRecord ->
-        DependencyRecord { path: path, module_name: module_name, imports: imports }
+        DependencyRecord {path: path, module_name: module_name, imports: imports}
 }.
 
 @pure
 append_strings(left: List[String], right: List[String]): List[String] ->
-    case left { [] -> right; [value | rest] -> [value | append_strings(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append_strings(rest, right)]
+    }.
 
 @pure
 reverse_strings_at(values: List[String], output: List[String]): List[String] ->
-    case values { [] -> output; [value | rest] -> reverse_strings_at(rest, [value | output]) }.
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_strings_at(rest, [value | output])
+    }.
 
 @pure
 reverse_strings(values: List[String]): List[String] ->
@@ -51,7 +50,10 @@ reverse_strings(values: List[String]): List[String] ->
 
 @pure
 contains(values: List[String], target: String): Bool ->
-    case values { [] -> false; [value | rest] -> value == target or contains(rest, target) }.
+    case values {
+        [] -> false;
+        [value | rest] -> value == target or contains(rest, target)
+    }.
 
 @pure
 source_file(path: String): Bool ->
@@ -63,7 +65,11 @@ source_file(path: String): Bool ->
 add_path(path: String, state: ClosureState): ClosureState ->
     if {
         not source_file(path) or contains(state.seen, path) -> state;
-        true -> ClosureState(queue = append_strings(state.queue, [path]), seen = [path | state.seen], unresolved = state.unresolved)
+        true -> ClosureState(
+            queue = append_strings(state.queue, [path]),
+            seen = [path | state.seen],
+            unresolved = state.unresolved,
+        )
     }.
 
 @pure
@@ -76,11 +82,7 @@ add_paths(values: List[String], state: ClosureState): ClosureState ->
 @pure
 strip_terminal_dot(value: String): String ->
     if {
-        String.ends_with(value, ".") -> String.trim(String.utf8_slice(
-            value,
-            0,
-            String.byte_size(value) - 1,
-        ));
+        String.ends_with(value, ".") -> String.trim(String.utf8_slice(value, 0, String.byte_size(value) - 1));
         true -> value
     }.
 
@@ -107,11 +109,17 @@ first_part(values: List[String], fallback: String): String ->
 
 @pure
 unquoted_module_name(module_name: String): String ->
-    if { String.contains(module_name, "\"") or String.contains(module_name, "'") -> ""; true -> module_name }.
+    if {
+        String.contains(module_name, "\"") or String.contains(module_name, "'") -> "";
+        true -> module_name
+    }.
 
 @pure
 supported_module_name(module_name: String): String ->
-    if { String.starts_with(module_name, "asset ") or String.starts_with(module_name, "native ") -> ""; true -> unquoted_module_name(module_name) }.
+    if {
+        String.starts_with(module_name, "asset ") or String.starts_with(module_name, "native ") -> "";
+        true -> unquoted_module_name(module_name)
+    }.
 
 @pure
 import_module(line: String): String ->
@@ -127,7 +135,8 @@ import_module(line: String): String ->
 import_modules(values: List[String]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> let module_name = import_module(value);
+        [value | rest] ->
+            let module_name = import_module(value);
             if {
                 module_name == "" -> import_modules(rest);
                 true -> [module_name | import_modules(rest)]
@@ -138,7 +147,8 @@ import_modules(values: List[String]): List[String] ->
 manifest_lines(values: List[String]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> let line = String.trim(value);
+        [value | rest] ->
+            let line = String.trim(value);
             if {
                 line == "" or String.starts_with(line, "#") -> manifest_lines(rest);
                 true -> [line | manifest_lines(rest)]
@@ -149,9 +159,9 @@ manifest_lines(values: List[String]): List[String] ->
 module_declaration(line: String): String ->
     let declaration = String.trim(line);
     if {
-        String.starts_with(declaration, "module ") -> strip_terminal_dot(String.trim(
-            String.utf8_slice(declaration, 7, String.byte_size(declaration) - 7),
-        ));
+        String.starts_with(declaration, "module ") -> strip_terminal_dot(
+            String.trim(String.utf8_slice(declaration, 7, String.byte_size(declaration) - 7)),
+        );
         true -> ""
     }.
 
@@ -159,18 +169,19 @@ module_declaration(line: String): String ->
 declared_module(values: List[String]): String ->
     case values {
         [] -> "";
-        [value | rest] -> let declared = module_declaration(value);
-            if { declared == "" -> declared_module(rest); true -> declared }
+        [value | rest] ->
+            let declared = module_declaration(value);
+            if {
+                declared == "" -> declared_module(rest);
+                true -> declared
+            }
     }.
 
 dependency_record(path: String): DependencyRecord ->
     case File.read_text(path) {
-        Err(_reason) -> DependencyRecord(
-            path = path,
-            module_name = "",
-            imports = List[String](),
-        );
-        Ok(source) -> let lines = String.split(source, "\n");
+        Err(_reason) -> DependencyRecord(path = path, module_name = "", imports = List[String]());
+        Ok(source) ->
+            let lines = String.split(source, "\n");
             DependencyRecord(
                 path = path,
                 module_name = declared_module(lines),
@@ -185,18 +196,14 @@ dependency_records(paths: List[String]): List[DependencyRecord] ->
     }.
 
 @pure
-affected_modules(
-    records: List[DependencyRecord],
-    affected: List[String],
-): List[String] ->
+affected_modules(records: List[DependencyRecord], affected: List[String]): List[String] ->
     case records {
         [] -> List[String]();
-        [record | rest] -> if {
-            contains(affected, record.path) -> [
-                record.module_name | affected_modules(rest, affected)
-            ];
-            true -> affected_modules(rest, affected)
-        }
+        [record | rest] ->
+            if {
+                contains(affected, record.path) -> [record.module_name | affected_modules(rest, affected)];
+                true -> affected_modules(rest, affected)
+            }
     }.
 
 @pure
@@ -214,43 +221,44 @@ add_affected_dependents(
 ): List[String] ->
     case records {
         [] -> affected;
-        [record | rest] -> let expanded = if {
-            contains(affected, record.path) or not imports_any(record.imports, modules) -> affected;
-            true -> [record.path | affected]
-        };
+        [record | rest] ->
+            let expanded =
+                if {
+                    contains(affected, record.path) or not imports_any(record.imports, modules) -> affected;
+                    true -> [record.path | affected]
+                };
             add_affected_dependents(rest, modules, expanded)
     }.
 
 @pure
-expand_affected(
-    records: List[DependencyRecord],
-    affected: List[String],
-): List[String] ->
-    let expanded = add_affected_dependents(
-        records,
-        affected_modules(records, affected),
-        affected,
-    );
-    if { expanded == affected -> affected; true -> expand_affected(records, expanded) }.
+expand_affected(records: List[DependencyRecord], affected: List[String]): List[String] ->
+    let expanded = add_affected_dependents(records, affected_modules(records, affected), affected);
+    if {
+        expanded == affected -> affected;
+        true -> expand_affected(records, expanded)
+    }.
 
 @pure
 ordered_affected(paths: List[String], affected: List[String]): List[String] ->
     case paths {
         [] -> List[String]();
-        [path | rest] -> if {
-            contains(affected, path) -> [path | ordered_affected(rest, affected)];
-            true -> ordered_affected(rest, affected)
-        }
+        [path | rest] ->
+            if {
+                contains(affected, path) -> [path | ordered_affected(rest, affected)];
+                true -> ordered_affected(rest, affected)
+            }
     }.
 
 @pure
 module_file(name: String): String ->
     if {
-        String.starts_with(name, "self_host.") -> String.concat([
-            "compiler/self_host/src/self_host/",
-            String.utf8_slice(name, 10, String.byte_size(name) - 10),
-            ".terl",
-        ]);
+        String.starts_with(name, "self_host.") -> String.concat(
+            [
+                "compiler/self_host/src/self_host/",
+                String.utf8_slice(name, 10, String.byte_size(name) - 10),
+                ".terl",
+            ],
+        );
         true -> String.append(String.replace(name, ".", "/"), ".terl")
     }.
 
@@ -264,16 +272,21 @@ module_directory(name: String): String ->
 @pure
 nested_module_directory(name: String): String ->
     if {
-        String.starts_with(name, "self_host.") -> String.concat([
-            "compiler/self_host/src/self_host/",
-            String.utf8_slice(name, 10, String.byte_size(name) - 10),
-        ]);
+        String.starts_with(name, "self_host.") -> String.concat(
+            [
+                "compiler/self_host/src/self_host/",
+                String.utf8_slice(name, 10, String.byte_size(name) - 10),
+            ],
+        );
         true -> String.replace(name, ".", "/")
     }.
 
 @pure
 append_parent(output: String, part: String): String ->
-    if { output == "" -> part; true -> String.concat([output, ".", part]) }.
+    if {
+        output == "" -> part;
+        true -> String.concat([output, ".", part])
+    }.
 
 @pure
 module_parent_parts(parts: List[String], output: String): String ->
@@ -297,7 +310,11 @@ expand_parent(module_name: String, state: ClosureState): ClosureState ->
     let parent = module_parent(module_name);
     if {
         parent != "" -> expand_module(parent, state);
-        true -> ClosureState(queue = state.queue, seen = state.seen, unresolved = [module_name | state.unresolved])
+        true -> ClosureState(
+            queue = state.queue,
+            seen = state.seen,
+            unresolved = [module_name | state.unresolved],
+        )
     }.
 
 expand_directory(module_name: String, state: ClosureState): ClosureState ->
@@ -306,8 +323,16 @@ expand_directory(module_name: String, state: ClosureState): ClosureState ->
         Err(_reason) -> expand_unresolved(module_name, state)
     }.
 
-expand_existing(exists: Bool, file: String, module_name: String, state: ClosureState): ClosureState ->
-    if { exists -> add_path(file, state); true -> expand_directory(module_name, state) }.
+expand_existing(
+    exists: Bool,
+    file: String,
+    module_name: String,
+    state: ClosureState,
+): ClosureState ->
+    if {
+        exists -> add_path(file, state);
+        true -> expand_directory(module_name, state)
+    }.
 
 expand_module(module_name: String, state: ClosureState): ClosureState ->
     let file = module_file(module_name);
@@ -321,11 +346,21 @@ expand_modules(values: List[String], state: ClosureState): ClosureState ->
 
 discover_path(path: String, rest: List[String], state: ClosureState): ClosureState ->
     case File.read_text(path) {
-        Err(_reason) -> discover(ClosureState(queue = rest, seen = state.seen, unresolved = [path | state.unresolved]));
-        Ok(source) -> discover(expand_modules(
-            import_modules(String.split(source, "\n")),
-            ClosureState(queue = rest, seen = state.seen, unresolved = state.unresolved),
-        ))
+        Err(_reason) ->
+            discover(
+                ClosureState(
+                    queue = rest,
+                    seen = state.seen,
+                    unresolved = [path | state.unresolved],
+                ),
+            );
+        Ok(source) ->
+            discover(
+                expand_modules(
+                    import_modules(String.split(source, "\n")),
+                    ClosureState(queue = rest, seen = state.seen, unresolved = state.unresolved),
+                ),
+            )
     }.
 
 discover(state: ClosureState): ClosureState ->
@@ -349,55 +384,56 @@ write_manifest(output: String, closure: ClosureState): Bool ->
 
 write_closure(output: String, closure: ClosureState): Bool ->
     if {
-        closure.unresolved != [] -> let _written = File.write_text(
-            String.append(output, ".errors"),
-            manifest(reverse_strings(closure.unresolved)),
-        );
+        closure.unresolved != [] -> let _written =
+            File.write_text(
+                String.append(output, ".errors"),
+                manifest(reverse_strings(closure.unresolved)),
+            );
         false;
         true -> let _cleared = File.write_text(String.append(output, ".errors"), "");
         write_manifest(output, closure)
     }.
 
 write_initial(output: String, initial: List[String]): Bool ->
-    let seeded = add_paths(initial, ClosureState(queue = List[String](), seen = List[String](), unresolved = List[String]()));
+    let seeded =
+        add_paths(
+            initial,
+            ClosureState(queue = List[String](), seen = List[String](), unresolved = List[String]()),
+        );
     write_closure(output, discover(seeded)).
 
-/** Discovers the compiler and imported std source closure and writes a manifest. */
+/**
+ * Discovers the compiler and imported std source closure and writes a manifest.
+ */
 pub write(output: String): Bool ->
     case Directory.files_recursive("compiler/self_host/src/self_host") {
         Err(_reason) -> false;
         Ok(initial) -> write_initial(output, initial)
     }.
 
-write_affected_sources(
-    source_text: String,
-    changed_text: String,
-    output: String,
-): Bool ->
+write_affected_sources(source_text: String, changed_text: String, output: String): Bool ->
     let sources = manifest_lines(String.split(source_text, "\n"));
     let changed = manifest_lines(String.split(changed_text, "\n"));
     if {
         sources == [] or changed == [] -> false;
         true -> let records = dependency_records(sources);
-            case File.write_text(output, manifest(ordered_affected(
-                sources,
-                expand_affected(records, changed),
-            ))) {
-                Ok(_unit) -> true;
-                Err(_reason) -> false
-            }
-    }.
-
-/** Writes changed sources plus their complete reverse-import dependency closure. */
-pub write_affected(
-    sources_manifest: String,
-    changed_manifest: String,
-    output: String,
-): Bool ->
-    case File.read_text(sources_manifest) {
-        Err(_reason) -> false;
-        Ok(source_text) -> case File.read_text(changed_manifest) {
-            Err(_reason) -> false;
-            Ok(changed_text) -> write_affected_sources(source_text, changed_text, output)
+        case File.write_text(
+            output,
+            manifest(ordered_affected(sources, expand_affected(records, changed))),
+        ) {
+            Ok(_unit) -> true;
+            Err(_reason) -> false
         }
     }.
+
+/**
+ * Writes changed sources plus their complete reverse-import dependency closure.
+ */
+pub write_affected(sources_manifest: String, changed_manifest: String, output: String): Bool ->
+    when {
+        Ok(source_text) <- File.read_text(sources_manifest);
+        Ok(changed_text) <- File.read_text(changed_manifest)
+    } else {
+        _ -> false
+    };
+    write_affected_sources(source_text, changed_text, output).

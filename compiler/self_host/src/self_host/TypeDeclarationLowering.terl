@@ -1,17 +1,13 @@
-/** Self-hosted lowering for transparent and opaque type declarations. */
+/**
+ * Self-hosted lowering for transparent and opaque type declarations.
+ */
 module self_host.TypeDeclarationLowering.
 
-import std.core.String.
-
 import self_host.DeclarationPayloadSyntax.{TypeDeclarationSyntax}.
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
 import self_host.Syntax.{OpaqueTypeDeclaration, TypeDeclaration}.
-
+import self_host.{DeclarationSyntax, Delimited, TypeParser}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-import self_host.Delimited.
-import self_host.TypeParser.
-
 
 @pure
 generic_open_at(source: String, assignment: Int, index: Int): Int ->
@@ -53,15 +49,13 @@ type_parameters(source: String, assignment: Int): List[String] ->
     if {
         opening < 0 -> List[String]();
         true -> let closing = generic_close_at(source, assignment, opening + 1, 1);
-            if {
-                closing < 0 -> List[String]();
-                true -> parameter_names(Delimited.split_top_level(
-                    source.utf8_slice(opening + 1, closing - opening - 1),
-                    44,
-                ))
-            }
+        if {
+            closing < 0 -> List[String]();
+            true -> parameter_names(
+                Delimited.split_top_level(source.utf8_slice(opening + 1, closing - opening - 1), 44),
+            )
+        }
     }.
-
 
 @pure
 representation_text(source: String, assignment: Int): String ->
@@ -88,15 +82,22 @@ declaration_message(
 pub lower(source: DeclarationSyntax): TypeDeclarationSyntax ->
     let supported = source.class == TypeDeclaration or source.class == OpaqueTypeDeclaration;
     let assignment = Delimited.top_level_assignment(source.body);
-    let representation = if {
-        assignment < 0 -> TypeParser.parse("");
-        true -> TypeParser.parse(representation_text(source.body, assignment))
-    };
+    let representation =
+        if {
+            assignment < 0 -> TypeParser.parse("");
+            true -> TypeParser.parse(representation_text(source.body, assignment))
+        };
     let valid = supported and (assignment < 0 or representation.valid);
     TypeDeclarationSyntax(
         valid,
         source.name,
-        type_parameters(source.body, if { assignment < 0 -> source.body.byte_size(); true -> assignment }),
+        type_parameters(
+            source.body,
+            if {
+                assignment < 0 -> source.body.byte_size();
+                true -> assignment
+            },
+        ),
         assignment >= 0,
         representation,
         source.class == OpaqueTypeDeclaration,

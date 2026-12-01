@@ -1,13 +1,13 @@
-/** Contracts for typed Core IR validation. */
+/**
+ * Contracts for typed Core IR validation.
+ */
 module self_host.SelfHostIrValidationTest.
 
 import self_host.SelfHostIrSyntax.{IrBlock, IrDiagnostic, IrFunction, IrModule, IrParameter, IrStructLayout, IrTerminator}.
-
+import self_host.SelfHostIrValidation.
 import std.collections.List.
 import std.core.Option.{None}.
 import std.core.String.
-import self_host.SelfHostIrValidation.
-
 
 @pure
 contains_code(values: List[IrDiagnostic], expected: String): Bool ->
@@ -21,19 +21,23 @@ module_with_parameter_type(type_name: String): IrModule ->
     IrModule(
         "demo.Core",
         List[IrStructLayout](),
-        [IrFunction(
-            "demo.Core",
-            "identity",
-            1,
-            [IrParameter("value", type_name)],
-            "Int",
-            [IrBlock(
-                "entry",
-                List[self_host.SelfHostIrSyntax.IrInstruction](),
-                IrTerminator("return", ["value"], List[String]()),
-            )],
-            None,
-        )],
+        [
+            IrFunction(
+                "demo.Core",
+                "identity",
+                1,
+                [IrParameter("value", type_name)],
+                "Int",
+                [
+                    IrBlock(
+                        "entry",
+                        List[self_host.SelfHostIrSyntax.IrInstruction](),
+                        IrTerminator("return", ["value"], List[String]()),
+                    ),
+                ],
+                None,
+            ),
+        ],
     ).
 
 @pure

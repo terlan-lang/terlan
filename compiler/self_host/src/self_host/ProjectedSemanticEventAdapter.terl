@@ -1525,13 +1525,7 @@ number_children(
 
 @pure
 number_node(node: ProjectedExpressionNode, node_id: Int): NumberedWalk ->
-    let children =
-        number_children(
-            node.children,
-            node_id + 1,
-            List[NumberedExpressionNode](),
-            List[Int](),
-        );
+    let children = number_children(node.children, node_id + 1, List[NumberedExpressionNode](), List[Int]());
     NumberedWalk(
         next_id = children.next_id,
         value = NumberedExpressionNode(

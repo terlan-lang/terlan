@@ -1,22 +1,21 @@
-/** Resolves and compiles an explicit multi-module source closure to ABI-1. */
+/**
+ * Resolves and compiles an explicit multi-module source closure to ABI-1.
+ */
 module self_host.ProjectedPackageCompile.
 
-
-import std.core.Option.{None, Option, Some}.
 import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.ProjectedPackageSyntax.{ProjectedPackageArtifact, ProjectedPackageCompilation}.
-
-import self_host.CanonicalLexer.
-import self_host.ProgramCompiler.
-import self_host.ProjectedBackendCompile.
-import self_host.ProjectedFrontend.
-import self_host.ProjectedPackageSyntax.
-import self_host.ProjectedPackageSyntax.{ProjectedPackageArtifact, ProjectedPackageCompilation}.
+import self_host.{CanonicalLexer, ProgramCompiler, ProjectedBackendCompile, ProjectedFrontend, ProjectedPackageSyntax}.
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, String}.
+
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
-    case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
 
 @pure
 artifact_json(frontend_valid: Bool, json: Option[String]): Option[String] ->
@@ -45,14 +44,17 @@ compile_modules(
             let backend = ProjectedBackendCompile.compile(frontend, interfaces, target);
             let frontend_valid = lexed.valid and frontend.valid;
             [ProjectedPackageArtifact(
-                frontend.backend.module_name,
-                artifact_json(frontend_valid, backend.json),
-                compile_diagnostics(frontend_valid, backend.diagnostics),
-            ) | compile_modules(rest, interfaces, target)]
+    frontend.backend.module_name,
+    artifact_json(frontend_valid, backend.json),
+    compile_diagnostics(frontend_valid, backend.diagnostics),
+) | compile_modules(rest, interfaces, target)]
     }.
 
 @pure
-artifact_and_rest_valid(value: ProjectedPackageArtifact, rest: List[ProjectedPackageArtifact]): Bool ->
+artifact_and_rest_valid(
+    value: ProjectedPackageArtifact,
+    rest: List[ProjectedPackageArtifact],
+): Bool ->
     case value.json {
         Some(_json) -> List.is_empty(value.diagnostics) and artifacts_valid(rest);
         None -> false
@@ -79,12 +81,19 @@ program_diagnostics(valid: Bool): List[String] ->
         true -> ["package-import-resolution-failed"]
     }.
 
-/** Compiles all sources against interfaces derived from the complete closure. */
-pub compile(sources: List[String], external: List[ModuleInterface], target: String): ProjectedPackageCompilation ->
+/**
+ * Compiles all sources against interfaces derived from the complete closure.
+ */
+pub compile(
+    sources: List[String],
+    external: List[ModuleInterface],
+    target: String,
+): ProjectedPackageCompilation ->
     let program = ProgramCompiler.compile(sources, external);
     let artifacts = compile_modules(sources, program.interfaces, target);
     let valid = program.valid and artifacts_valid(artifacts);
-    ProjectedPackageCompilation(valid, artifacts, append(
-            program_diagnostics(program.valid),
-            artifact_diagnostics(artifacts),
-        )).
+    ProjectedPackageCompilation(
+        valid,
+        artifacts,
+        append(program_diagnostics(program.valid), artifact_diagnostics(artifacts)),
+    ).

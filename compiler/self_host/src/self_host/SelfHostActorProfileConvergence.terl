@@ -1,17 +1,16 @@
-/** Bounded fixed-point comparison and replacement for local actor profiles. */
+/**
+ * Bounded fixed-point comparison and replacement for local actor profiles.
+ */
 module self_host.SelfHostActorProfileConvergence.
-
-import std.collections.List.
-import std.core.Option.{None, Some}.
-import std.core.{Bool, String}.
 
 import self_host.SelfHostActorCallFacts.{ActorSuspensionProfile}.
 import self_host.SelfHostActorCallPlan.{ActorCalleeEntry}.
 import self_host.SelfHostActorEffects.{ActorCallableEffect, ActorCallableIdentity}.
 import self_host.SelfHostIrSyntax.{IrFunction}.
-import self_host.SelfHostActorEffects.
-import self_host.SelfHostActorIdentity.
-
+import self_host.{SelfHostActorEffects, SelfHostActorIdentity}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.{Bool, String}.
 
 @pure
 same_identity(left: ActorSuspensionProfile, right: ActorSuspensionProfile): Bool ->
@@ -35,19 +34,23 @@ entry_present(value: ActorCalleeEntry, values: List[ActorCalleeEntry]): Bool ->
 @pure
 same_size[T, U](left: List[T], right: List[U]): Bool ->
     case left {
-        [] -> case right { [] -> true; _ -> false };
-        [_ | left_rest] -> case right {
-            [_ | right_rest] -> same_size(left_rest, right_rest);
-            _ -> false
-        }
+        [] ->
+            case right {
+                [] -> true;
+                _ -> false
+            };
+        [_ | left_rest] ->
+            case right {
+                [_ | right_rest] -> same_size(left_rest, right_rest);
+                _ -> false
+            }
     }.
 
 @pure
 entries_present(values: List[ActorCalleeEntry], candidates: List[ActorCalleeEntry]): Bool ->
     case values {
         [] -> true;
-        [value | rest] -> entry_present(value, candidates)
-            and entries_present(rest, candidates)
+        [value | rest] -> entry_present(value, candidates) and entries_present(rest, candidates)
     }.
 
 @pure
@@ -59,28 +62,33 @@ equivalent(left: ActorSuspensionProfile, right: ActorSuspensionProfile): Bool ->
         and entries_present(right.entries, left.entries).
 
 @pure
-profile_for(value: ActorSuspensionProfile, values: List[ActorSuspensionProfile]): Option[ActorSuspensionProfile] ->
+profile_for(
+    value: ActorSuspensionProfile,
+    values: List[ActorSuspensionProfile],
+): Option[ActorSuspensionProfile] ->
     case values {
         [] -> None;
-        [current | rest] -> if {
-            same_identity(value, current) -> Some(current);
-            true -> profile_for(value, rest)
-        }
+        [current | rest] ->
+            if {
+                same_identity(value, current) -> Some(current);
+                true -> profile_for(value, rest)
+            }
     }.
 
 @pure
 native_function(value: ActorSuspensionProfile, functions: List[IrFunction]): Bool ->
     case functions {
         [] -> false;
-        [function | rest] -> if {
-            function.module_name == value.module_name
-                and function.name == value.callable_name
-                and function.arity == value.arity -> case function.native_symbol {
+        [function | rest] ->
+            if {
+                function.module_name == value.module_name
+                    and function.name == value.callable_name
+                    and function.arity == value.arity -> case function.native_symbol {
                     None -> false;
                     Some(_) -> true
                 };
-            true -> native_function(value, rest)
-        }
+                true -> native_function(value, rest)
+            }
     }.
 
 @pure
@@ -90,10 +98,11 @@ generated_match_seed(
 ): Bool ->
     case generated {
         [] -> true;
-        [value | rest] -> case profile_for(value, seed) {
-            Some(found) -> equivalent(value, found) and generated_match_seed(rest, seed);
-            _ -> false
-        }
+        [value | rest] ->
+            case profile_for(value, seed) {
+                Some(found) -> equivalent(value, found) and generated_match_seed(rest, seed);
+                _ -> false
+            }
     }.
 
 @pure
@@ -105,18 +114,22 @@ seed_entries_valid(
 ): Bool ->
     case seed {
         [] -> true;
-        [value | rest] -> if {
-            value.module_name != module_name -> seed_entries_valid(rest, generated, module_name, functions);
-            native_function(value, functions) -> seed_entries_valid(rest, generated, module_name, functions);
-            true -> case profile_for(value, generated) {
-                Some(found) -> equivalent(value, found)
-                    and seed_entries_valid(rest, generated, module_name, functions);
-                _ -> false
+        [value | rest] ->
+            if {
+                value.module_name != module_name -> seed_entries_valid(rest, generated, module_name, functions);
+                native_function(value, functions) -> seed_entries_valid(rest, generated, module_name, functions);
+                true -> case profile_for(value, generated) {
+                    Some(found) ->
+                        equivalent(value, found)
+                            and seed_entries_valid(rest, generated, module_name, functions);
+                    _ -> false
+                }
             }
-        }
     }.
 
-/** True only when inferred local profiles equal seeds and extras are native ABI profiles. */
+/**
+ * True only when inferred local profiles equal seeds and extras are native ABI profiles.
+ */
 @pure
 pub stable(
     seed: List[ActorSuspensionProfile],
@@ -135,11 +148,11 @@ preserved(
 ): List[ActorSuspensionProfile] ->
     case seed {
         [] -> List[ActorSuspensionProfile]();
-        [value | rest] -> if {
-            value.module_name != module_name or native_function(value, functions) ->
-                [value | preserved(rest, module_name, functions)];
-            true -> preserved(rest, module_name, functions)
-        }
+        [value | rest] ->
+            if {
+                value.module_name != module_name or native_function(value, functions) -> [value | preserved(rest, module_name, functions)];
+                true -> preserved(rest, module_name, functions)
+            }
     }.
 
 @pure
@@ -149,7 +162,9 @@ append[T](left: List[T], right: List[T]): List[T] ->
         [value | rest] -> [value | append(rest, right)]
     }.
 
-/** Replaces inferred local seeds while retaining imported and native ABI profiles. */
+/**
+ * Replaces inferred local seeds while retaining imported and native ABI profiles.
+ */
 @pure
 pub next(
     seed: List[ActorSuspensionProfile],
@@ -159,7 +174,9 @@ pub next(
 ): List[ActorSuspensionProfile] ->
     append(preserved(seed, module_name, functions), generated).
 
-/** Selects explicit runtime-owned profiles exported by this native module. */
+/**
+ * Selects explicit runtime-owned profiles exported by this native module.
+ */
 @pure
 pub runtime_profiles(
     values: List[ActorSuspensionProfile],
@@ -167,39 +184,38 @@ pub runtime_profiles(
 ): List[ActorSuspensionProfile] ->
     case values {
         [] -> List[ActorSuspensionProfile]();
-        [value | rest] -> if {
-            value.module_name == module_name and value.runtime_owned ->
-                [value | runtime_profiles(rest, module_name)];
-            true -> runtime_profiles(rest, module_name)
-        }
+        [value | rest] ->
+            if {
+                value.module_name == module_name and value.runtime_owned -> [value | runtime_profiles(rest, module_name)];
+                true -> runtime_profiles(rest, module_name)
+            }
     }.
 
 @pure
-identity_profile(
-    value: ActorCallableIdentity,
-    profiles: List[ActorSuspensionProfile],
-): Bool ->
+identity_profile(value: ActorCallableIdentity, profiles: List[ActorSuspensionProfile]): Bool ->
     case profiles {
         [] -> false;
-        [profile | rest] -> (profile.module_name == value.module_name
-            and profile.callable_name == value.function_name
-            and profile.arity == value.arity)
-            or identity_profile(value, rest)
+        [profile | rest] ->
+            profile.module_name == value.module_name
+    and profile.callable_name == value.function_name
+    and profile.arity == value.arity
+                or identity_profile(value, rest)
     }.
 
 @pure
 native_identity(value: ActorCallableIdentity, functions: List[IrFunction]): Bool ->
     case functions {
         [] -> false;
-        [function | rest] -> if {
-            function.module_name == value.module_name
-                and function.name == value.function_name
-                and function.arity == value.arity -> case function.native_symbol {
+        [function | rest] ->
+            if {
+                function.module_name == value.module_name
+                    and function.name == value.function_name
+                    and function.arity == value.arity -> case function.native_symbol {
                     None -> false;
                     Some(_) -> true
                 };
-            true -> native_identity(value, rest)
-        }
+                true -> native_identity(value, rest)
+            }
     }.
 
 @pure
@@ -211,34 +227,43 @@ seed_identities(
 ): List[ActorSuspensionProfile] ->
     case values {
         [] -> profiles;
-        [value | rest] -> if {
-            value.module_name != module_name
-                or native_identity(value, functions)
-                or identity_profile(value, profiles) ->
-                    seed_identities(rest, profiles, module_name, functions);
-            true -> seed_identities(
-                rest,
-                append(profiles, [ActorSuspensionProfile(
-                    value.module_name,
-                    value.function_name,
-                    value.arity,
-                    [ActorCalleeEntry(
-                        None,
-                        SelfHostActorIdentity.reduction_continuation(
-                            value.module_name,
-                            value.function_name,
-                            value.arity,
-                        ),
-                        0,
-                    )],
-                )]),
-                module_name,
-                functions,
-            )
-        }
+        [value | rest] ->
+            if {
+                value.module_name != module_name
+                    or native_identity(value, functions)
+                    or identity_profile(value, profiles) -> seed_identities(rest, profiles, module_name, functions);
+                true -> seed_identities(
+                    rest,
+                    append(
+                        profiles,
+                        [
+                            ActorSuspensionProfile(
+                                value.module_name,
+                                value.function_name,
+                                value.arity,
+                                [
+                                    ActorCalleeEntry(
+                                        None,
+                                        SelfHostActorIdentity.reduction_continuation(
+                                            value.module_name,
+                                            value.function_name,
+                                            value.arity,
+                                        ),
+                                        0,
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    module_name,
+                    functions,
+                )
+            }
     }.
 
-/** Adds deterministic provisional profiles only for missing local non-native effects. */
+/**
+ * Adds deterministic provisional profiles only for missing local non-native effects.
+ */
 @pure
 pub complete_seed(
     profiles: List[ActorSuspensionProfile],

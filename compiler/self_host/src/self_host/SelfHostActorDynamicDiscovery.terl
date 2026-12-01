@@ -1,15 +1,15 @@
-/** Discovers finite closure target sets from typed Core SSA construction flows. */
+/**
+ * Discovers finite closure target sets from typed Core SSA construction flows.
+ */
 module self_host.SelfHostActorDynamicDiscovery.
-
-import std.collections.List.
-import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok, Result}.
-import std.core.{Bool, Int, String}.
 
 import self_host.SelfHostActorCoreTraversal.{ActorDynamicCallEvidence}.
 import self_host.SelfHostActorEffects.{ActorCallableIdentity}.
 import self_host.SelfHostIrSyntax.{IrBlock, IrFunction, IrInstruction, IrParameter}.
-
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Bool, Int, String}.
 
 struct ClosureBinding {
     name: String,
@@ -18,7 +18,7 @@ struct ClosureBinding {
 
 constructor ClosureBinding {
     (name: String, targets: List[ActorCallableIdentity]): ClosureBinding ->
-        ClosureBinding { name: name, targets: targets }
+        ClosureBinding {name: name, targets: targets}
 }.
 
 @pure
@@ -35,11 +35,20 @@ target_present(value: ActorCallableIdentity, values: List[ActorCallableIdentity]
     }.
 
 @pure
-append_target(value: ActorCallableIdentity, values: List[ActorCallableIdentity]): List[ActorCallableIdentity] ->
-    if { target_present(value, values) -> values; true -> [value | values] }.
+append_target(
+    value: ActorCallableIdentity,
+    values: List[ActorCallableIdentity],
+): List[ActorCallableIdentity] ->
+    if {
+        target_present(value, values) -> values;
+        true -> [value | values]
+    }.
 
 @pure
-merge_targets(left: List[ActorCallableIdentity], right: List[ActorCallableIdentity]): List[ActorCallableIdentity] ->
+merge_targets(
+    left: List[ActorCallableIdentity],
+    right: List[ActorCallableIdentity],
+): List[ActorCallableIdentity] ->
     case left {
         [] -> right;
         [value | rest] -> merge_targets(rest, append_target(value, right))
@@ -49,15 +58,19 @@ merge_targets(left: List[ActorCallableIdentity], right: List[ActorCallableIdenti
 binding_targets(name: String, values: List[ClosureBinding]): Option[List[ActorCallableIdentity]] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            value.name == name -> Some(value.targets);
-            true -> binding_targets(name, rest)
-        }
+        [value | rest] ->
+            if {
+                value.name == name -> Some(value.targets);
+                true -> binding_targets(name, rest)
+            }
     }.
 
 @pure
 binding_present(name: String, values: List[ClosureBinding]): Bool ->
-    case binding_targets(name, values) { None -> false; Some(_) -> true }.
+    case binding_targets(name, values) {
+        None -> false;
+        Some(_) -> true
+    }.
 
 @pure
 target_function(
@@ -67,23 +80,25 @@ target_function(
     found: Option[ActorCallableIdentity],
 ): Result[ActorCallableIdentity, String] ->
     case values {
-        [] -> case found {
-            None -> Err("make-closure target is absent from typed Core functions");
-            Some(value) -> Ok(value)
-        };
-        [value | rest] -> if {
-            value.module_name != module_name or value.name != name ->
-                target_function(module_name, name, rest, found);
-            true -> case found {
-                None -> target_function(
-                    module_name,
-                    name,
-                    rest,
-                    Some(ActorCallableIdentity(value.module_name, value.name, value.arity)),
-                );
-                Some(_) -> Err("make-closure target identity is ambiguous")
+        [] ->
+            case found {
+                None -> Err("make-closure target is absent from typed Core functions");
+                Some(value) -> Ok(value)
+            };
+        [value | rest] ->
+            if {
+                value.module_name != module_name or value.name != name -> target_function(module_name, name, rest, found);
+                true -> case found {
+                    None ->
+                        target_function(
+                            module_name,
+                            name,
+                            rest,
+                            Some(ActorCallableIdentity(value.module_name, value.name, value.arity)),
+                        );
+                    Some(_) -> Err("make-closure target identity is ambiguous")
+                }
             }
-        }
     }.
 
 @pure
@@ -94,19 +109,12 @@ make_closure_binding(
 ): Result[Option[ClosureBinding], String] ->
     if {
         instruction.opcode != "make-closure" -> Ok(None);
-        true -> case instruction.result {
-            Some(result_name) -> case instruction.operands {
-                [target_name | _] -> case target_function(
-                    owner.module_name,
-                    target_name,
-                    functions,
-                    None,
-                ) {
+        true -> case {instruction.result, instruction.operands} {
+            {Some(result_name), [target_name | _]} ->
+                case target_function(owner.module_name, target_name, functions, None) {
                     Err(reason) -> Err(reason);
                     Ok(target) -> Ok(Some(ClosureBinding(result_name, [target])))
                 };
-                _ -> Err("make-closure has no result or target identity")
-            };
             _ -> Err("make-closure has no result or target identity")
         }
     }.
@@ -120,14 +128,16 @@ initial_instructions(
 ): Result[List[ClosureBinding], String] ->
     case values {
         [] -> Ok(output);
-        [value | rest] -> case make_closure_binding(owner, value, functions) {
-            Err(reason) -> Err(reason);
-            Ok(None) -> initial_instructions(owner, rest, functions, output);
-            Ok(Some(binding)) -> if {
-                binding_present(binding.name, output) -> Err("closure SSA result is defined more than once");
-                true -> initial_instructions(owner, rest, functions, [binding | output])
+        [value | rest] ->
+            case make_closure_binding(owner, value, functions) {
+                Err(reason) -> Err(reason);
+                Ok(None) -> initial_instructions(owner, rest, functions, output);
+                Ok(Some(binding)) ->
+                    if {
+                        binding_present(binding.name, output) -> Err("closure SSA result is defined more than once");
+                        true -> initial_instructions(owner, rest, functions, [binding | output])
+                    }
             }
-        }
     }.
 
 @pure
@@ -139,14 +149,18 @@ initial_blocks(
 ): Result[List[ClosureBinding], String] ->
     case values {
         [] -> Ok(output);
-        [value | rest] -> case initial_instructions(owner, value.instructions, functions, output) {
-            Err(reason) -> Err(reason);
-            Ok(next) -> initial_blocks(owner, rest, functions, next)
-        }
+        [value | rest] ->
+            case initial_instructions(owner, value.instructions, functions, output) {
+                Err(reason) -> Err(reason);
+                Ok(next) -> initial_blocks(owner, rest, functions, next)
+            }
     }.
 
 @pure
-source_targets(name: String, bindings: List[ClosureBinding]): Option[List[ActorCallableIdentity]] ->
+source_targets(
+    name: String,
+    bindings: List[ClosureBinding],
+): Option[List[ActorCallableIdentity]] ->
     binding_targets(name, bindings).
 
 @pure
@@ -157,28 +171,36 @@ phi_sources(
 ): Option[List[ActorCallableIdentity]] ->
     case values {
         [] -> Some(output);
-        [_label | [value | rest]] -> case source_targets(value, bindings) {
-            None -> None;
-            Some(targets) -> phi_sources(rest, bindings, merge_targets(targets, output))
-        };
+        [_label | [value | rest]] ->
+            case source_targets(value, bindings) {
+                None -> None;
+                Some(targets) -> phi_sources(rest, bindings, merge_targets(targets, output))
+            };
         _ -> None
     }.
 
 @pure
-select_sources(values: List[String], bindings: List[ClosureBinding]): Option[List[ActorCallableIdentity]] ->
+select_sources(
+    values: List[String],
+    bindings: List[ClosureBinding],
+): Option[List[ActorCallableIdentity]] ->
     case values {
-        [_condition, left, right] -> case source_targets(left, bindings) {
-            Some(left_targets) -> case source_targets(right, bindings) {
-                Some(right_targets) -> Some(merge_targets(left_targets, right_targets));
+        [_condition, left, right] ->
+            when {
+                Some(left_targets) <- source_targets(left, bindings);
+                Some(right_targets) <- source_targets(right, bindings)
+            } else {
                 _ -> None
             };
-            _ -> None
-        };
+            Some(merge_targets(left_targets, right_targets));
         _ -> None
     }.
 
 @pure
-propagated_targets(instruction: IrInstruction, bindings: List[ClosureBinding]): Option[List[ActorCallableIdentity]] ->
+propagated_targets(
+    instruction: IrInstruction,
+    bindings: List[ClosureBinding],
+): Option[List[ActorCallableIdentity]] ->
     if {
         instruction.opcode == "move" -> case instruction.operands {
             [source] -> source_targets(source, bindings);
@@ -190,33 +212,44 @@ propagated_targets(instruction: IrInstruction, bindings: List[ClosureBinding]): 
     }.
 
 @pure
-propagate_instructions(values: List[IrInstruction], bindings: List[ClosureBinding]): List[ClosureBinding] ->
+propagate_instructions(
+    values: List[IrInstruction],
+    bindings: List[ClosureBinding],
+): List[ClosureBinding] ->
     case values {
         [] -> bindings;
-        [value | rest] -> case value.result {
-            None -> propagate_instructions(rest, bindings);
-            Some(result_name) -> if {
-                binding_present(result_name, bindings) -> propagate_instructions(rest, bindings);
-                true -> case propagated_targets(value, bindings) {
-                    None -> propagate_instructions(rest, bindings);
-                    Some(targets) -> propagate_instructions(rest, [ClosureBinding(result_name, targets) | bindings])
-                }
+        [value | rest] ->
+            case value.result {
+                None -> propagate_instructions(rest, bindings);
+                Some(result_name) ->
+                    if {
+                        binding_present(result_name, bindings) -> propagate_instructions(rest, bindings);
+                        true -> case propagated_targets(value, bindings) {
+                            None -> propagate_instructions(rest, bindings);
+                            Some(targets) ->
+                                propagate_instructions(
+                                    rest,
+                                    [ClosureBinding(result_name, targets) | bindings],
+                                )
+                        }
+                    }
             }
-        }
     }.
 
 @pure
 propagate_blocks(values: List[IrBlock], bindings: List[ClosureBinding]): List[ClosureBinding] ->
     case values {
         [] -> bindings;
-        [value | rest] -> propagate_blocks(
-            rest,
-            propagate_instructions(value.instructions, bindings),
-        )
+        [value | rest] ->
+            propagate_blocks(rest, propagate_instructions(value.instructions, bindings))
     }.
 
 @pure
-fixed_point(values: List[IrBlock], bindings: List[ClosureBinding], remaining: Int): List[ClosureBinding] ->
+fixed_point(
+    values: List[IrBlock],
+    bindings: List[ClosureBinding],
+    remaining: Int,
+): List[ClosureBinding] ->
     let expanded = propagate_blocks(values, bindings);
     if {
         List.length(expanded) == List.length(bindings) or remaining <= 0 -> expanded;
@@ -224,23 +257,29 @@ fixed_point(values: List[IrBlock], bindings: List[ClosureBinding], remaining: In
     }.
 
 @pure
-call_evidence(instruction: IrInstruction, bindings: List[ClosureBinding]): Result[Option[ActorDynamicCallEvidence], String] ->
+call_evidence(
+    instruction: IrInstruction,
+    bindings: List[ClosureBinding],
+): Result[Option[ActorDynamicCallEvidence], String] ->
     if {
         instruction.opcode != "call-value" -> Ok(None);
-        true -> case instruction.result {
-            Some(result_name) -> case instruction.operands {
-                [callee | arguments] -> case binding_targets(callee, bindings) {
+        true -> case {instruction.result, instruction.operands} {
+            {Some(result_name), [callee | arguments]} ->
+                case binding_targets(callee, bindings) {
                     None -> Err("call-value target set cannot be proven from typed Core SSA");
-                    Some(targets) -> Ok(Some(ActorDynamicCallEvidence(
-                        result_name,
-                        List.length(arguments),
-                        targets,
-                        false,
-                        None,
-                    )))
+                    Some(targets) ->
+                        Ok(
+                            Some(
+                                ActorDynamicCallEvidence(
+                                    result_name,
+                                    List.length(arguments),
+                                    targets,
+                                    false,
+                                    None,
+                                ),
+                            ),
+                        )
                 };
-                _ -> Err("call-value has no result or callee operand")
-            };
             _ -> Err("call-value has no result or callee operand")
         }
     }.
@@ -253,11 +292,12 @@ calls_instructions(
 ): Result[List[ActorDynamicCallEvidence], String] ->
     case values {
         [] -> Ok(output);
-        [value | rest] -> case call_evidence(value, bindings) {
-            Err(reason) -> Err(reason);
-            Ok(None) -> calls_instructions(rest, bindings, output);
-            Ok(Some(evidence)) -> calls_instructions(rest, bindings, [evidence | output])
-        }
+        [value | rest] ->
+            case call_evidence(value, bindings) {
+                Err(reason) -> Err(reason);
+                Ok(None) -> calls_instructions(rest, bindings, output);
+                Ok(Some(evidence)) -> calls_instructions(rest, bindings, [evidence | output])
+            }
     }.
 
 @pure
@@ -268,20 +308,26 @@ calls_blocks(
 ): Result[List[ActorDynamicCallEvidence], String] ->
     case values {
         [] -> Ok(output);
-        [value | rest] -> case calls_instructions(value.instructions, bindings, output) {
-            Err(reason) -> Err(reason);
-            Ok(next) -> calls_blocks(rest, bindings, next)
-        }
+        [value | rest] ->
+            case calls_instructions(value.instructions, bindings, output) {
+                Err(reason) -> Err(reason);
+                Ok(next) -> calls_blocks(rest, bindings, next)
+            }
     }.
 
 @pure
-reverse(values: List[ActorDynamicCallEvidence], output: List[ActorDynamicCallEvidence]): List[ActorDynamicCallEvidence] ->
+reverse(
+    values: List[ActorDynamicCallEvidence],
+    output: List[ActorDynamicCallEvidence],
+): List[ActorDynamicCallEvidence] ->
     case values {
         [] -> output;
         [value | rest] -> reverse(rest, [value | output])
     }.
 
-/** Discovers all finite call-value target sets or fails closed. */
+/**
+ * Discovers all finite call-value target sets or fails closed.
+ */
 @pure
 intraprocedural_function(
     value: IrFunction,
@@ -289,15 +335,17 @@ intraprocedural_function(
 ): Result[List[ActorDynamicCallEvidence], String] ->
     case initial_blocks(value, value.blocks, functions, List[ClosureBinding]()) {
         Err(reason) -> Err(reason);
-        Ok(initial) -> let bindings = fixed_point(value.blocks, initial, 64);
-        case calls_blocks(value.blocks, bindings, List[ActorDynamicCallEvidence]()) {
-            Err(reason) -> Err(reason);
-            Ok(reversed) -> Ok(reverse(reversed, List[ActorDynamicCallEvidence]()))
-        }
+        Ok(initial) ->
+            let bindings = fixed_point(value.blocks, initial, 64);
+            case calls_blocks(value.blocks, bindings, List[ActorDynamicCallEvidence]()) {
+                Err(reason) -> Err(reason);
+                Ok(reversed) -> Ok(reverse(reversed, List[ActorDynamicCallEvidence]()))
+            }
     }.
 
-
-/** Finite target sets inferred for closure-valued parameters. */
+/**
+ * Finite target sets inferred for closure-valued parameters.
+ */
 pub struct ParameterTargets {
     module_name: String,
     function_name: String,
@@ -317,8 +365,9 @@ constructor ParameterTargets {
         }
 }.
 
-
-/** Reusable module-wide closure-target fixed point. */
+/**
+ * Reusable module-wide closure-target fixed point.
+ */
 pub struct DynamicTargetEnvironment {
     functions: List[IrFunction],
     targets: List[ParameterTargets],
@@ -326,14 +375,12 @@ pub struct DynamicTargetEnvironment {
 
 constructor DynamicTargetEnvironment {
     (functions: List[IrFunction], targets: List[ParameterTargets]): DynamicTargetEnvironment ->
-        DynamicTargetEnvironment {
-            functions: functions,
-            targets: targets,
-        }
+        DynamicTargetEnvironment {functions: functions, targets: targets}
 }.
 
-
-/** Dynamic call evidence discovered for one exact Core function. */
+/**
+ * Dynamic call evidence discovered for one exact Core function.
+ */
 pub struct DiscoveredDynamicFunction {
     module_name: String,
     function_name: String,
@@ -351,13 +398,8 @@ pub constructor DiscoveredDynamicFunction {
         }
 }.
 
-
 @pure
-same_parameter(
-    value: ParameterTargets,
-    function: IrFunction,
-    parameter_name: String,
-): Bool ->
+same_parameter(value: ParameterTargets, function: IrFunction, parameter_name: String): Bool ->
     value.module_name == function.module_name
         and value.function_name == function.name
         and value.arity == function.arity
@@ -371,10 +413,11 @@ parameter_targets(
 ): List[ActorCallableIdentity] ->
     case values {
         [] -> List[ActorCallableIdentity]();
-        [value | rest] -> if {
-            same_parameter(value, function, parameter_name) -> value.targets;
-            true -> parameter_targets(function, parameter_name, rest)
-        }
+        [value | rest] ->
+            if {
+                same_parameter(value, function, parameter_name) -> value.targets;
+                true -> parameter_targets(function, parameter_name, rest)
+            }
     }.
 
 @pure
@@ -386,16 +429,18 @@ parameter_bindings(
 ): List[ClosureBinding] ->
     case values {
         [] -> output;
-        [parameter | rest] -> let found = parameter_targets(function, parameter.name, targets);
-        case found {
-            [] -> parameter_bindings(function, rest, targets, output);
-            [_ | _] -> parameter_bindings(
-                function,
-                rest,
-                targets,
-                [ClosureBinding(parameter.name, found) | output],
-            )
-        }
+        [parameter | rest] ->
+            let found = parameter_targets(function, parameter.name, targets);
+            case found {
+                [] -> parameter_bindings(function, rest, targets, output);
+                [_ | _] ->
+                    parameter_bindings(
+                        function,
+                        rest,
+                        targets,
+                        [ClosureBinding(parameter.name, found) | output],
+                    )
+            }
     }.
 
 @pure
@@ -406,11 +451,14 @@ function_bindings(
 ): Result[List[ClosureBinding], String] ->
     case initial_blocks(function, function.blocks, functions, List[ClosureBinding]()) {
         Err(reason) -> Err(reason);
-        Ok(initial) -> Ok(fixed_point(
-            function.blocks,
-            parameter_bindings(function, function.parameters, targets, initial),
-            64,
-        ))
+        Ok(initial) ->
+            Ok(
+                fixed_point(
+                    function.blocks,
+                    parameter_bindings(function, function.parameters, targets, initial),
+                    64,
+                ),
+            )
     }.
 
 @pure
@@ -422,19 +470,19 @@ local_callee(
     found: Option[IrFunction],
 ): Result[IrFunction, String] ->
     case values {
-        [] -> case found {
-            None -> Err("local closure-argument call target is absent");
-            Some(value) -> Ok(value)
-        };
-        [value | rest] -> if {
-            value.module_name != owner.module_name
-                or value.name != name
-                or value.arity != arity -> local_callee(owner, name, arity, rest, found);
-            true -> case found {
-                None -> local_callee(owner, name, arity, rest, Some(value));
-                Some(_) -> Err("local closure-argument call target is ambiguous")
+        [] ->
+            case found {
+                None -> Err("local closure-argument call target is absent");
+                Some(value) -> Ok(value)
+            };
+        [value | rest] ->
+            if {
+                value.module_name != owner.module_name or value.name != name or value.arity != arity -> local_callee(owner, name, arity, rest, found);
+                true -> case found {
+                    None -> local_callee(owner, name, arity, rest, Some(value));
+                    Some(_) -> Err("local closure-argument call target is ambiguous")
+                }
             }
-        }
     }.
 
 @pure
@@ -445,23 +493,27 @@ put_parameter(
     values: List[ParameterTargets],
 ): List[ParameterTargets] ->
     case values {
-        [] -> [ParameterTargets(
-            function.module_name,
-            function.name,
-            function.arity,
-            parameter_name,
-            targets,
-        )];
-        [value | rest] -> if {
-            same_parameter(value, function, parameter_name) -> [ParameterTargets(
-                value.module_name,
-                value.function_name,
-                value.arity,
-                value.parameter_name,
-                merge_targets(targets, value.targets),
-            ) | rest];
-            true -> [value | put_parameter(function, parameter_name, targets, rest)]
-        }
+        [] ->
+            [
+                ParameterTargets(
+                    function.module_name,
+                    function.name,
+                    function.arity,
+                    parameter_name,
+                    targets,
+                ),
+            ];
+        [value | rest] ->
+            if {
+                same_parameter(value, function, parameter_name) -> [ParameterTargets(
+    value.module_name,
+    value.function_name,
+    value.arity,
+    value.parameter_name,
+    merge_targets(targets, value.targets),
+) | rest];
+                true -> [value | put_parameter(function, parameter_name, targets, rest)]
+            }
     }.
 
 @pure
@@ -473,19 +525,22 @@ propagate_arguments(
     targets: List[ParameterTargets],
 ): Result[List[ParameterTargets], String] ->
     case parameters {
-        [] -> case arguments {
-            [] -> Ok(targets);
-            _ -> Err("local closure-argument call arity does not match Core parameters")
-        };
-        [parameter | parameter_rest] -> case arguments {
-            [argument | argument_rest] ->
-                let next = case binding_targets(argument, bindings) {
-                    None -> targets;
-                    Some(found) -> put_parameter(callee, parameter.name, found, targets)
-                };
-                propagate_arguments(callee, parameter_rest, argument_rest, bindings, next);
-            _ -> Err("local closure-argument call arity does not match Core parameters")
-        }
+        [] ->
+            case arguments {
+                [] -> Ok(targets);
+                _ -> Err("local closure-argument call arity does not match Core parameters")
+            };
+        [parameter | parameter_rest] ->
+            case arguments {
+                [argument | argument_rest] ->
+                    let next =
+                        case binding_targets(argument, bindings) {
+                            None -> targets;
+                            Some(found) -> put_parameter(callee, parameter.name, found, targets)
+                        };
+                    propagate_arguments(callee, parameter_rest, argument_rest, bindings, next);
+                _ -> Err("local closure-argument call arity does not match Core parameters")
+            }
     }.
 
 @pure
@@ -499,22 +554,12 @@ propagate_instruction(
     if {
         instruction.opcode != "call-local" -> Ok(targets);
         true -> case instruction.operands {
-            [name | arguments] -> case local_callee(
-                owner,
-                name,
-                List.length(arguments),
-                functions,
-                None,
-            ) {
-                Err(reason) -> Err(reason);
-                Ok(callee) -> propagate_arguments(
-                    callee,
-                    callee.parameters,
-                    arguments,
-                    bindings,
-                    targets,
-                )
-            };
+            [name | arguments] ->
+                case local_callee(owner, name, List.length(arguments), functions, None) {
+                    Err(reason) -> Err(reason);
+                    Ok(callee) ->
+                        propagate_arguments(callee, callee.parameters, arguments, bindings, targets)
+                };
             [] -> Err("call-local has no callable identity")
         }
     }.
@@ -529,10 +574,11 @@ propagate_call_instructions(
 ): Result[List[ParameterTargets], String] ->
     case values {
         [] -> Ok(targets);
-        [value | rest] -> case propagate_instruction(owner, value, functions, bindings, targets) {
-            Err(reason) -> Err(reason);
-            Ok(next) -> propagate_call_instructions(owner, rest, functions, bindings, next)
-        }
+        [value | rest] ->
+            case propagate_instruction(owner, value, functions, bindings, targets) {
+                Err(reason) -> Err(reason);
+                Ok(next) -> propagate_call_instructions(owner, rest, functions, bindings, next)
+            }
     }.
 
 @pure
@@ -545,16 +591,11 @@ propagate_call_blocks(
 ): Result[List[ParameterTargets], String] ->
     case values {
         [] -> Ok(targets);
-        [value | rest] -> case propagate_call_instructions(
-            owner,
-            value.instructions,
-            functions,
-            bindings,
-            targets,
-        ) {
-            Err(reason) -> Err(reason);
-            Ok(next) -> propagate_call_blocks(owner, rest, functions, bindings, next)
-        }
+        [value | rest] ->
+            case propagate_call_instructions(owner, value.instructions, functions, bindings, targets) {
+                Err(reason) -> Err(reason);
+                Ok(next) -> propagate_call_blocks(owner, rest, functions, bindings, next)
+            }
     }.
 
 @pure
@@ -565,19 +606,15 @@ propagate_functions(
 ): Result[List[ParameterTargets], String] ->
     case values {
         [] -> Ok(targets);
-        [value | rest] -> case function_bindings(value, functions, targets) {
-            Err(reason) -> Err(reason);
-            Ok(bindings) -> case propagate_call_blocks(
-                value,
-                value.blocks,
-                functions,
-                bindings,
-                targets,
-            ) {
+        [value | rest] ->
+            case function_bindings(value, functions, targets) {
                 Err(reason) -> Err(reason);
-                Ok(next) -> propagate_functions(rest, functions, next)
+                Ok(bindings) ->
+                    case propagate_call_blocks(value, value.blocks, functions, bindings, targets) {
+                        Err(reason) -> Err(reason);
+                        Ok(next) -> propagate_functions(rest, functions, next)
+                    }
             }
-        }
     }.
 
 @pure
@@ -595,11 +632,12 @@ parameter_fixed_point(
 ): Result[List[ParameterTargets], String] ->
     case propagate_functions(functions, functions, targets) {
         Err(reason) -> Err(reason);
-        Ok(expanded) -> if {
-            target_weight(expanded) == target_weight(targets) -> Ok(expanded);
-            remaining <= 0 -> Err("interprocedural closure target inference did not converge");
-            true -> parameter_fixed_point(functions, expanded, remaining - 1)
-        }
+        Ok(expanded) ->
+            if {
+                target_weight(expanded) == target_weight(targets) -> Ok(expanded);
+                remaining <= 0 -> Err("interprocedural closure target inference did not converge");
+                true -> parameter_fixed_point(functions, expanded, remaining - 1)
+            }
     }.
 
 @pure
@@ -610,28 +648,32 @@ module_calls(
 ): Result[List[DiscoveredDynamicFunction], String] ->
     case values {
         [] -> Ok(List[DiscoveredDynamicFunction]());
-        [value | rest] -> case function_bindings(value, functions, targets) {
-            Err(reason) -> Err(reason);
-            Ok(bindings) -> case calls_blocks(
-                value.blocks,
-                bindings,
-                List[ActorDynamicCallEvidence](),
-            ) {
+        [value | rest] ->
+            case function_bindings(value, functions, targets) {
                 Err(reason) -> Err(reason);
-                Ok(reversed) -> case module_calls(rest, functions, targets) {
-                    Err(reason) -> Err(reason);
-                    Ok(remaining) -> Ok([DiscoveredDynamicFunction(
-                        value.module_name,
-                        value.name,
-                        value.arity,
-                        reverse(reversed, List[ActorDynamicCallEvidence]()),
-                    ) | remaining])
-                }
+                Ok(bindings) ->
+                    case calls_blocks(value.blocks, bindings, List[ActorDynamicCallEvidence]()) {
+                        Err(reason) -> Err(reason);
+                        Ok(reversed) ->
+                            case module_calls(rest, functions, targets) {
+                                Err(reason) -> Err(reason);
+                                Ok(remaining) ->
+                                    Ok(
+                                        [DiscoveredDynamicFunction(
+    value.module_name,
+    value.name,
+    value.arity,
+    reverse(reversed, List[ActorDynamicCallEvidence]()),
+) | remaining],
+                                    )
+                            }
+                    }
             }
-        }
     }.
 
-/** Computes the closure-parameter fixed point once for reuse by every function. */
+/**
+ * Computes the closure-parameter fixed point once for reuse by every function.
+ */
 @pure
 pub environment(values: List[IrFunction]): Result[DynamicTargetEnvironment, String] ->
     case parameter_fixed_point(values, List[ParameterTargets](), 64) {
@@ -646,17 +688,16 @@ pub function_in(
 ): Result[List[ActorDynamicCallEvidence], String] ->
     case function_bindings(value, environment.functions, environment.targets) {
         Err(reason) -> Err(reason);
-        Ok(bindings) -> case calls_blocks(
-            value.blocks,
-            bindings,
-            List[ActorDynamicCallEvidence](),
-        ) {
-            Err(reason) -> Err(reason);
-            Ok(reversed) -> Ok(reverse(reversed, List[ActorDynamicCallEvidence]()))
-        }
+        Ok(bindings) ->
+            case calls_blocks(value.blocks, bindings, List[ActorDynamicCallEvidence]()) {
+                Err(reason) -> Err(reason);
+                Ok(reversed) -> Ok(reverse(reversed, List[ActorDynamicCallEvidence]()))
+            }
     }.
 
-/** Computes module-wide closure parameter and call-value target sets. */
+/**
+ * Computes module-wide closure parameter and call-value target sets.
+ */
 @pure
 pub build_module(values: List[IrFunction]): Result[List[DiscoveredDynamicFunction], String] ->
     case environment(values) {

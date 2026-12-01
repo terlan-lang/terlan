@@ -1340,11 +1340,7 @@ pub cast_type_lbrackets(values: List[ProjectionToken]): List[ProjectionMark] ->
     reverse(
         scan_cast_brackets(
     values,
-    CastState(
-        pending = false,
-        previous = none_projection_token(),
-        marks = List[ProjectionMark](),
-    ),
+    CastState(pending = false, previous = none_projection_token(), marks = List[ProjectionMark]()),
 ).marks,
     ).
 

@@ -1,31 +1,28 @@
-/** Ordinary typed Core compilation without actor-backend dependencies. */
+/**
+ * Ordinary typed Core compilation without actor-backend dependencies.
+ */
 module self_host.ProjectedCoreBackendCompile.
 
+import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
+import self_host.ProjectedExpressionTypecheckSyntax.{ProjectedExpressionTypeDiagnostic}.
+import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
+import self_host.ProjectedSemanticSyntax.{ProjectedSemanticModule}.
+import self_host.ProjectedTypeConstraintSyntax.TypeConstraintDiagnostic.
+import self_host.ProjectedTypeResolutionSyntax.ProjectedTypeDiagnostic.
+import self_host.SelfHostBackendCompile.{CoreOptimizationCompilation}.
+import self_host.SelfHostSemanticIrSyntax.{BackendCompilation}.
+import self_host.Syntax.{OpaqueTypeDeclaration, StructDeclaration, TraitDeclaration, TypeDeclaration}.
+import self_host.{ProjectedCanonicalIrPlan, ProjectedLocalSemantic, ProjectedSemanticAnalysis, ProjectedSemanticIrCapability, ProjectedSemanticIrCoverage, ProjectedSemanticIrPlan, ProjectedTypedOperandPlan, SelfHostBackendCompile}.
 import std.collections.List.
 import std.core.Option.{None}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
-import std.core.Int.
-import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
-import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
-import self_host.ProjectedLocalSemantic.
-import self_host.ProjectedSemanticAnalysis.
-import self_host.ProjectedCanonicalIrPlan.
-import self_host.ProjectedTypedOperandPlan.
-import self_host.ProjectedSemanticIrCoverage.
-import self_host.ProjectedSemanticIrCapability.
-import self_host.ProjectedSemanticSyntax.{ProjectedSemanticModule}.
-import self_host.ProjectedSemanticIrPlan.
-import self_host.SelfHostBackendCompile.
-import self_host.SelfHostBackendCompile.{CoreOptimizationCompilation}.
-import self_host.SelfHostSemanticIrSyntax.{BackendCompilation}.
-import self_host.ProjectedTypeResolutionSyntax.ProjectedTypeDiagnostic.
-import self_host.ProjectedTypeConstraintSyntax.TypeConstraintDiagnostic.
-import self_host.ProjectedExpressionTypecheckSyntax.{ProjectedExpressionTypeDiagnostic}.
-import self_host.Syntax.{OpaqueTypeDeclaration, StructDeclaration, TraitDeclaration, TypeDeclaration}.
+import std.core.{Int, String}.
 
 append[T](left: List[T], right: List[T]): List[T] ->
-    case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
 
 type_symbol(value: ExportedSymbol): Bool ->
     value.class == TypeDeclaration
@@ -36,13 +33,8 @@ type_symbol(value: ExportedSymbol): Bool ->
 interface_types(value: ModuleInterface, symbols: List[ExportedSymbol]): List[String] ->
     case symbols {
         [] -> List[String]();
-        [symbol | rest] where type_symbol(symbol) -> [
-            symbol.name
-            | [
-                String.concat([value.module_name, ".", symbol.name])
-                | interface_types(value, rest)
-            ]
-        ];
+        [symbol | rest] where type_symbol(symbol) ->
+            [symbol.name | [String.concat([value.module_name, ".", symbol.name]) | interface_types(value, rest)]];
         [_symbol | rest] -> interface_types(value, rest)
     }.
 
@@ -55,36 +47,33 @@ external_types(values: List[ModuleInterface]): List[String] ->
 resolution_diagnostic_messages(values: List[ProjectedTypeDiagnostic]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> [String.concat([value.type_name, ": ", value.message])
-            | resolution_diagnostic_messages(rest)]
+        [value | rest] ->
+            [String.concat([value.type_name, ": ", value.message]) | resolution_diagnostic_messages(rest)]
     }.
 
 type_diagnostic_messages(values: List[TypeConstraintDiagnostic]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> [String.concat([
-            value.code,
-            "@",
-            Int.to_string(value.byte_offset),
-            ": ",
-            value.message,
-        ])
-            | type_diagnostic_messages(rest)]
+        [value | rest] ->
+            [String.concat([value.code, "@", Int.to_string(value.byte_offset), ": ", value.message]) | type_diagnostic_messages(rest)]
     }.
 
 expression_diagnostic_messages(values: List[ProjectedExpressionTypeDiagnostic]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> [String.concat([
-            value.declaration_head,
-            ": ",
-            value.message,
-            " [expected=",
-            value.expected,
-            ", actual=",
-            value.actual,
-            "]",
-        ]) | expression_diagnostic_messages(rest)]
+        [value | rest] ->
+            [String.concat(
+    [
+        value.declaration_head,
+        ": ",
+        value.message,
+        " [expected=",
+        value.expected,
+        ", actual=",
+        value.actual,
+        "]",
+    ],
+) | expression_diagnostic_messages(rest)]
     }.
 
 semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
@@ -131,38 +120,37 @@ pub compile(
     imported_interfaces: List[ModuleInterface],
     target: String,
 ): BackendCompilation ->
-    let checked = ProjectedSemanticAnalysis.analyze_with_interfaces(
-        frontend,
-        external_types(imported_interfaces),
-        imported_interfaces,
-    );
+    let checked =
+        ProjectedSemanticAnalysis.analyze_with_interfaces(
+            frontend,
+            external_types(imported_interfaces),
+            imported_interfaces,
+        );
     if {
         not checked.valid -> failure(semantic_messages(checked));
-        true ->
-            let semantics = ProjectedLocalSemantic.analyze_frontend(frontend, imported_interfaces);
-            if {
-                semantics.types.diagnostics != [] ->
-                    failure(type_diagnostic_messages(semantics.types.diagnostics));
-                true ->
-                    let plan = ProjectedSemanticIrPlan.lower(frontend, semantics);
-                    case ProjectedCanonicalIrPlan.canonicalize(plan, checked.type_resolution) {
-                        Err(message) -> failure([message]);
-                        Ok(canonical_plan) ->
-                            let typed_plan = ProjectedTypedOperandPlan.annotate(canonical_plan);
-                            let coverage = ProjectedSemanticIrCoverage.check(
-                                frontend.backend.module_name,
-                                frontend.backend.declarations,
-                                frontend.bodies.values,
-                                typed_plan,
-                            );
-                            let capabilities = ProjectedSemanticIrCapability.check(typed_plan);
-                            if {
-                                coverage != [] -> failure(coverage);
-                                capabilities != [] -> failure(capabilities);
-                                true -> SelfHostBackendCompile.compile(typed_plan, target)
-                            }
+        true -> let semantics = ProjectedLocalSemantic.analyze_frontend(frontend, imported_interfaces);
+        if {
+            semantics.types.diagnostics != [] -> failure(type_diagnostic_messages(semantics.types.diagnostics));
+            true -> let plan = ProjectedSemanticIrPlan.lower(frontend, semantics);
+            case ProjectedCanonicalIrPlan.canonicalize(plan, checked.type_resolution) {
+                Err(message) -> failure([message]);
+                Ok(canonical_plan) ->
+                    let typed_plan = ProjectedTypedOperandPlan.annotate(canonical_plan);
+                    let coverage =
+                        ProjectedSemanticIrCoverage.check(
+                            frontend.backend.module_name,
+                            frontend.backend.declarations,
+                            frontend.bodies.values,
+                            typed_plan,
+                        );
+                    let capabilities = ProjectedSemanticIrCapability.check(typed_plan);
+                    if {
+                        coverage != [] -> failure(coverage);
+                        capabilities != [] -> failure(capabilities);
+                        true -> SelfHostBackendCompile.compile(typed_plan, target)
                     }
             }
+        }
     }.
 
 pub compile_optimizer_artifacts(
@@ -170,39 +158,35 @@ pub compile_optimizer_artifacts(
     imported_interfaces: List[ModuleInterface],
     target: String,
 ): CoreOptimizationCompilation ->
-    let checked = ProjectedSemanticAnalysis.analyze_with_interfaces(
-        frontend,
-        external_types(imported_interfaces),
-        imported_interfaces,
-    );
+    let checked =
+        ProjectedSemanticAnalysis.analyze_with_interfaces(
+            frontend,
+            external_types(imported_interfaces),
+            imported_interfaces,
+        );
     if {
         not checked.valid -> optimization_failure(semantic_messages(checked));
-        true ->
-            let semantics = ProjectedLocalSemantic.analyze_frontend(frontend, imported_interfaces);
-            if {
-                semantics.types.diagnostics != [] ->
-                    optimization_failure(type_diagnostic_messages(semantics.types.diagnostics));
-                true ->
-                    let plan = ProjectedSemanticIrPlan.lower(frontend, semantics);
-                    case ProjectedCanonicalIrPlan.canonicalize(plan, checked.type_resolution) {
-                        Err(message) -> optimization_failure([message]);
-                        Ok(canonical_plan) ->
-                            let typed_plan = ProjectedTypedOperandPlan.annotate(canonical_plan);
-                            let coverage = ProjectedSemanticIrCoverage.check(
-                                frontend.backend.module_name,
-                                frontend.backend.declarations,
-                                frontend.bodies.values,
-                                typed_plan,
-                            );
-                            let capabilities = ProjectedSemanticIrCapability.check(typed_plan);
-                            if {
-                                coverage != [] -> optimization_failure(coverage);
-                                capabilities != [] -> optimization_failure(capabilities);
-                                true -> SelfHostBackendCompile.compile_optimizer_artifacts(
-                                    typed_plan,
-                                    target,
-                                )
-                            }
+        true -> let semantics = ProjectedLocalSemantic.analyze_frontend(frontend, imported_interfaces);
+        if {
+            semantics.types.diagnostics != [] -> optimization_failure(type_diagnostic_messages(semantics.types.diagnostics));
+            true -> let plan = ProjectedSemanticIrPlan.lower(frontend, semantics);
+            case ProjectedCanonicalIrPlan.canonicalize(plan, checked.type_resolution) {
+                Err(message) -> optimization_failure([message]);
+                Ok(canonical_plan) ->
+                    let typed_plan = ProjectedTypedOperandPlan.annotate(canonical_plan);
+                    let coverage =
+                        ProjectedSemanticIrCoverage.check(
+                            frontend.backend.module_name,
+                            frontend.backend.declarations,
+                            frontend.bodies.values,
+                            typed_plan,
+                        );
+                    let capabilities = ProjectedSemanticIrCapability.check(typed_plan);
+                    if {
+                        coverage != [] -> optimization_failure(coverage);
+                        capabilities != [] -> optimization_failure(capabilities);
+                        true -> SelfHostBackendCompile.compile_optimizer_artifacts(typed_plan, target)
                     }
             }
+        }
     }.

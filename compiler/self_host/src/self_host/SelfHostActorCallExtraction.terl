@@ -1,13 +1,13 @@
-/** Extracts ordered continuation captures from typed call-site use facts. */
+/**
+ * Extracts ordered continuation captures from typed call-site use facts.
+ */
 module self_host.SelfHostActorCallExtraction.
 
+import self_host.SelfHostActorCallPlan.
 import self_host.SelfHostActorCallPlan.{ActorCallSitePlan, ActorCalleeEntry}.
 import self_host.SelfHostActorIrSyntax.{ActorIrPlan}.
-
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-import self_host.SelfHostActorCallPlan.
-
 
 pub struct ActorVisibleValue {
     name: String,
@@ -16,9 +16,8 @@ pub struct ActorVisibleValue {
 
 pub constructor ActorVisibleValue {
     (name: String, type_name: String): ActorVisibleValue ->
-        ActorVisibleValue { name: name, type_name: type_name }
+        ActorVisibleValue {name: name, type_name: type_name}
 }.
-
 
 pub struct ActorCallObservation {
     source_module: String,
@@ -61,10 +60,12 @@ pub constructor ActorCallObservation {
         }
 }.
 
-
 @pure
 contains(name: String, values: List[String]): Bool ->
-    case values { [] -> false; [value | rest] -> value == name or contains(name, rest) }.
+    case values {
+        [] -> false;
+        [value | rest] -> value == name or contains(name, rest)
+    }.
 
 @pure
 capture_values(
@@ -81,19 +82,21 @@ capture_values(
 
 @pure
 capture_names(values: List[ActorVisibleValue]): List[String] ->
-    case values { [] -> List[String](); [value | rest] -> [value.name | capture_names(rest)] }.
+    case values {
+        [] -> List[String]();
+        [value | rest] -> [value.name | capture_names(rest)]
+    }.
 
 @pure
 capture_types(values: List[ActorVisibleValue]): List[String] ->
-    case values { [] -> List[String](); [value | rest] -> [value.type_name | capture_types(rest)] }.
+    case values {
+        [] -> List[String]();
+        [value | rest] -> [value.type_name | capture_types(rest)]
+    }.
 
 @pure
 call_site(value: ActorCallObservation): ActorCallSitePlan ->
-    let captures = capture_values(
-        value.visible_values,
-        value.continuation_uses,
-        value.result_name,
-    );
+    let captures = capture_values(value.visible_values, value.continuation_uses, value.result_name);
     ActorCallSitePlan(
         value.source_module,
         value.source_function,
@@ -120,7 +123,9 @@ call_sites(values: List[ActorCallObservation]): List[ActorCallSitePlan] ->
         [value | rest] -> [call_site(value) | call_sites(rest)]
     }.
 
-/** Derives captures in source slot order, then preserves supplied ordinals while deriving identities. */
+/**
+ * Derives captures in source slot order, then preserves supplied ordinals while deriving identities.
+ */
 @pure
 pub plan(values: List[ActorCallObservation]): ActorIrPlan ->
     SelfHostActorCallPlan.plan(call_sites(values)).

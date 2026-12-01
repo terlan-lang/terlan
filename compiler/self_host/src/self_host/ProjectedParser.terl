@@ -1,18 +1,15 @@
-/** Declaration parser consuming the projected canonical terminal stream. */
+/**
+ * Declaration parser consuming the projected canonical terminal stream.
+ */
 module self_host.ProjectedParser.
-
-import std.core.String.
 
 import self_host.ProjectedParserSyntax.{ProjectedSurfaceDeclaration, ProjectedSurfaceModule}.
 import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
 import self_host.Syntax.{SyntaxSpan}.
-
+import self_host.{ConcreteSyntaxParser, Parser}.
 import std.collections.List.
-import std.core.{Int, String}.
 import std.core.Option.{None, Option, Some}.
-import self_host.Parser.
-import self_host.ConcreteSyntaxParser.
-
+import std.core.{Int, String}.
 
 pub struct ProjectedSegment {
     start_byte: Int,
@@ -22,13 +19,8 @@ pub struct ProjectedSegment {
 
 pub constructor ProjectedSegment {
     (start_byte: Int, end_byte: Int, terminated: Bool): ProjectedSegment ->
-        ProjectedSegment {
-            start_byte: start_byte,
-            end_byte: end_byte,
-            terminated: terminated,
-        }
+        ProjectedSegment {start_byte: start_byte, end_byte: end_byte, terminated: terminated}
 }.
-
 
 struct SegmentState {
     parens: Int,
@@ -57,16 +49,20 @@ constructor SegmentState {
 
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
-    case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
+reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
 
 @pure
 is_end(token: ProjectedCanonicalToken): Bool ->
     token.terminal == "eof"
         or token.terminal == "EOF"
-        or (token.text == "" and token.start_byte == token.end_byte).
+        or token.text == "" and token.start_byte == token.end_byte.
 
 @pure
 is_trivia(token: ProjectedCanonicalToken): Bool ->
@@ -85,11 +81,20 @@ is_ordinary_dot(token: ProjectedCanonicalToken): Bool ->
 
 @pure
 next_non_trivia(value: ProjectedCanonicalToken): Option[ProjectedCanonicalToken] ->
-    if { is_end(value) -> None; true -> Some(value) }.
+    if {
+        is_end(value) -> None;
+        true -> Some(value)
+    }.
 
 @pure
-next_value(value: ProjectedCanonicalToken, rest: List[ProjectedCanonicalToken]): Option[ProjectedCanonicalToken] ->
-    if { is_trivia(value) -> next_significant(rest); true -> next_non_trivia(value) }.
+next_value(
+    value: ProjectedCanonicalToken,
+    rest: List[ProjectedCanonicalToken],
+): Option[ProjectedCanonicalToken] ->
+    if {
+        is_trivia(value) -> next_significant(rest);
+        true -> next_non_trivia(value)
+    }.
 
 @pure
 next_significant(values: List[ProjectedCanonicalToken]): Option[ProjectedCanonicalToken] ->
@@ -108,73 +113,128 @@ dot_terminates(token: ProjectedCanonicalToken, rest: List[ProjectedCanonicalToke
 @pure
 scan_complete(state: SegmentState): SegmentState ->
     if {
-        state.has_start and state.has_significant -> SegmentState(parens = state.parens, brackets = state.brackets, braces = state.braces, start_byte = state.start_byte, has_start = false, has_significant = false, last_end = state.last_end, segments = [ProjectedSegment(state.start_byte, state.last_end, false) | state.segments]);
+        state.has_start and state.has_significant -> SegmentState(
+            parens = state.parens,
+            brackets = state.brackets,
+            braces = state.braces,
+            start_byte = state.start_byte,
+            has_start = false,
+            has_significant = false,
+            last_end = state.last_end,
+            segments = [ProjectedSegment(state.start_byte, state.last_end, false) | state.segments],
+        );
         true -> state
     }.
 
 @pure
 scan_start(state: SegmentState, value: ProjectedCanonicalToken): Int ->
-    if { state.has_start -> state.start_byte; true -> value.start_byte }.
+    if {
+        state.has_start -> state.start_byte;
+        true -> value.start_byte
+    }.
 
 @pure
-scan_segments(at_boundary: Bool, start: Int, value: ProjectedCanonicalToken, state: SegmentState): List[ProjectedSegment] ->
-    if { at_boundary -> [ProjectedSegment(start, value.end_byte, true) | state.segments]; true -> state.segments }.
+scan_segments(
+    at_boundary: Bool,
+    start: Int,
+    value: ProjectedCanonicalToken,
+    state: SegmentState,
+): List[ProjectedSegment] ->
+    if {
+        at_boundary -> [ProjectedSegment(start, value.end_byte, true) | state.segments];
+        true -> state.segments
+    }.
 
 @pure
 close_parens(text: String, current: Int): Int ->
-    if { text == ")" -> current - 1; true -> current }.
+    if {
+        text == ")" -> current - 1;
+        true -> current
+    }.
 
 @pure
 next_parens(text: String, current: Int): Int ->
-    if { text == "(" -> current + 1; true -> close_parens(text, current) }.
+    if {
+        text == "(" -> current + 1;
+        true -> close_parens(text, current)
+    }.
 
 @pure
 close_brackets(text: String, current: Int): Int ->
-    if { text == "]" -> current - 1; true -> current }.
+    if {
+        text == "]" -> current - 1;
+        true -> current
+    }.
 
 @pure
 next_brackets(text: String, current: Int): Int ->
-    if { text == "[" -> current + 1; true -> close_brackets(text, current) }.
+    if {
+        text == "[" -> current + 1;
+        true -> close_brackets(text, current)
+    }.
 
 @pure
 close_braces(text: String, current: Int): Int ->
-    if { text == "}" -> current - 1; true -> current }.
+    if {
+        text == "}" -> current - 1;
+        true -> current
+    }.
 
 @pure
 next_braces(text: String, current: Int): Int ->
-    if { text == "{" -> current + 1; true -> close_braces(text, current) }.
+    if {
+        text == "{" -> current + 1;
+        true -> close_braces(text, current)
+    }.
 
 @pure
 next_start(at_boundary: Bool, start: Int, value: ProjectedCanonicalToken): Int ->
-    if { at_boundary -> value.end_byte; true -> start }.
+    if {
+        at_boundary -> value.end_byte;
+        true -> start
+    }.
 
 @pure
 continued_significance(value: ProjectedCanonicalToken, state: SegmentState): Bool ->
-    if { is_trivia(value) -> state.has_significant; true -> true }.
+    if {
+        is_trivia(value) -> state.has_significant;
+        true -> true
+    }.
 
 @pure
 next_significance(at_boundary: Bool, value: ProjectedCanonicalToken, state: SegmentState): Bool ->
-    if { at_boundary -> false; true -> continued_significance(value, state) }.
+    if {
+        at_boundary -> false;
+        true -> continued_significance(value, state)
+    }.
 
 @pure
-scan_value(value: ProjectedCanonicalToken, rest: List[ProjectedCanonicalToken], state: SegmentState): SegmentState ->
+scan_value(
+    value: ProjectedCanonicalToken,
+    rest: List[ProjectedCanonicalToken],
+    state: SegmentState,
+): SegmentState ->
     let start = scan_start(state, value);
-    let at_boundary = is_ordinary_dot(value)
-        and dot_terminates(value, rest)
-        and state.parens == 0
-        and state.brackets == 0
-        and state.braces == 0;
+    let at_boundary =
+        is_ordinary_dot(value)
+            and dot_terminates(value, rest)
+            and state.parens == 0
+            and state.brackets == 0
+            and state.braces == 0;
     let output = scan_segments(at_boundary, start, value, state);
-    scan(rest, SegmentState(
-        parens = next_parens(value.text, state.parens),
-        brackets = next_brackets(value.text, state.brackets),
-        braces = next_braces(value.text, state.braces),
-        start_byte = next_start(at_boundary, start, value),
-        has_start = not at_boundary,
-        has_significant = next_significance(at_boundary, value, state),
-        last_end = value.end_byte,
-        segments = output,
-    )).
+    scan(
+        rest,
+        SegmentState(
+            parens = next_parens(value.text, state.parens),
+            brackets = next_brackets(value.text, state.brackets),
+            braces = next_braces(value.text, state.braces),
+            start_byte = next_start(at_boundary, start, value),
+            has_start = not at_boundary,
+            has_significant = next_significance(at_boundary, value, state),
+            last_end = value.end_byte,
+            segments = output,
+        ),
+    ).
 
 @pure
 scan(values: List[ProjectedCanonicalToken], state: SegmentState): SegmentState ->
@@ -187,16 +247,31 @@ scan(values: List[ProjectedCanonicalToken], state: SegmentState): SegmentState -
             }
     }.
 
-/** Splits projected tokens only at ordinary depth-zero declaration dots. */
+/**
+ * Splits projected tokens only at ordinary depth-zero declaration dots.
+ */
 @pure
 pub segments(values: List[ProjectedCanonicalToken]): List[ProjectedSegment] ->
-    reverse(scan(values, SegmentState(parens = 0, brackets = 0, braces = 0, start_byte = 0, has_start = false, has_significant = false, last_end = 0, segments = List[ProjectedSegment]())).segments).
+    reverse(
+        scan(
+    values,
+    SegmentState(
+        parens = 0,
+        brackets = 0,
+        braces = 0,
+        start_byte = 0,
+        has_start = false,
+        has_significant = false,
+        last_end = 0,
+        segments = List[ProjectedSegment](),
+    ),
+).segments,
+    ).
 
 @pure
 module_name(head: String): String ->
     if {
-        String.starts_with(head, "module ") and String.ends_with(head, ".") ->
-            String.trim(head.utf8_slice(7, head.byte_size() - 8));
+        String.starts_with(head, "module ") and String.ends_with(head, ".") -> String.trim(head.utf8_slice(7, head.byte_size() - 8));
         true -> ""
     }.
 
@@ -221,36 +296,90 @@ constructor ModuleState {
 
 @pure
 module_message(terminated: Bool, current: String): String ->
-    if { terminated -> current; true -> "module declaration is unterminated" }.
+    if {
+        terminated -> current;
+        true -> "module declaration is unterminated"
+    }.
 
 @pure
 declaration_message(terminated: Bool, current: String): String ->
-    if { terminated -> current; true -> "source declaration is unterminated" }.
-
-@pure
-lower_declaration_segment(source: String, value: ProjectedSegment, rest: List[ProjectedSegment], state: ModuleState, text: String, head: String): ModuleState ->
-    lower_segments(source, rest, ModuleState(
-        saw_module = true,
-        valid = state.valid and value.terminated,
-        name = state.name,
-        declarations = [ProjectedSurfaceDeclaration(Parser.declaration_class(text), text, SyntaxSpan(value.start_byte, value.end_byte), String.starts_with(head, "pub ")) | state.declarations],
-        message = declaration_message(value.terminated, state.message),
-    )).
-
-@pure
-lower_non_module_segment(source: String, value: ProjectedSegment, rest: List[ProjectedSegment], state: ModuleState, text: String, head: String): ModuleState ->
     if {
-        not state.saw_module -> lower_segments(source, rest, ModuleState(saw_module = false, valid = false, name = state.name, declarations = state.declarations, message = "source declaration appears before the module declaration"));
+        terminated -> current;
+        true -> "source declaration is unterminated"
+    }.
+
+@pure
+lower_declaration_segment(
+    source: String,
+    value: ProjectedSegment,
+    rest: List[ProjectedSegment],
+    state: ModuleState,
+    text: String,
+    head: String,
+): ModuleState ->
+    lower_segments(
+        source,
+        rest,
+        ModuleState(
+            saw_module = true,
+            valid = state.valid and value.terminated,
+            name = state.name,
+            declarations = [ProjectedSurfaceDeclaration(
+    Parser.declaration_class(text),
+    text,
+    SyntaxSpan(value.start_byte, value.end_byte),
+    String.starts_with(head, "pub "),
+) | state.declarations],
+            message = declaration_message(value.terminated, state.message),
+        ),
+    ).
+
+@pure
+lower_non_module_segment(
+    source: String,
+    value: ProjectedSegment,
+    rest: List[ProjectedSegment],
+    state: ModuleState,
+    text: String,
+    head: String,
+): ModuleState ->
+    if {
+        not state.saw_module -> lower_segments(
+            source,
+            rest,
+            ModuleState(
+                saw_module = false,
+                valid = false,
+                name = state.name,
+                declarations = state.declarations,
+                message = "source declaration appears before the module declaration",
+            ),
+        );
         true -> lower_declaration_segment(source, value, rest, state, text, head)
     }.
 
 @pure
-lower_segment(source: String, value: ProjectedSegment, rest: List[ProjectedSegment], state: ModuleState): ModuleState ->
+lower_segment(
+    source: String,
+    value: ProjectedSegment,
+    rest: List[ProjectedSegment],
+    state: ModuleState,
+): ModuleState ->
     let text = source.utf8_slice(value.start_byte, value.end_byte - value.start_byte);
     let head = Parser.declaration_head(text);
     let name = module_name(head);
     if {
-        not state.saw_module and name != "" -> lower_segments(source, rest, ModuleState(saw_module = true, valid = state.valid and value.terminated, name = name, declarations = state.declarations, message = module_message(value.terminated, state.message)));
+        not state.saw_module and name != "" -> lower_segments(
+            source,
+            rest,
+            ModuleState(
+                saw_module = true,
+                valid = state.valid and value.terminated,
+                name = name,
+                declarations = state.declarations,
+                message = module_message(value.terminated, state.message),
+            ),
+        );
         true -> lower_non_module_segment(source, value, rest, state, text, head)
     }.
 
@@ -263,15 +392,44 @@ lower_segments(source: String, values: List[ProjectedSegment], state: ModuleStat
 
 @pure
 missing_module_message(saw_module: Bool, message: String): String ->
-    if { not saw_module -> "module declaration is missing"; true -> message }.
+    if {
+        not saw_module -> "module declaration is missing";
+        true -> message
+    }.
 
 @pure
-parse_message(concrete_valid: Bool, concrete_message: String, saw_module: Bool, message: String): String ->
-    if { not concrete_valid -> concrete_message; true -> missing_module_message(saw_module, message) }.
+parse_message(
+    concrete_valid: Bool,
+    concrete_message: String,
+    saw_module: Bool,
+    message: String,
+): String ->
+    if {
+        not concrete_valid -> concrete_message;
+        true -> missing_module_message(saw_module, message)
+    }.
 
-/** Builds a declaration-level module from source and projected tokens. */
+/**
+ * Builds a declaration-level module from source and projected tokens.
+ */
 @pure
 pub parse(source: String, values: List[ProjectedCanonicalToken]): ProjectedSurfaceModule ->
     let concrete = ConcreteSyntaxParser.parse(values);
-    let state = lower_segments(source, segments(values), ModuleState(saw_module = false, valid = true, name = "", declarations = List[ProjectedSurfaceDeclaration](), message = ""));
-    ProjectedSurfaceModule(state.valid and state.saw_module and concrete.valid, state.name, reverse(state.declarations), parse_message(concrete.valid, concrete.message, state.saw_module, state.message)).
+    let state =
+        lower_segments(
+            source,
+            segments(values),
+            ModuleState(
+                saw_module = false,
+                valid = true,
+                name = "",
+                declarations = List[ProjectedSurfaceDeclaration](),
+                message = "",
+            ),
+        );
+    ProjectedSurfaceModule(
+        state.valid and state.saw_module and concrete.valid,
+        state.name,
+        reverse(state.declarations),
+        parse_message(concrete.valid, concrete.message, state.saw_module, state.message),
+    ).

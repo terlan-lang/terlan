@@ -1,4 +1,6 @@
-/** Deterministic bounded batches for parallel self-hosted module compilation. */
+/**
+ * Deterministic bounded batches for parallel self-hosted module compilation.
+ */
 module self_host.SelfHostWorkerPlan.
 
 import self_host.SelfHostIncrementalPlan.{IncrementalDecision, IncrementalUnit}.
@@ -14,7 +16,7 @@ pub struct WorkerBatch {
 
 pub constructor WorkerBatch {
     (index: Int, modules: List[String]): WorkerBatch ->
-        WorkerBatch { index: index, modules: modules }
+        WorkerBatch {index: index, modules: modules}
 }.
 
 @pure
@@ -49,11 +51,13 @@ drop(values: List[String], remaining: Int): List[String] ->
 batches(values: List[String], width: Int, index: Int): List[WorkerBatch] ->
     case values {
         [] -> List[WorkerBatch]();
-        [_value | _rest] -> [WorkerBatch(index, take(values, width))
-            | batches(drop(values, width), width, index + 1)]
+        [_value | _rest] ->
+            [WorkerBatch(index, take(values, width)) | batches(drop(values, width), width, index + 1)]
     }.
 
-/** Returns ordered batches whose width never exceeds the worker limit. */
+/**
+ * Returns ordered batches whose width never exceeds the worker limit.
+ */
 @pure
 pub plan(values: List[IncrementalDecision], worker_limit: Int): Option[List[WorkerBatch]] ->
     if {
@@ -100,10 +104,11 @@ unit_names(values: List[IncrementalUnit]): List[String] ->
 dependencies(module_name: String, values: List[IncrementalUnit]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> if {
-            value.module_name == module_name -> value.dependencies;
-            true -> dependencies(module_name, rest)
-        }
+        [value | rest] ->
+            if {
+                value.module_name == module_name -> value.dependencies;
+                true -> dependencies(module_name, rest)
+            }
     }.
 
 @pure
@@ -117,20 +122,22 @@ depends_on_pending(values: List[String], pending: List[String]): Bool ->
 ready_modules(pending: List[String], units: List[IncrementalUnit]): List[String] ->
     case pending {
         [] -> List[String]();
-        [value | rest] -> if {
-            depends_on_pending(dependencies(value, units), pending) -> ready_modules(rest, units);
-            true -> [value | ready_modules(rest, units)]
-        }
+        [value | rest] ->
+            if {
+                depends_on_pending(dependencies(value, units), pending) -> ready_modules(rest, units);
+                true -> [value | ready_modules(rest, units)]
+            }
     }.
 
 @pure
 remove_modules(values: List[String], removed: List[String]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> if {
-            contains(value, removed) -> remove_modules(rest, removed);
-            true -> [value | remove_modules(rest, removed)]
-        }
+        [value | rest] ->
+            if {
+                contains(value, removed) -> remove_modules(rest, removed);
+                true -> [value | remove_modules(rest, removed)]
+            }
     }.
 
 @pure
@@ -156,20 +163,21 @@ dependency_batches(
 ): Result[List[WorkerBatch], String] ->
     case pending {
         [] -> Ok(List[WorkerBatch]());
-        [_ | _] -> let ready = ready_modules(pending, units);
-        if {
-            ready == [] -> Err("rebuild dependency graph contains a cycle");
-            true -> let current = batches(ready, worker_limit, index);
-            case dependency_batches(
-                remove_modules(pending, ready),
-                units,
-                worker_limit,
-                index + batch_count(List.length(ready), worker_limit),
-            ) {
-                Err(reason) -> Err(reason);
-                Ok(remaining) -> Ok(append(current, remaining))
+        [_ | _] ->
+            let ready = ready_modules(pending, units);
+            if {
+                ready == [] -> Err("rebuild dependency graph contains a cycle");
+                true -> let current = batches(ready, worker_limit, index);
+                case dependency_batches(
+                    remove_modules(pending, ready),
+                    units,
+                    worker_limit,
+                    index + batch_count(List.length(ready), worker_limit),
+                ) {
+                    Err(reason) -> Err(reason);
+                    Ok(remaining) -> Ok(append(current, remaining))
+                }
             }
-        }
     }.
 
 /**

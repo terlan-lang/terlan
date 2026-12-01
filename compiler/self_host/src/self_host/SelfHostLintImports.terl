@@ -1,18 +1,15 @@
-/** Canonical import lint rules TL0601 through TL0604. */
+/**
+ * Canonical import lint rules TL0601 through TL0604.
+ */
 module self_host.SelfHostLintImports.
-
-import std.core.String.
-
-import std.collections.List.
-import std.core.Option.{None, Option, Some}.
-import std.core.{Bool, Int, String}.
 
 import self_host.CanonicalToken.{CanonicalToken, CommentToken, DocCommentToken, ModuleDocCommentToken}.
 import self_host.SelfHostLintSyntax.{LintDiagnostic}.
 import self_host.SelfHostToolingDocument.{ToolingDocument}.
-import self_host.TokenSegment.{TokenSegment}.
-import self_host.TokenSegmenter.
-
+import self_host.{TokenSegment, TokenSegmenter}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Bool, Int, String}.
 
 struct ImportEntry {
     key: String,
@@ -23,12 +20,7 @@ struct ImportEntry {
 
 constructor ImportEntry {
     (key: String, selected: List[String], start_byte: Int, end_byte: Int): ImportEntry ->
-        ImportEntry {
-            key: key,
-            selected: selected,
-            start_byte: start_byte,
-            end_byte: end_byte,
-        }
+        ImportEntry {key: key, selected: selected, start_byte: start_byte, end_byte: end_byte}
 }.
 
 struct SourcePosition {
@@ -37,7 +29,8 @@ struct SourcePosition {
 }.
 
 constructor SourcePosition {
-    (line: Int, column: Int): SourcePosition -> SourcePosition { line: line, column: column }
+    (line: Int, column: Int): SourcePosition ->
+        SourcePosition {line: line, column: column}
 }.
 
 @pure
@@ -50,11 +43,12 @@ is_trivia(value: CanonicalToken): Bool ->
 import_tokens(values: List[CanonicalToken], found: Bool): List[CanonicalToken] ->
     case values {
         [] -> List[CanonicalToken]();
-        [value | rest] -> if {
-            found -> [value | import_tokens(rest, true)];
-            value.terminal == "import" -> [value | import_tokens(rest, true)];
-            true -> import_tokens(rest, false)
-        }
+        [value | rest] ->
+            if {
+                found -> [value | import_tokens(rest, true)];
+                value.terminal == "import" -> [value | import_tokens(rest, true)];
+                true -> import_tokens(rest, false)
+            }
     }.
 
 @pure
@@ -68,15 +62,19 @@ first_token(values: List[CanonicalToken]): Option[CanonicalToken] ->
 canonical_text(values: List[CanonicalToken]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if {
-            is_trivia(value) -> canonical_text(rest);
-            true -> String.concat([value.text, canonical_text(rest)])
-        }
+        [value | rest] ->
+            if {
+                is_trivia(value) -> canonical_text(rest);
+                true -> String.concat([value.text, canonical_text(rest)])
+            }
     }.
 
 @pure
 prepend_if_present(value: String, values: List[String]): List[String] ->
-    if { value == "" -> values; true -> [value | values] }.
+    if {
+        value == "" -> values;
+        true -> [value | values]
+    }.
 
 @pure
 reverse(values: List[String], output: List[String]): List[String] ->
@@ -86,25 +84,31 @@ reverse(values: List[String], output: List[String]): List[String] ->
     }.
 
 @pure
-selected_values(values: List[CanonicalToken], current: String, output: List[String]): List[String] ->
+selected_values(
+    values: List[CanonicalToken],
+    current: String,
+    output: List[String],
+): List[String] ->
     case values {
         [] -> reverse(prepend_if_present(current, output), List[String]());
-        [value | rest] -> if {
-            value.terminal == "}" -> reverse(prepend_if_present(current, output), List[String]());
-            value.terminal == "," -> selected_values(rest, "", prepend_if_present(current, output));
-            is_trivia(value) -> selected_values(rest, current, output);
-            true -> selected_values(rest, String.concat([current, value.text]), output)
-        }
+        [value | rest] ->
+            if {
+                value.terminal == "}" -> reverse(prepend_if_present(current, output), List[String]());
+                value.terminal == "," -> selected_values(rest, "", prepend_if_present(current, output));
+                is_trivia(value) -> selected_values(rest, current, output);
+                true -> selected_values(rest, String.concat([current, value.text]), output)
+            }
     }.
 
 @pure
 selected_after_open(values: List[CanonicalToken]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> if {
-            value.terminal == "{" or value.terminal == "nominal-keyed-{" -> selected_values(rest, "", []);
-            true -> selected_after_open(rest)
-        }
+        [value | rest] ->
+            if {
+                value.terminal == "{" or value.terminal == "nominal-keyed-{" -> selected_values(rest, "", []);
+                true -> selected_after_open(rest)
+            }
     }.
 
 @pure
@@ -112,22 +116,26 @@ entry(value: TokenSegment): Option[ImportEntry] ->
     let tokens = import_tokens(value.tokens, false);
     case first_token(tokens) {
         None -> None;
-        Some(first) -> Some(ImportEntry(
-            canonical_text(tokens),
-            selected_after_open(tokens),
-            first.start_byte,
-            value.end_byte,
-        ))
+        Some(first) ->
+            Some(
+                ImportEntry(
+                    canonical_text(tokens),
+                    selected_after_open(tokens),
+                    first.start_byte,
+                    value.end_byte,
+                ),
+            )
     }.
 
 @pure
 entries(values: List[TokenSegment]): List[ImportEntry] ->
     case values {
         [] -> List[ImportEntry]();
-        [value | rest] -> case entry(value) {
-            None -> entries(rest);
-            Some(import_entry) -> [import_entry | entries(rest)]
-        }
+        [value | rest] ->
+            case entry(value) {
+                None -> entries(rest);
+                Some(import_entry) -> [import_entry | entries(rest)]
+            }
     }.
 
 @pure
@@ -169,20 +177,26 @@ contains(value: String, values: List[String]): Bool ->
     }.
 
 @pure
-duplicate_imports(values: List[ImportEntry], seen: List[String], path: String, source: String): List[LintDiagnostic] ->
+duplicate_imports(
+    values: List[ImportEntry],
+    seen: List[String],
+    path: String,
+    source: String,
+): List[LintDiagnostic] ->
     case values {
         [] -> List[LintDiagnostic]();
-        [value | rest] -> if {
-            contains(value.key, seen) -> [diagnostic(
-                path,
-                source,
-                value,
-                "TL0601",
-                "imports.duplicate",
-                "duplicate import declaration; keep one import",
-            ) | duplicate_imports(rest, seen, path, source)];
-            true -> duplicate_imports(rest, [value.key | seen], path, source)
-        }
+        [value | rest] ->
+            if {
+                contains(value.key, seen) -> [diagnostic(
+    path,
+    source,
+    value,
+    "TL0601",
+    "imports.duplicate",
+    "duplicate import declaration; keep one import",
+) | duplicate_imports(rest, seen, path, source)];
+                true -> duplicate_imports(rest, [value.key | seen], path, source)
+            }
     }.
 
 @pure
@@ -193,20 +207,25 @@ has_duplicate(values: List[String]): Bool ->
     }.
 
 @pure
-duplicate_selected(values: List[ImportEntry], path: String, source: String): List[LintDiagnostic] ->
+duplicate_selected(
+    values: List[ImportEntry],
+    path: String,
+    source: String,
+): List[LintDiagnostic] ->
     case values {
         [] -> List[LintDiagnostic]();
-        [value | rest] -> if {
-            has_duplicate(value.selected) -> [diagnostic(
-                path,
-                source,
-                value,
-                "TL0602",
-                "imports.duplicate-selected",
-                "duplicate selected import name; keep one selected name",
-            ) | duplicate_selected(rest, path, source)];
-            true -> duplicate_selected(rest, path, source)
-        }
+        [value | rest] ->
+            if {
+                has_duplicate(value.selected) -> [diagnostic(
+    path,
+    source,
+    value,
+    "TL0602",
+    "imports.duplicate-selected",
+    "duplicate selected import name; keep one selected name",
+) | duplicate_selected(rest, path, source)];
+                true -> duplicate_selected(rest, path, source)
+            }
     }.
 
 @pure
@@ -220,23 +239,31 @@ string_less_at(left: String, right: String, index: Int): Bool ->
     }.
 
 @pure
-string_less(left: String, right: String): Bool -> string_less_at(left, right, 0).
+string_less(left: String, right: String): Bool ->
+    string_less_at(left, right, 0).
 
 @pure
-import_sort(values: List[ImportEntry], previous: Option[String], path: String, source: String): List[LintDiagnostic] ->
+import_sort(
+    values: List[ImportEntry],
+    previous: Option[String],
+    path: String,
+    source: String,
+): List[LintDiagnostic] ->
     case values {
         [] -> List[LintDiagnostic]();
-        [value | rest] -> case previous {
-            Some(previous_key) where string_less(value.key, previous_key) -> [diagnostic(
-                path,
-                source,
-                value,
-                "TL0603",
-                "imports.sort-order",
-                "import declarations should be sorted for stable module structure",
-            ) | import_sort(rest, Some(value.key), path, source)];
-            _ -> import_sort(rest, Some(value.key), path, source)
-        }
+        [value | rest] ->
+            case previous {
+                Some(previous_key) where string_less(value.key, previous_key) ->
+                    [diagnostic(
+    path,
+    source,
+    value,
+    "TL0603",
+    "imports.sort-order",
+    "import declarations should be sorted for stable module structure",
+) | import_sort(rest, Some(value.key), path, source)];
+                _ -> import_sort(rest, Some(value.key), path, source)
+            }
     }.
 
 @pure
@@ -251,17 +278,18 @@ selected_unsorted(values: List[String]): Bool ->
 selected_sort(values: List[ImportEntry], path: String, source: String): List[LintDiagnostic] ->
     case values {
         [] -> List[LintDiagnostic]();
-        [value | rest] -> if {
-            selected_unsorted(value.selected) -> [diagnostic(
-                path,
-                source,
-                value,
-                "TL0604",
-                "imports.selected-sort-order",
-                "selected import names should be sorted for stable import lists",
-            ) | selected_sort(rest, path, source)];
-            true -> selected_sort(rest, path, source)
-        }
+        [value | rest] ->
+            if {
+                selected_unsorted(value.selected) -> [diagnostic(
+    path,
+    source,
+    value,
+    "TL0604",
+    "imports.selected-sort-order",
+    "selected import names should be sorted for stable import lists",
+) | selected_sort(rest, path, source)];
+                true -> selected_sort(rest, path, source)
+            }
     }.
 
 @pure
@@ -271,7 +299,9 @@ append[T](left: List[T], right: List[T]): List[T] ->
         [value | rest] -> [value | append(rest, right)]
     }.
 
-/** Runs the complete initial canonical import lint family. */
+/**
+ * Runs the complete initial canonical import lint family.
+ */
 @pure
 pub lint(path: String, document: ToolingDocument): List[LintDiagnostic] ->
     let imports = entries(TokenSegmenter.split(document.canonical_tokens).segments);

@@ -1,14 +1,12 @@
-/** Splits typed Core IR blocks at suspending calls into scheduler-owned continuations. */
+/**
+ * Splits typed Core IR blocks at suspending calls into scheduler-owned continuations.
+ */
 module self_host.SelfHostActorCfgSplit.
 
-import std.core.String.
-
 import self_host.SelfHostIrSyntax.{IrBlock, IrInstruction, IrTerminator}.
-
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.{Bool, Int, String}.
-
 
 pub struct ActorSplitRequest {
     source_block: String,
@@ -29,7 +27,6 @@ pub constructor ActorSplitRequest {
         }
 }.
 
-
 pub struct ActorSplitAnchor {
     result_name: String,
     call_block: String,
@@ -49,7 +46,6 @@ pub constructor ActorSplitAnchor {
         }
 }.
 
-
 pub struct ActorCfgSplit {
     valid: Bool,
     blocks: List[IrBlock],
@@ -59,14 +55,8 @@ pub struct ActorCfgSplit {
 
 pub constructor ActorCfgSplit {
     (valid: Bool, blocks: List[IrBlock], anchors: List[ActorSplitAnchor], diagnostics: List[String]): ActorCfgSplit ->
-        ActorCfgSplit {
-            valid: valid,
-            blocks: blocks,
-            anchors: anchors,
-            diagnostics: diagnostics,
-        }
+        ActorCfgSplit {valid: valid, blocks: blocks, anchors: anchors, diagnostics: diagnostics}
 }.
-
 
 struct InstructionSplit {
     found: Bool,
@@ -76,28 +66,27 @@ struct InstructionSplit {
 
 constructor InstructionSplit {
     (found: Bool, prefix: List[IrInstruction], suffix: List[IrInstruction]): InstructionSplit ->
-        InstructionSplit { found: found, prefix: prefix, suffix: suffix }
+        InstructionSplit {found: found, prefix: prefix, suffix: suffix}
 }.
-
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
-    case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
 
 @pure
 split_instruction(values: List[IrInstruction], result_name: String): InstructionSplit ->
     case values {
         [] -> InstructionSplit(false, List[IrInstruction](), List[IrInstruction]());
-        [value | rest] -> case value.result {
-            Some(name) where name == result_name -> InstructionSplit(true, [value], rest);
-            _ ->
-                let remaining = split_instruction(rest, result_name);
-                InstructionSplit(
-                    remaining.found,
-                    [value | remaining.prefix],
-                    remaining.suffix,
-                )
-        }
+        [value | rest] ->
+            case value.result {
+                Some(name) where name == result_name -> InstructionSplit(true, [value], rest);
+                _ ->
+                    let remaining = split_instruction(rest, result_name);
+                    InstructionSplit(remaining.found, [value | remaining.prefix], remaining.suffix)
+            }
     }.
 
 @pure
@@ -110,7 +99,10 @@ requests_for(label: String, values: List[ActorSplitRequest]): List[ActorSplitReq
 
 @pure
 request_count(values: List[ActorSplitRequest]): Int ->
-    case values { [] -> 0; [_value | rest] -> 1 + request_count(rest) }.
+    case values {
+        [] -> 0;
+        [_value | rest] -> 1 + request_count(rest)
+    }.
 
 @pure
 chain(
@@ -120,12 +112,13 @@ chain(
     requests: List[ActorSplitRequest],
 ): ActorCfgSplit ->
     case requests {
-        [] -> ActorCfgSplit(
-            true,
-            [IrBlock(label, instructions, terminator)],
-            List[ActorSplitAnchor](),
-            List[String](),
-        );
+        [] ->
+            ActorCfgSplit(
+                true,
+                [IrBlock(label, instructions, terminator)],
+                List[ActorSplitAnchor](),
+                List[String](),
+            );
         [request | rest] ->
             let selected = split_instruction(instructions, request.result_name);
             if {
@@ -133,52 +126,38 @@ chain(
                     false,
                     List[IrBlock](),
                     List[ActorSplitAnchor](),
-                    [String.concat([
-                        "suspending result `",
-                        request.result_name,
-                        "` does not exist after split block `",
-                        label,
-                        "`",
-                    ])],
+                    [
+                        String.concat(
+                            [
+                                "suspending result `",
+                                request.result_name,
+                                "` does not exist after split block `",
+                                label,
+                                "`",
+                            ],
+                        ),
+                    ],
                 );
-                true ->
-                    let remaining = chain(
-                        request.continuation_block,
-                        selected.suffix,
-                        terminator,
-                        rest,
-                    );
-                    ActorCfgSplit(
-                        remaining.valid,
-                        [IrBlock(
-                            label,
-                            selected.prefix,
-                            IrTerminator("unreachable", List[String](), List[String]()),
-                        ) | remaining.blocks],
-                        [ActorSplitAnchor(
-                            request.result_name,
-                            label,
-                            request.continuation_block,
-                            request.continuation_ordinal,
-                            request.native_call_index,
-                        ) | remaining.anchors],
-                        remaining.diagnostics,
-                    )
+                true -> let remaining = chain(request.continuation_block, selected.suffix, terminator, rest);
+                ActorCfgSplit(
+                    remaining.valid,
+                    [IrBlock(label, selected.prefix, IrTerminator("unreachable", List[String](), List[String]())) | remaining.blocks],
+                    [ActorSplitAnchor(
+    request.result_name,
+    label,
+    request.continuation_block,
+    request.continuation_ordinal,
+    request.native_call_index,
+) | remaining.anchors],
+                    remaining.diagnostics,
+                )
             }
     }.
 
 @pure
-blocks_at(
-    values: List[IrBlock],
-    requests: List[ActorSplitRequest],
-): ActorCfgSplit ->
+blocks_at(values: List[IrBlock], requests: List[ActorSplitRequest]): ActorCfgSplit ->
     case values {
-        [] -> ActorCfgSplit(
-            true,
-            List[IrBlock](),
-            List[ActorSplitAnchor](),
-            List[String](),
-        );
+        [] -> ActorCfgSplit(true, List[IrBlock](), List[ActorSplitAnchor](), List[String]());
         [value | rest] ->
             let own_requests = requests_for(value.label, requests);
             let current = chain(value.label, value.instructions, value.terminator, own_requests);
@@ -191,7 +170,9 @@ blocks_at(
             )
     }.
 
-/** Produces split blocks and exact call/continuation anchors or fails closed. */
+/**
+ * Produces split blocks and exact call/continuation anchors or fails closed.
+ */
 @pure
 pub split(blocks: List[IrBlock], requests: List[ActorSplitRequest]): ActorCfgSplit ->
     let result = blocks_at(blocks, requests);

@@ -1,13 +1,13 @@
-/** Derives canonical local suspension profiles from emitted outward continuations. */
+/**
+ * Derives canonical local suspension profiles from emitted outward continuations.
+ */
 module self_host.SelfHostActorProfileDerivation.
-
-import std.collections.List.
-import std.core.Option.{None}.
 
 import self_host.SelfHostActorCallFacts.{ActorSuspensionProfile}.
 import self_host.SelfHostActorCallPlan.{ActorCalleeEntry}.
 import self_host.SelfHostActorIrSyntax.{ActorContinuation, ActorIrPlan}.
-
+import std.collections.List.
+import std.core.Option.{None}.
 
 @pure
 same_owner(value: ActorContinuation, profile: ActorSuspensionProfile): Bool ->
@@ -32,21 +32,25 @@ add_to_existing(
     profiles: List[ActorSuspensionProfile],
 ): List[ActorSuspensionProfile] ->
     case profiles {
-        [] -> [ActorSuspensionProfile(
-            value.source_module,
-            value.source_function,
-            value.source_arity,
-            [entry(value)],
-        )];
-        [profile | rest] -> if {
-            same_owner(value, profile) -> [ActorSuspensionProfile(
-                profile.module_name,
-                profile.callable_name,
-                profile.arity,
-                append(profile.entries, entry(value)),
-            ) | rest];
-            true -> [profile | add_to_existing(value, rest)]
-        }
+        [] ->
+            [
+                ActorSuspensionProfile(
+                    value.source_module,
+                    value.source_function,
+                    value.source_arity,
+                    [entry(value)],
+                ),
+            ];
+        [profile | rest] ->
+            if {
+                same_owner(value, profile) -> [ActorSuspensionProfile(
+    profile.module_name,
+    profile.callable_name,
+    profile.arity,
+    append(profile.entries, entry(value)),
+) | rest];
+                true -> [profile | add_to_existing(value, rest)]
+            }
     }.
 
 @pure
@@ -56,13 +60,16 @@ derive_at(
 ): List[ActorSuspensionProfile] ->
     case values {
         [] -> profiles;
-        [value | rest] -> if {
-            value.outward_entry -> derive_at(rest, add_to_existing(value, profiles));
-            true -> derive_at(rest, profiles)
-        }
+        [value | rest] ->
+            if {
+                value.outward_entry -> derive_at(rest, add_to_existing(value, profiles));
+                true -> derive_at(rest, profiles)
+            }
     }.
 
-/** Returns one stable, source-ordered profile per outward-suspending callable. */
+/**
+ * Returns one stable, source-ordered profile per outward-suspending callable.
+ */
 @pure
 pub derive(value: ActorIrPlan): List[ActorSuspensionProfile] ->
     derive_at(value.continuations, List[ActorSuspensionProfile]()).

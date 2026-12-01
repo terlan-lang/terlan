@@ -1,7 +1,7 @@
-/** Adds authoritative result facts and diagnostics for structured try expressions. */
+/**
+ * Adds authoritative result facts and diagnostics for structured try expressions.
+ */
 module self_host.ProjectedTryTypeMerge.
-
-import std.core.String.
 
 import self_host.ProjectedBodySyntax.{ProjectedBody}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
@@ -17,15 +17,8 @@ struct TryMergeState {
 }.
 
 constructor TryMergeState {
-    (
-        next_id: Int,
-        facts: List[InferredTypeFact],
-        diagnostics: List[TypeConstraintDiagnostic],
-    ): TryMergeState -> TryMergeState {
-        next_id: next_id,
-        facts: facts,
-        diagnostics: diagnostics,
-    }
+    (next_id: Int, facts: List[InferredTypeFact], diagnostics: List[TypeConstraintDiagnostic]): TryMergeState ->
+        TryMergeState {next_id: next_id, facts: facts, diagnostics: diagnostics}
 }.
 
 struct TryOutcomeSummary {
@@ -42,21 +35,17 @@ struct OutcomeRef {
 
 constructor OutcomeRef {
     (node: ProjectedExpressionNode, node_id: Int): OutcomeRef ->
-        OutcomeRef { node: node, node_id: node_id }
+        OutcomeRef {node: node, node_id: node_id}
 }.
 
 constructor TryOutcomeSummary {
-    (
-        count: Int,
-        resolved: Bool,
-        homogeneous: Bool,
-        type_name: String,
-    ): TryOutcomeSummary -> TryOutcomeSummary {
-        count: count,
-        resolved: resolved,
-        homogeneous: homogeneous,
-        type_name: type_name,
-    }
+    (count: Int, resolved: Bool, homogeneous: Bool, type_name: String): TryOutcomeSummary ->
+        TryOutcomeSummary {
+            count: count,
+            resolved: resolved,
+            homogeneous: homogeneous,
+            type_name: type_name,
+        }
 }.
 
 append[T](left: List[T], right: List[T]): List[T] ->
@@ -65,16 +54,14 @@ append[T](left: List[T], right: List[T]): List[T] ->
         [value | rest] -> [value | append(rest, right)]
     }.
 
-fact_name_at(
-    values: List[InferredTypeFact],
-    node_id: Int,
-): Option[String] ->
+fact_name_at(values: List[InferredTypeFact], node_id: Int): Option[String] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            value.node_id == node_id and value.type_name != None -> value.type_name;
-            true -> fact_name_at(rest, node_id)
-        }
+        [value | rest] ->
+            if {
+                value.node_id == node_id and value.type_name != None -> value.type_name;
+                true -> fact_name_at(rest, node_id)
+            }
     }.
 
 node_size(value: ProjectedExpressionNode): Int ->
@@ -93,26 +80,24 @@ last_node(
 ): Option[OutcomeRef] ->
     case values {
         [] -> current;
-        [value | rest] -> last_node(
-            rest,
-            node_id + node_size(value),
-            Some(OutcomeRef(value, node_id)),
-        )
+        [value | rest] ->
+            last_node(rest, node_id + node_size(value), Some(OutcomeRef(value, node_id)))
     }.
 
 merge_outcome(summary: TryOutcomeSummary, value: Option[String]): TryOutcomeSummary ->
     case value {
         None -> TryOutcomeSummary(summary.count + 1, false, summary.homogeneous, summary.type_name);
-        Some(name) -> if {
-            summary.count == 0 -> TryOutcomeSummary(1, true, true, name);
-            summary.type_name == name -> TryOutcomeSummary(
-                summary.count + 1,
-                summary.resolved,
-                summary.homogeneous,
-                summary.type_name,
-            );
-            true -> TryOutcomeSummary(summary.count + 1, summary.resolved, false, summary.type_name)
-        }
+        Some(name) ->
+            if {
+                summary.count == 0 -> TryOutcomeSummary(1, true, true, name);
+                summary.type_name == name -> TryOutcomeSummary(
+                    summary.count + 1,
+                    summary.resolved,
+                    summary.homogeneous,
+                    summary.type_name,
+                );
+                true -> TryOutcomeSummary(summary.count + 1, summary.resolved, false, summary.type_name)
+            }
     }.
 
 merge_node_outcome(
@@ -141,12 +126,13 @@ merge_clause_outcomes(
 ): TryOutcomeSummary ->
     case clauses {
         [] -> summary;
-        [clause | rest] -> merge_clause_outcomes(
-            rest,
-            node_id + node_size(clause),
-            facts,
-            merge_clause_outcome(clause, node_id, facts, summary),
-        )
+        [clause | rest] ->
+            merge_clause_outcomes(
+                rest,
+                node_id + node_size(clause),
+                facts,
+                merge_clause_outcome(clause, node_id, facts, summary),
+            )
     }.
 
 try_outcomes(
@@ -159,18 +145,18 @@ try_outcomes(
     facts: List[InferredTypeFact],
 ): TryOutcomeSummary ->
     let initial = TryOutcomeSummary(0, true, true, "");
-    let successful = if {
-        success.children == [] -> merge_node_outcome(OutcomeRef(body, body_id), facts, initial);
-        true -> merge_clause_outcomes(success.children, success_id + 1, facts, initial)
-    };
+    let successful =
+        if {
+            success.children == [] -> merge_node_outcome(OutcomeRef(body, body_id), facts, initial);
+            true -> merge_clause_outcomes(success.children, success_id + 1, facts, initial)
+        };
     merge_clause_outcomes(catches.children, catches_id + 1, facts, successful).
 
 replaced_try_diagnostic(value: TypeConstraintDiagnostic, byte_offset: Int): Bool ->
-    value.byte_offset == byte_offset and (
-        String.contains(value.code, "unknown")
-            or String.contains(value.code, "deferred")
-            or String.contains(value.message, "try") and String.contains(value.message, "deferred")
-    ).
+    value.byte_offset == byte_offset
+        and (String.contains(value.code, "unknown")
+    or String.contains(value.code, "deferred")
+    or String.contains(value.message, "try") and String.contains(value.message, "deferred")).
 
 remove_replaced_diagnostics(
     values: List[TypeConstraintDiagnostic],
@@ -178,13 +164,18 @@ remove_replaced_diagnostics(
 ): List[TypeConstraintDiagnostic] ->
     case values {
         [] -> List[TypeConstraintDiagnostic]();
-        [value | rest] -> if {
-            replaced_try_diagnostic(value, byte_offset) -> remove_replaced_diagnostics(rest, byte_offset);
-            true -> [value | remove_replaced_diagnostics(rest, byte_offset)]
-        }
+        [value | rest] ->
+            if {
+                replaced_try_diagnostic(value, byte_offset) -> remove_replaced_diagnostics(rest, byte_offset);
+                true -> [value | remove_replaced_diagnostics(rest, byte_offset)]
+            }
     }.
 
-try_diagnostic(code: String, message: String, node: ProjectedExpressionNode): TypeConstraintDiagnostic ->
+try_diagnostic(
+    code: String,
+    message: String,
+    node: ProjectedExpressionNode,
+): TypeConstraintDiagnostic ->
     TypeConstraintDiagnostic(code, message, node.start_byte).
 
 merge_try_outcomes(
@@ -199,42 +190,56 @@ merge_try_outcomes(
         catches.children == [] -> TryMergeState(
             state.next_id,
             state.facts,
-            append(diagnostics, [try_diagnostic(
-                "type.try_catch_missing",
-                "try expression requires at least one catch clause",
-                node,
-            )]),
+            append(
+                diagnostics,
+                [
+                    try_diagnostic(
+                        "type.try_catch_missing",
+                        "try expression requires at least one catch clause",
+                        node,
+                    ),
+                ],
+            ),
         );
         not outcomes.resolved or outcomes.count == 0 -> TryMergeState(
             state.next_id,
             state.facts,
-            append(diagnostics, [try_diagnostic(
-                "type.try_result_unresolved",
-                "try expression outcome types are unresolved",
-                node,
-            )]),
+            append(
+                diagnostics,
+                [
+                    try_diagnostic(
+                        "type.try_result_unresolved",
+                        "try expression outcome types are unresolved",
+                        node,
+                    ),
+                ],
+            ),
         );
         not outcomes.homogeneous -> TryMergeState(
             state.next_id,
             state.facts,
-            append(diagnostics, [try_diagnostic(
-                "type.try_result_mismatch",
-                "try success and catch outcomes must have one result type",
-                node,
-            )]),
+            append(
+                diagnostics,
+                [
+                    try_diagnostic(
+                        "type.try_result_mismatch",
+                        "try success and catch outcomes must have one result type",
+                        node,
+                    ),
+                ],
+            ),
         );
         true -> TryMergeState(
             state.next_id,
-            append(state.facts, [InferredTypeFact(node_id, Some(outcomes.type_name), node.start_byte)]),
+            append(
+                state.facts,
+                [InferredTypeFact(node_id, Some(outcomes.type_name), node.start_byte)],
+            ),
             diagnostics,
         )
     }.
 
-merge_try(
-    node: ProjectedExpressionNode,
-    node_id: Int,
-    state: TryMergeState,
-): TryMergeState ->
+merge_try(node: ProjectedExpressionNode, node_id: Int, state: TryMergeState): TryMergeState ->
     case node.children {
         [body | [success | [catches | _rest]]] ->
             let body_id = node_id + 1;
@@ -244,25 +249,24 @@ merge_try(
                 node,
                 node_id,
                 catches,
-                try_outcomes(
-                    body,
-                    body_id,
-                    success,
-                    success_id,
-                    catches,
-                    catches_id,
-                    state.facts,
-                ),
+                try_outcomes(body, body_id, success, success_id, catches, catches_id, state.facts),
                 state,
             );
-        _ -> TryMergeState(
-            state.next_id,
-            state.facts,
-            append(
-                remove_replaced_diagnostics(state.diagnostics, node.start_byte),
-                [try_diagnostic("type.try_shape", "try expression has an invalid semantic shape", node)],
-            ),
-        )
+        _ ->
+            TryMergeState(
+                state.next_id,
+                state.facts,
+                append(
+                    remove_replaced_diagnostics(state.diagnostics, node.start_byte),
+                    [
+                        try_diagnostic(
+                            "type.try_shape",
+                            "try expression has an invalid semantic shape",
+                            node,
+                        ),
+                    ],
+                ),
+            )
     }.
 
 merge_children(
@@ -290,7 +294,9 @@ merge_node(
         true -> children
     }.
 
-/** Merges structured try facts for one expression tree. */
+/**
+ * Merges structured try facts for one expression tree.
+ */
 pub merge_expression(
     node: ProjectedExpressionNode,
     resolution: TypeConstraintResolution,
@@ -317,11 +323,14 @@ merge_bodies(
 ): TryMergeState ->
     case values {
         [] -> TryMergeState(node_id, facts, diagnostics);
-        [value | rest] -> let current = merge_body(value, node_id, facts, diagnostics);
+        [value | rest] ->
+            let current = merge_body(value, node_id, facts, diagnostics);
             merge_bodies(rest, current.next_id, current.facts, current.diagnostics)
     }.
 
-/** Merges structured try facts across every projected callable body. */
+/**
+ * Merges structured try facts across every projected callable body.
+ */
 pub merge(
     bodies: List[ProjectedBody],
     resolution: TypeConstraintResolution,

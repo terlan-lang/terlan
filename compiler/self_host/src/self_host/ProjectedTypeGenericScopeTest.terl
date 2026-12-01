@@ -1,4 +1,6 @@
-/** Lexical generic-scope and constructor-arity contracts. */
+/**
+ * Lexical generic-scope and constructor-arity contracts.
+ */
 module self_host.ProjectedTypeGenericScopeTest.
 
 import self_host.ProjectedSignatureSyntax.{ProjectedTypeConstructorArity}.
@@ -13,27 +15,29 @@ named(name: String): ProjectedTypeNode ->
 @pure
 declared_multichar_parameter_is_known(): Bool ->
     ProjectedTypeResolution.resolve_scoped_type(
-        named("Value"),
-        ["Value"],
-        List[ProjectedTypeConstructorArity](),
-    ) == [].
+    named("Value"),
+    ["Value"],
+    List[ProjectedTypeConstructorArity](),
+) == [].
 
 @pure
 undeclared_single_character_name_is_unknown(): Bool ->
     ProjectedTypeResolution.resolve_scoped_type(
-        named("T"),
-        List[String](),
-        List[ProjectedTypeConstructorArity](),
-    ).length() == 1.
+    named("T"),
+    List[String](),
+    List[ProjectedTypeConstructorArity](),
+)
+    .length() == 1.
 
 @pure
 primitive_cannot_take_type_arguments(): Bool ->
     let value = ProjectedTypeNode("generic-type", "Int", 0, 11, [named("String")]);
     ProjectedTypeResolution.resolve_scoped_type(
-        value,
-        List[String](),
-        List[ProjectedTypeConstructorArity](),
-    ).length() == 1.
+    value,
+    List[String](),
+    List[ProjectedTypeConstructorArity](),
+)
+    .length() == 1.
 
 @pure
 duplicate_parameters_are_rejected(): Bool ->

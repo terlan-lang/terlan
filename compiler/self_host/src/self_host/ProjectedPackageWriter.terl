@@ -1,21 +1,16 @@
-/** Filesystem writer for deterministic multi-module ABI-1 packages. */
+/**
+ * Filesystem writer for deterministic multi-module ABI-1 packages.
+ */
 module self_host.ProjectedPackageWriter.
 
-import std.core.String.
-
-
-
-import self_host.ProjectedPackageCompile.
-import self_host.SelfHostDiagnosticRendering.
 import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.ProjectedPackageSyntax.{ProjectedPackageArtifact, ProjectedPackageCompilation}.
+import self_host.{ProjectedPackageCompile, SelfHostDiagnosticRendering}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{String}.
-import std.io.Directory.
-import std.io.File.
-
+import std.io.{Directory, File}.
 
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
@@ -25,27 +20,33 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
+reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
 
 @pure
 source_manifest_entries_at(paths: List[String], output: List[String]): List[String] ->
     case paths {
         [] -> reverse(output);
-        [path | rest] -> let normalized = String.trim(path);
+        [path | rest] ->
+            let normalized = String.trim(path);
             if {
-                normalized == "" or String.starts_with(normalized, "#") ->
-                    source_manifest_entries_at(rest, output);
+                normalized == "" or String.starts_with(normalized, "#") -> source_manifest_entries_at(rest, output);
                 true -> source_manifest_entries_at(rest, [normalized | output])
             }
     }.
 
-/** Returns normalized source paths in their declared manifest order. */
+/**
+ * Returns normalized source paths in their declared manifest order.
+ */
 @pure
 pub source_manifest_entries(paths: String): List[String] ->
     source_manifest_entries_at(String.split(paths, "\n"), List[String]()).
 
-
-read_source_file(normalized: String, rest: List[String], output: List[String]): Option[List[String]] ->
+read_source_file(
+    normalized: String,
+    rest: List[String],
+    output: List[String],
+): Option[List[String]] ->
     case File.read_text(normalized) {
         Ok(source) -> read_sources(rest, [source | output]);
         Err(_reason) -> None
@@ -58,7 +59,11 @@ read_sources(paths: List[String], output: List[String]): Option[List[String]] ->
     }.
 
 @pure
-artifact_value(value: ProjectedPackageArtifact, rest: List[ProjectedPackageArtifact], output: String): Option[String] ->
+artifact_value(
+    value: ProjectedPackageArtifact,
+    rest: List[ProjectedPackageArtifact],
+    output: String,
+): Option[String] ->
     case value.json {
         None -> None;
         Some(json) -> artifact_bundle(rest, String.concat([output, json, "\n"]))
@@ -75,23 +80,21 @@ artifact_bundle(values: List[ProjectedPackageArtifact], output: String): Option[
 package_bundle(package: ProjectedPackageCompilation): Option[String] ->
     if {
         not package.valid -> None;
-        true -> artifact_bundle(
-            package.artifacts,
-            "schema\tterlan.self-host.abi-package/v1\n",
-        )
+        true -> artifact_bundle(package.artifacts, "schema\tterlan.self-host.abi-package/v1\n")
     }.
 
 render_paths(paths: String): Option[String] ->
     case read_sources(source_manifest_entries(paths), List[String]()) {
         None -> None;
-        Some(sources) -> package_bundle(ProjectedPackageCompile.compile(
-            sources,
-            List[ModuleInterface](),
-            "terlan-vm",
-        ))
+        Some(sources) ->
+            package_bundle(
+                ProjectedPackageCompile.compile(sources, List[ModuleInterface](), "terlan-vm"),
+            )
     }.
 
-/** Reads a source manifest and renders one validated canonical envelope bundle. */
+/**
+ * Reads a source manifest and renders one validated canonical envelope bundle.
+ */
 pub render(manifest: String): Option[String] ->
     case File.read_text(manifest) {
         Err(_reason) -> None;
@@ -117,10 +120,7 @@ write_marker(output: String): Bool ->
     }.
 
 write_failure(output: String, message: String): Bool ->
-    let _diagnostics = write_diagnostics(
-        output,
-        SelfHostDiagnosticRendering.render_messages("package", [message]),
-    );
+    let _diagnostics = write_diagnostics(output, SelfHostDiagnosticRendering.render_messages("package", [message]));
     false.
 
 write_success(output: String, bundle: String): Bool ->
@@ -130,7 +130,9 @@ write_success(output: String, bundle: String): Bool ->
         true -> write_marker(output)
     }.
 
-/** Writes a stale-safe package publication with its completion marker last. */
+/**
+ * Writes a stale-safe package publication with its completion marker last.
+ */
 pub write(manifest: String, output: String): Bool ->
     let _created = Directory.create_all(output);
     let _removed = File.delete(String.append(output, "/package.complete"));

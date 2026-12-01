@@ -1,17 +1,17 @@
-/** Resolves typed closure target sets against the current suspension profiles. */
+/**
+ * Resolves typed closure target sets against the current suspension profiles.
+ */
 module self_host.SelfHostActorDynamicTargets.
-
-import std.collections.List.
-import std.core.Option.{None, Option, Some}.
-import std.core.Result.{Err, Ok, Result}.
-import std.core.{Bool, String}.
 
 import self_host.SelfHostActorCallFacts.{ActorSuspensionProfile}.
 import self_host.SelfHostActorCallPlan.{ActorCalleeEntry}.
 import self_host.SelfHostActorCoreTraversal.{ActorDynamicCallEvidence}.
 import self_host.SelfHostActorEffects.{ActorCallableIdentity}.
 import self_host.SelfHostActorIdentity.
-
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Bool, String}.
 
 @pure
 same_identity(left: ActorCallableIdentity, right: ActorCallableIdentity): Bool ->
@@ -27,15 +27,16 @@ profile_for(
 ): Result[Option[ActorSuspensionProfile], String] ->
     case values {
         [] -> Ok(found);
-        [value | rest] -> if {
-            value.module_name != target.module_name
-                or value.callable_name != target.function_name
-                or value.arity != target.arity -> profile_for(target, rest, found);
-            true -> case found {
-                None -> profile_for(target, rest, Some(value));
-                Some(_) -> Err("dynamic target has ambiguous suspension profiles")
+        [value | rest] ->
+            if {
+                value.module_name != target.module_name
+                    or value.callable_name != target.function_name
+                    or value.arity != target.arity -> profile_for(target, rest, found);
+                true -> case found {
+                    None -> profile_for(target, rest, Some(value));
+                    Some(_) -> Err("dynamic target has ambiguous suspension profiles")
+                }
             }
-        }
     }.
 
 @pure
@@ -53,7 +54,10 @@ entry_present(value: ActorCalleeEntry, values: List[ActorCalleeEntry]): Bool ->
 
 @pure
 append_entry(value: ActorCalleeEntry, values: List[ActorCalleeEntry]): List[ActorCalleeEntry] ->
-    if { entry_present(value, values) -> values; true -> [value | values] }.
+    if {
+        entry_present(value, values) -> values;
+        true -> [value | values]
+    }.
 
 @pure
 exported_entries(
@@ -63,22 +67,25 @@ exported_entries(
 ): List[ActorCalleeEntry] ->
     case values {
         [] -> output;
-        [value | rest] -> exported_entries(
-            target,
-            rest,
-            append_entry(
-                ActorCalleeEntry(
-                    Some(SelfHostActorIdentity.export_identity(
-                        target.module_name,
-                        target.function_name,
-                        target.arity,
-                    )),
-                    value.continuation_identity,
-                    value.capture_count,
+        [value | rest] ->
+            exported_entries(
+                target,
+                rest,
+                append_entry(
+                    ActorCalleeEntry(
+                        Some(
+                            SelfHostActorIdentity.export_identity(
+                                target.module_name,
+                                target.function_name,
+                                target.arity,
+                            ),
+                        ),
+                        value.continuation_identity,
+                        value.capture_count,
+                    ),
+                    output,
                 ),
-                output,
-            ),
-        )
+            )
     }.
 
 @pure
@@ -90,19 +97,21 @@ target_entries(
 ): Result[List[ActorCalleeEntry], String] ->
     case targets {
         [] -> Ok(output);
-        [target | rest] -> if {
-            target.arity != arity -> Err("dynamic target arity contradicts call-value arity");
-            true -> case profile_for(target, profiles, None) {
-                Err(reason) -> Err(reason);
-                Ok(None) -> target_entries(rest, profiles, arity, output);
-                Ok(Some(profile)) -> target_entries(
-                    rest,
-                    profiles,
-                    arity,
-                    exported_entries(target, profile.entries, output),
-                )
+        [target | rest] ->
+            if {
+                target.arity != arity -> Err("dynamic target arity contradicts call-value arity");
+                true -> case profile_for(target, profiles, None) {
+                    Err(reason) -> Err(reason);
+                    Ok(None) -> target_entries(rest, profiles, arity, output);
+                    Ok(Some(profile)) ->
+                        target_entries(
+                            rest,
+                            profiles,
+                            arity,
+                            exported_entries(target, profile.entries, output),
+                        )
+                }
             }
-        }
     }.
 
 @pure
@@ -112,12 +121,8 @@ resolved_profile(
 ): Option[ActorSuspensionProfile] ->
     case entries {
         [] -> None;
-        [_ | _] -> Some(ActorSuspensionProfile(
-            "$dynamic",
-            value.result_name,
-            value.arity,
-            entries,
-        ))
+        [_ | _] ->
+            Some(ActorSuspensionProfile("$dynamic", value.result_name, value.arity, entries))
     }.
 
 @pure
@@ -127,25 +132,26 @@ resolve_one(
 ): Result[ActorDynamicCallEvidence, String] ->
     case value.targets {
         [] -> Err("call-value has no typed target identities");
-        [_ | _] -> case target_entries(
-            value.targets,
-            profiles,
-            value.arity,
-            List[ActorCalleeEntry](),
-        ) {
-            Err(reason) -> Err(reason);
-            Ok(entries) -> let profile = resolved_profile(value, entries);
-            Ok(ActorDynamicCallEvidence(
-                value.result_name,
-                value.arity,
-                value.targets,
-                profile != None,
-                profile,
-            ))
-        }
+        [_ | _] ->
+            case target_entries(value.targets, profiles, value.arity, List[ActorCalleeEntry]()) {
+                Err(reason) -> Err(reason);
+                Ok(entries) ->
+                    let profile = resolved_profile(value, entries);
+                    Ok(
+                        ActorDynamicCallEvidence(
+                            value.result_name,
+                            value.arity,
+                            value.targets,
+                            profile != None,
+                            profile,
+                        ),
+                    )
+            }
     }.
 
-/** Re-resolves every target set against the current convergence profile catalog. */
+/**
+ * Re-resolves every target set against the current convergence profile catalog.
+ */
 @pure
 pub resolve(
     values: List[ActorDynamicCallEvidence],
@@ -153,11 +159,13 @@ pub resolve(
 ): Result[List[ActorDynamicCallEvidence], String] ->
     case values {
         [] -> Ok(List[ActorDynamicCallEvidence]());
-        [value | rest] -> case resolve_one(value, profiles) {
-            Err(reason) -> Err(reason);
-            Ok(current) -> case resolve(rest, profiles) {
+        [value | rest] ->
+            case resolve_one(value, profiles) {
                 Err(reason) -> Err(reason);
-                Ok(remaining) -> Ok([current | remaining])
+                Ok(current) ->
+                    case resolve(rest, profiles) {
+                        Err(reason) -> Err(reason);
+                        Ok(remaining) -> Ok([current | remaining])
+                    }
             }
-        }
     }.

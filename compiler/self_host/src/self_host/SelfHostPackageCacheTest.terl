@@ -1,4 +1,6 @@
-/** Contracts for dependency-safe self-hosted package cache identities. */
+/**
+ * Contracts for dependency-safe self-hosted package cache identities.
+ */
 module self_host.SelfHostPackageCacheTest.
 
 import self_host.SelfHostPackageCache.

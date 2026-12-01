@@ -1,12 +1,12 @@
-/** Fail-closed lowering from finite-sum authority into typed Core IR. */
+/**
+ * Fail-closed lowering from finite-sum authority into typed Core IR.
+ */
 module self_host.ProjectedVariantIr.
 
 import self_host.ProjectedVariantLayout.{VariantLayout, VariantLayoutPlan}.
 import self_host.SelfHostIrSyntax.{IrVariantLayout}.
-
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
-
 
 @pure
 lower_layout(value: VariantLayout): IrVariantLayout ->
@@ -25,7 +25,9 @@ lower_layouts(values: List[VariantLayout]): List[IrVariantLayout] ->
         [value | rest] -> [lower_layout(value) | lower_layouts(rest)]
     }.
 
-/** Invalid or incomplete semantic layouts never cross the Core IR boundary. */
+/**
+ * Invalid or incomplete semantic layouts never cross the Core IR boundary.
+ */
 @pure
 pub lower(source: VariantLayoutPlan): Option[List[IrVariantLayout]] ->
     if {

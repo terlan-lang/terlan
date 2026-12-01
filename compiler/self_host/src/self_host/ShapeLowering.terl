@@ -1,19 +1,13 @@
-/** Self-hosted lowering for reusable shape patterns and guards. */
+/**
+ * Self-hosted lowering for reusable shape patterns and guards.
+ */
 module self_host.ShapeLowering.
 
-import std.core.String.
-
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
 import self_host.PatternSyntax.{ConstructorPattern, GroupedPattern, ListConsPattern, ListPattern, MapPattern, NamePattern, NominalKeyedPattern, PatternClass, PatternParse, TuplePattern, WildcardPattern}.
-import self_host.ShapeSyntax.{ShapeSyntax}.
 import self_host.Syntax.{ShapeDeclaration}.
-
+import self_host.{DeclarationSyntax, Delimited, ExpressionParser, PatternParser, ShapeSyntax}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-import self_host.Delimited.
-import self_host.ExpressionParser.
-import self_host.PatternParser.
-
 
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
@@ -61,30 +55,33 @@ contains_parameter(values: List[String], name: String): Bool ->
 has_duplicate_parameter(values: List[PatternParse], seen: List[String]): Bool ->
     case values {
         [] -> false;
-        [value | rest] -> if {
-            contains_parameter(seen, value.syntax.text) -> true;
-            true -> has_duplicate_parameter(rest, [value.syntax.text | seen])
-        }
+        [value | rest] ->
+            if {
+                contains_parameter(seen, value.syntax.text) -> true;
+                true -> has_duplicate_parameter(rest, [value.syntax.text | seen])
+            }
     }.
 
 @pure
 first_invalid_shape_parameter(values: List[PatternParse]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if {
-            valid_shape_parameter(value) -> first_invalid_shape_parameter(rest);
-            true -> value.syntax.text
-        }
+        [value | rest] ->
+            if {
+                valid_shape_parameter(value) -> first_invalid_shape_parameter(rest);
+                true -> value.syntax.text
+            }
     }.
 
 @pure
 first_duplicate_shape_parameter(values: List[PatternParse], seen: List[String]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if {
-            contains_parameter(seen, value.syntax.text) -> value.syntax.text;
-            true -> first_duplicate_shape_parameter(rest, [value.syntax.text | seen])
-        }
+        [value | rest] ->
+            if {
+                contains_parameter(seen, value.syntax.text) -> value.syntax.text;
+                true -> first_duplicate_shape_parameter(rest, [value.syntax.text | seen])
+            }
     }.
 
 @pure
@@ -117,10 +114,8 @@ pattern_part_bindings(part: String, keyed: Bool): List[String] ->
 pattern_parts_bindings(parts: List[String], keyed: Bool): List[String] ->
     case parts {
         [] -> List[String]();
-        [part | rest] -> append(
-            pattern_part_bindings(part, keyed),
-            pattern_parts_bindings(rest, keyed),
-        )
+        [part | rest] ->
+            append(pattern_part_bindings(part, keyed), pattern_parts_bindings(rest, keyed))
     }.
 
 @pure
@@ -137,11 +132,7 @@ pattern_has_nested_bindings(class: PatternClass): Bool ->
 pattern_bindings(value: PatternParse): List[String] ->
     if {
         value.syntax.class == NamePattern -> [value.syntax.text];
-        pattern_has_nested_bindings(value.syntax.class) ->
-            pattern_parts_bindings(
-                value.syntax.parts,
-                pattern_parts_are_keyed(value.syntax.class),
-            );
+        pattern_has_nested_bindings(value.syntax.class) -> pattern_parts_bindings(value.syntax.parts, pattern_parts_are_keyed(value.syntax.class));
         true -> List[String]()
     }.
 
@@ -149,21 +140,24 @@ pattern_bindings(value: PatternParse): List[String] ->
 first_duplicate_binding(values: List[String], seen: List[String]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if {
-            contains_parameter(seen, value) -> value;
-            true -> first_duplicate_binding(rest, [value | seen])
-        }
+        [value | rest] ->
+            if {
+                contains_parameter(seen, value) -> value;
+                true -> first_duplicate_binding(rest, [value | seen])
+            }
     }.
 
 @pure
 shape_binding_message(name: String, duplicate: String): String ->
-    String.concat([
-        "shape `",
-        name,
-        "` binds `",
-        duplicate,
-        "` more than once; duplicate shape bindings are ambiguous",
-    ]).
+    String.concat(
+        [
+            "shape `",
+            name,
+            "` binds `",
+            duplicate,
+            "` more than once; duplicate shape bindings are ambiguous",
+        ],
+    ).
 
 @pure
 final_shape_message(name: String, duplicate: String, fallback: String): String ->
@@ -177,7 +171,11 @@ final_shape_message(name: String, duplicate: String, fallback: String): String -
 first_pattern_error(values: List[PatternParse]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if { value.valid -> first_pattern_error(rest); true -> value.message }
+        [value | rest] ->
+            if {
+                value.valid -> first_pattern_error(rest);
+                true -> value.message
+            }
     }.
 
 @pure
@@ -190,7 +188,17 @@ strip_terminal_dot(source: String): String ->
 
 @pure
 failure(source: DeclarationSyntax, message: String): ShapeSyntax ->
-    ShapeSyntax(false, source.name, List[PatternParse](), PatternParser.parse(""), false, ExpressionParser.parse(""), source.is_public, source.span, message).
+    ShapeSyntax(
+        false,
+        source.name,
+        List[PatternParse](),
+        PatternParser.parse(""),
+        false,
+        ExpressionParser.parse(""),
+        source.is_public,
+        source.span,
+        message,
+    ).
 
 @pure
 shape_parameter_text(parameter_region: String, parameters_closed: Bool): String ->
@@ -221,26 +229,66 @@ shape_message_after_body(guard_at: Int, guard_valid: Bool, guard_message: String
     }.
 
 @pure
-shape_message_after_parameters(body_valid: Bool, body_message: String, guard_at: Int, guard_valid: Bool, guard_message: String): String ->
+shape_message_after_parameters(
+    body_valid: Bool,
+    body_message: String,
+    guard_at: Int,
+    guard_valid: Bool,
+    guard_message: String,
+): String ->
     if {
         not body_valid -> body_message;
         true -> shape_message_after_body(guard_at, guard_valid, guard_message)
     }.
 
 @pure
-shape_message_after_closed(parameters: List[PatternParse], body_valid: Bool, body_message: String, guard_at: Int, guard_valid: Bool, guard_message: String): String ->
+shape_message_after_closed(
+    parameters: List[PatternParse],
+    body_valid: Bool,
+    body_message: String,
+    guard_at: Int,
+    guard_valid: Bool,
+    guard_message: String,
+): String ->
     if {
         not patterns_valid(parameters) -> first_pattern_error(parameters);
         not shape_parameters_valid(parameters) -> String.concat(["invalid shape parameter `", first_invalid_shape_parameter(parameters), "`"]);
-        has_duplicate_parameter(parameters, List[String]()) -> String.concat(["duplicate shape parameter `", first_duplicate_shape_parameter(parameters, List[String]()), "`"]);
-        true -> shape_message_after_parameters(body_valid, body_message, guard_at, guard_valid, guard_message)
+        has_duplicate_parameter(parameters, List[String]()) -> String.concat(
+            [
+                "duplicate shape parameter `",
+                first_duplicate_shape_parameter(parameters, List[String]()),
+                "`",
+            ],
+        );
+        true -> shape_message_after_parameters(
+            body_valid,
+            body_message,
+            guard_at,
+            guard_valid,
+            guard_message,
+        )
     }.
 
 @pure
-shape_message(parameters_closed: Bool, parameters: List[PatternParse], body_valid: Bool, body_message: String, guard_at: Int, guard_valid: Bool, guard_message: String): String ->
+shape_message(
+    parameters_closed: Bool,
+    parameters: List[PatternParse],
+    body_valid: Bool,
+    body_message: String,
+    guard_at: Int,
+    guard_valid: Bool,
+    guard_message: String,
+): String ->
     if {
         not parameters_closed -> "shape parameter list is incomplete";
-        true -> shape_message_after_closed(parameters, body_valid, body_message, guard_at, guard_valid, guard_message)
+        true -> shape_message_after_closed(
+            parameters,
+            body_valid,
+            body_message,
+            guard_at,
+            guard_valid,
+            guard_message,
+        )
     }.
 
 @pure
@@ -250,41 +298,49 @@ pub lower(source: DeclarationSyntax): ShapeSyntax ->
     if {
         source.class != ShapeDeclaration -> failure(source, "declaration is not a shape");
         open < 0 or assignment < 0 or open >= assignment -> failure(source, "shape declaration is incomplete");
-        true ->
-            let parameter_region = String.trim(source.body.utf8_slice(open + 1, assignment - open - 1));
-            let parameters_closed = String.ends_with(parameter_region, ")");
-            let parameter_text = shape_parameter_text(parameter_region, parameters_closed);
-            let parameters = parse_patterns(drop_terminal_empty(Delimited.split_top_level(parameter_text, 44)));
-            let right = strip_terminal_dot(source.body.utf8_slice(assignment + 1, source.body.byte_size() - assignment - 1));
-            let guard_at = Delimited.top_level_text(right, " where ");
-            let body_text = shape_body_text(right, guard_at);
-            let guard_text = shape_guard_text(right, guard_at);
-            let body = PatternParser.parse(body_text);
-            let guard = ExpressionParser.parse(guard_text);
-            let duplicate_binding = first_duplicate_binding(
-                pattern_bindings(body),
-                List[String](),
+        true -> let parameter_region = String.trim(source.body.utf8_slice(open + 1, assignment - open - 1));
+        let parameters_closed = String.ends_with(parameter_region, ")");
+        let parameter_text = shape_parameter_text(parameter_region, parameters_closed);
+        let parameters = parse_patterns(drop_terminal_empty(Delimited.split_top_level(parameter_text, 44)));
+        let right =
+            strip_terminal_dot(
+                source.body.utf8_slice(assignment + 1, source.body.byte_size() - assignment - 1),
             );
-            let valid = parameters_closed
+        let guard_at = Delimited.top_level_text(right, " where ");
+        let body_text = shape_body_text(right, guard_at);
+        let guard_text = shape_guard_text(right, guard_at);
+        let body = PatternParser.parse(body_text);
+        let guard = ExpressionParser.parse(guard_text);
+        let duplicate_binding = first_duplicate_binding(pattern_bindings(body), List[String]());
+        let valid =
+            parameters_closed
                 and patterns_valid(parameters)
                 and shape_parameters_valid(parameters)
                 and not has_duplicate_parameter(parameters, List[String]())
                 and body.valid
                 and duplicate_binding == ""
                 and (guard_at < 0 or guard.valid);
-            ShapeSyntax(
-                valid,
+        ShapeSyntax(
+            valid,
+            source.name,
+            parameters,
+            body,
+            guard_at >= 0,
+            guard,
+            source.is_public,
+            source.span,
+            final_shape_message(
                 source.name,
-                parameters,
-                body,
-                guard_at >= 0,
-                guard,
-                source.is_public,
-                source.span,
-                final_shape_message(
-                    source.name,
-                    duplicate_binding,
-                    shape_message(parameters_closed, parameters, body.valid, body.message, guard_at, guard.valid, guard.message),
+                duplicate_binding,
+                shape_message(
+                    parameters_closed,
+                    parameters,
+                    body.valid,
+                    body.message,
+                    guard_at,
+                    guard.valid,
+                    guard.message,
                 ),
-            )
+            ),
+        )
     }.

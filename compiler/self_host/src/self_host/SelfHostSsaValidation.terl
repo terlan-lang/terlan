@@ -1,12 +1,11 @@
-/** CFG/SSA authority checks for predecessor-indexed typed Core phi nodes. */
+/**
+ * CFG/SSA authority checks for predecessor-indexed typed Core phi nodes.
+ */
 module self_host.SelfHostSsaValidation.
 
-import std.collections.List.
-import std.core.Option.{Option}.
-import std.core.{Bool, String}.
-
 import self_host.SelfHostIrSyntax.{IrBlock, IrDiagnostic, IrFunction, IrInstruction, IrModule}.
-
+import std.collections.List.
+import std.core.{Bool, Option, String}.
 
 pub struct SsaValidation {
     valid: Bool,
@@ -15,7 +14,7 @@ pub struct SsaValidation {
 
 pub constructor SsaValidation {
     (valid: Bool, diagnostics: List[IrDiagnostic]): SsaValidation ->
-        SsaValidation { valid: valid, diagnostics: diagnostics }
+        SsaValidation {valid: valid, diagnostics: diagnostics}
 }.
 
 @pure
@@ -34,7 +33,10 @@ contains(value: String, values: List[String]): Bool ->
 
 @pure
 add_unique(value: String, values: List[String]): List[String] ->
-    if { contains(value, values) -> values; true -> [value | values] }.
+    if {
+        contains(value, values) -> values;
+        true -> [value | values]
+    }.
 
 @pure
 targets_label(targets: List[String], label: String): Bool ->
@@ -47,24 +49,22 @@ targets_label(targets: List[String], label: String): Bool ->
 predecessors_at(values: List[IrBlock], label: String, output: List[String]): List[String] ->
     case values {
         [] -> output;
-        [value | rest] -> if {
-            targets_label(value.terminator.targets, label) ->
-                predecessors_at(rest, label, add_unique(value.label, output));
-            true -> predecessors_at(rest, label, output)
-        }
+        [value | rest] ->
+            if {
+                targets_label(value.terminator.targets, label) -> predecessors_at(rest, label, add_unique(value.label, output));
+                true -> predecessors_at(rest, label, output)
+            }
     }.
 
 @pure
-phi_shape(
-    operands: List[String],
-    operand_types: List[Option[String]],
-): Bool ->
+phi_shape(operands: List[String], operand_types: List[Option[String]]): Bool ->
     case operands {
         [] -> operand_types == [];
-        [_predecessor | [_value | rest]] -> case operand_types {
-            [_predecessor_type | [_value_type | type_rest]] -> phi_shape(rest, type_rest);
-            _ -> false
-        };
+        [_predecessor | [_value | rest]] ->
+            case operand_types {
+                [_predecessor_type | [_value_type | type_rest]] -> phi_shape(rest, type_rest);
+                _ -> false
+            };
         _ -> false
     }.
 
@@ -97,7 +97,12 @@ same_set(left: List[String], right: List[String]): Bool ->
         and all_present(right, left).
 
 @pure
-diagnostic(code: String, message: String, function_name: String, block_label: String): IrDiagnostic ->
+diagnostic(
+    code: String,
+    message: String,
+    function_name: String,
+    block_label: String,
+): IrDiagnostic ->
     IrDiagnostic(
         code = code,
         message = message,
@@ -115,42 +120,54 @@ phi_diagnostics(
 ): List[IrDiagnostic] ->
     let shape_valid = phi_shape(value.operands, value.operand_types);
     let labels = phi_labels(value.operands, List[String]());
-    let order = if {
-        follows_non_phi -> [diagnostic(
-            "phi-after-non-phi",
-            "phi instructions must form a contiguous prefix of their block",
-            function_name,
-            block_label,
-        )];
-        true -> List[IrDiagnostic]()
-    };
-    let shape = if {
-        not shape_valid -> [diagnostic(
-            "invalid-phi-input-shape",
-            "phi operands and operand types must be predecessor/value pairs",
-            function_name,
-            block_label,
-        )];
-        true -> List[IrDiagnostic]()
-    };
-    let duplicates = if {
-        shape_valid and has_duplicate(labels) -> [diagnostic(
-            "duplicate-phi-predecessor",
-            "phi inputs must name each predecessor at most once",
-            function_name,
-            block_label,
-        )];
-        true -> List[IrDiagnostic]()
-    };
-    let coverage = if {
-        shape_valid and not has_duplicate(labels) and not same_set(labels, predecessors) -> [diagnostic(
-            "phi-predecessor-mismatch",
-            "phi inputs must exactly cover the block CFG predecessors",
-            function_name,
-            block_label,
-        )];
-        true -> List[IrDiagnostic]()
-    };
+    let order =
+        if {
+            follows_non_phi -> [
+                diagnostic(
+                    "phi-after-non-phi",
+                    "phi instructions must form a contiguous prefix of their block",
+                    function_name,
+                    block_label,
+                ),
+            ];
+            true -> List[IrDiagnostic]()
+        };
+    let shape =
+        if {
+            not shape_valid -> [
+                diagnostic(
+                    "invalid-phi-input-shape",
+                    "phi operands and operand types must be predecessor/value pairs",
+                    function_name,
+                    block_label,
+                ),
+            ];
+            true -> List[IrDiagnostic]()
+        };
+    let duplicates =
+        if {
+            shape_valid and has_duplicate(labels) -> [
+                diagnostic(
+                    "duplicate-phi-predecessor",
+                    "phi inputs must name each predecessor at most once",
+                    function_name,
+                    block_label,
+                ),
+            ];
+            true -> List[IrDiagnostic]()
+        };
+    let coverage =
+        if {
+            shape_valid and not has_duplicate(labels) and not same_set(labels, predecessors) -> [
+                diagnostic(
+                    "phi-predecessor-mismatch",
+                    "phi inputs must exactly cover the block CFG predecessors",
+                    function_name,
+                    block_label,
+                ),
+            ];
+            true -> List[IrDiagnostic]()
+        };
     append(order, append(shape, append(duplicates, coverage))).
 
 @pure
@@ -163,13 +180,26 @@ instruction_diagnostics(
 ): List[IrDiagnostic] ->
     case values {
         [] -> List[IrDiagnostic]();
-        [value | rest] -> if {
-            value.opcode == "phi" -> append(
-                phi_diagnostics(value, predecessors, function_name, block_label, follows_non_phi),
-                instruction_diagnostics(rest, predecessors, function_name, block_label, follows_non_phi),
-            );
-            true -> instruction_diagnostics(rest, predecessors, function_name, block_label, true)
-        }
+        [value | rest] ->
+            if {
+                value.opcode == "phi" -> append(
+                    phi_diagnostics(
+                        value,
+                        predecessors,
+                        function_name,
+                        block_label,
+                        follows_non_phi,
+                    ),
+                    instruction_diagnostics(
+                        rest,
+                        predecessors,
+                        function_name,
+                        block_label,
+                        follows_non_phi,
+                    ),
+                );
+                true -> instruction_diagnostics(rest, predecessors, function_name, block_label, true)
+            }
     }.
 
 @pure
@@ -180,29 +210,33 @@ block_diagnostics(
 ): List[IrDiagnostic] ->
     case values {
         [] -> List[IrDiagnostic]();
-        [value | rest] -> append(
-            instruction_diagnostics(
-                value.instructions,
-                predecessors_at(all, value.label, List[String]()),
-                function_name,
-                value.label,
-                false,
-            ),
-            block_diagnostics(rest, all, function_name),
-        )
+        [value | rest] ->
+            append(
+                instruction_diagnostics(
+                    value.instructions,
+                    predecessors_at(all, value.label, List[String]()),
+                    function_name,
+                    value.label,
+                    false,
+                ),
+                block_diagnostics(rest, all, function_name),
+            )
     }.
 
 @pure
 function_diagnostics(values: List[IrFunction]): List[IrDiagnostic] ->
     case values {
         [] -> List[IrDiagnostic]();
-        [value | rest] -> append(
-            block_diagnostics(value.blocks, value.blocks, value.name),
-            function_diagnostics(rest),
-        )
+        [value | rest] ->
+            append(
+                block_diagnostics(value.blocks, value.blocks, value.name),
+                function_diagnostics(rest),
+            )
     }.
 
-/** Proves canonical phi ordering, pair shape, uniqueness, and CFG coverage. */
+/**
+ * Proves canonical phi ordering, pair shape, uniqueness, and CFG coverage.
+ */
 @pure
 pub validate(value: IrModule): SsaValidation ->
     let diagnostics = function_diagnostics(value.functions);

@@ -544,11 +544,7 @@ pub resolve_scoped_type(
 @pure
 pub validate_generic_parameters(parameters: List[String]): List[ProjectedTypeDiagnostic] ->
     reverse(
-        duplicate_parameter_diagnostics(
-            parameters,
-            List[String](),
-            List[ProjectedTypeDiagnostic](),
-        ),
+        duplicate_parameter_diagnostics(parameters, List[String](), List[ProjectedTypeDiagnostic]()),
     ).
 
 /**

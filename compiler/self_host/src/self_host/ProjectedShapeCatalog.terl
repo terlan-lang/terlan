@@ -1,19 +1,17 @@
-/** Bridges lowered shape declarations into projected expansion definitions. */
+/**
+ * Bridges lowered shape declarations into projected expansion definitions.
+ */
 module self_host.ProjectedShapeCatalog.
 
 import self_host.PatternSyntax.{PatternParse}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedShapeExpansion.{ProjectedShapeDefinition}.
-import self_host.ShapeSyntax.{ShapeSyntax}.
-
+import self_host.{CanonicalLexer, ProjectedExpressionParser, ProjectedPatternParser, ProjectionAdapter, ShapeSyntax}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.String.
-import self_host.CanonicalLexer.
-import self_host.ProjectedExpressionParser.
-import self_host.ProjectedPatternParser.
-import self_host.ProjectionAdapter.
 
+import type self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
 
 pub struct ProjectedShapeCatalogResult {
     valid: Bool,
@@ -23,13 +21,8 @@ pub struct ProjectedShapeCatalogResult {
 
 pub constructor ProjectedShapeCatalogResult {
     (valid: Bool, definitions: List[ProjectedShapeDefinition], message: String): ProjectedShapeCatalogResult ->
-        ProjectedShapeCatalogResult {
-            valid: valid,
-            definitions: definitions,
-            message: message,
-        }
+        ProjectedShapeCatalogResult {valid: valid, definitions: definitions, message: message}
 }.
-
 
 struct DefinitionResult {
     valid: Bool,
@@ -39,9 +32,8 @@ struct DefinitionResult {
 
 constructor DefinitionResult {
     (valid: Bool, definition: ProjectedShapeDefinition, message: String): DefinitionResult ->
-        DefinitionResult { valid: valid, definition: definition, message: message }
+        DefinitionResult {valid: valid, definition: definition, message: message}
 }.
-
 
 @pure
 empty_node(): ProjectedExpressionNode ->
@@ -52,11 +44,11 @@ empty_definition(): ProjectedShapeDefinition ->
     ProjectedShapeDefinition("", List[String](), empty_node(), false, empty_node()).
 
 @pure
-project(source: String): List[self_host.ProjectionSyntax.ProjectedCanonicalToken] ->
+project(source: String): List[ProjectedCanonicalToken] ->
     let lexed = CanonicalLexer.lex(source);
     if {
         lexed.valid -> ProjectionAdapter.rewrite(source, lexed.tokens);
-        true -> List[self_host.ProjectionSyntax.ProjectedCanonicalToken]()
+        true -> List[ProjectedCanonicalToken]()
     }.
 
 @pure
@@ -70,17 +62,18 @@ parameter_names(values: List[PatternParse]): List[String] ->
 definition_guard(shape: ShapeSyntax): DefinitionResult ->
     case ProjectedExpressionParser.parse(project(shape.guard.syntax.text)).node {
         None -> DefinitionResult(false, empty_definition(), "shape guard projection is invalid");
-        Some(guard) -> DefinitionResult(
-            true,
-            ProjectedShapeDefinition(
-                shape.name,
-                parameter_names(shape.parameters),
-                empty_node(),
+        Some(guard) ->
+            DefinitionResult(
                 true,
-                guard,
-            ),
-            "",
-        )
+                ProjectedShapeDefinition(
+                    shape.name,
+                    parameter_names(shape.parameters),
+                    empty_node(),
+                    true,
+                    guard,
+                ),
+                "",
+            )
     }.
 
 @pure
@@ -101,32 +94,33 @@ definition_without_guard(shape: ShapeSyntax): DefinitionResult ->
 definition_body(shape: ShapeSyntax, guard_result: DefinitionResult): DefinitionResult ->
     case ProjectedPatternParser.parse(project(shape.body.syntax.text)).node {
         None -> DefinitionResult(false, empty_definition(), "shape body projection is invalid");
-        Some(body) -> DefinitionResult(
-            true,
-            ProjectedShapeDefinition(
-                shape.name,
-                parameter_names(shape.parameters),
-                body,
-                guard_result.definition.has_guard,
-                guard_result.definition.guard,
-            ),
-            "",
-        )
+        Some(body) ->
+            DefinitionResult(
+                true,
+                ProjectedShapeDefinition(
+                    shape.name,
+                    parameter_names(shape.parameters),
+                    body,
+                    guard_result.definition.has_guard,
+                    guard_result.definition.guard,
+                ),
+                "",
+            )
     }.
 
 @pure
 definition(shape: ShapeSyntax): DefinitionResult ->
     if {
         not shape.valid -> DefinitionResult(false, empty_definition(), shape.message);
-        true ->
-            let guard_result = if {
+        true -> let guard_result =
+            if {
                 shape.has_guard -> definition_guard(shape);
                 true -> definition_without_guard(shape)
             };
-            if {
-                not guard_result.valid -> guard_result;
-                true -> definition_body(shape, guard_result)
-            }
+        if {
+            not guard_result.valid -> guard_result;
+            true -> definition_body(shape, guard_result)
+        }
     }.
 
 @pure
@@ -156,7 +150,9 @@ build_at(
             }
     }.
 
-/** Builds the local compile-time shape catalog used by projected expansion. */
+/**
+ * Builds the local compile-time shape catalog used by projected expansion.
+ */
 @pure
 pub build(values: List[ShapeSyntax]): ProjectedShapeCatalogResult ->
     build_at(values, List[ProjectedShapeDefinition]()).

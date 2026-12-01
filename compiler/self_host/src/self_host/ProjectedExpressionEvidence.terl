@@ -1,14 +1,11 @@
-/** Stable preorder evidence for projected operator expression trees. */
+/**
+ * Stable preorder evidence for projected operator expression trees.
+ */
 module self_host.ProjectedExpressionEvidence.
 
-import std.core.String.
-
-
-import std.core.Option.{None, Option, Some}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
-
-
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.{Int, String}.
 
 struct ExpressionEvidenceTask {
@@ -17,10 +14,8 @@ struct ExpressionEvidenceTask {
 }.
 
 constructor ExpressionEvidenceTask {
-    (node: ProjectedExpressionNode, depth: Int): ExpressionEvidenceTask -> ExpressionEvidenceTask {
-        node: node,
-        depth: depth,
-    }
+    (node: ProjectedExpressionNode, depth: Int): ExpressionEvidenceTask ->
+        ExpressionEvidenceTask {node: node, depth: depth}
 }.
 
 @pure
@@ -38,20 +33,32 @@ prepend_children(
 ): List[ExpressionEvidenceTask] ->
     case values {
         [] -> output;
-        [value | rest] -> [ExpressionEvidenceTask(value, depth) | prepend_children(rest, depth, output)]
+        [value | rest] ->
+            [ExpressionEvidenceTask(value, depth) | prepend_children(rest, depth, output)]
     }.
 
 @pure
 rows_at(work: List[ExpressionEvidenceTask], output: List[String]): String ->
     case work {
         [] -> String.concat(reverse_strings_at(output, List[String]()));
-        [task | rest] -> rows_at(
-            prepend_children(task.node.children, task.depth + 1, rest),
-            [String.concat([
-                Int.to_string(task.depth), "\t", task.node.kind, "\t", task.node.text, "\t",
-                Int.to_string(task.node.start_byte), "\t", Int.to_string(task.node.end_byte), "\n",
-            ]) | output],
-        )
+        [task | rest] ->
+            rows_at(
+                prepend_children(task.node.children, task.depth + 1, rest),
+                [String.concat(
+    [
+        Int.to_string(task.depth),
+        "\t",
+        task.node.kind,
+        "\t",
+        task.node.text,
+        "\t",
+        Int.to_string(task.node.start_byte),
+        "\t",
+        Int.to_string(task.node.end_byte),
+        "\n",
+    ],
+) | output],
+            )
     }.
 
 @pure
@@ -67,9 +74,14 @@ node_rows(value: Option[ProjectedExpressionNode]): String ->
 
 @pure
 pub document(value: ProjectedExpressionResult): String ->
-    String.concat([
-        "schema terlan.self-host.expression-tree/v1\nvalid\t",
-        if { value.valid -> "true"; true -> "false" },
-        "\ndepth\tkind\ttext\tstart\tend\n",
-        node_rows(value.node),
-    ]).
+    String.concat(
+        [
+            "schema terlan.self-host.expression-tree/v1\nvalid\t",
+            if {
+                value.valid -> "true";
+                true -> "false"
+            },
+            "\ndepth\tkind\ttext\tstart\tend\n",
+            node_rows(value.node),
+        ],
+    ).
