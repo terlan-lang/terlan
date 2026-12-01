@@ -399,24 +399,20 @@ decode_document(value: Json): Result[List[ActorSuspensionProfile], String] ->
                     Err(reason) -> Err(reason);
                     Ok(reversed) ->
                         let profiles = reverse_profiles(reversed, List[ActorSuspensionProfile]());
-                        when {
-                            Ok(continuations) <- field(value, "continuations")
-                        } else {
-                            Err(reason) -> Err(reason)
-                        };
-                        case outward_entries(continuations) {
-                            Err(reason) -> Err(reason);
-                            Ok(outward) ->
-                                if {
-                                    not profiles_outward(profiles, outward) -> Err(
-                                        "actor profile entry is not an emitted outward continuation",
-                                    );
-                                    not all_outward_profiled(outward, profiles) -> Err(
-                                        "actor outward continuation is absent from its profile catalog",
-                                    );
-                                    true -> Ok(profiles)
-                                }
-                        }
+                        (when {
+    Ok(continuations) <- field(value, "continuations")
+} else {
+    Err(reason) -> Err(reason)
+};
+case outward_entries(continuations) {
+    Err(reason) -> Err(reason);
+    Ok(outward) ->
+        if {
+            not profiles_outward(profiles, outward) -> Err("actor profile entry is not an emitted outward continuation");
+            not all_outward_profiled(outward, profiles) -> Err("actor outward continuation is absent from its profile catalog");
+            true -> Ok(profiles)
+        }
+})
                 }
         }
     }.
