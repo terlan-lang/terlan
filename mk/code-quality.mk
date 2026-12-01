@@ -18,7 +18,8 @@
 TERLAN_RUST_DEPENDENCY_IMPACT_VIRTUAL_MEMORY_KIB := 196608
 TERLAN_RUST_BUILD_GRAPH_VIRTUAL_MEMORY_KIB := 196608
 TERLAN_RUST_LINT_ALLOWANCE_PRECHECKED ?= 0
-TERLAN_CARGO_ARTIFACT_DEBUG_ROOT := $(if $(strip $(CARGO_TARGET_DIR)),$(abspath $(CARGO_TARGET_DIR)),$(CURDIR)/target)/debug
+TERLAN_CARGO_ARTIFACT_DEBUG_PATH := $(if $(strip $(CARGO_TARGET_DIR)),$(abspath $(CARGO_TARGET_DIR)),$(CURDIR)/target)/debug
+TERLAN_CARGO_ARTIFACT_DEBUG_ROOT := $(or $(realpath $(TERLAN_CARGO_ARTIFACT_DEBUG_PATH)),$(TERLAN_CARGO_ARTIFACT_DEBUG_PATH))
 .PHONY: rust-module-structure-check rust-build-graph-boundary-check rust-cargo-metadata-report
 .PHONY: rust-structure-timings-self-test rust-module-structure-self-test
 .PHONY: rust-canonical-type-ownership-check

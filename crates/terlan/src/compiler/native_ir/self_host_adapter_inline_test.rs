@@ -14,6 +14,7 @@ fn function(
         capture_count: 0,
         receiver_mutable: false,
         receiver_command: false,
+        type_parameters: Vec::new(),
         parameters: vec![IrParameter {
             name: "value".to_owned(),
             type_name: "Int".to_owned(),
@@ -50,7 +51,7 @@ fn imported_call(module: &str) -> IrInstruction {
         opcode: "call-import".to_owned(),
         result: Some("result".to_owned()),
         operands: vec![module.to_owned(), "id".to_owned(), "value".to_owned()],
-        operand_types: Vec::new(),
+        operand_types: vec![None, None, Some("Int".to_owned())],
         type_name: "Int".to_owned(),
         continuation_ordinal: None,
         try_region: None,

@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind test
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -16,7 +16,7 @@ import type std.core.{Option, Unit}.
 import type std.js.Dom.{Attr, Document, Element, ElementCreationOptions, EventListenerOrEventListenerObject, HTMLAnchorElement, HTMLCollectionOf, HTMLElement, HTMLEmbedElement, Node, Range}.
 import type std.js.Number.{JsNumber}.
 import type std.js.String.{JsString}.
-import type std.js.{Array, Promise}.
+import type std.js.{Array, Null, Promise}.
 
 pub url_typechecks(receiver: Document): JsString ->
     receiver.url().
@@ -121,6 +121,9 @@ pub links_typechecks(
 
 pub location_typechecks(receiver: Document): std.js.Dom.Location ->
     receiver.location().
+
+pub owner_document_typechecks(receiver: Document): Null ->
+    receiver.owner_document().
 
 pub picture_in_picture_enabled_typechecks(receiver: Document): Bool ->
     receiver.picture_in_picture_enabled().
@@ -342,6 +345,9 @@ pub write_typechecks(receiver: Document, text: Array[JsString]): Unit ->
 
 pub writeln_typechecks(receiver: Document, text: Array[JsString]): Unit ->
     receiver.writeln(text).
+
+pub text_content_typechecks(receiver: Document): Null ->
+    receiver.text_content().
 
 pub add_event_listener_typechecks(
     receiver: Document,

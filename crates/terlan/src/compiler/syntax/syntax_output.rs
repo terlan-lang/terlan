@@ -217,8 +217,12 @@ fn module_as_syntax_output(
     module: &Module,
     source_kind: SyntaxSourceKind,
 ) -> EbnfCompileResult<SyntaxModuleOutput> {
-    let syntax_contract = cached_canonical_terlan_syntax_contract_identity()
-        .map_err(|error| EbnfCompileError::Serialize(format!("{error:?}")))?;
+    let syntax_contract = cached_canonical_terlan_syntax_contract_identity().map_err(|_| {
+        EbnfCompileError::Serialize(
+            "compiler syntax definitions could not be loaded; check the compiler installation"
+                .to_string(),
+        )
+    })?;
     let declarations = module
         .declarations
         .iter()

@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind interface
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -16,7 +16,7 @@ import type std.core.{Option}.
 import type std.js.Dom.{IDBIndex, IDBKeyRange, IDBRequest, IDBValidKey}.
 import type std.js.Number.{JsNumber}.
 import type std.js.String.{JsString}.
-import type std.js.{Array}.
+import type std.js.{Array, Undefined}.
 
 /**
  * The **`IDBObjectStore`** interface of the IndexedDB API represents an object store in a database.
@@ -61,6 +61,13 @@ pub (receiver: IDBObjectStore) name(): JsString.
 pub (receiver: IDBObjectStore) transaction(): std.js.Dom.IDBTransaction.
 
 /**
+ * The **`clear()`** method of the IDBObjectStore interface creates and immediately returns an IDBRequest object, and clears this object store in a separate thread.
+ *
+ * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/clear)
+ */
+pub (receiver: IDBObjectStore) clear(): IDBRequest[Undefined].
+
+/**
  * The **`count()`** method of the IDBObjectStore interface returns an IDBRequest object, and, in a separate thread, returns the total number of records that match the provided key or of records in the store.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/count)
@@ -77,6 +84,13 @@ pub (receiver: IDBObjectStore) create_index(
     key_path: Array[JsString] | JsString,
     options: Option[std.js.Dom.IDBIndexParameters],
 ): IDBIndex.
+
+/**
+ * The **`delete()`** method of the and, in a separate thread, deletes the specified record or records.
+ *
+ * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBObjectStore/delete)
+ */
+pub (receiver: IDBObjectStore) delete(query: IDBKeyRange | IDBValidKey): IDBRequest[Undefined].
 
 /**
  * The **`deleteIndex()`** method of the the connected database, used during a version upgrade.

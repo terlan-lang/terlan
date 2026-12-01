@@ -1,20 +1,16 @@
 module tests.js.std.StringTest.
 
-import std.js.String.{from_core}.
-
 import type std.js.String.{JsString}.
 
 pub accepts_js_string(value: JsString): JsString ->
     value.
 
-pub converts_to_core(value: JsString): String ->
-    value.to_core().
-
-pub converts_from_core(value: String): JsString ->
-    from_core(value).
+pub accepts_string(value: String): String ->
+    value.
 
 @test
-pub string_conversions_preserve_unicode_and_empty_values(): Bool ->
-    from_core("").to_core() == ""
-        and from_core("Rīga 🦊").to_core() == "Rīga 🦊"
-        and from_core("a\u0000b").to_core() == "a\u0000b".
+pub strings_share_values_without_conversion(): Bool ->
+    accepts_string(accepts_js_string("")) == ""
+        and accepts_js_string(accepts_string("Rīga 🦊")) == "Rīga 🦊"
+        and accepts_string(accepts_js_string("a\u0000b")) == "a\u0000b"
+        and accepts_js_string("plain").to_string() == "plain".

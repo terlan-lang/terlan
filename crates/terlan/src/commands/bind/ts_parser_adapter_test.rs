@@ -202,13 +202,17 @@ fn parses_generic_callback_and_record_type_shapes() {
         property(async_thing, "meta").ty,
         TsTypeRef::Record(vec![
             super::ts_type_mapping::TsRecordField {
+                private_symbol: false,
                 name: "id".to_string(),
                 optional: false,
+                readonly: false,
                 ty: TsTypeRef::Primitive(TsPrimitiveType::String),
             },
             super::ts_type_mapping::TsRecordField {
+                private_symbol: false,
                 name: "count".to_string(),
                 optional: true,
+                readonly: false,
                 ty: TsTypeRef::Primitive(TsPrimitiveType::Number),
             },
         ])
@@ -383,10 +387,18 @@ fn labels_multi_binding_top_level_variables_conservatively() {
 fn preserves_leading_jsdoc_for_interfaces_and_members() {
     let declarations = parse_ts_declaration_file(
         r#"
+        /** Extra introduction. */
         /**
          * Stores values by key.
+         *
+         * @example
+         * ```ts
+         * if (ready) {
+         *   dictionary.get("key");
+         * }
+         * ```
          */
-        interface Dictionary {
+        export interface Dictionary {
           /**
            * Number of stored values.
            * @returns the current size.
@@ -399,12 +411,28 @@ fn preserves_leading_jsdoc_for_interfaces_and_members() {
            */
           get(key: string): string | undefined;
         }
+        /** Alternate declaration. */
+        export default interface DefaultDictionary {}
+        declare namespace examples {
+          /** Text without leading stars.
+            A continuation.
+              Indented example.
+          */
+          export type Key = string;
+        }
         "#,
     )
     .expect("documented declarations should parse");
     let dictionary = interface(&declarations, "Dictionary");
 
-    assert_eq!(dictionary.doc.as_deref(), Some("Stores values by key."));
+    assert_eq!(
+        dictionary.doc.as_deref(),
+        Some(concat!(
+            "Extra introduction.\n\n",
+            "Stores values by key.\n\n",
+            "@example\n```ts\nif (ready) {\n  dictionary.get(\"key\");\n}\n```"
+        ))
+    );
     assert_eq!(
         property(dictionary, "size").doc.as_deref(),
         Some("Number of stored values.\n@returns the current size.")
@@ -412,6 +440,22 @@ fn preserves_leading_jsdoc_for_interfaces_and_members() {
     assert_eq!(
         method(dictionary, "get").doc.as_deref(),
         Some("Reads one value.\n@param key lookup key.\n@returns the associated value.")
+    );
+    assert_eq!(
+        interface(&declarations, "DefaultDictionary").doc.as_deref(),
+        Some("Alternate declaration.")
+    );
+    let key = declarations
+        .declarations
+        .iter()
+        .find_map(|declaration| match declaration {
+            TsDeclaration::TypeAlias(alias) if alias.name == "Key" => Some(alias),
+            _ => None,
+        })
+        .expect("expected an exported namespace alias");
+    assert_eq!(
+        key.doc.as_deref(),
+        Some("Text without leading stars.\nA continuation.\n  Indented example.")
     );
 }
 

@@ -67,10 +67,10 @@ fn equal_visits_converge_and_interrupted_nested_capture_restores_state() {
 #[test]
 fn same_signature_declaration_origins_share_the_total_capture_bound() {
     let scheme = FunctionScheme {
+        skip_inference: Vec::new(),
         params: vec![Type::Int],
         ret: Type::Int,
         generic_params: Vec::new(),
-        generic_vars: Vec::new(),
         bounds: Vec::new(),
     };
     let (_, observations) = capture(|| {

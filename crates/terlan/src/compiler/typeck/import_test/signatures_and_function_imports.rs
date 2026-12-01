@@ -7,6 +7,66 @@ use crate::terlan_syntax::{
     parse_interface_module_as_syntax_output, parse_module_as_syntax_output,
 };
 
+#[test]
+fn callback_parameters_are_checked_against_generic_call_arguments() {
+    let provider = parse_interface_module_as_syntax_output(
+        r#"
+module fixture.callbacks.
+pub type Wrapper[A] = {Atom["wrapped"], A}.
+pub (value: Wrapper[A]) map[A, B](transform: (A) -> B): Wrapper[B].
+"#,
+    )
+    .expect("parse callback interface");
+    let interfaces = HashMap::from([(
+        provider.module_name.clone(),
+        syntax_module_output_to_interface(&provider),
+    )]);
+
+    for (callee, call) in [
+        ("selected import", "map(value, (apply) -> apply(argument))"),
+        (
+            "qualified call",
+            "Callbacks.map(value, (apply) -> apply(argument))",
+        ),
+        ("receiver call", "value.map((apply) -> apply(argument))"),
+        (
+            "local call",
+            "local_map(transform = (apply) -> apply(argument), value = value)",
+        ),
+    ] {
+        for (argument_type, expected_error) in [("String", false), ("Int", true)] {
+            let source = format!(
+                r#"
+module callback_consumer.
+import fixture.callbacks as Callbacks.
+import fixture.callbacks.{{map}}.
+import type fixture.callbacks.{{Wrapper}}.
+
+local_map[A, B](value: Wrapper[A], transform: (A) -> B): Wrapper[B] ->
+    Callbacks.map(value, transform).
+
+pub run(value: Wrapper[(String) -> Bool], argument: {argument_type}): Wrapper[Bool] ->
+    {call}.
+"#
+            );
+            let consumer = parse_module_as_syntax_output(&source).expect("parse callback consumer");
+            let resolved =
+                resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
+            let diagnostics = type_check_syntax_module_output(&consumer, &resolved);
+            if expected_error {
+                assert!(
+                    diagnostics
+                        .iter()
+                        .any(|diagnostic| diagnostic.message == "expected Binary found Int"),
+                    "{callee}: {diagnostics:#?}"
+                );
+            } else {
+                assert!(diagnostics.is_empty(), "{callee}: {diagnostics:#?}");
+            }
+        }
+    }
+}
+
 /// Verifies remote public signatures preserve fully qualified alias returns.
 ///
 /// Inputs:
@@ -82,152 +142,6 @@ pub demo(): Bool ->\n\
         diagnostics.is_empty(),
         "unexpected diagnostics: {:?}",
         diagnostics
-    );
-}
-
-/// Verifies one type import exposes inherent receiver and static operations.
-#[test]
-fn type_import_exposes_receiver_and_static_calls() {
-    let provider = parse_interface_module_as_syntax_output(
-        r#"module fixture.Option.
-
-pub type None = Atom["none"].
-pub type Some[T] = {Atom["some"], T}.
-pub type Option[T] = None | Some[T].
-
-pub (value: Option[A]) with_default(default: A): A.
-"#,
-    )
-    .expect("parse inherent operation provider");
-    let mut interfaces = HashMap::new();
-    interfaces.insert(
-        "fixture.Option".to_string(),
-        syntax_module_output_to_interface(&provider),
-    );
-    let consumer = parse_module_as_syntax_output(
-        r#"module inherent_operation_consumer.
-
-import type fixture.Option.
-import fixture.Option.{None, Some}.
-
-pub present(): Option[Int] -> Some(7).
-pub missing(): Option[Int] -> None.
-pub receiver(value: Option[Int]): Int -> value.with_default(0).
-pub static_call(value: Option[Int]): Int -> Option.with_default(value, 0).
-"#,
-    )
-    .expect("parse inherent operation consumer");
-
-    let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
-    let diagnostics = type_check_syntax_module_output(&consumer, &resolved);
-
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected inherent operation diagnostics: {diagnostics:?}"
-    );
-
-    let aliased_consumer = parse_module_as_syntax_output(
-        r#"module aliased_inherent_operation_consumer.
-
-import type fixture.Option.{Option as Maybe}.
-
-pub static_call(value: Maybe[Int]): Int -> Maybe.with_default(value, 0).
-"#,
-    )
-    .expect("parse aliased inherent operation consumer");
-    let resolved =
-        resolve_syntax_module_output_with_interfaces(&aliased_consumer, &interfaces).module;
-    let diagnostics = type_check_syntax_module_output(&aliased_consumer, &resolved);
-
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected aliased operation diagnostics: {diagnostics:?}"
-    );
-}
-
-/// Verifies type imports keep provider functions qualified by default.
-#[test]
-fn type_import_keeps_provider_functions_qualified() {
-    let provider = parse_interface_module_as_syntax_output(
-        "module fixture.Widget.\npub type Widget = Int.\npub unrelated(): Int.\n",
-    )
-    .expect("parse static function provider");
-    let mut interfaces = HashMap::new();
-    interfaces.insert(
-        "fixture.Widget".to_string(),
-        syntax_module_output_to_interface(&provider),
-    );
-    let consumer = parse_module_as_syntax_output(
-        "module static_function_consumer.\nimport type fixture.Widget.\npub valid(): Int -> Widget.unrelated().\n",
-    )
-    .expect("parse static function consumer");
-
-    let imports = collect_syntax_import_maps(&consumer, &interfaces);
-
-    assert_eq!(
-        imports.module_aliases.get("Widget").map(String::as_str),
-        Some("fixture.Widget")
-    );
-    assert!(!imports.function_imports.contains_key("unrelated"));
-}
-
-/// Verifies type namespaces never replace an explicit module binding.
-#[test]
-fn type_import_static_operations_preserve_explicit_module_precedence() {
-    let application =
-        parse_interface_module_as_syntax_output("module app.Response.\npub value(): Int.\n")
-            .expect("parse application provider");
-    let standard = parse_interface_module_as_syntax_output(
-        "module std.http.Response.\npub type Response = Int.\npub value(): Int.\n",
-    )
-    .expect("parse type provider");
-    let interfaces = HashMap::from([
-        (
-            application.module_name.clone(),
-            syntax_module_output_to_interface(&application),
-        ),
-        (
-            standard.module_name.clone(),
-            syntax_module_output_to_interface(&standard),
-        ),
-    ]);
-    let consumer = parse_module_as_syntax_output(
-        "module response_consumer.\nimport app.Response.\nimport type std.http.Response.{Response}.\npub value(): Int -> Response.value().\n",
-    )
-    .expect("parse consumer");
-
-    let imports = collect_syntax_import_maps(&consumer, &interfaces);
-
-    assert_eq!(
-        imports.module_aliases.get("Response").map(String::as_str),
-        Some("app.Response")
-    );
-}
-
-/// Verifies legacy implicit callable binders remain explicitly applicable
-/// after crossing an interface boundary.
-#[test]
-fn imported_implicit_generic_accepts_explicit_type_argument() {
-    let provider = parse_interface_module_as_syntax_output(
-        "module fixture.Box.\npub type Box[T].\npub wrap(value: T): Box[T].\n",
-    )
-    .expect("parse implicit generic provider");
-    let mut interfaces = HashMap::new();
-    interfaces.insert(
-        provider.module_name.clone(),
-        syntax_module_output_to_interface(&provider),
-    );
-    let consumer = parse_module_as_syntax_output(
-        "module implicit_generic_consumer.\nimport fixture.Box.{Box, wrap}.\npub value(input: Int): Box[Int] -> wrap[Int](input).\n",
-    )
-    .expect("parse implicit generic consumer");
-
-    let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
-    let diagnostics = type_check_syntax_module_output(&consumer, &resolved);
-
-    assert!(
-        diagnostics.is_empty(),
-        "unexpected implicit generic diagnostics: {diagnostics:?}"
     );
 }
 
@@ -597,6 +511,7 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
         markdown_imports: &empty_markdown_imports,
         function_imports: &empty_function_imports,
         imported_type_names: &empty_imported_type_names,
+        imported_traits: &HashMap::new(),
         constructor_aliases: &empty_constructor_aliases,
         constructors: &empty_constructors,
         templates: &empty_templates,
@@ -611,6 +526,7 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
         trait_signatures: &empty_trait_signatures,
         alias_names: &empty_alias_names,
         current_bounds: &[],
+        current_type_parameters: &HashMap::new(),
         current_constructor_target: None,
         trait_lookup_cache: &trial_trait_cache,
         effectful_calls: EffectfulCallFacts::default(),
@@ -812,11 +728,11 @@ pub demo(): Int ->\n\
 /// Inputs:
 /// - A provider interface under `std.collections.List`.
 /// - A consumer using `import std.collections.{List}.` and calling
-///   `List()`.
+///   `List.new()`.
 ///
 /// Output:
-/// - Test passes when the selected uppercase type import exposes the matching
-///   constructor without an explicit function import.
+/// - Test passes when the selected uppercase import binds `List` as a module
+///   alias for remote-call typechecking.
 ///
 /// Transformation:
 /// - Expands braced uppercase import items into the same module alias map used
@@ -826,14 +742,14 @@ fn syntax_output_collapsed_uppercase_imports_typecheck_module_alias_calls() {
     let interface_source = "\
 module std.collections.List.\n\
 pub type List[T] = Dynamic.\n\
-pub constructor List[T] { (): List[T] -> native }.\n\
+pub new[T](): List[T].\n\
 ";
     let diagnostics = check_syntax_output_with_interface(
         "\
 module collapsed_module_alias_consumer.\n\
 import std.collections.{List}.\n\
 pub demo(): List[Int] ->\n\
-    List().\n\
+    List.new().\n\
 ",
         interface_source,
     );

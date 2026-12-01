@@ -487,7 +487,7 @@ pub(super) fn emit_suspending_body(
                             continuation_id: resume.continuation_id,
                             forward_callee_frame: resume.continuation_id
                                 == resume.callee_continuation_id,
-                            caller_value_start: 0,
+                            caller_value_start: resume.caller_value_start,
                             values,
                             params,
                             function_ids,
@@ -514,7 +514,7 @@ pub(super) fn emit_suspending_body(
                         continuation_id: resume.continuation_id,
                         forward_callee_frame: resume.continuation_id
                             == resume.callee_continuation_id,
-                        caller_value_start: 0,
+                        caller_value_start: resume.caller_value_start,
                         values,
                         params,
                         function_ids,

@@ -1,3 +1,5 @@
+use std::collections::{BTreeSet, HashSet};
+
 use super::*;
 
 pub(super) fn inventory_tuple_layouts(
@@ -42,6 +44,9 @@ pub(in crate::compiler::native_ir) fn encoded_collection_layouts(
     for envelope in envelopes {
         let module_name = envelope.module.name.as_str();
         for layout in &envelope.module.structs {
+            if !layout.type_parameters.is_empty() {
+                continue;
+            }
             for field in &layout.fields {
                 if let Some(type_name) = field.type_name() {
                     inventory_collections(&parse_type(type_name)?, module_name, &mut layouts)?;
@@ -133,6 +138,9 @@ pub(super) fn native_type_of(ty: &AbiType) -> Result<Option<NativeType>, NativeI
             "String" => Some(NativeType::StringRef),
             "Bytes" => Some(NativeType::BytesRef),
             "Binary" | "BitString" => Some(NativeType::BinaryRef),
+            "Never" => Some(NativeType::ManagedRef(
+                SemanticTypeId::from_canonical("Never").map_err(|error| error.to_string())?,
+            )),
             "Dynamic" | "Term" => None,
             _ if ty.constructor.contains('.') => Some(NativeType::ManagedRef(
                 SemanticTypeId::from_canonical(&nominal_contract(&ty.constructor, "")?)
@@ -156,6 +164,15 @@ pub(super) fn native_type_of(ty: &AbiType) -> Result<Option<NativeType>, NativeI
 
 pub(super) fn context_free_closed(ty: &AbiType) -> bool {
     let short = ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor);
+    if ty.constructor == "Array" {
+        let [length, element] = ty.arguments.as_slice() else {
+            return false;
+        };
+        return length.arguments.is_empty()
+            && !length.constructor.is_empty()
+            && length.constructor.bytes().all(|byte| byte.is_ascii_digit())
+            && context_free_closed(element);
+    }
     let constructor_is_closed = ty.constructor == "$Tuple"
         || ty.constructor == "$Function"
         || ty.constructor.contains('.')
@@ -185,6 +202,200 @@ pub(super) fn context_free_closed(ty: &AbiType) -> bool {
                 | "Resource"
         );
     constructor_is_closed && ty.arguments.iter().all(context_free_closed)
+}
+
+fn closed_with_nominals(ty: &AbiType, known_nominals: &BTreeSet<String>) -> bool {
+    let short = ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor);
+    if ty.constructor == "Array" {
+        let [length, element] = ty.arguments.as_slice() else {
+            return false;
+        };
+        return length.arguments.is_empty()
+            && !length.constructor.is_empty()
+            && length.constructor.bytes().all(|byte| byte.is_ascii_digit())
+            && closed_with_nominals(element, known_nominals);
+    }
+    let constructor_is_closed = ty.constructor == "$Tuple"
+        || ty.constructor == "$Function"
+        || ty.constructor.contains('.')
+        || known_nominals.contains(&ty.constructor)
+        || known_nominals.contains(short)
+        || matches!(
+            short,
+            "Unit"
+                | "Bool"
+                | "Int"
+                | "Float"
+                | "Atom"
+                | "String"
+                | "Bytes"
+                | "Binary"
+                | "BitString"
+                | "Never"
+                | "List"
+                | "Map"
+                | "Set"
+                | "Option"
+                | "Result"
+                | "Iterator"
+                | "Process"
+                | "Message"
+                | "Entry"
+                | "Monitor"
+                | "ResourceKind"
+                | "Resource"
+        );
+    constructor_is_closed
+        && ty
+            .arguments
+            .iter()
+            .all(|argument| closed_with_nominals(argument, known_nominals))
+}
+
+pub(in crate::compiler::native_ir) fn closed_type_with_nominals(
+    type_name: &str,
+    known_nominals: &BTreeSet<String>,
+) -> Result<bool, NativeIrError> {
+    Ok(closed_with_nominals(
+        &parse_type(type_name)?,
+        known_nominals,
+    ))
+}
+
+fn collect_open_parameters_with_nominals(
+    ty: &AbiType,
+    known_nominals: &BTreeSet<String>,
+    output: &mut BTreeSet<String>,
+) {
+    let short = ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor);
+    if ty.arguments.is_empty()
+        && matches!(
+            short,
+            "Process" | "Entry" | "Monitor" | "ResourceKind" | "Resource"
+        )
+        && !known_nominals.contains(&ty.constructor)
+        && !known_nominals.contains(short)
+    {
+        output.insert(ty.constructor.clone());
+        return;
+    }
+    if ty.arguments.is_empty() && !closed_with_nominals(ty, known_nominals) {
+        if !matches!(ty.constructor.as_str(), "Dynamic" | "Term" | "") {
+            output.insert(ty.constructor.clone());
+        }
+        return;
+    }
+    for argument in &ty.arguments {
+        collect_open_parameters_with_nominals(argument, known_nominals, output);
+    }
+}
+
+pub(in crate::compiler::native_ir) fn open_type_parameters_with_nominals(
+    type_name: &str,
+    known_nominals: &BTreeSet<String>,
+    output: &mut BTreeSet<String>,
+) -> Result<(), NativeIrError> {
+    collect_open_parameters_with_nominals(&parse_type(type_name)?, known_nominals, output);
+    Ok(())
+}
+
+fn qualify_known_nominals_at(ty: &mut AbiType, canonical: &BTreeMap<String, String>) {
+    if ty.arguments.is_empty() {
+        if let Some(qualified) = canonical.get(&ty.constructor) {
+            ty.constructor.clone_from(qualified);
+        }
+    }
+    for argument in &mut ty.arguments {
+        qualify_known_nominals_at(argument, canonical);
+    }
+}
+
+pub(in crate::compiler::native_ir) fn qualify_known_nominals(
+    type_name: &str,
+    canonical: &BTreeMap<String, String>,
+) -> Result<String, NativeIrError> {
+    let mut ty = parse_type(type_name)?;
+    qualify_known_nominals_at(&mut ty, canonical);
+    Ok(abi_type_source(&ty))
+}
+
+fn substitute_abi_type(
+    ty: &AbiType,
+    substitutions: &BTreeMap<String, String>,
+) -> Result<AbiType, NativeIrError> {
+    if ty.arguments.is_empty() {
+        if let Some(replacement) = substitutions.get(&ty.constructor) {
+            return parse_type(replacement);
+        }
+    }
+    Ok(AbiType {
+        constructor: ty.constructor.clone(),
+        arguments: ty
+            .arguments
+            .iter()
+            .map(|argument| substitute_abi_type(argument, substitutions))
+            .collect::<Result<Vec<_>, _>>()?,
+    })
+}
+
+pub(in crate::compiler::native_ir) fn substitute_type(
+    type_name: &str,
+    substitutions: &BTreeMap<String, String>,
+) -> Result<String, NativeIrError> {
+    Ok(abi_type_source(&substitute_abi_type(
+        &parse_type(type_name)?,
+        substitutions,
+    )?))
+}
+
+fn unify_abi_type(
+    template: &AbiType,
+    actual: &AbiType,
+    parameters: &HashSet<String>,
+    substitutions: &mut BTreeMap<String, String>,
+) -> Result<(), NativeIrError> {
+    if template.arguments.is_empty() && parameters.contains(&template.constructor) {
+        let actual = abi_type_source(actual);
+        if let Some(previous) = substitutions.insert(template.constructor.clone(), actual.clone()) {
+            if previous != actual {
+                return Err(format!(
+                    "generic parameter `{}` resolves to both `{previous}` and `{actual}`",
+                    template.constructor
+                )
+                .into());
+            }
+        }
+        return Ok(());
+    }
+    if template.constructor != actual.constructor
+        || template.arguments.len() != actual.arguments.len()
+    {
+        return Err(format!(
+            "generic template `{}` does not unify with `{}`",
+            abi_type_source(template),
+            abi_type_source(actual)
+        )
+        .into());
+    }
+    for (template, actual) in template.arguments.iter().zip(&actual.arguments) {
+        unify_abi_type(template, actual, parameters, substitutions)?;
+    }
+    Ok(())
+}
+
+pub(in crate::compiler::native_ir) fn unify_type(
+    template: &str,
+    actual: &str,
+    parameters: &[String],
+    substitutions: &mut BTreeMap<String, String>,
+) -> Result<(), NativeIrError> {
+    let parameters = parameters.iter().cloned().collect::<HashSet<_>>();
+    unify_abi_type(
+        &parse_type(template)?,
+        &parse_type(actual)?,
+        &parameters,
+        substitutions,
+    )
 }
 
 pub(super) fn lower_field(
@@ -294,7 +505,9 @@ pub(super) fn parse_type_at(source: &str, depth: usize) -> Result<AbiType, Nativ
             arguments,
         });
     }
-    if source.starts_with('(') && source.ends_with(')') {
+    if (source.starts_with('(') && source.ends_with(')'))
+        || (source.starts_with('{') && source.ends_with('}'))
+    {
         let inner = source[1..source.len() - 1].trim();
         let arguments = if inner.is_empty() {
             Vec::new()
@@ -440,7 +653,7 @@ pub(super) fn type_contract(ty: &AbiType, module_name: &str) -> Result<String, N
     if ty.arguments.is_empty() {
         return match ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor) {
             primitive @ ("Unit" | "Bool" | "Int" | "Float" | "Atom" | "String" | "Binary"
-            | "Bytes" | "Never") => Ok(primitive.into()),
+            | "BitString" | "Bytes" | "Never") => Ok(primitive.into()),
             _ => nominal_contract(&ty.constructor, module_name),
         };
     }

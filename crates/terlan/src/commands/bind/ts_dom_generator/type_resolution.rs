@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use super::super::ts_dom_module_mapping::DomSkippedDeclaration;
+use super::super::ts_dom_module_mapping::MethodApplicationPlan;
 use super::*;
+use crate::support::js_binding_registry::MethodApplicationArgument;
 
 /// Qualifies foreign types and refuses members that refer to unavailable types.
 pub(super) fn qualify(mapping: &mut DomModuleMapping) {
@@ -17,8 +19,18 @@ pub(super) fn qualify(mapping: &mut DomModuleMapping) {
             };
             let mut unknown = Vec::new();
             let qualified = qualify_type(alias, module, &[], &types, &mut unknown);
+            let constraints = module
+                .type_constraints
+                .iter()
+                .map(|bound| {
+                    bound
+                        .as_ref()
+                        .map(|ty| qualify_type(ty, module, &[], &types, &mut unknown))
+                })
+                .collect();
             if unknown.is_empty() {
                 module.alias_target = Some(qualified);
+                module.type_constraints = constraints;
                 return true;
             }
             mapping.skipped.push(DomSkippedDeclaration {
@@ -34,14 +46,40 @@ pub(super) fn qualify(mapping: &mut DomModuleMapping) {
     }
     let types = inventory(mapping);
     for module in &mut mapping.modules {
+        module.host_parents = std::mem::take(&mut module.host_parents)
+            .into_iter()
+            .filter_map(|parent| {
+                let mut unavailable = Vec::new();
+                let parent = qualify_type(&parent, module, &[], &types, &mut unavailable);
+                unavailable.is_empty().then_some(parent)
+            })
+            .collect();
         let mut members = std::mem::take(&mut module.members);
         let original_count = members.len();
         members.retain_mut(|member| {
             let mut unknown = Vec::new();
             let (name, retained) = match member {
                 DomMemberPlan::Property(property) => {
-                    property.terlan_type =
-                        qualify_type(&property.terlan_type, module, &[], &types, &mut unknown);
+                    let mut parameters = Vec::new();
+                    if let Some(projection) = &mut property.field_projection {
+                        parameters = projection.type_parameters();
+                        for field in &mut projection.fields {
+                            if let Some(bound) = &mut field.shape_bound {
+                                *bound =
+                                    qualify_type(bound, module, &parameters, &types, &mut unknown);
+                            }
+                        }
+                        for (_, bound) in &mut projection.type_bounds {
+                            *bound = qualify_type(bound, module, &parameters, &types, &mut unknown);
+                        }
+                    }
+                    property.terlan_type = qualify_type(
+                        &property.terlan_type,
+                        module,
+                        &parameters,
+                        &types,
+                        &mut unknown,
+                    );
                     (&property.js_name, unknown.is_empty())
                 }
                 DomMemberPlan::Method(method) => {
@@ -62,8 +100,57 @@ pub(super) fn qualify(mapping: &mut DomModuleMapping) {
         });
         module.constructible &= members.len() == original_count;
         module.members = members;
+        let mut variants = std::mem::take(&mut module.record_variants);
+        variants.retain_mut(|variant| {
+            let mut constructible = true;
+            let shape = variant.shape.is_some();
+            variant.fields.retain_mut(|field| {
+                let mut unknown = Vec::new();
+                field.terlan_type =
+                    qualify_type(&field.terlan_type, module, &[], &types, &mut unknown);
+                if unknown.is_empty() {
+                    return true;
+                }
+                if shape {
+                    for missing in unknown {
+                        mapping.skipped.push(DomSkippedDeclaration {
+                            source: format!("{}.{}", module.module_path, variant.name),
+                            reason: "ts_bindgen.unresolved_type_reference",
+                            detail: format!(
+                                "constructor input {} references unavailable type {missing}",
+                                field.terlan_name
+                            ),
+                        });
+                    }
+                }
+                constructible &= field.optional && !shape;
+                variant.partial = true;
+                false
+            });
+            constructible
+        });
+        module.record_variants = variants;
         let mut names = BTreeMap::<String, usize>::new();
+        let mut base_methods = BTreeMap::new();
         for member in &mut module.members {
+            let eligible = match member {
+                DomMemberPlan::Method(method)
+                    if matches!(
+                        method.call_kind,
+                        super::super::ts_parser_adapter::TsCallKind::Method
+                            | super::super::ts_parser_adapter::TsCallKind::Call
+                    ) && method.fixed_key.is_none()
+                        && method.application.is_none() =>
+                {
+                    Some((
+                        method.call_kind,
+                        method.js_name.clone(),
+                        method.params.len(),
+                        method.explicit_receiver.clone(),
+                    ))
+                }
+                _ => None,
+            };
             let name = match member {
                 DomMemberPlan::Property(property) => &mut property.terlan_name,
                 DomMemberPlan::Method(method) => &mut method.terlan_name,
@@ -71,10 +158,63 @@ pub(super) fn qualify(mapping: &mut DomModuleMapping) {
             let count = names.entry(name.clone()).or_default();
             *count += 1;
             if *count > 1 {
-                *name = format!("{name}_overload_{count}");
+                let unique = format!("{name}_overload_{count}");
+                if eligible.is_some() && base_methods.get(name) == eligible.as_ref() {
+                    mapping
+                        .receiver_method_overloads
+                        .entry(module.module_path.clone())
+                        .or_default()
+                        .insert(unique.clone(), name.clone());
+                }
+                *name = unique;
+            } else if let Some(base) = eligible {
+                base_methods.insert(name.clone(), base);
             }
         }
     }
+    let operations = mapping
+        .modules
+        .iter()
+        .flat_map(|module| &module.members)
+        .filter_map(|member| {
+            let DomMemberPlan::Method(method) = member else {
+                return None;
+            };
+            match &method.application {
+                Some(MethodApplicationPlan::Open {
+                    operation,
+                    argument,
+                }) => Some((operation.as_str(), *argument)),
+                _ => None,
+            }
+        })
+        .collect::<BTreeMap<_, _>>();
+    let inputs = mapping
+        .modules
+        .iter()
+        .map(|module| (module.module_path.as_str(), module))
+        .collect::<BTreeMap<_, _>>();
+    mapping.method_applications.retain_mut(|application| {
+        let Some(argument) = operations.get(application.operation.as_str()) else {
+            return false;
+        };
+        let Some(module) = inputs.get(application.input.as_str()) else {
+            return false;
+        };
+        if *argument == MethodApplicationArgument::Value
+            && !module
+                .record_variants
+                .iter()
+                .any(|variant| variant.shape.is_some())
+        {
+            return false;
+        }
+        let mut unknown = Vec::new();
+        application.receiver =
+            qualify_type(&application.receiver, module, &[], &types, &mut unknown);
+        application.output = qualify_type(&application.output, module, &[], &types, &mut unknown);
+        unknown.is_empty()
+    });
 }
 
 fn qualify_method(
@@ -83,6 +223,9 @@ fn qualify_method(
     types: &BTreeMap<String, Vec<String>>,
     unknown: &mut Vec<String>,
 ) -> bool {
+    if let Some(receiver) = &mut method.explicit_receiver {
+        *receiver = qualify_type(receiver, module, &method.type_params, types, unknown);
+    }
     let required = method
         .params
         .iter()
@@ -98,7 +241,13 @@ fn qualify_method(
     for constraint in method.type_constraints.iter_mut().flatten() {
         *constraint = qualify_type(constraint, module, &method.type_params, types, unknown);
     }
-    for bound in &mut method.callable_bounds {
+    for bound in method
+        .callable_bounds
+        .iter_mut()
+        .chain(&mut method.record_bounds)
+        .chain(&mut method.property_key_bounds)
+        .chain(&mut method.object_bounds)
+    {
         *bound = qualify_type(bound, module, &method.type_params, types, unknown);
     }
     let mut retained = unknown.is_empty();
@@ -112,6 +261,23 @@ fn qualify_method(
             unknown,
         );
         if unknown.len() == before {
+            continue;
+        }
+        let mut available = parameter
+            .optional_alternatives
+            .iter()
+            .filter_map(|arm| {
+                let mut unavailable = Vec::new();
+                let qualified =
+                    qualify_type(arm, module, &method.type_params, types, &mut unavailable);
+                unavailable.is_empty().then_some(qualified)
+            })
+            .collect::<Vec<_>>();
+        if !available.is_empty() {
+            available.sort();
+            available.dedup();
+            parameter.terlan_type = available.join(" | ");
+            method.partial = true;
             continue;
         }
         if index < required {
@@ -128,7 +294,11 @@ fn qualify_method(
 
 fn inventory(mapping: &DomModuleMapping) -> BTreeMap<String, Vec<String>> {
     let mut types = BTreeMap::<String, Vec<String>>::new();
-    for module in &mapping.modules {
+    for module in mapping
+        .modules
+        .iter()
+        .filter(|module| !module.is_esm_module())
+    {
         types.entry(module.type_name.clone()).or_default().push(
             crate::terlan_hir::public_type_path(&module.module_path, &module.type_name),
         );
@@ -153,51 +323,71 @@ fn qualify_type(
     types: &BTreeMap<String, Vec<String>>,
     unknown: &mut Vec<String>,
 ) -> String {
+    map_type_names(source, |name, result| {
+        if name == module.type_name
+            || module.type_params.iter().any(|parameter| parameter == name)
+            || bound.iter().any(|parameter| parameter == name)
+            || matches!(
+                name,
+                "Bool" | "Int" | "Float" | "String" | "Atom" | "List" | "Dynamic" | "Never"
+            )
+            || (!name.contains('.') && !name.as_bytes()[0].is_ascii_uppercase())
+        {
+            result.push_str(name);
+        } else if name.contains('.') {
+            if !name.starts_with("std.") && !types.values().flatten().any(|value| value == name) {
+                unknown.push(name.into());
+            }
+            result.push_str(name);
+        } else if let Some(candidates) = types.get(name) {
+            let namespace = module.module_path.rsplit_once('.').unwrap().0;
+            let selected = candidates
+                .iter()
+                .find(|candidate| candidate.starts_with(&format!("{namespace}.")))
+                .or_else(|| (candidates.len() == 1).then(|| &candidates[0]));
+            if let Some(selected) = selected {
+                result.push_str(selected);
+            } else {
+                unknown.push(name.into());
+                result.push_str(name);
+            }
+        } else {
+            unknown.push(name.into());
+            result.push_str(name);
+        }
+    })
+}
+
+pub(super) fn map_type_names(
+    source: &str,
+    mut write_name: impl FnMut(&str, &mut String),
+) -> String {
     let mut result = String::new();
     let mut cursor = 0;
     let bytes = source.as_bytes();
     while cursor < bytes.len() {
         let start = cursor;
-        if bytes[cursor].is_ascii_alphabetic() || bytes[cursor] == b'_' {
+        if bytes[cursor] == b'"' {
+            cursor += 1;
+            while cursor < bytes.len() {
+                match bytes[cursor] {
+                    b'\\' => cursor = (cursor + 2).min(bytes.len()),
+                    b'"' => {
+                        cursor += 1;
+                        break;
+                    }
+                    _ => cursor += 1,
+                }
+            }
+            result.push_str(&source[start..cursor]);
+        } else if bytes[cursor].is_ascii_alphabetic() || bytes[cursor] == b'_' {
             cursor += 1;
             while cursor < bytes.len()
                 && (bytes[cursor].is_ascii_alphanumeric() || matches!(bytes[cursor], b'_' | b'.'))
             {
                 cursor += 1;
             }
-            let name = &source[start..cursor];
-            if name == module.type_name
-                || module.type_params.iter().any(|parameter| parameter == name)
-                || bound.iter().any(|parameter| parameter == name)
-                || matches!(
-                    name,
-                    "Bool" | "Int" | "Float" | "String" | "Atom" | "Dynamic" | "Never"
-                )
-                || (!name.contains('.') && !name.as_bytes()[0].is_ascii_uppercase())
-            {
-                result.push_str(name);
-            } else if name.contains('.') {
-                if !name.starts_with("std.") && !types.values().flatten().any(|value| value == name)
-                {
-                    unknown.push(name.into());
-                }
-                result.push_str(name);
-            } else if let Some(candidates) = types.get(name) {
-                let namespace = module.module_path.rsplit_once('.').unwrap().0;
-                let selected = candidates
-                    .iter()
-                    .find(|candidate| candidate.starts_with(&format!("{namespace}.")))
-                    .or_else(|| (candidates.len() == 1).then(|| &candidates[0]));
-                if let Some(selected) = selected {
-                    result.push_str(selected);
-                } else {
-                    unknown.push(name.into());
-                    result.push_str(name);
-                }
-            } else {
-                unknown.push(name.into());
-                result.push_str(name);
-            }
+            write_name(&source[start..cursor], &mut result);
         } else {
             let character = source[cursor..].chars().next().unwrap();
             result.push(character);

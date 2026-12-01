@@ -493,19 +493,8 @@ pub(super) fn specialize_collection_new_bindings(
         );
         let binding = &mut bindings[index];
         if let Some(inferred) = inferred {
-            // A fresh empty list retains its checked List[Never] identity.
-            // Its persistent mutation site receives the concrete receiver
-            // cast; rewriting the initializer would make unrelated later
-            // consumers inherit the first mutation's element type.
-            if !matches!(&binding.value, CoreExpr::List(items) if items.is_empty()) {
-                specialize_expected_collection_new(
-                    &mut binding.value,
-                    &inferred,
-                    functions,
-                    module,
-                );
-                annotate_expected_structural_constructors(&mut binding.value, &inferred);
-            }
+            specialize_expected_collection_new(&mut binding.value, &inferred, functions, module);
+            annotate_expected_structural_constructors(&mut binding.value, &inferred);
         }
         let ty = specialize_expr(&mut binding.value.clone(), &variables, functions, module);
         for name in

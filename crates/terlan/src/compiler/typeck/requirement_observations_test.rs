@@ -2,10 +2,10 @@ use super::*;
 
 fn scheme() -> FunctionScheme {
     FunctionScheme {
+        skip_inference: Vec::new(),
         params: vec![Type::Int],
         ret: Type::Int,
         generic_params: Vec::new(),
-        generic_vars: Vec::new(),
         bounds: Vec::new(),
     }
 }

@@ -24,17 +24,33 @@ struct Alias {
     recursive: bool,
 }
 
-pub(super) fn expand_transparent_aliases(cores: &mut [CoreModule]) {
-    expand_aliases(cores, true);
+struct AliasScope<'a> {
+    inventory: &'a HashMap<String, Alias>,
+    parameters: &'a [String],
+    defer_inferred_constructors: bool,
+}
+
+pub(in crate::compiler::native_ir) fn expand_transparent_aliases(cores: &mut [CoreModule]) {
+    expand_aliases(cores, true, true);
+}
+
+/// Expands newly generated aliases while retaining generic constructors whose
+/// result still depends on application-wide specialization.
+pub(super) fn expand_pre_specialization_transparent_aliases(cores: &mut [CoreModule]) {
+    expand_aliases(cores, false, true);
 }
 
 /// Expands aliases introduced after the initial application-wide pass without
 /// unrolling recursive storage aliases by another structural layer.
 pub(super) fn expand_generated_transparent_aliases(cores: &mut [CoreModule]) {
-    expand_aliases(cores, false);
+    expand_aliases(cores, false, false);
 }
 
-fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
+fn expand_aliases(
+    cores: &mut [CoreModule],
+    expand_recursive: bool,
+    defer_inferred_constructors: bool,
+) {
     let mut aliases = cores
         .iter()
         .flat_map(|core| {
@@ -62,7 +78,7 @@ fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
                     Alias {
                         module: core.module.clone(),
                         imports: imports.clone(),
-                        params: declaration.params.clone(),
+                        params: declaration.parameter_names(),
                         body,
                         recursive: false,
                     },
@@ -71,6 +87,7 @@ fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
         })
         .collect::<HashMap<_, _>>();
     mark_recursive_aliases(&mut aliases);
+    let nominal_parameters = super::super::generic_specialization::nominal_parameter_catalog(cores);
     for core in cores.iter_mut() {
         let module = core.module.clone();
         let imports = core
@@ -79,6 +96,12 @@ fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
             .map(|import| import.module.clone())
             .collect::<Vec<_>>();
         for declaration in &mut core.types {
+            let parameters = declaration.parameter_names();
+            let scope = AliasScope {
+                inventory: &aliases,
+                parameters: &parameters,
+                defer_inferred_constructors,
+            };
             // The Effect intrinsic survives pruning of its source `run`
             // declaration. Retain the same expanded generic schema used by its
             // operands so result inference can use the canonical type instead.
@@ -88,7 +111,7 @@ fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
                         body,
                         &module,
                         &imports,
-                        &aliases,
+                        &scope,
                         &mut HashSet::new(),
                         expand_recursive,
                     );
@@ -100,13 +123,18 @@ fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
                         &field.ty,
                         &module,
                         &imports,
-                        &aliases,
+                        &scope,
                         &mut HashSet::new(),
                         expand_recursive,
                     );
                 }
             }
         }
+        let scope = AliasScope {
+            inventory: &aliases,
+            parameters: &[],
+            defer_inferred_constructors,
+        };
         for constructor in &mut core.constructors {
             for parameter in &mut constructor.params {
                 if let Some(ty) = &mut parameter.core_ty {
@@ -114,7 +142,7 @@ fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
                         ty,
                         &module,
                         &imports,
-                        &aliases,
+                        &scope,
                         &mut HashSet::new(),
                         expand_recursive,
                     );
@@ -126,7 +154,7 @@ fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
                         ty,
                         &module,
                         &imports,
-                        &aliases,
+                        &scope,
                         &mut HashSet::new(),
                         expand_recursive,
                     );
@@ -137,13 +165,45 @@ fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
                     ty,
                     &module,
                     &imports,
-                    &aliases,
+                    &scope,
                     &mut HashSet::new(),
                     expand_recursive,
                 );
             }
         }
         for function in &mut core.functions {
+            let mut parameters = function.generic_parameter_names();
+            parameters.extend(
+                super::super::generic_specialization::inherited_nominal_parameters(
+                    function,
+                    &nominal_parameters,
+                ),
+            );
+            let scope = AliasScope {
+                inventory: &aliases,
+                parameters: &parameters,
+                defer_inferred_constructors,
+            };
+            for bound in &mut function.generic_bounds {
+                if matches!(bound, CoreType::Apply { constructor, .. }
+                    if matches!(constructor.as_str(),
+                        crate::support::js_binding_registry::METHOD_APPLICATION_BOUND
+                            | crate::support::js_binding_registry::RECORD_CONDITIONAL_FIELD_TYPE_BOUND
+                            | crate::support::js_binding_registry::RECORD_FIELD_TYPE_BOUND
+                            | crate::support::js_binding_registry::RECORD_PROPERTY_TYPE_BOUND
+                            | crate::support::js_binding_registry::RECORD_RECORD_PROPERTY_TYPE_BOUND
+                            | crate::support::js_binding_registry::RECORD_KEY_DEPENDENT_FIELD_BOUND))
+                {
+                    *bound = resolve(
+                        bound,
+                        &module,
+                        &imports,
+                        &scope,
+                        &mut HashSet::new(),
+                        expand_recursive,
+                    );
+                }
+            }
             for parameter in &mut function.params {
                 if parameter.core_ty.is_none() {
                     parameter.core_ty = core_type_from_source_text(&parameter.ty);
@@ -153,7 +213,7 @@ fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
                         ty,
                         &module,
                         &imports,
-                        &aliases,
+                        &scope,
                         &mut HashSet::new(),
                         expand_recursive,
                     );
@@ -167,24 +227,24 @@ fn expand_aliases(cores: &mut [CoreModule], expand_recursive: bool) {
                     ty,
                     &module,
                     &imports,
-                    &aliases,
+                    &scope,
                     &mut HashSet::new(),
                     expand_recursive,
                 );
             }
             for clause in &mut function.clauses {
                 for pattern in clause.core_patterns.iter_mut().flatten() {
-                    resolve_pattern(pattern, &module, &imports, &aliases);
+                    resolve_pattern(pattern, &module, &imports, &scope);
                 }
                 if let Some(guard) = clause
                     .guard
                     .as_mut()
                     .and_then(|summary| summary.core_expr.as_mut())
                 {
-                    resolve_expr(guard, &module, &imports, &aliases, expand_recursive);
+                    resolve_expr(guard, &module, &imports, &scope, expand_recursive);
                 }
                 if let Some(body) = clause.body.core_expr.as_mut() {
-                    resolve_expr(body, &module, &imports, &aliases, expand_recursive);
+                    resolve_expr(body, &module, &imports, &scope, expand_recursive);
                 }
             }
         }
@@ -195,7 +255,7 @@ fn resolve(
     ty: &CoreType,
     module: &str,
     imports: &[String],
-    aliases: &HashMap<String, Alias>,
+    aliases: &AliasScope<'_>,
     visiting: &mut HashSet<String>,
     expand_recursive: bool,
 ) -> CoreType {
@@ -208,6 +268,12 @@ fn resolve(
                 .iter()
                 .map(|arg| resolve(arg, module, imports, aliases, visiting, expand_recursive))
                 .collect::<Vec<_>>();
+            use super::super::generic_specialization::computed_type_projection;
+            if let Some(projected) =
+                computed_type_projection(constructor).and_then(|project| project(&args))
+            {
+                return projected;
+            }
             // The standard opaque List owns the builtin list representation.
             // Qualification must not introduce a second managed identity, and
             // unrelated nominal types named List must remain distinct.
@@ -370,7 +436,7 @@ fn resolve_expr(
     expr: &mut CoreExpr,
     module: &str,
     imports: &[String],
-    aliases: &HashMap<String, Alias>,
+    aliases: &AliasScope<'_>,
     expand_recursive: bool,
 ) {
     let mut resolve_type = |ty: &mut CoreType| {
@@ -398,9 +464,25 @@ fn resolve_expr(
                     resolve_expr(arg, module, imports, aliases, expand_recursive);
                 }
                 let identity = constructor_identity.as_deref().unwrap_or(constructor);
-                if transparent_alias_constructor_tag(identity, args.len(), module, imports, aliases)
-                    .is_some()
-                {
+                if let Some(tag) = transparent_alias_constructor_tag(
+                    identity,
+                    args.len(),
+                    module,
+                    imports,
+                    aliases,
+                ) {
+                    // Specialization wraps an inferred transparent product in
+                    // its concrete checked tuple type. Lower that constructor
+                    // inside the cast so layout admission sees one tuple
+                    // family, not a tuple and a nominal constructor sharing a
+                    // semantic identity. Union casts retain the constructor to
+                    // preserve their selected variant.
+                    if matches!(target_type, CoreType::Tuple(_)) {
+                        let mut items = Vec::with_capacity(args.len().saturating_add(1));
+                        items.push(CoreExpr::Atom(tag));
+                        items.append(args);
+                        **expr = CoreExpr::Tuple(items);
+                    }
                     return;
                 }
             }
@@ -515,6 +597,27 @@ fn resolve_expr(
                 resolve_expr(arg, module, imports, aliases, expand_recursive);
             }
             let identity = constructor_identity.as_deref().unwrap_or(constructor);
+            // The first alias pass runs before application-wide generic
+            // specialization. Expanding an inferred generic constructor here
+            // erases its declared result and leaves only the literal's narrow
+            // field types. Keep the call until specialization can infer its
+            // complete result and wrap it in that checked context. The later
+            // generated-alias pass then lowers the constructor through the
+            // contextual cast without inventing a second managed identity.
+            if aliases.defer_inferred_constructors
+                && type_args.is_empty()
+                && find_alias(identity, module, imports, aliases).is_some_and(
+                    |(identity, alias)| {
+                        !alias.params.is_empty()
+                            && !alias_is_union_variant(&identity, aliases)
+                            && alias_constructor_needs_context(&identity, aliases)
+                    },
+                )
+                && transparent_alias_constructor_tag(identity, args.len(), module, imports, aliases)
+                    .is_some()
+            {
+                return;
+            }
             if let Some(record) = explicit_struct_constructor(
                 identity,
                 type_args,
@@ -556,25 +659,6 @@ fn resolve_expr(
                     };
                     return;
                 }
-            }
-            // An implicit generic alias constructor still needs its argument
-            // witnesses during application-wide specialization. Erasing it to
-            // a tuple here would lose declared named fields or infer only the
-            // selected literal union branch. The specialization pass attaches
-            // the concrete structural cast before later alias expansion.
-            if type_args.is_empty()
-                && find_alias(identity, module, imports, aliases).is_some_and(|(_, alias)| {
-                    !alias.params.is_empty()
-                        && storage_layer_requires_declared_layout(
-                            &alias.body,
-                            &alias.module,
-                            &alias.imports,
-                            aliases,
-                            &mut HashSet::new(),
-                        )
-                })
-            {
-                return;
             }
             if let Some(tag) =
                 transparent_alias_constructor_tag(identity, args.len(), module, imports, aliases)
@@ -734,56 +818,6 @@ fn resolve_expr(
     }
 }
 
-fn storage_layer_requires_declared_layout(
-    ty: &CoreType,
-    module: &str,
-    imports: &[String],
-    aliases: &HashMap<String, Alias>,
-    active: &mut HashSet<String>,
-) -> bool {
-    match ty {
-        CoreType::Union(_) => true,
-        CoreType::Named(name) => {
-            let Some((identity, alias)) = find_alias(name, module, imports, aliases) else {
-                return false;
-            };
-            if !alias.params.is_empty() || !active.insert(identity.clone()) {
-                return false;
-            }
-            let contains = storage_layer_requires_declared_layout(
-                &alias.body,
-                &alias.module,
-                &alias.imports,
-                aliases,
-                active,
-            );
-            active.remove(&identity);
-            contains
-        }
-        CoreType::Tuple(elements) => {
-            elements
-                .iter()
-                .filter(|element| matches!(element, CoreTupleTypeElem::Field { .. }))
-                .count()
-                > 1
-                || elements.iter().any(|element| match element {
-                    CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => {
-                        storage_layer_requires_declared_layout(ty, module, imports, aliases, active)
-                    }
-                })
-        }
-        CoreType::Struct { fields, .. } => fields.iter().any(|field| {
-            storage_layer_requires_declared_layout(&field.ty, module, imports, aliases, active)
-        }),
-        CoreType::Map(fields) => fields.iter().any(|field| {
-            storage_layer_requires_declared_layout(&field.value, module, imports, aliases, active)
-        }),
-        // Applied, list, and function values cross a separate storage boundary;
-        // unions inside their parameters do not widen this constructor.
-        _ => false,
-    }
-}
-
 /// Materializes a generic struct with its nominal application and checked
 /// field witnesses, rather than the declaration's unresolved layout template.
 fn explicit_struct_constructor(
@@ -792,7 +826,7 @@ fn explicit_struct_constructor(
     args: &[CoreExpr],
     module: &str,
     imports: &[String],
-    aliases: &HashMap<String, Alias>,
+    aliases: &AliasScope<'_>,
     expand_recursive: bool,
 ) -> Option<CoreExpr> {
     if type_args.is_empty() {
@@ -847,7 +881,7 @@ fn transparent_alias_constructor_tag(
     arity: usize,
     module: &str,
     imports: &[String],
-    aliases: &HashMap<String, Alias>,
+    aliases: &AliasScope<'_>,
 ) -> Option<String> {
     let (_, alias) = find_alias(identity, module, imports, aliases)?;
     let CoreType::Tuple(elements) = &alias.body else {
@@ -870,7 +904,7 @@ fn resolve_pattern(
     pattern: &mut CorePattern,
     module: &str,
     imports: &[String],
-    aliases: &HashMap<String, Alias>,
+    aliases: &AliasScope<'_>,
 ) {
     match pattern {
         CorePattern::Constructor {

@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::{computed_type_projection, contains_generic_parameter};
 use crate::terlan_typeck::{CoreMapTypeField, CoreStructTypeField, CoreTupleTypeElem, CoreType};
 
 pub(in crate::compiler::native_ir) fn unify(
@@ -10,6 +11,13 @@ pub(in crate::compiler::native_ir) fn unify(
     generic_params: &[String],
     substitution: &mut HashMap<String, CoreType>,
 ) -> Result<(), String> {
+    if matches!(template, CoreType::String | CoreType::Binary)
+        && (concrete.js_string_literal().is_some()
+            || matches!(concrete, CoreType::Named(name)
+                if crate::support::js_binding_registry::has_string_identity(canonical_nominal_name(name))))
+    {
+        return Ok(());
+    }
     if let CoreType::Named(name) = template {
         if generic_params.iter().any(|parameter| parameter == name) {
             if concrete == template {
@@ -20,22 +28,31 @@ pub(in crate::compiler::native_ir) fn unify(
                     substitution.insert(name.clone(), concrete.clone());
                     Ok(())
                 }
-                Some(_) if concrete == &CoreType::Never => Ok(()),
-                Some(previous) => {
-                    if let Some(merged) = merge_repeated_generic_witnesses(previous, concrete) {
-                        substitution.insert(name.clone(), merged);
-                        Ok(())
-                    } else if equivalent_concrete_types(previous, concrete) {
-                        Ok(())
-                    } else {
-                        Err(format!(
-                            "error[native_ir.generic_unification]: `{name}` has incompatible concrete types `{}` and `{}`",
-                            previous.contract_text(),
-                            concrete.contract_text()
-                        ))
-                    }
+                Some(previous)
+                    if is_bottom_list_argument(previous) && list_argument(concrete).is_some() =>
+                {
+                    substitution.insert(name.clone(), concrete.clone());
+                    Ok(())
                 }
-                None if concrete == &CoreType::Never => Ok(()),
+                Some(previous)
+                    if is_bottom_list_argument(concrete) && list_argument(previous).is_some() =>
+                {
+                    Ok(())
+                }
+                Some(_) if concrete == &CoreType::Never => Ok(()),
+                Some(previous) if accepts_concrete_type(previous, concrete) => Ok(()),
+                Some(previous) if accepts_concrete_type(concrete, previous) => {
+                    substitution.insert(name.clone(), concrete.clone());
+                    Ok(())
+                }
+                Some(previous)
+                    if !equivalent_concrete_types(previous, concrete)
+                        && !accepts_js_callable(previous, concrete) => Err(format!(
+                    "error[native_ir.generic_unification]: `{name}` has incompatible concrete types `{}` and `{}`",
+                    previous.contract_text(),
+                    concrete.contract_text()
+                )),
+                Some(_) => Ok(()),
                 None => {
                     substitution.insert(name.clone(), concrete.clone());
                     Ok(())
@@ -43,8 +60,77 @@ pub(in crate::compiler::native_ir) fn unify(
             };
         }
     }
+    if let (Some((expected, result)), Some((actual, concrete_result))) = (
+        js_variadic_signature(template),
+        js_variadic_signature(concrete),
+    ) {
+        if crate::terlan_typeck::type_system::js_variadic_accepts_never_arguments(expected, actual)
+        {
+            return unify(result, concrete_result, generic_params, substitution);
+        }
+    }
+    if let Some(operands) = js_intersection_operands(template) {
+        if js_intersection_operands(concrete).is_none() {
+            for operand in operands {
+                let expected = substitute(operand, generic_params, substitution);
+                if !matches!(&expected, CoreType::Named(name) if canonical_nominal_name(name) == "std.js.Unknown")
+                {
+                    unify(operand, concrete, generic_params, substitution)?;
+                }
+            }
+            return Ok(());
+        }
+    }
+    if let CoreType::Apply { constructor, .. } = template {
+        if computed_type_projection(constructor).is_some() {
+            // Explicit type arguments can resolve a projection whose result
+            // cannot itself be used to infer those same arguments.
+            let expected = substitute(template, generic_params, substitution);
+            if !matches!(&expected, CoreType::Apply { constructor: name, .. } if name == constructor)
+            {
+                if constructor == crate::support::js_binding_registry::RECORD_WRITE_INDEX
+                    && write_value_is_assignable(&expected, concrete)
+                {
+                    return Ok(());
+                }
+                return unify(&expected, concrete, generic_params, substitution);
+            }
+        }
+    }
+    if js_intersection_operands(template).is_none() {
+        if let Some(operands) = js_intersection_operands(concrete) {
+            let mut pending = operands.iter().collect::<Vec<_>>();
+            let mut matched = None;
+            while let Some(operand) = pending.pop() {
+                if let Some(nested) = js_intersection_operands(operand) {
+                    pending.extend(nested);
+                    continue;
+                }
+                let mut trial = substitution.clone();
+                if unify(template, operand, generic_params, &mut trial).is_ok() {
+                    if matched.as_ref().is_some_and(|previous| previous != &trial) {
+                        return Err(format!(
+                            "error[native_ir.generic_unification]: intersection operands infer different type arguments for `{}`",
+                            template.contract_text(),
+                        ));
+                    }
+                    matched = Some(trial);
+                }
+            }
+            if let Some(matched) = matched {
+                *substitution = matched;
+                return Ok(());
+            }
+        }
+    }
     match (template, concrete) {
         (_, CoreType::Never) => Ok(()),
+        (CoreType::String | CoreType::Binary, CoreType::Union(arms)) => {
+            for arm in arms {
+                unify(template, arm, generic_params, substitution)?;
+            }
+            Ok(())
+        }
         (
             CoreType::Apply {
                 constructor: a,
@@ -59,6 +145,36 @@ pub(in crate::compiler::native_ir) fn unify(
                 unify(left, right, generic_params, substitution)?;
             }
             Ok(())
+        }
+        (CoreType::Apply { constructor, args }, concrete)
+            if erased_message_payload(constructor, args).is_some() =>
+        {
+            unify(
+                erased_message_payload(constructor, args).expect("checked message payload"),
+                concrete,
+                generic_params,
+                substitution,
+            )
+        }
+        (concrete, CoreType::Apply { constructor, args })
+            if erased_message_payload(constructor, args).is_some() =>
+        {
+            unify(
+                concrete,
+                erased_message_payload(constructor, args).expect("checked message payload"),
+                generic_params,
+                substitution,
+            )
+        }
+        (CoreType::Apply { .. }, CoreType::Arrow { return_type, .. })
+            if js_variadic_result(template).is_some() =>
+        {
+            unify(
+                js_variadic_result(template).expect("checked JavaScript function"),
+                return_type,
+                generic_params,
+                substitution,
+            )
         }
         (CoreType::List(left), CoreType::List(right)) => {
             unify(left, right, generic_params, substitution)
@@ -101,9 +217,29 @@ pub(in crate::compiler::native_ir) fn unify(
             Ok(())
         }
         (CoreType::Union(left), CoreType::Union(right)) if left.len() == right.len() => {
-            for (left, right) in left.iter().zip(right) {
-                unify(left, right, generic_params, substitution)?;
+            if left == right {
+                return Ok(());
             }
+            if !contains_generic_parameter(template, generic_params)
+                && !contains_generic_parameter(concrete, generic_params)
+                && equivalent_union_arms(left, right)
+            {
+                return Ok(());
+            }
+            let mut trial = substitution.clone();
+            if left
+                .iter()
+                .zip(right)
+                .all(|(left, right)| unify(left, right, generic_params, &mut trial).is_ok())
+            {
+                *substitution = trial;
+                return Ok(());
+            }
+            let mut trial = substitution.clone();
+            for arm in right {
+                unify(template, arm, generic_params, &mut trial)?;
+            }
+            *substitution = trial;
             Ok(())
         }
         (CoreType::Union(variants), concrete) => {
@@ -168,6 +304,11 @@ pub(in crate::compiler::native_ir) fn unify(
         {
             Ok(())
         }
+        (CoreType::Named(left), CoreType::Named(right))
+            if is_core_unit(left) && is_core_unit(right) =>
+        {
+            Ok(())
+        }
         _ if template == concrete => Ok(()),
         _ => Err(format!(
             "error[native_ir.generic_unification]: `{}` does not match `{}`",
@@ -175,6 +316,116 @@ pub(in crate::compiler::native_ir) fn unify(
             concrete.contract_text()
         )),
     }
+}
+
+fn accepts_concrete_type(expected: &CoreType, actual: &CoreType) -> bool {
+    unify(expected, actual, &[], &mut HashMap::new()).is_ok()
+}
+
+fn list_argument(ty: &CoreType) -> Option<&CoreType> {
+    match ty {
+        CoreType::List(element) => Some(element),
+        CoreType::Apply { constructor, args }
+            if constructor.rsplit('.').next() == Some("List") && args.len() == 1 =>
+        {
+            args.first()
+        }
+        _ => None,
+    }
+}
+
+fn is_bottom_list_argument(ty: &CoreType) -> bool {
+    list_argument(ty) == Some(&CoreType::Never)
+}
+
+/// The checked write is structural. A value may carry the fields required by
+/// multiple possible keys without having the same layout as any single field.
+fn write_value_is_assignable(expected: &CoreType, actual: &CoreType) -> bool {
+    use crate::support::record_property_projection::ProjectionField;
+    if let Some(operands) = js_intersection_operands(expected) {
+        return operands
+            .iter()
+            .all(|operand| write_value_is_assignable(operand, actual));
+    }
+    match (expected, actual) {
+        (_, CoreType::Never) => true,
+        (_, CoreType::Union(arms)) => arms
+            .iter()
+            .all(|arm| write_value_is_assignable(expected, arm)),
+        (CoreType::Union(arms), _) => arms
+            .iter()
+            .any(|arm| write_value_is_assignable(arm, actual)),
+        (CoreType::Map(fields), _) => fields.iter().all(|field| {
+            let unquoted = serde_json::from_str::<String>(&field.key).ok();
+            let key = unquoted.as_deref().unwrap_or(&field.key);
+            let required = field.operator == ":";
+            match super::templates::projection_field(actual, Some(key)) {
+                Some(ProjectionField::Named {
+                    value,
+                    required: present,
+                }) => (!required || present) && write_value_is_assignable(&field.value, &value),
+                Some(ProjectionField::Index(value)) => {
+                    !required && write_value_is_assignable(&field.value, &value)
+                }
+                Some(ProjectionField::EmptyRecord | ProjectionField::Missing) => !required,
+                None => false,
+            }
+        }),
+        _ => unify(expected, actual, &[], &mut HashMap::new()).is_ok(),
+    }
+}
+
+fn erased_message_payload<'a>(constructor: &str, args: &'a [CoreType]) -> Option<&'a CoreType> {
+    let [payload] = args else {
+        return None;
+    };
+    matches!(constructor, "std.vm.Message.Message" | "std.vm.Message").then_some(payload)
+}
+
+fn js_variadic_result(ty: &CoreType) -> Option<&CoreType> {
+    let (domain, result) = js_variadic_signature(ty)?;
+    matches!(domain, "AnyArguments" | "NeverArguments").then_some(result)
+}
+
+fn js_intersection_operands(ty: &CoreType) -> Option<&[CoreType; 2]> {
+    let CoreType::Apply { constructor, args } = ty else {
+        return None;
+    };
+    if canonical_nominal_name(constructor) != "std.js.Intersection" {
+        return None;
+    }
+    args.as_slice().try_into().ok()
+}
+
+fn js_variadic_signature(ty: &CoreType) -> Option<(&str, &CoreType)> {
+    let CoreType::Apply { constructor, args } = ty else {
+        return None;
+    };
+    let [CoreType::Named(domain), result] = args.as_slice() else {
+        return None;
+    };
+    if canonical_nominal_name(constructor) != "std.js.Callable.VariadicFunction" {
+        return None;
+    }
+    Some((
+        canonical_nominal_name(domain).strip_prefix("std.js.Callable.")?,
+        result,
+    ))
+}
+
+fn accepts_js_callable(expected: &CoreType, actual: &CoreType) -> bool {
+    let CoreType::Arrow { return_type, .. } = actual else {
+        return false;
+    };
+    if let CoreType::Union(arms) = expected {
+        return arms.iter().any(|arm| accepts_js_callable(arm, actual));
+    }
+    js_variadic_result(expected)
+        .is_some_and(|result| unify(result, return_type, &[], &mut HashMap::new()).is_ok())
+}
+
+fn is_core_unit(name: &str) -> bool {
+    matches!(name, "Unit" | "std.core.Unit" | "std.core.Unit.Unit")
 }
 
 /// Normalizes a default nominal whose internal Core spelling repeats the
@@ -203,176 +454,45 @@ fn equivalent_concrete_types(left: &CoreType, right: &CoreType) -> bool {
         && unify(right, left, &[], &mut right_to_left).is_ok()
 }
 
-/// Merges source-compatible refinements observed for one generic parameter.
-///
-/// Empty collection elements, singleton atoms, and the source-level String
-/// spelling can be more specific than a later witness without changing the
-/// declared generic type. Native specialization must retain the common checked
-/// type instead of treating those refinements as unrelated concrete types.
-fn merge_repeated_generic_witnesses(left: &CoreType, right: &CoreType) -> Option<CoreType> {
-    if left == right {
-        return Some(left.clone());
-    }
-    match (left, right) {
-        (CoreType::Never, concrete) | (concrete, CoreType::Never) => Some(concrete.clone()),
-        (CoreType::Atom, CoreType::AtomLiteral(_))
-        | (CoreType::AtomLiteral(_), CoreType::Atom)
-        | (CoreType::AtomLiteral(_), CoreType::AtomLiteral(_)) => Some(CoreType::Atom),
-        (CoreType::String, CoreType::Binary) | (CoreType::Binary, CoreType::String) => {
-            Some(CoreType::Binary)
-        }
-        (CoreType::Union(variants), concrete)
-            if variants
-                .iter()
-                .any(|variant| equivalent_concrete_types(variant, concrete)) =>
-        {
-            Some(left.clone())
-        }
-        (concrete, CoreType::Union(variants))
-            if variants
-                .iter()
-                .any(|variant| equivalent_concrete_types(variant, concrete)) =>
-        {
-            Some(right.clone())
-        }
-        (CoreType::List(left), CoreType::List(right)) => {
-            merge_repeated_generic_witnesses(left, right)
-                .map(|element| CoreType::List(Box::new(element)))
-        }
-        (CoreType::Tuple(left), CoreType::Tuple(right)) if left.len() == right.len() => left
+fn equivalent_union_arms(left: &[CoreType], right: &[CoreType]) -> bool {
+    let mut unmatched = right.iter().collect::<Vec<_>>();
+    for arm in left {
+        let Some(index) = unmatched
             .iter()
-            .zip(right)
-            .map(|(left, right)| {
-                let (left_name, left_type) = match left {
-                    CoreTupleTypeElem::Type(ty) => (None, ty),
-                    CoreTupleTypeElem::Field { name, ty } => (Some(name), ty),
-                };
-                let (right_name, right_type) = match right {
-                    CoreTupleTypeElem::Type(ty) => (None, ty),
-                    CoreTupleTypeElem::Field { name, ty } => (Some(name), ty),
-                };
-                let name = match (left_name, right_name) {
-                    (Some(left), Some(right)) if left != right => return None,
-                    (Some(name), _) | (_, Some(name)) => Some(name.clone()),
-                    (None, None) => None,
-                };
-                let ty = merge_repeated_generic_witnesses(left_type, right_type)?;
-                Some(match name {
-                    Some(name) => CoreTupleTypeElem::Field {
-                        name: name.clone(),
-                        ty,
-                    },
-                    None => CoreTupleTypeElem::Type(ty),
-                })
-            })
-            .collect::<Option<Vec<_>>>()
-            .map(CoreType::Tuple),
-        (
-            CoreType::Apply {
-                constructor: left_constructor,
-                args: left_args,
-            },
-            CoreType::Apply {
-                constructor: right_constructor,
-                args: right_args,
-            },
-        ) if left_constructor.rsplit('.').next() == right_constructor.rsplit('.').next()
-            && left_args.len() == right_args.len() =>
-        {
-            left_args
-                .iter()
-                .zip(right_args)
-                .map(|(left, right)| merge_repeated_generic_witnesses(left, right))
-                .collect::<Option<Vec<_>>>()
-                .map(|args| CoreType::Apply {
-                    constructor: left_constructor.clone(),
-                    args,
-                })
-        }
-        _ => None,
+            .position(|candidate| equivalent_concrete_types(arm, candidate))
+        else {
+            return false;
+        };
+        unmatched.swap_remove(index);
     }
+    unmatched.is_empty()
 }
 
-#[cfg(test)]
-mod repeated_generic_witness_tests {
-    use super::*;
-
-    #[test]
-    fn empty_lists_refine_to_the_inhabited_element_type() {
-        let merged = merge_repeated_generic_witnesses(
-            &CoreType::List(Box::new(CoreType::Never)),
-            &CoreType::List(Box::new(CoreType::String)),
-        );
-        assert_eq!(merged, Some(CoreType::List(Box::new(CoreType::String))));
+/// Uses the declaration's argument type when a checked value occupies only
+/// part of a known union. The specialization and the call then share its ABI.
+pub(super) fn contextual_union_argument(
+    expected: CoreType,
+    actual: CoreType,
+    generic_params: &[String],
+) -> CoreType {
+    let CoreType::Union(expected_arms) = &expected else {
+        return actual;
+    };
+    if expected == actual || contains_generic_parameter(&expected, generic_params) {
+        return actual;
     }
-
-    #[test]
-    fn never_does_not_bind_a_generic_before_an_inhabited_witness() {
-        let mut substitution = HashMap::new();
-        unify(
-            &CoreType::Named("T".into()),
-            &CoreType::Never,
-            &["T".into()],
-            &mut substitution,
-        )
-        .expect("Never is not a concrete witness");
-        assert!(substitution.is_empty());
-        unify(
-            &CoreType::Named("T".into()),
-            &CoreType::String,
-            &["T".into()],
-            &mut substitution,
-        )
-        .expect("inhabited witness binds the generic");
-        assert_eq!(substitution.get("T"), Some(&CoreType::String));
-    }
-
-    #[test]
-    fn atom_singletons_widen_to_the_atom_type() {
-        let merged = merge_repeated_generic_witnesses(
-            &CoreType::AtomLiteral("invalid".into()),
-            &CoreType::Atom,
-        );
-        assert_eq!(merged, Some(CoreType::Atom));
-    }
-
-    #[test]
-    fn positional_tuple_witnesses_refine_to_named_union_fields() {
-        let declared = CoreType::Tuple(vec![
-            CoreTupleTypeElem::Field {
-                name: "kind".into(),
-                ty: CoreType::Union(vec![
-                    CoreType::AtomLiteral("await".into()),
-                    CoreType::AtomLiteral("cancel".into()),
-                ]),
-            },
-            CoreTupleTypeElem::Field {
-                name: "value".into(),
-                ty: CoreType::Int,
-            },
-        ]);
-        let constructed = CoreType::Tuple(vec![
-            CoreTupleTypeElem::Type(CoreType::AtomLiteral("await".into())),
-            CoreTupleTypeElem::Type(CoreType::Int),
-        ]);
-
-        assert_eq!(
-            merge_repeated_generic_witnesses(&declared, &constructed),
-            Some(declared)
-        );
-    }
-
-    #[test]
-    fn nested_string_and_binary_witnesses_share_the_binary_contract() {
-        let left = CoreType::List(Box::new(CoreType::Tuple(vec![
-            CoreTupleTypeElem::Type(CoreType::Int),
-            CoreTupleTypeElem::Type(CoreType::Binary),
-        ])));
-        let right = CoreType::List(Box::new(CoreType::Tuple(vec![
-            CoreTupleTypeElem::Type(CoreType::Int),
-            CoreTupleTypeElem::Type(CoreType::String),
-        ])));
-        assert_eq!(merge_repeated_generic_witnesses(&left, &right), Some(left));
+    let actual_arms = match &actual {
+        CoreType::Union(arms) => arms.as_slice(),
+        _ => std::slice::from_ref(&actual),
+    };
+    if actual_arms.iter().all(|actual| {
+        expected_arms
+            .iter()
+            .any(|expected| equivalent_concrete_types(expected, actual))
+    }) {
+        expected
+    } else {
+        actual
     }
 }
 
@@ -385,13 +505,24 @@ pub(in crate::compiler::native_ir) fn substitute(
         CoreType::Named(name) if generic_params.iter().any(|parameter| parameter == name) => {
             values.get(name).cloned().unwrap_or_else(|| ty.clone())
         }
-        CoreType::Apply { constructor, args } => CoreType::Apply {
-            constructor: constructor.clone(),
-            args: args
+        CoreType::Apply { constructor, args } => {
+            let args = args
                 .iter()
                 .map(|ty| substitute(ty, generic_params, values))
-                .collect(),
-        },
+                .collect::<Vec<_>>();
+            let projection = computed_type_projection(constructor).filter(|_| {
+                !args
+                    .iter()
+                    .any(|arg| contains_generic_parameter(arg, generic_params))
+            });
+            if let Some(projected) = projection.and_then(|project| project(&args)) {
+                return projected;
+            }
+            CoreType::Apply {
+                constructor: constructor.clone(),
+                args,
+            }
+        }
         CoreType::List(element) => {
             CoreType::List(Box::new(substitute(element, generic_params, values)))
         }
@@ -426,6 +557,7 @@ pub(in crate::compiler::native_ir) fn substitute(
                 .map(|field| CoreMapTypeField {
                     key: field.key.clone(),
                     operator: field.operator.clone(),
+                    readonly: field.readonly,
                     value: substitute(&field.value, generic_params, values),
                 })
                 .collect(),

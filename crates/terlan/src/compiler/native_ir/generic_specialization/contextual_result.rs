@@ -17,30 +17,38 @@ pub(super) fn seed(
             let signature = match expected {
                 CoreType::Struct { .. } => Some(expected.clone()),
                 CoreType::Named(_) | CoreType::Apply { .. } => {
-                    let candidates = callable_templates(templates, module, name, fields.len());
-                    let mut records = candidates.into_iter().flatten().filter(|candidate| {
-                        candidate.clauses.is_empty()
-                            && matches!(candidate.core_return_type, Some(CoreType::Struct { .. }))
-                    });
-                    records.next().and_then(|record| {
-                        if records.next().is_some() {
-                            return None;
-                        }
-                        let values = match expected {
-                            CoreType::Apply { args, .. } => record
-                                .generic_params
-                                .iter()
-                                .cloned()
-                                .zip(args.iter().cloned())
-                                .collect(),
-                            _ => HashMap::new(),
-                        };
-                        Some(substitute(
-                            record.core_return_type.as_ref()?,
-                            &record.generic_params,
-                            &values,
-                        ))
-                    })
+                    let expanded = templates.pattern_type(expected, module);
+                    if matches!(expanded, CoreType::Struct { .. }) {
+                        Some(expanded)
+                    } else {
+                        let candidates = callable_templates(templates, module, name, fields.len());
+                        let mut records = candidates.into_iter().flatten().filter(|candidate| {
+                            candidate.clauses.is_empty()
+                                && matches!(
+                                    candidate.core_return_type,
+                                    Some(CoreType::Struct { .. })
+                                )
+                        });
+                        records.next().and_then(|record| {
+                            if records.next().is_some() {
+                                return None;
+                            }
+                            let values = match expected {
+                                CoreType::Apply { args, .. } => record
+                                    .generic_params
+                                    .iter()
+                                    .cloned()
+                                    .zip(args.iter().cloned())
+                                    .collect(),
+                                _ => HashMap::new(),
+                            };
+                            Some(substitute(
+                                record.core_return_type.as_ref()?,
+                                &record.generic_params,
+                                &values,
+                            ))
+                        })
+                    }
                 }
                 _ => None,
             };
@@ -105,7 +113,13 @@ pub(super) fn seed(
                 let ty = infer_type(&binding.value, &locals, templates, module);
                 clear_bindings(&binding.pattern, &mut locals);
                 if let Some(ty) = ty {
-                    bind_pattern_types(&binding.pattern, &ty, &mut locals);
+                    pattern_types::bind_pattern_types_with_templates(
+                        &binding.pattern,
+                        &ty,
+                        &mut locals,
+                        templates,
+                        module,
+                    );
                 }
             }
             seed(body, expected, &locals, templates, module);
@@ -121,10 +135,13 @@ pub(super) fn seed(
                 let mut locals = variables.clone();
                 clear_bindings(&clause.pattern, &mut locals);
                 if let Some(ty) = &scrutinee_type {
-                    let structural = templates
-                        .structural_type(ty, module)
-                        .unwrap_or_else(|| ty.clone());
-                    bind_pattern_types(&clause.pattern, &structural, &mut locals);
+                    pattern_types::bind_pattern_types_with_templates(
+                        &clause.pattern,
+                        ty,
+                        &mut locals,
+                        templates,
+                        module,
+                    );
                 }
                 seed(&mut clause.body, expected, &locals, templates, module);
             }
@@ -143,7 +160,13 @@ pub(super) fn seed(
                     *parameter_types = expected_params.iter().cloned().map(Some).collect();
                     let mut locals = lambda_type_scope(params, parameter_types, variables);
                     for (pattern, ty) in params.iter().zip(expected_params) {
-                        bind_pattern_types(pattern, ty, &mut locals);
+                        pattern_types::bind_pattern_types_with_templates(
+                            pattern,
+                            ty,
+                            &mut locals,
+                            templates,
+                            module,
+                        );
                     }
                     seed(body, return_type, &locals, templates, module);
                 }

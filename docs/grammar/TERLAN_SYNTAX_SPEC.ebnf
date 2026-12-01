@@ -196,7 +196,7 @@ TypeParams ::= "[" TypeParam { "," TypeParam } "]" .
 TypeParam ::= ConstTypeParam | [ Variance ] TypeVar [ HigherKindArity ] [ ImplicationConstraint ] .
 ConstTypeParam ::= "const" ConstName ":" ConstKind .
 ConstKind ::= "Int" | "Bool" | "Atom" .
-ImplicationConstraint ::= "=>" StructuralEvidenceShape .
+ImplicationConstraint ::= "=>" ( StructuralEvidenceShape | ModulePath "." TypeName [ TypeArgs ] ) .
 StructuralEvidenceShape ::= "{" ImplicationField { "," ImplicationField } "}" .
 ImplicationField ::= LowerIdent ":" TypeExpr .
 Variance ::= "+" | "-" .

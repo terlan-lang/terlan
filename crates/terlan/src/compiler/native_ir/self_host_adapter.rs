@@ -13,12 +13,21 @@ use instructions::*;
 #[path = "self_host_adapter/control_flow.rs"]
 mod control_flow;
 use control_flow::*;
+#[path = "self_host_adapter/generic_specialization.rs"]
+mod generic_specialization;
 
 use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
-use crate::runtime::native_image::managed::{encode_closure_allocation, ManagedClosureDescriptor};
+use crate::runtime::native_image::managed::{
+    encode_binary_literal, encode_closure_allocation, encode_list_concat_operation,
+    encode_list_empty_operation, encode_list_first_option_operation,
+    encode_list_is_empty_operation, encode_list_length_operation,
+    encode_list_rest_option_operation, encode_list_subtract_operation,
+    encode_managed_value_equal_operation, managed_binary_semantic_id, managed_bytes_semantic_id,
+    managed_string_semantic_id, ManagedClosureDescriptor,
+};
 use crate::self_host_ir::ABI_MINOR;
 use crate::self_host_ir::{
     BackendEnvelope, IrBlock, IrFunction, IrInstruction, IrRegion, IrStructField, IrTryRegion,
@@ -26,9 +35,9 @@ use crate::self_host_ir::{
 #[cfg(test)]
 use crate::self_host_ir::{IrParameter, IrTerminator};
 
-use super::function_lowering::{NativeFunction, NativeModule};
+use super::function_lowering::{NativeContinuation, NativeFunction, NativeModule};
 use super::identity::stable_export_id;
-use super::model::{NativeBinaryOperator, NativeExpr, NativeType};
+use super::model::{NativeBinaryOperator, NativeExpr, NativeTransitionOperation, NativeType};
 
 type ValueCatalog = HashMap<String, (usize, NativeType)>;
 
@@ -181,7 +190,7 @@ fn native_type(type_name: &str) -> Result<NativeType, String> {
         "Binary" => Ok(NativeType::BinaryRef),
         "" | "Dynamic" => Err(adapter_error(
             "type",
-            "unresolved or dynamic types cannot enter direct native lowering",
+            format!("unresolved or dynamic type `{type_name}` cannot enter direct native lowering"),
         )),
         other => Err(adapter_error(
             "type",
@@ -354,9 +363,6 @@ fn validate_envelope(envelope: &BackendEnvelope) -> Result<(), String> {
             ),
         ));
     }
-    if envelope.module.functions.is_empty() {
-        return Err(adapter_error("module", "native module has no functions"));
-    }
     for function in &envelope.module.functions {
         if function.capture_count > function.parameters.len() {
             return Err(adapter_error(
@@ -489,9 +495,27 @@ fn application_catalog(envelopes: &[BackendEnvelope]) -> Result<FunctionCatalog,
             let parameters = function
                 .parameters
                 .iter()
-                .map(|parameter| native_type(&parameter.type_name))
+                .map(|parameter| {
+                    native_type(&parameter.type_name).map_err(|error| {
+                        adapter_error(
+                            "function-signature",
+                            format!(
+                                "{}.{}/{} parameter `{}`: {error}",
+                                envelope.module.name, function.name, function.arity, parameter.name
+                            ),
+                        )
+                    })
+                })
                 .collect::<Result<Vec<_>, _>>()?;
-            let result = native_type(&function.return_type)?;
+            let result = native_type(&function.return_type).map_err(|error| {
+                adapter_error(
+                    "function-signature",
+                    format!(
+                        "{}.{}/{} result: {error}",
+                        envelope.module.name, function.name, function.arity
+                    ),
+                )
+            })?;
             let key = (
                 envelope.module.name.clone(),
                 function.name.clone(),
@@ -523,21 +547,259 @@ fn application_catalog(envelopes: &[BackendEnvelope]) -> Result<FunctionCatalog,
     Ok(catalog)
 }
 
+fn lower_native_capability(
+    module_name: &str,
+    function: &IrFunction,
+) -> Result<(NativeFunction, NativeContinuation), String> {
+    let operation = function.native_symbol.as_deref().ok_or_else(|| {
+        adapter_error(
+            "native-operation",
+            "native declaration has no operation identity",
+        )
+    })?;
+    if !operation.contains('.') || operation.starts_with("terlan_native_") {
+        return Err(adapter_error(
+            "native-operation",
+            format!(
+                "`{module_name}.{}` has unsupported native symbol `{operation}`",
+                function.name
+            ),
+        ));
+    }
+    let params = function
+        .parameters
+        .iter()
+        .map(|parameter| native_type(&parameter.type_name))
+        .collect::<Result<Vec<_>, _>>()?;
+    if params.len() != function.arity {
+        return Err(adapter_error(
+            "native-operation",
+            format!(
+                "`{module_name}.{}` parameter count does not match arity",
+                function.name
+            ),
+        ));
+    }
+    let return_type = native_type(&function.return_type)?;
+    let continuation_id = stable_export_id(
+        module_name,
+        &format!("$native_resume${}", function.name),
+        function.arity,
+    );
+    let mut arguments = vec![NativeExpr::Int(7)];
+    arguments.extend(
+        return_type
+            .boundary_type()
+            .transition_words()
+            .into_iter()
+            .map(NativeExpr::Int),
+    );
+    arguments.push(NativeExpr::ManagedLiteral {
+        encoded: Arc::from(
+            encode_binary_literal(operation.as_bytes())
+                .map_err(|error| adapter_error("native-operation", error.to_string()))?,
+        ),
+    });
+    arguments.push(NativeExpr::Int(function.arity as i64));
+    for (index, parameter_type) in params.iter().copied().enumerate() {
+        arguments.extend(
+            parameter_type
+                .boundary_type()
+                .transition_words()
+                .into_iter()
+                .map(NativeExpr::Int),
+        );
+        arguments.push(NativeExpr::Param(index));
+    }
+    let operation_kind = if operation.starts_with("std.vm.supervisor.") {
+        NativeTransitionOperation::Supervision
+    } else {
+        NativeTransitionOperation::Capability
+    };
+    let body = NativeExpr::Suspend {
+        operation: operation_kind,
+        arguments,
+        continuation_id,
+        values: Vec::new(),
+    };
+    let native = native_function(module_name, function, params, return_type, body);
+    let continuation = NativeContinuation {
+        id: continuation_id,
+        source_module: module_name.to_owned(),
+        source_function: function.name.clone(),
+        source_arity: function.arity,
+        source_span: None,
+        capture_names: Vec::new(),
+        params: vec![return_type],
+        return_type,
+        body: NativeExpr::Param(0),
+    };
+    Ok((native, continuation))
+}
+
+fn lower_legacy_intrinsic(
+    module_name: &str,
+    function: &IrFunction,
+) -> Result<NativeFunction, String> {
+    let symbol = function
+        .native_symbol
+        .as_deref()
+        .ok_or_else(|| adapter_error("intrinsic", "legacy intrinsic declaration has no symbol"))?;
+    let params = function
+        .parameters
+        .iter()
+        .map(|parameter| native_type(&parameter.type_name))
+        .collect::<Result<Vec<_>, _>>()?;
+    let return_type = native_type(&function.return_type)?;
+    let managed = |value: NativeType, role: &str| match value {
+        NativeType::ManagedRef(semantic) => Ok(semantic),
+        _ => Err(adapter_error(
+            "intrinsic",
+            format!("legacy List intrinsic {role} is not managed"),
+        )),
+    };
+    let list_semantic = || {
+        params
+            .first()
+            .copied()
+            .map(|value| managed(value, "receiver"))
+            .transpose()?
+            .or(match return_type {
+                NativeType::ManagedRef(semantic) => Some(semantic),
+                _ => None,
+            })
+            .ok_or_else(|| adapter_error("intrinsic", "legacy List intrinsic has no List layout"))
+    };
+    let operation = |encoded: Vec<u8>, arity: usize| -> Result<NativeExpr, String> {
+        if params.len() != arity {
+            return Err(adapter_error(
+                "intrinsic",
+                format!("legacy List intrinsic expected {arity} parameters"),
+            ));
+        }
+        Ok(NativeExpr::ManagedOperation {
+            encoded: Arc::from(encoded),
+            args: (0..arity).map(NativeExpr::Param).collect(),
+        })
+    };
+    let body = match symbol {
+        "terlan_native_std_2ecollections_2eList_2enew_2f0" => {
+            operation(encode_list_empty_operation(list_semantic()?), 0)?
+        }
+        "terlan_native_std_2ecollections_2eList_2eis_empty_2f1" => {
+            if return_type != NativeType::Bool {
+                return Err(adapter_error("intrinsic", "List.is_empty must return Bool"));
+            }
+            operation(encode_list_is_empty_operation(list_semantic()?), 1)?
+        }
+        "terlan_native_std_2ecollections_2eList_2elength_2f1" => {
+            if return_type != NativeType::Int {
+                return Err(adapter_error("intrinsic", "List.length must return Int"));
+            }
+            operation(encode_list_length_operation(list_semantic()?), 1)?
+        }
+        "terlan_native_std_2ecollections_2eList_2efirst_2f1" => operation(
+            encode_list_first_option_operation(
+                list_semantic()?,
+                managed(return_type, "first result")?,
+            ),
+            1,
+        )?,
+        "terlan_native_std_2ecollections_2eList_2erest_2f1" => operation(
+            encode_list_rest_option_operation(
+                list_semantic()?,
+                managed(return_type, "rest result")?,
+            ),
+            1,
+        )?,
+        "terlan_native_std_2ecollections_2eList_2econcat_2f2" => {
+            let semantic = list_semantic()?;
+            if params.get(1).copied() != Some(NativeType::ManagedRef(semantic))
+                || return_type != NativeType::ManagedRef(semantic)
+            {
+                return Err(adapter_error("intrinsic", "List.concat layout mismatch"));
+            }
+            operation(encode_list_concat_operation(semantic), 2)?
+        }
+        "terlan_native_std_2ecollections_2eList_2esubtract_2f2" => {
+            let semantic = list_semantic()?;
+            if params.get(1).copied() != Some(NativeType::ManagedRef(semantic))
+                || return_type != NativeType::ManagedRef(semantic)
+            {
+                return Err(adapter_error("intrinsic", "List.subtract layout mismatch"));
+            }
+            operation(encode_list_subtract_operation(semantic), 2)?
+        }
+        _ => {
+            return Err(adapter_error(
+                "intrinsic",
+                format!("unsupported legacy intrinsic `{symbol}`"),
+            ));
+        }
+    };
+    Ok(native_function(
+        module_name,
+        function,
+        params,
+        return_type,
+        body,
+    ))
+}
+
 fn lower_module(
     envelope: &BackendEnvelope,
     identities: &FunctionCatalog,
 ) -> Result<NativeModule, String> {
     let mut atoms = Vec::new();
-    let functions = envelope
-        .module
-        .functions
-        .iter()
-        .map(|function| lower_function(&envelope.module.name, function, identities, &mut atoms))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut functions = Vec::with_capacity(envelope.module.functions.len());
+    let mut continuations = Vec::new();
+    for function in &envelope.module.functions {
+        let lowered = if function
+            .native_symbol
+            .as_deref()
+            .is_some_and(|symbol| symbol.starts_with("terlan_native_"))
+        {
+            lower_legacy_intrinsic(&envelope.module.name, function).map_err(|error| {
+                adapter_error(
+                    "function-lowering",
+                    format!(
+                        "{}.{}/{}: {error}",
+                        envelope.module.name, function.name, function.arity
+                    ),
+                )
+            })?
+        } else if function.native_symbol.is_some() {
+            let (native, continuation) = lower_native_capability(&envelope.module.name, function)
+                .map_err(|error| {
+                adapter_error(
+                    "function-lowering",
+                    format!(
+                        "{}.{}/{}: {error}",
+                        envelope.module.name, function.name, function.arity
+                    ),
+                )
+            })?;
+            continuations.push(continuation);
+            native
+        } else {
+            lower_function(&envelope.module.name, function, identities, &mut atoms).map_err(
+                |error| {
+                    adapter_error(
+                        "function-lowering",
+                        format!(
+                            "{}.{}/{}: {error}",
+                            envelope.module.name, function.name, function.arity
+                        ),
+                    )
+                },
+            )?
+        };
+        functions.push(lowered);
+    }
     Ok(NativeModule {
         name: envelope.module.name.clone(),
         functions,
-        continuations: Vec::new(),
+        continuations,
         managed_layouts: super::self_host_managed_layouts::encoded_struct_layouts(
             std::slice::from_ref(envelope),
         )?,
@@ -698,17 +960,37 @@ pub(crate) fn lower_self_hosted_typed_actor_envelope(
 pub(crate) fn lower_self_hosted_application(
     envelopes: &[BackendEnvelope],
 ) -> Result<Vec<NativeModule>, String> {
+    lower_self_hosted_application_with_variants(envelopes, None)
+}
+
+fn lower_self_hosted_application_with_variants(
+    envelopes: &[BackendEnvelope],
+    variants: Option<crate::self_host_variant_ir::VariantCatalog>,
+) -> Result<Vec<NativeModule>, String> {
     if envelopes.is_empty() {
         return Err(adapter_error(
             "application",
             "application has no ABI modules",
         ));
     }
-    let identities = application_catalog(envelopes)?;
+    let variant_nominals = variants
+        .as_ref()
+        .map(crate::self_host_variant_ir::VariantCatalog::canonical_owners)
+        .unwrap_or_default();
+    let envelopes = generic_specialization::specialize_application(envelopes, &variant_nominals)?;
+    let mut identities = application_catalog(&envelopes)?;
+    identities.variants = variants;
     envelopes
         .iter()
         .map(|envelope| lower_module(envelope, &identities))
         .collect()
+}
+
+pub(crate) fn lower_self_hosted_typed_application(
+    envelopes: &[BackendEnvelope],
+    variants: crate::self_host_variant_ir::VariantCatalog,
+) -> Result<Vec<NativeModule>, String> {
+    lower_self_hosted_application_with_variants(envelopes, Some(variants))
 }
 
 /// Converts a typed actor-aware module closure using one shared variant and call catalog.

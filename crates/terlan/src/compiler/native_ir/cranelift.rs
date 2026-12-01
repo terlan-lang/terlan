@@ -57,6 +57,7 @@ use image_entry::define_image_entry;
 use managed::ManagedLayouts;
 use setup::{
     application_functions, declare_image_func_in_func, flattened_application, object_module,
+    object_module_for_isa,
 };
 use signature::native_signature;
 use transition::{transition_flags, transition_status};
@@ -118,21 +119,38 @@ pub(crate) fn emit_native_application_object_with_policy(
     natives: &[NativeModule],
     policy: super::NativeCodegenPolicy,
 ) -> Result<Vec<u8>, terlan_runtime_abi::BoundaryError> {
-    emit_native_application_object_with_policy_untyped(application, natives, policy)
+    emit_native_application_object_with_policy_untyped(application, natives, policy, None)
         .map_err(|error| super::native_ir_boundary_error("emit native application object", error))
+}
+
+/// Emits one complete application object for an explicit Cranelift target ISA.
+pub(crate) fn emit_native_application_object_for_isa(
+    application: &str,
+    natives: &[NativeModule],
+    policy: super::NativeCodegenPolicy,
+    isa: cranelift_codegen::isa::Builder,
+) -> Result<Vec<u8>, terlan_runtime_abi::BoundaryError> {
+    emit_native_application_object_with_policy_untyped(application, natives, policy, Some(isa))
+        .map_err(|error| {
+            super::native_ir_boundary_error("emit targeted native application object", error)
+        })
 }
 
 fn emit_native_application_object_with_policy_untyped(
     application: &str,
     natives: &[NativeModule],
     policy: super::NativeCodegenPolicy,
+    isa: Option<cranelift_codegen::isa::Builder>,
 ) -> Result<Vec<u8>, String> {
     if natives.is_empty() {
         return Err("error[cranelift.application]: native application has no modules".to_string());
     }
     validate_callable_shapes(natives)?;
     super::tail_position::validate_recursive_tail_targets(natives)?;
-    let mut module = object_module(application, policy)?;
+    let mut module = match isa {
+        Some(builder) => object_module_for_isa(application, policy, builder)?,
+        None => object_module(application, policy)?,
+    };
     let managed_layouts = ManagedLayouts::declare(&mut module, natives)?;
 
     let pointer = module.target_config().pointer_type();

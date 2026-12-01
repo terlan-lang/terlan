@@ -54,3 +54,34 @@ fn importing_helper_modules_preserves_prelude_type_heads() {
         "List[Int]"
     );
 }
+
+#[test]
+fn spaced_qualified_type_paths_do_not_duplicate_import_providers() {
+    let names = HashMap::from([
+        ("handler.".into(), "handler.handler".into()),
+        (
+            "handler.Values.Message".into(),
+            "handler.handler.Values.Message".into(),
+        ),
+        ("Adapter".into(), "fixture.Adapter".into()),
+        (
+            "AggregateTransition".into(),
+            "fixture.Adapter.AggregateTransition".into(),
+        ),
+    ]);
+    assert_eq!(
+        qualify_syntax_type_text(
+            "Result [ fixture . Adapter . AggregateTransition [ Int ] , Failure ]",
+            &names,
+        ),
+        "Result [ fixture . Adapter . AggregateTransition [ Int ] , Failure ]"
+    );
+    assert_eq!(
+        qualify_syntax_type_text("handler . Values . Message", &names),
+        "handler . Values . Message"
+    );
+    assert_eq!(
+        qualify_syntax_type_text("handler.Values.Message", &names),
+        "handler.Values.Message"
+    );
+}

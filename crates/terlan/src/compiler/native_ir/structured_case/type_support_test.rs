@@ -172,11 +172,13 @@ fn structural_record_prefix_recovers_checked_fields_without_guessing_unknown_val
             CoreMapTypeField {
                 key: "url".into(),
                 operator: ":".into(),
+                readonly: false,
                 value: CoreType::String
             },
             CoreMapTypeField {
                 key: "attempts".into(),
                 operator: ":".into(),
+                readonly: false,
                 value: CoreType::Int
             },
         ]))

@@ -193,15 +193,11 @@ pub(super) fn function_decl_to_scheme(
         })
         .collect();
 
-    let mut generic_vars = vars.values().copied().collect::<Vec<_>>();
-    generic_vars.sort_unstable();
-    generic_vars.dedup();
-
     FunctionScheme {
+        skip_inference: Vec::new(),
         params,
         ret,
         generic_params: generic_params.to_vec(),
-        generic_vars,
         bounds,
     }
 }
@@ -211,7 +207,7 @@ pub(super) fn function_decl_to_scheme(
 /// Structural evidence uses the ordinary function-bound pipeline internally,
 /// but its reserved bound name cannot collide with a source trait. The first
 /// argument is the constrained type variable and the second is its required
-/// closed field shape.
+/// closed field shape or qualified upper bound.
 pub(super) fn parse_structural_implication_bounds(
     generic_params: &[String],
     vars: &HashMap<String, TypeVarId>,
@@ -227,7 +223,15 @@ pub(super) fn parse_structural_implication_bounds(
             let mut next_var = shape_vars.values().copied().max().map_or(0, |id| id + 1);
             let shape =
                 parse_type_expr(target.trim(), alias_names, &mut shape_vars, &mut next_var)?;
-            matches!(shape, Type::Map(_)).then_some(FunctionBound {
+            matches!(
+                shape,
+                Type::Map(_)
+                    | Type::Named {
+                        module: Some(_),
+                        ..
+                    }
+            )
+            .then_some(FunctionBound {
                 trait_name: STRUCTURAL_IMPLICATION_BOUND.to_string(),
                 trait_args: vec![subject, shape],
             })
@@ -352,6 +356,18 @@ pub(super) fn expand_imported_aliases_except_named(
     local_aliases: &HashMap<String, TypeAlias>,
 ) -> Type {
     match ty {
+        Type::Named { args, .. }
+            if args.iter().any(|arg| {
+                super::type_system::record_property_at::has_declared_record_shape(
+                    &qualify_type_names(arg, imported_names),
+                )
+            }) && super::type_system::record_property_at::is_indexed_receiver(
+                &expand_type_aliases(&qualify_type_names(ty, imported_names), imported_aliases),
+            ) =>
+        {
+            // The receiver needs its named arguments to recover source record fields.
+            ty.clone()
+        }
         Type::Named { name, args, .. }
             if imported_names.contains_key(name)
                 && imported_aliases
@@ -423,6 +439,7 @@ pub(super) fn expand_imported_aliases_except_named(
                         local_aliases,
                     ),
                     required: field.required,
+                    readonly: field.readonly,
                 })
                 .collect(),
         ),

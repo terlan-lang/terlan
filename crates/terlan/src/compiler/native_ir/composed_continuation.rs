@@ -183,6 +183,7 @@ fn wrap_composed_continuation_at(
                         callee_continuation_id: resume.callee_continuation_id,
                         callee_capture_count: resume.callee_capture_count,
                         continuation_id,
+                        caller_value_start: resume.caller_value_start,
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?;

@@ -5,8 +5,7 @@ use crate::terlan_hir::FunctionSignature;
 ///
 /// Inputs:
 /// - `function_name`: local call name from source, possibly an import alias.
-/// - `arg_types`: already inferred argument types.
-/// - `type_args`: explicit generic call-site type arguments.
+/// - `arguments`: argument types, syntax, names, and explicit type arguments.
 /// - `ctx`, `subst`, and `errors`: active expression inference state.
 ///
 /// Output:
@@ -20,9 +19,7 @@ use crate::terlan_hir::FunctionSignature;
 ///   emission.
 pub(super) fn infer_syntax_imported_function_call(
     function_name: &str,
-    arg_types: &[Type],
-    type_args: &[SyntaxTypeOutput],
-    arg_names: &[Option<String>],
+    arguments: SyntaxCallArguments<'_>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
@@ -36,9 +33,7 @@ pub(super) fn infer_syntax_imported_function_call(
             match infer_one_selected_imported_function_call(
                 function_name,
                 target,
-                arg_types,
-                type_args,
-                arg_names,
+                arguments,
                 ctx,
                 &mut trial_subst,
             ) {
@@ -51,8 +46,12 @@ pub(super) fn infer_syntax_imported_function_call(
 
         return Some(match matches.len() {
             1 => {
-                let ((ty, identity), selected_subst, _) = matches.remove(0);
+                let ((ty, identity, adapters), selected_subst, _) = matches.remove(0);
                 *subst = selected_subst;
+                crate::terlan_typeck::checked_receiver_calls::record_host_array_arguments(
+                    arguments.call,
+                    adapters,
+                );
                 call_observations::accepted(identity);
                 ty
             }
@@ -72,7 +71,7 @@ pub(super) fn infer_syntax_imported_function_call(
                     targets[0].span,
                     format!(
                         "selected imported function `{function_name}/{}` is ambiguous across {modules}",
-                        arg_types.len()
+                        arguments.types.len()
                     ),
                 ));
                 Type::Dynamic
@@ -81,16 +80,12 @@ pub(super) fn infer_syntax_imported_function_call(
     }
 
     let target = &targets[0];
-    match infer_one_selected_imported_function_call(
-        function_name,
-        target,
-        arg_types,
-        type_args,
-        arg_names,
-        ctx,
-        subst,
-    ) {
-        Ok((ty, identity)) => {
+    match infer_one_selected_imported_function_call(function_name, target, arguments, ctx, subst) {
+        Ok((ty, identity, adapters)) => {
+            crate::terlan_typeck::checked_receiver_calls::record_host_array_arguments(
+                arguments.call,
+                adapters,
+            );
             call_observations::accepted(identity);
             Some(ty)
         }
@@ -101,15 +96,25 @@ pub(super) fn infer_syntax_imported_function_call(
     }
 }
 
+type ImportedCall = (
+    Type,
+    Option<serde_json::Value>,
+    crate::terlan_typeck::checked_receiver_calls::HostArrayArguments,
+);
+
 fn infer_one_selected_imported_function_call(
     function_name: &str,
     target: &ImportedFunctionTarget,
-    arg_types: &[Type],
-    type_args: &[SyntaxTypeOutput],
-    arg_names: &[Option<String>],
+    arguments: SyntaxCallArguments<'_>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
-) -> Result<(Type, Option<serde_json::Value>), String> {
+) -> Result<ImportedCall, String> {
+    let SyntaxCallArguments {
+        types: arg_types,
+        type_args,
+        names: arg_names,
+        ..
+    } = arguments;
     let resolved_module = ctx
         .module_aliases
         .get(&target.module)
@@ -126,6 +131,14 @@ fn infer_one_selected_imported_function_call(
 
     let candidate_signatures =
         interface_function_signatures(interface, &target.function, arg_types.len());
+    let contextual_args = contextualize_imported_call_literals(
+        arguments,
+        &candidate_signatures,
+        interface,
+        ctx,
+        subst,
+    );
+    let arg_types = contextual_args.as_deref().unwrap_or(arg_types);
     let effective_arg_types = if !candidate_signatures.is_empty() {
         let mut named_errors = Vec::new();
         match complete_defaulted_imported_call_args_for_any_signature(
@@ -148,19 +161,20 @@ fn infer_one_selected_imported_function_call(
         arg_types.to_vec()
     };
 
-    match infer_interface_function_overload_with_selection(
+    match host_array_arguments::infer_interface_call(
         interface,
         &target.function,
         function_name,
+        arguments,
         &effective_arg_types,
-        type_args,
         ctx,
         subst,
     ) {
-        Ok(Some((ty, signature))) => {
+        Ok(Some((ty, signature, adapters))) => {
             return Ok((
                 ty,
                 call_observations::interface_target(resolved_module, signature),
+                adapters,
             ))
         }
         Ok(None) => {}
@@ -181,7 +195,7 @@ fn infer_one_selected_imported_function_call(
         ));
     }
 
-    Ok((Type::Dynamic, None))
+    Ok((Type::Dynamic, None, Default::default()))
 }
 
 /// Returns public function signatures that accept one imported callable arity.

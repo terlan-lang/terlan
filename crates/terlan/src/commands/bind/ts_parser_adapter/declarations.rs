@@ -1,14 +1,15 @@
 use super::members::parse_interface_member;
 use oxc_ast::{
     ast::{
-        BindingPattern, Declaration, Statement, TSModuleDeclarationBody, TSTypeParameterDeclaration,
+        BindingPattern, Declaration, Statement, TSModuleDeclarationBody, TSType,
+        TSTypeParameterDeclaration,
     },
     Comment,
 };
-use oxc_span::Span;
+use oxc_span::{GetSpan, Span};
 
 use super::super::ts_type_mapping::TsTypeRef;
-use super::types::{normalize_jsdoc, parse_type};
+use super::types::{normalize_jsdoc, parse_type, unsupported};
 
 /// Neutral TypeScript declaration file model owned by the binding generator.
 ///
@@ -24,6 +25,39 @@ use super::types::{normalize_jsdoc, parse_type};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::commands::bind) struct TsDeclarationFile {
     pub(in crate::commands::bind) declarations: Vec<TsDeclaration>,
+    pub(in crate::commands::bind) module_specifiers: std::collections::BTreeMap<String, String>,
+    pub(in crate::commands::bind) method_applications: Vec<TsMethodApplication>,
+    pub(in crate::commands::bind) method_programs:
+        std::collections::BTreeMap<String, super::graph::MethodProgram>,
+    pub(in crate::commands::bind) primitive_literals: Vec<TsPrimitiveLiteral>,
+    pub(in crate::commands::bind) indexed_receiver_lookups:
+        Vec<crate::support::js_binding_registry::IndexedReceiverLookup>,
+    pub(in crate::commands::bind) type_programs:
+        std::collections::BTreeMap<String, super::graph::TypeProgram>,
+    pub(in crate::commands::bind) computed_aliases: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::commands::bind) struct TsPrimitiveLiteral {
+    pub(in crate::commands::bind) namespace: String,
+    pub(in crate::commands::bind) name: String,
+    pub(in crate::commands::bind) value: TsPrimitiveLiteralValue,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::commands::bind) enum TsPrimitiveLiteralValue {
+    Number(serde_json::Number),
+    Boolean(bool),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::commands::bind) struct TsMethodApplication {
+    pub(in crate::commands::bind) argument:
+        crate::support::js_binding_registry::MethodApplicationArgument,
+    pub(in crate::commands::bind) input: String,
+    pub(in crate::commands::bind) receiver_namespace: String,
+    pub(in crate::commands::bind) result_namespace: String,
+    pub(in crate::commands::bind) query: TsCheckedMethodQuery,
 }
 
 impl TsDeclarationFile {
@@ -42,7 +76,36 @@ impl TsDeclarationFile {
                 }
                 TsDeclaration::Interface(interface) => {
                     for member in &mut interface.members {
+                        if let Some(skip) = legacy_receiver_callback_skip(member) {
+                            *member = TsInterfaceMember::Unsupported(skip);
+                            continue;
+                        }
+                        if let TsInterfaceMember::Property(property) = member {
+                            if property.computed_key.is_some() {
+                                *member = TsInterfaceMember::Unsupported(computed_property_skip(
+                                    property.optional,
+                                ));
+                                continue;
+                            }
+                        }
                         let source = match member {
+                            TsInterfaceMember::Method(method)
+                                if method
+                                    .type_constraints
+                                    .iter()
+                                    .zip(&method.type_defaults)
+                                    .any(|(constraint, default)| {
+                                        constraint.as_ref().is_some_and(|constraint| {
+                                            constraint.is_key_constraint()
+                                                || super::members::named_constraint_requires_graph(
+                                                    constraint,
+                                                    default.is_some(),
+                                                )
+                                        })
+                                    }) =>
+                            {
+                                continue;
+                            }
                             TsInterfaceMember::Property(property)
                                 if property.ty.requires_declaration_graph() =>
                             {
@@ -60,6 +123,7 @@ impl TsDeclarationFile {
                         };
                         *member = TsInterfaceMember::Unsupported(TsUnsupportedMember {
                             source: source.clone(),
+                            optional_property: false,
                             reason: REASON,
                             detail: DETAIL.into(),
                         });
@@ -69,6 +133,30 @@ impl TsDeclarationFile {
             }
         }
     }
+}
+
+fn legacy_receiver_callback_skip(member: &TsInterfaceMember) -> Option<TsUnsupportedMember> {
+    let (source, optional_property) = match member {
+        TsInterfaceMember::Property(property) if property.ty.contains_receiver_callback() => {
+            (&property.name, property.optional)
+        }
+        TsInterfaceMember::Method(method)
+            if method.return_type.contains_receiver_callback()
+                || method
+                    .params
+                    .iter()
+                    .any(|param| param.ty.contains_receiver_callback()) =>
+        {
+            (&method.name, false)
+        }
+        _ => return None,
+    };
+    Some(TsUnsupportedMember {
+        source: source.clone(),
+        optional_property,
+        reason: "ts_bindgen.unsupported_callback_parameters",
+        detail: "generic, variadic, and receiver callbacks require an explicit adapter".into(),
+    })
 }
 
 /// Neutral TypeScript declaration accepted by the generator.
@@ -84,8 +172,8 @@ impl TsDeclarationFile {
 ///   roadmap slices add them deliberately.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::commands::bind) enum TsDeclaration {
-    Interface(TsInterfaceDeclaration),
-    TypeAlias(TsTypeAliasDeclaration),
+    Interface(Box<TsInterfaceDeclaration>),
+    TypeAlias(Box<TsTypeAliasDeclaration>),
     Unsupported(TsUnsupportedDeclaration),
 }
 
@@ -124,13 +212,60 @@ pub(in crate::commands::bind) struct TsUnsupportedDeclaration {
 pub(in crate::commands::bind) struct TsInterfaceDeclaration {
     pub(in crate::commands::bind) parents: Vec<TsTypeRef>,
     pub(in crate::commands::bind) plain_record: bool,
-    pub(in crate::commands::bind) callable_alias: Option<TsParseError>,
+    // A projected TypeScript object type or mapped type can supply implicit index signatures.
+    pub(in crate::commands::bind) implicit_index_signatures: bool,
+    pub(in crate::commands::bind) structural_record: bool,
+    pub(in crate::commands::bind) partial_projection: Option<bool>,
+    pub(in crate::commands::bind) constructor_object_bounds: Vec<String>,
+    pub(in crate::commands::bind) raw_record_constructor: bool,
+    pub(in crate::commands::bind) type_constraints: Vec<Option<TsTypeRef>>,
+    pub(in crate::commands::bind) alias: Option<TsInterfaceAlias>,
     pub(in crate::commands::bind) namespace: String,
     pub(in crate::commands::bind) name: String,
     pub(in crate::commands::bind) doc: Option<String>,
     pub(in crate::commands::bind) type_params: Vec<String>,
     pub(in crate::commands::bind) type_defaults: Vec<Option<TsTypeRef>>,
     pub(in crate::commands::bind) members: Vec<TsInterfaceMember>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::commands::bind) enum TsInterfaceAlias {
+    Callable {
+        fallback: TsParseError,
+        optional_callback: Option<TsTypeRef>,
+    },
+    Object {
+        fallback: TsParseError,
+    },
+    PrivateSymbolRecord {
+        keys: Vec<String>,
+        fallback: TsParseError,
+    },
+    ReceiverFunction {
+        arity: usize,
+        returns_void: bool,
+        variadic: bool,
+        fallback: TsParseError,
+    },
+}
+
+impl TsInterfaceAlias {
+    pub(in crate::commands::bind) fn fallback(&self) -> &TsParseError {
+        match self {
+            Self::Callable {
+                fallback: error, ..
+            }
+            | Self::Object {
+                fallback: error, ..
+            }
+            | Self::PrivateSymbolRecord {
+                fallback: error, ..
+            }
+            | Self::ReceiverFunction {
+                fallback: error, ..
+            } => error,
+        }
+    }
 }
 
 /// Neutral TypeScript type-alias declaration.
@@ -145,14 +280,162 @@ pub(in crate::commands::bind) struct TsInterfaceDeclaration {
 /// - Keeps namespace aliases in the same generator-owned model as interfaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::commands::bind) struct TsTypeAliasDeclaration {
+    pub(in crate::commands::bind) dependent_record: bool,
+    /// An open record intersection with projected fields and exclusive cases.
+    pub(in crate::commands::bind) open_exclusive_record: bool,
+    /// A constructor for the supported input domain of a checked type query.
+    pub(in crate::commands::bind) query_record_constructor: bool,
+    /// All fields of a closed interface application with checked source bounds.
+    pub(in crate::commands::bind) specialized_record_fields:
+        Option<Vec<crate::commands::bind::ts_type_mapping::TsRecordField>>,
+    /// A checked constructor shape for a dependent record alias that keeps its declared type.
+    pub(in crate::commands::bind) closed_record_union: Option<TsTypeRef>,
+    pub(in crate::commands::bind) record_selection: bool,
+    pub(in crate::commands::bind) record_fields:
+        Vec<crate::commands::bind::ts_type_mapping::TsRecordField>,
+    pub(in crate::commands::bind) record_getters:
+        Vec<crate::commands::bind::ts_type_mapping::TsRecordField>,
     pub(in crate::commands::bind) imported: bool,
+    pub(in crate::commands::bind) host_record: bool,
+    pub(in crate::commands::bind) method_query: Option<TsCheckedMethodQuery>,
+    pub(in crate::commands::bind) indexed_methods: Vec<TsMethodDeclaration>,
+    pub(in crate::commands::bind) projected_properties: Vec<TsPropertyDeclaration>,
     pub(in crate::commands::bind) type_constraints: Vec<Option<TsTypeRef>>,
     pub(in crate::commands::bind) namespace: String,
     pub(in crate::commands::bind) name: String,
     pub(in crate::commands::bind) doc: Option<String>,
+    pub(in crate::commands::bind) record_field_docs: Vec<(String, String)>,
     pub(in crate::commands::bind) type_params: Vec<String>,
     pub(in crate::commands::bind) type_defaults: Vec<Option<TsTypeRef>>,
     pub(in crate::commands::bind) ty: TsTypeRef,
+}
+
+impl TsTypeAliasDeclaration {
+    pub(in crate::commands::bind) fn checked_record_bounds(&self) -> Option<Vec<String>> {
+        let mut parameters = Vec::new();
+        for (name, bound) in self.type_params.iter().zip(&self.type_constraints) {
+            if let Some(bound) = bound {
+                if !bound.is_string_record_bound() {
+                    return None;
+                }
+                parameters.push(name.clone());
+            }
+        }
+        Some(parameters)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::commands::bind) struct TsCheckedMethodQuery {
+    pub(in crate::commands::bind) receiver: TsTypeRef,
+    pub(in crate::commands::bind) method: TsMethodDeclaration,
+    pub(super) declared_parameters: Vec<TsParameterDeclaration>,
+}
+
+impl TsCheckedMethodQuery {
+    pub(in crate::commands::bind) fn callback_type(&self) -> TsTypeRef {
+        TsTypeRef::Callback {
+            params: self
+                .method
+                .params
+                .iter()
+                .map(|parameter| {
+                    if !parameter.optional {
+                        return parameter.ty.clone();
+                    }
+                    let mut alternatives = match &parameter.ty {
+                        TsTypeRef::Union(alternatives) => alternatives.clone(),
+                        ty => vec![ty.clone()],
+                    };
+                    if !alternatives.contains(&TsTypeRef::Undefined) {
+                        alternatives.push(TsTypeRef::Undefined);
+                    }
+                    TsTypeRef::Union(alternatives)
+                })
+                .collect(),
+            return_type: Box::new(self.method.return_type.clone()),
+        }
+    }
+}
+
+impl TsMethodDeclaration {
+    pub(in crate::commands::bind) fn index(
+        name: String,
+        key: TsTypeRef,
+        value: TsTypeRef,
+        readonly: bool,
+        doc: Option<String>,
+    ) -> Self {
+        Self {
+            name,
+            call_kind: TsCallKind::Index { readonly },
+            doc,
+            fixed_key: None,
+            fixed_key_prefix: Vec::new(),
+            partial: false,
+            optional: false,
+            explicit_this: false,
+            const_type_params: Vec::new(),
+            type_params: Vec::new(),
+            type_constraints: Vec::new(),
+            type_defaults: Vec::new(),
+            params: vec![TsParameterDeclaration {
+                name: "key".into(),
+                optional: false,
+                rest: false,
+                ty: key,
+            }],
+            return_type: value,
+        }
+    }
+
+    pub(in crate::commands::bind) fn application_input(
+        &self,
+    ) -> Option<(
+        &String,
+        crate::support::js_binding_registry::MethodApplicationArgument,
+    )> {
+        use crate::support::js_binding_registry::MethodApplicationArgument::{Type, Value};
+        let ([input], [Some(_)]) = (
+            self.type_params.as_slice(),
+            self.type_constraints.as_slice(),
+        ) else {
+            return None;
+        };
+        if self.call_kind != TsCallKind::Method
+            || self.explicit_this
+            || self.optional
+            || self.fixed_key.is_some()
+            || self.params.iter().any(|parameter| parameter.rest)
+        {
+            return None;
+        }
+        let is_input = |ty: &TsTypeRef| matches!(ty, TsTypeRef::Named(name) if name == input);
+        if let [parameter] = self.params.as_slice() {
+            let takes_input = is_input(&parameter.ty)
+                || matches!(&parameter.ty, TsTypeRef::Intersection(parts) if parts.iter().any(is_input));
+            if takes_input && !parameter.optional {
+                return Some((input, Value));
+            }
+        }
+        (matches!(&self.return_type, TsTypeRef::Generic { args, .. } if matches!(args.as_slice(), [argument] if is_input(argument)))
+            && self.params.iter().all(|param| !mentions_type_parameter(&param.ty, input)))
+        .then_some((input, Type))
+    }
+}
+
+pub(in crate::commands::bind) fn mentions_type_parameter(ty: &TsTypeRef, parameter: &str) -> bool {
+    fn visit(ty: &mut TsTypeRef, parameter: &str, found: &mut bool) {
+        if matches!(ty, TsTypeRef::Named(name) | TsTypeRef::Generic { name, .. } if name == parameter)
+        {
+            *found = true;
+        } else if !*found {
+            ty.for_each_child_mut(|child| visit(child, parameter, found));
+        }
+    }
+    let mut found = false;
+    visit(&mut ty.clone(), parameter, &mut found);
+    found
 }
 
 /// Neutral TypeScript interface member.
@@ -189,6 +472,7 @@ pub(in crate::commands::bind) enum TsInterfaceMember {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::commands::bind) struct TsUnsupportedMember {
     pub(in crate::commands::bind) source: String,
+    pub(in crate::commands::bind) optional_property: bool,
     pub(in crate::commands::bind) reason: &'static str,
     pub(in crate::commands::bind) detail: String,
 }
@@ -207,10 +491,20 @@ pub(in crate::commands::bind) struct TsUnsupportedMember {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::commands::bind) struct TsPropertyDeclaration {
     pub(in crate::commands::bind) name: String,
+    pub(in crate::commands::bind) computed_key: Option<String>,
     pub(in crate::commands::bind) doc: Option<String>,
     pub(in crate::commands::bind) readonly: bool,
     pub(in crate::commands::bind) optional: bool,
     pub(in crate::commands::bind) ty: TsTypeRef,
+}
+
+pub(super) fn computed_property_skip(optional: bool) -> TsUnsupportedMember {
+    TsUnsupportedMember {
+        source: "property".into(),
+        optional_property: optional,
+        reason: "ts_bindgen.unsupported_property_key",
+        detail: "only static identifier and string-literal property keys are supported".into(),
+    }
 }
 
 /// Neutral TypeScript interface method.
@@ -227,8 +521,14 @@ pub(in crate::commands::bind) struct TsPropertyDeclaration {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::commands::bind) struct TsMethodDeclaration {
     pub(in crate::commands::bind) call_kind: TsCallKind,
+    pub(in crate::commands::bind) explicit_this: bool,
+    pub(in crate::commands::bind) const_type_params: Vec<String>,
+    pub(in crate::commands::bind) fixed_key: Option<String>,
+    pub(in crate::commands::bind) fixed_key_prefix: Vec<String>,
+    pub(in crate::commands::bind) partial: bool,
     pub(in crate::commands::bind) type_params: Vec<String>,
     pub(in crate::commands::bind) type_constraints: Vec<Option<TsTypeRef>>,
+    pub(in crate::commands::bind) type_defaults: Vec<Option<TsTypeRef>>,
     pub(in crate::commands::bind) name: String,
     pub(in crate::commands::bind) doc: Option<String>,
     pub(in crate::commands::bind) optional: bool,
@@ -239,9 +539,33 @@ pub(in crate::commands::bind) struct TsMethodDeclaration {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::commands::bind) enum TsCallKind {
     Method,
+    ModuleFunction,
+    ModuleValue,
+    Predicate { subject: usize },
     Call,
+    GuardedCall,
+    NonconstructibleCall,
+    UnionCall,
     Construct,
+    ClassConstruct,
+    Index { readonly: bool },
+    IndexSet,
     TuplePack,
+    RecordEntries,
+    ReceiverFactory { returns_void: bool, variadic: bool },
+    ReceiverCall { variadic: bool },
+    RecordNarrow,
+    RecordKeyNarrow,
+    StringNarrow,
+    PrimitiveNarrow,
+    ArrayNarrow,
+    Identity,
+}
+
+impl TsCallKind {
+    pub(in crate::commands::bind) fn is_module_export(self) -> bool {
+        matches!(self, Self::ModuleFunction | Self::ModuleValue)
+    }
 }
 
 /// Neutral TypeScript method parameter.
@@ -349,7 +673,16 @@ pub(in crate::commands::bind) fn parse_ts_declaration_file(
         }
     }
 
-    Ok(TsDeclarationFile { declarations })
+    Ok(TsDeclarationFile {
+        declarations,
+        module_specifiers: Default::default(),
+        method_applications: Vec::new(),
+        method_programs: Default::default(),
+        primitive_literals: Vec::new(),
+        indexed_receiver_lookups: Vec::new(),
+        type_programs: Default::default(),
+        computed_aliases: Default::default(),
+    })
 }
 
 /// Converts one top-level Oxc statement into a neutral declaration.
@@ -371,7 +704,7 @@ fn parse_top_level_statement(
     match statement {
         Statement::TSInterfaceDeclaration(interface) => {
             parse_interface(source, comments, "", interface)
-                .map(|declaration| vec![TsDeclaration::Interface(declaration)])
+                .map(|declaration| vec![TsDeclaration::Interface(Box::new(declaration))])
         }
         Statement::VariableDeclaration(variable) => Ok(vec![unsupported_declaration(
             top_level_variable_source(variable),
@@ -403,27 +736,36 @@ fn parse_top_level_statement(
             "TypeScript imports are not emitted yet",
         )]),
         Statement::ExportNamedDeclaration(export) if export.declaration.is_some() => {
-            parse_nested_declaration(
+            parse_exported_declaration(
                 source,
                 comments,
                 "",
                 export.declaration.as_ref().expect("checked declaration"),
+                export.span,
             )
         }
-        Statement::ExportDefaultDeclaration(export) => match &export.declaration {
-            oxc_ast::ast::ExportDefaultDeclarationKind::ClassDeclaration(class) => {
-                super::classes::parse_class(source, comments, "", class)
-            }
-            oxc_ast::ast::ExportDefaultDeclarationKind::TSInterfaceDeclaration(interface) => {
-                parse_interface(source, comments, "", interface)
-                    .map(|value| vec![TsDeclaration::Interface(value)])
-            }
-            _ => Ok(vec![unsupported_declaration(
-                "export_default",
-                "ts_bindgen.unsupported_top_level_export",
-                "only named class/interface default exports are supported",
-            )]),
-        },
+        Statement::ExportDefaultDeclaration(export) => {
+            let mut declarations = match &export.declaration {
+                oxc_ast::ast::ExportDefaultDeclarationKind::ClassDeclaration(class) => {
+                    super::classes::parse_class(source, comments, "", class)?
+                }
+                oxc_ast::ast::ExportDefaultDeclarationKind::TSInterfaceDeclaration(interface) => {
+                    vec![TsDeclaration::Interface(Box::new(parse_interface(
+                        source, comments, "", interface,
+                    )?))]
+                }
+                _ => vec![unsupported_declaration(
+                    "export_default",
+                    "ts_bindgen.unsupported_top_level_export",
+                    "only named class/interface default exports are supported",
+                )],
+            };
+            prepend_declaration_jsdoc(
+                &mut declarations,
+                leading_jsdoc(source, comments, export.span),
+            );
+            Ok(declarations)
+        }
         Statement::ExportAllDeclaration(_)
         | Statement::ExportNamedDeclaration(_)
         | Statement::TSExportAssignment(_)
@@ -453,6 +795,43 @@ fn parse_top_level_statement(
     }
 }
 
+fn parse_exported_declaration(
+    source: &str,
+    comments: &[Comment],
+    namespace: &str,
+    declaration: &Declaration<'_>,
+    export_span: Span,
+) -> Result<Vec<TsDeclaration>, TsParseError> {
+    let mut declarations = parse_nested_declaration(source, comments, namespace, declaration)?;
+    if declaration.span().start != export_span.start
+        && matches!(
+            declaration,
+            Declaration::TSInterfaceDeclaration(_)
+                | Declaration::TSTypeAliasDeclaration(_)
+                | Declaration::ClassDeclaration(_)
+        )
+    {
+        prepend_declaration_jsdoc(
+            &mut declarations,
+            leading_jsdoc(source, comments, export_span),
+        );
+    }
+    Ok(declarations)
+}
+
+fn prepend_declaration_jsdoc(declarations: &mut [TsDeclaration], doc: Option<String>) {
+    if let Some(doc) = doc {
+        for declaration in declarations {
+            let target = match declaration {
+                TsDeclaration::Interface(interface) => &mut interface.doc,
+                TsDeclaration::TypeAlias(alias) => &mut alias.doc,
+                TsDeclaration::Unsupported(_) => continue,
+            };
+            *target = join_jsdoc(Some(doc.clone()), target.take());
+        }
+    }
+}
+
 /// Converts one Oxc declaration inside an exported namespace into neutral declarations.
 ///
 /// Inputs:
@@ -474,7 +853,7 @@ fn parse_nested_declaration(
     match declaration {
         Declaration::TSInterfaceDeclaration(interface) => {
             parse_interface(source, comments, namespace, interface)
-                .map(|declaration| vec![TsDeclaration::Interface(declaration)])
+                .map(|declaration| vec![TsDeclaration::Interface(Box::new(declaration))])
         }
         Declaration::TSTypeAliasDeclaration(alias) => Ok(vec![parse_type_alias_declaration(
             source, comments, namespace, alias,
@@ -585,11 +964,12 @@ fn parse_module_block(
         match statement {
             Statement::ExportNamedDeclaration(export) => {
                 if let Some(declaration) = &export.declaration {
-                    declarations.extend(parse_nested_declaration(
+                    declarations.extend(parse_exported_declaration(
                         source,
                         comments,
                         namespace,
                         declaration,
+                        export.span,
                     )?);
                 } else {
                     declarations.push(unsupported_declaration(
@@ -600,9 +980,9 @@ fn parse_module_block(
                 }
             }
             Statement::TSInterfaceDeclaration(interface) => {
-                declarations.push(TsDeclaration::Interface(parse_interface(
+                declarations.push(TsDeclaration::Interface(Box::new(parse_interface(
                     source, comments, namespace, interface,
-                )?));
+                )?)));
             }
             Statement::TSTypeAliasDeclaration(alias) => {
                 declarations.push(parse_type_alias_declaration(
@@ -780,7 +1160,17 @@ fn parse_interface(
 
     Ok(TsInterfaceDeclaration {
         parents,
-        callable_alias: None,
+        alias: None,
+        partial_projection: None,
+        constructor_object_bounds: object_constructor_bounds(interface.type_parameters.as_deref()),
+        type_constraints: type_parameter_constraints(interface.type_parameters.as_deref()),
+        raw_record_constructor: false,
+        implicit_index_signatures: false,
+        structural_record: interface
+            .body
+            .body
+            .iter()
+            .all(|member| matches!(member, oxc_ast::ast::TSSignature::TSPropertySignature(_))),
         plain_record: interface.extends.is_empty()
             && interface.type_parameters.as_ref().is_none_or(|parameters| {
                 parameters
@@ -816,30 +1206,74 @@ fn parse_type_alias(
     alias: &oxc_ast::ast::TSTypeAliasDeclaration<'_>,
 ) -> Result<TsTypeAliasDeclaration, TsParseError> {
     Ok(TsTypeAliasDeclaration {
+        dependent_record: false,
+        open_exclusive_record: false,
+        query_record_constructor: false,
+        specialized_record_fields: None,
+        closed_record_union: None,
+        record_selection: false,
+        record_fields: Vec::new(),
+        record_getters: Vec::new(),
+        host_record: false,
+        method_query: None,
+        indexed_methods: Vec::new(),
+        projected_properties: Vec::new(),
         imported: false,
-        type_constraints: alias
-            .type_parameters
-            .iter()
-            .flat_map(|parameters| &parameters.params)
-            .map(|parameter| {
-                parameter
-                    .constraint
-                    .as_ref()
-                    .map(super::types::parse_type_operand)
-            })
-            .collect(),
+        type_constraints: type_parameter_constraints(alias.type_parameters.as_deref()),
         namespace: namespace.to_string(),
         name: alias.id.name.to_string(),
         doc: leading_jsdoc(source, comments, alias.span),
+        record_field_docs: record_field_docs(source, comments, &alias.type_annotation),
         type_params: parse_type_parameter_names(alias.type_parameters.as_deref()),
         type_defaults: parse_type_parameter_defaults(alias.type_parameters.as_deref()),
         ty: match &alias.type_annotation {
             oxc_ast::ast::TSType::TSConstructorType(constructor) if constructor.r#abstract => {
                 super::types::parse_constructor_type(constructor)
             }
-            ty => parse_type(ty)?,
+            TSType::TSFunctionType(callback)
+                if callback
+                    .params
+                    .items
+                    .iter()
+                    .any(|parameter| parameter.optional) =>
+            {
+                return Err(unsupported(
+                    "ts_bindgen.unsupported_callback_parameters",
+                    "standalone optional callbacks use a checked call operation",
+                ));
+            }
+            ty => {
+                let brand = alias
+                    .type_parameters
+                    .is_none()
+                    .then(|| super::types::parse_branded_primitive(ty, alias.id.name.as_str()))
+                    .flatten();
+                match brand {
+                    Some(brand) => brand,
+                    None => parse_type(ty)?,
+                }
+            }
         },
     })
+}
+
+fn record_field_docs(source: &str, comments: &[Comment], ty: &TSType<'_>) -> Vec<(String, String)> {
+    match ty {
+        TSType::TSParenthesizedType(ty) => record_field_docs(source, comments, &ty.type_annotation),
+        TSType::TSTypeLiteral(record) => record
+            .members
+            .iter()
+            .filter_map(|member| {
+                let oxc_ast::ast::TSSignature::TSPropertySignature(field) = member else {
+                    return None;
+                };
+                let name = super::types::property_key_name(&field.key).ok()?;
+                let doc = leading_jsdoc(source, comments, field.span)?;
+                Some((name, doc))
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Converts one type alias into a supported declaration or a skip row.
@@ -863,9 +1297,32 @@ fn parse_type_alias_declaration(
     alias: &oxc_ast::ast::TSTypeAliasDeclaration<'_>,
 ) -> TsDeclaration {
     match parse_type_alias(source, comments, namespace, alias) {
-        Ok(alias) => TsDeclaration::TypeAlias(alias),
+        Ok(alias) => TsDeclaration::TypeAlias(Box::new(alias)),
         Err(err) => {
-            use oxc_ast::ast::TSType;
+            if namespace.is_empty() && alias.type_parameters.is_none() {
+                if let Some(keys) = super::types::symbol_record_keys(&alias.type_annotation) {
+                    return TsDeclaration::Interface(Box::new(TsInterfaceDeclaration {
+                        parents: Vec::new(),
+                        plain_record: false,
+                        implicit_index_signatures: true,
+                        structural_record: false,
+                        partial_projection: None,
+                        constructor_object_bounds: Vec::new(),
+                        type_constraints: Vec::new(),
+                        raw_record_constructor: false,
+                        alias: Some(TsInterfaceAlias::PrivateSymbolRecord {
+                            keys,
+                            fallback: err,
+                        }),
+                        namespace: String::new(),
+                        name: alias.id.name.to_string(),
+                        doc: leading_jsdoc(source, comments, alias.span),
+                        type_params: Vec::new(),
+                        type_defaults: Vec::new(),
+                        members: Vec::new(),
+                    }));
+                }
+            }
             let operation = match &alias.type_annotation {
                 TSType::TSFunctionType(call) if call.this_param.is_none() => Some((
                     TsCallKind::Call,
@@ -885,10 +1342,21 @@ fn parse_type_alias_declaration(
                 if let Ok(method) =
                     super::members::call_signature(kind, generics, params, Some(result), None)
                 {
-                    return TsDeclaration::Interface(TsInterfaceDeclaration {
+                    return TsDeclaration::Interface(Box::new(TsInterfaceDeclaration {
                         parents: Vec::new(),
                         plain_record: false,
-                        callable_alias: Some(err),
+                        implicit_index_signatures: false,
+                        structural_record: false,
+                        partial_projection: None,
+                        constructor_object_bounds: Vec::new(),
+                        type_constraints: type_parameter_constraints(
+                            alias.type_parameters.as_deref(),
+                        ),
+                        raw_record_constructor: false,
+                        alias: Some(TsInterfaceAlias::Callable {
+                            fallback: err,
+                            optional_callback: None,
+                        }),
                         namespace: namespace.into(),
                         name: alias.id.name.to_string(),
                         doc: leading_jsdoc(source, comments, alias.span),
@@ -897,8 +1365,34 @@ fn parse_type_alias_declaration(
                             alias.type_parameters.as_deref(),
                         ),
                         members: vec![method],
-                    });
+                    }));
                 }
+            }
+            if let Some((parents, members)) =
+                object_alias_members(source, comments, &alias.type_annotation)
+            {
+                return TsDeclaration::Interface(Box::new(TsInterfaceDeclaration {
+                    parents,
+                    plain_record: false,
+                    implicit_index_signatures: matches!(&alias.type_annotation, TSType::TSTypeLiteral(_))
+                        && members.iter().all(|member| {
+                            matches!(member, TsInterfaceMember::Property(_))
+                                || matches!(member, TsInterfaceMember::Method(method)
+                                    if !matches!(method.call_kind, TsCallKind::Call | TsCallKind::Construct))
+                        }),
+                    structural_record: false,
+                    partial_projection: None,
+                    constructor_object_bounds: Vec::new(),
+                    type_constraints: type_parameter_constraints(alias.type_parameters.as_deref()),
+                    raw_record_constructor: false,
+                    alias: Some(TsInterfaceAlias::Object { fallback: err }),
+                    namespace: namespace.into(),
+                    name: alias.id.name.to_string(),
+                    doc: leading_jsdoc(source, comments, alias.span),
+                    type_params: parse_type_parameter_names(alias.type_parameters.as_deref()),
+                    type_defaults: parse_type_parameter_defaults(alias.type_parameters.as_deref()),
+                    members,
+                }));
             }
             TsDeclaration::Unsupported(TsUnsupportedDeclaration {
                 source: qualified_source(namespace, alias.id.name.as_str()),
@@ -907,6 +1401,50 @@ fn parse_type_alias_declaration(
             })
         }
     }
+}
+
+pub(super) fn type_parameter_constraints(
+    parameters: Option<&TSTypeParameterDeclaration<'_>>,
+) -> Vec<Option<TsTypeRef>> {
+    parameters
+        .into_iter()
+        .flat_map(|parameters| &parameters.params)
+        .map(|parameter| {
+            parameter
+                .constraint
+                .as_ref()
+                .map(super::types::parse_type_operand)
+        })
+        .collect()
+}
+
+/// Extracts the declaration members of an object alias without treating it as a record value.
+fn object_alias_members(
+    source: &str,
+    comments: &[Comment],
+    ty: &TSType<'_>,
+) -> Option<(Vec<TsTypeRef>, Vec<TsInterfaceMember>)> {
+    let parts = match ty {
+        TSType::TSIntersectionType(intersection) => intersection.types.as_slice(),
+        _ => std::slice::from_ref(ty),
+    };
+    let mut parents = Vec::new();
+    let mut body = None;
+    for mut part in parts {
+        while let TSType::TSParenthesizedType(parenthesized) = part {
+            part = &parenthesized.type_annotation;
+        }
+        match part {
+            TSType::TSTypeLiteral(literal) if body.is_none() => body = Some(&literal.members),
+            TSType::TSTypeReference(_) => parents.push(parse_type(part).ok()?),
+            _ => return None,
+        }
+    }
+    let members = body?
+        .iter()
+        .map(|member| parse_interface_member(source, comments, member))
+        .collect();
+    Some((parents, members))
 }
 
 /// Extracts TypeScript interface type parameter names.
@@ -933,6 +1471,17 @@ pub(super) fn parse_type_parameter_names(
         .unwrap_or_default()
 }
 
+pub(super) fn parse_const_type_parameter_names(
+    parameters: Option<&TSTypeParameterDeclaration<'_>>,
+) -> Vec<String> {
+    parameters
+        .into_iter()
+        .flat_map(|parameters| &parameters.params)
+        .filter(|parameter| parameter.r#const)
+        .map(|parameter| parameter.name.name.to_string())
+        .collect()
+}
+
 pub(super) fn parse_type_parameter_defaults(
     parameters: Option<&TSTypeParameterDeclaration<'_>>,
 ) -> Vec<Option<TsTypeRef>> {
@@ -952,6 +1501,21 @@ pub(super) fn parse_type_parameter_defaults(
         .unwrap_or_default()
 }
 
+fn object_constructor_bounds(parameters: Option<&TSTypeParameterDeclaration<'_>>) -> Vec<String> {
+    let mut bounds = Vec::new();
+    for parameter in parameters
+        .into_iter()
+        .flat_map(|parameters| &parameters.params)
+    {
+        match parameter.constraint.as_ref() {
+            None => {}
+            Some(TSType::TSObjectKeyword(_)) => bounds.push(parameter.name.name.to_string()),
+            Some(_) => return Vec::new(),
+        }
+    }
+    bounds
+}
+
 /// Extracts the leading JSDoc block attached to one TypeScript AST node.
 ///
 /// Inputs:
@@ -967,9 +1531,22 @@ pub(super) fn parse_type_parameter_defaults(
 /// - Uses Oxc's comment attachment metadata instead of scanning arbitrary
 ///   source text, then normalizes the comment body for Terlan block docs.
 pub(super) fn leading_jsdoc(source: &str, comments: &[Comment], span: Span) -> Option<String> {
-    comments
+    let before = comments.partition_point(|comment| comment.span.start < span.start);
+    let docs = comments[..before]
         .iter()
         .rev()
-        .find(|comment| comment.attached_to == span.start && comment.is_jsdoc())
-        .and_then(|comment| normalize_jsdoc(source, *comment))
+        .take_while(|comment| comment.attached_to == span.start)
+        .filter(|comment| comment.is_jsdoc())
+        .filter_map(|comment| normalize_jsdoc(source, *comment))
+        .collect::<Vec<_>>();
+    docs.into_iter()
+        .rev()
+        .reduce(|left, right| format!("{left}\n\n{right}"))
+}
+
+pub(super) fn join_jsdoc(first: Option<String>, second: Option<String>) -> Option<String> {
+    match (first, second) {
+        (Some(first), Some(second)) if first != second => Some(format!("{first}\n\n{second}")),
+        (first, second) => first.or(second),
+    }
 }

@@ -10,6 +10,16 @@ pub(super) fn specialize_core(
     retain_generic_templates: bool,
 ) -> Result<(), String> {
     let mut cache = BTreeMap::<(String, Vec<String>), String>::new();
+    for function in core
+        .functions
+        .iter()
+        .filter(|function| function.name.starts_with("$aot_generic_"))
+    {
+        cache.insert(
+            ("$existing".into(), vec![function.name.clone()]),
+            function.name.clone(),
+        );
+    }
     let trace = crate::compiler_timings::native_enabled();
     let mut cursor = 0usize;
     while cursor < core.functions.len() {
@@ -72,11 +82,10 @@ pub(super) fn specialize_core(
         core.functions.extend(generated);
         if trace && started.elapsed().as_millis() >= 100 {
             eprintln!(
-                "terlc native-aot: generic-specialization.{}.{function_name}: {}ms specializations={} {}",
+                "terlc native-aot: generic-specialization.{}.{function_name}: {}ms specializations={}",
                 core.module,
                 started.elapsed().as_millis(),
                 cache.len().saturating_sub(specialization_count),
-                crate::compiler_timings::memory_fields(),
             );
         }
         cursor += 1;

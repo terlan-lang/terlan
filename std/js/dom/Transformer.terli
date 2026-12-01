@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind interface
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -13,11 +13,16 @@
 module std.js.Dom.Transformer.
 
 import type std.core.{Option}.
+import type std.js.{Undefined}.
 
 pub opaque type Transformer[I, O].
 
 pub (receiver: Transformer[I, O]) flush(): Option[std.js.Dom.TransformerFlushCallback[O]].
 
+pub (receiver: Transformer[I, O]) readable_type(): Option[Undefined].
+
 pub (receiver: Transformer[I, O]) start(): Option[std.js.Dom.TransformerStartCallback[O]].
 
 pub (receiver: Transformer[I, O]) transform(): Option[std.js.Dom.TransformerTransformCallback[I, O]].
+
+pub (receiver: Transformer[I, O]) writable_type(): Option[Undefined].

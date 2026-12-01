@@ -10,6 +10,10 @@ const MAX_GENERIC_SPECIALIZATIONS: usize = 128;
 
 mod record_forwarding;
 use record_forwarding::inline_record_forwarder;
+mod constructor_projection;
+pub(super) use constructor_projection::{
+    constructor_arguments, constructor_factory, constructor_result, map_constructor_instance,
+};
 
 #[path = "generic_specialization/constructor_signatures.rs"]
 mod constructor_signatures;
@@ -33,18 +37,24 @@ mod type_relation;
 mod type_substitution;
 pub(super) use generic_unification::substitute;
 pub(super) use generic_unification::unify;
+pub(super) use inference::contains_implicit_generic_type;
 pub(super) use inference::infer_type;
 use inference::{
-    common_concrete_parameter_types, contains_implicit_generic_type, infer_generic_argument_types,
+    common_concrete_parameter_types, const_method_widened_fields, infer_generic_argument_types,
     needs_contextual_type,
 };
 use nominal_parameters::collect_conformances;
 pub(super) use nominal_parameters::{
     collect_implicit_generic_params, contains_generic_parameter, generic_parameters,
-    generic_parameters_with_nominals, nominal_parameter_catalog,
+    generic_parameters_with_nominals, inherited_nominal_parameters, nominal_parameter_catalog,
 };
+use pattern_types::bind_pattern_types_with_templates;
 pub(super) use pattern_types::{bind_pattern_types, lambda_type_scope, structural_tuple_variant};
-pub(super) use templates::CallableTemplates;
+pub(super) use templates::{
+    computed_type_projection, declared_record_field_type, declared_value_type, indexed_union,
+    projection_field, projection_type, record_index_key_with, record_key_literal,
+    record_key_parameter, refine_record_field_bound, CallableTemplates,
+};
 use type_relation::contextual_type_specializes;
 use type_substitution::substitute_function_types;
 
@@ -121,7 +131,7 @@ pub(in crate::compiler::native_ir) fn materialize_nominal_parameters(cores: &mut
         let mut scoped_parameters = nominal_parameters.clone();
         for declaration in &core.types {
             if !declaration.params.is_empty() {
-                scoped_parameters.insert(declaration.name.clone(), declaration.params.clone());
+                scoped_parameters.insert(declaration.name.clone(), declaration.parameter_names());
             }
         }
         for function in &mut core.functions {
@@ -237,8 +247,17 @@ fn rewrite_expr(
                     )
                 })
                 .transpose()?;
-            if let Some(argument_types) = &argument_types {
-                for (argument, expected) in args.iter_mut().zip(argument_types) {
+            if let (Some(template), Some(argument_types)) = (template, &argument_types) {
+                for ((argument, expected), parameter) in
+                    args.iter_mut().zip(argument_types).zip(&template.params)
+                {
+                    if parameter
+                        .core_ty
+                        .as_ref()
+                        .is_some_and(|ty| const_method_widened_fields(template, ty).is_some())
+                    {
+                        materialize_const_literal_tuples(argument, expected);
+                    }
                     apply_contextual_argument_type(argument, expected);
                 }
             }
@@ -281,7 +300,13 @@ fn rewrite_expr(
                 ) {
                     let mut locals = variables.clone();
                     for (pattern, ty) in params.iter().zip(parameter_types) {
-                        bind_pattern_types(pattern, ty, &mut locals);
+                        bind_pattern_types_with_templates(
+                            pattern,
+                            ty,
+                            &mut locals,
+                            templates,
+                            module,
+                        );
                     }
                     rewrite_expr(body, &locals, templates, cache, generated, module, budget)?;
                 } else {
@@ -314,6 +339,14 @@ fn rewrite_expr(
             // used to build the specialization; argument inference maintains
             // its own temporary substitution and cannot transfer them here.
             templates.refine_generic_bounds(template, &mut substitution);
+            // A zero-argument source constructor can have return-only type
+            // parameters. Checked consumer contexts have already supplied any
+            // witnesses; the remaining uninhabited slots use Never.
+            if template.params.is_empty() && template.name.contains(".$constructor_call_") {
+                for name in &template.generic_params {
+                    substitution.entry(name.clone()).or_insert(CoreType::Never);
+                }
+            }
             // Arguments use the instantiated declaration's ABI, not the
             // narrower literal type used to infer its parameters. In
             // particular Ok/Err literals must carry the same union layout as
@@ -403,33 +436,8 @@ fn rewrite_expr(
             for arg in args {
                 rewrite_expr(arg, variables, templates, cache, generated, module, budget)?;
             }
-            let structural_alias_type = if let CoreExpr::ConstructorCall {
-                constructor,
-                constructor_identity,
-                args,
-                ..
-            } = &*expr
-            {
-                let identity = constructor_identity.as_deref().unwrap_or(constructor);
-                args.iter()
-                    .map(|argument| infer_type(argument, variables, templates, module))
-                    .collect::<Option<Vec<_>>>()
-                    .and_then(|arguments| {
-                        templates.structural_constructor_type(identity, &arguments, module)
-                    })
-            } else {
-                None
-            };
-            if let Some(target_type) = structural_alias_type
-                .clone()
-                .or_else(|| infer_type(expr, variables, templates, module))
-            {
+            if let Some(target_type) = infer_type(expr, variables, templates, module) {
                 let constructor = std::mem::replace(expr, CoreExpr::Atom("Unit".to_string()));
-                let constructor = if structural_alias_type.is_some() {
-                    materialize_structural_alias(constructor, &target_type)
-                } else {
-                    constructor
-                };
                 *expr = CoreExpr::Cast {
                     expr: Box::new(constructor),
                     target_type,
@@ -617,15 +625,34 @@ fn rewrite_expr(
                     module,
                     budget,
                 )?;
-                let binding_type = binding_type_before
-                    .or_else(|| infer_type(&binding.value, &locals, templates, module));
+                // A specialized call is more authoritative than the open
+                // result inferred before rewriting. Generic parameters may
+                // have descriptive names such as `Handler`, so the legacy
+                // single-letter heuristic cannot reliably identify them.
+                let generated_type = match &binding.value {
+                    CoreExpr::Call { function, .. } => generated
+                        .iter()
+                        .rev()
+                        .find(|generated| generated.name == *function)
+                        .and_then(|generated| generated.core_return_type.clone()),
+                    _ => None,
+                };
+                let binding_type = generated_type
+                    .or_else(|| infer_type(&binding.value, &locals, templates, module))
+                    .or(binding_type_before);
                 if let Some(ty) = binding_type {
                     if matches!(binding.value, CoreExpr::RecordConstruct { .. })
                         && matches!(ty, CoreType::Apply { .. })
                     {
                         apply_contextual_argument_type(&mut binding.value, &ty);
                     }
-                    bind_pattern_types(&binding.pattern, &ty, &mut locals);
+                    bind_pattern_types_with_templates(
+                        &binding.pattern,
+                        &ty,
+                        &mut locals,
+                        templates,
+                        module,
+                    );
                 }
             }
             rewrite_expr(body, &locals, templates, cache, generated, module, budget)?;
@@ -657,8 +684,24 @@ fn rewrite_expr(
             rewrite_expr(
                 scrutinee, variables, templates, cache, generated, module, budget,
             )?;
-            let scrutinee_type =
-                infer_type(scrutinee, variables, templates, module).or(scrutinee_type_before);
+            // Rewritten generic calls carry their fully specialized result.
+            // Prefer that result over inference from the original template:
+            // descriptive parameters such as `Output` are not distinguishable
+            // from nominal types by the legacy implicit-generic heuristic.
+            let generated_type = match scrutinee.as_ref() {
+                CoreExpr::Call { function, .. } => generated
+                    .iter()
+                    .rev()
+                    .find(|generated| generated.name == *function)
+                    .and_then(|generated| generated.core_return_type.clone()),
+                _ => None,
+            };
+            let scrutinee_type = generated_type
+                .or_else(|| {
+                    infer_type(scrutinee, variables, templates, module)
+                        .filter(|ty| !contains_implicit_generic_type(ty))
+                })
+                .or(scrutinee_type_before);
             if let Some(ty) = scrutinee_type
                 .as_ref()
                 .filter(|ty| !contains_implicit_generic_type(ty))
@@ -668,10 +711,13 @@ fn rewrite_expr(
             for clause in clauses {
                 let mut locals = variables.clone();
                 if let Some(scrutinee_type) = scrutinee_type.as_ref() {
-                    let structural = templates
-                        .structural_type(scrutinee_type, module)
-                        .unwrap_or_else(|| scrutinee_type.clone());
-                    bind_pattern_types(&clause.pattern, &structural, &mut locals);
+                    bind_pattern_types_with_templates(
+                        &clause.pattern,
+                        scrutinee_type,
+                        &mut locals,
+                        templates,
+                        module,
+                    );
                 }
                 if let Some(guard) = &mut clause.guard {
                     rewrite_expr(guard, &locals, templates, cache, generated, module, budget)?;
@@ -780,69 +826,48 @@ fn rewrite_expr(
     Ok(())
 }
 
-fn materialize_structural_alias(constructor: CoreExpr, target: &CoreType) -> CoreExpr {
-    let CoreType::Tuple(elements) = target else {
-        return constructor;
-    };
-    let Some(CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag))) = elements.first() else {
-        return constructor;
-    };
-    let CoreExpr::ConstructorCall { mut args, .. } = constructor else {
-        return constructor;
-    };
-    let mut items = Vec::with_capacity(args.len().saturating_add(1));
-    items.push(CoreExpr::Atom(tag.clone()));
-    items.append(&mut args);
-    CoreExpr::Tuple(items)
-}
-
-#[cfg(test)]
-mod structural_alias_value_test {
-    use super::*;
-
-    #[test]
-    fn materializes_the_declared_alias_tag_as_a_tuple() {
-        let constructor = CoreExpr::ConstructorCall {
-            constructor: "Envelope".into(),
-            constructor_identity: Some("app.Envelope".into()),
-            type_args: Vec::new(),
-            args: vec![CoreExpr::Int(7)],
-        };
-        let target = CoreType::Tuple(vec![
-            CoreTupleTypeElem::Type(CoreType::AtomLiteral("envelope".into())),
-            CoreTupleTypeElem::Type(CoreType::Int),
-        ]);
-
-        assert_eq!(
-            materialize_structural_alias(constructor, &target),
-            CoreExpr::Tuple(vec![CoreExpr::Atom("envelope".into()), CoreExpr::Int(7)])
-        );
-    }
-
-    #[test]
-    fn retains_non_alias_constructor_shapes() {
-        let constructor = CoreExpr::ConstructorCall {
-            constructor: "Record".into(),
-            constructor_identity: None,
-            type_args: Vec::new(),
-            args: Vec::new(),
-        };
-        assert_eq!(
-            materialize_structural_alias(constructor.clone(), &CoreType::Int),
-            constructor
-        );
-    }
-}
-
 fn contextual_literal_type(argument: &CoreExpr, expected: &CoreType) -> Option<CoreType> {
     match (argument, expected) {
         (CoreExpr::Binary(_), CoreType::Binary | CoreType::String) => Some(expected.clone()),
+        (CoreExpr::Binary(text), _) => {
+            let literal = expected.js_string_literal()?;
+            serde_json::from_str::<String>(text)
+                .is_ok_and(|value| value == literal)
+                .then(|| expected.clone())
+        }
+        _ => None,
+    }
+}
+
+fn contextual_binding_literal_type(argument: &CoreExpr, expected: &CoreType) -> Option<CoreType> {
+    let CoreExpr::Binary(text) = argument else {
+        return None;
+    };
+    let literal = serde_json::from_str::<String>(text).ok()?;
+    binding_string_literal_type(expected, &literal)
+}
+
+fn binding_string_literal_type(expected: &CoreType, literal: &str) -> Option<CoreType> {
+    if expected.js_string_literal() == Some(literal) {
+        return Some(expected.clone());
+    }
+    match expected {
+        CoreType::Union(arms) => arms
+            .iter()
+            .find_map(|arm| binding_string_literal_type(arm, literal)),
+        CoreType::Named(name) => {
+            let (owner, leaf) = name.rsplit_once('.')?;
+            let module = crate::terlan_hir::public_type_path(owner, leaf);
+            crate::support::js_binding_registry::contains_string_literal(&module, literal)
+                .then(|| expected.clone())
+        }
         _ => None,
     }
 }
 
 fn apply_contextual_argument_type(argument: &mut CoreExpr, expected: &CoreType) {
     if let CoreExpr::Cast { expr, target_type } = argument {
+        contextualize_nested_exact_strings(expr, expected);
         if needs_contextual_type(expr) || contextual_literal_type(expr, expected).is_some() {
             *target_type = expected.clone();
         }
@@ -866,6 +891,7 @@ fn apply_contextual_argument_type(argument: &mut CoreExpr, expected: &CoreType) 
         }
         return;
     }
+    contextualize_nested_exact_strings(argument, expected);
     if needs_contextual_type(argument)
         || contextual_literal_type(argument, expected).is_some()
         || (matches!(argument, CoreExpr::RecordConstruct { .. })
@@ -876,6 +902,63 @@ fn apply_contextual_argument_type(argument: &mut CoreExpr, expected: &CoreType) 
             expr: Box::new(expression),
             target_type: expected.clone(),
         };
+    }
+}
+
+/// A JavaScript array literal uses the inferred const tuple shape at this call.
+fn materialize_const_literal_tuples(argument: &mut CoreExpr, expected: &CoreType) {
+    if let CoreExpr::Cast { expr, .. } = argument {
+        materialize_const_literal_tuples(expr, expected);
+        return;
+    }
+    if matches!(expected, CoreType::Tuple(_)) {
+        if let CoreExpr::List(items) | CoreExpr::Array(items) = argument {
+            *argument = CoreExpr::Tuple(std::mem::take(items));
+        }
+    }
+    match (argument, expected) {
+        (CoreExpr::Tuple(items), CoreType::Tuple(elements)) => {
+            for (item, element) in items.iter_mut().zip(elements) {
+                if let CoreTupleTypeElem::Type(expected) = element {
+                    materialize_const_literal_tuples(item, expected);
+                }
+            }
+        }
+        (CoreExpr::Map(values), CoreType::Map(fields)) => {
+            for (value, field) in values.iter_mut().zip(fields) {
+                materialize_const_literal_tuples(&mut value.value, &field.value);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn contextualize_nested_exact_strings(argument: &mut CoreExpr, expected: &CoreType) {
+    match (argument, expected) {
+        (CoreExpr::Map(values), CoreType::Map(fields)) => {
+            for value in values {
+                if let Some(field) = fields.iter().find(|field| field.key == value.key) {
+                    contextualize_exact_strings(&mut value.value, &field.value);
+                }
+            }
+        }
+        (CoreExpr::Tuple(values), CoreType::Tuple(items)) => {
+            for (value, item) in values.iter_mut().zip(items) {
+                let expected = match item {
+                    CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
+                };
+                contextualize_exact_strings(value, expected);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn contextualize_exact_strings(argument: &mut CoreExpr, expected: &CoreType) {
+    if expected.js_string_literal().is_some() {
+        apply_contextual_argument_type(argument, expected);
+    } else {
+        contextualize_nested_exact_strings(argument, expected);
     }
 }
 

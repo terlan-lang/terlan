@@ -87,6 +87,13 @@ pub(super) fn validate_function(
     }
 
     let Some(entry) = function.blocks.first() else {
+        if function
+            .native_symbol
+            .as_deref()
+            .is_some_and(|symbol| !symbol.is_empty())
+        {
+            return;
+        }
         diagnostics.push(diagnostic(
             "missing-entry-block",
             "function must contain an entry block",

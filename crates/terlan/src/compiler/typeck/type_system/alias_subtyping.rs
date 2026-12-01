@@ -67,6 +67,27 @@ fn is_subtype_with_aliases_uncached(
     }) {
         return result;
     }
+    if let Some((expected, actual)) = js_variadic_result_for_restricted_arguments(rhs, lhs) {
+        return is_subtype_with_aliases_inner(actual, expected, aliases, depth, memo);
+    }
+    if let Some(operands) = intersection_operands(rhs) {
+        // The original host value must satisfy both operands. An unknown
+        // JavaScript operand places no additional condition.
+        return operands.iter().all(|operand| {
+            let operand = expand_type_aliases(operand, aliases);
+            matches!(&operand, Type::Named { module: Some(module), name, args }
+                if name == "Unknown" && matches!(module.as_str(), "std.js" | "std.js.Unknown") && args.is_empty())
+                || is_subtype_with_aliases_inner(lhs, &operand, aliases, depth, memo)
+        });
+    }
+    if let Some(operands) = intersection_operands(lhs) {
+        if operands
+            .iter()
+            .any(|operand| is_subtype_with_aliases_inner(operand, rhs, aliases, depth, memo))
+        {
+            return true;
+        }
+    }
     match (lhs, rhs) {
         (Type::Union(items), _) => {
             items
@@ -144,6 +165,21 @@ fn is_subtype_with_aliases_uncached(
         }
         _ => expand_and_retry_subtype(lhs, rhs, aliases, depth, memo),
     }
+}
+
+pub(in crate::compiler::typeck) fn intersection_operands(ty: &Type) -> Option<&[Type; 2]> {
+    let Type::Named {
+        module: Some(module),
+        name,
+        args,
+    } = ty
+    else {
+        return None;
+    };
+    if name != "Intersection" || !matches!(module.as_str(), "std.js" | "std.js.Intersection") {
+        return None;
+    }
+    args.as_slice().try_into().ok()
 }
 
 /// Compares named generic arguments using the named type's declared variance.

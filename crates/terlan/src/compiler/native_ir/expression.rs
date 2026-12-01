@@ -72,6 +72,7 @@ pub(super) use casts::collection_cast_source;
 pub(super) use collection_literal_types::homogeneous_list_type;
 use equality::{lower_equality_operand, managed_equality_semantic};
 use field_access::lower_managed_field_access;
+pub(crate) use free_variable_analysis::{free_clause_variables, pattern_bound_names};
 pub(super) use free_variable_analysis::{free_variables, free_variables_with_bindings};
 use type_mapping::is_empty_list;
 pub(super) use type_mapping::{

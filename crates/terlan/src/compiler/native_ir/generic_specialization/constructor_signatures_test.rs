@@ -29,6 +29,19 @@ fn record_inference_matches_fields_by_name_and_rejects_inconsistent_evidence() {
             args: vec![CoreType::Int, CoreType::Bool],
         })
     );
+    let constructor = CoreExpr::ConstructorCall {
+        constructor: "Pair".into(),
+        constructor_identity: Some("app.Records.Pair".into()),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Int(42), CoreExpr::Atom("true".into())],
+    };
+    assert_eq!(
+        infer_type(&constructor, &variables, &templates, "app.Records"),
+        Some(CoreType::Apply {
+            constructor: "app.Records.Pair".into(),
+            args: vec![CoreType::Int, CoreType::Bool],
+        })
+    );
     assert_eq!(
         infer("app.Records.Same", &[first.clone(), second.clone()]),
         None
@@ -57,5 +70,48 @@ fn record_inference_matches_fields_by_name_and_rejects_inconsistent_evidence() {
     assert_eq!(
         infer("elsewhere.Pair", &[first, second]),
         Some(CoreType::Named("elsewhere.Pair".into()))
+    );
+}
+
+#[test]
+fn tagged_alias_constructor_inference_retains_the_declared_union() {
+    let core = crate::compiler::native_ir::source_constructor_test::checked_provider(
+        r#"
+module app.Commands.
+pub type CommandTag = Atom["command"].
+pub type Await = Atom["await"].
+pub type Cancel = Atom["cancel"].
+pub type CommandKind = Await | Cancel.
+pub type Command[T] =
+    {CommandTag, kind: CommandKind, value: T}.
+"#,
+    );
+    let mut cores = [core];
+    super::super::super::nominal_identity::qualify_application_nominal_types(&mut cores);
+    super::super::super::application::transparent_aliases::expand_transparent_aliases(&mut cores);
+    let mut templates = CallableTemplates::new(&cores);
+    collect(&cores, &mut templates);
+    let expression = CoreExpr::ConstructorCall {
+        constructor: "Command".into(),
+        constructor_identity: Some("app.Commands.Command".into()),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Atom("await".into()), CoreExpr::Int(42)],
+    };
+    assert_eq!(
+        infer_type(&expression, &HashMap::new(), &templates, "app.Commands"),
+        Some(CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral("command".into())),
+            CoreTupleTypeElem::Field {
+                name: "kind".into(),
+                ty: CoreType::Union(vec![
+                    CoreType::AtomLiteral("await".into()),
+                    CoreType::AtomLiteral("cancel".into()),
+                ]),
+            },
+            CoreTupleTypeElem::Field {
+                name: "value".into(),
+                ty: CoreType::Int,
+            },
+        ]))
     );
 }

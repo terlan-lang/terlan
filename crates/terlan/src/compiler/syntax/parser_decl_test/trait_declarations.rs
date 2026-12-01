@@ -652,7 +652,7 @@ pub identity[T => Dynamic](value: T): T -> value.
     let error = parse_module(source).expect_err("dynamic implication target should fail");
     assert_eq!(
         error.message,
-        "implication target must be a closed structural field shape"
+        "implication target must be a closed field shape or a qualified type"
     );
 }
 

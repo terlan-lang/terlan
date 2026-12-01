@@ -87,6 +87,7 @@ impl ProgressWatch {
 }
 
 #[cfg(target_os = "linux")]
+/// Samples current and peak resident memory from the host process.
 pub fn process_memory() -> ProcessMemory {
     process_memory_from_path(std::path::Path::new("/proc/self/status"))
 }
@@ -101,6 +102,7 @@ fn process_memory_from_path(path: &std::path::Path) -> ProcessMemory {
 }
 
 #[cfg(not(target_os = "linux"))]
+/// Samples current and peak resident memory from the host process.
 pub fn process_memory() -> ProcessMemory {
     ProcessMemory::default()
 }

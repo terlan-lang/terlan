@@ -412,6 +412,15 @@ pub(crate) fn core_constructor_identities(
                 })
             }),
     );
+    identities.extend(
+        resolved
+            .interface_map
+            .iter()
+            .filter_map(|(module, interface)| {
+                let constructor = interface_default_constructor_name(interface, module)?;
+                Some((format!("{module}.new"), format!("{module}.{constructor}")))
+            }),
+    );
     identities
 }
 
@@ -497,6 +506,30 @@ fn resolve_constructor_identities_in_core_expr(
     expr: &mut CoreExpr,
     constructor_identities: &HashMap<String, String>,
 ) {
+    if let CoreExpr::RemoteCall {
+        module,
+        function,
+        type_args,
+        args,
+    } = expr
+    {
+        let key = format!("{module}.{function}");
+        if function == "new" {
+            if let Some(identity) = constructor_identities.get(&key) {
+                for arg in args.iter_mut() {
+                    resolve_constructor_identities_in_core_expr(arg, constructor_identities);
+                }
+                let constructor = identity.rsplit('.').next().unwrap_or(identity).to_owned();
+                *expr = CoreExpr::ConstructorCall {
+                    constructor,
+                    constructor_identity: Some(identity.clone()),
+                    type_args: std::mem::take(type_args),
+                    args: std::mem::take(args),
+                };
+                return;
+            }
+        }
+    }
     match expr {
         CoreExpr::Int(_)
         | CoreExpr::Float(_)

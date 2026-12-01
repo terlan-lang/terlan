@@ -2,6 +2,17 @@
 
 use crate::self_host_ir::BackendEnvelope;
 
+/// Canonical NativeIR identity produced independently from Rust Core and ABI-1.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct NativeIrEquivalenceReport {
+    /// Canonically ordered lowered module names.
+    pub modules: Vec<String>,
+    /// NativeIR fingerprints produced from the Rust frontend's checked Core.
+    pub rust_core_fingerprints: Vec<String>,
+    /// NativeIR fingerprints produced from the self-hosted ABI-1 request.
+    pub self_hosted_fingerprints: Vec<String>,
+}
+
 /// Failure while admitting self-hosted metadata or emitting a native application.
 #[derive(Debug)]
 pub struct NativeBackendError(terlan_runtime_abi::BoundaryError);
@@ -49,6 +60,19 @@ impl From<NativeBackendError> for String {
 
 #[cfg(feature = "native-codegen")]
 fn validate_envelopes(envelopes: &[BackendEnvelope]) -> Result<(), NativeBackendError> {
+    let Some(first) = envelopes.first() else {
+        return Err("error[self-host.native-adapter.target]: application has no envelopes".into());
+    };
+    if envelopes
+        .iter()
+        .any(|envelope| envelope.target != first.target)
+    {
+        return Err((format!(
+            "error[self-host.native-adapter.target]: application envelopes use mixed targets; expected `{}`",
+            first.target,
+        ))
+        .into());
+    }
     for envelope in envelopes {
         let diagnostics = crate::self_host_ir::validate(envelope);
         if !diagnostics.is_empty() {
@@ -59,6 +83,55 @@ fn validate_envelopes(envelopes: &[BackendEnvelope]) -> Result<(), NativeBackend
         }
     }
     Ok(())
+}
+
+/// Requires Rust Core and self-hosted ABI-1 to produce identical canonical NativeIR.
+///
+/// This comparison intentionally happens before Cranelift. Native object bytes contain
+/// format and toolchain details that are not compiler-semantic evidence; exact NativeIR
+/// equality proves that both frontend paths submit the same request to Cranelift.
+#[cfg(feature = "native-codegen")]
+pub fn compare_native_ir(
+    rust_cores: &[crate::terlan_typeck::CoreModule],
+    envelopes: &[BackendEnvelope],
+) -> Result<NativeIrEquivalenceReport, NativeBackendError> {
+    validate_envelopes(envelopes)?;
+    if rust_cores.len() != envelopes.len() {
+        return Err((format!(
+            "error[self-host.native-equivalence.cardinality]: {} Rust Core modules cannot be compared with {} self-hosted envelopes",
+            rust_cores.len(),
+            envelopes.len(),
+        ))
+        .into());
+    }
+    let rust_references = rust_cores.iter().collect::<Vec<_>>();
+    let rust_modules =
+        crate::compiler::native_ir::NativeModule::lower_application(&rust_references)
+            .map_err(|error| format!("error[self-host.native-equivalence.rust-core]: {error}"))?;
+    let self_hosted_modules = crate::compiler::native_ir::lower_self_hosted_application(envelopes)
+        .map_err(|error| format!("error[self-host.native-equivalence.abi-1]: {error}"))?;
+    let rust_fingerprints = rust_modules
+        .iter()
+        .map(crate::compiler::native_ir::NativeModule::fingerprint_sha256)
+        .collect::<Vec<_>>();
+    let self_hosted_fingerprints = self_hosted_modules
+        .iter()
+        .map(crate::compiler::native_ir::NativeModule::fingerprint_sha256)
+        .collect::<Vec<_>>();
+    if rust_modules != self_hosted_modules {
+        return Err((format!(
+            "error[self-host.native-equivalence.mismatch]: Rust Core NativeIR {rust_fingerprints:?} differs from self-hosted ABI-1 NativeIR {self_hosted_fingerprints:?}",
+        ))
+        .into());
+    }
+    Ok(NativeIrEquivalenceReport {
+        modules: rust_modules
+            .iter()
+            .map(|module| module.name.clone())
+            .collect(),
+        rust_core_fingerprints: rust_fingerprints,
+        self_hosted_fingerprints,
+    })
 }
 
 #[cfg(feature = "native-codegen")]
@@ -157,6 +230,18 @@ pub fn emit_object(envelope: &BackendEnvelope) -> Result<Vec<u8>, NativeBackendE
         .map_err(NativeBackendError::from)
 }
 
+/// Reports that NativeIR equivalence requires the native code-generation feature.
+#[cfg(not(feature = "native-codegen"))]
+pub fn compare_native_ir(
+    _rust_cores: &[crate::terlan_typeck::CoreModule],
+    _envelopes: &[BackendEnvelope],
+) -> Result<NativeIrEquivalenceReport, NativeBackendError> {
+    Err(
+        ("error[self-host.native-equivalence.feature]: native-codegen is disabled".to_string())
+            .into(),
+    )
+}
+
 /// Emits one actor-aware object after validating both Core IR and actor metadata.
 #[cfg(feature = "native-codegen")]
 pub fn emit_actor_object(
@@ -222,6 +307,20 @@ pub fn publish_application_image(
     validate_envelopes(envelopes)?;
     crate::commands::build::vm_artifact::native_image::publish_self_hosted_application_image(
         output, envelopes,
+    )
+    .map_err(NativeBackendError::from)
+}
+
+/// Publishes one ordinary sealed TVM image with finite-sum authority.
+#[cfg(feature = "native-codegen")]
+pub fn publish_typed_application_image(
+    envelopes: &[BackendEnvelope],
+    variants: crate::self_host_variant_ir::VariantCatalog,
+    output: &std::path::Path,
+) -> Result<(), NativeBackendError> {
+    validate_envelopes(envelopes)?;
+    crate::commands::build::vm_artifact::native_image::publish_self_hosted_typed_application_image(
+        output, envelopes, variants,
     )
     .map_err(NativeBackendError::from)
 }

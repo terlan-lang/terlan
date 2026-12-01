@@ -1,6 +1,12 @@
-/**
- * JavaScript's `undefined` value at target boundaries.
- */
 module std.js.Undefined.
 
+/**
+ * The JavaScript `undefined` value in a host type argument.
+ */
 pub opaque type Undefined.
+
+/**
+ * Returns the JavaScript `undefined` value.
+ */
+pub value(): Undefined ->
+    native.

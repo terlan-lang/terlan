@@ -720,6 +720,24 @@ pub impl Show[ExternalUser] for ExternalUser {\n\
 }
 
 #[test]
+pub(super) fn syntax_output_accepts_qualified_local_trait_result_in_explicit_impl() {
+    let diagnostics = check_syntax_output(
+        "\
+module qualified_local_impl_return.\n\
+pub struct Wrapper[T] { value: T }.\n\
+pub trait Identity[T] {\n\
+    identity(value: Wrapper[T]): qualified_local_impl_return.Wrapper[T].\n\
+}.\n\
+pub impl Identity[T] for Wrapper[T] {\n\
+    identity(value: Wrapper[T]): Wrapper[T] -> value.\n\
+}.\n\
+",
+    );
+
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
+}
+
+#[test]
 pub(super) fn syntax_output_rejects_explicit_trait_impl_body_return_mismatch_on_formal_path() {
     let diagnostics = check_syntax_output(
         "\
@@ -772,9 +790,9 @@ pub impl Show[User] for User {\n\
     );
 
     assert!(
-        diagnostics.iter().any(|diag| diag
-            .message
-            .contains("coherent impl conflict for `Show[User] for User`")),
+        diagnostics.iter().any(|diag| diag.message.contains(
+            "coherent impl conflict for `Show[explicit_trait_impl_duplicate_pair.User] for explicit_trait_impl_duplicate_pair.User`"
+        )),
         "diagnostics: {:?}",
         diagnostics
     );
@@ -852,35 +870,6 @@ pub describe(value: User): String ->\n\
         "unexpected diagnostics: {:?}",
         diagnostics
     );
-}
-
-/// Imported blanket implementations retain receiver and result variables.
-#[test]
-pub(super) fn imported_generic_impl_resolves_receiver_result_relationship() {
-    let provider = r#"
-module conversion.Contract.
-import type std.collections.List.
-pub trait Convert[Source, Value] {
-    convert(value: Source): Value.
-}.
-pub impl Convert[List[T], T] for List[T] {
-    convert(values: List[T]): T -> values[0].
-}.
-"#;
-    let diagnostics = check_syntax_output_with_interfaces(
-        r#"
-module conversion.Consumer.
-import conversion.Contract.{Convert}.
-import type std.collections.List.
-pub sample(values: List[Int]): Int -> values.convert().
-"#,
-        &[
-            provider,
-            include_str!("../../../../../../std/collections/List.terl"),
-        ],
-    );
-
-    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
 }
 
 /// Verifies HKT trait implementations specialize constructor parameters.

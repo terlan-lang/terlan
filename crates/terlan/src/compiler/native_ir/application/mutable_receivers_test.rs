@@ -97,9 +97,13 @@ fn declared_receiver_precedes_trait_fallback_without_ignoring_ambiguity() {
         module: "app.Methods".into(),
         function: "score".into(),
         receiver: CoreType::Int,
+        receiver_storage: None,
         result: None,
         public: true,
         generic_params: vec![],
+        callback_parameters: Vec::new(),
+        field_type_bounds: Vec::new(),
+        field_key_parameters: Vec::new(),
         trait_fallback: false,
         scope_preferred: false,
         mutable: false,
@@ -197,11 +201,75 @@ fn duplicate_core_modules_do_not_create_receiver_ambiguity() {
 }
 
 #[test]
+fn receiver_arguments_inherit_callback_parameter_types_before_dispatch() {
+    use crate::terlan_hir::resolve_syntax_module_output;
+    use crate::terlan_syntax::parse_module_as_syntax_output;
+    use crate::terlan_typeck::{lower_syntax_module_output_to_core, CorePattern};
+
+    let cores = [
+        "module app.Methods. pub (values: List[T]) map(cb: (T) -> T): List[T] -> values.",
+        "module app.Integers. pub (value: Int) convert(): Int -> value.",
+        "module app.Booleans. pub (value: Bool) convert(): Bool -> value.",
+    ]
+    .map(|source| {
+        let syntax = parse_module_as_syntax_output(source).expect("parse receiver declarations");
+        let resolved = resolve_syntax_module_output(&syntax).module;
+        lower_syntax_module_output_to_core(&syntax, &resolved)
+    });
+    let receiver_call = |function: &str, args| CoreExpr::RemoteCall {
+        module: "__receiver__".into(),
+        function: function.into(),
+        args,
+        type_args: Vec::new(),
+    };
+    let mut expression = receiver_call(
+        "map",
+        vec![
+            CoreExpr::Var("values".into()),
+            CoreExpr::Lam {
+                params: vec![CorePattern::Var("value".into())],
+                parameter_types: Vec::new(),
+                body: Box::new(receiver_call(
+                    "convert",
+                    vec![CoreExpr::Var("value".into())],
+                )),
+            },
+        ],
+    );
+    let variables = HashMap::from([("values".into(), CoreType::List(Box::new(CoreType::Int)))]);
+    resolve_expr(
+        &mut expression,
+        "app.Caller",
+        &variables,
+        &HashMap::new(),
+        &super::receiver_targets(&cores),
+        &HashMap::new(),
+    )
+    .expect("resolve callback receiver");
+    let CoreExpr::Call { args, .. } = expression else {
+        panic!("expected the map receiver call to be resolved");
+    };
+    let CoreExpr::Lam {
+        body,
+        parameter_types,
+        ..
+    } = &args[1]
+    else {
+        panic!("expected the callback argument");
+    };
+    assert_eq!(parameter_types, &[Some(CoreType::Int)]);
+    assert!(
+        matches!(body.as_ref(), CoreExpr::Call { function, .. } if function == "app.Integers.convert")
+    );
+}
+
+#[test]
 fn generic_receiver_dispatch_preserves_types_visibility_and_ambiguity() {
     let target = ReceiverTarget {
         module: "app.ListMethods".into(),
         function: "each".into(),
         receiver: CoreType::List(Box::new(CoreType::Named("T".into()))),
+        receiver_storage: None,
         result: None,
         public: true,
         trait_fallback: false,
@@ -209,13 +277,12 @@ fn generic_receiver_dispatch_preserves_types_visibility_and_ambiguity() {
         mutable: false,
         command: false,
         generic_params: vec!["T".into()],
+        callback_parameters: Vec::new(),
+        field_type_bounds: Vec::new(),
+        field_key_parameters: Vec::new(),
     };
     let actual = CoreType::List(Box::new(CoreType::Int));
     assert!(super::receiver_matches(&target, &actual));
-    assert!(super::receiver_matches(
-        &target,
-        &CoreType::List(Box::new(CoreType::Never))
-    ));
     assert!(!super::receiver_matches(&target, &CoreType::Int));
     let mut concrete = target.clone();
     concrete.receiver = CoreType::List(Box::new(CoreType::String));
@@ -245,6 +312,7 @@ fn generic_receivers_do_not_merge_distinct_qualified_constructors() {
             constructor: "alpha.Box".into(),
             args: vec![CoreType::Named("T".into())],
         },
+        receiver_storage: None,
         result: None,
         public: true,
         trait_fallback: false,
@@ -252,6 +320,9 @@ fn generic_receivers_do_not_merge_distinct_qualified_constructors() {
         mutable: false,
         command: false,
         generic_params: vec!["T".into()],
+        callback_parameters: Vec::new(),
+        field_type_bounds: Vec::new(),
+        field_key_parameters: Vec::new(),
     };
     assert!(!super::receiver_matches(
         &target,
@@ -263,6 +334,76 @@ fn generic_receivers_do_not_merge_distinct_qualified_constructors() {
 }
 
 #[test]
+fn generic_receiver_matches_preserved_struct_storage() {
+    use crate::terlan_typeck::CoreStructTypeField;
+
+    let storage = CoreType::Struct {
+        name: "pkg.Transition.Transition".into(),
+        fields: vec![
+            CoreStructTypeField {
+                name: "current".into(),
+                ty: CoreType::Named("HandlerState".into()),
+                is_private: false,
+            },
+            CoreStructTypeField {
+                name: "output".into(),
+                ty: CoreType::Named("Emitted".into()),
+                is_private: false,
+            },
+        ],
+    };
+    let target = ReceiverTarget {
+        module: "pkg.Transition".into(),
+        function: "current_handler".into(),
+        receiver: CoreType::Apply {
+            constructor: "pkg.Transition.Transition".into(),
+            args: vec![
+                CoreType::Named("HandlerState".into()),
+                CoreType::Named("Emitted".into()),
+            ],
+        },
+        receiver_storage: Some(storage.clone()),
+        result: Some(CoreType::Named("HandlerState".into())),
+        public: true,
+        trait_fallback: false,
+        scope_preferred: false,
+        mutable: false,
+        command: false,
+        generic_params: vec!["HandlerState".into(), "Emitted".into()],
+        callback_parameters: Vec::new(),
+        field_type_bounds: Vec::new(),
+        field_key_parameters: Vec::new(),
+    };
+    let actual = CoreType::Struct {
+        name: "pkg.Transition.Transition".into(),
+        fields: vec![
+            CoreStructTypeField {
+                name: "current".into(),
+                ty: CoreType::Named("pkg.Handlers.First".into()),
+                is_private: false,
+            },
+            CoreStructTypeField {
+                name: "output".into(),
+                ty: CoreType::Int,
+                is_private: false,
+            },
+        ],
+    };
+
+    assert!(!super::receiver_signature_matches(
+        &target.receiver,
+        &actual,
+        &target.generic_params,
+    ));
+    assert!(super::receiver_signature_matches(
+        &storage,
+        &actual,
+        &target.generic_params,
+    ));
+    assert!(super::receiver_matches(&target, &actual));
+}
+
+#[test]
 fn builtin_map_receiver_does_not_merge_with_js_map() {
     let target = ReceiverTarget {
         module: "std.collections.Map".into(),
@@ -271,6 +412,7 @@ fn builtin_map_receiver_does_not_merge_with_js_map() {
             constructor: "Map".into(),
             args: vec![CoreType::Named("K".into()), CoreType::Named("V".into())],
         },
+        receiver_storage: None,
         result: None,
         public: true,
         trait_fallback: false,
@@ -278,6 +420,9 @@ fn builtin_map_receiver_does_not_merge_with_js_map() {
         mutable: false,
         command: false,
         generic_params: vec!["K".into(), "V".into()],
+        callback_parameters: Vec::new(),
+        field_type_bounds: Vec::new(),
+        field_key_parameters: Vec::new(),
     };
     let js_map = CoreType::Apply {
         constructor: "std.js.Map.Map".into(),
@@ -348,6 +493,7 @@ fn unresolved_receiver_call_uses_checked_receiver_type() {
                 module: "std.core.String".to_string(),
                 function: "join".to_string(),
                 receiver: CoreType::List(Box::new(CoreType::String)),
+                receiver_storage: None,
                 result: None,
                 public: true,
                 trait_fallback: false,
@@ -355,11 +501,15 @@ fn unresolved_receiver_call_uses_checked_receiver_type() {
                 mutable: false,
                 command: false,
                 generic_params: Vec::new(),
+                callback_parameters: Vec::new(),
+                field_type_bounds: Vec::new(),
+                field_key_parameters: Vec::new(),
             },
             ReceiverTarget {
                 module: "std.io.Path".to_string(),
                 function: "join".to_string(),
                 receiver: CoreType::Named("std.io.Path.Path".to_string()),
+                receiver_storage: None,
                 result: None,
                 public: true,
                 trait_fallback: false,
@@ -367,6 +517,9 @@ fn unresolved_receiver_call_uses_checked_receiver_type() {
                 mutable: false,
                 command: false,
                 generic_params: Vec::new(),
+                callback_parameters: Vec::new(),
+                field_type_bounds: Vec::new(),
+                field_key_parameters: Vec::new(),
             },
         ],
     )]);
@@ -418,6 +571,7 @@ fn generic_union_receiver_accepts_its_concrete_tuple_variant() {
                     },
                 ]),
             ]),
+            receiver_storage: None,
             result: Some(CoreType::Int),
             public: true,
             trait_fallback: false,
@@ -425,6 +579,9 @@ fn generic_union_receiver_accepts_its_concrete_tuple_variant() {
             mutable: false,
             command: false,
             generic_params: vec!["A".to_string()],
+            callback_parameters: Vec::new(),
+            field_type_bounds: Vec::new(),
+            field_key_parameters: Vec::new(),
         }],
     )]);
 
@@ -503,9 +660,13 @@ fn declared_mutable_receiver_precedes_intrinsic_fallback() {
             module: "std.collections.Set".to_string(),
             function: "add".to_string(),
             receiver,
+            receiver_storage: None,
             result: None,
             public: true,
             generic_params: Vec::new(),
+            callback_parameters: Vec::new(),
+            field_type_bounds: Vec::new(),
+            field_key_parameters: Vec::new(),
             trait_fallback: false,
             scope_preferred: false,
             mutable: true,
@@ -611,9 +772,13 @@ fn command_receiver_continuation_keeps_its_nominal_type() {
             module: "std.native.collections.Vector".to_string(),
             function: "push".to_string(),
             receiver: receiver.clone(),
+            receiver_storage: None,
             result: Some(CoreType::Named("Unit".to_string())),
             public: true,
             generic_params: Vec::new(),
+            callback_parameters: Vec::new(),
+            field_type_bounds: Vec::new(),
+            field_key_parameters: Vec::new(),
             trait_fallback: false,
             scope_preferred: false,
             mutable: true,

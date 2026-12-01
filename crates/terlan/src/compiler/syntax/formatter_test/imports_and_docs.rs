@@ -447,6 +447,19 @@ pub slice_typechecks(receiver: ArrayBuffer, begin: std.js.Number.JsNumber, end: 
     assert!(!output.contains("std.js.Number.JsNumber"));
 }
 
+#[test]
+pub(super) fn formatter_preserves_qualified_types_with_the_same_leaf_name() {
+    let output = crate::terlan_syntax::format_interface_source_module(
+        "module host.ScopeAlias.
+         pub first(value: host.first.Scope): host.first.Scope.
+         pub second(value: host.second.Scope): host.second.Scope.",
+    )
+    .expect("format both scope types");
+    assert!(output.contains("import type host.first.{Scope}."));
+    assert!(output.contains("pub second(value: host.second.Scope): host.second.Scope."));
+    assert!(!output.contains("import type host.second.{Scope}."));
+}
+
 /// Verifies repeated fully-qualified value calls are promoted to imports.
 ///
 /// Inputs:

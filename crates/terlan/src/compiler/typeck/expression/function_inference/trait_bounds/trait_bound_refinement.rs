@@ -17,13 +17,17 @@ pub(crate) fn refine_call_local_trait_bounds(
     call_local_var_floor: TypeVarId,
 ) {
     for bound in &scheme.bounds {
-        if bound.trait_name == STRUCTURAL_IMPLICATION_BOUND {
+        if bound.trait_name == STRUCTURAL_IMPLICATION_BOUND
+            || js_record_field_bound(&bound.trait_name, ctx).is_some()
+            || is_js_record_string_key_bound(&bound.trait_name, ctx)
+            || js_record_payload_bound(&bound.trait_name, ctx).is_some()
+            || is_typescript_method_bound(&bound.trait_name, ctx)
+        {
             continue;
         }
-        let candidates = trait_bound_implementation_candidates(&bound.trait_name, ctx);
-        if candidates.is_empty() {
+        let Some(candidates) = ctx.trait_bound_impl_type_args.get(&bound.trait_name) else {
             continue;
-        }
+        };
         let resolved = bound
             .trait_args
             .iter()
@@ -46,7 +50,7 @@ pub(crate) fn refine_call_local_trait_bounds(
         }
 
         let mut refinements = Vec::<(Vec<Type>, HashMap<TypeVarId, Type>)>::new();
-        for candidate in &candidates {
+        for candidate in candidates {
             if candidate.len() != resolved.len() {
                 continue;
             }

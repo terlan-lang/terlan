@@ -217,6 +217,8 @@ pub(super) fn binary_operator(opcode: &str) -> Option<NativeBinaryOperator> {
         "multiply-small" | "mul-small" | "binary-*" => Some(NativeBinaryOperator::Multiply),
         "divide-small" | "div-small" | "binary-/" => Some(NativeBinaryOperator::Divide),
         "remainder-small" | "rem-small" | "binary-%" => Some(NativeBinaryOperator::Remainder),
+        "binary-and" => Some(NativeBinaryOperator::BitAnd),
+        "binary-or" => Some(NativeBinaryOperator::BitOr),
         "equal" | "equal-exact" | "binary-==" => Some(NativeBinaryOperator::Equal),
         "not-equal-exact" | "binary-!=" => Some(NativeBinaryOperator::NotEqual),
         "less-small" | "binary-<" => Some(NativeBinaryOperator::LessThan),
@@ -225,6 +227,34 @@ pub(super) fn binary_operator(opcode: &str) -> Option<NativeBinaryOperator> {
         "greater-equal-small" | "binary->=" => Some(NativeBinaryOperator::GreaterThanOrEqual),
         _ => None,
     }
+}
+
+pub(super) fn select_expression(
+    instruction: &IrInstruction,
+    result_type: NativeType,
+    values: &ValueCatalog,
+) -> Result<NativeExpr, String> {
+    let [condition_name, selected_name, fallback_name] = instruction.operands.as_slice() else {
+        return Err(adapter_error(
+            "select",
+            "select requires condition, selected, and fallback operands",
+        ));
+    };
+    let (condition, condition_type) = value_operand(condition_name, values)?;
+    let (selected, selected_type) = value_operand(selected_name, values)?;
+    let (fallback, fallback_type) = value_operand(fallback_name, values)?;
+    if condition_type != NativeType::Bool {
+        return Err(adapter_error("select", "select condition must be Bool"));
+    }
+    if selected_type != result_type || fallback_type != result_type {
+        return Err(adapter_error(
+            "select",
+            "select branches must match the declared result type",
+        ));
+    }
+    Ok(NativeExpr::If {
+        clauses: vec![(condition, selected), (NativeExpr::Bool(true), fallback)],
+    })
 }
 
 pub(super) fn binary_expression(
@@ -260,6 +290,30 @@ pub(super) fn binary_expression(
             format!("comparison `{}` must produce Bool", instruction.opcode),
         ));
     }
+    let equality = matches!(
+        operator,
+        NativeBinaryOperator::Equal | NativeBinaryOperator::NotEqual
+    );
+    let managed_semantic = match left_type {
+        NativeType::ManagedRef(semantic) => Some(semantic),
+        NativeType::StringRef => Some(managed_string_semantic_id()),
+        NativeType::BytesRef => Some(managed_bytes_semantic_id()),
+        NativeType::BinaryRef => Some(managed_binary_semantic_id()),
+        _ => None,
+    };
+    if equality {
+        if let Some(semantic) = managed_semantic {
+            let expression = NativeExpr::ManagedOperation {
+                encoded: Arc::from(encode_managed_value_equal_operation(semantic)),
+                args: vec![left, right],
+            };
+            return Ok(if operator == NativeBinaryOperator::NotEqual {
+                NativeExpr::Not(Box::new(expression))
+            } else {
+                expression
+            });
+        }
+    }
     if !comparison && result_type != left_type {
         return Err(adapter_error(
             "binary",
@@ -269,7 +323,16 @@ pub(super) fn binary_expression(
             ),
         ));
     }
-    if !matches!(left_type, NativeType::Int | NativeType::Float) {
+    let boolean_operator = left_type == NativeType::Bool
+        && matches!(
+            operator,
+            NativeBinaryOperator::BitAnd | NativeBinaryOperator::BitOr
+        );
+    let scalar_equality = equality && matches!(left_type, NativeType::Bool | NativeType::Atom);
+    if !matches!(left_type, NativeType::Int | NativeType::Float)
+        && !boolean_operator
+        && !scalar_equality
+    {
         return Err(adapter_error(
             "binary",
             format!(
@@ -297,6 +360,16 @@ pub(super) fn local_call(
         .operands
         .split_first()
         .ok_or_else(|| adapter_error("call", "local call has no callable identity"))?;
+    if callee == "[" && arguments.is_empty() {
+        let (expression, constructor_type) = empty_collection_call(instruction, values)?;
+        if constructor_type != result_type {
+            return Err(adapter_error(
+                "collection_construct",
+                "empty collection constructor disagrees with its declared result type",
+            ));
+        }
+        return Ok(expression);
+    }
     invoke_call(
         module_name,
         callee,
@@ -305,6 +378,51 @@ pub(super) fn local_call(
         values,
         functions,
     )
+}
+
+pub(super) fn empty_collection_call(
+    instruction: &IrInstruction,
+    values: &ValueCatalog,
+) -> Result<(NativeExpr, NativeType), String> {
+    let constructor = instruction
+        .type_name
+        .split_once('[')
+        .map_or(instruction.type_name.as_str(), |(name, _)| name)
+        .trim()
+        .rsplit('.')
+        .next()
+        .unwrap_or_default();
+    match constructor {
+        "List" => {
+            let result_type = native_type(&instruction.type_name)?;
+            let expression = super::super::self_host_managed_layouts::collection_expr(
+                "put-list",
+                &instruction.type_name,
+                Vec::new(),
+            )?
+            .ok_or_else(|| {
+                adapter_error(
+                    "collection_construct",
+                    "empty List constructor has no managed lowering",
+                )
+            })?;
+            Ok((expression, result_type))
+        }
+        "Map" => {
+            let mut empty = instruction.clone();
+            empty.opcode = "put-map".to_owned();
+            empty.operands.clear();
+            empty.operand_types.clear();
+            map_construct_expr(&empty, values)
+        }
+        _ => Err(adapter_error(
+            "collection_construct",
+            format!(
+                "zero-argument `[` constructor requires List or Map result type, found `{}`",
+                instruction.type_name
+            ),
+        )),
+    }
 }
 
 pub(super) fn invoke_call(
@@ -363,19 +481,31 @@ pub(super) fn invoke_call(
 
 pub(super) fn imported_call(
     instruction: &IrInstruction,
+    current_module: &str,
     result_type: NativeType,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
 ) -> Result<NativeExpr, String> {
     match instruction.operands.as_slice() {
-        [module_name, callee, arguments @ ..] => invoke_call(
-            module_name,
-            callee,
-            arguments,
-            result_type,
-            values,
-            functions,
-        ),
+        [module_name, callee, arguments @ ..] => {
+            let module_name = resolve_import_module(
+                module_name,
+                current_module,
+                callee,
+                arguments,
+                result_type,
+                values,
+                functions,
+            )?;
+            invoke_call(
+                &module_name,
+                callee,
+                arguments,
+                result_type,
+                values,
+                functions,
+            )
+        }
         _ => Err(adapter_error(
             "call",
             "imported call has no module or callable identity",
@@ -408,22 +538,94 @@ pub(super) fn local_mutable_call(
 
 pub(super) fn imported_mutable_call(
     instruction: &IrInstruction,
+    current_module: &str,
     result_type: NativeType,
     values: &ValueCatalog,
     functions: &FunctionCatalog,
 ) -> Result<NativeExpr, String> {
     match instruction.operands.as_slice() {
-        [module_name, callee, _place, arguments @ ..] => invoke_call(
-            module_name,
-            callee,
-            arguments,
-            result_type,
-            values,
-            functions,
-        ),
+        [module_name, callee, _place, arguments @ ..] => {
+            let module_name = resolve_import_module(
+                module_name,
+                current_module,
+                callee,
+                arguments,
+                result_type,
+                values,
+                functions,
+            )?;
+            invoke_call(
+                &module_name,
+                callee,
+                arguments,
+                result_type,
+                values,
+                functions,
+            )
+        }
         _ => Err(adapter_error(
             "call",
             "imported mutable call has no module, callable, place, or receiver operand",
+        )),
+    }
+}
+
+fn resolve_import_module(
+    requested_module: &str,
+    current_module: &str,
+    callee: &str,
+    arguments: &[String],
+    result_type: NativeType,
+    values: &ValueCatalog,
+    functions: &FunctionCatalog,
+) -> Result<String, String> {
+    if !requested_module.is_empty() {
+        return Ok(requested_module.to_owned());
+    }
+    let argument_types = arguments
+        .iter()
+        .map(|argument| value_operand(argument, values).map(|(_, value_type)| value_type))
+        .collect::<Result<Vec<_>, _>>()?;
+    let matches_signature = |target: &LocalFunction| {
+        target.result == result_type && target.parameters == argument_types
+    };
+    if functions
+        .get(&(
+            current_module.to_owned(),
+            callee.to_owned(),
+            arguments.len(),
+        ))
+        .is_some_and(matches_signature)
+    {
+        return Ok(current_module.to_owned());
+    }
+    let candidates = functions
+        .iter()
+        .filter(|((_, name, arity), target)| {
+            name == callee && *arity == arguments.len() && matches_signature(target)
+        })
+        .map(|((module, _, _), _)| module)
+        .collect::<Vec<_>>();
+    match candidates.as_slice() {
+        [module] => Ok((*module).clone()),
+        [] => Err(adapter_error(
+            "call",
+            format!(
+                "callable `{callee}/{}` has no signature-compatible owner",
+                arguments.len()
+            ),
+        )),
+        _ => Err(adapter_error(
+            "call",
+            format!(
+                "callable `{callee}/{}` has ambiguous signature-compatible owners: {}",
+                arguments.len(),
+                candidates
+                    .into_iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         )),
     }
 }

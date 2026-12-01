@@ -1,4 +1,5 @@
 use super::*;
+use crate::terlan_hir::FunctionSignature;
 
 /// Infers an explicit remote call.
 ///
@@ -26,6 +27,7 @@ pub(super) fn infer_syntax_remote_call(
         types: arg_types,
         type_args,
         names: arg_names,
+        ..
     } = arguments;
     let (trait_remote_name, explicit_trait_type_arg) =
         split_explicit_trait_call_target(module_name, ctx);
@@ -216,6 +218,14 @@ pub(super) fn infer_syntax_remote_call(
     if let Some(interface) = ctx.interface_map.get(resolved_module_name) {
         let candidate_signatures =
             interface_function_signatures(interface, function_name, arg_types.len());
+        let contextual_args = contextualize_imported_call_literals(
+            arguments,
+            &candidate_signatures,
+            interface,
+            ctx,
+            subst,
+        );
+        let arg_types = contextual_args.as_deref().unwrap_or(arg_types);
         let effective_arg_types = if !candidate_signatures.is_empty() {
             let mut default_errors = Vec::new();
             match complete_defaulted_imported_call_args_for_any_signature(
@@ -236,16 +246,20 @@ pub(super) fn infer_syntax_remote_call(
         } else {
             arg_types.to_vec()
         };
-        match infer_interface_function_overload_with_selection(
+        match host_array_arguments::infer_interface_call(
             interface,
             function_name,
             &format!("{}.{}", resolved_module_name, function_name),
+            arguments,
             &effective_arg_types,
-            type_args,
             ctx,
             subst,
         ) {
-            Ok(Some((ty, signature))) => {
+            Ok(Some((ty, signature, adapters))) => {
+                crate::terlan_typeck::checked_receiver_calls::record_host_array_arguments(
+                    arguments.call,
+                    adapters,
+                );
                 call_observations::accepted(call_observations::interface_target(
                     resolved_module_name,
                     signature,
@@ -258,16 +272,25 @@ pub(super) fn infer_syntax_remote_call(
                 return Type::Dynamic;
             }
         }
+        let constructor_name = if function_name == "new" {
+            interface_default_constructor_name(interface, resolved_module_name)
+                .unwrap_or(function_name)
+        } else {
+            function_name
+        };
         if let Some(schemes) = parse_interface_constructor_schemes(
-            interface.constructors.get(function_name).map(Vec::as_slice),
+            interface
+                .constructors
+                .get(constructor_name)
+                .map(Vec::as_slice),
             interface,
             ctx.aliases,
         ) {
             if let Some(constructed) = infer_constructor_schemes(
-                function_name,
+                constructor_name,
                 &schemes,
                 arg_types,
-                arg_names,
+                arguments.call,
                 ctx,
                 subst,
                 errors,
@@ -289,7 +312,7 @@ pub(super) fn infer_syntax_remote_call(
                 function_name,
                 &schemes,
                 arg_types,
-                arg_names,
+                arguments.call,
                 ctx,
                 subst,
                 errors,
@@ -359,6 +382,110 @@ pub(super) fn infer_syntax_remote_call(
         ctx,
     ));
     Type::Dynamic
+}
+
+/// Preserves literal argument types required by generated bounds.
+pub(super) fn contextualize_imported_call_literals(
+    arguments: SyntaxCallArguments<'_>,
+    candidates: &[&FunctionSignature],
+    interface: &ModuleInterface,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Option<Vec<Type>> {
+    if candidates.is_empty()
+        || candidates.iter().any(|signature| {
+            signature.generic_bounds.is_empty()
+                && signature
+                    .generic_params
+                    .iter()
+                    .all(|param| !param.contains("=>"))
+        })
+    {
+        return None;
+    }
+    let mut types = None;
+    let schemes = std::cell::OnceCell::new();
+    for (index, (ty, expression)) in arguments
+        .types
+        .iter()
+        .zip(arguments.expressions)
+        .enumerate()
+    {
+        if !matches!(
+            expression.kind,
+            SyntaxExprKind::Binary
+                | SyntaxExprKind::Map
+                | SyntaxExprKind::Fun
+                | SyntaxExprKind::Call
+                | SyntaxExprKind::Tuple
+                | SyntaxExprKind::List
+                | SyntaxExprKind::Array
+        ) {
+            continue;
+        }
+        let name = arguments.names.get(index).and_then(Option::as_deref);
+        let schemes = schemes.get_or_init(|| {
+            candidates
+                .iter()
+                .map(|signature| parse_interface_signature(signature, interface, ctx.aliases))
+                .collect::<Vec<_>>()
+        });
+        let all_params = |check: &mut dyn FnMut(&FunctionScheme, &Type) -> bool| {
+            candidates.iter().zip(schemes).all(|(signature, scheme)| {
+                let slot = match name {
+                    Some(name) => signature
+                        .params
+                        .iter()
+                        .position(|parameter| parameter.name == name),
+                    None => Some(index),
+                };
+                scheme.as_ref().zip(slot).is_some_and(|(scheme, slot)| {
+                    scheme
+                        .params
+                        .get(slot)
+                        .is_some_and(|param| check(scheme, param))
+                })
+            })
+        };
+        let mut widened_fields = None;
+        if arguments.type_args.is_empty()
+            && all_params(&mut |scheme, param| {
+                let Some(fields) = const_method_parameter(scheme, param, ctx) else {
+                    return false;
+                };
+                if widened_fields.is_some_and(|previous| previous != fields) {
+                    return false;
+                }
+                widened_fields = Some(fields);
+                true
+            })
+        {
+            let narrowed = const_method_argument_type(
+                expression,
+                ty,
+                arguments.locals,
+                ctx,
+                subst,
+                widened_fields.unwrap_or_default(),
+            );
+            if narrowed != *ty {
+                types.get_or_insert_with(|| arguments.types.to_vec())[index] = narrowed;
+            }
+        } else if *ty == Type::Binary
+            && expression.kind == SyntaxExprKind::Binary
+            && all_params(&mut |scheme, param| is_key_argument(scheme, param, ctx))
+        {
+            if let Some(literal) = expression
+                .text
+                .as_deref()
+                .and_then(|text| serde_json::from_str::<String>(text).ok())
+            {
+                types.get_or_insert_with(|| arguments.types.to_vec())[index] =
+                    Type::LiteralAtom(literal);
+            }
+        }
+    }
+    types
 }
 
 /// Infers the compiler-owned zero-value `Memory.layout_of[T]()` operation.
@@ -466,14 +593,23 @@ pub(crate) fn trait_method_candidate_matches_call(
     ctx: &ExprInferContext,
     subst: &HashMap<TypeVarId, Type>,
 ) -> bool {
-    // Imported conformance variables start at zero, just like variables in the
-    // calling declaration. Freshen the candidate before matching so a caller's
-    // `V` cannot accidentally become the candidate's unrelated `K`.
-    let first_var = next_function_type_var(arg_types, subst).max(ctx.fresh_type_var_floor);
-    let candidate_scheme = instantiate_function_scheme_from(&candidate.scheme, first_var);
-    if let (Some(first_param_type), Some(first_arg_type)) =
-        (candidate_scheme.params.first(), arg_types.first())
-    {
+    // Candidate schemes and caller locals have independent variable namespaces.
+    // Freshen the owner with the method before testing either shape against the caller.
+    let mut scheme = candidate.scheme.clone();
+    scheme
+        .params
+        .extend(candidate.impl_type_args.first().cloned());
+    let floor = next_function_type_var(arg_types, subst)
+        .max(ctx.fresh_type_var_floor)
+        .max(ctx.next_inference_var.get());
+    let instantiated = ctx.instantiate_function(&scheme, floor);
+    if let (Some(first_param_type), Some(first_arg_type)) = (
+        instantiated
+            .params
+            .first()
+            .filter(|_| !candidate.scheme.params.is_empty()),
+        arg_types.first(),
+    ) {
         let mut trial_subst = subst.clone();
         if unify(first_param_type, first_arg_type, &mut trial_subst).is_ok() {
             return true;
@@ -492,7 +628,11 @@ pub(crate) fn trait_method_candidate_matches_call(
         }
     }
 
-    let Some(owner_type) = candidate.impl_type_args.first() else {
+    let Some(owner_type) = candidate
+        .impl_type_args
+        .first()
+        .and_then(|_| instantiated.params.last())
+    else {
         return true;
     };
     let Some(first_arg_type) = arg_types.first() else {
@@ -706,6 +846,7 @@ pub(crate) fn qualify_imported_named_heads(ty: &Type, ctx: &ExprInferContext<'_>
                     key: field.key.clone(),
                     value: qualify_imported_named_heads(&field.value, ctx),
                     required: field.required,
+                    readonly: field.readonly,
                 })
                 .collect(),
         ),
@@ -743,6 +884,7 @@ fn qualify_imported_function_scheme(
     ctx: &ExprInferContext<'_>,
 ) -> FunctionScheme {
     FunctionScheme {
+        skip_inference: scheme.skip_inference.clone(),
         params: scheme
             .params
             .iter()
@@ -750,7 +892,6 @@ fn qualify_imported_function_scheme(
             .collect(),
         ret: qualify_imported_named_heads(&scheme.ret, ctx),
         generic_params: scheme.generic_params.clone(),
-        generic_vars: scheme.generic_vars.clone(),
         bounds: scheme
             .bounds
             .iter()

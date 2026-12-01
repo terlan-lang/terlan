@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind test
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -23,6 +23,9 @@ pub close_typechecks[W](receiver: UnderlyingSink[W]): Option[std.js.Dom.Underlyi
 
 pub start_typechecks[W](receiver: UnderlyingSink[W]): Option[std.js.Dom.UnderlyingSinkStartCallback] ->
     receiver.start().
+
+pub type__typechecks[W](receiver: UnderlyingSink[W]): Option[std.js.Undefined] ->
+    receiver.type_().
 
 pub write_typechecks[W](
     receiver: UnderlyingSink[W],

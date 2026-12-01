@@ -419,11 +419,6 @@ fn are_broadly_equal(left: &Type, right: &Type) -> bool {
 
 fn are_structurally_equal_compatible(left: &Type, right: &Type) -> bool {
     match (left, right) {
-        (Type::Union(alternatives), candidate) | (candidate, Type::Union(alternatives)) => {
-            alternatives
-                .iter()
-                .any(|alternative| are_broadly_equal(alternative, candidate))
-        }
         (Type::List(left), Type::List(right)) => are_broadly_equal(left, right),
         (Type::Tuple(left), Type::Tuple(right)) => {
             left.len() == right.len()

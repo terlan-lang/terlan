@@ -110,9 +110,6 @@ fn generic_callback_primitive_receivers_keep_type_and_lexical_identity() {
         r#"
 module callback_primitive_receivers.
 import std.core.Bool.
-import std.core.Float.
-import std.core.Int.
-import std.core.String.
 import std.vm.{Bytes, BitString}.
 apply[T, R](value: T, transform: (T) -> R): R -> transform(value).
 byte_size(value: Int): Int -> value + 100.

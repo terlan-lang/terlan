@@ -1,4 +1,5 @@
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{HashSet, VecDeque};
 
 use super::*;
 
@@ -9,6 +10,34 @@ use crate::terlan_typeck::{
     parse_structural_implication_bounds, primitive_type_names, type_param_variances, FunctionBound,
     FunctionScheme,
 };
+
+/// Selects the explicit constructor addressed by `Module.new(...)`.
+///
+/// The constructor whose name matches the module's final component is the
+/// canonical choice. Relocated or generated modules may retain a differently
+/// named source type; they remain constructible when they expose exactly one
+/// public explicit constructor.
+pub(crate) fn interface_default_constructor_name<'a>(
+    interface: &'a ModuleInterface,
+    module: &str,
+) -> Option<&'a str> {
+    let module_name = module.rsplit('.').next()?;
+    if let Some((name, _)) = interface
+        .constructors
+        .get_key_value(module_name)
+        .filter(|(_, signatures)| signatures.iter().any(|signature| signature.public))
+    {
+        return Some(name);
+    }
+
+    let mut public = interface
+        .constructors
+        .iter()
+        .filter(|(_, signatures)| signatures.iter().any(|signature| signature.public))
+        .map(|(name, _)| name.as_str());
+    let constructor = public.next()?;
+    public.next().is_none().then_some(constructor)
+}
 
 /// Parses a resolved function symbol into a callable type scheme.
 ///
@@ -25,10 +54,6 @@ use crate::terlan_typeck::{
 pub(crate) fn parse_symbol_scheme(symbol: &FunctionSymbol) -> Option<FunctionScheme> {
     let mut vars = HashMap::new();
     let mut next_var: TypeVarId = 0;
-    for param in &symbol.generic_params {
-        vars.insert(normalize_type_param_name(param), next_var);
-        next_var += 1;
-    }
     let params = symbol
         .params
         .iter()
@@ -46,10 +71,10 @@ pub(crate) fn parse_symbol_scheme(symbol: &FunctionSymbol) -> Option<FunctionSch
     let bounds =
         parse_structural_implication_bounds(&symbol.generic_params, &vars, &HashSet::new());
     Some(FunctionScheme {
+        skip_inference: Vec::new(),
         params,
         ret,
         generic_params: symbol.generic_params.clone(),
-        generic_vars: ordered_type_variables(&vars),
         bounds,
     })
 }
@@ -85,6 +110,7 @@ pub(crate) struct InterfaceSignatureContext<'a> {
     alias_names: HashSet<String>,
     qualified_names: HashMap<String, QualifiedTypeName>,
     interface_aliases: HashMap<String, TypeAlias>,
+    expanded_aliases: RefCell<VecDeque<(Type, Type)>>,
 }
 
 impl<'a> InterfaceSignatureContext<'a> {
@@ -93,9 +119,22 @@ impl<'a> InterfaceSignatureContext<'a> {
         interface: &'a ModuleInterface,
         global_aliases: &'a HashMap<String, TypeAlias>,
     ) -> Self {
+        Self::with_global_alias_names(
+            interface,
+            global_aliases,
+            unique_global_alias_short_names(global_aliases),
+        )
+    }
+
+    /// Reuses a caller's immutable dependency-name index across provider contexts.
+    pub(crate) fn with_global_alias_names(
+        interface: &'a ModuleInterface,
+        global_aliases: &'a HashMap<String, TypeAlias>,
+        global_alias_names: impl IntoIterator<Item = String>,
+    ) -> Self {
         let local_type_names = interface_type_names(interface);
         let mut alias_names = local_type_names.clone();
-        alias_names.extend(unique_global_alias_short_names(global_aliases));
+        alias_names.extend(global_alias_names);
         Self {
             module: &interface.module,
             global_aliases,
@@ -104,7 +143,28 @@ impl<'a> InterfaceSignatureContext<'a> {
             alias_names,
             qualified_names: interface_qualified_type_names(interface),
             interface_aliases: interface_type_aliases(interface),
+            expanded_aliases: RefCell::new(VecDeque::new()),
         }
+    }
+
+    /// Reuses expansions only within this immutable dependency environment.
+    fn expand_global_aliases(&self, ty: &Type) -> Type {
+        const MAX_EXPANSIONS: usize = 128;
+        if let Some((_, expanded)) = self
+            .expanded_aliases
+            .borrow()
+            .iter()
+            .find(|(input, _)| input == ty)
+        {
+            return expanded.clone();
+        }
+        let expanded = expand_interface_global_aliases(ty, self.global_aliases);
+        let mut cache = self.expanded_aliases.borrow_mut();
+        if cache.len() == MAX_EXPANSIONS {
+            cache.pop_front();
+        }
+        cache.push_back((ty.clone(), expanded.clone()));
+        expanded
     }
 
     /// Parses each signature with fresh generic variables and shared name tables.
@@ -123,7 +183,6 @@ fn parse_interface_signature_in_context(
         vars.insert(normalize_type_param_name(param), next_var);
         next_var += 1;
     }
-    let global_aliases = context.global_aliases;
     let local_type_names = &context.local_type_names;
     let alias_names = &context.alias_names;
     let qualified_names = &context.qualified_names;
@@ -148,7 +207,7 @@ fn parse_interface_signature_in_context(
         })
         .map(|param| expand_type_aliases(&param, interface_aliases))
         .map(|param| qualify_type_names(&param, qualified_names))
-        .map(|param| expand_interface_global_aliases(&param, global_aliases))
+        .map(|param| context.expand_global_aliases(&param))
         .collect::<Vec<_>>();
 
     let ret = parse_type_expr(
@@ -159,7 +218,7 @@ fn parse_interface_signature_in_context(
     )?;
     let ret = expand_type_aliases(&ret, interface_aliases);
     let ret = qualify_type_names(&ret, qualified_names);
-    let ret = expand_interface_global_aliases(&ret, global_aliases);
+    let ret = context.expand_global_aliases(&ret);
     let mut parsed_bounds = parse_generic_bounds(&signature.generic_bounds, &vars, alias_names);
     parsed_bounds.extend(parse_structural_implication_bounds(
         &signature.generic_params,
@@ -179,30 +238,52 @@ fn parse_interface_signature_in_context(
                 .into_iter()
                 .map(|arg| expand_type_aliases(&arg, interface_aliases))
                 .map(|arg| qualify_type_names(&arg, qualified_names))
-                .map(|arg| expand_interface_global_aliases(&arg, global_aliases))
+                .map(|arg| context.expand_global_aliases(&arg))
                 .collect(),
         })
         .collect();
     Some(FunctionScheme {
+        skip_inference: binding_inference_mask(context.module, signature),
         params,
         ret,
         generic_params: signature.generic_params.clone(),
-        generic_vars: ordered_type_variables(&vars),
         bounds,
     })
 }
 
-/// Returns every explicit and inferred callable binder in parser order.
-///
-/// Explicit binders are seeded first and implicit uppercase binders are then
-/// allocated while parameter and return annotations are parsed. Sorting their
-/// numeric identities therefore preserves source order across interfaces
-/// without depending on hash-map iteration order.
-fn ordered_type_variables(vars: &HashMap<String, TypeVarId>) -> Vec<TypeVarId> {
-    let mut ordered = vars.values().copied().collect::<Vec<_>>();
-    ordered.sort_unstable();
-    ordered.dedup();
-    ordered
+fn binding_inference_mask(module: &str, signature: &FunctionSignature) -> Vec<bool> {
+    if signature.generic_params.is_empty() {
+        return Vec::new();
+    }
+    let Ok(registry) = crate::support::js_binding_registry::registry() else {
+        return Vec::new();
+    };
+    let Some(member) = registry.modules.get(module).and_then(|members| {
+        members
+            .iter()
+            .find(|member| member.name == signature.name && member.arity == signature.params.len())
+    }) else {
+        return Vec::new();
+    };
+    if !member
+        .parameters
+        .iter()
+        .any(|parameter| parameter.skip_inference)
+    {
+        return Vec::new();
+    }
+    let receiver = signature
+        .params
+        .len()
+        .saturating_sub(member.parameters.len());
+    std::iter::repeat_n(false, receiver)
+        .chain(
+            member
+                .parameters
+                .iter()
+                .map(|parameter| parameter.skip_inference),
+        )
+        .collect()
 }
 
 /// Collects unambiguous short type names from the loaded interface graph.
@@ -254,15 +335,52 @@ pub(crate) fn expand_interface_global_aliases(
     ty: &Type,
     global_aliases: &HashMap<String, TypeAlias>,
 ) -> Type {
-    expand_interface_global_aliases_inner(ty, global_aliases, &mut HashSet::new())
+    let scope = GlobalAliasScope {
+        aliases: global_aliases,
+        local: HashMap::new(),
+    };
+    expand_interface_global_aliases_inner(ty, &scope, &mut HashSet::new())
+}
+
+/// Provider-local names overlay borrowed dependency aliases without copying bodies.
+struct GlobalAliasScope<'a> {
+    aliases: &'a HashMap<String, TypeAlias>,
+    local: HashMap<String, &'a TypeAlias>,
+}
+
+impl<'a> GlobalAliasScope<'a> {
+    fn get(&self, name: &str) -> Option<&'a TypeAlias> {
+        self.aliases
+            .get(name)
+            .or_else(|| self.local.get(name).copied())
+    }
+
+    fn get_key_value(&self, name: &str) -> Option<(&String, &'a TypeAlias)> {
+        self.aliases.get_key_value(name).or_else(|| {
+            self.local
+                .get_key_value(name)
+                .map(|(key, alias)| (key, *alias))
+        })
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (&String, &TypeAlias)> {
+        self.aliases
+            .iter()
+            .chain(self.local.iter().map(|(name, alias)| (name, *alias)))
+    }
 }
 
 /// Expands global aliases while preserving references that close a recursive cycle.
 fn expand_interface_global_aliases_inner(
     ty: &Type,
-    global_aliases: &HashMap<String, TypeAlias>,
+    global_aliases: &GlobalAliasScope<'_>,
     active_aliases: &mut HashSet<String>,
 ) -> Type {
+    let expand_args = |args: &[Type], active_aliases: &mut HashSet<String>| {
+        args.iter()
+            .map(|arg| expand_interface_global_aliases_inner(arg, global_aliases, active_aliases))
+            .collect()
+    };
     match ty {
         Type::Named {
             module: None,
@@ -270,44 +388,24 @@ fn expand_interface_global_aliases_inner(
             args,
         } => {
             if let Some((qualified_name, alias)) = unique_global_alias(name, global_aliases) {
-                if active_aliases.contains(qualified_name) {
+                if active_aliases.contains(qualified_name) || alias.params.len() != args.len() {
                     return Type::Named {
                         module: None,
                         name: name.clone(),
-                        args: args
-                            .iter()
-                            .map(|arg| {
-                                expand_interface_global_aliases_inner(
-                                    arg,
-                                    global_aliases,
-                                    active_aliases,
-                                )
-                            })
-                            .collect(),
+                        args: expand_args(args, active_aliases),
                     };
                 }
-                if alias.params.len() != args.len() {
+                let args = expand_args(args, active_aliases);
+                if alias.is_opaque {
+                    let (canonical_module, canonical_name) = qualified_name
+                        .rsplit_once('.')
+                        .expect("qualified alias key has a type segment");
                     return Type::Named {
-                        module: None,
-                        name: name.clone(),
-                        args: args
-                            .iter()
-                            .map(|arg| {
-                                expand_interface_global_aliases_inner(
-                                    arg,
-                                    global_aliases,
-                                    active_aliases,
-                                )
-                            })
-                            .collect(),
+                        module: Some(canonical_module.to_string()),
+                        name: canonical_name.to_string(),
+                        args,
                     };
                 }
-                let args = args
-                    .iter()
-                    .map(|arg| {
-                        expand_interface_global_aliases_inner(arg, global_aliases, active_aliases)
-                    })
-                    .collect::<Vec<_>>();
                 let mapping = alias
                     .params
                     .iter()
@@ -316,9 +414,6 @@ fn expand_interface_global_aliases_inner(
                     .collect::<HashMap<_, _>>();
                 let scoped_aliases = module_scoped_global_aliases(qualified_name, global_aliases);
                 let substituted_body = substitute_type_vars(&alias.body, &mapping);
-                if alias.is_opaque {
-                    return expand_type_aliases(&substituted_body, &scoped_aliases);
-                }
                 active_aliases.insert(qualified_name.to_string());
                 let expanded = expand_interface_global_aliases_inner(
                     &substituted_body,
@@ -328,7 +423,16 @@ fn expand_interface_global_aliases_inner(
                 active_aliases.remove(qualified_name);
                 return expanded;
             }
-            expand_type_aliases(ty, global_aliases)
+            if global_aliases.get(name).is_some() {
+                return super::substitution::expand_type_aliases_with_lookup(ty, &|key| {
+                    global_aliases.get(key)
+                });
+            }
+            Type::Named {
+                module: None,
+                name: name.clone(),
+                args: expand_args(args, active_aliases),
+            }
         }
         Type::Named {
             module: Some(module),
@@ -341,7 +445,11 @@ fn expand_interface_global_aliases_inner(
                 .get_key_value(&qualified_name)
                 .or_else(|| global_aliases.get_key_value(&default_name))
             else {
-                return expand_type_aliases(ty, global_aliases);
+                return Type::Named {
+                    module: Some(module.clone()),
+                    name: name.clone(),
+                    args: expand_args(args, active_aliases),
+                };
             };
             if alias.is_opaque {
                 let (canonical_module, canonical_name) = alias_name
@@ -350,35 +458,14 @@ fn expand_interface_global_aliases_inner(
                 return Type::Named {
                     module: Some(canonical_module.to_string()),
                     name: canonical_name.to_string(),
-                    args: args
-                        .iter()
-                        .map(|arg| {
-                            expand_interface_global_aliases_inner(
-                                arg,
-                                global_aliases,
-                                active_aliases,
-                            )
-                        })
-                        .collect(),
+                    args: expand_args(args, active_aliases),
                 };
             }
-            if alias.params.len() != args.len() {
-                return expand_type_aliases(ty, global_aliases);
-            }
-            if !active_aliases.insert(alias_name.clone()) {
+            if alias.params.len() != args.len() || !active_aliases.insert(alias_name.clone()) {
                 return Type::Named {
                     module: Some(module.clone()),
                     name: name.clone(),
-                    args: args
-                        .iter()
-                        .map(|arg| {
-                            expand_interface_global_aliases_inner(
-                                arg,
-                                global_aliases,
-                                active_aliases,
-                            )
-                        })
-                        .collect(),
+                    args: expand_args(args, active_aliases),
                 };
             }
             let scoped_aliases = module_scoped_global_aliases(alias_name, global_aliases);
@@ -396,12 +483,7 @@ fn expand_interface_global_aliases_inner(
         }
         Type::Apply { constructor, args } => Type::Apply {
             constructor: *constructor,
-            args: args
-                .iter()
-                .map(|arg| {
-                    expand_interface_global_aliases_inner(arg, global_aliases, active_aliases)
-                })
-                .collect(),
+            args: expand_args(args, active_aliases),
         },
         Type::Existential { params, body } => Type::Existential {
             params: params.clone(),
@@ -443,6 +525,7 @@ fn expand_interface_global_aliases_inner(
                         active_aliases,
                     ),
                     required: field.required,
+                    readonly: field.readonly,
                 })
                 .collect(),
         ),
@@ -487,7 +570,7 @@ fn expand_interface_global_aliases_inner(
 ///   the wrong module.
 fn unique_global_alias<'a>(
     name: &str,
-    global_aliases: &'a HashMap<String, TypeAlias>,
+    global_aliases: &'a GlobalAliasScope<'_>,
 ) -> Option<(&'a str, &'a TypeAlias)> {
     let mut matches = global_aliases.iter().filter_map(|(qualified, alias)| {
         qualified
@@ -517,22 +600,25 @@ fn unique_global_alias<'a>(
 /// - Reintroduces provider-local short names while expanding a provider alias
 ///   body, so `Option[T] = None | Some[T]` resolves its own `None` even when
 ///   another interface also exports a `None` alias.
-fn module_scoped_global_aliases(
+fn module_scoped_global_aliases<'a>(
     qualified_name: &str,
-    global_aliases: &HashMap<String, TypeAlias>,
-) -> HashMap<String, TypeAlias> {
-    let mut scoped = global_aliases.clone();
+    global_aliases: &'a GlobalAliasScope<'_>,
+) -> GlobalAliasScope<'a> {
+    let mut scoped = GlobalAliasScope {
+        aliases: global_aliases.aliases,
+        local: global_aliases.local.clone(),
+    };
     let Some((module_name, _)) = qualified_name.rsplit_once('.') else {
         return scoped;
     };
     let prefix = format!("{module_name}.");
-    for (qualified, alias) in global_aliases {
+    for (qualified, alias) in global_aliases.iter() {
         let Some(short) = qualified.strip_prefix(&prefix) else {
             continue;
         };
-        scoped
-            .entry(short.to_string())
-            .or_insert_with(|| alias.clone());
+        if !scoped.aliases.contains_key(short) {
+            scoped.local.entry(short.to_string()).or_insert(alias);
+        }
     }
     scoped
 }
@@ -858,6 +944,7 @@ pub(crate) fn qualify_type_names(
                     key: field.key.clone(),
                     value: qualify_type_names(&field.value, qualified_names),
                     required: field.required,
+                    readonly: field.readonly,
                 })
                 .collect(),
         ),
@@ -873,5 +960,99 @@ pub(crate) fn qualify_type_names(
             elem: Box::new(qualify_type_names(elem, qualified_names)),
         },
         other => other.clone(),
+    }
+}
+
+#[cfg(test)]
+mod expansion_context_tests {
+    use super::*;
+
+    #[test]
+    fn provider_local_aliases_keep_precedence_with_ambiguous_dependency_names() {
+        let alias = |body| TypeAlias {
+            params: Vec::new(),
+            param_variance: Vec::new(),
+            bounds: Vec::new(),
+            body,
+            constructor_param_names: Vec::new(),
+            is_opaque: false,
+        };
+        let aliases = HashMap::from([
+            (
+                "provider.Wrapper".into(),
+                alias(Type::Named {
+                    module: None,
+                    name: "Payload".into(),
+                    args: Vec::new(),
+                }),
+            ),
+            ("provider.Payload".into(), alias(Type::Bool)),
+            ("other.Payload".into(), alias(Type::Int)),
+        ]);
+        let ty = Type::Named {
+            module: Some("provider".into()),
+            name: "Wrapper".into(),
+            args: Vec::new(),
+        };
+        assert_eq!(expand_interface_global_aliases(&ty, &aliases), Type::Bool);
+    }
+
+    #[test]
+    fn signature_expansion_preserves_generic_ids_and_dependency_environments() {
+        let interface = ModuleInterface {
+            module: "consumer".into(),
+            ..Default::default()
+        };
+        let signature = FunctionSignature {
+            name: "read".into(),
+            generic_params: vec!["T".into()],
+            params: Vec::new(),
+            return_type: "provider.Wrapper[T]".into(),
+            generic_bounds: Vec::new(),
+            receiver_method: false,
+            receiver_mutable: false,
+            public: true,
+            pure: true,
+            docs: Vec::new(),
+        };
+        let aliases = HashMap::from([(
+            "provider.Wrapper".into(),
+            TypeAlias {
+                params: vec![0],
+                param_variance: Vec::new(),
+                bounds: Vec::new(),
+                constructor_param_names: Vec::new(),
+                body: Type::List(Box::new(Type::Var(0))),
+                is_opaque: false,
+            },
+        )]);
+        let context = InterfaceSignatureContext::new(&interface, &aliases);
+        assert_eq!(
+            context.parse(&signature).unwrap().ret,
+            Type::List(Box::new(Type::Var(0)))
+        );
+        let mut shifted = signature.clone();
+        shifted.generic_params.insert(0, "Other".into());
+        assert_eq!(
+            context.parse(&shifted).unwrap().ret,
+            Type::List(Box::new(Type::Var(1)))
+        );
+        assert_eq!(
+            context.parse(&signature).unwrap().ret,
+            Type::List(Box::new(Type::Var(0)))
+        );
+        let other_aliases = HashMap::from([(
+            "provider.Wrapper".into(),
+            TypeAlias {
+                params: vec![0],
+                param_variance: Vec::new(),
+                bounds: Vec::new(),
+                constructor_param_names: Vec::new(),
+                body: Type::Bool,
+                is_opaque: false,
+            },
+        )]);
+        let other = InterfaceSignatureContext::new(&interface, &other_aliases);
+        assert_eq!(other.parse(&signature).unwrap().ret, Type::Bool);
     }
 }

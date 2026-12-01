@@ -66,13 +66,20 @@ pub(super) fn check_syntax_callable_clauses(
         }
 
         let binding_types = binding_type_observations::clause();
-        let instantiated = instantiate_function_scheme(scheme);
+        let (instantiated, type_parameters) = instantiate_function_body(scheme);
         let mut subst = HashMap::new();
         let mut locals: HashMap<String, Type> = HashMap::new();
         for (pattern, param_type) in clause.patterns.iter().zip(instantiated.params.iter()) {
+            let expanded = expand_type_aliases(param_type, aliases);
+            let pattern_type =
+                if super::type_system::record_property_at::is_indexed_receiver(&expanded) {
+                    param_type
+                } else {
+                    &expanded
+                };
             if let Err(message) = check_syntax_pattern(
                 pattern,
-                &expand_type_aliases(param_type, aliases),
+                pattern_type,
                 aliases,
                 Some(expr_ctx),
                 &mut locals,
@@ -107,6 +114,7 @@ pub(super) fn check_syntax_callable_clauses(
             facts.function_values = Some(&function_values);
         }
         let mut local_expr_ctx = expr_ctx_with_current_bounds(expr_ctx, &instantiated.bounds);
+        local_expr_ctx.current_type_parameters = &type_parameters;
         local_expr_ctx.effectful_calls = facts;
         let mut proven_pure_receiver_calls = Vec::new();
         if requires_pure_body {

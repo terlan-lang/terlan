@@ -9,12 +9,16 @@ mod type_match;
 pub(in crate::compiler::native_ir::application) use type_match::receiver_types_match;
 #[path = "mutable_receivers/type_inference.rs"]
 mod type_inference;
-use type_inference::infer_core_type;
+use type_inference::{
+    constrained_receiver_intrinsic, indexed_receiver_refines_literal,
+    indexed_receiver_type_arguments, infer_core_type, literal_result_receiver_intrinsic,
+};
 
 #[derive(Clone)]
 struct NominalType {
     params: Vec<String>,
     body: CoreType,
+    opaque: bool,
 }
 
 type NominalTypes = HashMap<String, NominalType>;
@@ -24,9 +28,13 @@ pub(in crate::compiler::native_ir) struct ReceiverTarget {
     module: String,
     function: String,
     receiver: CoreType,
+    receiver_storage: Option<CoreType>,
     result: Option<CoreType>,
     public: bool,
     generic_params: Vec<String>,
+    callback_parameters: Vec<(usize, Vec<CoreType>)>,
+    field_type_bounds: Vec<CoreType>,
+    field_key_parameters: Vec<(usize, String)>,
     trait_fallback: bool,
     scope_preferred: bool,
     mutable: bool,
@@ -115,6 +123,7 @@ fn nominal_types(cores: &[CoreModule]) -> NominalTypes {
             let ty = NominalType {
                 params: declaration.params.clone(),
                 body: body.clone(),
+                opaque: declaration.visibility == crate::terlan_typeck::CoreVisibility::Opaque,
             };
             for name in [
                 declaration.name.clone(),
@@ -135,7 +144,9 @@ pub(in crate::compiler::native_ir) type ReceiverTargets =
 /// Collects declared methods without interpreting standard-library module names.
 pub(in crate::compiler::native_ir) fn receiver_targets(cores: &[CoreModule]) -> ReceiverTargets {
     let mut targets = HashMap::<(String, usize), Vec<ReceiverTarget>>::new();
+    let types = nominal_types(cores);
     let nominal_parameters = super::super::generic_specialization::nominal_parameter_catalog(cores);
+    let registry = crate::support::js_binding_registry::registry().ok();
     for core in cores {
         for function in &core.functions {
             let method = if function.receiver_method {
@@ -153,10 +164,12 @@ pub(in crate::compiler::native_ir) fn receiver_targets(cores: &[CoreModule]) -> 
             }) else {
                 continue;
             };
+            let receiver_storage = receiver_storage_type(&receiver, &types);
             let target = ReceiverTarget {
                 module: core.module.clone(),
                 function: function.name.clone(),
                 receiver,
+                receiver_storage,
                 result: function
                     .core_return_type
                     .clone()
@@ -171,10 +184,48 @@ pub(in crate::compiler::native_ir) fn receiver_targets(cores: &[CoreModule]) -> 
                         function,
                         &nominal_parameters,
                     ),
+                callback_parameters: function
+                    .params
+                    .iter()
+                    .skip(1)
+                    .enumerate()
+                    .filter_map(|(index, parameter)| {
+                        let ty = parameter.core_ty.clone()
+                            .or_else(|| core_type_from_text(&parameter.ty))?;
+                        let CoreType::Arrow { params, .. } = ty else {
+                            return None;
+                        };
+                        Some((index, params))
+                    })
+                    .collect(),
+                field_type_bounds: function
+                    .generic_bounds
+                    .iter()
+                    .filter(|bound| matches!(bound, CoreType::Apply { constructor, .. }
+                        if crate::support::js_binding_registry::RecordFieldBound::from_canonical_name(constructor).is_some()))
+                    .cloned()
+                    .collect(),
+                field_key_parameters: function.params.iter().enumerate().filter_map(|(index, parameter)| {
+                    let ty = parameter.core_ty.as_ref()?;
+                    let CoreType::Named(name) = ty else {
+                        return None;
+                    };
+                    super::super::generic_specialization::record_key_parameter(function, ty)
+                        .then(|| (index, name.clone()))
+                }).collect(),
             };
-            let candidates = targets.entry((method.clone(), function.arity)).or_default();
-            if !candidates.contains(&target) {
-                candidates.push(target);
+            let alias = registry
+                .filter(|_| function.receiver_method)
+                .and_then(|registry| {
+                    registry.receiver_method_alias(&core.module, method, function.arity)
+                });
+            for name in std::iter::once(method.as_str()).chain(alias) {
+                let candidates = targets
+                    .entry((name.to_owned(), function.arity))
+                    .or_default();
+                if !candidates.contains(&target) {
+                    candidates.push(target.clone());
+                }
             }
         }
     }
@@ -297,20 +348,62 @@ fn resolve_expr(
             else {
                 return Ok(());
             };
-            if let Some(target) =
-                receiver_target(method, args.len() + 1, &receiver_type, module, targets)
-            {
+            let target =
+                receiver_call_target(method, args, &[], &receiver_type, module, targets, types);
+            if target.is_none_or(|(target, _)| target.trait_fallback) {
+                if let Some(mut call) =
+                    constrained_receiver_intrinsic(method, &receiver_type, args, types, |key| {
+                        infer_core_type(key, variables, functions, targets, types, module)
+                    })
+                {
+                    call.args.push(std::mem::replace(
+                        receiver.as_mut(),
+                        CoreExpr::Atom("Unit".to_string()),
+                    ));
+                    call.args.append(args);
+                    *expr = CoreExpr::Intrinsic(call);
+                    return Ok(());
+                }
+            }
+            if let Some((target, fixed_key)) = target {
+                if fixed_key == 0 {
+                    if let Some(mut call) = literal_result_receiver_intrinsic(
+                        target,
+                        &receiver_type,
+                        args,
+                        types,
+                        targets,
+                        |key| infer_core_type(key, variables, functions, targets, types, module),
+                    ) {
+                        call.args.push(std::mem::replace(
+                            receiver.as_mut(),
+                            CoreExpr::Atom("Unit".to_string()),
+                        ));
+                        call.args.append(args);
+                        *expr = CoreExpr::Intrinsic(call);
+                        return Ok(());
+                    }
+                }
+                let type_args = indexed_receiver_type_arguments(
+                    target,
+                    &receiver_type,
+                    args,
+                    &[],
+                    types,
+                    targets,
+                    |key| infer_core_type(key, variables, functions, targets, types, module),
+                )
+                .unwrap_or_default();
                 let receiver =
                     std::mem::replace(receiver.as_mut(), CoreExpr::Atom("Unit".to_string()));
                 let mut call_args = vec![receiver];
+                if fixed_key != 0 {
+                    args.drain(..fixed_key);
+                }
                 call_args.append(args);
                 *expr = CoreExpr::Call {
-                    type_args: Vec::new(),
-                    function: if target.module == module {
-                        target.function.clone()
-                    } else {
-                        format!("{}.{}", target.module, target.function)
-                    },
+                    type_args,
+                    function: callable_identity(target, module),
                     args: call_args,
                 };
                 return Ok(());
@@ -340,16 +433,81 @@ fn resolve_expr(
             function,
             args,
         } if receiver_module == "__receiver__" => {
-            for argument in args.iter_mut() {
+            let Some((receiver, arguments)) = args.split_first_mut() else {
+                return Ok(());
+            };
+            resolve_expr(receiver, module, variables, functions, targets, types)?;
+            let receiver_type =
+                infer_core_type(receiver, variables, functions, targets, types, module);
+            let target = receiver_type.as_ref().and_then(|receiver_type| {
+                receiver_call_target(
+                    function,
+                    arguments,
+                    type_args,
+                    receiver_type,
+                    module,
+                    targets,
+                    types,
+                )
+            });
+            // Resolve receiver-dependent lambda types before dispatching calls
+            // inside their bodies. Core retains explicit annotations as well.
+            if let (Some((target, fixed_keys)), Some(receiver_type)) = (target, &receiver_type) {
+                seed_receiver_callbacks(target, receiver_type, &mut arguments[fixed_keys..]);
+            }
+            for argument in arguments {
                 resolve_expr(argument, module, variables, functions, targets, types)?;
             }
-            let receiver_type = args.first().and_then(|receiver| {
-                infer_core_type(receiver, variables, functions, targets, types, module)
-            });
-            let target = receiver_type.as_ref().and_then(|receiver_type| {
-                receiver_target(function, args.len(), receiver_type, module, targets)
-            });
-            if let Some(target) = target {
+            if type_args.is_empty() && target.is_none_or(|(target, _)| target.trait_fallback) {
+                if let Some(mut call) = receiver_type.as_ref().and_then(|receiver| {
+                    constrained_receiver_intrinsic(function, receiver, &args[1..], types, |key| {
+                        infer_core_type(key, variables, functions, targets, types, module)
+                    })
+                }) {
+                    call.args = std::mem::take(args);
+                    *expr = CoreExpr::Intrinsic(call);
+                    return Ok(());
+                }
+            }
+            if let Some((target, fixed_key)) = target {
+                if type_args.is_empty() && fixed_key == 0 {
+                    if let Some(mut call) = receiver_type.as_ref().and_then(|receiver| {
+                        literal_result_receiver_intrinsic(
+                            target,
+                            receiver,
+                            &args[1..],
+                            types,
+                            targets,
+                            |key| {
+                                infer_core_type(key, variables, functions, targets, types, module)
+                            },
+                        )
+                    }) {
+                        call.args = std::mem::take(args);
+                        *expr = CoreExpr::Intrinsic(call);
+                        return Ok(());
+                    }
+                }
+                if fixed_key == 0 {
+                    if let Some(inferred) = receiver_type.as_ref().and_then(|receiver| {
+                        indexed_receiver_type_arguments(
+                            target,
+                            receiver,
+                            &args[1..],
+                            type_args,
+                            types,
+                            targets,
+                            |key| {
+                                infer_core_type(key, variables, functions, targets, types, module)
+                            },
+                        )
+                    }) {
+                        *type_args = inferred;
+                    }
+                }
+                if fixed_key != 0 {
+                    args.drain(1..=fixed_key);
+                }
                 *expr = CoreExpr::Call {
                     type_args: std::mem::take(type_args),
                     function: callable_identity(target, module),
@@ -658,6 +816,52 @@ pub(in crate::compiler::native_ir) fn receiver_callable(
     Some(format!("{}.{}", target.module, target.function))
 }
 
+/// Returns the selected receiver declaration's checked generic signature.
+/// Generic specialization uses this alongside the callable identity because
+/// transparent storage expansion can erase nominal parameters from the copied
+/// `CoreFunction` while the receiver index still retains them.
+pub(in crate::compiler::native_ir) fn receiver_signature(
+    targets: &ReceiverTargets,
+    method: &str,
+    arity: usize,
+    receiver: &CoreType,
+    caller: &str,
+) -> Option<(CoreType, Option<CoreType>, CoreType, Vec<String>)> {
+    let target = receiver_target(method, arity, receiver, caller, targets)?;
+    Some((
+        target.receiver.clone(),
+        target.receiver_storage.clone(),
+        target.result.clone()?,
+        target.generic_params.clone(),
+    ))
+}
+
+/// Captures a receiver declaration's storage shape while its nominal catalog
+/// is still available. This is compiler-internal type evidence, so even an
+/// opaque public type may use its provider-owned body for method inference.
+fn receiver_storage_type(receiver: &CoreType, types: &NominalTypes) -> Option<CoreType> {
+    let (constructor, arguments) = match receiver {
+        CoreType::Apply { constructor, args } => (constructor.as_str(), args.as_slice()),
+        CoreType::Named(constructor) => (constructor.as_str(), &[][..]),
+        _ => return None,
+    };
+    let declaration = types.get(constructor)?;
+    if declaration.params.len() != arguments.len() {
+        return None;
+    }
+    let substitution = declaration
+        .params
+        .iter()
+        .cloned()
+        .zip(arguments.iter().cloned())
+        .collect();
+    Some(super::super::generic_specialization::substitute(
+        &declaration.body,
+        &declaration.params,
+        &substitution,
+    ))
+}
+
 fn receiver_target<'a>(
     method: &str,
     arity: usize,
@@ -698,30 +902,257 @@ fn receiver_target<'a>(
         );
     }
     // Declared receiver methods take precedence over trait fallback, matching
-    // frontend dispatch. Ambiguous candidates within either tier stay unresolved.
+    // frontend dispatch. Generated aliases can expose the same host operation.
     for trait_fallback in [false, true] {
-        let tier = matches
+        let mut tier = matches
             .clone()
             .filter(|target| target.trait_fallback == trait_fallback)
             .collect::<Vec<_>>();
+        if !trait_fallback
+            && !matches!(receiver_type, CoreType::Union(_))
+            && tier
+                .iter()
+                .any(|target| !matches!(target.receiver, CoreType::Union(_)))
+        {
+            tier.retain(|target| !matches!(target.receiver, CoreType::Union(_)));
+        }
         let preferred = tier
             .iter()
             .copied()
             .filter(|target| target.scope_preferred)
             .collect::<Vec<_>>();
+        let exact = tier
+            .iter()
+            .copied()
+            .filter(|target| receiver_types_match(&target.receiver, receiver_type))
+            .collect::<Vec<_>>();
         let selected = if trait_fallback && !preferred.is_empty() {
             preferred
+        } else if !trait_fallback && !exact.is_empty() {
+            exact
         } else {
             tier
         };
         if !selected.is_empty() {
             return match selected.as_slice() {
                 [target] => Some(*target),
+                [first, rest @ ..] if !trait_fallback => {
+                    if arity == 1 {
+                        if let Some(target) = equivalent_unary_receiver(first, rest) {
+                            return Some(target);
+                        }
+                    }
+                    equivalent_receiver_alias(first, rest, arity)
+                }
                 _ => None,
             };
         }
     }
     None
+}
+
+fn receiver_call_target<'a>(
+    method: &str,
+    args: &[CoreExpr],
+    type_args: &[CoreType],
+    receiver_type: &CoreType,
+    caller: &str,
+    targets: &'a ReceiverTargets,
+    types: &NominalTypes,
+) -> Option<(&'a ReceiverTarget, usize)> {
+    let base = receiver_target(method, args.len() + 1, receiver_type, caller, targets);
+    if let ([CoreExpr::Binary(key), ..], []) = (args, type_args) {
+        if let Some(target) = match base.filter(|base| !base.trait_fallback) {
+            Some(base)
+                if args.len() == 1
+                    && indexed_receiver_refines_literal(base, receiver_type, key, types) =>
+            {
+                None
+            }
+            Some(base) => {
+                fixed_key_target(base, key, args.len() + 1, targets).map(|target| (target, 1))
+            }
+            None => closed_key_target(method, key, args, receiver_type, targets),
+        } {
+            return Some(target);
+        }
+    }
+    base.map(|target| (target, 0))
+}
+
+fn seed_receiver_callbacks(
+    target: &ReceiverTarget,
+    receiver: &CoreType,
+    arguments: &mut [CoreExpr],
+) {
+    use super::super::generic_specialization::{contains_generic_parameter, substitute, unify};
+
+    if target.callback_parameters.is_empty() {
+        return;
+    }
+    let mut inferred = HashMap::new();
+    if unify(
+        &target.receiver,
+        receiver,
+        &target.generic_params,
+        &mut inferred,
+    )
+    .is_err()
+    {
+        return;
+    }
+    for (index, expected) in &target.callback_parameters {
+        let Some(CoreExpr::Lam {
+            params,
+            parameter_types,
+            ..
+        }) = arguments.get_mut(*index)
+        else {
+            continue;
+        };
+        if params.len() != expected.len() {
+            continue;
+        }
+        parameter_types.resize_with(params.len(), || None);
+        for (annotation, expected) in parameter_types.iter_mut().zip(expected) {
+            if annotation.is_none() {
+                let ty = substitute(expected, &target.generic_params, &inferred);
+                if ty != CoreType::Dynamic
+                    && !contains_generic_parameter(&ty, &target.generic_params)
+                {
+                    *annotation = Some(ty);
+                }
+            }
+        }
+    }
+}
+
+fn fixed_key_target<'a>(
+    base: &ReceiverTarget,
+    key: &str,
+    arity: usize,
+    targets: &'a ReceiverTargets,
+) -> Option<&'a ReceiverTarget> {
+    let operation = crate::support::js_binding_registry::registry()
+        .ok()?
+        .fixed_key_method(&base.module, &base.function, key, arity)?;
+    projected_key_target(base, operation, arity, targets)
+}
+
+fn projected_key_target<'a>(
+    base: &ReceiverTarget,
+    operation: &str,
+    arity: usize,
+    targets: &'a ReceiverTargets,
+) -> Option<&'a ReceiverTarget> {
+    targets
+        .get(&(operation.to_owned(), arity - 1))?
+        .iter()
+        .find(|target| {
+            target.public && target.module == base.module && target.receiver == base.receiver
+        })
+}
+
+fn closed_key_target<'a>(
+    method: &str,
+    key: &str,
+    args: &[CoreExpr],
+    receiver_type: &CoreType,
+    targets: &'a ReceiverTargets,
+) -> Option<(&'a ReceiverTarget, usize)> {
+    let registry = crate::support::js_binding_registry::registry().ok()?;
+    let operations = registry.closed_key_methods(method, key, args.len());
+    let mut candidates = operations
+        .iter()
+        .filter(|operation| {
+            operation.matches_literals(args.iter().map(|argument| match argument {
+                CoreExpr::Binary(literal) => Some(literal.as_str()),
+                _ => None,
+            }))
+        })
+        .flat_map(|operation| {
+            targets
+                .get(&(operation.name.clone(), operation.arity))
+                .into_iter()
+                .flatten()
+                .filter_map(move |target| {
+                    (target.public
+                        && !target.trait_fallback
+                        && target.module == operation.module
+                        && receiver_matches(target, receiver_type))
+                    .then_some((target, operation))
+                })
+        });
+    let (first, operation) = candidates.next()?;
+    let mut selected = first;
+    for (target, other) in candidates {
+        if !registry.equivalent_fixed_key_adapters(operation, other)
+            || first.receiver != target.receiver
+            || first.result != target.result
+            || first.generic_params != target.generic_params
+        {
+            return None;
+        }
+        if (!target.scope_preferred, &target.module) < (!selected.scope_preferred, &selected.module)
+        {
+            selected = target;
+        }
+    }
+    Some((selected, operation.consumed()))
+}
+
+fn equivalent_unary_receiver<'a>(
+    first: &'a ReceiverTarget,
+    rest: &[&'a ReceiverTarget],
+) -> Option<&'a ReceiverTarget> {
+    equivalent_receiver_targets(first, rest, |first, other| {
+        crate::support::js_binding_registry::equivalent_unary_receivers(
+            &first.module,
+            &other.module,
+            &first.function,
+        )
+    })
+}
+
+fn equivalent_receiver_alias<'a>(
+    first: &'a ReceiverTarget,
+    rest: &[&'a ReceiverTarget],
+    arity: usize,
+) -> Option<&'a ReceiverTarget> {
+    let registry = crate::support::js_binding_registry::registry().ok()?;
+    equivalent_receiver_targets(first, rest, |first, other| {
+        registry.equivalent_receiver_aliases(
+            (&first.module, &first.function),
+            (&other.module, &other.function),
+            arity,
+        )
+    })
+}
+
+fn equivalent_receiver_targets<'a>(
+    first: &'a ReceiverTarget,
+    rest: &[&'a ReceiverTarget],
+    equivalent: impl Fn(&ReceiverTarget, &ReceiverTarget) -> bool,
+) -> Option<&'a ReceiverTarget> {
+    if first.mutable
+        || first.command
+        || rest.iter().any(|other| {
+            other.mutable
+                || other.command
+                || first.receiver != other.receiver
+                || first.result != other.result
+                || first.generic_params != other.generic_params
+                || first.field_type_bounds != other.field_type_bounds
+                || first.field_key_parameters != other.field_key_parameters
+                || !equivalent(first, other)
+        })
+    {
+        return None;
+    }
+
+    std::iter::once(first)
+        .chain(rest.iter().copied())
+        .min_by_key(|target| (!target.scope_preferred, target.module.as_str()))
 }
 
 fn callable_identity(target: &ReceiverTarget, caller_module: &str) -> String {
@@ -734,40 +1165,25 @@ fn callable_identity(target: &ReceiverTarget, caller_module: &str) -> String {
 
 /// Instantiates only declared generic parameters, then checks the full receiver identity.
 fn receiver_matches(target: &ReceiverTarget, actual: &CoreType) -> bool {
+    receiver_signature_matches(&target.receiver, actual, &target.generic_params)
+        || target.receiver_storage.as_ref().is_some_and(|storage| {
+            receiver_signature_matches(storage, actual, &target.generic_params)
+        })
+}
+
+fn receiver_signature_matches(
+    expected: &CoreType,
+    actual: &CoreType,
+    generic_params: &[String],
+) -> bool {
     use super::super::generic_specialization::{substitute, unify};
 
-    if receiver_types_match(&target.receiver, actual) {
+    if receiver_types_match(expected, actual) {
         return true;
     }
     let mut substitution = HashMap::new();
-    if unify(
-        &target.receiver,
-        actual,
-        &target.generic_params,
-        &mut substitution,
-    )
-    .is_err()
-    {
-        return false;
-    }
-    complete_bottom_substitution(&target.generic_params, &mut substitution);
-    receiver_types_match(
-        &substitute(&target.receiver, &target.generic_params, &substitution),
-        actual,
-    )
-}
-
-/// Completes a successful generic match whose only missing witnesses are
-/// bottom-typed values such as an empty list.
-fn complete_bottom_substitution(
-    generic_params: &[String],
-    substitution: &mut HashMap<String, CoreType>,
-) {
-    for parameter in generic_params {
-        substitution
-            .entry(parameter.clone())
-            .or_insert(CoreType::Never);
-    }
+    unify(expected, actual, generic_params, &mut substitution).is_ok()
+        && receiver_types_match(&substitute(expected, generic_params, &substitution), actual)
 }
 
 #[cfg(test)]

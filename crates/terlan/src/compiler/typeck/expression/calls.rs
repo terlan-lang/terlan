@@ -1,5 +1,7 @@
 use super::*;
+mod callback_arguments;
 mod function_value;
+mod host_array_arguments;
 mod imported;
 mod local;
 mod macro_call;
@@ -41,15 +43,19 @@ mod template;
 /// Inferred and source-declared argument metadata for one call site.
 #[derive(Clone, Copy)]
 struct SyntaxCallArguments<'a> {
+    call: &'a SyntaxExprOutput,
     types: &'a [Type],
     type_args: &'a [SyntaxTypeOutput],
     names: &'a [Option<String>],
+    expressions: &'a [SyntaxExprOutput],
+    locals: &'a HashMap<String, Type>,
 }
 
 pub(super) use function_value::*;
 use imported::*;
 use local::*;
 pub(super) use macro_call::*;
+pub(crate) use receiver::qualified_constrained_methods;
 use receiver::*;
 pub(super) use remote::*;
 use template::*;
@@ -73,8 +79,60 @@ pub(super) fn infer_syntax_call_expr(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
-    let arg_types = infer_syntax_call_arg_types(expr, locals, ctx, subst, errors);
-    infer_syntax_call_with_arg_types(expr, &arg_types, locals, ctx, subst, errors)
+    let has_lambda = expr
+        .children
+        .iter()
+        .skip(1)
+        .any(callback_arguments::needs_context);
+    let receiver_type = if has_lambda {
+        syntax_call_receiver(expr)
+            .map(|receiver| infer_syntax_expr(receiver, locals, ctx, subst, errors))
+    } else {
+        None
+    };
+    let mut arg_types = infer_syntax_call_arg_types(expr, locals, ctx, subst, errors);
+    if has_lambda {
+        let parameters = callback_arguments::parameters(
+            expr,
+            &arg_types,
+            receiver_type.as_ref(),
+            locals,
+            ctx,
+            subst,
+        );
+        for (index, arg) in expr.children.iter().skip(1).enumerate() {
+            if callback_arguments::needs_context(arg) {
+                let expected = parameters
+                    .as_ref()
+                    .and_then(|all| all.get(index))
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                arg_types[index] = infer_syntax_fun_expr_with_parameters(
+                    arg, expected, locals, ctx, subst, errors,
+                );
+            }
+        }
+    }
+    infer_syntax_call_with_arg_types(
+        expr,
+        &arg_types,
+        receiver_type.as_ref(),
+        locals,
+        ctx,
+        subst,
+        errors,
+    )
+}
+
+fn syntax_call_receiver(expr: &SyntaxExprOutput) -> Option<&SyntaxExprOutput> {
+    if expr.remote.is_some() {
+        return None;
+    }
+    expr.children
+        .first()
+        .filter(|callee| callee.kind == SyntaxExprKind::FieldAccess)?
+        .children
+        .first()
 }
 
 /// Infers call argument types with available local-call context.
@@ -98,45 +156,34 @@ fn infer_syntax_call_arg_types(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Vec<Type> {
-    let expected_arg_types = exact_call_expected_arg_types(expr, ctx, subst);
-    let mut inferred = Vec::with_capacity(expr.children.len().saturating_sub(1));
-    for (index, arg) in expr.children.iter().skip(1).enumerate() {
-        if arg.kind == SyntaxExprKind::Var {
-            let name = arg.text.as_deref().unwrap_or_default();
-            if infer_syntax_var(name, locals, ctx, &mut Vec::new()).is_none()
-                && !ctx.signatures.keys().any(|(function, _)| function == name)
-                && !ctx.function_imports.contains_key(name)
-            {
-                errors.push(format!("unresolved value `{name}`"));
+    let expected_arg_types = exact_local_call_expected_arg_types(expr, ctx, subst);
+    expr.children
+        .iter()
+        .skip(1)
+        .enumerate()
+        .map(|(index, arg)| {
+            if callback_arguments::needs_context(arg) {
+                return Type::Dynamic;
             }
-        }
-        let expected = expected_arg_types
-            .as_ref()
-            .and_then(|types| types.get(index))
-            .and_then(Option::as_ref)
-            .map(|expected| apply_subst(expected, subst));
-        let arg_type = expected
-            .as_ref()
-            .and_then(|expected| {
-                infer_syntax_expr_with_expected(arg, expected, locals, ctx, subst, errors)
-            })
-            .unwrap_or_else(|| infer_syntax_expr(arg, locals, ctx, subst, errors));
-        if let Some(expected) = expected {
-            let _ = unify(&expected, &arg_type, subst);
-        }
-        inferred.push(apply_subst(&arg_type, subst));
-    }
-    inferred
-}
-
-/// Builds contextual argument types for an exact local or selected import.
-fn exact_call_expected_arg_types(
-    expr: &SyntaxExprOutput,
-    ctx: &ExprInferContext,
-    subst: &mut HashMap<TypeVarId, Type>,
-) -> Option<Vec<Option<Type>>> {
-    exact_local_call_expected_arg_types(expr, ctx, subst)
-        .or_else(|| exact_imported_call_expected_arg_types(expr, ctx, subst))
+            if arg.kind == SyntaxExprKind::Var {
+                let name = arg.text.as_deref().unwrap_or_default();
+                if infer_syntax_var(name, locals, ctx, &mut Vec::new()).is_none()
+                    && !ctx.signatures.keys().any(|(function, _)| function == name)
+                    && !ctx.function_imports.contains_key(name)
+                {
+                    errors.push(format!("unresolved value `{name}`"));
+                }
+            }
+            expected_arg_types
+                .as_ref()
+                .and_then(|expected| expected.get(index))
+                .and_then(Option::as_ref)
+                .and_then(|expected| {
+                    infer_syntax_expr_with_expected(arg, expected, locals, ctx, subst, errors)
+                })
+                .unwrap_or_else(|| infer_syntax_expr(arg, locals, ctx, subst, errors))
+        })
+        .collect()
 }
 
 /// Builds positional expected argument types for an exact local function call.
@@ -181,66 +228,17 @@ fn exact_local_call_expected_arg_types(
         .map(|param| param.name.as_str())
         .collect::<Vec<_>>();
 
-    expected_types_in_source_order(&expr.arg_names, &param_names, &instantiated.params)
-}
-
-/// Builds contextual argument types for one unambiguous selected import.
-fn exact_imported_call_expected_arg_types(
-    expr: &SyntaxExprOutput,
-    ctx: &ExprInferContext,
-    subst: &mut HashMap<TypeVarId, Type>,
-) -> Option<Vec<Option<Type>>> {
-    if expr.remote.is_some() || !syntax_callee_is_var(expr) {
-        return None;
-    }
-    let function_name = syntax_callee_name(expr)?;
-    let targets = ctx.function_imports.get(function_name)?;
-    let [target] = targets.as_slice() else {
-        return None;
-    };
-    let module = ctx
-        .module_aliases
-        .get(&target.module)
-        .map(String::as_str)
-        .unwrap_or(target.module.as_str());
-    let interface = ctx.interface_map.get(module)?;
-    let signatures = interface_function_signatures(
-        interface,
-        &target.function,
-        expr.children.len().saturating_sub(1),
-    );
-    let [signature] = signatures.as_slice() else {
-        return None;
-    };
-    let scheme = InterfaceSignatureContext::new(interface, ctx.aliases).parse(signature)?;
-    let instantiated = ctx.instantiate_function(
-        &scheme,
-        next_function_type_var(&[], subst).max(ctx.fresh_type_var_floor),
-    );
-    let param_names = signature
-        .params
-        .iter()
-        .map(|param| param.name.as_str())
-        .collect::<Vec<_>>();
-    expected_types_in_source_order(&expr.arg_names, &param_names, &instantiated.params)
-}
-
-/// Reorders declaration parameter types into source argument order.
-fn expected_types_in_source_order(
-    arg_names: &[Option<String>],
-    param_names: &[&str],
-    param_types: &[Type],
-) -> Option<Vec<Option<Type>>> {
     let mut next_positional = 0;
     Some(
-        arg_names
+        expr.arg_names
             .iter()
             .map(|arg_name| {
                 let slot = if let Some(arg_name) = arg_name {
                     param_names.iter().position(|param| param == arg_name)
                 } else {
                     while next_positional < param_names.len()
-                        && arg_names
+                        && expr
+                            .arg_names
                             .iter()
                             .any(|name| name.as_deref() == Some(param_names[next_positional]))
                     {
@@ -250,7 +248,7 @@ fn expected_types_in_source_order(
                     next_positional += 1;
                     slot
                 }?;
-                param_types.get(slot).cloned()
+                instantiated.params.get(slot).cloned()
             })
             .collect(),
     )
@@ -268,8 +266,8 @@ fn expected_types_in_source_order(
 /// - `None` when the expression has no contextual inference behavior.
 ///
 /// Transformation:
-/// - Currently uses function-value expectations to resolve overloaded
-///   imported module-member references such as `Users.index`.
+/// - Uses field expectations to check record literals and exact JavaScript
+///   strings. Function expectations resolve overloaded module member values.
 pub(crate) fn infer_syntax_expr_with_expected(
     expr: &SyntaxExprOutput,
     expected: &Type,
@@ -278,10 +276,207 @@ pub(crate) fn infer_syntax_expr_with_expected(
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Option<Type> {
-    if expr.kind == SyntaxExprKind::Fun {
-        return infer_syntax_fun_expr_with_expected(expr, expected, locals, ctx, subst, errors);
+    match expr.kind {
+        SyntaxExprKind::Binary | SyntaxExprKind::Map => {
+            let expected = qualify_imported_named_heads(&apply_subst(expected, subst), ctx);
+            let expected = expand_type_aliases(&expected, ctx.aliases);
+            if let SyntaxExprKind::Binary = expr.kind {
+                let literal = serde_json::from_str::<String>(expr.text.as_deref()?).ok()?;
+                return string_literal_type(&expected, &literal, ctx);
+            }
+            let Type::Map(fields) = expected else {
+                return None;
+            };
+            Some(infer_syntax_map_expr(
+                expr, &fields, locals, ctx, subst, errors,
+            ))
+        }
+        _ => infer_imported_module_member_function_value_with_expected(
+            expr, expected, ctx, subst, errors,
+        ),
     }
-    infer_imported_module_member_function_value_with_expected(expr, expected, ctx, subst, errors)
+}
+
+fn string_literal_type(ty: &Type, literal: &str, ctx: &ExprInferContext<'_>) -> Option<Type> {
+    if crate::terlan_typeck::type_system::js_string_literal(ty) == Some(literal) {
+        return Some(ty.clone());
+    }
+    match ty {
+        Type::Union(members) => members
+            .iter()
+            .find_map(|member| string_literal_type(member, literal, ctx)),
+        Type::Named { module, name, args } if args.is_empty() => {
+            let module = crate::terlan_hir::public_type_path(
+                module.as_deref().unwrap_or(ctx.current_module),
+                name,
+            );
+            crate::support::js_binding_registry::contains_string_literal(&module, literal)
+                .then(|| ty.clone())
+        }
+        _ => None,
+    }
+}
+
+fn const_method_parameter(
+    scheme: &FunctionScheme,
+    parameter: &Type,
+    ctx: &ExprInferContext<'_>,
+) -> Option<&'static [serde_json::Value]> {
+    scheme.bounds.iter().find_map(|bound| {
+        use crate::support::js_binding_registry as bindings;
+        if is_typescript_method_bound(&bound.trait_name, ctx) {
+            return matches!(&bound.trait_args[..], [Type::LiteralAtom(operation), _, input, _]
+                if input == parameter && bindings::typescript_method_has_const_input(operation))
+            .then_some(&[][..]);
+        }
+        let [input, Type::Named {
+            module: Some(module),
+            name,
+            args,
+        }] = bound.trait_args.as_slice()
+        else {
+            return None;
+        };
+        if bound.trait_name != STRUCTURAL_IMPLICATION_BOUND
+            || input != parameter
+            || crate::terlan_hir::public_type_path(module, name) != bindings::TYPESCRIPT_ARGUMENT
+        {
+            return None;
+        }
+        let [Type::LiteralAtom(operation), _, _] = args.as_slice() else {
+            return None;
+        };
+        bindings::typescript_argument_widened_fields(operation)
+    })
+}
+
+fn const_method_argument_type(
+    expr: &SyntaxExprOutput,
+    ty: &Type,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+    widened_fields: &[serde_json::Value],
+) -> Type {
+    let mut ty = ty.clone();
+    let mut trial = None;
+    let mut infer_element = |item: &SyntaxExprOutput| {
+        let trial = trial.get_or_insert_with(|| subst.clone());
+        call_observations::capture(|| infer_syntax_expr(item, locals, ctx, trial, &mut Vec::new()))
+            .0
+    };
+    if let (Some(callback), Type::Named { args, .. }) =
+        (const_tuple_pack_callback(expr, &ty, locals, ctx), &mut ty)
+    {
+        if let [callback_type] = args.as_mut_slice() {
+            preserve_const_literals(callback, callback_type, widened_fields, &mut infer_element);
+        }
+    } else {
+        preserve_const_literals(expr, &mut ty, widened_fields, &mut infer_element);
+    }
+    ty
+}
+
+fn const_tuple_pack_callback<'a>(
+    expr: &'a SyntaxExprOutput,
+    ty: &Type,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+) -> Option<&'a SyntaxExprOutput> {
+    if expr.kind != SyntaxExprKind::Call
+        || !expr.type_args.is_empty()
+        || expr.arg_names.iter().any(Option::is_some)
+    {
+        return None;
+    }
+    let arity = expr.children.len().checked_sub(1)?;
+    let function = syntax_callee_name(expr)?;
+    if expr.remote.is_none()
+        && (locals.contains_key(function)
+            || ctx.local_fns.contains_key(&(function.to_owned(), arity)))
+    {
+        return None;
+    }
+    let (module, operation) = host_call_target(expr, function, ctx)?;
+    let Type::Named {
+        module: Some(owner),
+        name,
+        args,
+    } = qualify_imported_named_heads(ty, ctx)
+    else {
+        return None;
+    };
+    if !matches!(args.as_slice(), [Type::Function { .. }]) {
+        return None;
+    }
+    let result = crate::terlan_hir::public_type_path(&owner, &name);
+    let callback = expr.children.last()?;
+    (callback.kind == SyntaxExprKind::Fun
+        && crate::support::js_binding_registry::tuple_pack_preserves_final_type(
+            module, operation, arity, &result,
+        ))
+    .then_some(callback)
+}
+
+fn preserve_const_literals(
+    expr: &SyntaxExprOutput,
+    ty: &mut Type,
+    widened_fields: &[serde_json::Value],
+    infer_element: &mut impl FnMut(&SyntaxExprOutput) -> Type,
+) {
+    match (&expr.kind, ty) {
+        (SyntaxExprKind::Binary, ty @ Type::Binary) => {
+            if let Some(literal) = expr
+                .text
+                .as_deref()
+                .and_then(|text| serde_json::from_str::<String>(text).ok())
+            {
+                *ty = Type::Named {
+                    module: Some("std.js.String".into()),
+                    name: "Literal".into(),
+                    args: vec![Type::LiteralAtom(literal)],
+                };
+            }
+        }
+        (SyntaxExprKind::Map, Type::Map(fields)) => {
+            for (source, field) in expr.fields.iter().zip(fields) {
+                if widened_fields.iter().any(|key| {
+                    key.as_str().is_some_and(|key| {
+                        crate::support::js_binding_registry::record_key_matches(&field.key, key)
+                    })
+                }) {
+                    continue;
+                }
+                preserve_const_literals(&source.value, &mut field.value, &[], infer_element);
+            }
+        }
+        (SyntaxExprKind::Fun, Type::Function { ret, .. }) => {
+            if let [clause] = expr.clauses.as_slice() {
+                if clause.guard.is_none() {
+                    preserve_const_literals(&clause.body, ret, widened_fields, infer_element);
+                }
+            }
+        }
+        (SyntaxExprKind::Tuple, Type::Tuple(items)) => {
+            for (source, ty) in expr.children.iter().zip(items) {
+                preserve_const_literals(source, ty, &[], infer_element);
+            }
+        }
+        (SyntaxExprKind::List, ty @ Type::List(_))
+        | (SyntaxExprKind::Array, ty @ Type::Array { .. }) => {
+            *ty = Type::Tuple(
+                expr.children
+                    .iter()
+                    .map(|item| {
+                        let mut ty = infer_element(item);
+                        preserve_const_literals(item, &mut ty, &[], infer_element);
+                        ty
+                    })
+                    .collect(),
+            );
+        }
+        _ => {}
+    }
 }
 
 /// Infers a call expression after argument types are known.
@@ -300,19 +495,17 @@ pub(crate) fn infer_syntax_expr_with_expected(
 fn infer_syntax_call_with_arg_types(
     expr: &SyntaxExprOutput,
     arg_types: &[Type],
+    inferred_receiver: Option<&Type>,
     locals: &HashMap<String, Type>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
     if expr.remote.is_none() {
-        let receiver = expr
-            .children
-            .first()
-            .filter(|callee| matches!(callee.kind, SyntaxExprKind::FieldAccess))
-            .and_then(|callee| callee.children.first());
-        if let Some(receiver) = receiver {
-            let receiver_type = infer_syntax_expr(receiver, locals, ctx, subst, errors);
+        if let Some(receiver) = syntax_call_receiver(expr) {
+            let receiver_type = inferred_receiver
+                .cloned()
+                .unwrap_or_else(|| infer_syntax_expr(receiver, locals, ctx, subst, errors));
             if let Some(ty) = infer_syntax_primitive_receiver_method_call(
                 expr,
                 arg_types,
@@ -327,6 +520,7 @@ fn infer_syntax_call_with_arg_types(
                 expr,
                 arg_types,
                 &receiver_type,
+                locals,
                 ctx,
                 subst,
                 errors,
@@ -422,14 +616,9 @@ fn infer_syntax_call_with_arg_types(
             }
         }
 
-        if let Some(constructed) = infer_constructor_call(
-            function_name,
-            arg_types,
-            &expr.arg_names,
-            ctx,
-            subst,
-            errors,
-        ) {
+        if let Some(constructed) =
+            infer_constructor_call(function_name, arg_types, expr, ctx, subst, errors)
+        {
             return constructed;
         }
 
@@ -451,7 +640,7 @@ fn infer_syntax_call_with_arg_types(
                         function_name,
                         &schemes,
                         arg_types,
-                        &expr.arg_names,
+                        expr,
                         ctx,
                         subst,
                         errors,
@@ -526,14 +715,49 @@ fn infer_syntax_call_with_arg_types(
         }
     }
 
+    if let Some((module, operation)) = host_call_target(expr, function_name, ctx) {
+        if let Some(result) =
+            infer_direct_indexed_call(expr, module, operation, arg_types, ctx, subst)
+        {
+            return result;
+        }
+        if let Some(result) =
+            infer_direct_constrained_call(expr, module, operation, arg_types, ctx, subst, errors)
+        {
+            return result;
+        }
+        if let Some((projection, consumed)) =
+            super::super::fixed_host_function(expr, module, operation)
+        {
+            let tail = &arg_types[consumed..];
+            return infer_syntax_remote_call(
+                module,
+                projection,
+                SyntaxCallArguments {
+                    call: expr,
+                    types: tail,
+                    type_args: &[],
+                    names: &vec![None; tail.len()],
+                    expressions: &expr.children[1 + consumed..],
+                    locals,
+                },
+                ctx,
+                subst,
+                errors,
+            );
+        }
+    }
     if let Some(module_name) = expr.remote.as_deref() {
         return infer_syntax_remote_call(
             module_name,
             function_name,
             SyntaxCallArguments {
+                call: expr,
                 types: arg_types,
                 type_args: &expr.type_args,
                 names: &expr.arg_names,
+                expressions: &expr.children[1..],
+                locals,
             },
             ctx,
             subst,
@@ -543,13 +767,41 @@ fn infer_syntax_call_with_arg_types(
 
     infer_syntax_local_call(
         function_name,
-        arg_types,
-        &expr.type_args,
-        &expr.arg_names,
+        SyntaxCallArguments {
+            call: expr,
+            types: arg_types,
+            type_args: &expr.type_args,
+            names: &expr.arg_names,
+            expressions: &expr.children[1..],
+            locals,
+        },
         ctx,
         subst,
         errors,
     )
+}
+
+fn host_call_target<'a>(
+    expr: &'a SyntaxExprOutput,
+    function: &'a str,
+    ctx: &'a ExprInferContext<'_>,
+) -> Option<(&'a str, &'a str)> {
+    let (module, function) = if let Some(module) = expr.remote.as_deref() {
+        (module, function)
+    } else {
+        let [import] = ctx.function_imports.get(function)?.as_slice() else {
+            return None;
+        };
+        if builtin_call(function, expr.children.len().saturating_sub(1)).is_some() {
+            return None;
+        }
+        (import.module.as_str(), import.function.as_str())
+    };
+    let module = ctx
+        .module_aliases
+        .get(module)
+        .map_or(module, String::as_str);
+    Some((module, function))
 }
 
 /// Infers primitive constructors backed by `from_string`.
@@ -586,6 +838,7 @@ fn infer_primitive_from_string_constructor(
 /// - `receiver_type`: inferred type of the receiver expression.
 /// - `arg_types`: inferred non-receiver argument types after default
 ///   completion.
+/// - `type_args`: explicit generic arguments supplied at the call site.
 /// - `ctx` and `subst`: active inference context and substitutions.
 ///
 /// Output:
@@ -603,11 +856,33 @@ pub(super) fn infer_receiver_method_candidate(
     function_name: Option<&str>,
     receiver_type: &Type,
     arg_types: &[Type],
+    type_args: &[SyntaxTypeOutput],
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<Type, String> {
+    let combined_scheme = receiver_call_scheme(candidate, ctx);
+    let mut combined_args = Vec::with_capacity(arg_types.len() + 1);
+    combined_args.push(qualify_imported_named_heads(receiver_type, ctx));
+    combined_args.extend(
+        arg_types
+            .iter()
+            .map(|arg| qualify_imported_named_heads(arg, ctx)),
+    );
+    infer_function_with_explicit_type_args(
+        &combined_scheme,
+        function_name,
+        &combined_args,
+        type_args,
+        ctx,
+        subst,
+    )
+}
+
+fn receiver_call_scheme(
+    candidate: &ReceiverMethodDispatchSignature,
+    ctx: &ExprInferContext,
+) -> FunctionScheme {
     let candidate_receiver_type = qualify_imported_named_heads(&candidate.receiver_type, ctx);
-    let receiver_type = qualify_imported_named_heads(receiver_type, ctx);
     let method_params = candidate
         .scheme
         .params
@@ -615,34 +890,22 @@ pub(super) fn infer_receiver_method_candidate(
         .map(|param| qualify_imported_named_heads(param, ctx))
         .collect::<Vec<_>>();
     let method_return = qualify_imported_named_heads(&candidate.scheme.ret, ctx);
-    let arg_types = arg_types
-        .iter()
-        .map(|arg| qualify_imported_named_heads(arg, ctx))
-        .collect::<Vec<_>>();
-    let mut params = Vec::with_capacity(arg_types.len() + 1);
+    let mut params = Vec::with_capacity(method_params.len() + 1);
     params.push(candidate_receiver_type);
     params.extend(method_params);
-    let combined_scheme = FunctionScheme {
+    FunctionScheme {
+        skip_inference: if candidate.scheme.skip_inference.is_empty() {
+            Vec::new()
+        } else {
+            std::iter::once(false)
+                .chain(candidate.scheme.skip_inference.iter().copied())
+                .collect()
+        },
         params,
         ret: method_return,
         generic_params: candidate.scheme.generic_params.clone(),
-        generic_vars: candidate.scheme.generic_vars.clone(),
         bounds: candidate.scheme.bounds.clone(),
-    };
-    let mut combined_args = Vec::with_capacity(arg_types.len() + 1);
-    combined_args.push(receiver_type);
-    combined_args.extend(arg_types);
-    let first_var = next_function_type_var(&combined_args, subst).max(ctx.fresh_type_var_floor);
-    let instantiated = ctx.instantiate_function(&combined_scheme, first_var);
-
-    infer_instantiated_function_with_bounds_from(
-        &instantiated,
-        function_name,
-        &combined_args,
-        ctx,
-        subst,
-        Some(first_var),
-    )
+    }
 }
 
 /// Extracts the source-visible callee name from a call expression.

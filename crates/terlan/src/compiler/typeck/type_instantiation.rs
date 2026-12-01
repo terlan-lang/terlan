@@ -26,12 +26,6 @@ pub(super) fn enclosing_type_var_floor(
         })
         .chain(fields.values().flat_map(|fields| fields.values()))
         .filter_map(max_type_var)
-        .chain(
-            signatures
-                .values()
-                .flatten()
-                .flat_map(|scheme| scheme.generic_vars.iter().copied()),
-        )
         .max()
         .map_or(0, |id| id + 1)
 }
@@ -67,8 +61,30 @@ pub(super) fn instantiate_function_scheme_from(
     scheme: &FunctionScheme,
     first_var: TypeVarId,
 ) -> FunctionScheme {
+    remap_function_scheme(scheme, first_var, &mut HashMap::new())
+}
+
+/// Associates a body-only inference variable with its declared generic parameter.
+pub(super) fn instantiate_function_body(
+    scheme: &FunctionScheme,
+) -> (FunctionScheme, HashMap<TypeVarId, &str>) {
+    let mut remapped = HashMap::new();
+    let body = remap_function_scheme(scheme, 0, &mut remapped);
+    let parameters = remapped
+        .into_iter()
+        .filter_map(|(declared, instantiated)| {
+            Some((instantiated, scheme.generic_params.get(declared)?.as_str()))
+        })
+        .collect();
+    (body, parameters)
+}
+
+fn remap_function_scheme(
+    scheme: &FunctionScheme,
+    first_var: TypeVarId,
+    map: &mut HashMap<TypeVarId, TypeVarId>,
+) -> FunctionScheme {
     let mut next_var = first_var;
-    let mut map: HashMap<TypeVarId, TypeVarId> = HashMap::new();
 
     let mut remap = |id: &TypeVarId| -> TypeVarId {
         if let Some(remapped) = map.get(id) {
@@ -80,12 +96,6 @@ pub(super) fn instantiate_function_scheme_from(
             remapped
         }
     };
-
-    let generic_vars = scheme
-        .generic_vars
-        .iter()
-        .map(&mut remap)
-        .collect::<Vec<_>>();
 
     let params = scheme
         .params
@@ -107,10 +117,10 @@ pub(super) fn instantiate_function_scheme_from(
         .collect();
 
     FunctionScheme {
+        skip_inference: scheme.skip_inference.clone(),
         params,
         ret,
         generic_params: scheme.generic_params.clone(),
-        generic_vars,
         bounds,
     }
 }
@@ -306,6 +316,7 @@ where
                     key: field.key.clone(),
                     value: remap_type(&field.value, remap),
                     required: field.required,
+                    readonly: field.readonly,
                 })
                 .collect(),
         ),

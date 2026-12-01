@@ -2,12 +2,6 @@
 
 use std::collections::HashMap;
 
-use crate::terlan_hir::{
-    checked_in_std_interfaces_for_module, resolve_syntax_module_output_with_interfaces,
-};
-use crate::terlan_syntax::parse_module_as_syntax_output;
-use crate::terlan_typeck::{lower_syntax_module_output_to_core, type_check_syntax_module_output};
-
 use super::native_object_test_support::{
     assert_managed_native_object_invocations, NativeObjectInvocation,
 };
@@ -18,13 +12,12 @@ fn native_map_module() -> (Vec<NativeModule>, HashMap<String, u64>) {
         "\
 module map_suite_native.\n\
 \n\
-import std.collections.{List, Map}.\n\
+import std.collections.{List, Map}. import std.collections.Map.{ToMap}.\n\
 import std.collections.Iterator.{next}.\n\
-import std.collections.Map.{ToMap, contains_key as map_contains, size as map_size}.\n\
 import std.core.Option.{None, Some}.\n\
 \n\
 pub values(): Map[String, Int] ->\n\
-    Map({\"first\", 1}, {\"second\", 2}, {\"first\", 3}).\n\
+    ([{\"first\", 1}, {\"second\", 2}, {\"first\", 3}]).to_map().\n\
 pub empty(): Map[String, Int] -> Map[String, Int]().\n\
 \n\
 pub size_contract(): Bool -> values().size() == 2.\n\
@@ -42,26 +35,26 @@ pub missing_contract(): Bool ->\n\
 pub contains_contract(): Bool ->\n\
     values().contains_key(\"second\") and values().contains_key(\"missing\") == false.\n\
 pub pattern_contract(): Bool ->\n\
-    case Map({\"first\", 3}) {\n\
+    case ([{\"first\", 3}]).to_map() {\n\
         {first: found} -> found == 3;\n\
         _ -> false\n\
     }.\n\
 pub guarded_pattern_contract(): Bool ->\n\
-    case Map({\"first\", 3}) {\n\
+    case ([{\"first\", 3}]).to_map() {\n\
         {first: found} where found == 3 -> true;\n\
         _ -> false\n\
     }.\n\
 pub from_entries_contract(): Bool ->\n\
-    map_size(Map({\"only\", 9})) == 1.\n\
+    ([{\"only\", 9}]).to_map().size() == 1.\n\
 pub take_contract(): Bool ->\n\
     case Map.take(values(), \"first\") {\n\
         {Some(value), remaining} ->\n\
-            value == 3 and values().contains_key(\"first\") and map_contains(remaining, \"first\") == false and map_size(remaining) == 1;\n\
+            value == 3 and values().contains_key(\"first\") and remaining.contains_key(\"first\") == false and remaining.size() == 1;\n\
         {None, _} -> false\n\
     }.\n\
 pub take_missing_contract(): Bool ->\n\
     case Map.take(values(), \"missing\") {\n\
-        {None, remaining} -> map_size(remaining) == 2;\n\
+        {None, remaining} -> remaining.size() == 2;\n\
         {Some(_), _} -> false\n\
     }.\n\
 pub mutation_contract(): Bool ->\n\
@@ -72,7 +65,7 @@ pub mutation_contract(): Bool ->\n\
     users.remove(\"second\");\n\
     users.size() == 1 and users.contains_key(\"second\") == false.\n\
 pub iterator_contract(): Bool ->\n\
-    case next(Map({1, 10}, {2, 20}).iterator()) {\n\
+    case next(([{1, 10}, {2, 20}]).to_map().iterator()) {\n\
         Some({value: {key, value}, next: _rest}) -> key == 1 and value == 10;\n\
         None -> false\n\
     }.\n\
@@ -84,13 +77,26 @@ pub clear_contract(): Bool ->\n\
 }
 
 fn lower_source(source: &str) -> (Vec<NativeModule>, HashMap<String, u64>) {
-    let syntax = parse_module_as_syntax_output(source).expect("parse map-suite native source");
-    let interfaces = checked_in_std_interfaces_for_module(&syntax);
-    let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
-    let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
-    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
-    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
-    let modules = NativeModule::lower_application(&[&core]).expect("lower map application");
+    let mut cores = super::source_constructor_test::checked_source_cores(&[
+        source,
+        include_str!("../../../../../std/collections/Map.terl"),
+    ]);
+    let retained = cores[0]
+        .functions
+        .iter()
+        .filter(|function| function.public)
+        .map(|function| {
+            (
+                cores[0].module.clone(),
+                function.name.clone(),
+                function.arity,
+            )
+        })
+        .collect::<Vec<_>>();
+    super::prune_application_to_function_roots(&mut cores, &retained)
+        .expect("retain collection source providers");
+    let modules = NativeModule::lower_application(&cores.iter().collect::<Vec<_>>())
+        .expect("lower collection application");
     let exports = modules
         .iter()
         .flat_map(|module| &module.functions)
@@ -104,16 +110,16 @@ fn string_map_lookups_use_the_admitted_option_identity() {
     let (modules, exports) = lower_source(
         r#"
 module string_map_options.
-import std.collections.Map.
+import std.collections.Map. import std.collections.Map.{ToMap}.
 pub type None = std.core.Option.None.
 pub type Some[T] = {Atom["some"], value: T}.
 pub type Option[T] = None | Some[T].
 pub get(): Bool ->
-    let values = Map({"status", "ok"});
+    let values = ([{"status", "ok"}]).to_map();
     values.get("status") == Some("ok")
         and (case values.get("missing") { None -> true; Some(_value) -> false }).
 pub take(): Bool ->
-    case Map({"status", "ok"}).take("status") {
+    case ([{"status", "ok"}]).to_map().take("status") {
         {Some(value), remaining} -> value == "ok" and remaining.is_empty();
         {None, _remaining} -> false
     }.
@@ -134,13 +140,12 @@ fn returned_entry_lists_execute_as_map_inputs() {
     let (modules, exports) = lower_source(
         r#"
 module returned_map_entries.
-import std.collections.{List, Map}.
-import std.collections.Map.{ToMap}.
+import std.collections.{List, Map}. import std.collections.Map.{ToMap}.
 entries(count: Int): List[{String, Int}] ->
     if { count <= 0 -> []; true -> [{"key", count} | entries(count - 1)] }.
-from_parameter(values: List[{String, Int}]): Map[String, Int] -> values.to_map().
+from_parameter(values: List[{String, Int}]): Map[String, Int] -> (values).to_map().
 pub check(): Bool ->
-    entries(3).to_map().size() == 1
+    (entries(3)).to_map().size() == 1
     and from_parameter([{"other", 7}]).size() == 1.
 "#,
     );
@@ -196,9 +201,9 @@ fn large_map_crosses_the_indexed_threshold_through_linked_native_object() {
         .join(", ");
     let source = format!(
         "module map_suite_large_native.\n\n\
-         import std.collections.Map.\n\
+         import std.collections.Map. import std.collections.Map.{{ToMap}}.\n\
          import std.core.Option.{{None, Some}}.\n\n\
-         pub values(): Map[Int, Int] -> Map({entries}).\n\
+         pub values(): Map[Int, Int] -> ([{entries}]).to_map().\n\
          pub contract(): Bool ->\n\
              case values().get(159) {{\n\
                  Some(value) -> values().size() == 160 and value == 477;\n\

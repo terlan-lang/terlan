@@ -78,22 +78,6 @@ fn expression_precedence(expr: &Expr) -> u8 {
     }
 }
 
-/// Formats an operand and reports the precedence of the rendered expression.
-///
-/// A case expression normally has primary precedence, but the formatter may
-/// canonicalize a linear case pyramid into a grouped `when`. That rendered
-/// form has assignment precedence and must remain parenthesized when embedded
-/// in another operator expression.
-fn format_operand(expr: &Expr, indent: usize) -> (String, u8) {
-    if matches!(expr, Expr::Case { .. }) {
-        if let Some(rendered) = super::grouped_cases::format_as_grouped_refutable_when(expr, indent)
-        {
-            return (rendered, PRECEDENCE_ASSIGNMENT);
-        }
-    }
-    (format_expr(expr, indent), expression_precedence(expr))
-}
-
 pub(super) fn parenthesize_if_needed(rendered: String, needed: bool) -> String {
     if needed {
         format!("({rendered})")
@@ -103,33 +87,39 @@ pub(super) fn parenthesize_if_needed(rendered: String, needed: bool) -> String {
 }
 
 pub(super) fn format_binary_operand(expr: &Expr, parent: BinaryOp, is_right: bool) -> String {
-    let (rendered, child_precedence) = format_operand(expr, 0);
+    let child_precedence = expression_precedence(expr);
     let parent_precedence = binary_precedence(parent);
     parenthesize_if_needed(
-        rendered,
+        format_expr(expr, 0),
         child_precedence < parent_precedence || (is_right && child_precedence == parent_precedence),
     )
 }
 
 pub(super) fn format_unary_operand(expr: &Expr) -> String {
-    let (rendered, precedence) = format_operand(expr, 0);
-    parenthesize_if_needed(rendered, precedence < PRECEDENCE_UNARY)
+    parenthesize_if_needed(
+        format_expr(expr, 0),
+        expression_precedence(expr) < PRECEDENCE_UNARY,
+    )
 }
 
 pub(super) fn format_cast_operand(expr: &Expr) -> String {
-    let (rendered, precedence) = format_operand(expr, 0);
-    parenthesize_if_needed(rendered, precedence < PRECEDENCE_CAST)
+    parenthesize_if_needed(
+        format_expr(expr, 0),
+        expression_precedence(expr) < PRECEDENCE_CAST,
+    )
 }
 
 pub(super) fn format_postfix_base(expr: &Expr, indent: usize) -> String {
-    let (rendered, precedence) = format_operand(expr, indent);
-    parenthesize_if_needed(rendered, precedence < PRECEDENCE_POSTFIX)
+    parenthesize_if_needed(
+        format_expr(expr, indent),
+        expression_precedence(expr) < PRECEDENCE_POSTFIX,
+    )
 }
 
 pub(super) fn format_constructor_chain_operand(expr: &Expr, is_right: bool) -> String {
-    let (rendered, precedence) = format_operand(expr, 0);
+    let precedence = expression_precedence(expr);
     parenthesize_if_needed(
-        rendered,
+        format_expr(expr, 0),
         precedence < PRECEDENCE_CONSTRUCTOR_CHAIN
             || (is_right && precedence == PRECEDENCE_CONSTRUCTOR_CHAIN),
     )

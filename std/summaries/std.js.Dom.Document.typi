@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind summary
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -266,6 +266,8 @@ pub (receiver: Document) links(): std.js.Dom.HTMLCollectionOf[std.js.Dom.HTMLAnc
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/location)
  */
 pub (receiver: Document) location(): std.js.Dom.Location.
+
+pub (receiver: Document) owner_document(): std.js.Null.
 
 /**
  * The read-only **`pictureInPictureEnabled`** property of the available.
@@ -588,6 +590,11 @@ pub (receiver: Document) write(text: std.js.Array[std.js.String.JsString]): std.
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/writeln)
  */
 pub (receiver: Document) writeln(text: std.js.Array[std.js.String.JsString]): std.core.Unit.
+
+/**
+ * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
+ */
+pub (receiver: Document) text_content(): std.js.Null.
 
 pub (receiver: Document) add_event_listener(type_: std.js.String.JsString, listener: std.js.Dom.EventListenerOrEventListenerObject, options: std.core.Option[std.js.Dom.AddEventListenerOptions | Bool]): std.core.Unit.
 

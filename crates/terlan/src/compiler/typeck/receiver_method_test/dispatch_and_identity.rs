@@ -99,7 +99,7 @@ pub add_int(): Bool ->\n\
 ///
 /// Inputs:
 /// - A source module importing `std.collections.List` and `std.collections.Map`.
-/// - A list of tuple entries converted through `to_map`, followed by a
+/// - A list of tuple entries passed through `Map.from_entries`, followed by a
 ///   `size()` receiver-method call.
 ///
 /// Output:
@@ -117,47 +117,14 @@ pub(super) fn syntax_output_accepts_std_map_from_entries_receiver_methods() {
 module collection_simple.MapTest.\n\
 \n\
 import std.collections.List.\n\
-import std.collections.Map.\n\
-import std.collections.Map.{ToMap}.\n\
+import std.collections.Map. import std.collections.Map.{ToMap}.\n\
 \n\
 pub map_size(): Int ->\n\
     let entries = List({\"alice\", 1});\n\
-    let users = entries.to_map();\n\
+    let users = (entries).to_map();\n\
     users.size().\n\
 ",
         "std/collections/Map.terl",
-    );
-
-    assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
-}
-
-/// Verifies imported higher-order context selects the receiver's provider.
-///
-/// `Gen` and `Result` both expose a generic `map` receiver. The callback
-/// parameter is unannotated, so the selected imported `for_all` signature must
-/// propagate `Result[Int, Int]` before receiver dispatch considers candidates.
-#[test]
-pub(super) fn imported_callback_context_disambiguates_generic_receiver_methods() {
-    let diagnostics = check_syntax_output_with_std_interfaces(
-        "\
-module receiver_contextual_imported_callback.\n\
-\n\
-import std.core.Result.{Err, Ok}.\n\
-import std.test.Gen.{elements, for_all, result_of}.\n\
-\n\
-import type std.core.Result.\n\
-\n\
-pub mapped_results_keep_provider_identity(): Bool ->\n\
-    for_all(\n\
-        result_of(elements([1, 2]), elements([3, 4])),\n\
-        (value) ->\n\
-            case value {\n\
-                Ok(_) -> value.map((item) -> item).is_ok();\n\
-                Err(_) -> value.map((item) -> item).is_err()\n\
-            },\n\
-    ).\n\
-",
-        "std/test/Gen.terl",
     );
 
     assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);

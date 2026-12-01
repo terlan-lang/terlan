@@ -562,7 +562,7 @@ pub(super) fn lower_function_with_actor_sites(
                 return Err(adapter_error(
                     "return",
                     format!(
-                        "`{}.{}` returns a value of the wrong type",
+                        "`{}.{}` returns {value_type:?}, expected {return_type:?}",
                         module_name, function.name
                     ),
                 ));

@@ -1,5 +1,7 @@
 mod alias_members;
 mod contract_helpers;
+mod standard_alias_defaults;
+mod standard_record_aliases;
 mod type_resolution;
 use contract_helpers::render_module_test;
 
@@ -7,7 +9,7 @@ use contract_helpers::render_module_test;
 #[path = "ts_dom_generator_test.rs"]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
@@ -91,9 +93,127 @@ pub(super) fn generate_js_dom_bindings_from_manifest(
     let mut mapping = map_declarations(&declarations, graph);
     alias_members::expand(&mut mapping);
     type_resolution::qualify(&mut mapping);
+    if graph {
+        alias_members::expose_record_children(&mut mapping);
+        expand_optional_receiver_methods(&mut mapping);
+        retain_indexed_result_types(&mut mapping);
+    }
     let files = generated_files(&manifest, manifest_path, &mapping)?;
     write_generated_files(out_dir, &files)?;
     Ok(manifest)
+}
+
+fn retain_indexed_result_types(mapping: &mut DomModuleMapping) {
+    let nominal_types: BTreeMap<_, _> = mapping
+        .modules
+        .iter()
+        .filter(|module| module.alias_target.is_none())
+        .map(|module| (module.module_path.as_str(), module.type_params.len()))
+        .collect();
+    mapping.indexed_receiver_lookups.retain_mut(|lookup| {
+        if lookup.result_cases.is_empty() {
+            return true;
+        }
+        lookup.result_cases.retain(|case| {
+            nominal_types.get(case.input.as_str()) == Some(&case.input_arity)
+                && nominal_types.get(case.output.as_str()) == Some(&case.output_arguments.len())
+        });
+        !lookup.result_cases.is_empty()
+    });
+}
+
+/// A declaration with trailing optional parameters admits shorter native calls.
+/// Give each arity its own adapter so explicit `None` remains JS `undefined`,
+/// while omitted arguments never reach the receiver.
+fn expand_optional_receiver_methods(mapping: &mut DomModuleMapping) {
+    use super::ts_parser_adapter::TsCallKind;
+
+    for module in &mut mapping.modules {
+        let mut names = module
+            .members
+            .iter()
+            .map(|member| match member {
+                DomMemberPlan::Method(method) => method.terlan_name.clone(),
+                DomMemberPlan::Property(property) => property.terlan_name.clone(),
+            })
+            .collect::<BTreeSet<_>>();
+        let mut shortened = Vec::new();
+        let mut aliases = BTreeMap::new();
+        for member in &module.members {
+            let DomMemberPlan::Method(method) = member else {
+                continue;
+            };
+            let supports_omission = matches!(
+                method.call_kind,
+                TsCallKind::Method | TsCallKind::GuardedCall | TsCallKind::UnionCall
+            ) || (method.call_kind == TsCallKind::Call
+                && !method.raw_value_bounds.is_empty());
+            if !supports_omission
+                || method.optional
+                || method.explicit_receiver.is_some()
+                || method.application.is_some()
+            {
+                continue;
+            }
+            let required = if method.takes_optional_record() {
+                // The base overload supplies the call with the record slot omitted.
+                2
+            } else if method.omittable_record.is_some() {
+                1
+            } else if method.payload_bound.is_some() {
+                method.params.len() - 1
+            } else {
+                method
+                    .params
+                    .iter()
+                    .rposition(|parameter| !parameter.optional || parameter.rest)
+                    .map_or(0, |index| index + 1)
+            };
+            for arity in (required..method.params.len()).rev() {
+                if module.members.iter().any(|member| {
+                    matches!(member, DomMemberPlan::Method(other)
+                    if other.call_kind == method.call_kind
+                        && other.js_name == method.js_name
+                        && other.fixed_key == method.fixed_key
+                        && other.fixed_key_prefix == method.fixed_key_prefix
+                        && other.params.len() == arity)
+                }) {
+                    continue;
+                }
+                let omitted = method.params[arity..]
+                    .iter()
+                    .map(|parameter| parameter.terlan_name.as_str())
+                    .collect::<Vec<_>>()
+                    .join("_and_");
+                let base = format!("{}_without_{omitted}", method.terlan_name);
+                let mut name = base.clone();
+                for suffix in 2.. {
+                    if names.insert(name.clone()) {
+                        break;
+                    }
+                    name = format!("{base}_{suffix}");
+                }
+                let mut adapter = method.clone();
+                adapter.terlan_name = name;
+                adapter.params.truncate(arity);
+                if let Some(payload) = &mut adapter.payload_bound {
+                    payload.omitted = true;
+                }
+                if adapter.fixed_key.is_none() {
+                    aliases.insert(adapter.terlan_name.clone(), method.terlan_name.clone());
+                }
+                shortened.push(DomMemberPlan::Method(adapter));
+            }
+        }
+        module.members.extend(shortened);
+        if !aliases.is_empty() {
+            mapping
+                .receiver_method_aliases
+                .entry(module.module_path.clone())
+                .or_default()
+                .extend(aliases);
+        }
+    }
 }
 
 /// Parses all TypeScript declaration inputs from a validated manifest.
@@ -113,7 +233,7 @@ fn parse_manifest_inputs(
     repo_root: &Path,
     manifest: &TsInputManifest,
 ) -> Result<TsDeclarationFile, String> {
-    let mut declarations = Vec::new();
+    let mut files = Vec::new();
     for input in &manifest.inputs {
         let relative_path = safe_repo_relative_path(&input.path)?;
         let input_path = repo_root.join(relative_path);
@@ -123,7 +243,7 @@ fn parse_manifest_inputs(
                 input_path.display()
             )
         })?;
-        let mut parsed = parse_ts_declaration_file(&source).map_err(|err| {
+        let parsed = parse_ts_declaration_file(&source).map_err(|err| {
             format!(
                 "{}: `{}`: {}",
                 err.reason,
@@ -131,15 +251,32 @@ fn parse_manifest_inputs(
                 err.message
             )
         })?;
+        files.push((input.namespace.as_str(), parsed));
+    }
+    if manifest.generator.profile == "typescript-standard-js-dom" {
+        standard_record_aliases::project(&mut files);
+        standard_alias_defaults::project(&mut files);
+    }
+    let mut declarations = Vec::new();
+    for (namespace, mut parsed) in files {
         parsed.restrict_to_dom_types();
         declarations.extend(
             parsed
                 .declarations
                 .into_iter()
-                .map(|declaration| declaration_with_namespace(declaration, &input.namespace)),
+                .map(|declaration| declaration_with_namespace(declaration, namespace)),
         );
     }
-    Ok(TsDeclarationFile { declarations })
+    Ok(TsDeclarationFile {
+        declarations,
+        module_specifiers: Default::default(),
+        method_applications: Vec::new(),
+        method_programs: Default::default(),
+        primitive_literals: Vec::new(),
+        indexed_receiver_lookups: Vec::new(),
+        type_programs: Default::default(),
+        computed_aliases: Default::default(),
+    })
 }
 
 /// Applies a manifest namespace to one parsed TypeScript declaration.
@@ -232,24 +369,25 @@ fn generated_files(
                                 &module.source_path,
                                 render_module_source(module, manifest, manifest_path),
                             )?;
-                            let interface = canonicalize(
-                                &module.interface_path,
-                                render_module_interface(module, manifest, manifest_path),
-                            )?;
                             let summary = render_module_summary(module, manifest, manifest_path);
                             let test = canonicalize(
                                 &module.test_path,
                                 render_module_test(module, manifest, manifest_path),
                             )?;
-                            Ok(vec![
-                                GeneratedBindingFile {
-                                    path: module.source_path.clone(),
-                                    contents: source.clone(),
-                                },
-                                GeneratedBindingFile {
+                            let mut files = vec![GeneratedBindingFile {
+                                path: module.source_path.clone(),
+                                contents: source.clone(),
+                            }];
+                            if manifest.emit_interfaces != Some(false) {
+                                files.push(GeneratedBindingFile {
                                     path: module.interface_path.clone(),
-                                    contents: interface,
-                                },
+                                    contents: canonicalize(
+                                        &module.interface_path,
+                                        render_module_interface(module, manifest, manifest_path),
+                                    )?,
+                                });
+                            }
+                            files.extend([
                                 GeneratedBindingFile {
                                     path: module.summary_path.clone(),
                                     contents: summary.clone(),
@@ -264,7 +402,8 @@ fn generated_files(
                                     path: module.test_path.clone(),
                                     contents: test,
                                 },
-                            ])
+                            ]);
+                            Ok(files)
                         })
                         .collect::<Result<Vec<_>, String>>()
                 })
@@ -445,7 +584,9 @@ fn render_module_contract(
     if let Some(doc) = &module.doc {
         output.push_str(&render_doc_block(doc));
     }
-    output.push_str(&render_type_declaration(module));
+    if !module.is_esm_module() {
+        output.push_str(&render_type_declaration(module));
+    }
     for member in &module.members {
         output.push('\n');
         output.push_str(&render_member(module, member, include_bodies));
@@ -553,10 +694,18 @@ fn render_module_header(
             .collect::<Vec<_>>()
             .join(",")
     ));
-    output.push_str(&format!(
-        " * @source-interface {}\n",
-        module.source_interface
-    ));
+    if let Some(entry) = manifest
+        .module_exports
+        .iter()
+        .find(|entry| entry.module == module.module_path)
+    {
+        output.push_str(&format!(" * @source-module {}\n", entry.specifier));
+    } else {
+        output.push_str(&format!(
+            " * @source-interface {}\n",
+            module.source_interface
+        ));
+    }
     output.push_str(" */\n\n");
     output
 }
@@ -600,8 +749,17 @@ fn render_property(
     if let Some(doc) = &property.doc {
         output.push_str(&render_doc_block(doc));
     }
+    let (generics, constraints) = property.field_projection.as_ref().map_or_else(
+        || (String::new(), String::new()),
+        |projection| {
+            (
+                format!("[{}]", projection.generic_declarations().join(", ")),
+                projection.constraint_list(),
+            )
+        },
+    );
     let signature = format!(
-        "pub (receiver: {}) {}(): {}",
+        "pub (receiver: {}) {}{generics}(){constraints}: {}",
         render_type_reference_name(module),
         property.terlan_name,
         return_annotation(&property.terlan_type)
@@ -635,7 +793,15 @@ fn render_method(module: &DomModulePlan, method: &DomMethodPlan, include_body: b
     {
         receiver.push('_');
     }
-    let receiver = if method.has_receiver() {
+    let mut parameters = render_params(&method.params);
+    let receiver = if let Some(ty) = &method.explicit_receiver {
+        if parameters.is_empty() {
+            parameters = format!("{receiver}: {ty}");
+        } else {
+            parameters = format!("{receiver}: {ty}, {parameters}");
+        }
+        String::new()
+    } else if method.has_receiver() {
         format!("({receiver}: {}) ", render_type_reference_name(module))
     } else {
         String::new()
@@ -653,8 +819,8 @@ fn render_method(module: &DomModulePlan, method: &DomMethodPlan, include_body: b
         } else {
             format!("{}[{}]", method.terlan_name, generics.join(", "))
         },
-        render_params(&method.params),
-        method.callable_constraint_list(),
+        parameters,
+        method.constraint_list(&render_type_reference_name(module)),
         return_annotation(&method.return_type)
     );
     output.push_str(&render_signature(signature, include_body));
@@ -688,7 +854,7 @@ fn render_doc_block(doc: &str) -> String {
             output.push_str(" *\n");
         } else {
             output.push_str(" * ");
-            output.push_str(&line.replace("*/", "* /"));
+            output.push_str(&line.replace("/**", "/ **").replace("*/", "* /"));
             output.push('\n');
         }
     }
@@ -709,6 +875,50 @@ fn render_doc_block(doc: &str) -> String {
 /// - Converts TypeScript angle-bracket interface parameters into Terlan's
 ///   bracketed type parameter syntax.
 fn render_type_declaration_name(module: &DomModulePlan) -> String {
+    if let [DomMemberPlan::Method(pack)] = module.members.as_slice() {
+        if pack.call_kind == super::ts_parser_adapter::TsCallKind::TuplePack {
+            // The opaque tuple exposes construction only. A parameter used
+            // exclusively as a whole slot can widen with that slot's value.
+            let parameters = module
+                .type_params
+                .iter()
+                .map(|name| {
+                    let direct_slot = pack.params.iter().any(|param| param.terlan_type == *name);
+                    let nested_use = pack.params.iter().any(|param| {
+                        param.terlan_type != *name
+                            && param
+                                .terlan_type
+                                .split(|character: char| {
+                                    !character.is_ascii_alphanumeric()
+                                        && character != '_'
+                                        && character != '.'
+                                })
+                                .any(|token| token == name)
+                    });
+                    if direct_slot && !nested_use {
+                        format!("+{name}")
+                    } else {
+                        name.clone()
+                    }
+                })
+                .collect::<Vec<_>>();
+            return render_type_name(&module.type_name, &parameters);
+        }
+    }
+    if module.type_constraints.iter().any(Option::is_some) {
+        let parameters = module
+            .type_params
+            .iter()
+            .enumerate()
+            .map(|(index, name)| {
+                match module.type_constraints.get(index).and_then(Option::as_ref) {
+                    Some(bound) => format!("{name} => {bound}"),
+                    None => name.clone(),
+                }
+            })
+            .collect::<Vec<_>>();
+        return render_type_name(&module.type_name, &parameters);
+    }
     render_type_name(&module.type_name, &module.type_params)
 }
 

@@ -50,6 +50,7 @@ mod ts_input_manifest;
 mod ts_parser_adapter;
 mod ts_record_helpers;
 mod ts_type_mapping;
+pub(crate) mod type_projection;
 mod typescript;
 
 use polars_probe::{GeneratedFile, POLARS_FILES};

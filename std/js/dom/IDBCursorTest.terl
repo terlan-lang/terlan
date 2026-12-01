@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind test
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -13,7 +13,7 @@
 module std.js.Dom.IDBCursorTest.
 
 import type std.core.{Unit}.
-import type std.js.Dom.{IDBCursor, IDBValidKey}.
+import type std.js.Dom.{IDBCursor, IDBRequest, IDBValidKey}.
 
 pub key_typechecks(receiver: IDBCursor): IDBValidKey ->
     receiver.key().
@@ -21,7 +21,7 @@ pub key_typechecks(receiver: IDBCursor): IDBValidKey ->
 pub primary_key_typechecks(receiver: IDBCursor): IDBValidKey ->
     receiver.primary_key().
 
-pub request_typechecks(receiver: IDBCursor): std.js.Dom.IDBRequest ->
+pub request_typechecks(receiver: IDBCursor): IDBRequest ->
     receiver.request().
 
 pub source_typechecks(receiver: IDBCursor): std.js.Dom.IDBIndex | std.js.Dom.IDBObjectStore ->
@@ -39,3 +39,6 @@ pub continue_primary_key_typechecks(
     primary_key: IDBValidKey,
 ): Unit ->
     receiver.continue_primary_key(key, primary_key).
+
+pub delete_typechecks(receiver: IDBCursor): IDBRequest[std.js.Undefined] ->
+    receiver.delete().

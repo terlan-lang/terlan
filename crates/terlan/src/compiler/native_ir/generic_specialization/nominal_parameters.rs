@@ -24,7 +24,7 @@ pub(super) fn collect_conformances(
         .iter()
         .flat_map(|core| {
             core.types.iter().flat_map(|declaration| {
-                let parameters = declaration.params.clone();
+                let parameters = declaration.parameter_names();
                 [
                     (
                         format!("{}.{}", core.module, declaration.name),
@@ -97,7 +97,7 @@ fn conformance_aliases(cores: &[CoreModule]) -> HashMap<String, ConformanceAlias
                 continue;
             }
             let alias = ConformanceAlias {
-                params: declaration.params.clone(),
+                params: declaration.parameter_names(),
                 body: body.clone(),
             };
             aliases.insert(declaration.name.clone(), alias.clone());
@@ -191,7 +191,7 @@ pub(in crate::compiler::native_ir) fn nominal_parameter_catalog(
                 .iter()
                 .filter(|declaration| !declaration.params.is_empty())
                 .flat_map(|declaration| {
-                    let parameters = declaration.params.clone();
+                    let parameters = declaration.parameter_names();
                     [
                         (
                             crate::terlan_hir::public_type_path(&core.module, &declaration.name),
@@ -242,18 +242,7 @@ fn conformance_generic_params(
 /// Canonical declaration order shared by contextual inference and instantiation.
 pub(in crate::compiler::native_ir) fn generic_parameters(function: &CoreFunction) -> Vec<String> {
     if !function.generic_params.is_empty() {
-        return function
-            .generic_params
-            .iter()
-            .map(|parameter| {
-                parameter
-                    .split_once("=>")
-                    .map_or(parameter.as_str(), |(name, _)| name)
-                    .trim()
-                    .trim_start_matches(['-', '+'])
-                    .to_string()
-            })
-            .collect();
+        return function.generic_parameter_names();
     }
     let mut names = HashSet::new();
     for ty in function
@@ -281,6 +270,18 @@ pub(in crate::compiler::native_ir) fn generic_parameters_with_nominals(
     nominal_parameters: &HashMap<String, Vec<String>>,
 ) -> Vec<String> {
     let mut parameters = generic_parameters(function);
+    for parameter in inherited_nominal_parameters(function, nominal_parameters) {
+        if !parameters.contains(&parameter) {
+            parameters.push(parameter);
+        }
+    }
+    parameters
+}
+
+pub(in crate::compiler::native_ir) fn inherited_nominal_parameters(
+    function: &CoreFunction,
+    nominal_parameters: &HashMap<String, Vec<String>>,
+) -> Vec<String> {
     let mut inherited = Vec::new();
     for ty in function
         .params
@@ -290,12 +291,7 @@ pub(in crate::compiler::native_ir) fn generic_parameters_with_nominals(
     {
         collect_nominal_parameters(ty, nominal_parameters, &mut inherited);
     }
-    for parameter in inherited {
-        if !parameters.contains(&parameter) {
-            parameters.push(parameter);
-        }
-    }
-    parameters
+    inherited
 }
 
 fn collect_nominal_parameters(

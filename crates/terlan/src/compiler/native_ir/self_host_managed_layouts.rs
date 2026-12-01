@@ -19,14 +19,18 @@ pub(super) use pattern_environments::{
 #[path = "self_host_managed_layouts/types.rs"]
 mod types;
 use types::*;
+pub(in crate::compiler::native_ir) use types::{
+    closed_type_with_nominals, open_type_parameters_with_nominals, qualify_known_nominals,
+    substitute_type, unify_type,
+};
 pub(super) use types::{encoded_collection_layouts, native_type};
 #[path = "self_host_managed_layouts/aggregates.rs"]
 mod aggregates;
 use aggregates::*;
 #[cfg(test)]
-use aggregates::{aggregate_expr, collection_expr, managed_instruction_expr};
+use aggregates::{aggregate_expr, managed_instruction_expr};
 pub(super) use aggregates::{
-    aggregate_field_expr, aggregate_record_expr, aggregate_replace_field_expr,
+    aggregate_field_expr, aggregate_record_expr, aggregate_replace_field_expr, collection_expr,
     managed_instruction_expr_with_variants, map_field_expr,
 };
 
@@ -56,6 +60,9 @@ pub(super) fn encoded_struct_layouts(
     let mut layouts = BTreeMap::<String, Arc<[u8]>>::new();
     for envelope in envelopes {
         for layout in &envelope.module.structs {
+            if !layout.type_parameters.is_empty() {
+                continue;
+            }
             let canonical = nominal_contract(&layout.name, &envelope.module.name)?;
             let fields = layout
                 .fields

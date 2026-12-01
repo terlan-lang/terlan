@@ -2,7 +2,7 @@
 
 #[test]
 fn source_session_lifetime_controls_allocation_and_is_retained_for_rotation() {
-    let request = "module std.http.Request. import std.core.Option.{None}. pub struct Request { value: Int }. pub constructor Request { (): Request -> Request { value: 0 } }. pub (request: Request) cookie(name: String): Option[String] -> None.";
+    let request = "module std.http.Request. import std.core.Option.{None}. pub struct Request { value: Int }. pub new(): Request -> Request { value: 0 }. pub (request: Request) cookie(name: String): Option[String] -> None.";
     for owner in ["std.http.Session", "app.Sessions"] {
         for seconds in [7, 86400] {
             let provider = super::super::source_constructor_test::replace_integer_literal(
@@ -11,7 +11,7 @@ fn source_session_lifetime_controls_allocation_and_is_retained_for_rotation() {
                 .replace("Base64.encode_url_unpadded_bytes(Entropy.bytes(byte_count))", "\"allocated\"")
                 .replace("@compiler.native\ntry_create(identity: String, ttl_seconds: Int): Bool.", &format!("try_create(identity: String, ttl_seconds: Int): Bool -> ttl_seconds == {seconds}."))
                 .replace("renew(identity: String, ttl_seconds: Int): String ->\n    allocate(identity, ttl_seconds, true, 16).", &format!("renew(identity: String, ttl_seconds: Int): String -> if {{ identity == \"allocated\" and ttl_seconds == {seconds} -> \"rotated\"; true -> \"wrong renewal lifetime\" }}."));
-            let provider = format!("{provider}\npub check_lifetime(): Bool -> let session = current(Request()); let renewed = session.rotate(); renewed.#identity == \"rotated\" and renewed.#pending_identity == \"rotated\" and renewed.#ttl_seconds == {seconds}.")
+            let provider = format!("{provider}\npub check_lifetime(): Bool -> let session = current(Request.new()); let renewed = session.rotate(); renewed.#identity == \"rotated\" and renewed.#pending_identity == \"rotated\" and renewed.#ttl_seconds == {seconds}.")
                 .replace("std.http.Session", owner);
             assert!(!provider.contains("@compiler.native\ntry_create("));
             let caller = format!("module lifetime_source_authority. import {owner}. pub check(): Bool -> {owner}.check_lifetime().");
@@ -72,9 +72,7 @@ fn session_cookie_selection_normalization_and_pending_identity_follow_source_bod
 module std.http.Request.
 import std.core.Option.{None}.
 pub struct Request { value: Option[String] }.
-pub constructor Request {
-    (value: Option[String]): Request -> Request { value: value }
-}.
+pub new(value: Option[String]): Request -> Request { value: value }.
 pub (request: Request) cookie(name: String): Option[String] ->
     if { name == "terlan_session" -> request.value; true -> None }.
 "#;
@@ -89,7 +87,7 @@ pub (request: Request) cookie(name: String): Option[String] ->
         "try_create(identity: String, ttl_seconds: Int): Bool -> true.",
     ) + r#"
 pub inspect(value: Option[String]): String ->
-    let session = current(Request(value));
+    let session = current(Request.new(value));
     session.#identity + ":" + session.#pending_identity.
 "#;
     assert!(!provider.contains("@compiler.native\nlookup("));

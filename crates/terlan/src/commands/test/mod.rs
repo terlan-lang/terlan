@@ -1,4 +1,6 @@
 mod arguments;
+#[cfg(test)]
+mod assertion_diagnostics_test;
 mod batch;
 mod coverage;
 mod discovery;

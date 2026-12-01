@@ -10,6 +10,7 @@ fn envelope(field: IrStructField) -> BackendEnvelope {
             name: "sample.geometry".into(),
             structs: vec![IrStructLayout {
                 name: "sample.geometry.Point".into(),
+                type_parameters: Vec::new(),
                 fields: vec![field],
             }],
             functions: Vec::new(),
@@ -73,6 +74,7 @@ fn nested_collection_types_emit_each_required_schema() {
             capture_count: 0,
             receiver_mutable: false,
             receiver_command: false,
+            type_parameters: Vec::new(),
             parameters: vec![crate::self_host_ir::IrParameter {
                 name: "value".into(),
                 type_name: "Map[String, List[Int]]".into(),

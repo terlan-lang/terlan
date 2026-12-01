@@ -1,0 +1,6 @@
+module std.js.BigInt.
+
+/**
+ * JavaScript's arbitrary-precision integer primitive.
+ */
+pub opaque type BigInt.

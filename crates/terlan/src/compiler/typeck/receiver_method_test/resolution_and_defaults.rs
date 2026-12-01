@@ -1,5 +1,22 @@
 use super::*;
 
+#[test]
+fn exact_receiver_keeps_the_narrower_result_type() {
+    let diagnostics = check_syntax_output_with_interface(
+        r#"module overload.Consumer.
+import overload.Provider.
+import type overload.Provider.{Context}.
+pub required(context: Context[Bool]): Bool -> context.payload().
+"#,
+        r#"module overload.Provider.
+pub type Context[T].
+pub (context: Context[Bool | String]) payload(): Bool | String.
+pub (context: Context[Bool]) payload(): Bool.
+"#,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
 /// Verifies the release Iterable contract typechecks as receiver methods.
 ///
 /// Inputs:

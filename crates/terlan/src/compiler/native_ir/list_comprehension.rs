@@ -437,11 +437,13 @@ fn build_collector_helper(
         CoreMapTypeField {
             key: "value".to_string(),
             operator: ":".to_string(),
+            readonly: false,
             value: element,
         },
         CoreMapTypeField {
             key: "next".to_string(),
             operator: ":".to_string(),
+            readonly: false,
             value: iterator,
         },
     ]);

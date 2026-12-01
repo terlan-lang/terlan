@@ -145,6 +145,7 @@ fn type_inventory_collects_nested_atom_literals_canonically() {
         return_type: Box::new(CoreType::Map(vec![CoreMapTypeField {
             key: "status".to_owned(),
             operator: ":".to_owned(),
+            readonly: false,
             value: CoreType::Union(vec![
                 CoreType::AtomLiteral("done".to_owned()),
                 CoreType::AtomLiteral("Unit".to_owned()),

@@ -1,4 +1,3 @@
-use super::core_intrinsic_lowering::lower_collection_constructors;
 use super::*;
 
 mod constructor_functions;
@@ -102,8 +101,28 @@ pub fn lower_syntax_module_output_to_core(
         .collect();
     core.selected_function_imports.sort();
     core.selected_function_imports.dedup();
-    for (name, arity) in resolved.interface.functions.keys() {
-        if super::core_intrinsic_lowering::core_primitive_intrinsic(&resolved.name, name, *arity)
+    let declared_functions = prepared_module
+        .declarations
+        .iter()
+        .filter_map(|declaration| {
+            let SyntaxDeclarationPayload::Function { name, params, .. } = &declaration.payload
+            else {
+                return None;
+            };
+            Some((name.clone(), params.len()))
+        })
+        .collect::<Vec<_>>();
+    // Receiver declarations omit the receiver from their syntax parameter list;
+    // their checked public signatures carry the complete callable arity.
+    let local_functions = resolved
+        .interface
+        .functions
+        .keys()
+        .cloned()
+        .chain(declared_functions)
+        .collect::<std::collections::BTreeSet<_>>();
+    for (name, arity) in local_functions {
+        if super::core_intrinsic_lowering::core_primitive_intrinsic(&resolved.name, &name, arity)
             .is_some()
         {
             import_maps.function_imports.insert(
@@ -111,7 +130,7 @@ pub fn lower_syntax_module_output_to_core(
                 vec![ImportedFunctionTarget {
                     module: resolved.name.clone(),
                     function: name.clone(),
-                    arity: Some(*arity),
+                    arity: Some(arity),
                     span: Span { start: 0, end: 0 },
                 }],
             );
@@ -244,7 +263,6 @@ pub fn lower_syntax_module_output_to_core(
         &mut function_clauses,
         &constructor_identities,
     );
-    lower_collection_constructors(&mut function_clauses);
     refresh_core_evidence_in_function_clauses(&mut function_clauses);
     core.functions.extend(structural_impl_functions);
     for function in &mut core.functions {
@@ -253,7 +271,7 @@ pub fn lower_syntax_module_output_to_core(
             function.clauses = clauses.clone();
         }
         function.native_operation = native_operations.get(&signature).cloned();
-        native_declarations::materialize(function);
+        native_declarations::materialize(&resolved.name, function);
     }
     rewrite_structural_impl_calls(&mut core.functions, &structural_impl_dispatch);
     rewrite_concrete_trait_calls(&mut core.functions, resolved);
@@ -402,15 +420,15 @@ fn type_heads_match(left: &str, right: &str) -> bool {
 /// - Function and method expressions carry canonical provider module names.
 ///
 /// Transformation:
-/// - Rewrites only the structured `remote` field, recursively through every
-///   expression-owned child. Source text and the caller's syntax tree remain
+/// - Preserves checked host argument conversions and rewrites the structured
+///   `remote` field recursively. Source text and the caller's syntax tree remain
 ///   untouched. This lets intrinsic lookup use semantic module identity while
 ///   preserving ordinary imported source such as `Process.yield_now()`.
 fn canonicalize_core_module_aliases(
     module: &mut SyntaxModuleOutput,
     aliases: &HashMap<String, String>,
 ) {
-    if aliases.is_empty() {
+    if aliases.is_empty() && !super::checked_receiver_calls::has_host_array_arguments() {
         return;
     }
 
@@ -448,9 +466,12 @@ fn canonicalize_core_expr_module_aliases(
     expr: &mut SyntaxExprOutput,
     aliases: &HashMap<String, String>,
 ) {
-    if let Some(remote) = &mut expr.remote {
-        if let Some(canonical) = aliases.get(remote) {
-            *remote = canonical.clone();
+    materialize_host_array_arguments(expr);
+    if expr.remote.is_some() && !super::checked_receiver_calls::has_indexed_call(expr) {
+        if let Some(remote) = &mut expr.remote {
+            if let Some(canonical) = aliases.get(remote) {
+                *remote = canonical.clone();
+            }
         }
     }
     for child in &mut expr.children {
@@ -471,6 +492,30 @@ fn canonicalize_core_expr_module_aliases(
     if let Some(after) = &mut expr.try_after {
         canonicalize_core_expr_module_aliases(&mut after.trigger, aliases);
         canonicalize_core_expr_module_aliases(&mut after.body, aliases);
+    }
+}
+
+fn materialize_host_array_arguments(expr: &mut SyntaxExprOutput) {
+    use super::checked_receiver_calls::{host_array_arguments, insert_lowered_host_array};
+
+    let Some(arguments) = host_array_arguments(expr) else {
+        return;
+    };
+    // Attach each conversion before alias resolution and named argument
+    // expansion can change the call's syntax or move the operand.
+    for (index, adaptation) in arguments {
+        let Some(argument) = expr.children.get_mut(index + 1) else {
+            continue;
+        };
+        let Some(id) = insert_lowered_host_array(adaptation) else {
+            continue;
+        };
+        let mut wrapper = receiver_defaults::expression(SyntaxExprKind::Cast, None);
+        wrapper.span = argument.span;
+        wrapper.arity = 1;
+        wrapper.raw = Some(format!("$js_array_argument:{id}"));
+        let value = std::mem::replace(argument, wrapper);
+        argument.children.push(value);
     }
 }
 
@@ -640,7 +685,10 @@ fn canonicalize_core_expr_selected_function_imports(
         }
         return;
     }
-    if expr.kind == SyntaxExprKind::Call && expr.remote.is_none() {
+    // A checked indexed call already carries the canonical host operation.
+    let rewrite_call =
+        expr.kind == SyntaxExprKind::Call && !super::checked_receiver_calls::has_indexed_call(expr);
+    if rewrite_call && expr.remote.is_none() {
         if let Some(callee) = expr.children.first_mut() {
             if matches!(callee.kind, SyntaxExprKind::Var | SyntaxExprKind::Atom) {
                 if let Some(local_name) = callee.text.as_deref() {
@@ -652,6 +700,25 @@ fn canonicalize_core_expr_selected_function_imports(
                     }
                 }
             }
+        }
+    }
+    if rewrite_call {
+        if let Some((projection, consumed)) = expr
+            .remote
+            .as_deref()
+            .zip(
+                expr.children
+                    .first()
+                    .and_then(|callee| callee.text.as_deref()),
+            )
+            .and_then(|(module, name)| super::fixed_host_function(expr, module, name))
+        {
+            expr.children[0].text = Some(projection.into());
+            expr.children.drain(1..=consumed);
+            if !expr.arg_names.is_empty() {
+                expr.arg_names.drain(..consumed.min(expr.arg_names.len()));
+            }
+            expr.arity = expr.children.len() - 1;
         }
     }
     for (index, child) in expr.children.iter_mut().enumerate() {

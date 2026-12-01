@@ -1,0 +1,129 @@
+module std.js.Record.
+import std.core.Option.{*}.
+import std.js.Object.{*}.
+import std.js.String.{*}.
+
+/// Applies a checked TypeScript indexed access to a record.
+
+pub opaque type Index[Shape, Key].
+
+/// Infers a property type when every alternative has that required property.
+
+pub opaque type InferRequired[Shape, Field].
+
+/// Computes the TypeScript keys shared by all alternatives of a closed record.
+
+pub opaque type KeyOf[Shape].
+
+/// Keys, prefixes before the first separator, and both sets with a suffix appended.
+
+pub opaque type KeyPaths[Shape, Separator, Suffix].
+
+/// Constraint for a raw JavaScript value whose supplied fields fit Shape.
+
+pub opaque type Partial[Shape].
+
+/// The value read through a checked key, including undefined for absent entries.
+
+pub opaque type ReadIndex[Shape, Key].
+
+/// Marks a field readonly within a generated JavaScript record type.
+
+pub opaque type ReadonlyField[Value].
+
+/// A JavaScript object with string keys and a common value type.
+
+pub opaque type Record[Value].
+
+/// The selected entry's field type, or Record[Never] when the field is absent.
+
+pub opaque type RecordPropertyAt[Shape, Key, Field].
+
+/// The value assignable to every field selected by a checked key.
+
+pub opaque type WriteIndex[Shape, Key].
+
+/// Provides the same JavaScript record as an object.
+
+pub as_object[Value](record: Record[Value]): std.js.Object.
+
+/// Constructs a record from key-value pairs. Later entries replace earlier ones.
+
+pub from_entries[Value](entries: List[{std.js.String.JsString, Value}]): Record[Value].
+
+/// Reads an own property, returning None when the key is absent.
+
+pub (record: Record[Value]) get(key: std.js.String.JsString): std.core.Option[Value].
+
+/// Uses a record as a patch after checking the types of its supplied fields.
+
+pub partial[Value => std.js.Record.Partial[Shape], Shape](value: Value): Partial[Shape].
+
+/// Inserts or replaces an own property.
+
+pub (record: Record[Value]) put(key: std.js.String.JsString, value: Value): Unit.
+
+/// Selects a field when the whole shape has the required fields, or JavaScript Unknown otherwise.
+
+pub trait ConditionalFieldType[Shape, Keys, Value] {
+}.
+
+/// Compiler-provided evidence of the exact type of a required record field.
+
+pub trait FieldType[Shape, Key, Value] {
+}.
+
+/// Evidence of a required field's type, with JavaScript undefined added when the field type has no keys.
+
+pub trait KeyDependentFieldType[Shape, Key, Value] {
+}.
+
+/// Evidence that a JavaScript record has no required fields.
+
+pub trait NoRequiredFields[Value] {
+}.
+
+/// Compiler-provided evidence of a non-primitive JavaScript object value.
+
+pub trait ObjectLike[Shape] {
+}.
+
+/// Evidence that a raw JavaScript payload can be left out of the call.
+
+pub trait Omittable[Value] {
+}.
+
+/// Compiler-provided evidence that a record satisfies the JavaScript property-key domain.
+
+pub trait PropertyKeyed[Shape] {
+}.
+
+/// Compiler-provided evidence of the type of a declared property when defined.
+
+pub trait PropertyType[Shape, Key, Value] {
+}.
+
+/// Evidence that a JavaScript payload needs no argument adapter.
+
+pub trait RawValue[Value] {
+}.
+
+/// Evidence of a record-valued property, using Record[Never] for an absent property.
+
+pub trait RecordPropertyType[Shape, Key, Value] {
+}.
+
+/// Compiler-provided evidence that a string key belongs to a record type.
+
+pub trait StringKey[Shape, Key] {
+}.
+
+/// Compiler-provided evidence of JavaScript object state with string keys.
+
+pub trait StringKeyed[Shape] {
+}.
+
+/// Compiler-provided evidence that a key selects only writable fields.
+
+pub trait WritableKey[Shape, Key] {
+}.

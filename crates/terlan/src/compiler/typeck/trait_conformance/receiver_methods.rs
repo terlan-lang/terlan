@@ -66,6 +66,7 @@ pub(super) struct DeclaredMethodConformance<'a> {
     pub(super) method_name: &'a str,
     pub(super) expected_method: &'a TraitMethodSignature,
     pub(super) receiver_method: Option<&'a ReceiverMethodSignature>,
+    pub(super) imported_type_refs: &'a HashMap<String, String>,
     pub(super) fallback_span: Span,
 }
 
@@ -80,17 +81,21 @@ pub(super) fn check_declared_implements_method(
         method_name,
         expected_method,
         receiver_method,
+        imported_type_refs,
         fallback_span,
     } = conformance;
+    let canonical_type_name =
+        crate::terlan_hir::qualify_syntax_type_text(type_name, imported_type_refs);
     let specialized_params = expected_method
         .params
         .iter()
         .map(|param| {
-            specialize_trait_type_text(
+            let specialized = specialize_trait_type_text(
                 &param.ty,
                 &trait_signature.type_params,
                 &implemented_trait.type_args,
-            )
+            );
+            crate::terlan_hir::qualify_syntax_type_text(&specialized, imported_type_refs)
         })
         .collect::<Vec<_>>();
     let specialized_return = specialize_trait_type_text(
@@ -98,6 +103,8 @@ pub(super) fn check_declared_implements_method(
         &trait_signature.type_params,
         &implemented_trait.type_args,
     );
+    let specialized_return =
+        crate::terlan_hir::qualify_syntax_type_text(&specialized_return, imported_type_refs);
 
     if specialized_params.is_empty() {
         diagnostics.push(Diagnostic {
@@ -112,7 +119,7 @@ pub(super) fn check_declared_implements_method(
     }
 
     let expected_receiver = &specialized_params[0];
-    if !trait_type_text_equal(expected_receiver, type_name) {
+    if !trait_type_text_equal(expected_receiver, &canonical_type_name) {
         diagnostics.push(Diagnostic {
             span: fallback_span,
             message: format!(

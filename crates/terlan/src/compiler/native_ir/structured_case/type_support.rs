@@ -128,6 +128,7 @@ fn core_expr_type_impl(
                 Some(CoreMapTypeField {
                     key: field.key.clone(),
                     operator: ":".into(),
+                    readonly: false,
                     value: core_expr_type_impl(&field.value, types, functions, constructors)?,
                 })
             })

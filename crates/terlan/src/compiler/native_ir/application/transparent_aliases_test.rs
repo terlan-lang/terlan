@@ -4,8 +4,13 @@ use super::*;
 
 #[test]
 fn only_the_qualified_standard_list_uses_builtin_storage() {
-    let resolve_type =
-        |ty: &CoreType| resolve(ty, "app", &[], &HashMap::new(), &mut HashSet::new(), true);
+    let inventory = HashMap::new();
+    let scope = AliasScope {
+        inventory: &inventory,
+        parameters: &[],
+        defer_inferred_constructors: false,
+    };
+    let resolve_type = |ty: &CoreType| resolve(ty, "app", &[], &scope, &mut HashSet::new(), true);
     for constructor in ["app.Containers.List", "app.List", "List"] {
         let user_type = CoreType::Apply {
             constructor: constructor.into(),
@@ -31,6 +36,330 @@ fn only_the_qualified_standard_list_uses_builtin_storage() {
         CoreType::List(Box::new(CoreType::List(Box::new(CoreType::Int))))
     );
     assert_eq!(resolve_type(&resolved), resolved);
+}
+
+#[test]
+fn generic_parameters_shadow_aliases_without_hiding_qualified_references() {
+    let inventory = HashMap::from([(
+        "another.Events".into(),
+        Alias {
+            module: "another".into(),
+            imports: Vec::new(),
+            params: Vec::new(),
+            body: CoreType::Int,
+            recursive: false,
+        },
+    )]);
+    let parameters = vec!["Events".into()];
+    let scope = AliasScope {
+        inventory: &inventory,
+        parameters: &parameters,
+        defer_inferred_constructors: false,
+    };
+    let parameter = CoreType::Named("Events".into());
+    assert_eq!(
+        resolve(
+            &parameter,
+            "binding",
+            &[],
+            &scope,
+            &mut HashSet::new(),
+            true
+        ),
+        parameter,
+    );
+    assert_eq!(
+        resolve(
+            &CoreType::Named("another.Events".into()),
+            "binding",
+            &[],
+            &scope,
+            &mut HashSet::new(),
+            true,
+        ),
+        CoreType::Int,
+    );
+}
+
+#[test]
+fn inferred_generic_alias_constructors_wait_for_specialization() {
+    let tagged_alias = |tag: &str, fields: Vec<CoreTupleTypeElem>| Alias {
+        module: "app".into(),
+        imports: Vec::new(),
+        params: vec!["T".into()],
+        body: CoreType::Tuple(
+            [
+                vec![CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag.into()))],
+                fields,
+            ]
+            .concat(),
+        ),
+        recursive: false,
+    };
+    let inventory = HashMap::from([
+        (
+            "app.CommandKind".into(),
+            Alias {
+                module: "app".into(),
+                imports: Vec::new(),
+                params: Vec::new(),
+                body: CoreType::Union(vec![
+                    CoreType::AtomLiteral("await".into()),
+                    CoreType::AtomLiteral("cancel".into()),
+                ]),
+                recursive: false,
+            },
+        ),
+        (
+            "app.Envelope".into(),
+            tagged_alias(
+                "envelope",
+                vec![
+                    CoreTupleTypeElem::Field {
+                        name: "kind".into(),
+                        ty: CoreType::Named("app.CommandKind".into()),
+                    },
+                    CoreTupleTypeElem::Field {
+                        name: "value".into(),
+                        ty: CoreType::Named("T".into()),
+                    },
+                ],
+            ),
+        ),
+        (
+            "app.Task".into(),
+            tagged_alias(
+                "task",
+                vec![
+                    CoreTupleTypeElem::Field {
+                        name: "process".into(),
+                        ty: CoreType::Apply {
+                            constructor: "std.vm.Process.Process".into(),
+                            args: vec![CoreType::Apply {
+                                constructor: "app.Envelope".into(),
+                                args: vec![CoreType::Named("T".into())],
+                            }],
+                        },
+                    },
+                    CoreTupleTypeElem::Field {
+                        name: "witness".into(),
+                        ty: CoreType::Named("T".into()),
+                    },
+                ],
+            ),
+        ),
+        (
+            "app.Reply".into(),
+            tagged_alias(
+                "reply",
+                vec![
+                    CoreTupleTypeElem::Field {
+                        name: "request_id".into(),
+                        ty: CoreType::Int,
+                    },
+                    CoreTupleTypeElem::Field {
+                        name: "value".into(),
+                        ty: CoreType::Named("T".into()),
+                    },
+                ],
+            ),
+        ),
+        (
+            "app.Some".into(),
+            tagged_alias(
+                "some",
+                vec![CoreTupleTypeElem::Field {
+                    name: "value".into(),
+                    ty: CoreType::Named("T".into()),
+                }],
+            ),
+        ),
+        (
+            "app.Option".into(),
+            Alias {
+                module: "app".into(),
+                imports: Vec::new(),
+                params: vec!["T".into()],
+                body: CoreType::Union(vec![
+                    CoreType::AtomLiteral("none".into()),
+                    CoreType::Apply {
+                        constructor: "app.Some".into(),
+                        args: vec![CoreType::Named("T".into())],
+                    },
+                ]),
+                recursive: false,
+            },
+        ),
+    ]);
+    let parameters = vec!["T".into()];
+    let deferred_scope = AliasScope {
+        inventory: &inventory,
+        parameters: &parameters,
+        defer_inferred_constructors: true,
+    };
+    let generated_scope = AliasScope {
+        inventory: &inventory,
+        parameters: &parameters,
+        defer_inferred_constructors: false,
+    };
+    let constructor = || CoreExpr::ConstructorCall {
+        constructor: "Envelope".into(),
+        constructor_identity: Some("app.Envelope".into()),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Atom("await".into()), CoreExpr::Int(1)],
+    };
+
+    let mut initial = constructor();
+    resolve_expr(&mut initial, "app", &[], &deferred_scope, true);
+    assert_eq!(initial, constructor());
+
+    let mut generated = constructor();
+    resolve_expr(&mut generated, "app", &[], &generated_scope, false);
+    assert_eq!(
+        generated,
+        CoreExpr::Tuple(vec![
+            CoreExpr::Atom("envelope".into()),
+            CoreExpr::Atom("await".into()),
+            CoreExpr::Int(1),
+        ])
+    );
+
+    let mut explicit = constructor();
+    let CoreExpr::ConstructorCall { type_args, .. } = &mut explicit else {
+        unreachable!()
+    };
+    type_args.push(CoreType::Int);
+    resolve_expr(&mut explicit, "app", &[], &deferred_scope, true);
+    assert!(matches!(
+        explicit,
+        CoreExpr::Cast {
+            expr,
+            target_type: CoreType::Tuple(_),
+        } if matches!(expr.as_ref(), CoreExpr::Tuple(_))
+    ));
+
+    let mut union_variant = CoreExpr::ConstructorCall {
+        constructor: "Some".into(),
+        constructor_identity: Some("app.Some".into()),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Int(1)],
+    };
+    resolve_expr(&mut union_variant, "app", &[], &deferred_scope, true);
+    assert!(matches!(union_variant, CoreExpr::Tuple(_)));
+
+    let reply = || CoreExpr::ConstructorCall {
+        constructor: "Reply".into(),
+        constructor_identity: Some("app.Reply".into()),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Int(7), CoreExpr::Int(1)],
+    };
+    let mut generic_reply = reply();
+    resolve_expr(&mut generic_reply, "app", &[], &deferred_scope, true);
+    assert_eq!(generic_reply, reply());
+
+    let reply_type = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(CoreType::AtomLiteral("reply".into())),
+        CoreTupleTypeElem::Field {
+            name: "request_id".into(),
+            ty: CoreType::Int,
+        },
+        CoreTupleTypeElem::Field {
+            name: "value".into(),
+            ty: CoreType::Int,
+        },
+    ]);
+    let mut specialized_reply = CoreExpr::Cast {
+        expr: Box::new(CoreExpr::ConstructorCall {
+            constructor: "Reply".into(),
+            constructor_identity: Some("app.Reply".into()),
+            type_args: vec![CoreType::Int],
+            args: vec![CoreExpr::Int(7), CoreExpr::Int(1)],
+        }),
+        target_type: reply_type.clone(),
+    };
+    resolve_expr(&mut specialized_reply, "app", &[], &generated_scope, false);
+    assert_eq!(
+        specialized_reply,
+        CoreExpr::Cast {
+            expr: Box::new(CoreExpr::Tuple(vec![
+                CoreExpr::Atom("reply".into()),
+                CoreExpr::Int(7),
+                CoreExpr::Int(1),
+            ])),
+            target_type: reply_type,
+        }
+    );
+
+    let mut contextual_variant = CoreExpr::Cast {
+        expr: Box::new(CoreExpr::ConstructorCall {
+            constructor: "Some".into(),
+            constructor_identity: Some("app.Some".into()),
+            type_args: vec![CoreType::Int],
+            args: vec![CoreExpr::Int(1)],
+        }),
+        target_type: CoreType::Union(vec![
+            CoreType::AtomLiteral("none".into()),
+            CoreType::Tuple(vec![
+                CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".into())),
+                CoreTupleTypeElem::Field {
+                    name: "value".into(),
+                    ty: CoreType::Int,
+                },
+            ]),
+        ]),
+    };
+    resolve_expr(&mut contextual_variant, "app", &[], &generated_scope, false);
+    assert!(matches!(
+        contextual_variant,
+        CoreExpr::Cast { expr, .. }
+            if matches!(expr.as_ref(), CoreExpr::ConstructorCall { .. })
+    ));
+
+    let mut nominal_wrapper = CoreExpr::ConstructorCall {
+        constructor: "Task".into(),
+        constructor_identity: Some("app.Task".into()),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Int(7), CoreExpr::Int(1)],
+    };
+    resolve_expr(&mut nominal_wrapper, "app", &[], &deferred_scope, true);
+    assert_eq!(
+        nominal_wrapper,
+        CoreExpr::Tuple(vec![
+            CoreExpr::Atom("task".into()),
+            CoreExpr::Int(7),
+            CoreExpr::Int(1),
+        ])
+    );
+}
+
+#[test]
+fn bounded_type_parameters_substitute_through_public_aliases() {
+    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(
+        r#"
+module alias_bounds.
+pub type Bounded[S => std.js.String.JsString] =
+      S
+    | Bool.
+pub type Public[S => std.js.String.JsString] = Bounded[S].
+pub via_alias(value: Public[String]): Public[String] -> value.
+pub direct(value: String | Bool): String | Bool -> value.
+"#,
+    )
+    .unwrap();
+    let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&syntax);
+    let resolved =
+        crate::terlan_hir::resolve_syntax_module_output_with_interfaces(&syntax, &interfaces)
+            .module;
+    let mut cores = [crate::terlan_typeck::lower_syntax_module_output_to_core(
+        &syntax, &resolved,
+    )];
+    super::super::super::nominal_identity::qualify_application_nominal_types(&mut cores);
+    expand_transparent_aliases(&mut cores);
+    let [first, second] = cores[0].functions.as_slice() else {
+        panic!("expected the two equivalent functions");
+    };
+    assert_eq!(first.params[0].core_ty, second.params[0].core_ty);
+    assert_eq!(first.core_return_type, second.core_return_type);
 }
 
 #[test]
@@ -64,90 +393,22 @@ fn later_alias_passes_do_not_unroll_recursive_storage_again() {
     ]);
     mark_recursive_aliases(&mut aliases);
     assert!(aliases.values().all(|alias| alias.recursive));
+    let scope = AliasScope {
+        inventory: &aliases,
+        parameters: &[],
+        defer_inferred_constructors: false,
+    };
 
     let first = resolve(
         &CoreType::Named("app.Tree".to_string()),
         "app",
         &[],
-        &aliases,
+        &scope,
         &mut HashSet::new(),
         true,
     );
-    let second = resolve(&first, "app", &[], &aliases, &mut HashSet::new(), false);
+    let second = resolve(&first, "app", &[], &scope, &mut HashSet::new(), false);
     assert_eq!(second, first);
-}
-
-#[test]
-fn implicit_generic_alias_constructor_survives_until_specialization() {
-    let aliases = HashMap::from([
-        (
-            "app.Kind".to_string(),
-            Alias {
-                module: "app".to_string(),
-                imports: Vec::new(),
-                params: Vec::new(),
-                body: CoreType::Union(vec![
-                    CoreType::AtomLiteral("read".to_string()),
-                    CoreType::AtomLiteral("write".to_string()),
-                ]),
-                recursive: false,
-            },
-        ),
-        (
-            "app.Command".to_string(),
-            Alias {
-                module: "app".to_string(),
-                imports: Vec::new(),
-                params: vec!["Value".to_string()],
-                body: CoreType::Tuple(vec![
-                    CoreTupleTypeElem::Type(CoreType::AtomLiteral("command".to_string())),
-                    CoreTupleTypeElem::Type(CoreType::Named("Kind".to_string())),
-                    CoreTupleTypeElem::Type(CoreType::Named("Value".to_string())),
-                ]),
-                recursive: false,
-            },
-        ),
-    ]);
-    let mut expression = CoreExpr::ConstructorCall {
-        constructor: "Command".to_string(),
-        constructor_identity: Some("app.Command".to_string()),
-        type_args: Vec::new(),
-        args: vec![CoreExpr::Atom("read".to_string()), CoreExpr::Int(7)],
-    };
-
-    resolve_expr(&mut expression, "app", &[], &aliases, true);
-
-    assert!(matches!(expression, CoreExpr::ConstructorCall { .. }));
-}
-
-#[test]
-fn ordinary_generic_alias_constructor_keeps_early_tuple_lowering() {
-    let aliases = HashMap::from([(
-        "app.Envelope".to_string(),
-        Alias {
-            module: "app".to_string(),
-            imports: Vec::new(),
-            params: vec!["Value".to_string()],
-            body: CoreType::Tuple(vec![
-                CoreTupleTypeElem::Type(CoreType::AtomLiteral("envelope".to_string())),
-                CoreTupleTypeElem::Type(CoreType::Named("Value".to_string())),
-            ]),
-            recursive: false,
-        },
-    )]);
-    let mut expression = CoreExpr::ConstructorCall {
-        constructor: "Envelope".to_string(),
-        constructor_identity: Some("app.Envelope".to_string()),
-        type_args: Vec::new(),
-        args: vec![CoreExpr::Int(7)],
-    };
-
-    resolve_expr(&mut expression, "app", &[], &aliases, true);
-
-    assert_eq!(
-        expression,
-        CoreExpr::Tuple(vec![CoreExpr::Atom("envelope".into()), CoreExpr::Int(7)])
-    );
 }
 
 #[test]

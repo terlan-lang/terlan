@@ -29,7 +29,7 @@ pub(super) const POLARS_DATAFRAME_TN: &str = r#"/**
 module std.native.polars.DataFrame.
 
 import std.collections.List.
-import std.core.Error.{Error, new}.
+import std.core.Error.{Error, Error}.
 import std.core.Result.{Err}.
 import type std.collections.List.
 import type std.core.Result.
@@ -70,7 +70,7 @@ pub opaque type DataFrame.
  * > read_csv("data.csv").
  */
 pub read_csv(_path: String): Result[DataFrame, Error] ->
-    Err(new(NativeUnavailable, "std.native.polars requires the Rust native target adapter")).
+    Err(Error(NativeUnavailable, "std.native.polars requires the Rust native target adapter")).
 
 /**
  * Returns the number of rows in a data frame.
@@ -114,7 +114,7 @@ pub (_df: DataFrame) columns(): List[String] ->
  * Rust adapter slice will lower this to a curated Polars selection operation.
  */
 pub (_df: DataFrame) select(_columns: List[String]): Result[DataFrame, Error] ->
-    Err(new(NativeUnavailable, "std.native.polars requires the Rust native target adapter")).
+    Err(Error(NativeUnavailable, "std.native.polars requires the Rust native target adapter")).
 "#;
 
 pub(super) const POLARS_MAPPING_TOML: &str = r#"[package]

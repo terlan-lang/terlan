@@ -113,7 +113,7 @@ pub(super) fn lower_expression(
         }
         _ => Err(context.error(
             node,
-            format!("generated node {:?} is not an expression", node.kind),
+            "this syntax cannot be used as an expression".to_string(),
         )),
     }
 }
@@ -470,7 +470,7 @@ fn lower_try(
         .ok_or_else(|| context.error(node, "try expression is missing its body"))?;
     let clauses_end = 1 + of_count + catch_count;
     if node.children.len() < clauses_end + usize::from(has_after) * 2 {
-        return Err(context.error(node, "try expression metadata does not match its children"));
+        return Err(context.error(node, "this try expression is incomplete or malformed"));
     }
     let of_clauses = node.children[1..1 + of_count]
         .iter()
@@ -693,11 +693,7 @@ fn require_children(
     } else {
         Err(context.error(
             node,
-            format!(
-                "generated {:?} node has {} children; expected {expected}",
-                node.kind,
-                node.children.len()
-            ),
+            "this expression is incomplete or malformed".to_string(),
         ))
     }
 }
@@ -706,7 +702,7 @@ fn clause_metadata(node: &LalrpopSyntaxNode) -> LalrpopLoweringResult<(usize, bo
     let metadata = node.text.as_deref().unwrap_or_default();
     let patterns =
         metadata_count(metadata, "patterns").ok_or_else(|| super::LalrpopLoweringError {
-            message: "clause is missing pattern-count metadata".to_string(),
+            message: "expected a pattern for this clause".to_string(),
             span: node.span,
         })?;
     let guard = metadata

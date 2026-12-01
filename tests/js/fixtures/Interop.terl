@@ -2,7 +2,7 @@ module tests.js.Interop.
 
 import std.core.Option.{Some}.
 import std.js.Array.{ToArray}.
-import std.js.{Array, Number, String}.
+import std.js.{Array, Number}.
 
 import type std.core.{Option, Unit}.
 import type std.js.Array.
@@ -10,31 +10,31 @@ import type std.js.Dom.{DOMTokenList, Document, Element, Event, EventTarget}.
 import type std.js.String.JsString.
 
 pub string_round_trip(value: String): String ->
-    String.from_core(value).to_core().
+    value.
 
 pub array_length(values: Array[Int]): Int ->
     values.length().
 
 pub element_id(element: Element): String ->
-    element.id().to_core().
+    element.id().
 
 pub document_url(document: Document): String ->
-    document.url().to_core().
+    document.url().
 
 pub set_attribute(element: Element, name: String, value: String): Unit ->
-    element.set_attribute(String.from_core(name), String.from_core(value)).
+    element.set_attribute(name, value).
 
 pub get_attribute(element: Element, name: String): Option[JsString] ->
-    element.get_attribute(String.from_core(name)).
+    element.get_attribute(name).
 
 pub add_classes(element: Element): Unit ->
-    element.class_list().add([String.from_core("active"), String.from_core("selected")].to_array()).
+    element.class_list().add(["active", "selected"].to_array()).
 
 pub has_class(element: Element, token: String): Bool ->
-    element.class_list().contains(String.from_core(token)).
+    element.class_list().contains(token).
 
 pub toggle_class(element: Element, token: String, force: Option[Bool]): Bool ->
-    element.class_list().toggle(String.from_core(token), force).
+    element.class_list().toggle(token, force).
 
 pub event_target(event: Event): Option[EventTarget] ->
     event.target_().

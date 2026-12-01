@@ -79,6 +79,7 @@ fn structural_map_layout_reordering_retains_source_call_order() {
             .map(|key| CoreMapTypeField {
                 key: key.into(),
                 operator: ":".into(),
+                readonly: false,
                 value: CoreType::Int,
             })
             .to_vec(),

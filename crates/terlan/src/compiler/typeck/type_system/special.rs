@@ -10,7 +10,12 @@ pub(in crate::compiler::typeck) fn portable_list_element(ty: &Type) -> Option<&T
             module: Some(module),
             name,
             args,
-        } if module == "std.collections.List" && name == "List" && args.len() == 1 => args.first(),
+        } if matches!(module.as_str(), "std.collections" | "std.collections.List")
+            && name == "List"
+            && args.len() == 1 =>
+        {
+            args.first()
+        }
         _ => None,
     }
 }

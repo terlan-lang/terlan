@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind summary
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -68,3 +68,10 @@ pub (receiver: IDBCursor) continue(key: std.core.Option[std.js.Dom.IDBValidKey])
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBCursor/continuePrimaryKey)
  */
 pub (receiver: IDBCursor) continue_primary_key(key: std.js.Dom.IDBValidKey, primary_key: std.js.Dom.IDBValidKey): std.core.Unit.
+
+/**
+ * The **`delete()`** method of the IDBCursor interface returns an IDBRequest object, and, in a separate thread, deletes the record at the cursor's position, without changing the cursor's position.
+ *
+ * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBCursor/delete)
+ */
+pub (receiver: IDBCursor) delete(): std.js.Dom.IDBRequest[std.js.Undefined].

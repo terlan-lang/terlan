@@ -13,7 +13,11 @@ pub mod boundary_error;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod js_binding_registry;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(crate) mod js_dom_heritage;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod library_paths;
+#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+pub(crate) mod record_property_projection;
 
 #[path = "sha256_file.rs"]
 mod sha256_file;
@@ -248,7 +252,7 @@ pub(crate) fn diagnostic_kind_for_message<'a>(kind: &'a str, message: &str) -> &
 /// Transformation:
 /// - Builds compiler-style text output, including source line, underline, and
 ///   expected/found detail when the message uses type-mismatch wording.
-fn render_text_diagnostic(
+pub(crate) fn render_text_diagnostic(
     kind: &str,
     message: &str,
     path: &str,

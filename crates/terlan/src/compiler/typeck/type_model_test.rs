@@ -5,6 +5,29 @@ use super::*;
 use crate::terlan_hir::{resolve_syntax_module_output, syntax_module_output_to_interface};
 use crate::terlan_syntax::parse_module_as_syntax_output;
 
+#[test]
+fn javascript_strings_do_not_export_identity_conversions() {
+    for expression in [
+        "String.from_core(value)",
+        "String.to_core(value)",
+        "String.to_string(value)",
+        "value.to_core()",
+    ] {
+        let diagnostics = check_syntax_output_with_std_interfaces(
+            &format!(
+                "module tests.StringApi. import std.js.String. pub read(value: String): String -> {expression}."
+            ),
+            "std/js/String.terl",
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| matches!(diagnostic.severity, DiagSeverity::Error)),
+            "removed string operation compiled: {expression}"
+        );
+    }
+}
+
 /// The built-in array name preserves its size, including nested empty arrays.
 #[test]
 fn type_parser_recognizes_builtin_array() {
@@ -95,10 +118,9 @@ fn imported_javascript_array_keeps_its_own_arity() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         r#"
 module js_arrays.
-import std.js.Array.{ToArray}.
-import type std.js.Array.{Array}.
+import std.js.Array.{Array, ToArray, to_list}.
 pub make(): Array[Int] -> [1, 2].to_array().
-pub portable(values: Array[Int]): List[Int] -> values.to_list().
+pub portable(values: Array[Int]): List[Int] -> to_list(values).
 pub qualified(values: std.js.Array.Array[Int]): Array[Int] -> values.
 "#,
         "std/js/Array.terl",
@@ -544,6 +566,71 @@ fn expand_interface_global_aliases_descends_into_applied_and_existential_types()
     );
 }
 
+#[test]
+fn interface_alias_expansion_preserves_scope_in_arguments_to_opaque_types() {
+    let option = Type::Named {
+        module: Some("std.core".to_string()),
+        name: "Option".to_string(),
+        args: vec![Type::Bool],
+    };
+    let contract = Type::Named {
+        module: Some("fixture".to_string()),
+        name: "Contract".to_string(),
+        args: Vec::new(),
+    };
+    let alias = |params, body| TypeAlias {
+        params,
+        param_variance: Vec::new(),
+        bounds: Vec::new(),
+        body,
+        constructor_param_names: Vec::new(),
+        is_opaque: false,
+    };
+    let aliases = HashMap::from([
+        (
+            "fixture.Contract.Contract".to_string(),
+            alias(vec![], option),
+        ),
+        (
+            "std.core.Option.Option".to_string(),
+            alias(
+                vec![0],
+                Type::Named {
+                    module: None,
+                    name: "Present".to_string(),
+                    args: vec![Type::Var(0)],
+                },
+            ),
+        ),
+        (
+            "std.core.Option.Present".to_string(),
+            alias(
+                vec![0],
+                Type::Tuple(vec![Type::LiteralAtom("some".to_string()), Type::Var(0)]),
+            ),
+        ),
+        (
+            "fixture.Other.Present".to_string(),
+            alias(vec![0], Type::Var(0)),
+        ),
+    ]);
+
+    for module in [None, Some("fixture".to_string())] {
+        let receiver = |argument| Type::Named {
+            module: module.clone(),
+            name: "Receiver".to_string(),
+            args: vec![argument],
+        };
+        assert_eq!(
+            expand_interface_global_aliases(&receiver(contract.clone()), &aliases),
+            receiver(Type::Tuple(vec![
+                Type::LiteralAtom("some".to_string()),
+                Type::Bool
+            ])),
+        );
+    }
+}
+
 /// Nested uses of an opaque generic may use an abbreviated module spelling in
 /// an imported alias body. Both levels must resolve to the provider's exported
 /// nominal identity without the recursion guard suppressing the inner one.
@@ -572,6 +659,108 @@ fn expand_interface_global_aliases_canonicalizes_nested_opaque_generics() {
             &aliases,
         ),
         process("std.vm.Process", process("std.vm.Process", Type::Bool)),
+    );
+}
+
+/// Short opaque aliases retain their provider identity and nested type arguments.
+#[test]
+fn expand_interface_global_aliases_canonicalizes_short_opaque_generics() {
+    let array = |module: Option<&str>, argument| Type::Named {
+        module: module.map(str::to_string),
+        name: "Array".to_string(),
+        args: vec![argument],
+    };
+    let mut aliases = HashMap::from([(
+        "std.js.Array.Array".to_string(),
+        TypeAlias {
+            params: vec![0],
+            param_variance: Vec::new(),
+            bounds: Vec::new(),
+            body: array(None, Type::Var(0)),
+            constructor_param_names: Vec::new(),
+            is_opaque: true,
+        },
+    )]);
+    let input = array(None, array(None, Type::Binary));
+    assert_eq!(
+        expand_interface_global_aliases(&input, &aliases),
+        array(
+            Some("std.js.Array"),
+            array(Some("std.js.Array"), Type::Binary)
+        ),
+    );
+
+    let other = aliases["std.js.Array.Array"].clone();
+    aliases.insert("fixture.Other.Array".to_string(), other);
+    assert_eq!(expand_interface_global_aliases(&input, &aliases), input);
+}
+
+/// Both public spellings of the standard list preserve checked element identity.
+#[test]
+fn standard_list_spellings_unify_without_erasing_user_nominal_identity() {
+    let list = Type::List(Box::new(Type::Binary));
+    let named = |module: &str, args| Type::Named {
+        module: Some(module.to_string()),
+        name: "List".to_string(),
+        args,
+    };
+    for module in ["std.collections", "std.collections.List"] {
+        assert!(unify(
+            &list,
+            &named(module, vec![Type::Binary]),
+            &mut HashMap::new()
+        )
+        .is_ok());
+        assert!(unify(&list, &named(module, vec![Type::Int]), &mut HashMap::new()).is_err());
+        assert!(unify(
+            &list,
+            &named(module, vec![Type::Binary, Type::Binary]),
+            &mut HashMap::new()
+        )
+        .is_err());
+    }
+    assert!(unify(
+        &list,
+        &named("fixture", vec![Type::Binary]),
+        &mut HashMap::new()
+    )
+    .is_err());
+}
+
+/// Trait conversions retain the JavaScript array identity expected by bindings.
+#[test]
+fn javascript_array_conversion_preserves_provider_identity() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        r#"
+module converted_arrays.
+import std.js.Array.{ToArray}.
+accept(values: std.js.Array.Array[String]): Unit -> Unit.
+pub convert(values: List[String]): Unit -> accept(values.to_array()).
+"#,
+        "std/js/Array.terl",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+/// Canonicalization must still reject an array with the wrong element type.
+#[test]
+fn javascript_array_conversion_rejects_wrong_element_type() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        r#"
+module invalid_converted_arrays.
+import std.js.Array.{ToArray}.
+accept(values: std.js.Array.Array[String]): Unit -> Unit.
+pub invalid(values: List[Int]): Unit -> accept(values.to_array()).
+"#,
+        "std/js/Array.terl",
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("expected")
+                && diagnostic.message.contains("Binary")
+                && diagnostic.message.contains("Int")),
+        "{diagnostics:?}"
     );
 }
 

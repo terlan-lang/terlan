@@ -2,7 +2,23 @@
 
 use std::collections::HashSet;
 
-use crate::terlan_typeck::{CoreExpr, CorePattern};
+use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreFunctionClause, CorePattern};
+
+/// Returns the free value references in a function clause body or guard.
+pub(crate) fn free_clause_variables(
+    function: &CoreFunction,
+    clause: &CoreFunctionClause,
+    expr: &CoreExpr,
+) -> HashSet<String> {
+    free_variables_with_bindings(
+        expr,
+        function
+            .params
+            .iter()
+            .map(|parameter| parameter.name.clone()),
+        clause.core_patterns.iter().flatten(),
+    )
+}
 
 /// Returns the names read by an expression outside its lexical bindings.
 pub(in crate::compiler::native_ir) fn free_variables(expr: &CoreExpr) -> HashSet<String> {
@@ -25,9 +41,7 @@ pub(in crate::compiler::native_ir) fn free_variables_with_bindings<'a>(
 }
 
 /// Returns every lexical name introduced by a checked binding pattern.
-pub(in crate::compiler::native_ir) fn pattern_bound_names(
-    pattern: &CorePattern,
-) -> HashSet<String> {
+pub(crate) fn pattern_bound_names(pattern: &CorePattern) -> HashSet<String> {
     let mut names = HashSet::new();
     bind_pattern(pattern, &mut names);
     names

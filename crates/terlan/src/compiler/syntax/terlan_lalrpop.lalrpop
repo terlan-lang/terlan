@@ -1,4 +1,4 @@
-// canonical-ebnf-sha256: 5750a5a775eb4eb78c7e0f274cf01a52e7d94776c8d0cdc64b286ad0e5532b2e
+// canonical-ebnf-sha256: 86ec258ee8e454153dead08357b6046f025163840982c9109aa23b740efbe123
 //
 // This fingerprint is checked by `make lalrpop-parser-parity-check`. Any
 // canonical EBNF edit therefore requires an explicit generated-grammar audit.
@@ -559,7 +559,7 @@ GeneratedTypeParameters: Vec<LalrpopSyntaxNode> = {
 GeneratedTypeParameter: LalrpopSyntaxNode = {
     <start:@L> <variance:GeneratedVariance?> TypeName
         <higher_kind:("[" <NonEmptyComma<GeneratedHigherKindSlot>> "]")?>
-        <implication:("=>" <GeneratedStructuralEvidenceShape>)?> <end:@R>
+        <implication:("=>" <GeneratedTypeEvidence>)?> <end:@R>
         => {
             let mut children = higher_kind.unwrap_or_default();
             children.extend(implication);
@@ -605,6 +605,19 @@ GeneratedStructuralEvidenceShape: LalrpopSyntaxNode = {
             end,
             Some("structural_evidence".to_string()),
             fields,
+        ),
+};
+
+GeneratedTypeEvidence: LalrpopSyntaxNode = {
+    GeneratedStructuralEvidenceShape,
+    <start:@L> TypeReferenceRoot ("tight-dot" TypeReferenceSegment)+
+        <args:TypeArguments?> <end:@R>
+        => LalrpopSyntaxNode::branch(
+            LalrpopSyntaxNodeKind::Type,
+            start,
+            end,
+            Some(source_index.text(source, start, end).to_string()),
+            args.unwrap_or_default(),
         ),
 };
 
@@ -2059,6 +2072,14 @@ PrimaryExpression: LalrpopSyntaxNode = {
             end,
             None,
             vec![value],
+        ),
+    <start:@L> "{" <item:AssignmentExpression> "," "}" <end:@R>
+        => LalrpopSyntaxNode::branch(
+            LalrpopSyntaxNodeKind::Tuple,
+            start,
+            end,
+            None,
+            vec![item],
         ),
     <start:@L> "{" <first:AssignmentExpression> ","
         <second:AssignmentExpression> <rest:("," <AssignmentExpression>)*> ","? "}" <end:@R>

@@ -92,7 +92,7 @@ pub(super) fn materialize(module: &mut SyntaxModuleOutput) -> Vec<(usize, CoreFu
     sources
 }
 
-fn expression(kind: SyntaxExprKind, text: Option<String>) -> SyntaxExprOutput {
+pub(super) fn expression(kind: SyntaxExprKind, text: Option<String>) -> SyntaxExprOutput {
     SyntaxExprOutput {
         kind,
         text,

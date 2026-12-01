@@ -23,48 +23,35 @@ fn typed_collection_constructors_preserve_all_type_arguments() {
     let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");
     let core = lower_syntax_module_output_to_core(&syntax, &resolved);
-    for (name, intrinsic, expected) in [
-        (
-            "object",
-            CorePrimitiveIntrinsic::MapNew,
-            CoreType::Apply {
-                constructor: "Map".into(),
-                args: vec![CoreType::String, CoreType::Int],
-            },
-        ),
-        (
-            "list",
-            CorePrimitiveIntrinsic::ListNew,
-            CoreType::List(Box::new(CoreType::Int)),
-        ),
+    for (name, identity, expected) in [
+        ("list", "std.collections.List.List", vec![CoreType::Int]),
         (
             "map",
-            CorePrimitiveIntrinsic::MapNew,
-            CoreType::Apply {
-                constructor: "Map".into(),
-                args: vec![CoreType::String, CoreType::Int],
-            },
+            "std.collections.Map.Map",
+            vec![CoreType::String, CoreType::Int],
         ),
-        (
-            "set",
-            CorePrimitiveIntrinsic::SetNew,
-            CoreType::Apply {
-                constructor: "Set".into(),
-                args: vec![CoreType::String],
-            },
-        ),
+        ("object", "std.core.Object.Object", vec![CoreType::Int]),
+        ("set", "std.collections.Set.Set", vec![CoreType::String]),
     ] {
         let function = core
             .functions
             .iter()
             .find(|function| function.name == name)
             .expect(name);
-        let Some(CoreExpr::Intrinsic(call)) = &function.clauses[0].body.core_expr else {
-            panic!("{name}: expected typed intrinsic");
+        let Some(CoreExpr::ConstructorCall {
+            constructor_identity,
+            type_args,
+            args,
+            ..
+        }) = &function.clauses[0].body.core_expr
+        else {
+            panic!(
+                "{name}: expected typed constructor: {:?}",
+                function.clauses[0].body.core_expr
+            );
         };
-        assert_eq!(call.id, CoreIntrinsicId::Primitive(intrinsic));
-        assert_eq!(call.return_type, expected);
-        assert!(call.args.is_empty());
-        assert_eq!(call.effects, core_pure_effect_set());
+        assert_eq!(constructor_identity.as_deref(), Some(identity));
+        assert_eq!(type_args, &expected);
+        assert!(args.is_empty());
     }
 }

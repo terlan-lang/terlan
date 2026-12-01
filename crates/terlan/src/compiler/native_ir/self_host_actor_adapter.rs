@@ -93,17 +93,12 @@ fn materialize_resume(
     dynamic: &mut Vec<NativeDynamicCallResume>,
 ) -> Result<(), String> {
     if let Some(callee_export_id) = value.callee_export_id {
-        if value.caller_value_start != 0 {
-            return Err(format!(
-                "error[self-host.actor.dynamic-caller-offset]: dynamic resume {} has unsupported caller value offset {}",
-                value.callee_continuation_id, value.caller_value_start
-            ));
-        }
         dynamic.push(NativeDynamicCallResume {
             callee_export_id,
             callee_continuation_id: value.callee_continuation_id,
             callee_capture_count: value.callee_capture_count,
             continuation_id: value.continuation_id,
+            caller_value_start: value.caller_value_start,
         });
     } else {
         direct.push(NativeCallResume {
@@ -186,4 +181,31 @@ where
         continuations,
         suspension_sites,
     })
+}
+
+#[cfg(test)]
+mod dynamic_caller_offset_test {
+    use super::*;
+
+    #[test]
+    fn dynamic_resume_preserves_nonzero_caller_value_start() {
+        let mut direct = Vec::new();
+        let mut dynamic = Vec::new();
+        materialize_resume(
+            RuntimeActorResumeEdge {
+                callee_export_id: Some(11),
+                callee_continuation_id: 12,
+                callee_capture_count: 2,
+                continuation_id: 13,
+                caller_value_start: 1,
+            },
+            &mut direct,
+            &mut dynamic,
+        )
+        .expect("dynamic resume must admit a validated caller suffix");
+
+        assert!(direct.is_empty());
+        assert_eq!(dynamic.len(), 1);
+        assert_eq!(dynamic[0].caller_value_start, 1);
+    }
 }

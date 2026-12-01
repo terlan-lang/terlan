@@ -65,6 +65,8 @@ pub(crate) struct NativeDynamicCallResume {
     pub(crate) callee_continuation_id: u64,
     pub(crate) callee_capture_count: usize,
     pub(crate) continuation_id: u64,
+    /// First caller-owned value appended after the dynamic callee's captures.
+    pub(crate) caller_value_start: usize,
 }
 
 /// Typed native expression independent from any code-generation backend.

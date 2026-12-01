@@ -7,7 +7,7 @@ pub(in crate::compiler::native_ir) fn map_field_expr(
     source_type: NativeType,
     result_type: NativeType,
 ) -> Result<(NativeExpr, NativeType), NativeIrError> {
-    let [source_name, field_name] = instruction.operands.as_slice() else {
+    let [field_name, source_name] = instruction.operands.as_slice() else {
         return Err(
             ("error[self_host.native.map_field]: get-map-elements requires source and field"
                 .to_string())
@@ -23,7 +23,7 @@ pub(in crate::compiler::native_ir) fn map_field_expr(
     }
     let declared_source = instruction
         .operand_types
-        .first()
+        .get(1)
         .and_then(Option::as_deref)
         .ok_or_else(|| {
             "error[self_host.native.map_field]: map source has no ABI type evidence".to_string()
@@ -87,7 +87,7 @@ pub(in crate::compiler::native_ir) fn aggregate_field_expr(
 ) -> Result<(NativeExpr, NativeType), NativeIrError> {
     let declared_source = instruction
         .operand_types
-        .first()
+        .get(1)
         .and_then(Option::as_deref)
         .ok_or_else(|| {
             "error[self_host.native.struct_field]: struct source has no ABI type evidence"

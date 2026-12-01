@@ -119,6 +119,8 @@ pub struct MapFieldType {
     pub(crate) key: String,
     pub(crate) value: Type,
     pub(crate) required: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) readonly: bool,
 }
 
 /// Visibility metadata for one struct field during typechecking.

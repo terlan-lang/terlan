@@ -52,6 +52,7 @@ fn closure_call_then_reserves_the_indirect_transition_frame() {
             callee_continuation_id: 2,
             callee_capture_count: 3,
             continuation_id: 4,
+            caller_value_start: 0,
         }],
         completion_continuation_id: 5,
         completion_function: None,

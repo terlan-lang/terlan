@@ -241,7 +241,8 @@ fn format_tuple(items: &[Expr], indent: usize) -> String {
         .iter()
         .map(|item| format_assignment_child(item, 0))
         .collect::<Vec<_>>();
-    let inline = format!("{{{}}}", inline_items.join(", "));
+    let trailing = if items.len() == 1 { "," } else { "" };
+    let inline = format!("{{{}{trailing}}}", inline_items.join(", "));
     if !inline.contains('\n') && indent * 4 + inline.chars().count() <= DEFAULT_MAX_LINE_LENGTH {
         return inline;
     }

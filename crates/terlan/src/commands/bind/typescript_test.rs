@@ -32,6 +32,8 @@ fn declaration_generation_pins_inputs_and_preserves_optional_generic_fields() {
     )
     .unwrap();
     assert_eq!(bindings["outputs"][0]["module"], "app.host.Entry");
+    assert_eq!(bindings["outputs"][0]["interface"], "app/host/Entry.terli");
+    assert!(options.output.join("app/host/Entry.terli").is_file());
     assert_eq!(
         bindings["outputs"][0]["typescript_type"]["source"],
         "Host.d.ts"
@@ -93,7 +95,7 @@ fn direct_declaration_arguments_reject_missing_duplicate_and_unknown_options() {
 }
 
 #[test]
-fn manifest_generation_preserves_namespaces_callbacks_and_verified_inputs() {
+fn manifest_generation_preserves_namespaces_and_callbacks_without_interface_sidecars() {
     let root = tempfile::tempdir().unwrap();
     let sources = [
         (
@@ -123,6 +125,7 @@ fn manifest_generation_preserves_namespaces_callbacks_and_verified_inputs() {
             "profile": "typescript-declarations", "oxc_parser": true,
         },
         "target_profile": "js.browser",
+        "emit_interfaces": false,
         "source_package": {"name": "example-sdk", "version": "1.2.3", "resolution": "Namespace.d.ts"},
         "inputs": inputs,
     });
@@ -148,6 +151,12 @@ fn manifest_generation_preserves_namespaces_callbacks_and_verified_inputs() {
     assert!(modules
         .iter()
         .any(|module| module["module"] == "package.client.sdk.Widget"));
+    for module in modules {
+        assert_eq!(module.get("interface"), Some(&serde_json::Value::Null));
+        let source = options.output.join(module["source"].as_str().unwrap());
+        assert!(source.is_file());
+        assert!(!source.with_extension("terli").exists());
+    }
     let hooks = modules
         .iter()
         .find(|module| module["module"] == "package.lifecycle.Hooks")
@@ -269,13 +278,13 @@ export interface Collisions { construct: string; value: boolean; set_value: stri
     let source = std::fs::read_to_string(options.output.join("app/host/Mutable.terl")).unwrap();
     assert!(source.contains("pub construct[Value]"), "{source}");
     assert!(source.contains("set_view(value:"), "{source}");
-    for name in [
-        "PartialRecord",
-        "Derived",
-        "Literal",
-        "Constrained",
-        "Unresolved",
-    ] {
+    let derived = members("Derived")
+        .iter()
+        .find(|member| member["kind"] == "record")
+        .unwrap();
+    assert_eq!(derived["js_names"], serde_json::json!(["own", "base"]));
+    assert!(derived.get("partial").is_none());
+    for name in ["PartialRecord", "Constrained", "Unresolved"] {
         assert!(
             !members(name)
                 .iter()
@@ -283,6 +292,16 @@ export interface Collisions { construct: string; value: boolean; set_value: stri
             "unsafe constructor for {name}"
         );
     }
+    let literal = members("Literal")
+        .iter()
+        .find(|member| member["kind"] == "record")
+        .unwrap();
+    assert_eq!(literal["js_names"], serde_json::json!(["status"]));
+    assert_eq!(
+        literal["parameters"][0]["type"],
+        "app.host.literals.LiteralStatus"
+    );
+    assert!(literal.get("partial").is_none());
     assert!(!members("Literal")
         .iter()
         .any(|member| member["kind"] == "setter"));

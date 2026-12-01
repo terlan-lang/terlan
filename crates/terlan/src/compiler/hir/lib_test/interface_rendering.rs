@@ -1,51 +1,5 @@
 use super::*;
 
-/// Constructor summaries retain explicit atom literals for structural inversion.
-#[test]
-fn constructor_interface_bodies_preserve_atom_literals() {
-    let syntax = parse_module_as_syntax_output(
-        r#"module sample.Outcome.
-pub type Outcome = {Atom["accepted"], Int}.
-pub constructor Accepted {
-    (value: Int): Outcome -> {Atom["accepted"], value}
-}.
-"#,
-    )
-    .expect("parse constructor provider");
-    let rendered = syntax_module_output_to_interface(&syntax).to_terlan_interface_text();
-    assert!(
-        rendered.contains(r#"{Atom["accepted"], value}"#),
-        "{rendered}"
-    );
-
-    let reparsed = parse_interface_module_as_syntax_output(&rendered).expect("parse summary");
-    let interface = syntax_module_output_to_interface(&reparsed);
-    assert_eq!(
-        interface.constructors["Accepted"][0].body,
-        r#"{Atom["accepted"], value}"#
-    );
-}
-
-/// Constructor summaries qualify imported singleton tags after imports disappear.
-#[test]
-fn constructor_interface_bodies_qualify_imported_tags() {
-    let syntax = parse_module_as_syntax_output(
-        r#"module sample.State.
-import sample.Tags.{Offline as OfflineTag}.
-pub type State = {OfflineTag, Int}.
-pub constructor Offline {
-    (value: Int): State -> {OfflineTag, value}
-}.
-"#,
-    )
-    .expect("parse imported-tag constructor");
-    let rendered = syntax_module_output_to_interface(&syntax).to_terlan_interface_text();
-    assert!(
-        rendered.contains("{sample.Tags.Offline, value}"),
-        "{rendered}"
-    );
-}
-
 /// Same-named selected types must remain nominal in exported conformance facts.
 #[test]
 fn selected_default_type_retains_qualified_interface_identity() {

@@ -227,7 +227,7 @@ pub(super) fn promote_repeated_direct_type_imports(module: &Module) -> Module {
     let mut counts = BTreeMap::new();
     collect_type_refs_from_module(module, &mut counts);
     let blocked_names = blocked_type_promotion_names(module);
-    let existing_type_imports = existing_type_imports(module);
+    let mut existing_type_imports = existing_type_imports(module);
     let mut replacements = BTreeMap::new();
     let mut imports = BTreeSet::new();
 
@@ -248,6 +248,7 @@ pub(super) fn promote_repeated_direct_type_imports(module: &Module) -> Module {
             Some(_) => {}
             None => {
                 replacements.insert(qualified, type_name.clone());
+                existing_type_imports.insert(type_name.clone(), module_name.clone());
                 imports.insert((module_name, type_name));
             }
         }

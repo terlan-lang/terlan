@@ -314,6 +314,7 @@ pub(in crate::compiler::native_ir) fn normalize_recursive_managed_type(
                 .map(|field| crate::terlan_typeck::CoreMapTypeField {
                     key: field.key.clone(),
                     operator: field.operator.clone(),
+                    readonly: field.readonly,
                     value: normalize_recursive_managed_type(&field.value),
                 })
                 .collect(),

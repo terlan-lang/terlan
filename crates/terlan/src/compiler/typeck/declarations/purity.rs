@@ -1,4 +1,6 @@
-use super::super::expression::{expression_has_effects_with_call_facts, EffectfulCallFacts};
+use super::super::expression::{
+    expression_has_effects_with_call_facts, qualified_constrained_methods, EffectfulCallFacts,
+};
 use super::*;
 use crate::terlan_hir::FunctionSignature;
 
@@ -294,6 +296,14 @@ pub(super) fn collect_conditional_pure_local_calls(
 /// - Treats mixed pure/impure overload sets conservatively as effectful while
 ///   leaving missing signatures to ordinary import/type diagnostics.
 pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> ImportedEffectFacts {
+    let constrained = expr_ctx
+        .interface_map
+        .keys()
+        .filter_map(|module| {
+            let methods = qualified_constrained_methods(module, expr_ctx)?;
+            Some((module.as_str(), methods))
+        })
+        .collect::<HashMap<_, _>>();
     let mut selected = HashSet::new();
     for (local_name, targets) in expr_ctx.function_imports {
         for target in targets {
@@ -306,10 +316,23 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
                     selected.insert((local_name.clone(), *arity));
                 }
             }
+            if constrained
+                .get(target.module.as_str())
+                .is_some_and(|methods| methods.contains(&target.function))
+            {
+                selected.insert((local_name.clone(), 2));
+            }
         }
     }
 
     let mut qualified = HashSet::new();
+    for (module, methods) in &constrained {
+        qualified.extend(
+            methods
+                .iter()
+                .map(|method| (module.to_string(), method.clone(), 2)),
+        );
+    }
     for (module_alias, resolved_module) in expr_ctx.module_aliases {
         let Some(interface) = expr_ctx.interface_map.get(resolved_module) else {
             continue;
@@ -319,9 +342,16 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
                 qualified.insert((module_alias.clone(), function_name.clone(), *arity));
             }
         }
+        if let Some(methods) = constrained.get(resolved_module.as_str()) {
+            qualified.extend(
+                methods
+                    .iter()
+                    .map(|method| (module_alias.clone(), method.clone(), 2)),
+            );
+        }
     }
 
-    let receiver_methods = expr_ctx
+    let mut receiver_methods = expr_ctx
         .interface_map
         .values()
         .flat_map(|interface| interface.function_overloads.values())
@@ -343,7 +373,15 @@ pub(super) fn collect_effectful_imported_calls(expr_ctx: &ExprInferContext) -> I
                 .checked_sub(1)
                 .map(|arity| (signature.name.clone(), arity))
         })
-        .collect();
+        .collect::<HashSet<_>>();
+    if let Ok(registry) = crate::support::js_binding_registry::registry() {
+        receiver_methods.extend(
+            expr_ctx
+                .interface_map
+                .keys()
+                .flat_map(|module| registry.projected_receiver_methods(module)),
+        );
+    }
     let mut trait_calls = HashSet::new();
     let mut trait_receiver_calls = HashSet::new();
     let mut inheritance_cache = HashMap::new();

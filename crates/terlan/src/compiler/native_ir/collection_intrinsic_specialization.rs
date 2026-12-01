@@ -22,8 +22,6 @@ use expected_new::{
     specialize_collection_new_bindings, specialize_expected_collection_new,
     specialize_parameter_arguments,
 };
-mod mutation;
-use mutation::*;
 pub(super) mod receiver_intrinsics;
 use receiver_intrinsics::*;
 mod type_helpers;
@@ -41,7 +39,7 @@ pub(super) struct FunctionSignature {
 
 pub(super) type FunctionTypes = HashMap<(String, String, usize), FunctionSignature>;
 
-fn application_function_types(cores: &[CoreModule]) -> FunctionTypes {
+pub(super) fn specialize_collection_intrinsic_results(cores: &mut [CoreModule]) {
     let mut function_types = cores
         .iter()
         .flat_map(|core| {
@@ -85,56 +83,6 @@ fn application_function_types(cores: &[CoreModule]) -> FunctionTypes {
             }
         }
     }
-    function_types
-}
-
-/// Infers fresh collection layouts while source mutable-receiver calls still
-/// retain their operands. The complete specialization pass remains later in
-/// the pipeline; running it here would prematurely close unrelated generics.
-pub(super) fn specialize_fresh_collection_mutations(cores: &mut [CoreModule]) {
-    let function_types = application_function_types(cores);
-    for core in cores {
-        for function in &mut core.functions {
-            let parameter_types = function
-                .params
-                .iter()
-                .map(|parameter| parameter.core_ty.clone())
-                .collect::<Vec<_>>();
-            let parameter_variables = function
-                .params
-                .iter()
-                .filter_map(|parameter| {
-                    parameter
-                        .core_ty
-                        .clone()
-                        .map(|ty| (parameter.name.clone(), ty))
-                })
-                .collect::<HashMap<_, _>>();
-            for clause in &mut function.clauses {
-                let Some(body) = clause.body.core_expr.as_mut() else {
-                    continue;
-                };
-                let mut has_mutable_receiver = false;
-                crate::terlan_typeck::visit_core_expr_mut(body, &mut |expr| {
-                    has_mutable_receiver |= matches!(expr, CoreExpr::MutableReceiverCall { .. });
-                });
-                if !has_mutable_receiver {
-                    continue;
-                }
-                let mut variables = parameter_variables.clone();
-                for (pattern, ty) in clause.core_patterns.iter().zip(&parameter_types) {
-                    if let (Some(pattern), Some(ty)) = (pattern, ty) {
-                        bind_pattern(pattern, ty, &mut variables);
-                    }
-                }
-                specialize_expr(body, &variables, &function_types, &core.module);
-            }
-        }
-    }
-}
-
-pub(super) fn specialize_collection_intrinsic_results(cores: &mut [CoreModule]) {
-    let function_types = application_function_types(cores);
     for core in cores {
         for function in &mut core.functions {
             let parameter_types = function
@@ -365,15 +313,6 @@ pub(super) fn specialize_expr(
                 .collect::<Vec<_>>();
             if let Some(signature) = signature.as_ref() {
                 specialize_parameter_arguments(args, signature, functions, module);
-            }
-            if args.is_empty() {
-                if let Some(call) = signature.as_ref().and_then(|signature| {
-                    empty_collection_constructor_adapter(function, type_args, signature)
-                }) {
-                    let result = call.return_type.clone();
-                    *expr = CoreExpr::Intrinsic(call);
-                    return Some(result);
-                }
             }
             if function == "IndexGet.get_at" && args.len() == 2 {
                 if let Some(element) = argument_types
@@ -774,11 +713,13 @@ pub(super) fn specialize_expr(
                                 crate::terlan_typeck::CoreMapTypeField {
                                     key: "value".to_string(),
                                     operator: ":".to_string(),
+                                    readonly: false,
                                     value: element.clone(),
                                 },
                                 crate::terlan_typeck::CoreMapTypeField {
                                     key: "next".to_string(),
                                     operator: ":".to_string(),
+                                    readonly: false,
                                     value: iterator.clone(),
                                 },
                             ]));
@@ -859,7 +800,19 @@ pub(super) fn specialize_expr(
                 functions,
                 module,
             );
-            let persistent_mutation = persistent_collection_mutation(expr);
+            // Constructor adapters may leave a symbolic collection witness
+            // around a mutation whose receiver has since become concrete.
+            if (map_elements(target_type).is_some() || set_element(target_type).is_some())
+                && super::generic_specialization::contains_implicit_generic_type(target_type)
+                && inferred.as_ref().is_some_and(|ty| {
+                    !super::generic_specialization::contains_implicit_generic_type(ty)
+                })
+            {
+                *target_type = inferred
+                    .as_ref()
+                    .expect("checked concrete collection")
+                    .clone();
+            }
             let unresolved_list = super::empty_list_values::is_bottom_list(target_type)
                 || list_element(target_type).is_some_and(is_dynamic_type);
             if unresolved_list
@@ -870,13 +823,6 @@ pub(super) fn specialize_expr(
                 })
             {
                 *target_type = inferred.expect("guard requires an inferred concrete list");
-            } else if inferred.as_ref().is_some_and(|inferred| {
-                (persistent_mutation
-                    || unresolved_nominal_collection(target_type, functions, module))
-                    && same_collection_kind(target_type, inferred)
-                    && !unresolved_nominal_collection(inferred, functions, module)
-            }) {
-                *target_type = inferred.expect("guard requires an inferred concrete collection");
             }
             Some(target_type.clone())
         }

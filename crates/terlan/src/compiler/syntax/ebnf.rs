@@ -111,10 +111,25 @@ pub enum EbnfGrammarExprKind {
 }
 
 /// Error emitted while compiling EBNF source into a contract.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum EbnfCompileError {
     Parse(String, Span),
     Serialize(String),
+}
+
+impl std::fmt::Display for EbnfCompileError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Parse(message, _) | Self::Serialize(message) => formatter.write_str(message),
+        }
+    }
+}
+
+// Error contexts must not expose enum variants, byte spans, or escaped messages.
+impl std::fmt::Debug for EbnfCompileError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, formatter)
+    }
 }
 
 /// Result type returned by public EBNF compilation entry points.

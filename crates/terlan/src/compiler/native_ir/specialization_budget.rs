@@ -1,7 +1,7 @@
 //! Deterministic application-wide bounds for NativeIR specialization.
 
 /// Maximum total expansion admitted across one native application.
-pub(super) const MAX_APPLICATION_SPECIALIZATIONS: usize = 512;
+pub(super) const MAX_APPLICATION_SPECIALIZATIONS: usize = 4096;
 
 /// NativeIR pass that consumes the shared expansion budget.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

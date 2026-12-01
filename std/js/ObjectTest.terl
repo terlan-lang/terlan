@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind test
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -12,8 +12,8 @@
  */
 module std.js.ObjectTest.
 
-import type std.js.Object.
 import type std.js.String.{JsString}.
+import type std.js.{Object, PropertyKey}.
 
 pub constructor__typechecks(receiver: Object): std.js.Function ->
     receiver.constructor_().
@@ -27,5 +27,11 @@ pub to_locale_string_typechecks(receiver: Object): JsString ->
 pub value_of_typechecks(receiver: Object): Object ->
     receiver.value_of().
 
+pub has_own_property_typechecks(receiver: Object, v: PropertyKey): Bool ->
+    receiver.has_own_property(v).
+
 pub is_prototype_of_typechecks(receiver: Object, v: Object): Bool ->
     receiver.is_prototype_of(v).
+
+pub property_is_enumerable_typechecks(receiver: Object, v: PropertyKey): Bool ->
+    receiver.property_is_enumerable(v).

@@ -16,7 +16,7 @@ pub(crate) fn check_syntax_negative_trait_impls(
         .map(|(key, _)| key.clone())
         .collect::<HashSet<_>>();
     let (imported_positive_impls, imported_negative_impls) =
-        collect_imported_trait_impl_polarities(module, resolved);
+        collect_imported_trait_impl_polarities(resolved);
     let mut negative_impls = HashSet::new();
     let mut diagnostics = Vec::new();
 
@@ -166,23 +166,12 @@ pub(crate) fn collect_visible_negative_trait_impl_type_args(
         let target_text =
             crate::terlan_hir::qualify_syntax_type_text(&for_type.text, &imported_type_refs);
         if let Some(target_type) = parse_negative_trait_bound_type(&target_text, alias_names) {
-            insert_negative_trait_bound_fact(&mut facts, target.name.clone(), target_type.clone());
-            if let Some(imported) = resolved.imported_traits.get(&target.name) {
-                insert_negative_trait_bound_fact(
-                    &mut facts,
-                    crate::terlan_hir::public_type_path(
-                        &imported.source_module,
-                        &imported.source_name,
-                    ),
-                    target_type,
-                );
-            }
+            insert_negative_trait_bound_fact(&mut facts, target.name, target_type);
         }
     }
 
-    let visible_interfaces = visible_imported_interfaces(module, resolved);
     for imported in resolved.imported_traits.values() {
-        for interface in &visible_interfaces {
+        for interface in resolved.interface_map.values() {
             for conformance in &interface.trait_conformances {
                 if !conformance.public || !conformance.is_negative {
                     continue;
@@ -212,6 +201,22 @@ pub(crate) fn collect_visible_negative_trait_impl_type_args(
         }
     }
 
+    // Imported call signatures name the provider's trait, while source impls
+    // name the consumer's import. Index both spellings from resolver evidence.
+    for imported in resolved.imported_traits.values() {
+        let Some(visible_facts) = facts.get(&imported.local_name).cloned() else {
+            continue;
+        };
+        let canonical =
+            crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name);
+        let candidates = facts.entry(canonical).or_default();
+        for fact in visible_facts {
+            if !candidates.contains(&fact) {
+                candidates.push(fact);
+            }
+        }
+    }
+
     facts
 }
 
@@ -237,15 +242,12 @@ fn insert_negative_trait_bound_fact(
 
 /// Collects visible imported conformance keys, separated by polarity.
 fn collect_imported_trait_impl_polarities(
-    module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
 ) -> (HashSet<String>, HashSet<String>) {
     let mut positive = HashSet::new();
     let mut negative = HashSet::new();
-    let visible_interfaces = visible_imported_interfaces(module, resolved);
-
     for imported in resolved.imported_traits.values() {
-        for interface in &visible_interfaces {
+        for interface in resolved.interface_map.values() {
             for conformance in &interface.trait_conformances {
                 if !conformance.public {
                     continue;
@@ -290,26 +292,6 @@ fn imported_trait_impl_key(
         target.type_args = vec![for_type.clone()];
     }
     syntax_trait_impl_key(&target, &for_type)
-}
-
-/// Returns interfaces named directly by source imports in declaration order.
-fn visible_imported_interfaces<'a>(
-    module: &SyntaxModuleOutput,
-    resolved: &'a ResolvedModule,
-) -> Vec<&'a ModuleInterface> {
-    let mut seen = HashSet::new();
-    module
-        .declarations
-        .iter()
-        .filter_map(|declaration| match &declaration.payload {
-            SyntaxDeclarationPayload::Import { module_name, .. }
-                if seen.insert(module_name.clone()) =>
-            {
-                resolved.interface_map.get(module_name)
-            }
-            _ => None,
-        })
-        .collect()
 }
 
 /// Matches provider-qualified or local trait names to one imported trait.

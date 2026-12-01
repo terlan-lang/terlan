@@ -385,7 +385,7 @@ pub resolve(value: Dynamic): Dynamic ->
 
     let error = parse_module(source).expect_err("bodyless let else should fail");
     assert!(
-        error.message.contains("expected Semicolon"),
+        error.message.contains("expected `;`"),
         "unexpected diagnostic: {error:?}"
     );
 }

@@ -1,6 +1,175 @@
 use super::*;
 
 #[test]
+fn intersection_arguments_infer_a_consistent_specialization() {
+    let application = |name: &str, args| CoreType::Apply {
+        constructor: name.into(),
+        args,
+    };
+    let config = |item| application("app.Config", vec![item]);
+    let intersection =
+        |left, right| application("std.js.Intersection.Intersection", vec![left, right]);
+    let parameters = ["T".into()];
+    let expected = config(CoreType::Named("T".into()));
+    let string_config = config(CoreType::String);
+    let bool_config = config(CoreType::Bool);
+    let record = CoreType::Map(Vec::new());
+    let mut substitution = HashMap::new();
+    let compatible = intersection(
+        string_config.clone(),
+        intersection(record.clone(), string_config.clone()),
+    );
+    unify(&expected, &compatible, &parameters, &mut substitution).unwrap();
+    assert_eq!(substitution["T"], CoreType::String);
+
+    let ambiguous = intersection(intersection(string_config, record), bool_config);
+    substitution.clear();
+    let error = unify(&expected, &ambiguous, &parameters, &mut substitution).unwrap_err();
+    assert!(error.contains("intersection operands infer different type arguments"));
+    assert!(substitution.is_empty());
+}
+
+#[test]
+fn checked_union_arguments_keep_the_established_specialization() {
+    let parameters = ["T".into()];
+    let undefined = CoreType::Named("std.js.Undefined.Undefined".into());
+    let expected = CoreType::Union(vec![CoreType::String, CoreType::Bool, undefined]);
+    let subset = CoreType::Union(vec![CoreType::Bool, CoreType::String]);
+    assert_eq!(
+        contextual_union_argument(expected.clone(), subset, &parameters),
+        expected
+    );
+    assert_eq!(
+        contextual_union_argument(expected.clone(), CoreType::String, &parameters),
+        expected
+    );
+    assert_eq!(
+        contextual_union_argument(expected, CoreType::Int, &parameters),
+        CoreType::Int
+    );
+    let open = CoreType::Union(vec![CoreType::String, CoreType::Named("T".into())]);
+    assert_eq!(
+        contextual_union_argument(open, CoreType::String, &parameters),
+        CoreType::String
+    );
+}
+
+#[test]
+fn specialization_matches_reordered_nested_concrete_union_arms() {
+    let promise = |arms| CoreType::Apply {
+        constructor: "std.js.Promise.Promise".into(),
+        args: vec![CoreType::Union(arms)],
+    };
+    let expected = CoreType::Union(vec![
+        CoreType::Bool,
+        promise(vec![CoreType::String, CoreType::Bool]),
+    ]);
+    let mut substitution = HashMap::new();
+    let parameters = ["Key".into()];
+    assert!(unify(
+        &expected,
+        &promise(vec![CoreType::Bool, CoreType::String]),
+        &parameters,
+        &mut substitution,
+    )
+    .is_ok());
+    assert!(unify(
+        &expected,
+        &promise(vec![CoreType::Bool, CoreType::Int]),
+        &parameters,
+        &mut substitution,
+    )
+    .is_err());
+}
+
+#[test]
+fn callback_specialization_matches_qualified_core_unit() {
+    let callback = |result: &str| CoreType::Arrow {
+        params: vec![CoreType::Bool],
+        return_type: Box::new(CoreType::Named(result.to_string())),
+    };
+    let mut substitution = HashMap::new();
+    let template = callback("std.core.Unit");
+    assert!(unify(&template, &callback("Unit"), &[], &mut substitution).is_ok());
+    assert!(unify(&template, &callback("app.Unit"), &[], &mut substitution).is_err());
+}
+
+#[test]
+fn variadic_javascript_factory_specialization_keeps_its_result() {
+    let factory = CoreType::Arrow {
+        params: vec![CoreType::String],
+        return_type: Box::new(CoreType::Bool),
+    };
+    let signature = |domain: &str, result| CoreType::Apply {
+        constructor: "std.js.Callable.VariadicFunction".into(),
+        args: vec![CoreType::Named(format!("std.js.Callable.{domain}")), result],
+    };
+    let mut substitution = HashMap::new();
+    let generic = signature("NeverArguments", CoreType::Named("Result".into()));
+    unify(&generic, &factory, &["Result".into()], &mut substitution).unwrap();
+    assert_eq!(substitution["Result"], CoreType::Bool);
+    substitution.clear();
+    unify(
+        &CoreType::Union(vec![generic, CoreType::String]),
+        &CoreType::Union(vec![CoreType::String, factory.clone()]),
+        &["Result".into()],
+        &mut substitution,
+    )
+    .unwrap();
+    assert_eq!(substitution["Result"], CoreType::Bool);
+    assert!(unify(
+        &signature("AnyArguments", CoreType::Int),
+        &factory,
+        &[],
+        &mut substitution
+    )
+    .is_err());
+    assert!(unify(
+        &signature("UnknownArguments", CoreType::Bool),
+        &factory,
+        &[],
+        &mut substitution
+    )
+    .is_err());
+}
+
+#[test]
+fn generic_js_callable_slot_preserves_its_declared_union() {
+    let parameter = CoreType::Named("Field".into());
+    let parameters = ["Field".into()];
+    let signature = CoreType::Union(vec![
+        CoreType::String,
+        CoreType::Apply {
+            constructor: "std.js.Callable.VariadicFunction".into(),
+            args: vec![
+                CoreType::Named("std.js.Callable.AnyArguments".into()),
+                CoreType::Bool,
+            ],
+        },
+    ]);
+    let function = |result| CoreType::Arrow {
+        params: vec![CoreType::String],
+        return_type: Box::new(result),
+    };
+    let mut substitution = HashMap::from([("Field".into(), signature.clone())]);
+    unify(
+        &parameter,
+        &function(CoreType::Bool),
+        &parameters,
+        &mut substitution,
+    )
+    .unwrap();
+    assert_eq!(substitution["Field"], signature);
+    assert!(unify(
+        &parameter,
+        &function(CoreType::Int),
+        &parameters,
+        &mut substitution
+    )
+    .is_err());
+}
+
+#[test]
 fn repeated_generic_witness_accepts_recursive_nominal_and_struct_views() {
     let name = "app.Node".to_string();
     let nominal = CoreType::Named(name.clone());
@@ -57,4 +226,69 @@ fn repeated_generic_witness_accepts_public_default_nominal_path() {
     )
     .unwrap();
     assert_eq!(substitution["T"], nominal);
+}
+
+#[test]
+fn repeated_generic_witness_refines_an_empty_list() {
+    let parameter = CoreType::Named("T".to_string());
+    let parameters = ["T".to_string()];
+    let empty = CoreType::List(Box::new(CoreType::Never));
+    let integers = CoreType::List(Box::new(CoreType::Int));
+    let nominal_empty = CoreType::Apply {
+        constructor: "std.core.List.List".to_string(),
+        args: vec![CoreType::Never],
+    };
+    let nominal_integers = CoreType::Apply {
+        constructor: "std.core.List.List".to_string(),
+        args: vec![CoreType::Int],
+    };
+
+    let mut substitution = HashMap::new();
+    unify(&parameter, &empty, &parameters, &mut substitution).unwrap();
+    unify(
+        &parameter,
+        &nominal_integers,
+        &parameters,
+        &mut substitution,
+    )
+    .unwrap();
+    assert_eq!(substitution["T"], nominal_integers);
+
+    substitution.clear();
+    unify(&parameter, &integers, &parameters, &mut substitution).unwrap();
+    unify(&parameter, &nominal_empty, &parameters, &mut substitution).unwrap();
+    assert_eq!(substitution["T"], integers);
+}
+
+#[test]
+fn repeated_generic_witness_joins_a_narrowed_tuple_field() {
+    let parameter = CoreType::Named("T".to_string());
+    let parameters = ["T".to_string()];
+    let command = |kind| {
+        CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral("command".to_string())),
+            CoreTupleTypeElem::Field {
+                name: "kind".to_string(),
+                ty: kind,
+            },
+        ])
+    };
+    let broad = command(CoreType::Union(vec![
+        CoreType::AtomLiteral("run".to_string()),
+        CoreType::AtomLiteral("stop".to_string()),
+    ]));
+    let narrow = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(CoreType::AtomLiteral("command".to_string())),
+        CoreTupleTypeElem::Type(CoreType::AtomLiteral("run".to_string())),
+    ]);
+
+    let mut substitution = HashMap::new();
+    unify(&parameter, &broad, &parameters, &mut substitution).unwrap();
+    unify(&parameter, &narrow, &parameters, &mut substitution).unwrap();
+    assert_eq!(substitution["T"], broad);
+
+    substitution.clear();
+    unify(&parameter, &narrow, &parameters, &mut substitution).unwrap();
+    unify(&parameter, &broad, &parameters, &mut substitution).unwrap();
+    assert_eq!(substitution["T"], broad);
 }

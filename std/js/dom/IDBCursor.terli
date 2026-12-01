@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind interface
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -13,7 +13,7 @@
 module std.js.Dom.IDBCursor.
 
 import type std.core.{Unit}.
-import type std.js.Dom.{IDBValidKey}.
+import type std.js.Dom.{IDBRequest, IDBValidKey}.
 
 /**
  * The **`IDBCursor`** interface of the IndexedDB API represents a cursor for traversing or iterating over multiple records in a database.
@@ -41,7 +41,7 @@ pub (receiver: IDBCursor) primary_key(): IDBValidKey.
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBCursor/request)
  */
-pub (receiver: IDBCursor) request(): std.js.Dom.IDBRequest.
+pub (receiver: IDBCursor) request(): IDBRequest.
 
 /**
  * The **`source`** read-only property of the null or throws an exception, even if the cursor is currently being iterated, has iterated past its end, or its transaction is not active.
@@ -70,3 +70,10 @@ pub (receiver: IDBCursor) continue(key: std.core.Option[IDBValidKey]): Unit.
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBCursor/continuePrimaryKey)
  */
 pub (receiver: IDBCursor) continue_primary_key(key: IDBValidKey, primary_key: IDBValidKey): Unit.
+
+/**
+ * The **`delete()`** method of the IDBCursor interface returns an IDBRequest object, and, in a separate thread, deletes the record at the cursor's position, without changing the cursor's position.
+ *
+ * [MDN Reference](https://developer.mozilla.org/docs/Web/API/IDBCursor/delete)
+ */
+pub (receiver: IDBCursor) delete(): IDBRequest[std.js.Undefined].

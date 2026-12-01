@@ -27,6 +27,9 @@ Framework packages own declaration manifests, version selection, convenience
 APIs, and compatibility policy. The compiler accepts any package through the
 generic TypeScript target; it does not add framework APIs to generated output.
 Manifest mode accepts multiple pinned inputs and preserves each input namespace.
+Set `emit_interfaces` to `false` in that manifest to omit `.terli` sidecars.
+The generated `.terl` sources still expose the public declarations, and the
+binding manifest records a null `interface` for each module in this mode.
 
 The direct TypeScript target pins a local declaration file and emits getters,
 setters for supported writable properties, and `construct` for complete data
@@ -44,6 +47,10 @@ of `.ts`/`.js` specifiers, and directory indexes inside the input root. Named,
 default and namespace imports and named/star re-exports retain the defining
 type's identity. Referenced files are hashed into the generated input manifest;
 reusing that manifest validates the transitive inputs as well as entry files.
+Inline `import("./module").Type` references use the same export resolution.
+The importer provides the scope for explicit type arguments. Required callable
+properties declared with `typeof` can use signatures from local or imported
+functions, including overloads. Those signatures resolve in their source file.
 Class instance members and inherited interface/class members are exposed through
 public aliases. Unconstrained generic methods and callbacks retain their type
 parameters, with renaming to prevent inherited method parameters from capturing
@@ -57,27 +64,287 @@ unsupported shape or refers to an unavailable type, the generator keeps the
 callable prefix and marks it as partial in the manifest. The skipped portion
 still counts against completeness.
 
+A named finite union of JavaScript string literals exposes a typed value
+constructor for each declared string. Re-exports expose those same
+constructors. Matching inline unions use the same type, including
+properties whose exact type is named by a TypeScript indexed access.
+The constructors and `as_string` preserve the raw JavaScript string.
+An anonymous string literal property can expose its own generated type under
+the binding namespace's `literals` module. Equivalent sets of values share a
+host type. Optional and nullable properties retain their absence contract.
+
+An inline host record can retain raw `null` and `undefined` when its required
+fields cross the JavaScript boundary unchanged. Keys outside Terlan's record
+field syntax use generated accessors with the exact original key. A readonly
+mapped record with no keys uses a generated opaque object type whose
+constructor creates an empty JavaScript object.
+
+Instance index signatures on interfaces and classes generate typed receiver
+operations for string, number, and symbol keys. The JavaScript backend uses
+bracket access, which preserves proxy traps and symbol identity. Reads include
+raw `undefined` for missing keys, and readonly indexes expose a getter.
+Declared `Record<string, V>` aliases expose those same string index operations.
+The value type can retain JavaScript nullish values and checked function
+signatures. Interfaces extending a string record inherit its index signature.
+Closed object aliases composed of string dictionaries use native JavaScript
+objects. Generated constructors omit absent optional fields, and string records
+can use those object aliases as their value type.
+Named record unions with a shared literal discriminant keep their type
+parameters and expose constructors for each declared branch. The constructors
+set the exact discriminant, omit absent fields, and exclude fields declared
+as `never`. An optional discriminant has a constructor that leaves it absent.
+Raw nullable fields retain `null` or `undefined` in those constructors. A
+finite string field has a checked literal type. A union with one broad string
+case can expose a constructor for that case alongside its literal cases.
+Getters read fields declared in every branch and retain their combined types.
+Generated `as_…` operations return an `Option` containing the original record
+through a typed view of the selected branch. A tag shared with a broad string
+case requires checks on the selected record's remaining fields. Those checks
+cover literal values, primitives, nullish values, and supported record shapes.
+Public aliases expose their views as nested modules.
+Unions of named records and record unions expose getters for fields common to
+every branch. A required field with disjoint literal values generates a
+narrowing operation that returns the existing named arm, including its type
+arguments. Public aliases retain the same getters and narrowing operations.
+Mixed unions can include object records with required fields when the field
+names and values have an unchanged JavaScript representation. Generated
+signatures retain the record alongside the other union arms.
+Unions of fixed callbacks retain their separate signatures. Callback types can
+represent optional arguments as raw `undefined` alternatives. Standalone named
+callbacks with optional arguments accept Terlan functions directly when their
+signature already uses JavaScript representations. Their generated `call`
+operation still accepts `Option` arguments and passes `None` as JavaScript
+`undefined`.
+An explicit method specialization can retain a factory that returns a checked
+callback or a JavaScript record with required fields. The resolver simplifies
+mixed intersections only when it proves that the retained type satisfies each
+constituent. A variadic factory preserves a union result when every arm has a
+checked JavaScript representation. A factory that returns another variadic
+function also preserves that function's argument domain and result type.
+Function-valued record fields retain their signatures.
+A method bound of `Record<string, unknown>` retains its type parameter and
+checks it with `std.js.Record.StringKeyed`. Structural records, visible Terlan
+structs, and `std.js.Record` values supply string-keyed record evidence. A
+factory can supply that evidence through its checked result type.
+
 The declaration graph resolves unshadowed DOM names through the bundled browser
-bindings. Interfaces with call or construct signatures and supported function
+bindings, including qualified names in browser namespaces. It reads
+property-only browser dictionaries from the pinned
+declaration library for inheritance and structural type operations. Generated
+bindings preserve the finite string aliases referenced by those fields.
+Closed readonly mapped tables expose property getters and keep any intersected
+call signatures. A call declared with a leading string literal binds that
+argument, and readonly result tables expose their own typed getters or index.
+Readonly object properties can expose receiver methods from local or imported
+`typeof` function declarations. A readonly string-index binding with checked
+host values also exposes `from_entries`, which preserves native nullish values
+and callback identity. A record alias keyed entirely by private module-local
+unique symbols can travel as an opaque host value when each variant requires
+at least one symbol. Its constructors and symbol-keyed operations stay with
+the JavaScript module that owns the symbols.
+Callable bindings preserve readonly rest arrays of recursive host values.
+If an optional union includes an unavailable type, the generated call can keep
+the available alternatives and reports the narrower parameter as partial.
+Mapped records evaluate finite key remapping, including template names and
+conditional key filtering. When an intersection has additional optional
+key domains, only fields proved disjoint from those domains are emitted.
+Index signatures with a single string substitution expose typed operations
+that accept the variable part of the key and preserve its literal prefix and
+suffix. A concrete optional record can expose the same index operations when
+other intersection parts are proved disjoint from that key domain.
+Concrete aliases that satisfy the TypeScript bounds can construct one-field
+objects using the exact JavaScript keys and value types.
+When a closed alias maps the keys of a browser interface, inherited properties
+from the pinned DOM declarations can supply additional typed getters and
+constructors. A getter supplies the read type for an accessor pair, and a
+field's type must agree wherever the mapped intersection mentions that key.
+Equivalent unions can agree even when their alternatives appear in different
+orders. Call-signature checks can inspect generic browser inheritance. Field
+types still require a separate projection.
+The getter distinguishes an absent optional property from a native `null`.
+Numeric literal arguments, results, and mapped property values use generated
+singleton types. Equivalent source spellings share a type and an exact `value()`
+constructor. `as_number()` exposes the same JavaScript number for consumers
+that need the wider `JsNumber` type.
+Record constructors can accept named inputs that already have a JavaScript
+representation. Re-exports preserve those constructors and their partial
+status when an optional source field remains unsupported.
+Ambient `Map`, `ReadonlyMap`, and `Set` references reuse the standard
+JavaScript binding types with their declared type arguments. Interfaces with
+call or construct signatures and supported function
 and constructor aliases expose `call` and `new` with the original optional
 arguments and rest arrays. Required closed-field method constraints become
 Terlan structural implications. The typechecker verifies them at call sites.
+Indexing a one-method object literal by its declared method name extracts a
+fixed callback signature. TypeScript conditional checks retain method
+bivariance, while the generated Terlan callback checks calls against its
+declared parameter and result types. Callback arguments and results retain
+raw JavaScript `null` and `undefined` when declared. A host
+operation returning a nullable, parameterless cleanup callback exposes an
+`Option` of a function that returns Terlan `Unit` after running the callback.
+The binding manifest identifies transparent function aliases so coverage can
+count calls through the type. The JavaScript backend normalizes checked
+`Unit` callback results after the call. Remaining `Option` results that
+require conversion appear in the binding manifest.
+A concrete application must satisfy the alias bounds before generation. Open
+bounded method aliases remain skipped.
+Concrete browser bounds can use inheritance recorded in the pinned TypeScript
+DOM declarations. Record-variant constructors accept fixed callbacks whose
+parameter and result types preserve their JavaScript representation. A generic
+host argument of `undefined` uses the opaque `std.js.Undefined` type.
+Concrete method queries also generate record-variant constructors. Reduced
+records can retain a named alias when the declared field types match exactly.
+An alias of a method owner also exposes its generated option constructors
+under the alias path. Both paths denote the same checked parameter type.
+Closed recursive unions can expose checked constructors for JavaScript values.
+Their opaque result preserves nested arrays, callbacks, and nullish values in
+the host representation. TypeScript `bigint` maps to the opaque
+`std.js.BigInt` primitive.
+Known string keys can specialize a method whose `keyof` constraint and
+indexed return refer to the same object. Each generated method passes the
+original key as a JavaScript string and returns the field's declared type.
+Inherited intersections and concrete generic aliases can contribute known
+fields. A specialized alias keeps the other members of its generic target.
+The general dependent signature remains visible as incomplete coverage.
+For closed property shapes, the graph evaluates `Pick`, `Omit`, indexed
+field reads, and `NonNullable` when the input is known. Finite string-keyed
+`Record`, `Partial`, and mapped indexed copies can supply fields to those
+computations. A mapped copy over `keyof` preserves optional properties.
+An interface that extends `Partial<Base<T>>` inherits optional fields with the
+original type arguments. Fields redeclared by the interface retain their own
+optionality.
+Filtering to string keys creates required fields whose values may be
+`undefined`. Computed records require checked JavaScript object construction
+before they can appear in generated runtime operations.
+`Pick` with literal keys can also resolve individual fields through browser
+interface inheritance and template-key records. An alias of the form
+`T & Pick<T, Keys>` can generate a constructor for the selected keys when
+`T` is a concrete mapped record with entirely optional properties. The
+constructor's result remains assignable to `T`.
+Record intersections retain distinct union branches, including optional
+fields declared as `never`. Required record-union method arguments can use
+generated constructors for branches with supported field types. Constructors
+preserve JavaScript property names and omit absent optional fields. Required
+fields need a checked value type. The compiler can project a constrained
+method to its declared default when that default equals the bound. Projected
+operations are reported as partial.
+Named intersections of `object` and closed property records retain a reference
+to the generated record type. The constructor and supported getters use the
+source JavaScript keys, including keys for optional void-returning callbacks.
+Property-only interfaces also gain constructors when their inheritance graph
+is known and every required field can be constructed. Constructors report
+partial coverage when they can safely omit unsupported optional fields.
+Both `readonly T[]` and unshadowed `ReadonlyArray<T>` project to the standard
+JavaScript readonly array when the elements have a supported representation.
+`std.js.Array.as_readonly` preserves the JavaScript array's identity and
+exposes the readonly type to Terlan callers.
 
 The declaration graph specializes a conditional alias when it can prove its
-test. It resolves `ConstructorParameters` and `InstanceType` for known
+test. It composes template literals from known string alternatives and can
+match a concrete string against a template, binding its string `infer`
+variables in the true branch. Recursive aliases can specialize while each
+recursive call reduces the first concrete string, tuple, or record argument.
+The evaluator follows transparent aliases for this measure and recognizes
+`never` as a recursion base input. An inferred parameter in a unary `void`
+callback can combine known parameter candidates as an intersection.
+Conditional patterns with a `never[]` rest parameter can infer results from
+known callable signatures. The graph evaluates `Awaited` through known
+`Promise` and `PromiseLike` wrappers, and tuple patterns can have fixed
+elements on both sides of a rest element.
+Type predicates retain the narrowed type and its parameter position for
+conditional inference. The graph checks the predicate's input domain before
+inferring its result. Standalone predicate signatures still need a Terlan
+binding that carries their narrowing contract.
+Named primitive intersections with required readonly `unique symbol` fields
+generate opaque types. Their generated `as_string`, `as_number`, or `as_bool`
+operation returns the underlying JavaScript value. Re-exports and computed
+aliases retain the original brand identity.
+Concrete aliases of required-field records and fixed tuples can generate a
+constructor for nested shapes containing exact literals. Generated JavaScript
+supplies the literal fields and takes the remaining supported values as typed
+inputs. Readonly tuples retain their declared slots and order.
+Computed interface properties can use string literals from local ambient
+constants or relative named imports and re-exports. Generated operations use
+the resolved JavaScript property name. Within supported writable records,
+setters can accept values of a declared opaque object type.
+For known object, tuple, and array shapes, the graph can infer fields and
+elements through conditional patterns. It checks capture constraints, keeps
+optional and required fields distinct, and retains readonly tuples when
+checking assignability. Mapped types over finite string keys specialize the
+value separately for each key and preserve optionality for direct `keyof`
+copies. Named object aliases with method signatures can compose `Pick` and
+`Omit` projections of known string keys. A projected method keeps the source
+type for a polymorphic `this` return. Overlapping member contracts remain
+explicit coverage gaps. In type computations, a string-indexed record supports
+key lookup and is checked against another string-indexed record by its value type.
+The graph evaluates `Extract` and `Exclude` when it can prove the
+assignability of each union member. It also evaluates intersections of known
+string keys and mapped types over a uniform string index.
+A closed `Partial` of a method-bearing interface can expose a constructor with
+optional properties and typed callbacks. Callbacks can ignore an optional
+suffix of the JavaScript argument list. The manifest records partial coverage
+when the constructor omits arguments or unsupported fields. A string-keyed
+record of these values retains the generated value type.
+`NonNullable` retains a resolved interface or instance type when removing
+`null` and `undefined` from an indexed value.
+It resolves `ConstructorParameters` and `InstanceType` for known
 constructor signatures, and uses fixed argument tuples to specialize callback
-signatures derived from constructors. Constrained aliases specialize only
-when the supplied arguments satisfy their bounds. Named unions distribute
+signatures derived from constructors. The graph evaluates
+`ReturnType<typeof receiver.method<...>>` from a local annotated ambient
+`const` when exactly one overload accepts the supplied number of type
+arguments. It checks the type arguments against their declaration bounds,
+including inherited structural interfaces and readonly arrays of them. A
+type alias for that method instantiation can expose `invoke` with an explicit
+receiver, optional arguments and the checked result type. A required
+`never` argument rules out invocation. A computed record in the receiver or
+result uses its matching named alias as an opaque type.
+A constrained method with one required input and an opaque generic result
+can expose a direct call. For named literal shapes in the explicit declaration
+inputs, the generator checks the method against concrete receiver types and
+records the accepted applications in the manifest. This also covers receiver
+types produced by checked calls on nongeneric receivers. The generator
+preserves a named computed result when available and assigns an opaque name
+to an anonymous computed record. Terlan uses the manifest to infer the result
+and checks the receiver and input at the call site.
+The generator also handles a constrained type parameter that appears as the
+sole argument of an opaque result type. The caller supplies that parameter
+as a type argument, and the generated overload preserves its runtime
+arguments and optional parameters. The generator checks candidate type
+arguments against the TypeScript constraint and preserves the identity of the
+named binding types it admits.
+Constrained aliases also specialize only when the supplied arguments satisfy
+their bounds. Named unions distribute
 through naked type parameters. Fixed
 positional tuples use Terlan tuple types. Named variadic tuples with a single
 homogeneous array segment can expose a typed `pack` operation that preserves
-the order of the fixed slots and the identity of their values. A rest-only
+the order of the fixed slots and the identity of their values. A homogeneous
+rest signature checks each fixed callback parameter contravariantly and the
+return type covariantly. Conditional tuple patterns can match an annotated
+callback at the end of a tuple and evaluate its awaited result. A rest-only
 callable constraint with an unrestricted parameter domain and result becomes
 checked callable evidence on the pack operation and its re-exports.
-Rest-only callable and constructable value types with an unknown result use
-opaque JavaScript references. Their type arguments retain the any-rest and
-never-rest domains. These references can cross a generated call boundary
-while the input declarations give no checked parameter list for invocation.
+Rest-only callable and constructable value types use opaque JavaScript
+references. Their type arguments retain the any-rest and never-rest domains.
+An `unknown[]` rest signature retains its own domain. Use
+`std.js.Callable.from_rest_function` to collect the positional arguments into
+an array of `Unknown` values.
+References with a supported result also carry its declared type. The
+`std.js.Callable.from_nullary_function` bridge preserves the result type of a
+checked parameterless callback when passing it to a never-rest signature.
+For functions returning a value or `undefined`, `UndefinedOr` retains that
+result alternative. A checked callback can return a value or
+`std.js.Undefined.value()` directly.
+Generated `call` operations spread a native array into the JavaScript
+argument list. A typed rest signature keeps its array element type. An `any[]`
+or `unknown[]` rest signature accepts a native array with an inferred element
+type and preserves the declared result. An alias projected to a never-rest
+callable exposes a call with no positional arguments.
+When a named call or construct signature participates in a conditional alias,
+the declaration graph can specialize its shape before choosing the reference.
+The TypeScript `object` keyword maps to the opaque JavaScript object type,
+including when it fills in a generic argument's default. A generated manifest
+records declared object types so that a named binding can satisfy an object
+bound without changing its field types.
 
 Unresolved imports and aliases never become `Dynamic`. Generated manifests carry
 `coverage.complete` and `coverage.skipped_declarations`, and the declaration CLI
@@ -405,9 +672,16 @@ property and method operations using the original TypeScript names. Fixed-arity
 callback parameters retain their Terlan function types. Generic, optional, and
 variadic callback parameters carry explicit skipped-shape diagnostics.
 
-Angular namespace aliases for imported implementation types currently map to
-`Dynamic`. Resolving those imports and class contracts remains necessary for a
-complete migration of Angular service and controller factories.
+In the declaration graph, fixed-arity callbacks with an explicit TypeScript
+`this` parameter retain that receiver type. The generated `from_function` takes
+a Terlan function whose first argument is the receiver. `call_with_receiver`
+invokes a JavaScript callback with the supplied receiver and its ordinary
+arguments. A TypeScript `void` callback expects Terlan `Unit` and returns native
+JavaScript `undefined`.
+
+The declaration graph follows relative imports behind Angular's namespace
+aliases. Complete controller recipe and binding-map support still requires
+additional TypeScript type operators and checked generic constraints.
 
 ## Boundaries
 

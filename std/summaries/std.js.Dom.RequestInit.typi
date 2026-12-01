@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind summary
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -44,3 +44,8 @@ pub (receiver: RequestInit) referrer(): std.core.Option[std.js.String.JsString].
  * An AbortSignal to set request's signal.
  */
 pub (receiver: RequestInit) signal(): std.core.Option[std.js.Dom.AbortSignal].
+
+/**
+ * Can only be null. Used to disassociate request from any Window.
+ */
+pub (receiver: RequestInit) window(): std.core.Option[std.js.Null].

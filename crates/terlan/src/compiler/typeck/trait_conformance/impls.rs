@@ -4,6 +4,7 @@ pub(super) struct TraitImplSignatureContext<'a> {
     pub(super) trait_map: &'a HashMap<String, ParsedTraitSignature>,
     pub(super) alias_names: &'a HashSet<String>,
     pub(super) aliases: &'a HashMap<String, TypeAlias>,
+    pub(super) type_refs: &'a HashMap<String, String>,
     pub(super) require_implementation: bool,
 }
 
@@ -32,6 +33,7 @@ pub(super) fn check_parsed_trait_impl_signature(
         trait_map,
         alias_names,
         aliases,
+        type_refs,
         require_implementation,
     } = context;
     let Some(trait_signature) = trait_map.get(&impl_decl.target.name) else {
@@ -110,17 +112,21 @@ pub(super) fn check_parsed_trait_impl_signature(
             .params
             .iter()
             .map(|param| {
-                specialize_trait_type_text(
+                let specialized = specialize_trait_type_text(
                     &param.ty,
                     &trait_signature.type_params,
                     &impl_decl.target.type_args,
-                )
+                );
+                crate::terlan_hir::qualify_syntax_type_text(&specialized, type_refs)
             })
             .collect::<Vec<_>>();
-        let specialized_return = specialize_trait_type_text(
-            &expected.return_type,
-            &trait_signature.type_params,
-            &impl_decl.target.type_args,
+        let specialized_return = crate::terlan_hir::qualify_syntax_type_text(
+            &specialize_trait_type_text(
+                &expected.return_type,
+                &trait_signature.type_params,
+                &impl_decl.target.type_args,
+            ),
+            type_refs,
         );
 
         if specialized_params.len() != method.params.len() {

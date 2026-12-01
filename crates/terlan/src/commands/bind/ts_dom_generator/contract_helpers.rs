@@ -23,7 +23,9 @@ pub(super) fn render_module_test(
     let mut output = render_module_header(module, manifest, manifest_path, "test");
     output.push_str(&format!("module {}Test.\n\n", module.module_path));
     let type_name = render_type_name(&module.type_name, &[]);
-    if module.module_path.rsplit('.').next() == Some(type_name.as_str()) {
+    if module.is_esm_module() {
+        output.push_str(&format!("import {}.\n\n", module.module_path));
+    } else if module.module_path.rsplit('.').next() == Some(type_name.as_str()) {
         output.push_str(&format!("import type {}.\n\n", module.module_path));
     } else {
         output.push_str(&format!(
@@ -38,7 +40,7 @@ pub(super) fn render_module_test(
     if manifest.generator.profile == "typescript-declarations" {
         for operation in super::super::ts_record_helpers::operations(module) {
             output.push('\n');
-            output.push_str(&operation.signature_test(&module.module_path));
+            output.push_str(&operation.signature_test(module));
         }
     }
     output
@@ -76,10 +78,19 @@ fn render_member_test(module: &DomModulePlan, member: &DomMemberPlan) -> String 
 /// - Calls the generated receiver getter so source review can see the exact
 ///   property method and mapped return type.
 fn render_property_test(module: &DomModulePlan, property: &DomPropertyPlan) -> String {
+    let mut generics = module.type_params.clone();
+    let constraints = property
+        .field_projection
+        .as_ref()
+        .map_or_else(String::new, |projection| {
+            generics.retain(|param| !projection.owners().any(|(name, _)| param == name));
+            generics.extend(projection.generic_declarations());
+            projection.constraint_list()
+        });
     format!(
-        "pub {}_typechecks{}(receiver: {}): {} ->\n    receiver.{}().\n",
+        "pub {}_typechecks{}(receiver: {}){constraints}: {} ->\n    receiver.{}().\n",
         property.terlan_name,
-        test_generics(&module.type_params),
+        test_generics(&generics),
         render_type_reference_name(module),
         return_annotation(&property.terlan_type),
         property.terlan_name
@@ -101,11 +112,48 @@ fn render_property_test(module: &DomModulePlan, property: &DomPropertyPlan) -> S
 ///   shadow the method-call receiver in generated tests.
 fn render_method_test(module: &DomModulePlan, method: &DomMethodPlan) -> String {
     let mut generics = module.type_params.clone();
+    generics.retain(|name| !method.type_params.contains(name));
     generics.extend(method.generic_declarations());
     let mut params = Vec::new();
-    let receiver = if method.has_receiver() {
+    // Argument types and field projections can supply call-site bound evidence.
+    let needs_bound_type = method.has_receiver()
+        && method.type_params.iter().enumerate().any(|(index, name)| {
+            (method
+                .type_constraints
+                .get(index)
+                .is_some_and(Option::is_some)
+                || method.record_bounds.contains(name)
+                || method.property_key_bounds.contains(name))
+                && !module.type_params.contains(name)
+                && !method
+                    .field_projections
+                    .iter()
+                    .any(|field| field.value == *name)
+                && !method.params.iter().any(|parameter| {
+                    parameter
+                        .terlan_type
+                        .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+                        .any(|part| part == name)
+                })
+        });
+    let selected_type = match &method.application {
+        Some(super::super::ts_dom_module_mapping::MethodApplicationPlan::Open {
+            argument: crate::support::js_binding_registry::MethodApplicationArgument::Type,
+            ..
+        }) => test_generics(&method.type_params),
+        _ if needs_bound_type => test_generics(&method.type_params),
+        _ => String::new(),
+    };
+    let receiver = if let Some(ty) = &method.explicit_receiver {
+        params.push(format!("receiver: {ty}"));
+        &module.module_path
+    } else if method.has_receiver() {
         params.push(format!("receiver: {}", render_type_reference_name(module)));
-        "receiver"
+        if selected_type.is_empty() {
+            "receiver"
+        } else {
+            &module.module_path
+        }
     } else {
         &module.module_path
     };
@@ -117,15 +165,19 @@ fn render_method_test(module: &DomModulePlan, method: &DomMethodPlan) -> String 
             .zip(argument_names.iter())
             .map(|(param, name)| format!("{}: {}", name, render_param_type(param))),
     );
+    let mut arguments = argument_names;
+    if method.explicit_receiver.is_some() || !selected_type.is_empty() {
+        arguments.insert(0, "receiver".into());
+    }
     format!(
-        "pub {}_typechecks{}({}){}: {} ->\n    {receiver}.{}({}).\n",
+        "pub {}_typechecks{}({}){}: {} ->\n    {receiver}.{}{selected_type}({}).\n",
         method.terlan_name,
         test_generics(&generics),
         params.join(", "),
-        method.callable_constraint_list(),
+        method.constraint_list(&render_type_reference_name(module)),
         return_annotation(&method.return_type),
         method.terlan_name,
-        argument_names.join(", ")
+        arguments.join(", ")
     )
 }
 

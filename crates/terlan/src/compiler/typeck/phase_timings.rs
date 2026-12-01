@@ -25,10 +25,9 @@ impl TypeCheckTimings {
         }
         let now = Instant::now();
         eprintln!(
-            "terlc timing: typecheck.{phase}: +{}ms total={}ms {}",
+            "terlc timing: typecheck.{phase}: +{}ms total={}ms",
             now.duration_since(self.last).as_millis(),
-            now.duration_since(self.started).as_millis(),
-            crate::compiler_timings::memory_fields()
+            now.duration_since(self.started).as_millis()
         );
         self.last = now;
     }

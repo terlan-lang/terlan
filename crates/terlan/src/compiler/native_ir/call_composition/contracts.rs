@@ -478,6 +478,7 @@ pub(in crate::compiler::native_ir) fn close_call_contracts(
                             callee_continuation_id: *entry,
                             callee_capture_count: continuation.params.len(),
                             continuation_id: *completion_continuation_id,
+                            caller_value_start: 0,
                         });
                     }
                 }

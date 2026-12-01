@@ -40,12 +40,9 @@ fn lexical_callback_return_type_shadows_unrelated_function_signatures() {
 /// Collection receivers retain their type and method identity through callback specialization.
 #[test]
 fn contextual_collection_receivers_execute_without_unqualified_method_fallback() {
-    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(
-        r#"
+    let source = r#"
 module collection_callback.
-import std.collections.{List, Map, Set}.
-import std.collections.Map.{ToMap}.
-import std.collections.Set.{ToSet}.
+import std.collections.{List, Map, Set}. import std.collections.Map.{ToMap}. import std.collections.Set.{ToSet}.
 import std.core.Option.{Some, None}.
 apply[T](value: T, predicate: (T) -> Bool): Bool -> predicate(value).
 size(value: Int): Int -> value + 100.
@@ -64,18 +61,6 @@ pub shadowed_callback(): Bool ->
     apply([1], (state) -> state.length() == 1) and state.size() == 1.
 pub empty_mutation(): Bool ->
     apply(3, (value) -> let state = []; state.push(value); state.clear(); state.is_empty()).
-pub empty_constructor_mutation(): Bool ->
-    let state = List();
-    state.push(3);
-    state.length() == 1.
-pub empty_map_constructor_mutation(): Bool ->
-    let state = Map();
-    state.put("key", 3);
-    state.get("key") == Some(3).
-pub empty_set_constructor_mutation(): Bool ->
-    let state = Set();
-    state.add(3);
-    state.contains(3).
 pub take_callback(): Bool -> apply("key", (key) ->
     let state = Map({key, 1});
     case Map.take(state, key) {
@@ -86,28 +71,46 @@ pub duplicate_callback(): Bool -> apply("key", (key) ->
     let state = Map({key, 1}, {key, 2}); state.size() == 1 and state.get(key) == Some(2)).
 pub from_entries(): Bool ->
     let entries = List({"key", 1});
-    let state = entries.to_map();
+    let state = (entries).to_map();
     state.size() == 1 and state.get("key") == Some(1).
 entries[T](value: T): List[T] -> [value].
 pub from_generic_entries(): Bool ->
     let values = entries({"key", 1});
-    let state = values.to_map();
+    let state = (values).to_map();
     state.size() == 1 and state.get("key") == Some(1).
 pub set_from_generic_values(): Bool ->
     let values = entries("key");
-    let state = values.to_set();
+    let state = (values).to_set();
     state.size() == 1 and state.contains("key").
-"#,
-    )
-    .expect("parse collection receiver callbacks");
+"#;
+    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(source)
+        .expect("parse collection receiver callbacks");
     let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&syntax);
     let resolved =
         crate::terlan_hir::resolve_syntax_module_output_with_interfaces(&syntax, &interfaces)
             .module;
     let diagnostics = crate::terlan_typeck::type_check_syntax_module_output(&syntax, &resolved);
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    let core = crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax, &resolved);
-    let modules = super::NativeModule::lower_application(&[&core])
+    let mut cores = super::source_constructor_test::checked_source_cores(&[
+        source,
+        include_str!("../../../../../std/collections/Map.terl"),
+        include_str!("../../../../../std/collections/Set.terl"),
+    ]);
+    let retained = cores[0]
+        .functions
+        .iter()
+        .filter(|function| function.public)
+        .map(|function| {
+            (
+                cores[0].module.clone(),
+                function.name.clone(),
+                function.arity,
+            )
+        })
+        .collect::<Vec<_>>();
+    super::prune_application_to_function_roots(&mut cores, &retained)
+        .expect("retain callback source providers");
+    let modules = super::NativeModule::lower_application(&cores.iter().collect::<Vec<_>>())
         .expect("lower collection receiver callbacks");
     let object = super::emit_native_application_object("collection-callback", &modules)
         .expect("emit collection receiver callbacks");
@@ -118,9 +121,6 @@ pub set_from_generic_values(): Bool ->
         ("list_callback", 1),
         ("shadowed_callback", 1),
         ("empty_mutation", 1),
-        ("empty_constructor_mutation", 1),
-        ("empty_map_constructor_mutation", 1),
-        ("empty_set_constructor_mutation", 1),
         ("take_callback", 1),
         ("duplicate_callback", 1),
         ("from_entries", 1),

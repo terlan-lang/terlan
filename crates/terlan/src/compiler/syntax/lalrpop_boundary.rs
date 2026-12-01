@@ -195,12 +195,24 @@ impl fmt::Display for LalrpopLexicalError {
 pub type LalrpopBoundaryResult<T> = Result<T, LalrpopBoundaryError>;
 
 /// Stable generated-parser diagnostic mapped to the compiler span contract.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct LalrpopBoundaryError {
     /// Stable user-facing diagnostic text.
     pub message: String,
     /// Source span associated with the parser failure.
     pub span: Span,
+}
+
+impl fmt::Display for LalrpopBoundaryError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl fmt::Debug for LalrpopBoundaryError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, formatter)
+    }
 }
 
 /// Projects canonical lexer tokens into LALRPOP's external stream format.
@@ -601,8 +613,10 @@ pub fn parse_lalrpop_token_output(input: &str) -> LalrpopBoundaryResult<LalrpopS
     })?;
     ensure_generated_nesting_limit(&tokens)?;
     let identity = cached_canonical_terlan_syntax_contract_identity()
-        .map_err(|error| LalrpopBoundaryError {
-            message: format!("canonical syntax contract is unavailable: {error:?}"),
+        .map_err(|_| LalrpopBoundaryError {
+            message:
+                "compiler syntax definitions could not be loaded; check the compiler installation"
+                    .to_string(),
             span: Span::new(0, 0),
         })?
         .fingerprint;
@@ -636,8 +650,10 @@ pub fn parse_lalrpop_module_header(
         }
     })?;
     let identity = cached_canonical_terlan_syntax_contract_identity()
-        .map_err(|error| LalrpopBoundaryError {
-            message: format!("canonical syntax contract is unavailable: {error:?}"),
+        .map_err(|_| LalrpopBoundaryError {
+            message:
+                "compiler syntax definitions could not be loaded; check the compiler installation"
+                    .to_string(),
             span: Span::new(0, 0),
         })?
         .fingerprint;
@@ -670,8 +686,10 @@ pub fn parse_lalrpop_expression(input: &str) -> LalrpopBoundaryResult<LalrpopExp
     })?;
     ensure_generated_nesting_limit(&tokens)?;
     let identity = cached_canonical_terlan_syntax_contract_identity()
-        .map_err(|error| LalrpopBoundaryError {
-            message: format!("canonical syntax contract is unavailable: {error:?}"),
+        .map_err(|_| LalrpopBoundaryError {
+            message:
+                "compiler syntax definitions could not be loaded; check the compiler installation"
+                    .to_string(),
             span: Span::new(0, 0),
         })?
         .fingerprint;
@@ -758,7 +776,7 @@ pub(crate) fn parse_lalrpop_module_syntax_unvalidated(
             Err(error) => {
                 let Some(opening) = retryable_list_lambda(&tokens, &grouped_list_lambdas, &error)
                 else {
-                    return Err(lalrpop_error(error));
+                    return Err(module_parse_error(error, &tokens));
                 };
                 grouped_list_lambdas.push(opening);
             }
@@ -801,8 +819,10 @@ fn lex_fragment(input: &str) -> LalrpopBoundaryResult<(Vec<Token>, String)> {
     })?;
     ensure_generated_nesting_limit(&tokens)?;
     let identity = cached_canonical_terlan_syntax_contract_identity()
-        .map_err(|error| LalrpopBoundaryError {
-            message: format!("canonical syntax contract is unavailable: {error:?}"),
+        .map_err(|_| LalrpopBoundaryError {
+            message:
+                "compiler syntax definitions could not be loaded; check the compiler installation"
+                    .to_string(),
             span: Span::new(0, 0),
         })?
         .fingerprint;
@@ -867,19 +887,192 @@ fn lalrpop_error(
 }
 
 fn expected_message(prefix: &str, expected: &[String]) -> String {
-    if expected.is_empty() {
-        prefix.to_string()
-    } else {
-        let expected = expected
-            .iter()
-            .map(|terminal| {
-                if terminal == "\";\"" {
-                    "Semicolon"
-                } else {
-                    terminal
-                }
-            })
-            .collect::<Vec<_>>();
-        format!("{prefix}; expected {}", expected.join(", "))
+    let mut readable = expected
+        .iter()
+        .filter_map(|terminal| readable_terminal(terminal))
+        .collect::<Vec<_>>();
+    readable.sort();
+    readable.dedup();
+    match readable.len() {
+        0 => prefix.to_string(),
+        1..=4 => format!("{prefix}; expected {}", readable.join(" or ")),
+        _ if expected.iter().any(|token| token == "\"int\"") => {
+            format!("{prefix}; expected an expression")
+        }
+        _ => format!("{prefix}; check the syntax before this location"),
     }
+}
+
+/// Only source-language words and symbols may cross the parser boundary.
+fn readable_terminal(terminal: &str) -> Option<String> {
+    let token: String = serde_json::from_str(terminal).ok()?;
+    let description = match token.as_str() {
+        "tight-dot" | "selector-dot" => ".",
+        "generic-call-[" | "cast-type-[" | "binary-layout-[" => "[",
+        "lambda-(" | "function-clause-(" => "(",
+        "nominal-keyed-{" | "refutable-when-{" => "{",
+        "if-clause-;" | "lambda-sequence-;" | "closing-;" => ";",
+        "function-body-arrow" => "->",
+        "int" => return Some("an integer".into()),
+        "float" => return Some("a number".into()),
+        "string" => return Some("a string literal".into()),
+        "binary" => return Some("a binary literal".into()),
+        "atom" | "upper-ident" | "Name" => return Some("a name".into()),
+        "opaque_type" => return Some("an opaque type declaration".into()),
+        token
+            if matches!(
+                token,
+                "module"
+                    | "pub"
+                    | "const"
+                    | "macro"
+                    | "constructor"
+                    | "export"
+                    | "import"
+                    | "type"
+                    | "nominal"
+                    | "opaque"
+                    | "trait"
+                    | "impl"
+                    | "implements"
+                    | "includes"
+                    | "for"
+                    | "template"
+                    | "where"
+                    | "extends"
+                    | "struct"
+                    | "case"
+                    | "try"
+                    | "catch"
+                    | "after"
+                    | "let"
+                    | "if"
+                    | "when"
+                    | "with"
+                    | "and"
+                    | "in"
+                    | "or"
+                    | "not"
+                    | "annotation"
+                    | "applies_to"
+                    | "as"
+                    | "Bool"
+                    | "config"
+                    | "css"
+                    | "default"
+                    | "else"
+                    | "exists"
+                    | "false"
+                    | "file"
+                    | "Float"
+                    | "from"
+                    | "function"
+                    | "html"
+                    | "Int"
+                    | "machine"
+                    | "markdown"
+                    | "method"
+                    | "mut"
+                    | "quote"
+                    | "repeatable"
+                    | "required"
+                    | "shape"
+                    | "static"
+                    | "String"
+                    | "target"
+                    | "true"
+                    | "Type"
+                    | "unquote"
+                    | "sql"
+                    | "("
+                    | ")"
+                    | "["
+                    | "]"
+                    | "{"
+                    | "}"
+                    | "."
+                    | ".."
+                    | "..."
+                    | ":"
+                    | ";"
+                    | ","
+                    | "#"
+                    | "_"
+                    | "|"
+                    | "&"
+                    | "^"
+                    | "~"
+                    | "<<"
+                    | ">>"
+                    | "->"
+                    | "=>"
+                    | "="
+                    | "=="
+                    | "==="
+                    | "!="
+                    | "!=="
+                    | "+"
+                    | "-"
+                    | "*"
+                    | "/"
+                    | "div"
+                    | "rem"
+                    | "!"
+                    | "?"
+                    | "$"
+                    | "@"
+                    | "<"
+                    | ">"
+                    | "<="
+                    | ">="
+                    | "<-"
+            ) =>
+        {
+            token
+        }
+        _ => return None,
+    };
+    Some(format!("`{description}`"))
+}
+
+fn module_parse_error(
+    error: LalrpopParseError<usize, LalrpopToken, LalrpopLexicalError>,
+    tokens: &[Token],
+) -> LalrpopBoundaryError {
+    if let LalrpopParseError::UnrecognizedEof { location, expected } = &error {
+        let mut delimiters = Vec::new();
+        for token in tokens {
+            match token.kind {
+                TokenKind::LParen => delimiters.push(")"),
+                TokenKind::LBracket => delimiters.push("]"),
+                TokenKind::LBrace => delimiters.push("}"),
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
+                    delimiters.pop();
+                }
+                _ => {}
+            }
+        }
+        let message = if let Some(closing) = delimiters.last() {
+            Some(format!("expected `{closing}` before the end of the file"))
+        } else if expected.iter().any(|terminal| terminal == "\".\"") {
+            let point = tokens
+                .iter()
+                .rev()
+                .find(|token| !is_trivia(&token.kind) && token.kind != TokenKind::EOF)
+                .map_or(*location, |token| token.end);
+            return LalrpopBoundaryError {
+                message: "expected `.` after this declaration".to_string(),
+                span: Span::new(point, point),
+            };
+        } else {
+            None
+        };
+        if let Some(message) = message {
+            return LalrpopBoundaryError {
+                message,
+                span: Span::new(*location, *location),
+            };
+        }
+    }
+    lalrpop_error(error)
 }

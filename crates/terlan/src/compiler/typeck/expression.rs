@@ -12,25 +12,26 @@ mod sql;
 mod values;
 
 use binary_layout::infer_syntax_binary_layout;
-pub(crate) use calls::infer_syntax_expr_with_expected;
 pub(super) use calls::syntax_callee_name;
 use calls::{
     infer_syntax_call_expr, infer_syntax_function_value_call, infer_syntax_macro_call,
     qualify_imported_named_heads, trait_method_candidate_matches_call,
 };
+pub(crate) use calls::{infer_syntax_expr_with_expected, qualified_constrained_methods};
 use casts::infer_syntax_cast_expr;
 use construction::{
     infer_generic_struct_construction, infer_imported_module_member_function_value_with_expected,
     infer_syntax_constructor_chain, infer_syntax_field_access, infer_syntax_record_access,
     infer_syntax_record_construct, infer_syntax_record_update, infer_syntax_template_instantiation,
+    public_record_field,
 };
 use control_flow::{
-    infer_syntax_case_expr, infer_syntax_fun_expr, infer_syntax_fun_expr_with_expected,
+    infer_syntax_case_expr, infer_syntax_fun_expr, infer_syntax_fun_expr_with_parameters,
     infer_syntax_if_expr, infer_syntax_let_expr, infer_syntax_list_comprehension,
     infer_syntax_try_expr,
 };
-pub(super) use function_inference::refine_by_syntax_guard;
 use function_inference::*;
+pub(super) use function_inference::{bind_explicit_call_type_args, refine_by_syntax_guard};
 pub(crate) use function_inference::{
     check_function_bounds, collect_trait_bound_impl_type_args, infer_function_with_bounds,
     TraitLookupCache,
@@ -86,6 +87,7 @@ pub(super) struct ExprInferContext<'a> {
     pub(super) markdown_imports: &'a HashMap<String, String>,
     pub(super) function_imports: &'a HashMap<String, Vec<ImportedFunctionTarget>>,
     pub(super) imported_type_names: &'a HashMap<String, QualifiedTypeName>,
+    pub(super) imported_traits: &'a HashMap<String, crate::terlan_hir::ImportedItem>,
     pub(super) constructor_aliases: &'a HashMap<String, QualifiedTypeName>,
     pub(super) constructors: &'a HashMap<String, Vec<ConstructorScheme>>,
     pub(super) templates: &'a HashMap<String, TemplateScheme>,
@@ -100,6 +102,7 @@ pub(super) struct ExprInferContext<'a> {
     pub(super) trait_signatures: &'a HashMap<String, ParsedTraitSignature>,
     pub(super) alias_names: &'a HashSet<String>,
     pub(super) current_bounds: &'a [FunctionBound],
+    pub(super) current_type_parameters: &'a HashMap<TypeVarId, &'a str>,
     pub(super) current_constructor_target: Option<&'a str>,
     pub(super) trait_lookup_cache: &'a RefCell<TraitLookupCache>,
     pub(super) effectful_calls: EffectfulCallFacts<'a>,
@@ -139,10 +142,6 @@ impl ExprInferContext<'_> {
                         .flat_map(|bound| bound.trait_args.iter()),
                 ),
         );
-        if let Some(maximum) = instantiated.generic_vars.iter().max() {
-            self.next_inference_var
-                .set(self.next_inference_var.get().max(*maximum + 1));
-        }
         instantiated
     }
 }
@@ -182,6 +181,7 @@ where
         markdown_imports: ctx.markdown_imports,
         function_imports: ctx.function_imports,
         imported_type_names: ctx.imported_type_names,
+        imported_traits: ctx.imported_traits,
         constructor_aliases: ctx.constructor_aliases,
         constructors: ctx.constructors,
         templates: ctx.templates,
@@ -196,6 +196,7 @@ where
         trait_signatures: ctx.trait_signatures,
         alias_names: ctx.alias_names,
         current_bounds,
+        current_type_parameters: ctx.current_type_parameters,
         current_constructor_target: ctx.current_constructor_target,
         trait_lookup_cache: ctx.trait_lookup_cache,
         effectful_calls: ctx.effectful_calls,
@@ -234,6 +235,7 @@ where
         markdown_imports: ctx.markdown_imports,
         function_imports: ctx.function_imports,
         imported_type_names: ctx.imported_type_names,
+        imported_traits: ctx.imported_traits,
         constructor_aliases: ctx.constructor_aliases,
         constructors: ctx.constructors,
         templates: ctx.templates,
@@ -248,6 +250,7 @@ where
         trait_signatures: ctx.trait_signatures,
         alias_names: ctx.alias_names,
         current_bounds: ctx.current_bounds,
+        current_type_parameters: ctx.current_type_parameters,
         current_constructor_target: Some(constructor_target),
         trait_lookup_cache: ctx.trait_lookup_cache,
         effectful_calls: ctx.effectful_calls,
@@ -479,16 +482,7 @@ pub(super) fn infer_syntax_expr(
         }
         SyntaxExprKind::Index => infer_syntax_index(expr, locals, ctx, subst, errors),
         SyntaxExprKind::IndexAssign => infer_syntax_index_assign(expr, locals, ctx, subst, errors),
-        SyntaxExprKind::Map => Type::Map(
-            expr.fields
-                .iter()
-                .map(|field| MapFieldType {
-                    key: field.key.clone(),
-                    value: infer_syntax_expr(&field.value, locals, ctx, subst, errors),
-                    required: field.required,
-                })
-                .collect(),
-        ),
+        SyntaxExprKind::Map => infer_syntax_map_expr(expr, &[], locals, ctx, subst, errors),
         SyntaxExprKind::BinaryLayout => infer_syntax_binary_layout(expr, locals, subst, errors),
         SyntaxExprKind::Case => infer_syntax_case_expr(expr, locals, ctx, subst, errors),
         SyntaxExprKind::Try => infer_syntax_try_expr(expr, locals, ctx, subst, errors),
@@ -575,10 +569,49 @@ pub(super) fn infer_syntax_expr(
             .first()
             .map(|inner| infer_syntax_expr(inner, locals, ctx, subst, errors))
             .unwrap_or(Type::Dynamic),
-        SyntaxExprKind::Sequence => expr
-            .children
-            .last()
-            .map(|inner| infer_syntax_expr(inner, locals, ctx, subst, errors))
-            .unwrap_or(Type::Dynamic),
+        SyntaxExprKind::Sequence => {
+            let mut result = Type::Dynamic;
+            for item in &expr.children {
+                result = infer_syntax_expr(item, locals, ctx, subst, errors);
+            }
+            result
+        }
     }
+}
+
+fn infer_syntax_map_expr(
+    expr: &SyntaxExprOutput,
+    expected: &[MapFieldType],
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+    errors: &mut Vec<String>,
+) -> Type {
+    Type::Map(
+        expr.fields
+            .iter()
+            .map(|field| {
+                let value = expected
+                    .iter()
+                    .find(|candidate| candidate.key == field.key)
+                    .and_then(|candidate| {
+                        infer_syntax_expr_with_expected(
+                            &field.value,
+                            &candidate.value,
+                            locals,
+                            ctx,
+                            subst,
+                            errors,
+                        )
+                    })
+                    .unwrap_or_else(|| infer_syntax_expr(&field.value, locals, ctx, subst, errors));
+                MapFieldType {
+                    key: field.key.clone(),
+                    value,
+                    required: field.required,
+                    readonly: false,
+                }
+            })
+            .collect(),
+    )
 }

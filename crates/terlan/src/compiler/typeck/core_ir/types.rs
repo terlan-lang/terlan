@@ -40,6 +40,20 @@ pub enum CoreType {
     Union(Vec<CoreType>),
 }
 
+impl CoreType {
+    pub(crate) fn js_string_literal(&self) -> Option<&str> {
+        use crate::support::js_binding_registry::STRING_LITERAL;
+        let Self::Apply { constructor, args } = self else {
+            return None;
+        };
+        let [Self::AtomLiteral(value)] = args.as_slice() else {
+            return None;
+        };
+        (constructor == STRING_LITERAL || constructor == "std.js.String.Literal.Literal")
+            .then_some(value.as_str())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 /// Tuple element shape in CoreIR types.
 ///
@@ -72,6 +86,8 @@ pub enum CoreTupleTypeElem {
 pub struct CoreMapTypeField {
     pub key: String,
     pub operator: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub readonly: bool,
     pub value: CoreType,
 }
 
@@ -125,7 +141,8 @@ impl CoreMapTypeField {
     ///   attempting to resolve map keys semantically.
     pub(crate) fn contract_text(&self) -> String {
         format!(
-            "{}{}{}",
+            "{}{}{}{}",
+            if self.readonly { "readonly " } else { "" },
             self.key,
             self.operator,
             self.value.contract_text()
@@ -454,9 +471,23 @@ fn core_map_type_field_from_text(text: &str) -> Option<CoreMapTypeField> {
     if key.is_empty() || value_text.is_empty() {
         return None;
     }
-    core_type_from_text(value_text).map(|value| CoreMapTypeField {
+    let mut value = core_type_from_text(value_text)?;
+    let readonly = if let CoreType::Apply { constructor, args } = &mut value {
+        if constructor == crate::support::js_binding_registry::RECORD_READONLY_FIELD
+            && args.len() == 1
+        {
+            value = args.remove(0);
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    Some(CoreMapTypeField {
         key: key.to_string(),
         operator: operator.to_string(),
+        readonly,
         value,
     })
 }

@@ -230,6 +230,58 @@ pub identity[T => {title: String}](value: Titled[T]): T -> value.
     assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
 }
 
+#[test]
+fn syntax_output_checks_named_alias_bounds_and_forwarded_dom_inheritance() {
+    let diagnostics = check_syntax_output(
+        r#"
+module implication_named_alias.
+
+pub type View[Host => std.js.Dom.Element] = (Host) -> String.
+pub type HtmlView[Host => std.js.Dom.HTMLElement] = View[Host].
+
+pub render(view: HtmlView[std.js.Dom.HTMLButtonElement], host: std.js.Dom.HTMLButtonElement): String ->
+    view(host).
+"#,
+    );
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
+
+    let diagnostics = check_syntax_output(
+        r#"
+module implication_named_alias_invalid.
+
+pub type View[Host => std.js.Dom.Element] = (Host) -> String.
+pub type WrongDom = View[std.js.Dom.Event].
+pub type Unchecked = View[Dynamic].
+pub type NoEvidence[Host] = View[Host].
+"#,
+    );
+    let rejected = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.message.contains("unproven_implication: `View`"))
+        .count();
+    assert_eq!(rejected, 3, "diagnostics: {diagnostics:?}");
+}
+
+#[test]
+fn syntax_output_rejects_dynamic_arguments_for_explicit_named_bounds() {
+    let diagnostics = check_syntax_output(
+        r#"
+module implication_named_dynamic.
+
+pub identity[Host => std.js.Dom.Element](value: Host): Host -> value.
+
+pub unchecked(value: Dynamic): std.js.Dom.Element ->
+    identity[std.js.Dom.Element](value).
+"#,
+    );
+    assert!(
+        diagnostics.iter().any(|item| item
+            .message
+            .contains("cannot use Dynamic as evidence for a named bound")),
+        "{diagnostics:?}"
+    );
+}
+
 /// Verifies an imported constrained alias rejects an incompatible argument.
 #[test]
 pub(super) fn syntax_output_rejects_unproven_imported_type_alias_structural_implication() {

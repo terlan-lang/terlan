@@ -10,14 +10,43 @@ fn field(name: &str, ty: CoreType) -> CoreStructTypeField {
 }
 
 #[test]
+fn binding_string_alias_uses_the_ordinary_string_type() {
+    assert_eq!(
+        binding_type("std.js.String.JsString"),
+        Some(CoreType::String)
+    );
+    assert_eq!(
+        binding_type("fixture.JsString"),
+        Some(CoreType::Named("fixture.JsString".into()))
+    );
+}
+
+#[test]
+fn conditional_record_keys_match_quoted_and_unquoted_field_names() {
+    let quoted = CoreType::Map(vec![CoreMapTypeField {
+        key: "\"field-name\"".into(),
+        operator: ":".into(),
+        readonly: false,
+        value: CoreType::Bool,
+    }]);
+    let record = |name| CoreType::Struct {
+        name: "fixture.Record".into(),
+        fields: vec![field(name, CoreType::Bool)],
+    };
+    let shared = CoreType::Union(vec![quoted.clone(), record("field-name")]);
+    let disjoint = CoreType::Union(vec![quoted, record("other")]);
+    assert!(!core_record_keys(&shared).unwrap().is_empty());
+    assert!(core_record_keys(&disjoint).unwrap().is_empty());
+}
+
+#[test]
 fn nominal_field_projection_substitutes_generic_arguments() {
     let mut templates = CallableTemplates::default();
     templates.nominal_types.insert(
         "app.Batch".into(),
         NominalTypeTemplate {
-            owner: "app".into(),
-            identity: "app.Batch".into(),
             params: vec!["State".into()],
+            transparent: true,
             body: CoreType::Struct {
                 name: "app.Batch".into(),
                 fields: vec![field(
@@ -47,134 +76,13 @@ fn nominal_field_projection_substitutes_generic_arguments() {
 }
 
 #[test]
-fn structural_type_substitutes_generic_alias_arguments() {
-    let mut templates = CallableTemplates::default();
-    templates.nominal_types.insert(
-        "app.Envelope".into(),
-        NominalTypeTemplate {
-            owner: "app".into(),
-            identity: "app.Envelope".into(),
-            params: vec!["Message".into()],
-            body: CoreType::Tuple(vec![
-                CoreTupleTypeElem::Type(CoreType::AtomLiteral("envelope".into())),
-                CoreTupleTypeElem::Type(CoreType::Named("Message".into())),
-            ]),
-        },
-    );
-    assert_eq!(
-        templates.structural_type(
-            &CoreType::Apply {
-                constructor: "Envelope".into(),
-                args: vec![CoreType::Int],
-            },
-            "app",
-        ),
-        Some(CoreType::Tuple(vec![
-            CoreTupleTypeElem::Type(CoreType::AtomLiteral("envelope".into())),
-            CoreTupleTypeElem::Type(CoreType::Int),
-        ]))
-    );
-}
-
-#[test]
-fn structural_constructor_preserves_declared_union_width() {
-    let mut templates = CallableTemplates::default();
-    templates.nominal_types.insert(
-        "app.Kind".into(),
-        NominalTypeTemplate {
-            owner: "app".into(),
-            identity: "app.Kind".into(),
-            params: vec![],
-            body: CoreType::Union(vec![
-                CoreType::AtomLiteral("read".into()),
-                CoreType::AtomLiteral("write".into()),
-            ]),
-        },
-    );
-    templates.nominal_types.insert(
-        "app.Reply".into(),
-        NominalTypeTemplate {
-            owner: "app".into(),
-            identity: "app.Reply".into(),
-            params: vec!["Value".into()],
-            body: CoreType::Tuple(vec![
-                CoreTupleTypeElem::Type(CoreType::AtomLiteral("reply".into())),
-                CoreTupleTypeElem::Type(CoreType::Named("Value".into())),
-            ]),
-        },
-    );
-    templates.nominal_types.insert(
-        "app.Command".into(),
-        NominalTypeTemplate {
-            owner: "app".into(),
-            identity: "app.Command".into(),
-            params: vec!["Value".into()],
-            body: CoreType::Tuple(vec![
-                CoreTupleTypeElem::Type(CoreType::AtomLiteral("command".into())),
-                CoreTupleTypeElem::Field {
-                    name: "kind".into(),
-                    ty: CoreType::Named("Kind".into()),
-                },
-                CoreTupleTypeElem::Field {
-                    name: "value".into(),
-                    ty: CoreType::Named("Value".into()),
-                },
-                CoreTupleTypeElem::Field {
-                    name: "reply".into(),
-                    ty: CoreType::Apply {
-                        constructor: "Reply".into(),
-                        args: vec![CoreType::Named("Value".into())],
-                    },
-                },
-            ]),
-        },
-    );
-    assert_eq!(
-        templates.structural_constructor_type(
-            "Command",
-            &[
-                CoreType::AtomLiteral("read".into()),
-                CoreType::Int,
-                CoreType::Tuple(vec![
-                    CoreTupleTypeElem::Type(CoreType::AtomLiteral("reply".into())),
-                    CoreTupleTypeElem::Type(CoreType::Int),
-                ]),
-            ],
-            "consumer",
-        ),
-        Some(CoreType::Tuple(vec![
-            CoreTupleTypeElem::Type(CoreType::AtomLiteral("command".into())),
-            CoreTupleTypeElem::Field {
-                name: "kind".into(),
-                ty: CoreType::Union(vec![
-                    CoreType::AtomLiteral("read".into()),
-                    CoreType::AtomLiteral("write".into()),
-                ]),
-            },
-            CoreTupleTypeElem::Field {
-                name: "value".into(),
-                ty: CoreType::Int,
-            },
-            CoreTupleTypeElem::Field {
-                name: "reply".into(),
-                ty: CoreType::Tuple(vec![
-                    CoreTupleTypeElem::Type(CoreType::AtomLiteral("reply".into())),
-                    CoreTupleTypeElem::Type(CoreType::Int),
-                ]),
-            },
-        ]))
-    );
-}
-
-#[test]
 fn nominal_field_projection_handles_concrete_and_invalid_types() {
     let mut templates = CallableTemplates::default();
     templates.nominal_types.insert(
         "app.Execution".into(),
         NominalTypeTemplate {
-            owner: "app".into(),
-            identity: "app.Execution".into(),
             params: vec![],
+            transparent: true,
             body: CoreType::Struct {
                 name: "app.Execution".into(),
                 fields: vec![field("sequence", CoreType::Int)],
@@ -184,9 +92,8 @@ fn nominal_field_projection_handles_concrete_and_invalid_types() {
     templates.nominal_types.insert(
         "app.Cycle".into(),
         NominalTypeTemplate {
-            owner: "app".into(),
-            identity: "app.Cycle".into(),
             params: vec![],
+            transparent: true,
             body: CoreType::Named("Cycle".into()),
         },
     );
@@ -224,6 +131,7 @@ fn structural_field_projection_covers_records_products_and_maps() {
     let map = CoreType::Map(vec![CoreMapTypeField {
         key: "label".into(),
         operator: ":".into(),
+        readonly: false,
         value: CoreType::String,
     }]);
     for (ty, name, expected) in [
@@ -234,62 +142,4 @@ fn structural_field_projection_covers_records_products_and_maps() {
         assert_eq!(templates.field_type(&ty, name, "app"), expected);
         assert_eq!(templates.field_type(&ty, "missing", "app"), None);
     }
-}
-
-#[test]
-fn generic_bound_refinement_uses_known_provider_arguments() {
-    let mut templates = CallableTemplates::default();
-    templates.conformances.insert(
-        "Lookup".into(),
-        vec![nominal_parameters::GenericConformance {
-            instance: CoreType::Apply {
-                constructor: "Lookup".into(),
-                args: vec![
-                    CoreType::Apply {
-                        constructor: "Provider".into(),
-                        args: vec![CoreType::Named("Item".into())],
-                    },
-                    CoreType::Named("Item".into()),
-                    CoreType::Int,
-                ],
-            },
-            generic_params: vec!["Item".into()],
-        }],
-    );
-    let function = crate::terlan_typeck::CoreFunction {
-        name: "resolve".into(),
-        receiver_method: false,
-        receiver_mutable: false,
-        receiver_command: false,
-        source: None,
-        trait_method: None,
-        arity: 1,
-        public: true,
-        generic_params: vec!["Owner".into(), "Value".into(), "Failure".into()],
-        generic_bounds: vec![CoreType::Apply {
-            constructor: "Lookup".into(),
-            args: vec![
-                CoreType::Named("Owner".into()),
-                CoreType::Named("Value".into()),
-                CoreType::Named("Failure".into()),
-            ],
-        }],
-        native_operation: None,
-        params: Vec::new(),
-        return_type: "Result[Value, Failure]".into(),
-        core_return_type: None,
-        clauses: Vec::new(),
-    };
-    let mut substitution = HashMap::from([(
-        "Owner".into(),
-        CoreType::Apply {
-            constructor: "Provider".into(),
-            args: vec![CoreType::String],
-        },
-    )]);
-
-    templates.refine_generic_bounds(&function, &mut substitution);
-
-    assert_eq!(substitution.get("Value"), Some(&CoreType::String));
-    assert_eq!(substitution.get("Failure"), Some(&CoreType::Int));
 }

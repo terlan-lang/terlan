@@ -10,6 +10,15 @@ type Providers = HashMap<String, (usize, Vec<CoreConstructorDecl>)>;
 
 /// Routes source constructor invocations through the ordinary typed call pipeline.
 pub(super) fn lower(cores: &mut [CoreModule]) -> NativeIrResult<()> {
+    lower_with_layouts(cores, true)
+}
+
+/// Source backends execute constructor bodies instead of using native layouts.
+pub(super) fn lower_for_source(cores: &mut [CoreModule]) -> NativeIrResult<()> {
+    lower_with_layouts(cores, false)
+}
+
+fn lower_with_layouts(cores: &mut [CoreModule], retain_direct_layouts: bool) -> NativeIrResult<()> {
     let mut providers: Providers = HashMap::new();
     let mut bodies = HashMap::new();
     for (index, core) in cores.iter().enumerate() {
@@ -60,7 +69,9 @@ pub(super) fn lower(cores: &mut [CoreModule]) -> NativeIrResult<()> {
                 canonicalize_physical_tag(body, &constructor.params, &physical_atoms);
             }
             if let Some(implementation) = constructor.implementation.as_ref() {
-                if super::super::constructors::has_direct_source_layout(constructor) {
+                if retain_direct_layouts
+                    && super::super::constructors::has_direct_source_layout(constructor)
+                {
                     direct_implementations.insert(implementation.function.clone());
                     continue;
                 }

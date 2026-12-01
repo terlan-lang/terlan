@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind source
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -22,8 +22,15 @@ pub opaque type Symbol.
 pub (receiver: Symbol) to_string(): JsString ->
     native.
 
+/**
+ * Returns the primitive value of the specified object.
+ */
+pub (receiver: Symbol) value_of(): std.js.Symbol ->
+    native.
+
 pub with_members[BindingTarget](
     binding_target: BindingTarget,
     to_string: () -> JsString,
+    value_of: () -> std.js.Symbol,
 ): BindingTarget ->
     native.

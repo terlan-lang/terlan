@@ -146,8 +146,22 @@ impl ManagedLayoutRegistry {
             .find(|layout| layout.managed().fingerprint() == actual.fingerprint())
             .map(Arc::as_ref)
             .ok_or_else(|| {
-                "error[managed_layout_registry.layout]: live aggregate has no admitted layout"
-                    .to_string()
+                let admitted = self
+                    .layouts(semantic)
+                    .iter()
+                    .map(|layout| {
+                        (
+                            layout.canonical_type(),
+                            layout.variant_name(),
+                            layout.managed().fingerprint(),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                format!(
+                    "error[managed_layout_registry.layout]: live aggregate has no admitted layout; semantic={:?}; actual={:?}; admitted={admitted:?}",
+                    semantic.bytes(),
+                    actual.fingerprint(),
+                )
             })
     }
 }

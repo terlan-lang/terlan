@@ -448,6 +448,15 @@ pub(super) fn run_terlan_vm_test_file(
         .unwrap_or_else(|| state.out_dir.join(".terlan"))
         .join("native-aot");
     let native_image = match super::planning_facts::timed(state.timings, "native-image", || {
+        let test_roots = if args.benchmark {
+            Ok(test_roots)
+        } else {
+            crate::compiler::native_ir::instrument_test_assertions(
+                &mut application_cores,
+                &test_roots,
+            )
+            .map_err(|error| error.to_string())
+        }?;
         compile_test_native_image_owned(
             &test_aot_workspace,
             &native_cache_root,

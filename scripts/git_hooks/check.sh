@@ -165,6 +165,26 @@ if [[ "$compiler_build" == true \
   export TERLC="$terlc"
   echo 'pre-commit: reuse exact staged compiler inputs'
 fi
+native_test_companions_ready=false
+candidate_compiler_ready=false
+build_exact_candidate_compiler() {
+  echo 'pre-commit: build exact candidate compiler and companions once'
+  cargo build --locked -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker \
+    --features validation-union
+  local temporary_compiler_receipt temporary_worker_receipt
+  temporary_compiler_receipt=$(mktemp "$CARGO_TARGET_DIR/.terlan-compiler-input.XXXXXX")
+  printf '%s\n' "$compiler_input_key" > "$temporary_compiler_receipt"
+  mv "$temporary_compiler_receipt" "$compiler_input_receipt"
+  temporary_worker_receipt=$(mktemp "$CARGO_TARGET_DIR/.terlan-native-worker-input.XXXXXX")
+  printf '%s\n' "$compiler_input_key" > "$temporary_worker_receipt"
+  mv "$temporary_worker_receipt" "$CARGO_TARGET_DIR/.terlan-native-worker-input"
+  terlc="$target_terlc"
+  export TERLC="$terlc"
+  export TERLAN_NATIVE_WORKER="$CARGO_TARGET_DIR/debug/terlan-native-worker"
+  compiler_build=false
+  native_test_companions_ready=true
+  candidate_compiler_ready=true
+}
 if [[ "$compiler_build" == true ]]; then
   # This target survives staged checkout revisions. Cargo dep-info can still
   # point at the prior snapshot even when no caller supplied a shared target.
@@ -189,9 +209,16 @@ if [[ "$compiler_build" == true ]]; then
     exit 1
   }
   export TERLC="$terlc"
-  run_plan "$terlc"
+  if ! run_plan "$terlc"; then
+    echo 'pre-commit: prior compiler cannot plan candidate; build exact candidate'
+    build_exact_candidate_compiler
+    run_plan "$terlc"
+  fi
 else
   echo 'pre-commit: reuse compiler; no compiler inputs changed'
+fi
+if [[ "$compiler_build" == true ]]; then
+  build_exact_candidate_compiler
 fi
 compiler_validation_identity=$compiler_input_key
 if [[ "$terlc" != "$target_terlc" ]]; then
@@ -513,8 +540,14 @@ quality_tools_ready=false
 orchestrator_ready=false
 orchestrator_path=
 quality_path=
-native_test_companions_ready=false
 test_program_snapshots_ready=false
+ensure_candidate_compiler() {
+  if [[ "$candidate_compiler_ready" == true || "$compiler_build" == false ]]; then
+    return
+  fi
+  build_exact_candidate_compiler
+  compiler_validation_identity=$compiler_input_key
+}
 ensure_release_tools() {
   if [[ "$release_tools_ready" == false ]]; then
     echo 'pre-commit: build required release tools once'
@@ -561,6 +594,7 @@ ensure_orchestrator() {
   fi
 }
 ensure_native_test_companions() {
+  ensure_candidate_compiler
   if [[ "$native_test_companions_ready" == true ]]; then
     return
   fi
@@ -818,6 +852,9 @@ run_workspace_suite() {
 
 run_proof_checks() {
   ensure_quality_tools
+  # A reused workspace receipt skips run_workspace_suite(), but proof runtime
+  # oracles still require the same immutable compiler/VM/worker snapshot.
+  ensure_test_program_snapshots
   TERLC="$TERLAN_RUST_SUITE_TERLC" bash scripts/git_hooks/proofs.sh
 }
 
@@ -880,6 +917,11 @@ run_cached_affected_rust_lane() {
 if lane_has rust-reports; then
   echo 'pre-commit: defer full Rust inventories to release validation'
 fi
+
+# Executable source contracts must use the exact staged compiler. Building the
+# native worker alone can otherwise validate new CoreIR with the previous
+# compiler and repeatedly report a failure that the candidate already fixes.
+ensure_candidate_compiler
 
 # Native representation changes are cross-cutting: validate all bounded VM
 # source contracts before broad Cargo lanes, then mark them as consumed so

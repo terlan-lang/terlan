@@ -1,6 +1,34 @@
-/**
- * A JavaScript value whose type is intentionally unknown.
- */
 module std.js.Unknown.
 
+import type std.core.{Option}.
+import type std.js.Object.{Object}.
+import type std.js.String.{JsString}.
+
+/**
+ * A JavaScript value whose type must be checked before it is used.
+ */
 pub opaque type Unknown.
+
+/**
+ * Returns the value when JavaScript identifies it as a string.
+ */
+pub as_string(value: Unknown): Option[JsString] ->
+    native.
+
+/**
+ * Returns the value when JavaScript identifies it as a boolean.
+ */
+pub as_bool(value: Unknown): Option[Bool] ->
+    native.
+
+/**
+ * Provides a boolean as an unknown JavaScript value.
+ */
+pub from_bool(value: Bool): Unknown ->
+    native.
+
+/**
+ * Provides the same JavaScript object as an unknown value.
+ */
+pub from_object(value: Object): Unknown ->
+    native.

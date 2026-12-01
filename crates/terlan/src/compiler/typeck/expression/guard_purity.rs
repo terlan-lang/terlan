@@ -112,6 +112,7 @@ pub(in crate::compiler::typeck) fn collect_proven_pure_receiver_calls(
                             Some(method),
                             &receiver_type,
                             &argument_types,
+                            &expr.type_args,
                             ctx,
                             &mut trial_subst.clone(),
                         )
@@ -352,6 +353,7 @@ fn matching_receiver_callbacks_are_pure(
                     Some(method),
                     receiver_type,
                     &argument_types,
+                    &expr.type_args,
                     ctx,
                     &mut trial_subst,
                 )
