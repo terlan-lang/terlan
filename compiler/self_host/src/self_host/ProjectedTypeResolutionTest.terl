@@ -1,37 +1,40 @@
-/** Positive and negative projected type-constructor resolution contracts. */
+/**
+ * Positive and negative projected type-constructor resolution contracts.
+ */
 module self_host.ProjectedTypeResolutionTest.
 
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedSemanticAnalysis}.
 import std.collections.List.
 import std.core.String.
-import self_host.CanonicalLexer.
-import self_host.ProjectedFrontend.
-import self_host.ProjectedSemanticAnalysis.
 
 valid_source(source: String): Bool ->
     let lexed = CanonicalLexer.lex(source);
-    ProjectedSemanticAnalysis.analyze(
-        ProjectedFrontend.compile(source, lexed.tokens),
-        List[String](),
-    ).valid.
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).valid.
 
 valid_builtin_applications(): Bool ->
     valid_source(
-        String.concat([
-            "module demo.ValidTypes.\n",
-            "pub keep(value: Option[Int]): Result[Option[Int], String] -> value.\n",
-        ]),
+        String.concat(
+            [
+                "module demo.ValidTypes.\n",
+                "pub keep(value: Option[Int]): Result[Option[Int], String] -> value.\n",
+            ],
+        ),
     ).
 
 invalid_builtin_arity(): Bool ->
-    let source = String.concat([
-        "module demo.InvalidTypes.\n",
-        "pub keep(value: Option[Int, String]): Option[Int, String] -> value.\n",
-    ]);
+    let source =
+        String.concat(
+            [
+                "module demo.InvalidTypes.\n",
+                "pub keep(value: Option[Int, String]): Option[Int, String] -> value.\n",
+            ],
+        );
     let lexed = CanonicalLexer.lex(source);
-    let semantic = ProjectedSemanticAnalysis.analyze(
-        ProjectedFrontend.compile(source, lexed.tokens),
-        List[String](),
-    );
+    let semantic =
+        ProjectedSemanticAnalysis.analyze(
+            ProjectedFrontend.compile(source, lexed.tokens),
+            List[String](),
+        );
     case semantic.type_resolution.diagnostics {
         [diagnostic | _rest] ->
             not semantic.valid
@@ -41,27 +44,39 @@ invalid_builtin_arity(): Bool ->
     }.
 
 valid_local_application(): Bool ->
-    valid_source(String.concat([
-        "module demo.ValidLocalTypes.\n",
-        "type Box[T] = {T}.\n",
-        "pub keep(value: Box[Int]): Box[Int] -> value.\n",
-    ])).
+    valid_source(
+        String.concat(
+            [
+                "module demo.ValidLocalTypes.\n",
+                "type Box[T] = {T}.\n",
+                "pub keep(value: Box[Int]): Box[Int] -> value.\n",
+            ],
+        ),
+    ).
 
 invalid_local_arity(): Bool ->
-    not valid_source(String.concat([
-        "module demo.InvalidLocalTypes.\n",
-        "type Box[T] = {T}.\n",
-        "pub keep(value: Box[Int, String]): Box[Int, String] -> value.\n",
-    ])).
+    not valid_source(
+    String.concat(
+        [
+            "module demo.InvalidLocalTypes.\n",
+            "type Box[T] = {T}.\n",
+            "pub keep(value: Box[Int, String]): Box[Int, String] -> value.\n",
+        ],
+    ),
+).
 
 valid_declaration_only_atom_union_members(): Bool ->
-    valid_source(String.concat([
-        "module demo.ValidOpaqueTypes.\n",
-        "pub type Ready.\n",
-        "pub type Waiting.\n",
-        "pub type State = Ready | Waiting.\n",
-        "pub keep(value: State): State -> value.\n",
-    ])).
+    valid_source(
+        String.concat(
+            [
+                "module demo.ValidOpaqueTypes.\n",
+                "pub type Ready.\n",
+                "pub type Waiting.\n",
+                "pub type State = Ready | Waiting.\n",
+                "pub keep(value: State): State -> value.\n",
+            ],
+        ),
+    ).
 
 pub self_test(): Bool ->
     valid_builtin_applications()

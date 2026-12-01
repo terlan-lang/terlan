@@ -1,18 +1,13 @@
-/** Self-hosted lowering for template source paths and typed properties. */
+/**
+ * Self-hosted lowering for template source paths and typed properties.
+ */
 module self_host.TemplateLowering.
 
-import std.core.String.
-
 import self_host.DeclarationPayloadSyntax.{StructFieldSyntax}.
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
 import self_host.Syntax.{TemplateDeclaration}.
-import self_host.TemplateSyntax.{TemplateSyntax}.
-
+import self_host.{DeclarationSyntax, Delimited, StructLowering, TemplateSyntax}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-import self_host.Delimited.
-import self_host.StructLowering.
-
 
 @pure
 strip_quotes(source: String): String ->
@@ -20,16 +15,20 @@ strip_quotes(source: String): String ->
     if {
         value.byte_size() < 2 -> "";
         true -> let first = value.utf8_byte_at(0);
-            let last = value.utf8_byte_at(value.byte_size() - 1);
-            if {
-                first == 34 and last == 34 -> value.utf8_slice(1, value.byte_size() - 2);
-                true -> ""
-            }
+        let last = value.utf8_byte_at(value.byte_size() - 1);
+        if {
+            first == 34 and last == 34 -> value.utf8_slice(1, value.byte_size() - 2);
+            true -> ""
+        }
     }.
 
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
-    case values { [] -> List[String](); [""] -> List[String](); [value | rest] -> [value | drop_terminal_empty(rest)] }.
+    case values {
+        [] -> List[String]();
+        [""] -> List[String]();
+        [value | rest] -> [value | drop_terminal_empty(rest)]
+    }.
 
 @pure
 template_path_text(source: String, from_at: Int, open: Int): String ->
@@ -48,7 +47,9 @@ template_property_text(source: String, open: Int, body_valid: Bool): String ->
 @pure
 template_properties(property_text: String, body_valid: Bool): List[StructFieldSyntax] ->
     if {
-        body_valid -> StructLowering.lower_fields(drop_terminal_empty(Delimited.split_top_level(property_text, 44)));
+        body_valid -> StructLowering.lower_fields(
+            drop_terminal_empty(Delimited.split_top_level(property_text, 44)),
+        );
         true -> List[StructFieldSyntax]()
     }.
 
@@ -67,27 +68,44 @@ template_message_after_path(body_valid: Bool, properties: List[StructFieldSyntax
     }.
 
 @pure
-template_message_after_from(path: String, body_valid: Bool, properties: List[StructFieldSyntax]): String ->
+template_message_after_from(
+    path: String,
+    body_valid: Bool,
+    properties: List[StructFieldSyntax],
+): String ->
     if {
         path == "" -> "template source path must be a quoted string";
         true -> template_message_after_path(body_valid, properties)
     }.
 
 @pure
-template_message_after_supported(from_at: Int, path: String, body_valid: Bool, properties: List[StructFieldSyntax]): String ->
+template_message_after_supported(
+    from_at: Int,
+    path: String,
+    body_valid: Bool,
+    properties: List[StructFieldSyntax],
+): String ->
     if {
         from_at < 0 -> "template is missing its source path";
         true -> template_message_after_from(path, body_valid, properties)
     }.
 
 @pure
-template_message(supported: Bool, from_at: Int, path: String, body_valid: Bool, properties: List[StructFieldSyntax]): String ->
+template_message(
+    supported: Bool,
+    from_at: Int,
+    path: String,
+    body_valid: Bool,
+    properties: List[StructFieldSyntax],
+): String ->
     if {
         not supported -> "declaration is not a template";
         true -> template_message_after_supported(from_at, path, body_valid, properties)
     }.
 
-/** Lowers one canonical `template Name from "path" { ... }.` declaration. */
+/**
+ * Lowers one canonical `template Name from "path" { ... }.` declaration.
+ */
 @pure
 pub lower(source: DeclarationSyntax): TemplateSyntax ->
     let from_at = Delimited.top_level_text(source.body, " from ");

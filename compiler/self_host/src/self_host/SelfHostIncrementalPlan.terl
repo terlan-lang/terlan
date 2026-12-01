@@ -1,4 +1,6 @@
-/** Deterministic content-addressed invalidation for self-hosted package builds. */
+/**
+ * Deterministic content-addressed invalidation for self-hosted package builds.
+ */
 module self_host.SelfHostIncrementalPlan.
 
 import std.collections.List.
@@ -14,11 +16,7 @@ pub struct IncrementalUnit {
 
 pub constructor IncrementalUnit {
     (module_name: String, identity: String, dependencies: List[String]): IncrementalUnit ->
-        IncrementalUnit {
-            module_name: module_name,
-            identity: identity,
-            dependencies: dependencies,
-        }
+        IncrementalUnit {module_name: module_name, identity: identity, dependencies: dependencies}
 }.
 
 pub struct IncrementalDecision {
@@ -29,11 +27,7 @@ pub struct IncrementalDecision {
 
 pub constructor IncrementalDecision {
     (module_name: String, rebuild: Bool, reason: String): IncrementalDecision ->
-        IncrementalDecision {
-            module_name: module_name,
-            rebuild: rebuild,
-            reason: reason,
-        }
+        IncrementalDecision {module_name: module_name, rebuild: rebuild, reason: reason}
 }.
 
 pub struct IncrementalPlan {
@@ -43,10 +37,12 @@ pub struct IncrementalPlan {
 
 pub constructor IncrementalPlan {
     (affected: List[String], decisions: List[self_host.SelfHostIncrementalPlan.IncrementalDecision]): IncrementalPlan ->
-        IncrementalPlan { affected: affected, decisions: decisions }
+        IncrementalPlan {affected: affected, decisions: decisions}
 }.
 
-/** Creates the stable identity used by both clean and incremental builds. */
+/**
+ * Creates the stable identity used by both clean and incremental builds.
+ */
 @pure
 pub unit(
     module_name: String,
@@ -82,10 +78,11 @@ any_affected(dependencies: List[String], affected: List[String]): Bool ->
 previous_identity(module_name: String, previous: List[IncrementalUnit]): String ->
     case previous {
         [] -> "";
-        [candidate | rest] -> if {
-            candidate.module_name == module_name -> candidate.identity;
-            true -> previous_identity(module_name, rest)
-        }
+        [candidate | rest] ->
+            if {
+                candidate.module_name == module_name -> candidate.identity;
+                true -> previous_identity(module_name, rest)
+            }
     }.
 
 @pure
@@ -100,12 +97,12 @@ affected_pass(
 ): List[String] ->
     case current {
         [] -> affected;
-        [value | rest] -> if {
-            contains(value.module_name, affected) -> affected_pass(rest, previous, affected);
-            directly_changed(value, previous) or any_affected(value.dependencies, affected) ->
-                affected_pass(rest, previous, [value.module_name | affected]);
-            true -> affected_pass(rest, previous, affected)
-        }
+        [value | rest] ->
+            if {
+                contains(value.module_name, affected) -> affected_pass(rest, previous, affected);
+                directly_changed(value, previous) or any_affected(value.dependencies, affected) -> affected_pass(rest, previous, [value.module_name | affected]);
+                true -> affected_pass(rest, previous, affected)
+            }
     }.
 
 @pure
@@ -136,18 +133,18 @@ decisions(
 ): List[IncrementalDecision] ->
     case current {
         [] -> List[IncrementalDecision]();
-        [value | rest] -> [IncrementalDecision(
-            value.module_name,
-            contains(value.module_name, affected),
-            reason(value, previous, affected),
-        ) | decisions(rest, previous, affected)]
+        [value | rest] ->
+            [IncrementalDecision(
+    value.module_name,
+    contains(value.module_name, affected),
+    reason(value, previous, affected),
+) | decisions(rest, previous, affected)]
     }.
 
-/** Computes the complete reverse-dependency invalidation closure. */
+/**
+ * Computes the complete reverse-dependency invalidation closure.
+ */
 @pure
-pub plan(
-    current: List[IncrementalUnit],
-    previous: List[IncrementalUnit],
-): IncrementalPlan ->
+pub plan(current: List[IncrementalUnit], previous: List[IncrementalUnit]): IncrementalPlan ->
     let affected = affected_fixed_point(current, previous, List[String]());
     IncrementalPlan(affected, decisions(current, previous, affected)).

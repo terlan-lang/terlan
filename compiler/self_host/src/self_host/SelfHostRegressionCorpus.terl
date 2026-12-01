@@ -1,12 +1,11 @@
-/** Strict inventory model for the production self-hosting regression corpus. */
+/**
+ * Strict inventory model for the production self-hosting regression corpus.
+ */
 module self_host.SelfHostRegressionCorpus.
-
-import std.core.String.
 
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, Int, String}.
-
 
 pub struct RegressionCorpusEntry {
     stage: String,
@@ -16,11 +15,7 @@ pub struct RegressionCorpusEntry {
 
 pub constructor RegressionCorpusEntry {
     (stage: String, expectation: String, path: String): RegressionCorpusEntry ->
-        RegressionCorpusEntry {
-            stage: stage,
-            expectation: expectation,
-            path: path,
-        }
+        RegressionCorpusEntry {stage: stage, expectation: expectation, path: path}
 }.
 
 @pure
@@ -36,9 +31,7 @@ known_pair(stage: String, expectation: String): Bool ->
         stage == "frontend" -> expectation == "accept" or expectation == "reject";
         stage == "semantic" -> expectation == "accept" or expectation == "reject";
         stage == "backend" -> expectation == "equivalent";
-        stage == "fragment-expression"
-            or stage == "fragment-pattern"
-            or stage == "fragment-type" -> expectation == "project";
+        stage == "fragment-expression" or stage == "fragment-pattern" or stage == "fragment-type" -> expectation == "project";
         true -> false
     }.
 
@@ -53,10 +46,11 @@ safe_path(path: String): Bool ->
 already_present(values: List[RegressionCorpusEntry], stage: String, path: String): Bool ->
     case values {
         [] -> false;
-        [value | rest] -> if {
-            value.stage == stage and value.path == path -> true;
-            true -> already_present(rest, stage, path)
-        }
+        [value | rest] ->
+            if {
+                value.stage == stage and value.path == path -> true;
+                true -> already_present(rest, stage, path)
+            }
     }.
 
 @pure
@@ -73,11 +67,9 @@ decode_row(
                 not known_pair(normalized_stage, normalized_expectation) -> None;
                 not safe_path(normalized_path) -> None;
                 already_present(output, normalized_stage, normalized_path) -> None;
-                true -> Some([RegressionCorpusEntry(
-                    normalized_stage,
-                    normalized_expectation,
-                    normalized_path,
-                ) | output])
+                true -> Some(
+                    [RegressionCorpusEntry(normalized_stage, normalized_expectation, normalized_path) | output],
+                )
             };
         _ -> None
     }.
@@ -89,10 +81,10 @@ decode_lines(
 ): Option[List[RegressionCorpusEntry]] ->
     case lines {
         [] -> Some(reverse_at(output, List[RegressionCorpusEntry]()));
-        [line | rest] -> let normalized = String.trim(line);
+        [line | rest] ->
+            let normalized = String.trim(line);
             if {
-                normalized == "" or String.starts_with(normalized, "#") ->
-                    decode_lines(rest, output);
+                normalized == "" or String.starts_with(normalized, "#") -> decode_lines(rest, output);
                 true -> case decode_row(normalized, output) {
                     None -> None;
                     Some(next) -> decode_lines(rest, next)
@@ -108,13 +100,16 @@ pub decode(manifest: String): Option[List[RegressionCorpusEntry]] ->
 has(values: List[RegressionCorpusEntry], stage: String, expectation: String): Bool ->
     case values {
         [] -> false;
-        [value | rest] -> if {
-            value.stage == stage and value.expectation == expectation -> true;
-            true -> has(rest, stage, expectation)
-        }
+        [value | rest] ->
+            if {
+                value.stage == stage and value.expectation == expectation -> true;
+                true -> has(rest, stage, expectation)
+            }
     }.
 
-/** Requires positive and negative frontend and semantic coverage plus backend and fragment surfaces. */
+/**
+ * Requires positive and negative frontend and semantic coverage plus backend and fragment surfaces.
+ */
 @pure
 pub complete(values: List[RegressionCorpusEntry]): Bool ->
     has(values, "frontend", "accept")
@@ -130,27 +125,20 @@ pub complete(values: List[RegressionCorpusEntry]): Bool ->
 count(values: List[RegressionCorpusEntry], stage: String, expectation: String): Int ->
     case values {
         [] -> 0;
-        [value | rest] -> if {
-            value.stage == stage and value.expectation == expectation ->
-                1 + count(rest, stage, expectation);
-            true -> count(rest, stage, expectation)
-        }
+        [value | rest] ->
+            if {
+                value.stage == stage and value.expectation == expectation -> 1 + count(rest, stage, expectation);
+                true -> count(rest, stage, expectation)
+            }
     }.
 
 @pure
 row(values: List[RegressionCorpusEntry], stage: String, expectation: String): String ->
     stage + "\t" + expectation + "\t" + count(values, stage, expectation).to_string() + "\n".
 
-/** Renders canonical coverage counts for an admitted corpus inventory. */
+/**
+ * Renders canonical coverage counts for an admitted corpus inventory.
+ */
 @pure
 pub render(values: List[RegressionCorpusEntry]): String ->
-    "terlan.self-host.regression-corpus/v1\n"
-        + "stage\texpectation\tcases\n"
-        + row(values, "frontend", "accept")
-        + row(values, "frontend", "reject")
-        + row(values, "semantic", "accept")
-        + row(values, "semantic", "reject")
-        + row(values, "backend", "equivalent")
-        + row(values, "fragment-expression", "project")
-        + row(values, "fragment-pattern", "project")
-        + row(values, "fragment-type", "project").
+    "terlan.self-host.regression-corpus/v1\n" + "stage\texpectation\tcases\n" + row(values, "frontend", "accept") + row(values, "frontend", "reject") + row(values, "semantic", "accept") + row(values, "semantic", "reject") + row(values, "backend", "equivalent") + row(values, "fragment-expression", "project") + row(values, "fragment-pattern", "project") + row(values, "fragment-type", "project").

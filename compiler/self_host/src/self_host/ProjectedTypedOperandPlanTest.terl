@@ -2,13 +2,7 @@ module self_host.ProjectedTypedOperandPlanTest.
 
 import self_host.ProjectedTypedOperandPlan.{annotate}.
 import self_host.SelfHostIrSyntax.{IrParameter}.
-import self_host.SelfHostSemanticIrSyntax.{
-    SemanticBlockPlan,
-    SemanticFunctionPlan,
-    SemanticInstructionPlan,
-    SemanticModulePlan,
-    SemanticTerminatorPlan
-}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan, SemanticTerminatorPlan}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 
@@ -16,32 +10,35 @@ import std.core.Option.{None, Some}.
 pub operand_types_are_derived_from_parameters_ssa_results_and_literals(): Bool ->
     let first = SemanticInstructionPlan("add-small", Some("sum"), ["left", "1"], Some("Int"));
     let second = SemanticInstructionPlan("put-tuple", Some("pair"), ["sum", "name"], Some("(Int, String)"));
-    let plan = SemanticModulePlan(
-        "sample.Typed",
-        List[self_host.SelfHostIrSyntax.IrStructLayout](),
-        [SemanticFunctionPlan(
+    let plan =
+        SemanticModulePlan(
             "sample.Typed",
-            "pair",
-            2,
-            [IrParameter("left", "Int"), IrParameter("name", "String")],
-            Some("(Int, String)"),
-            [SemanticBlockPlan(
-                "entry",
-                [first, second],
-                SemanticTerminatorPlan("return", ["pair"], List[String]()),
-            )],
-            None,
-        )],
-    );
+            List[self_host.SelfHostIrSyntax.IrStructLayout](),
+            [
+                SemanticFunctionPlan(
+                    "sample.Typed",
+                    "pair",
+                    2,
+                    [IrParameter("left", "Int"), IrParameter("name", "String")],
+                    Some("(Int, String)"),
+                    [
+                        SemanticBlockPlan(
+                            "entry",
+                            [first, second],
+                            SemanticTerminatorPlan("return", ["pair"], List[String]()),
+                        ),
+                    ],
+                    None,
+                ),
+            ],
+        );
     let typed = annotate(plan);
-    case typed.functions {
-        [function] -> case function.blocks {
-            [block] -> case block.instructions {
-                [left, right] -> left.operand_types == [Some("Int"), Some("Int")]
-                    and right.operand_types == [Some("Int"), Some("String")];
-                _ -> false
-            };
-            _ -> false
-        };
+    when {
+        [function] <- typed.functions;
+        [block] <- function.blocks;
+        [left, right] <- block.instructions
+    } else {
         _ -> false
-    }.
+    };
+    left.operand_types == [Some("Int"), Some("Int")]
+        and right.operand_types == [Some("Int"), Some("String")].

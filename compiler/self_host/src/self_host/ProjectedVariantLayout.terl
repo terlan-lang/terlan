@@ -1,16 +1,14 @@
-/** Ordered runtime layouts derived from finite-sum pattern authority. */
+/**
+ * Ordered runtime layouts derived from finite-sum pattern authority.
+ */
 module self_host.ProjectedVariantLayout.
 
-import std.core.String.
-
+import self_host.ProjectedPatternAuthority.
 import self_host.ProjectedPatternAuthority.{FiniteSumContract, PatternAuthorityCatalog, PatternConstructorContract}.
 import self_host.TypedModuleSyntax.{TypedModule}.
-
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, Int, String}.
-import self_host.ProjectedPatternAuthority.
-
 
 pub struct VariantLayout {
     owner: String,
@@ -31,7 +29,6 @@ pub constructor VariantLayout {
         }
 }.
 
-
 pub struct VariantLayoutPlan {
     valid: Bool,
     layouts: List[VariantLayout],
@@ -40,9 +37,8 @@ pub struct VariantLayoutPlan {
 
 pub constructor VariantLayoutPlan {
     (valid: Bool, layouts: List[VariantLayout], diagnostics: List[String]): VariantLayoutPlan ->
-        VariantLayoutPlan { valid: valid, layouts: layouts, diagnostics: diagnostics }
+        VariantLayoutPlan {valid: valid, layouts: layouts, diagnostics: diagnostics}
 }.
-
 
 struct ConstructorLookup {
     exact_count: Int,
@@ -61,10 +57,12 @@ constructor ConstructorLookup {
         }
 }.
 
-
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
-    case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
 
 @pure
 lookup_constructor(
@@ -79,19 +77,42 @@ lookup_constructor(
     case values {
         [] -> ConstructorLookup(exact_count, exact, fallback_count, fallback);
         [value | rest] where value.name == name and value.owner == Some(owner) ->
-            lookup_constructor(owner, name, rest, exact_count + 1, Some(value), fallback_count, fallback);
+            lookup_constructor(
+                owner,
+                name,
+                rest,
+                exact_count + 1,
+                Some(value),
+                fallback_count,
+                fallback,
+            );
         [value | rest] where value.name == name and value.owner == None ->
-            lookup_constructor(owner, name, rest, exact_count, exact, fallback_count + 1, Some(value));
-        [_value | rest] -> lookup_constructor(owner, name, rest, exact_count, exact, fallback_count, fallback)
+            lookup_constructor(
+                owner,
+                name,
+                rest,
+                exact_count,
+                exact,
+                fallback_count + 1,
+                Some(value),
+            );
+        [_value | rest] ->
+            lookup_constructor(owner, name, rest, exact_count, exact, fallback_count, fallback)
     }.
 
 @pure
 selected_count(value: ConstructorLookup): Int ->
-    if { value.exact_count > 0 -> value.exact_count; true -> value.fallback_count }.
+    if {
+        value.exact_count > 0 -> value.exact_count;
+        true -> value.fallback_count
+    }.
 
 @pure
 selected_value(value: ConstructorLookup): Option[PatternConstructorContract] ->
-    if { value.exact_count > 0 -> value.exact; true -> value.fallback }.
+    if {
+        value.exact_count > 0 -> value.exact;
+        true -> value.fallback
+    }.
 
 @pure
 member_diagnostic(owner: String, name: String, count: Int): String ->
@@ -110,16 +131,22 @@ member_plan(
     let found = lookup_constructor(owner, name, constructors, 0, None, 0, None);
     let count = selected_count(found);
     case selected_value(found) {
-        Some(value) where count == 1 -> VariantLayoutPlan(
-            true,
-            [VariantLayout(owner, name, discriminant, value.type_parameters, value.parameter_types)],
-            List[String](),
-        );
-        _ -> VariantLayoutPlan(
-            false,
-            List[VariantLayout](),
-            [member_diagnostic(owner, name, count)],
-        )
+        Some(value) where count == 1 ->
+            VariantLayoutPlan(
+                true,
+                [
+                    VariantLayout(
+                        owner,
+                        name,
+                        discriminant,
+                        value.type_parameters,
+                        value.parameter_types,
+                    ),
+                ],
+                List[String](),
+            );
+        _ ->
+            VariantLayoutPlan(false, List[VariantLayout](), [member_diagnostic(owner, name, count)])
     }.
 
 @pure
@@ -158,12 +185,16 @@ sums_plan(
             )
     }.
 
-/** Produces deterministic tags from the exact order used by exhaustiveness checks. */
+/**
+ * Produces deterministic tags from the exact order used by exhaustiveness checks.
+ */
 @pure
 pub from_catalog(source: PatternAuthorityCatalog): VariantLayoutPlan ->
     sums_plan(source.sums, source.constructors).
 
-/** Produces runtime layouts directly from the module's typed pattern authority. */
+/**
+ * Produces runtime layouts directly from the module's typed pattern authority.
+ */
 @pure
 pub plan(source: TypedModule): VariantLayoutPlan ->
     from_catalog(ProjectedPatternAuthority.catalog(source)).

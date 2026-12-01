@@ -1,38 +1,36 @@
-/** Positive and negative semantic opcode capability contracts. */
+/**
+ * Positive and negative semantic opcode capability contracts.
+ */
 module self_host.ProjectedSemanticIrCapabilityTest.
 
-import std.core.String.
-
+import self_host.ProjectedSemanticIrCapability.
+import self_host.SelfHostIrSyntax.{IrParameter, IrStructLayout}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan, SemanticTerminatorPlan}.
 import std.collections.List.
 import std.core.Option.{None}.
-import self_host.SelfHostIrSyntax.{IrParameter, IrStructLayout}.
-import self_host.SelfHostSemanticIrSyntax.{
-    SemanticBlockPlan,
-    SemanticFunctionPlan,
-    SemanticInstructionPlan,
-    SemanticModulePlan,
-    SemanticTerminatorPlan
-}.
-import self_host.ProjectedSemanticIrCapability.
-
+import std.core.String.
 
 plan(opcode: String, terminator: String): SemanticModulePlan ->
     SemanticModulePlan(
         "sample.Capability",
         List[IrStructLayout](),
-        [SemanticFunctionPlan(
-            "sample.Capability",
-            "run",
-            0,
-            List[IrParameter](),
-            None,
-            [SemanticBlockPlan(
-                "entry",
-                [SemanticInstructionPlan(opcode, None, [], None)],
-                SemanticTerminatorPlan(terminator, [], []),
-            )],
-            None,
-        )],
+        [
+            SemanticFunctionPlan(
+                "sample.Capability",
+                "run",
+                0,
+                List[IrParameter](),
+                None,
+                [
+                    SemanticBlockPlan(
+                        "entry",
+                        [SemanticInstructionPlan(opcode, None, [], None)],
+                        SemanticTerminatorPlan(terminator, [], []),
+                    ),
+                ],
+                None,
+            ),
+        ],
     ).
 
 @test
@@ -42,9 +40,10 @@ pub admitted_semantic_operations_have_no_capability_gaps(): Bool ->
 @test
 pub fallback_instruction_is_rejected_with_location(): Bool ->
     case ProjectedSemanticIrCapability.check(plan("unsupported-new-surface", "return")) {
-        [message] -> String.contains(message, "sample.Capability.run")
-            and String.contains(message, "block=entry")
-            and String.contains(message, "opcode=unsupported-new-surface");
+        [message] ->
+            String.contains(message, "sample.Capability.run")
+                and String.contains(message, "block=entry")
+                and String.contains(message, "opcode=unsupported-new-surface");
         _ -> false
     }.
 

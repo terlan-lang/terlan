@@ -9,83 +9,83 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 
 @pure
-resolution(): ProjectedTypeResolution -> ProjectedTypeResolution(
-    true,
-    ["Point"],
-    ["Row"],
-    [
-        TypeIdentityBinding("Point", "sample.Geometry.Point"),
-        TypeIdentityBinding("Row", "sample.Data.Row"),
-    ],
-    List[ProjectedTypeDiagnostic](),
-).
+resolution(): ProjectedTypeResolution ->
+    ProjectedTypeResolution(
+        true,
+        ["Point"],
+        ["Row"],
+        [
+            TypeIdentityBinding("Point", "sample.Geometry.Point"),
+            TypeIdentityBinding("Row", "sample.Data.Row"),
+        ],
+        List[ProjectedTypeDiagnostic](),
+    ).
 
 @test
 pub semantic_plan_struct_fields_are_canonical_before_abi_lowering(): Bool ->
-    let plan = SemanticModulePlan(
-        "sample.Geometry",
-        [IrStructLayout(
-            "sample.Geometry.Edge",
+    let plan =
+        SemanticModulePlan(
+            "sample.Geometry",
             [
-                IrStructField("start", "Point"),
-                IrStructField("metadata", "Option[Row]"),
+                IrStructLayout(
+                    "sample.Geometry.Edge",
+                    [IrStructField("start", "Point"), IrStructField("metadata", "Option[Row]")],
+                ),
             ],
-        )],
-        List[self_host.SelfHostSemanticIrSyntax.SemanticFunctionPlan](),
-    );
-    case canonicalize(plan, resolution()) {
-        Err(_message) -> false;
-        Ok(canonical) -> case canonical.structs {
-            [layout] -> layout.fields == [
-                IrStructField("start", "sample.Geometry.Point"),
-                IrStructField("metadata", "Option[sample.Data.Row]"),
-            ];
-            _ -> false
-        }
-    }.
+            List[self_host.SelfHostSemanticIrSyntax.SemanticFunctionPlan](),
+        );
+    when {
+        Ok(canonical) <- canonicalize(plan, resolution());
+        [layout] <- canonical.structs
+    } else {
+        _ -> false
+    };
+    layout.fields == [
+    IrStructField("start", "sample.Geometry.Point"),
+    IrStructField("metadata", "Option[sample.Data.Row]"),
+].
 
 @test
 pub instruction_type_canonicalization_preserves_full_metadata(): Bool ->
-    let plan = SemanticModulePlan(
-        "sample.Geometry",
-        [],
-        [SemanticFunctionPlan(
+    let plan =
+        SemanticModulePlan(
             "sample.Geometry",
-            "project",
-            0,
             [],
-            Some("Row"),
-            [SemanticBlockPlan(
-                "entry",
-                [SemanticInstructionPlan(
-                    "select",
-                    Some("%0"),
-                    ["%condition", "%left", "%right"],
-                    [Some("Bool"), Some("Point"), Some("Option[Row]")],
+            [
+                SemanticFunctionPlan(
+                    "sample.Geometry",
+                    "project",
+                    0,
+                    [],
                     Some("Row"),
-                    Some(7),
-                )],
-                SemanticTerminatorPlan("return", ["%0"], []),
-            )],
-            None,
-        )],
-    );
-    case canonicalize(plan, resolution()) {
-        Err(_message) -> false;
-        Ok(canonical) -> case canonical.functions {
-            [function] -> case function.blocks {
-                [block] -> case block.instructions {
-                    [instruction] -> instruction.operand_types == [
-                            Some("Bool"),
-                            Some("sample.Geometry.Point"),
-                            Some("Option[sample.Data.Row]"),
-                        ]
-                        and instruction.resolved_type == Some("sample.Data.Row")
-                        and instruction.continuation_ordinal == Some(7);
-                    _ -> false
-                };
-                _ -> false
-            };
-            _ -> false
-        }
-    }.
+                    [
+                        SemanticBlockPlan(
+                            "entry",
+                            [
+                                SemanticInstructionPlan(
+                                    "select",
+                                    Some("%0"),
+                                    ["%condition", "%left", "%right"],
+                                    [Some("Bool"), Some("Point"), Some("Option[Row]")],
+                                    Some("Row"),
+                                    Some(7),
+                                ),
+                            ],
+                            SemanticTerminatorPlan("return", ["%0"], []),
+                        ),
+                    ],
+                    None,
+                ),
+            ],
+        );
+    when {
+        Ok(canonical) <- canonicalize(plan, resolution());
+        [function] <- canonical.functions;
+        [block] <- function.blocks;
+        [instruction] <- block.instructions
+    } else {
+        _ -> false
+    };
+    instruction.operand_types == [Some("Bool"), Some("sample.Geometry.Point"), Some("Option[sample.Data.Row]")]
+        and instruction.resolved_type == Some("sample.Data.Row")
+        and instruction.continuation_ordinal == Some(7).

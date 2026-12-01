@@ -1,20 +1,15 @@
-/** Self-hosted lowering for nominal valued-union arms. */
+/**
+ * Self-hosted lowering for nominal valued-union arms.
+ */
 module self_host.ValuedUnionLowering.
 
-import std.core.String.
-
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
 import self_host.ExpressionSyntax.{ExpressionParse}.
 import self_host.Syntax.{TypeDeclaration}.
 import self_host.TypeSyntax.{TypeParse}.
 import self_host.ValuedUnionSyntax.{ValuedUnionArmSyntax, ValuedUnionSyntax}.
-
+import self_host.{DeclarationSyntax, Delimited, ExpressionParser, TypeParser}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-import self_host.Delimited.
-import self_host.ExpressionParser.
-import self_host.TypeParser.
-
 
 @pure
 strip_terminal_dot(source: String): String ->
@@ -28,7 +23,11 @@ strip_terminal_dot(source: String): String ->
 arm_value(normalized: String, assignment: Int): ExpressionParse ->
     if {
         assignment < 0 -> ExpressionParser.parse("");
-        true -> ExpressionParser.parse(String.trim(normalized.utf8_slice(assignment + 1, normalized.byte_size() - assignment - 1)))
+        true -> ExpressionParser.parse(
+            String.trim(
+                normalized.utf8_slice(assignment + 1, normalized.byte_size() - assignment - 1),
+            ),
+        )
     }.
 
 @pure
@@ -83,7 +82,11 @@ arms_valid(values: List[ValuedUnionArmSyntax]): Bool ->
 first_error(values: List[ValuedUnionArmSyntax]): String ->
     case values {
         [] -> "valued union requires at least one arm";
-        [value | rest] -> if { value.valid -> first_error(rest); true -> value.message }
+        [value | rest] ->
+            if {
+                value.valid -> first_error(rest);
+                true -> value.message
+            }
     }.
 
 @pure
@@ -96,7 +99,9 @@ union_base(source: DeclarationSyntax, colon: Int, assignment: Int, supported: Bo
 @pure
 union_arm_text(source: DeclarationSyntax, assignment: Int, supported: Bool): String ->
     if {
-        supported -> strip_terminal_dot(source.body.utf8_slice(assignment + 1, source.body.byte_size() - assignment - 1));
+        supported -> strip_terminal_dot(
+            source.body.utf8_slice(assignment + 1, source.body.byte_size() - assignment - 1),
+        );
         true -> ""
     }.
 
@@ -115,14 +120,23 @@ union_message_after_base(arms: List[ValuedUnionArmSyntax]): String ->
     }.
 
 @pure
-union_message_after_supported(base_valid: Bool, base_message: String, arms: List[ValuedUnionArmSyntax]): String ->
+union_message_after_supported(
+    base_valid: Bool,
+    base_message: String,
+    arms: List[ValuedUnionArmSyntax],
+): String ->
     if {
         not base_valid -> base_message;
         true -> union_message_after_base(arms)
     }.
 
 @pure
-union_message(supported: Bool, base_valid: Bool, base_message: String, arms: List[ValuedUnionArmSyntax]): String ->
+union_message(
+    supported: Bool,
+    base_valid: Bool,
+    base_message: String,
+    arms: List[ValuedUnionArmSyntax],
+): String ->
     if {
         not supported -> "declaration is not a valued union";
         true -> union_message_after_supported(base_valid, base_message, arms)

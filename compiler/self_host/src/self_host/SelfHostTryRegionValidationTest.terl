@@ -1,4 +1,6 @@
-/** Positive and negative contracts for structured try-region validation. */
+/**
+ * Positive and negative contracts for structured try-region validation.
+ */
 module self_host.SelfHostTryRegionValidationTest.
 
 import self_host.SelfHostIrSyntax.{IrBlock, IrDiagnostic, IrFunction, IrInstruction, IrModule, IrParameter, IrRegion, IrStructLayout, IrTerminator, IrTryRegion}.
@@ -30,27 +32,30 @@ module_with_success_parameters(parameters: List[IrParameter]): IrModule ->
     let success = region("success", parameters, "%value", "Int", []);
     let failure = region("failure", [IrParameter("%status", "Int")], "%status", "Int", []);
     let cleanup = region("cleanup", [], "%unit", "Unit", [literal("%unit", "Unit", "Unit")]);
-    let instruction = IrInstruction(
-        "try-region",
-        Some("%result"),
-        [],
-        [],
-        "Int",
-        None,
-        Some(IrTryRegion(protected, success, failure, [cleanup])),
-    );
+    let instruction =
+        IrInstruction(
+            "try-region",
+            Some("%result"),
+            [],
+            [],
+            "Int",
+            None,
+            Some(IrTryRegion(protected, success, failure, [cleanup])),
+        );
     IrModule(
         "demo.Try",
         List[IrStructLayout](),
-        [IrFunction(
-            "demo.Try",
-            "run",
-            0,
-            [],
-            "Int",
-            [IrBlock("entry", [instruction], IrTerminator("return", ["%result"], []))],
-            None,
-        )],
+        [
+            IrFunction(
+                "demo.Try",
+                "run",
+                0,
+                [],
+                "Int",
+                [IrBlock("entry", [instruction], IrTerminator("return", ["%result"], []))],
+                None,
+            ),
+        ],
     ).
 
 contains_code(values: List[IrDiagnostic], code: String): Bool ->
@@ -59,13 +64,15 @@ contains_code(values: List[IrDiagnostic], code: String): Bool ->
         [value | rest] -> value.code == code or contains_code(rest, code)
     }.
 
-/** A complete role-correct structured try region is admitted. */
+/**
+ * A complete role-correct structured try region is admitted.
+ */
 pub valid_try_region_is_admitted(): Bool ->
-    SelfHostIrValidation.validate(
-        module_with_success_parameters([IrParameter("%value", "Int")]),
-    ).valid.
+    SelfHostIrValidation.validate(module_with_success_parameters([IrParameter("%value", "Int")])).valid.
 
-/** Missing success value binding is rejected with a positive companion. */
+/**
+ * Missing success value binding is rejected with a positive companion.
+ */
 pub invalid_success_contract_is_rejected(): Bool ->
     let validation = SelfHostIrValidation.validate(module_with_success_parameters([]));
     valid_try_region_is_admitted()

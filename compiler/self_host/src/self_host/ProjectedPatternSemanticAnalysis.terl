@@ -1,29 +1,20 @@
-/** Pattern coverage and shape expansion over projected callable bodies. */
+/**
+ * Pattern coverage and shape expansion over projected callable bodies.
+ */
 module self_host.ProjectedPatternSemanticAnalysis.
 
-import std.core.String.
-
+import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.ProjectedBodySyntax.{ProjectedBody}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
 import self_host.ProjectedPatternSemanticSyntax.{ProjectedPatternSemanticCheck, ProjectedPatternSemanticDiagnostic}.
-import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.ProjectedShapeExpansion.{ProjectedShapeDefinition}.
-import self_host.ShapeSyntax.{ShapeSyntax}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
 import self_host.TypedModuleSyntax.{ShapePayload, TypedDeclaration}.
-
+import self_host.{ProjectedDeclarationLowering, ProjectedPatternAuthority, ProjectedPatternSemantics, ProjectedPatternTypeFacts, ProjectedShapeCatalog, ProjectedShapeExpansion, ShapeSyntax, TypedModuleLowering}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.{Int, String}.
-import self_host.ProjectedDeclarationLowering.
-import self_host.ProjectedPatternSemantics.
-import self_host.ProjectedPatternAuthority.
-import self_host.ProjectedPatternTypeFacts.
-import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
-import self_host.ProjectedShapeCatalog.
-import self_host.ProjectedShapeExpansion.
-import self_host.TypedModuleLowering.
-
 
 struct ExpandedClauses {
     valid: Bool,
@@ -33,9 +24,8 @@ struct ExpandedClauses {
 
 constructor ExpandedClauses {
     (valid: Bool, clauses: List[ProjectedExpressionNode], diagnostics: List[ProjectedPatternSemanticDiagnostic]): ExpandedClauses ->
-        ExpandedClauses { valid: valid, clauses: clauses, diagnostics: diagnostics }
+        ExpandedClauses {valid: valid, clauses: clauses, diagnostics: diagnostics}
 }.
-
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
@@ -48,18 +38,26 @@ append[T](left: List[T], right: List[T]): List[T] ->
 collect_shapes(values: List[TypedDeclaration]): List[ShapeSyntax] ->
     case values {
         [] -> List[ShapeSyntax]();
-        [value | rest] -> case value.payload {
-            ShapePayload(shape) -> [shape | collect_shapes(rest)];
-            _ -> collect_shapes(rest)
-        }
+        [value | rest] ->
+            case value.payload {
+                ShapePayload(shape) -> [shape | collect_shapes(rest)];
+                _ -> collect_shapes(rest)
+            }
     }.
 
 @pure
-diagnostic(head: String, value: ProjectedExpressionNode, message: String): ProjectedPatternSemanticDiagnostic ->
+diagnostic(
+    head: String,
+    value: ProjectedExpressionNode,
+    message: String,
+): ProjectedPatternSemanticDiagnostic ->
     ProjectedPatternSemanticDiagnostic(head, value.start_byte, value.end_byte, message).
 
 @pure
-invalid_clause_diagnostic(head: String, value: ProjectedExpressionNode): ProjectedPatternSemanticDiagnostic ->
+invalid_clause_diagnostic(
+    head: String,
+    value: ProjectedExpressionNode,
+): ProjectedPatternSemanticDiagnostic ->
     diagnostic(head, value, "case clause has no pattern").
 
 @pure
@@ -70,26 +68,38 @@ expanded_clause(
     head: String,
 ): ExpandedClauses ->
     case value.children {
-        [] -> ExpandedClauses(false, List[ProjectedExpressionNode](), [invalid_clause_diagnostic(head, value)]);
+        [] ->
+            ExpandedClauses(
+                false,
+                List[ProjectedExpressionNode](),
+                [invalid_clause_diagnostic(head, value)],
+            );
         [pattern | _children] ->
             let expanded = ProjectedShapeExpansion.expand(pattern, definitions);
             if {
-                not expanded.valid -> ExpandedClauses(false, List[ProjectedExpressionNode](), [diagnostic(head, pattern, expanded.message)]);
-                true ->
-                    let remaining = expand_clauses(rest, definitions, head);
-                    let guarded = value.text == "where" or expanded.guards != [];
-                    let clause = ProjectedExpressionNode(
+                not expanded.valid -> ExpandedClauses(
+                    false,
+                    List[ProjectedExpressionNode](),
+                    [diagnostic(head, pattern, expanded.message)],
+                );
+                true -> let remaining = expand_clauses(rest, definitions, head);
+                let guarded = value.text == "where" or expanded.guards != [];
+                let clause =
+                    ProjectedExpressionNode(
                         "clause",
-                        if { guarded -> "where"; true -> "" },
+                        if {
+                            guarded -> "where";
+                            true -> ""
+                        },
                         value.start_byte,
                         value.end_byte,
                         [expanded.pattern],
                     );
-                    ExpandedClauses(
-                        remaining.valid,
-                        [clause | remaining.clauses],
-                        remaining.diagnostics,
-                    )
+                ExpandedClauses(
+                    remaining.valid,
+                    [clause | remaining.clauses],
+                    remaining.diagnostics,
+                )
             }
     }.
 
@@ -100,11 +110,21 @@ expand_clauses(
     head: String,
 ): ExpandedClauses ->
     case values {
-        [] -> ExpandedClauses(true, List[ProjectedExpressionNode](), List[ProjectedPatternSemanticDiagnostic]());
-        [value | rest] -> if {
-            value.kind != "clause" -> ExpandedClauses(false, List[ProjectedExpressionNode](), [diagnostic(head, value, "case child is not a clause")]);
-            true -> expanded_clause(value, rest, definitions, head)
-        }
+        [] ->
+            ExpandedClauses(
+                true,
+                List[ProjectedExpressionNode](),
+                List[ProjectedPatternSemanticDiagnostic](),
+            );
+        [value | rest] ->
+            if {
+                value.kind != "clause" -> ExpandedClauses(
+                    false,
+                    List[ProjectedExpressionNode](),
+                    [diagnostic(head, value, "case child is not a clause")],
+                );
+                true -> expanded_clause(value, rest, definitions, head)
+            }
     }.
 
 @pure
@@ -113,26 +133,38 @@ coverage_diagnostics(
     case_node: ProjectedExpressionNode,
     clauses: List[ProjectedExpressionNode],
 ): List[ProjectedPatternSemanticDiagnostic] ->
-    let projected_case = ProjectedExpressionNode(
-        "case",
-        "case",
-        case_node.start_byte,
-        case_node.end_byte,
-        [ProjectedExpressionNode("subject", "", 0, 0, List[ProjectedExpressionNode]()) | clauses],
-    );
+    let projected_case =
+        ProjectedExpressionNode(
+            "case",
+            "case",
+            case_node.start_byte,
+            case_node.end_byte,
+            [ProjectedExpressionNode("subject", "", 0, 0, List[ProjectedExpressionNode]()) | clauses],
+        );
     let semantic = ProjectedPatternSemantics.analyze_case(projected_case, List[String]());
     if {
         not semantic.valid -> [diagnostic(head, case_node, semantic.message)];
-        semantic.coverage.duplicate_binding != "" -> [diagnostic(
-            head,
-            case_node,
-            String.concat(["pattern binds `", semantic.coverage.duplicate_binding, "` more than once"]),
-        )];
-        semantic.coverage.unreachable_clause >= 0 -> [diagnostic(
-            head,
-            case_node,
-            String.concat(["unreachable case clause ", Int.to_string(semantic.coverage.unreachable_clause + 1)]),
-        )];
+        semantic.coverage.duplicate_binding != "" -> [
+            diagnostic(
+                head,
+                case_node,
+                String.concat(
+                    ["pattern binds `", semantic.coverage.duplicate_binding, "` more than once"],
+                ),
+            ),
+        ];
+        semantic.coverage.unreachable_clause >= 0 -> [
+            diagnostic(
+                head,
+                case_node,
+                String.concat(
+                    [
+                        "unreachable case clause ",
+                        Int.to_string(semantic.coverage.unreachable_clause + 1),
+                    ],
+                ),
+            ),
+        ];
         true -> List[ProjectedPatternSemanticDiagnostic]()
     }.
 
@@ -161,10 +193,11 @@ children_diagnostics(
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
         [] -> List[ProjectedPatternSemanticDiagnostic]();
-        [value | rest] -> append(
-            node_diagnostics(value, definitions, head),
-            children_diagnostics(rest, definitions, head),
-        )
+        [value | rest] ->
+            append(
+                node_diagnostics(value, definitions, head),
+                children_diagnostics(rest, definitions, head),
+            )
     }.
 
 @pure
@@ -198,13 +231,13 @@ bodies_diagnostics(
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
         [] -> List[ProjectedPatternSemanticDiagnostic]();
-        [value | rest] -> append(
-            body_diagnostics(value, definitions),
-            bodies_diagnostics(rest, definitions),
-        )
+        [value | rest] ->
+            append(body_diagnostics(value, definitions), bodies_diagnostics(rest, definitions))
     }.
 
-/** Checks projected patterns after building the module-local shape catalog. */
+/**
+ * Checks projected patterns after building the module-local shape catalog.
+ */
 @pure
 pub check(source: ProjectedFrontendModule): ProjectedPatternSemanticCheck ->
     let typed = TypedModuleLowering.lower(ProjectedDeclarationLowering.lower(source.surface));
@@ -214,15 +247,17 @@ pub check(source: ProjectedFrontendModule): ProjectedPatternSemanticCheck ->
             false,
             [ProjectedPatternSemanticDiagnostic("<module>", 0, 0, catalog.message)],
         );
-        true ->
-            let diagnostics = append(
+        true -> let diagnostics =
+            append(
                 bodies_diagnostics(source.bodies.values, catalog.definitions),
                 ProjectedPatternAuthority.check(typed, source.bodies.values),
             );
-            ProjectedPatternSemanticCheck(source.valid and diagnostics == [], diagnostics)
+        ProjectedPatternSemanticCheck(source.valid and diagnostics == [], diagnostics)
     }.
 
-/** Checks patterns with the import resolver's already-visible interface set. */
+/**
+ * Checks patterns with the import resolver's already-visible interface set.
+ */
 @pure
 pub check_with_interfaces(
     source: ProjectedFrontendModule,
@@ -235,15 +270,21 @@ pub check_with_interfaces(
             false,
             [ProjectedPatternSemanticDiagnostic("<module>", 0, 0, catalog.message)],
         );
-        true ->
-            let diagnostics = append(
+        true -> let diagnostics =
+            append(
                 bodies_diagnostics(source.bodies.values, catalog.definitions),
-                ProjectedPatternAuthority.check_with_interfaces(typed, source.bodies.values, interfaces),
+                ProjectedPatternAuthority.check_with_interfaces(
+                    typed,
+                    source.bodies.values,
+                    interfaces,
+                ),
             );
-            ProjectedPatternSemanticCheck(source.valid and diagnostics == [], diagnostics)
+        ProjectedPatternSemanticCheck(source.valid and diagnostics == [], diagnostics)
     }.
 
-/** Checks imported pattern contracts and identifier subjects using inferred type facts. */
+/**
+ * Checks imported pattern contracts and identifier subjects using inferred type facts.
+ */
 @pure
 pub check_with_interfaces_and_facts(
     source: ProjectedFrontendModule,
@@ -257,9 +298,9 @@ pub check_with_interfaces_and_facts(
             false,
             [ProjectedPatternSemanticDiagnostic("<module>", 0, 0, catalog.message)],
         );
-        true ->
-            let authority = ProjectedPatternAuthority.catalog_with_interfaces(typed, interfaces);
-            let diagnostics = append(
+        true -> let authority = ProjectedPatternAuthority.catalog_with_interfaces(typed, interfaces);
+        let diagnostics =
+            append(
                 bodies_diagnostics(source.bodies.values, catalog.definitions),
                 append(
                     ProjectedPatternAuthority.check_with_interfaces(
@@ -267,12 +308,8 @@ pub check_with_interfaces_and_facts(
                         source.bodies.values,
                         interfaces,
                     ),
-                    ProjectedPatternTypeFacts.check_bodies(
-                        source.bodies.values,
-                        facts,
-                        authority,
-                    ),
+                    ProjectedPatternTypeFacts.check_bodies(source.bodies.values, facts, authority),
                 ),
             );
-            ProjectedPatternSemanticCheck(source.valid and diagnostics == [], diagnostics)
+        ProjectedPatternSemanticCheck(source.valid and diagnostics == [], diagnostics)
     }.

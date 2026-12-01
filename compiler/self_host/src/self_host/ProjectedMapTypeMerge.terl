@@ -1,7 +1,7 @@
-/** Adds authoritative type facts and diagnostics for standalone keyed map literals. */
+/**
+ * Adds authoritative type facts and diagnostics for standalone keyed map literals.
+ */
 module self_host.ProjectedMapTypeMerge.
-
-import std.core.String.
 
 import self_host.ProjectedBodySyntax.{ProjectedBody}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
@@ -17,15 +17,8 @@ struct MapMergeState {
 }.
 
 constructor MapMergeState {
-    (
-        next_id: Int,
-        facts: List[InferredTypeFact],
-        diagnostics: List[TypeConstraintDiagnostic],
-    ): MapMergeState -> MapMergeState {
-        next_id: next_id,
-        facts: facts,
-        diagnostics: diagnostics,
-    }
+    (next_id: Int, facts: List[InferredTypeFact], diagnostics: List[TypeConstraintDiagnostic]): MapMergeState ->
+        MapMergeState {next_id: next_id, facts: facts, diagnostics: diagnostics}
 }.
 
 struct MapValueSummary {
@@ -36,17 +29,13 @@ struct MapValueSummary {
 }.
 
 constructor MapValueSummary {
-    (
-        count: Int,
-        resolved: Bool,
-        homogeneous: Bool,
-        type_name: String,
-    ): MapValueSummary -> MapValueSummary {
-        count: count,
-        resolved: resolved,
-        homogeneous: homogeneous,
-        type_name: type_name,
-    }
+    (count: Int, resolved: Bool, homogeneous: Bool, type_name: String): MapValueSummary ->
+        MapValueSummary {
+            count: count,
+            resolved: resolved,
+            homogeneous: homogeneous,
+            type_name: type_name,
+        }
 }.
 
 append[T](left: List[T], right: List[T]): List[T] ->
@@ -55,16 +44,14 @@ append[T](left: List[T], right: List[T]): List[T] ->
         [value | rest] -> [value | append(rest, right)]
     }.
 
-fact_name_at(
-    values: List[InferredTypeFact],
-    node_id: Int,
-): Option[String] ->
+fact_name_at(values: List[InferredTypeFact], node_id: Int): Option[String] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            value.node_id == node_id and value.type_name != None -> value.type_name;
-            true -> fact_name_at(rest, node_id)
-        }
+        [value | rest] ->
+            if {
+                value.node_id == node_id and value.type_name != None -> value.type_name;
+                true -> fact_name_at(rest, node_id)
+            }
     }.
 
 node_size(value: ProjectedExpressionNode): Int ->
@@ -87,11 +74,11 @@ remove_deferred_map_diagnostics(
 ): List[TypeConstraintDiagnostic] ->
     case values {
         [] -> List[TypeConstraintDiagnostic]();
-        [value | rest] -> if {
-            deferred_map_diagnostic(value, byte_offset) ->
-                remove_deferred_map_diagnostics(rest, byte_offset);
-            true -> [value | remove_deferred_map_diagnostics(rest, byte_offset)]
-        }
+        [value | rest] ->
+            if {
+                deferred_map_diagnostic(value, byte_offset) -> remove_deferred_map_diagnostics(rest, byte_offset);
+                true -> [value | remove_deferred_map_diagnostics(rest, byte_offset)]
+            }
     }.
 
 field_value(value: ProjectedExpressionNode): Option[ProjectedExpressionNode] ->
@@ -103,16 +90,17 @@ field_value(value: ProjectedExpressionNode): Option[ProjectedExpressionNode] ->
 merge_value_type(summary: MapValueSummary, value_type: Option[String]): MapValueSummary ->
     case value_type {
         None -> MapValueSummary(summary.count + 1, false, summary.homogeneous, summary.type_name);
-        Some(name) -> if {
-            summary.count == 0 -> MapValueSummary(1, true, true, name);
-            summary.type_name == name -> MapValueSummary(
-                summary.count + 1,
-                summary.resolved,
-                summary.homogeneous,
-                summary.type_name,
-            );
-            true -> MapValueSummary(summary.count + 1, summary.resolved, false, summary.type_name)
-        }
+        Some(name) ->
+            if {
+                summary.count == 0 -> MapValueSummary(1, true, true, name);
+                summary.type_name == name -> MapValueSummary(
+                    summary.count + 1,
+                    summary.resolved,
+                    summary.homogeneous,
+                    summary.type_name,
+                );
+                true -> MapValueSummary(summary.count + 1, summary.resolved, false, summary.type_name)
+            }
     }.
 
 summarize_field(
@@ -134,12 +122,13 @@ summarize_fields(
 ): MapValueSummary ->
     case values {
         [] -> summary;
-        [value | rest] -> summarize_fields(
-            rest,
-            node_id + node_size(value),
-            facts,
-            summarize_field(value, node_id, facts, summary),
-        )
+        [value | rest] ->
+            summarize_fields(
+                rest,
+                node_id + node_size(value),
+                facts,
+                summarize_field(value, node_id, facts, summary),
+            )
     }.
 
 map_values(
@@ -148,19 +137,24 @@ map_values(
     facts: List[InferredTypeFact],
 ): MapValueSummary ->
     case node.children {
-        [fields] -> summarize_fields(
-            fields.children,
-            node_id + 2,
-            facts,
-            MapValueSummary(0, true, true, ""),
-        );
+        [fields] ->
+            summarize_fields(
+                fields.children,
+                node_id + 2,
+                facts,
+                MapValueSummary(0, true, true, ""),
+            );
         _ -> MapValueSummary(0, false, false, "")
     }.
 
 map_type(value_type: String): String ->
     String.concat(["Map[String, ", value_type, "]"]).
 
-map_diagnostic(code: String, message: String, node: ProjectedExpressionNode): TypeConstraintDiagnostic ->
+map_diagnostic(
+    code: String,
+    message: String,
+    node: ProjectedExpressionNode,
+): TypeConstraintDiagnostic ->
     TypeConstraintDiagnostic(code, message, node.start_byte).
 
 merge_empty_map(
@@ -169,23 +163,27 @@ merge_empty_map(
     state: MapMergeState,
 ): MapMergeState ->
     case fact_name_at(state.facts, node_id) {
-        Some(name) where String.starts_with(name, "Map[") -> MapMergeState(
-            state.next_id,
-            append(state.facts, [InferredTypeFact(node_id, Some(name), node.start_byte)]),
-            remove_deferred_map_diagnostics(state.diagnostics, node.start_byte),
-        );
-        _ -> MapMergeState(
-            state.next_id,
-            state.facts,
-            append(
+        Some(name) where String.starts_with(name, "Map[") ->
+            MapMergeState(
+                state.next_id,
+                append(state.facts, [InferredTypeFact(node_id, Some(name), node.start_byte)]),
                 remove_deferred_map_diagnostics(state.diagnostics, node.start_byte),
-                [map_diagnostic(
-                    "type.map_empty_context",
-                    "empty map literal requires contextual Map[String, T] type evidence",
-                    node,
-                )],
-            ),
-        )
+            );
+        _ ->
+            MapMergeState(
+                state.next_id,
+                state.facts,
+                append(
+                    remove_deferred_map_diagnostics(state.diagnostics, node.start_byte),
+                    [
+                        map_diagnostic(
+                            "type.map_empty_context",
+                            "empty map literal requires contextual Map[String, T] type evidence",
+                            node,
+                        ),
+                    ],
+                ),
+            )
     }.
 
 merge_nonempty_map(
@@ -200,11 +198,13 @@ merge_nonempty_map(
             state.facts,
             append(
                 remove_deferred_map_diagnostics(state.diagnostics, node.start_byte),
-                [map_diagnostic(
-                    "type.map_value_unresolved",
-                    "map literal value types are unresolved",
-                    node,
-                )],
+                [
+                    map_diagnostic(
+                        "type.map_value_unresolved",
+                        "map literal value types are unresolved",
+                        node,
+                    ),
+                ],
             ),
         );
         not values.homogeneous -> MapMergeState(
@@ -212,26 +212,24 @@ merge_nonempty_map(
             state.facts,
             append(
                 remove_deferred_map_diagnostics(state.diagnostics, node.start_byte),
-                [map_diagnostic(
-                    "type.map_value_mismatch",
-                    "map literal values must have one homogeneous type",
-                    node,
-                )],
+                [
+                    map_diagnostic(
+                        "type.map_value_mismatch",
+                        "map literal values must have one homogeneous type",
+                        node,
+                    ),
+                ],
             ),
         );
         true -> let resolved = map_type(values.type_name);
-            MapMergeState(
-                state.next_id,
-                append(state.facts, [InferredTypeFact(node_id, Some(resolved), node.start_byte)]),
-                remove_deferred_map_diagnostics(state.diagnostics, node.start_byte),
-            )
+        MapMergeState(
+            state.next_id,
+            append(state.facts, [InferredTypeFact(node_id, Some(resolved), node.start_byte)]),
+            remove_deferred_map_diagnostics(state.diagnostics, node.start_byte),
+        )
     }.
 
-merge_map(
-    node: ProjectedExpressionNode,
-    node_id: Int,
-    state: MapMergeState,
-): MapMergeState ->
+merge_map(node: ProjectedExpressionNode, node_id: Int, state: MapMergeState): MapMergeState ->
     let values = map_values(node, node_id, state.facts);
     if {
         values.count == 0 -> merge_empty_map(node, node_id, state);
@@ -263,7 +261,9 @@ merge_node(
         true -> children
     }.
 
-/** Merges map facts for one expression tree. */
+/**
+ * Merges map facts for one expression tree.
+ */
 pub merge_expression(
     node: ProjectedExpressionNode,
     resolution: TypeConstraintResolution,
@@ -290,11 +290,14 @@ merge_bodies(
 ): MapMergeState ->
     case values {
         [] -> MapMergeState(node_id, facts, diagnostics);
-        [value | rest] -> let current = merge_body(value, node_id, facts, diagnostics);
+        [value | rest] ->
+            let current = merge_body(value, node_id, facts, diagnostics);
             merge_bodies(rest, current.next_id, current.facts, current.diagnostics)
     }.
 
-/** Merges map facts across every projected callable body. */
+/**
+ * Merges map facts across every projected callable body.
+ */
 pub merge(
     bodies: List[ProjectedBody],
     resolution: TypeConstraintResolution,

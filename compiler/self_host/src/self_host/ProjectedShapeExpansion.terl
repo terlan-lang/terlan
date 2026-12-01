@@ -1,16 +1,14 @@
-/** Compile-time expansion of projected reusable shape patterns. */
+/**
+ * Compile-time expansion of projected reusable shape patterns.
+ */
 module self_host.ProjectedShapeExpansion.
 
-import std.core.String.
-
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
+import self_host.ProjectedPatternSemantics.
 import self_host.ProjectedPatternSemantics.{ProjectedPatternClause}.
-
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, Int, String}.
-import self_host.ProjectedPatternSemantics.
-
 
 pub struct ProjectedShapeDefinition {
     name: String,
@@ -31,7 +29,6 @@ pub constructor ProjectedShapeDefinition {
         }
 }.
 
-
 pub struct ProjectedShapeExpansionResult {
     valid: Bool,
     pattern: ProjectedExpressionNode,
@@ -49,7 +46,6 @@ pub constructor ProjectedShapeExpansionResult {
         }
 }.
 
-
 struct ShapeBinding {
     name: String,
     pattern: ProjectedExpressionNode,
@@ -57,9 +53,8 @@ struct ShapeBinding {
 
 constructor ShapeBinding {
     (name: String, pattern: ProjectedExpressionNode): ShapeBinding ->
-        ShapeBinding { name: name, pattern: pattern }
+        ShapeBinding {name: name, pattern: pattern}
 }.
-
 
 struct ExpandedChildren {
     valid: Bool,
@@ -70,14 +65,8 @@ struct ExpandedChildren {
 
 constructor ExpandedChildren {
     (valid: Bool, children: List[ProjectedExpressionNode], guards: List[ProjectedExpressionNode], message: String): ExpandedChildren ->
-        ExpandedChildren {
-            valid: valid,
-            children: children,
-            guards: guards,
-            message: message,
-        }
+        ExpandedChildren {valid: valid, children: children, guards: guards, message: message}
 }.
-
 
 @pure
 empty_node(): ProjectedExpressionNode ->
@@ -127,13 +116,12 @@ bind_arguments(
 ): List[ShapeBinding] ->
     case parameters {
         [] -> List[ShapeBinding]();
-        [parameter | parameter_rest] -> case arguments {
-            [] -> List[ShapeBinding]();
-            [argument | argument_rest] -> [
-                ShapeBinding(parameter, argument)
-                | bind_arguments(parameter_rest, argument_rest)
-            ]
-        }
+        [parameter | parameter_rest] ->
+            case arguments {
+                [] -> List[ShapeBinding]();
+                [argument | argument_rest] ->
+                    [ShapeBinding(parameter, argument) | bind_arguments(parameter_rest, argument_rest)]
+            }
     }.
 
 @pure
@@ -143,7 +131,8 @@ substitute_pattern_children(
 ): List[ProjectedExpressionNode] ->
     case values {
         [] -> List[ProjectedExpressionNode]();
-        [value | rest] -> [substitute_pattern(value, bindings) | substitute_pattern_children(rest, bindings)]
+        [value | rest] ->
+            [substitute_pattern(value, bindings) | substitute_pattern_children(rest, bindings)]
     }.
 
 @pure
@@ -166,7 +155,9 @@ substitute_pattern(
     }.
 
 @pure
-pattern_as_expression_children(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
+pattern_as_expression_children(
+    values: List[ProjectedExpressionNode],
+): List[ProjectedExpressionNode] ->
     case values {
         [] -> List[ProjectedExpressionNode]();
         [value | rest] -> [pattern_as_expression(value) | pattern_as_expression_children(rest)]
@@ -202,7 +193,8 @@ substitute_guard_children(
 ): List[ProjectedExpressionNode] ->
     case values {
         [] -> List[ProjectedExpressionNode]();
-        [value | rest] -> [substitute_guard(value, bindings) | substitute_guard_children(rest, bindings)]
+        [value | rest] ->
+            [substitute_guard(value, bindings) | substitute_guard_children(rest, bindings)]
     }.
 
 @pure
@@ -249,19 +241,29 @@ expand_children(
     stack: List[String],
 ): ExpandedChildren ->
     case values {
-        [] -> ExpandedChildren(true, List[ProjectedExpressionNode](), List[ProjectedExpressionNode](), "");
+        [] ->
+            ExpandedChildren(
+                true,
+                List[ProjectedExpressionNode](),
+                List[ProjectedExpressionNode](),
+                "",
+            );
         [value | rest] ->
             let current = expand_at(value, definitions, stack);
             if {
-                not current.valid -> ExpandedChildren(false, List[ProjectedExpressionNode](), List[ProjectedExpressionNode](), current.message);
-                true ->
-                    let remaining = expand_children(rest, definitions, stack);
-                    ExpandedChildren(
-                        remaining.valid,
-                        [current.pattern | remaining.children],
-                        append(current.guards, remaining.guards),
-                        remaining.message,
-                    )
+                not current.valid -> ExpandedChildren(
+                    false,
+                    List[ProjectedExpressionNode](),
+                    List[ProjectedExpressionNode](),
+                    current.message,
+                );
+                true -> let remaining = expand_children(rest, definitions, stack);
+                ExpandedChildren(
+                    remaining.valid,
+                    [current.pattern | remaining.children],
+                    append(current.guards, remaining.guards),
+                    remaining.message,
+                )
             }
     }.
 
@@ -273,30 +275,31 @@ finish_shape_expansion(
 ): ProjectedShapeExpansionResult ->
     if {
         not nested.valid -> nested;
-        true ->
-            let own_guards = if {
+        true -> let own_guards =
+            if {
                 definition.has_guard -> [substitute_guard(definition.guard, bindings)];
                 true -> List[ProjectedExpressionNode]()
             };
-            let duplicate = ProjectedPatternSemantics.analyze(
-                [ProjectedPatternClause(nested.pattern, false)],
-                List[String](),
-            ).duplicate_binding;
-            if {
-                duplicate != "" -> failure(String.concat([
-                    "shape `",
-                    definition.name,
-                    "` expansion binds `",
-                    duplicate,
-                    "` more than once; overlapping shape arguments are ambiguous",
-                ]));
-                true -> ProjectedShapeExpansionResult(
-                    true,
-                    nested.pattern,
-                    append(nested.guards, own_guards),
-                    "",
-                )
-            }
+        let duplicate = ProjectedPatternSemantics.analyze([ProjectedPatternClause(nested.pattern, false)], List[String]()).duplicate_binding;
+        if {
+            duplicate != "" -> failure(
+                String.concat(
+                    [
+                        "shape `",
+                        definition.name,
+                        "` expansion binds `",
+                        duplicate,
+                        "` more than once; overlapping shape arguments are ambiguous",
+                    ],
+                ),
+            );
+            true -> ProjectedShapeExpansionResult(
+                true,
+                nested.pattern,
+                append(nested.guards, own_guards),
+                "",
+            )
+        }
     }.
 
 @pure
@@ -308,22 +311,25 @@ expand_shape_call(
 ): ProjectedShapeExpansionResult ->
     if {
         contains(stack, definition.name) -> failure(String.concat(["recursive shape expansion `", definition.name, "`"]));
-        List.length(value.children) != List.length(definition.parameters) -> failure(String.concat([
-            "shape `",
-            definition.name,
-            "` expects ",
-            Int.to_string(List.length(definition.parameters)),
-            " argument(s), found ",
-            Int.to_string(List.length(value.children)),
-        ]));
-        true ->
-            let bindings = bind_arguments(definition.parameters, value.children);
-            let substituted = substitute_pattern(definition.body, bindings);
-            finish_shape_expansion(
-                definition,
-                bindings,
-                expand_at(substituted, definitions, [definition.name | stack]),
-            )
+        List.length(value.children) != List.length(definition.parameters) -> failure(
+            String.concat(
+                [
+                    "shape `",
+                    definition.name,
+                    "` expects ",
+                    Int.to_string(List.length(definition.parameters)),
+                    " argument(s), found ",
+                    Int.to_string(List.length(value.children)),
+                ],
+            ),
+        );
+        true -> let bindings = bind_arguments(definition.parameters, value.children);
+        let substituted = substitute_pattern(definition.body, bindings);
+        finish_shape_expansion(
+            definition,
+            bindings,
+            expand_at(substituted, definitions, [definition.name | stack]),
+        )
     }.
 
 @pure
@@ -335,12 +341,15 @@ expand_at(
     if {
         value.kind == "constructor-pattern" -> case find_definition(definitions, value.text) {
             Some(definition) -> expand_shape_call(value, definition, definitions, stack);
-            None -> finish_regular_expansion(value, expand_children(value.children, definitions, stack))
+            None ->
+                finish_regular_expansion(value, expand_children(value.children, definitions, stack))
         };
         true -> finish_regular_expansion(value, expand_children(value.children, definitions, stack))
     }.
 
-/** Expands one pattern and returns ordinary pattern plus composed guards. */
+/**
+ * Expands one pattern and returns ordinary pattern plus composed guards.
+ */
 @pure
 pub expand(
     value: ProjectedExpressionNode,

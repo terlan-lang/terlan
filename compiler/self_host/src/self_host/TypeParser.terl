@@ -1,12 +1,12 @@
-/** Balanced, union-aware parser for canonical Terlan type expressions. */
+/**
+ * Balanced, union-aware parser for canonical Terlan type expressions.
+ */
 module self_host.TypeParser.
 
+import self_host.Delimited.
 import self_host.TypeSyntax.{AppliedType, ExistentialType, FunctionType, GroupedType, ImplicationType, InvalidType, ListType, MapType, NamedType, TupleType, TypeClass, TypeParse, TypeSyntax, UnionType}.
-
 import std.collections.List.
 import std.core.String.
-import self_host.Delimited.
-
 
 @pure
 all_nonempty(values: List[String]): Bool ->
@@ -86,7 +86,9 @@ classify_braced(source: String): TypeClass ->
 invalid(source: String, message: String): TypeParse ->
     TypeParse(false, TypeSyntax(InvalidType, source, List[String]()), message).
 
-/** Parses one complete type expression without discarding source spelling. */
+/**
+ * Parses one complete type expression without discarding source spelling.
+ */
 @pure
 pub parse(source: String): TypeParse ->
     let normalized = String.trim(source);

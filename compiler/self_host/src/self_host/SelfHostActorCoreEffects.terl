@@ -1,10 +1,7 @@
-/** Derives suspension-effect call edges from canonical typed Core IR traversal. */
+/**
+ * Derives suspension-effect call edges from canonical typed Core IR traversal.
+ */
 module self_host.SelfHostActorCoreEffects.
-
-import std.collections.List.
-import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok, Result}.
-import std.core.{Bool, String}.
 
 import self_host.SelfHostActorCallAnalysis.{ActorCallObservation}.
 import self_host.SelfHostActorCallFacts.{ActorStaticCallEdge}.
@@ -12,9 +9,11 @@ import self_host.SelfHostActorCoreAuthority.{ActorCoreFunctionRequest}.
 import self_host.SelfHostActorCoreTraversal.{ActorDynamicCallEvidence}.
 import self_host.SelfHostActorEffectProjection.{ActorCallableSeed}.
 import self_host.SelfHostActorEffects.{ActorCallableIdentity}.
-import self_host.SelfHostActorCallFacts.
-import self_host.SelfHostActorCoreTraversal.
-
+import self_host.{SelfHostActorCallFacts, SelfHostActorCoreTraversal}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{Bool, String}.
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
@@ -30,23 +29,21 @@ observation_edges(
 ): Result[List[ActorStaticCallEdge], String] ->
     case values {
         [] -> Ok(output);
-        [value | rest] -> case SelfHostActorCallFacts.target(
-            value.caller_module,
-            value.opcode,
-            value.operands,
-        ) {
-            Err(reason) -> Err(reason);
-            Ok(None) -> Err("actor Core traversal produced a non-call observation");
-            Ok(Some(target)) -> case SelfHostActorCallFacts.static_edge(
-                value.caller_module,
-                value.caller_name,
-                value.caller_arity,
-                target,
-            ) {
-                None -> observation_edges(rest, output);
-                Some(edge) -> observation_edges(rest, [edge | output])
+        [value | rest] ->
+            case SelfHostActorCallFacts.target(value.caller_module, value.opcode, value.operands) {
+                Err(reason) -> Err(reason);
+                Ok(None) -> Err("actor Core traversal produced a non-call observation");
+                Ok(Some(target)) ->
+                    case SelfHostActorCallFacts.static_edge(
+                        value.caller_module,
+                        value.caller_name,
+                        value.caller_arity,
+                        target,
+                    ) {
+                        None -> observation_edges(rest, output);
+                        Some(edge) -> observation_edges(rest, [edge | output])
+                    }
             }
-        }
     }.
 
 @pure
@@ -63,16 +60,17 @@ reverse_edges(
 function_edges(value: ActorCoreFunctionRequest): Result[List[ActorStaticCallEdge], String] ->
     case SelfHostActorCoreTraversal.function(value.function, value.dynamic_calls) {
         Err(reason) -> Err(reason);
-        Ok(traversal) -> case observation_edges(
-            traversal.observations,
-            List[ActorStaticCallEdge](),
-        ) {
-            Err(reason) -> Err(reason);
-            Ok(reversed) -> Ok(append(
-                reverse_edges(reversed, List[ActorStaticCallEdge]()),
-                dynamic_edges(value, value.dynamic_calls),
-            ))
-        }
+        Ok(traversal) ->
+            case observation_edges(traversal.observations, List[ActorStaticCallEdge]()) {
+                Err(reason) -> Err(reason);
+                Ok(reversed) ->
+                    Ok(
+                        append(
+                            reverse_edges(reversed, List[ActorStaticCallEdge]()),
+                            dynamic_edges(value, value.dynamic_calls),
+                        ),
+                    )
+            }
     }.
 
 @pure
@@ -82,10 +80,8 @@ dynamic_edges(
 ): List[ActorStaticCallEdge] ->
     case values {
         [] -> List[ActorStaticCallEdge]();
-        [value | rest] -> append(
-            target_edges(request, value.targets),
-            dynamic_edges(request, rest),
-        )
+        [value | rest] ->
+            append(target_edges(request, value.targets), dynamic_edges(request, rest))
     }.
 
 @pure
@@ -95,28 +91,33 @@ target_edges(
 ): List[ActorStaticCallEdge] ->
     case values {
         [] -> List[ActorStaticCallEdge]();
-        [value | rest] -> [ActorStaticCallEdge(
-            request.function.module_name,
-            request.function.name,
-            request.function.arity,
-            value.module_name,
-            value.function_name,
-            value.arity,
-        ) | target_edges(request, rest)]
+        [value | rest] ->
+            [ActorStaticCallEdge(
+    request.function.module_name,
+    request.function.name,
+    request.function.arity,
+    value.module_name,
+    value.function_name,
+    value.arity,
+) | target_edges(request, rest)]
     }.
 
-/** Emits ordered static edges for the exact Core functions being compiled. */
+/**
+ * Emits ordered static edges for the exact Core functions being compiled.
+ */
 @pure
 pub build_module(values: List[ActorCoreFunctionRequest]): Result[List[ActorStaticCallEdge], String] ->
     case values {
         [] -> Ok(List[ActorStaticCallEdge]());
-        [value | rest] -> case function_edges(value) {
-            Err(reason) -> Err(reason);
-            Ok(current) -> case build_module(rest) {
+        [value | rest] ->
+            case function_edges(value) {
                 Err(reason) -> Err(reason);
-                Ok(remaining) -> Ok(append(current, remaining))
+                Ok(current) ->
+                    case build_module(rest) {
+                        Err(reason) -> Err(reason);
+                        Ok(remaining) -> Ok(append(current, remaining))
+                    }
             }
-        }
     }.
 
 @pure
@@ -136,17 +137,15 @@ dynamic_suspends(values: List[ActorDynamicCallEvidence]): Bool ->
         [value | rest] -> value.suspends or dynamic_suspends(rest)
     }.
 
-/** Derives one local effect seed from each exact Core function request. */
+/**
+ * Derives one local effect seed from each exact Core function request.
+ */
 @pure
-pub seeds(
-    values: List[ActorCoreFunctionRequest],
-): List[ActorCallableSeed] ->
+pub seeds(values: List[ActorCoreFunctionRequest]): List[ActorCallableSeed] ->
     case values {
         [] -> List[ActorCallableSeed]();
-        [value | rest] -> [ActorCallableSeed(
-            request_identity(value),
-            dynamic_suspends(value.dynamic_calls),
-        ) | seeds(rest)]
+        [value | rest] ->
+            [ActorCallableSeed(request_identity(value), dynamic_suspends(value.dynamic_calls)) | seeds(rest)]
     }.
 
 @pure
@@ -157,8 +156,7 @@ edge_callee(value: ActorStaticCallEdge): ActorCallableIdentity ->
 local_identity(value: ActorCallableIdentity, functions: List[ActorCoreFunctionRequest]): Bool ->
     case functions {
         [] -> false;
-        [function | rest] -> same(value, request_identity(function))
-            or local_identity(value, rest)
+        [function | rest] -> same(value, request_identity(function)) or local_identity(value, rest)
     }.
 
 @pure
@@ -169,8 +167,14 @@ identity_present(value: ActorCallableIdentity, values: List[ActorCallableIdentit
     }.
 
 @pure
-append_identity(value: ActorCallableIdentity, values: List[ActorCallableIdentity]): List[ActorCallableIdentity] ->
-    if { identity_present(value, values) -> values; true -> [value | values] }.
+append_identity(
+    value: ActorCallableIdentity,
+    values: List[ActorCallableIdentity],
+): List[ActorCallableIdentity] ->
+    if {
+        identity_present(value, values) -> values;
+        true -> [value | values]
+    }.
 
 @pure
 imported_at(
@@ -180,11 +184,12 @@ imported_at(
 ): List[ActorCallableIdentity] ->
     case edges {
         [] -> output;
-        [edge | rest] -> let identity = edge_callee(edge);
-        if {
-            local_identity(identity, functions) -> imported_at(rest, functions, output);
-            true -> imported_at(rest, functions, append_identity(identity, output))
-        }
+        [edge | rest] ->
+            let identity = edge_callee(edge);
+            if {
+                local_identity(identity, functions) -> imported_at(rest, functions, output);
+                true -> imported_at(rest, functions, append_identity(identity, output))
+            }
     }.
 
 /**

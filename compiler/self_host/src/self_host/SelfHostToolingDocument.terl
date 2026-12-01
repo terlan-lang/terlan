@@ -1,16 +1,13 @@
-/** Lossless canonical source document shared by self-hosted tooling. */
+/**
+ * Lossless canonical source document shared by self-hosted tooling.
+ */
 module self_host.SelfHostToolingDocument.
-
-import std.core.String.
-
-import std.collections.List.
-import std.core.{Bool, Int, String}.
 
 import self_host.CanonicalToken.{CanonicalToken, TokenCategory}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
-import self_host.CanonicalLexer.
-import self_host.ProjectedFrontend.
-
+import self_host.{CanonicalLexer, ProjectedFrontend}.
+import std.collections.List.
+import std.core.{Bool, Int, String}.
 
 pub struct ToolingToken {
     category: TokenCategory,
@@ -22,23 +19,16 @@ pub struct ToolingToken {
 }.
 
 pub constructor ToolingToken {
-    (
-        category: TokenCategory,
-        terminal: String,
-        text: String,
-        leading: String,
-        start_byte: Int,
-        end_byte: Int,
-    ): ToolingToken -> ToolingToken {
-        category: category,
-        terminal: terminal,
-        text: text,
-        leading: leading,
-        start_byte: start_byte,
-        end_byte: end_byte,
-    }
+    (category: TokenCategory, terminal: String, text: String, leading: String, start_byte: Int, end_byte: Int): ToolingToken ->
+        ToolingToken {
+            category: category,
+            terminal: terminal,
+            text: text,
+            leading: leading,
+            start_byte: start_byte,
+            end_byte: end_byte,
+        }
 }.
-
 
 pub struct ToolingDocument {
     valid: Bool,
@@ -52,25 +42,17 @@ pub struct ToolingDocument {
 }.
 
 pub constructor ToolingDocument {
-    (
-        valid: Bool,
-        lexical_valid: Bool,
-        frontend_valid: Bool,
-        source: String,
-        canonical_tokens: List[CanonicalToken],
-        tokens: List[ToolingToken],
-        frontend: ProjectedFrontendModule,
-        message: String,
-    ): ToolingDocument -> ToolingDocument {
-        valid: valid,
-        lexical_valid: lexical_valid,
-        frontend_valid: frontend_valid,
-        source: source,
-        canonical_tokens: canonical_tokens,
-        tokens: tokens,
-        frontend: frontend,
-        message: message,
-    }
+    (valid: Bool, lexical_valid: Bool, frontend_valid: Bool, source: String, canonical_tokens: List[CanonicalToken], tokens: List[ToolingToken], frontend: ProjectedFrontendModule, message: String): ToolingDocument ->
+        ToolingDocument {
+            valid: valid,
+            lexical_valid: lexical_valid,
+            frontend_valid: frontend_valid,
+            source: source,
+            canonical_tokens: canonical_tokens,
+            tokens: tokens,
+            frontend: frontend,
+            message: message,
+        }
 }.
 
 @pure
@@ -85,25 +67,22 @@ tooling_tokens(
 ): List[ToolingToken] ->
     case values {
         [] -> List[ToolingToken]();
-        [value | rest] -> [ToolingToken(
-            value.category,
-            value.terminal,
-            value.text,
-            slice(source, previous_end, value.start_byte),
-            value.start_byte,
-            value.end_byte,
-        ) | tooling_tokens(source, rest, value.end_byte)]
+        [value | rest] ->
+            [ToolingToken(
+    value.category,
+    value.terminal,
+    value.text,
+    slice(source, previous_end, value.start_byte),
+    value.start_byte,
+    value.end_byte,
+) | tooling_tokens(source, rest, value.end_byte)]
     }.
 
 @pure
 render_tokens(values: List[ToolingToken]): String ->
     case values {
         [] -> "";
-        [value | rest] -> String.concat([
-            value.leading,
-            value.text,
-            render_tokens(rest),
-        ])
+        [value | rest] -> String.concat([value.leading, value.text, render_tokens(rest)])
     }.
 
 @pure
@@ -114,7 +93,9 @@ message(lexical_valid: Bool, frontend: ProjectedFrontendModule): String ->
         true -> "ok"
     }.
 
-/** Lexes and projects source exactly once while retaining every source byte. */
+/**
+ * Lexes and projects source exactly once while retaining every source byte.
+ */
 @pure
 pub build(source: String): ToolingDocument ->
     let lexed = CanonicalLexer.lex(source);
@@ -129,10 +110,15 @@ pub build(source: String): ToolingDocument ->
         lexed.tokens,
         tokens,
         frontend,
-        if { lossless -> message(lexed.valid, frontend); true -> "tooling token reconstruction is not lossless" },
+        if {
+            lossless -> message(lexed.valid, frontend);
+            true -> "tooling token reconstruction is not lossless"
+        },
     ).
 
-/** Reconstructs the exact original source, including trailing trivia. */
+/**
+ * Reconstructs the exact original source, including trailing trivia.
+ */
 @pure
 pub render(value: ToolingDocument): String ->
     render_tokens(value.tokens).

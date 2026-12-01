@@ -273,13 +273,7 @@ token_nodes(values: List[ProjectedCanonicalToken]): List[ProjectedExpressionNode
     case values {
         [] -> List[ProjectedExpressionNode]();
         [value | rest] ->
-            [node(
-    "pattern-token",
-    value.text,
-    value.start_byte,
-    value.end_byte,
-    List[ProjectedExpressionNode](),
-) | token_nodes(rest)]
+            [node("pattern-token", value.text, value.start_byte, value.end_byte, List[ProjectedExpressionNode]()) | token_nodes(rest)]
     }.
 
 @pure

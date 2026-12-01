@@ -351,11 +351,7 @@ lower_call(
             let receiver =
                 if {
                     resolved_method(callee) -> lower_method_receiver(callee, node_id, facts, parameters);
-                    true -> ChildrenPlan(
-                        argument_start,
-                        List[String](),
-                        List[SemanticInstructionPlan](),
-                    )
+                    true -> ChildrenPlan(argument_start, List[String](), List[SemanticInstructionPlan]())
                 };
             let lowered = lower_call_arguments(arguments, argument_start, facts, parameters);
             let result = register(node_id);
@@ -1000,13 +996,7 @@ lower_leaf_if_clause_chain(
     parameters: List[IrParameter],
 ): ExpressionPlan ->
     case values {
-        [] ->
-            ExpressionPlan(
-                clause_id,
-                register(clause_id),
-                None,
-                List[SemanticInstructionPlan](),
-            );
+        [] -> ExpressionPlan(clause_id, register(clause_id), None, List[SemanticInstructionPlan]());
         [clause | rest] ->
             lower_leaf_if_clause_chain_bound(
                 clause.children,

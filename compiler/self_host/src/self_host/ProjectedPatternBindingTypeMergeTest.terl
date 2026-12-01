@@ -26,10 +26,7 @@ pub list_head_and_tail_bindings_retain_subject_types(): Bool ->
             ],
         );
     let lexed = CanonicalLexer.lex(source);
-    ProjectedSemanticAnalysis.analyze(
-    ProjectedFrontend.compile(source, lexed.tokens),
-    List[String](),
-).expression_typecheck.valid.
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
 
 @pure
 node(

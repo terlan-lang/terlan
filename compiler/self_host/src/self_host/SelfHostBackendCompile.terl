@@ -3,26 +3,13 @@
  */
 module self_host.SelfHostBackendCompile.
 
-
-
-
-import std.core.Result.{Err, Ok, Result}.
-import std.core.Option.{None, Option, Some}.
-import std.collections.List.
-import std.core.String.
-import self_host.SelfHostBackendEnvelope.
-import self_host.SelfHostIrJson.
-import self_host.SelfHostIrSyntax.
 import self_host.SelfHostIrSyntax.{IrDiagnostic}.
-import self_host.SelfHostIrValidation.
-import self_host.SelfHostCoreOptimize.
-import self_host.SelfHostSsaValidation.
-import self_host.SelfHostSemanticIrLowering.
-import self_host.SelfHostContinuationOrdinals.
-import self_host.ProjectedMutableReceiverIr.
-import self_host.SelfHostSemanticIrSyntax.
-
 import self_host.SelfHostSemanticIrSyntax.{BackendCompilation, IrLoweringDiagnostic, SemanticModulePlan}.
+import self_host.{ProjectedMutableReceiverIr, SelfHostBackendEnvelope, SelfHostContinuationOrdinals, SelfHostCoreOptimize, SelfHostIrJson, SelfHostIrSyntax, SelfHostIrValidation, SelfHostSemanticIrLowering, SelfHostSemanticIrSyntax, SelfHostSsaValidation}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.String.
 
 pub struct CoreOptimizationCompilation {
     unoptimized_json: Option[String],
@@ -36,54 +23,67 @@ pub struct CoreOptimizationCompilation {
 }.
 
 pub constructor CoreOptimizationCompilation {
-    (
-        unoptimized_json: Option[String],
-        optimized_once_json: Option[String],
-        optimized_twice_json: Option[String],
-        optimized_regenerated_json: Option[String],
-        optimized_module_json: Option[String],
-        optimized_envelope: Option[BackendEnvelope],
-        diagnostics_before: List[String],
-        diagnostics_after: List[String],
-    ): CoreOptimizationCompilation -> CoreOptimizationCompilation {
-        unoptimized_json: unoptimized_json,
-        optimized_once_json: optimized_once_json,
-        optimized_twice_json: optimized_twice_json,
-        optimized_regenerated_json: optimized_regenerated_json,
-        optimized_module_json: optimized_module_json,
-        optimized_envelope: optimized_envelope,
-        diagnostics_before: diagnostics_before,
-        diagnostics_after: diagnostics_after,
-    }
+    (unoptimized_json: Option[String], optimized_once_json: Option[String], optimized_twice_json: Option[String], optimized_regenerated_json: Option[String], optimized_module_json: Option[String], optimized_envelope: Option[BackendEnvelope], diagnostics_before: List[String], diagnostics_after: List[String]): CoreOptimizationCompilation ->
+        CoreOptimizationCompilation {
+            unoptimized_json: unoptimized_json,
+            optimized_once_json: optimized_once_json,
+            optimized_twice_json: optimized_twice_json,
+            optimized_regenerated_json: optimized_regenerated_json,
+            optimized_module_json: optimized_module_json,
+            optimized_envelope: optimized_envelope,
+            diagnostics_before: diagnostics_before,
+            diagnostics_after: diagnostics_after,
+        }
 }.
 
 @pure
 lowering_messages_at(values: List[IrLoweringDiagnostic], output: List[String]): List[String] ->
     case values {
         [] -> reverse_messages(output, List[String]());
-        [value | rest] -> lowering_messages_at(rest, [String.concat([
-                value.code,
-                " function=", value.function_name,
-                " block=", value.block_label,
-                " message=", value.message,
-            ]) | output])
+        [value | rest] ->
+            lowering_messages_at(
+                rest,
+                [String.concat(
+    [
+        value.code,
+        " function=",
+        value.function_name,
+        " block=",
+        value.block_label,
+        " message=",
+        value.message,
+    ],
+) | output],
+            )
     }.
 
 @pure
 validation_messages_at(values: List[IrDiagnostic], output: List[String]): List[String] ->
     case values {
         [] -> reverse_messages(output, List[String]());
-        [value | rest] -> validation_messages_at(rest, [String.concat([
-                value.code,
-                " function=", value.function_name,
-                " block=", value.block_label,
-                " message=", value.message,
-            ]) | output])
+        [value | rest] ->
+            validation_messages_at(
+                rest,
+                [String.concat(
+    [
+        value.code,
+        " function=",
+        value.function_name,
+        " block=",
+        value.block_label,
+        " message=",
+        value.message,
+    ],
+) | output],
+            )
     }.
 
 @pure
 reverse_messages(values: List[String], output: List[String]): List[String] ->
-    case values { [] -> output; [value | rest] -> reverse_messages(rest, [value | output]) }.
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_messages(rest, [value | output])
+    }.
 
 @pure
 lowering_messages(values: List[IrLoweringDiagnostic]): List[String] ->
@@ -94,10 +94,12 @@ validation_messages(values: List[IrDiagnostic]): List[String] ->
     validation_messages_at(values, List[String]()).
 
 @pure
-none_envelope(): Option[BackendEnvelope] -> None.
+none_envelope(): Option[BackendEnvelope] ->
+    None.
 
 @pure
-none_string(): Option[String] -> None.
+none_string(): Option[String] ->
+    None.
 
 @pure
 none_optimization_compilation(
@@ -152,22 +154,21 @@ encoded_optimizer_regeneration(
         Ok(optimized_twice_json) ->
             case SelfHostIrJson.encode(SelfHostBackendEnvelope.current(optimized_regenerated, target)) {
                 Err(_) -> failed_after(["optimizer-determinism-json-encoding-failed"]);
-                Ok(optimized_regenerated_json) -> if {
-                    optimized_once_json != optimized_twice_json ->
-                        failed_after(["target-independent Core optimization is not idempotent"]);
-                    optimized_once_json != optimized_regenerated_json ->
-                        failed_after(["target-independent Core optimization is not deterministic"]);
-                    true -> CoreOptimizationCompilation(
-                        unoptimized_json = Some(unoptimized_json),
-                        optimized_once_json = Some(optimized_once_json),
-                        optimized_twice_json = Some(optimized_twice_json),
-                        optimized_regenerated_json = Some(optimized_regenerated_json),
-                        optimized_module_json = Some(SelfHostIrJson.encode_module(optimized_once)),
-                        optimized_envelope = Some(envelope),
-                        diagnostics_before = List[String](),
-                        diagnostics_after = List[String](),
-                    )
-                }
+                Ok(optimized_regenerated_json) ->
+                    if {
+                        optimized_once_json != optimized_twice_json -> failed_after(["target-independent Core optimization is not idempotent"]);
+                        optimized_once_json != optimized_regenerated_json -> failed_after(["target-independent Core optimization is not deterministic"]);
+                        true -> CoreOptimizationCompilation(
+                            unoptimized_json = Some(unoptimized_json),
+                            optimized_once_json = Some(optimized_once_json),
+                            optimized_twice_json = Some(optimized_twice_json),
+                            optimized_regenerated_json = Some(optimized_regenerated_json),
+                            optimized_module_json = Some(SelfHostIrJson.encode_module(optimized_once)),
+                            optimized_envelope = Some(envelope),
+                            diagnostics_before = List[String](),
+                            diagnostics_after = List[String](),
+                        )
+                    }
             }
     }.
 
@@ -182,15 +183,16 @@ optimizer_fixed_point_compilation(
             let envelope = SelfHostBackendEnvelope.current(optimized_once, target);
             case SelfHostIrJson.encode(envelope) {
                 Err(_) -> failed_after(["backend-json-encoding-failed"]);
-                Ok(optimized_once_json) -> encoded_optimizer_regeneration(
-                    unoptimized_json,
-                    envelope,
-                    optimized_once,
-                    SelfHostCoreOptimize.optimize(optimized_once),
-                    SelfHostCoreOptimize.optimize(original),
-                    target,
-                    optimized_once_json,
-                )
+                Ok(optimized_once_json) ->
+                    encoded_optimizer_regeneration(
+                        unoptimized_json,
+                        envelope,
+                        optimized_once,
+                        SelfHostCoreOptimize.optimize(optimized_once),
+                        SelfHostCoreOptimize.optimize(original),
+                        target,
+                        optimized_once_json,
+                    )
             }
     }.
 
@@ -199,7 +201,8 @@ pub compile_optimizer_artifacts(
     target: String,
 ): CoreOptimizationCompilation ->
     case SelfHostContinuationOrdinals.assign(ProjectedMutableReceiverIr.normalize(plan)) {
-        Err(reason) -> failed_before([String.append("continuation-ordinal-assignment-failed: ", reason)]);
+        Err(reason) ->
+            failed_before([String.append("continuation-ordinal-assignment-failed: ", reason)]);
         Ok(assigned) ->
             let lowered = SelfHostSemanticIrLowering.lower(assigned);
             case lowered.ir_module {
@@ -214,21 +217,15 @@ pub compile_optimizer_artifacts(
                             true -> let optimized = SelfHostCoreOptimize.optimize(ir_module);
                             let optimized_validation = SelfHostIrValidation.validate(optimized);
                             if {
-                                not optimized_validation.valid -> failed_after([
-                                    "target-independent Core optimization produced invalid IR"
-                                    | validation_messages(optimized_validation.diagnostics)
-                                ]);
+                                not optimized_validation.valid -> failed_after(
+                                    ["target-independent Core optimization produced invalid IR" | validation_messages(optimized_validation.diagnostics)],
+                                );
                                 true -> let optimized_ssa = SelfHostSsaValidation.validate(optimized);
                                 if {
-                                    not optimized_ssa.valid -> failed_after([
-                                        "target-independent Core optimization produced invalid SSA"
-                                        | validation_messages(optimized_ssa.diagnostics)
-                                    ]);
-                                    true -> optimizer_fixed_point_compilation(
-                                        ir_module,
-                                        optimized,
-                                        target,
-                                    )
+                                    not optimized_ssa.valid -> failed_after(
+                                        ["target-independent Core optimization produced invalid SSA" | validation_messages(optimized_ssa.diagnostics)],
+                                    );
+                                    true -> optimizer_fixed_point_compilation(ir_module, optimized, target)
                                 }
                             }
                         }

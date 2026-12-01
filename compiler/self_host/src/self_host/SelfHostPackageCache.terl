@@ -1,4 +1,6 @@
-/** Content-addressed cache for self-hosted package interface and backend units. */
+/**
+ * Content-addressed cache for self-hosted package interface and backend units.
+ */
 module self_host.SelfHostPackageCache.
 
 import std.collections.List.
@@ -48,12 +50,15 @@ restore(root: String, category: String, key: String, suffix: String, output: Str
     let cached = cache_path(root, category, key, suffix);
     if {
         key == "" or not File.exists(cached) -> false;
-        true ->
-            let _removed = if { File.exists(output) -> File.delete(output); true -> Ok(Unit) };
-            case File.copy(cached, output) {
-                Err(_reason) -> false;
-                Ok(_unit) -> true
-            }
+        true -> let _removed =
+            if {
+                File.exists(output) -> File.delete(output);
+                true -> Ok(Unit)
+            };
+        case File.copy(cached, output) {
+            Err(_reason) -> false;
+            Ok(_unit) -> true
+        }
     }.
 
 publish(root: String, category: String, key: String, suffix: String, input: String): Bool ->

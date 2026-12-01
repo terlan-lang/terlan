@@ -7,13 +7,14 @@ import std.collections.List.
 import std.core.Result.{Ok}.
 
 @pure
-resolution(): ProjectedTypeResolution -> ProjectedTypeResolution(
-    true,
-    ["Point"],
-    List[String](),
-    [TypeIdentityBinding("Point", "sample.Geometry.Point")],
-    List[ProjectedTypeDiagnostic](),
-).
+resolution(): ProjectedTypeResolution ->
+    ProjectedTypeResolution(
+        true,
+        ["Point"],
+        List[String](),
+        [TypeIdentityBinding("Point", "sample.Geometry.Point")],
+        List[ProjectedTypeDiagnostic](),
+    ).
 
 @test
 pub generic_arguments_use_resolved_canonical_identities(): Bool ->

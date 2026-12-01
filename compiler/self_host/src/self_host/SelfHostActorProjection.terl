@@ -1,4 +1,6 @@
-/** Orchestrates actor CFG splitting, liveness, and continuation planning. */
+/**
+ * Orchestrates actor CFG splitting, liveness, and continuation planning.
+ */
 module self_host.SelfHostActorProjection.
 
 import self_host.SelfHostActorCallPlan.{ActorCalleeEntry}.
@@ -6,13 +8,9 @@ import self_host.SelfHostActorCfgSplit.{ActorSplitRequest}.
 import self_host.SelfHostActorIrSyntax.{ActorContinuation, ActorIrPlan, ActorSuspensionSite}.
 import self_host.SelfHostActorLiveness.{ActorResolvedCallee}.
 import self_host.SelfHostIrSyntax.{IrFunction}.
-
+import self_host.{SelfHostActorCallExtraction, SelfHostActorCfgSplit, SelfHostActorLiveness}.
 import std.collections.List.
 import std.core.{Bool, String}.
-import self_host.SelfHostActorCallExtraction.
-import self_host.SelfHostActorCfgSplit.
-import self_host.SelfHostActorLiveness.
-
 
 pub struct ActorFunctionRequest {
     function: IrFunction,
@@ -22,13 +20,8 @@ pub struct ActorFunctionRequest {
 
 pub constructor ActorFunctionRequest {
     (function: IrFunction, split_requests: List[ActorSplitRequest], callees: List[ActorResolvedCallee]): ActorFunctionRequest ->
-        ActorFunctionRequest {
-            function: function,
-            split_requests: split_requests,
-            callees: callees,
-        }
+        ActorFunctionRequest {function: function, split_requests: split_requests, callees: callees}
 }.
-
 
 pub struct ActorFunctionProjection {
     valid: Bool,
@@ -47,7 +40,6 @@ pub constructor ActorFunctionProjection {
         }
 }.
 
-
 pub struct ActorModuleProjection {
     valid: Bool,
     functions: List[IrFunction],
@@ -65,10 +57,12 @@ pub constructor ActorModuleProjection {
         }
 }.
 
-
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
-    case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
 
 @pure
 empty_actors(): ActorIrPlan ->
@@ -89,49 +83,31 @@ with_blocks(value: IrFunction, blocks: List[self_host.SelfHostIrSyntax.IrBlock])
         value.native_symbol,
     ).
 
-/** Projects one function without allowing a partial actor plan to escape. */
+/**
+ * Projects one function without allowing a partial actor plan to escape.
+ */
 @pure
 pub function(value: ActorFunctionRequest): ActorFunctionProjection ->
     let split = SelfHostActorCfgSplit.split(value.function.blocks, value.split_requests);
     if {
-        not split.valid -> ActorFunctionProjection(
-            false,
-            value.function,
-            empty_actors(),
-            split.diagnostics,
-        );
-        true ->
-            let projected = with_blocks(value.function, split.blocks);
-            let observations = SelfHostActorLiveness.observations(
+        not split.valid -> ActorFunctionProjection(false, value.function, empty_actors(), split.diagnostics);
+        true -> let projected = with_blocks(value.function, split.blocks);
+        let observations = SelfHostActorLiveness.observations(projected, split.anchors, value.callees);
+        if {
+            not observations.valid -> ActorFunctionProjection(false, projected, empty_actors(), observations.diagnostics);
+            true -> ActorFunctionProjection(
+                true,
                 projected,
-                split.anchors,
-                value.callees,
-            );
-            if {
-                not observations.valid -> ActorFunctionProjection(
-                    false,
-                    projected,
-                    empty_actors(),
-                    observations.diagnostics,
-                );
-                true -> ActorFunctionProjection(
-                    true,
-                    projected,
-                    SelfHostActorCallExtraction.plan(observations.observations),
-                    List[String](),
-                )
-            }
+                SelfHostActorCallExtraction.plan(observations.observations),
+                List[String](),
+            )
+        }
     }.
 
 @pure
 functions(values: List[ActorFunctionRequest]): ActorModuleProjection ->
     case values {
-        [] -> ActorModuleProjection(
-            true,
-            List[IrFunction](),
-            empty_actors(),
-            List[String](),
-        );
+        [] -> ActorModuleProjection(true, List[IrFunction](), empty_actors(), List[String]());
         [value | rest] ->
             let current = function(value);
             let remaining = functions(rest);
@@ -146,6 +122,9 @@ functions(values: List[ActorFunctionRequest]): ActorModuleProjection ->
             )
     }.
 
-/** Projects an ordered module function set and one complete actor plan. */
+/**
+ * Projects an ordered module function set and one complete actor plan.
+ */
 @pure
-pub build_module(values: List[ActorFunctionRequest]): ActorModuleProjection -> functions(values).
+pub build_module(values: List[ActorFunctionRequest]): ActorModuleProjection ->
+    functions(values).

@@ -1,20 +1,15 @@
-/** Self-hosted lowering for struct declarations and typed field defaults. */
+/**
+ * Self-hosted lowering for struct declarations and typed field defaults.
+ */
 module self_host.StructLowering.
 
-import std.core.String.
-
 import self_host.DeclarationPayloadSyntax.{StructFieldSyntax, StructSyntax}.
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
 import self_host.ExpressionSyntax.{ExpressionParse}.
 import self_host.Syntax.{StructDeclaration}.
 import self_host.TypeSyntax.{TypeParse}.
-
+import self_host.{DeclarationSyntax, Delimited, ExpressionParser, TypeParser}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-import self_host.Delimited.
-import self_host.ExpressionParser.
-import self_host.TypeParser.
-
 
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
@@ -50,7 +45,11 @@ field_annotation(normalized: String, colon: Int, type_end: Int): TypeParse ->
 field_default(normalized: String, assignment: Int): ExpressionParse ->
     if {
         assignment < 0 -> ExpressionParser.parse("");
-        true -> ExpressionParser.parse(String.trim(normalized.utf8_slice(assignment + 1, normalized.byte_size() - assignment - 1)))
+        true -> ExpressionParser.parse(
+            String.trim(
+                normalized.utf8_slice(assignment + 1, normalized.byte_size() - assignment - 1),
+            ),
+        )
     }.
 
 @pure
@@ -61,24 +60,47 @@ field_name_or_empty(normalized: String, colon: Int): String ->
     }.
 
 @pure
-field_message_after_annotation(assignment: Int, default_valid: Bool, default_message: String): String ->
+field_message_after_annotation(
+    assignment: Int,
+    default_valid: Bool,
+    default_message: String,
+): String ->
     if {
         assignment >= 0 and not default_valid -> default_message;
         true -> ""
     }.
 
 @pure
-field_message_after_colon(annotation_valid: Bool, annotation_message: String, assignment: Int, default_valid: Bool, default_message: String): String ->
+field_message_after_colon(
+    annotation_valid: Bool,
+    annotation_message: String,
+    assignment: Int,
+    default_valid: Bool,
+    default_message: String,
+): String ->
     if {
         not annotation_valid -> annotation_message;
         true -> field_message_after_annotation(assignment, default_valid, default_message)
     }.
 
 @pure
-field_message(colon: Int, annotation_valid: Bool, annotation_message: String, assignment: Int, default_valid: Bool, default_message: String): String ->
+field_message(
+    colon: Int,
+    annotation_valid: Bool,
+    annotation_message: String,
+    assignment: Int,
+    default_valid: Bool,
+    default_message: String,
+): String ->
     if {
         colon < 0 -> "struct field is missing its type annotation";
-        true -> field_message_after_colon(annotation_valid, annotation_message, assignment, default_valid, default_message)
+        true -> field_message_after_colon(
+            annotation_valid,
+            annotation_message,
+            assignment,
+            default_valid,
+            default_message,
+        )
     }.
 
 @pure
@@ -97,7 +119,14 @@ lower_field(source: String): StructFieldSyntax ->
         assignment >= 0,
         default_value,
         String.starts_with(normalized, "#"),
-        field_message(colon, annotation.valid, annotation.message, assignment, default_value.valid, default_value.message),
+        field_message(
+            colon,
+            annotation.valid,
+            annotation.message,
+            assignment,
+            default_value.valid,
+            default_value.message,
+        ),
     ).
 
 @pure
@@ -118,7 +147,11 @@ pub fields_valid(values: List[StructFieldSyntax]): Bool ->
 pub first_error(values: List[StructFieldSyntax]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if { value.valid -> first_error(rest); true -> value.message }
+        [value | rest] ->
+            if {
+                value.valid -> first_error(rest);
+                true -> value.message
+            }
     }.
 
 @pure
@@ -132,10 +165,11 @@ contains_field_name(values: List[StructFieldSyntax], name: String): Bool ->
 first_duplicate_field(values: List[StructFieldSyntax]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if {
-            contains_field_name(rest, value.name) -> value.name;
-            true -> first_duplicate_field(rest)
-        }
+        [value | rest] ->
+            if {
+                contains_field_name(rest, value.name) -> value.name;
+                true -> first_duplicate_field(rest)
+            }
     }.
 
 @pure
@@ -157,128 +191,52 @@ strip_comments_at(
 ): String ->
     if {
         index >= source.byte_size() -> if {
-            comment == 0 -> String.append(
-                output,
-                source.utf8_slice(copy_start, source.byte_size() - copy_start),
-            );
+            comment == 0 -> String.append(output, source.utf8_slice(copy_start, source.byte_size() - copy_start));
             true -> output
         };
         comment == 1
             and index + 1 < source.byte_size()
             and source.utf8_byte_at(index) == 42
-            and source.utf8_byte_at(index + 1) == 47 -> strip_comments_at(
-                source,
-                index + 2,
-                index + 2,
-                0,
-                0,
-                false,
-                String.append(output, " "),
-            );
-        comment == 1 -> strip_comments_at(
+            and source.utf8_byte_at(index + 1) == 47 -> strip_comments_at(source, index + 2, index + 2, 0, 0, false, String.append(output, " "));
+        comment == 1 -> strip_comments_at(source, index + 1, copy_start, comment, quote_byte, escaped, output);
+        comment == 2 and source.utf8_byte_at(index) == 10 -> strip_comments_at(source, index, index, 0, 0, false, output);
+        comment == 2 -> strip_comments_at(source, index + 1, copy_start, comment, quote_byte, escaped, output);
+        quote_byte != 0 and escaped -> strip_comments_at(source, index + 1, copy_start, 0, quote_byte, false, output);
+        quote_byte != 0 and source.utf8_byte_at(index) == 92 -> strip_comments_at(source, index + 1, copy_start, 0, quote_byte, true, output);
+        quote_byte != 0 and source.utf8_byte_at(index) == quote_byte -> strip_comments_at(source, index + 1, copy_start, 0, 0, false, output);
+        quote_byte != 0 -> strip_comments_at(source, index + 1, copy_start, 0, quote_byte, false, output);
+        source.utf8_byte_at(index) == 34 or source.utf8_byte_at(index) == 39 -> strip_comments_at(
             source,
             index + 1,
             copy_start,
-            comment,
-            quote_byte,
-            escaped,
-            output,
-        );
-        comment == 2 and source.utf8_byte_at(index) == 10 -> strip_comments_at(
-            source,
-            index,
-            index,
             0,
-            0,
+            source.utf8_byte_at(index),
             false,
             output,
         );
-        comment == 2 -> strip_comments_at(
-            source,
-            index + 1,
-            copy_start,
-            comment,
-            quote_byte,
-            escaped,
-            output,
-        );
-        quote_byte != 0 and escaped -> strip_comments_at(
-            source,
-            index + 1,
-            copy_start,
-            0,
-            quote_byte,
-            false,
-            output,
-        );
-        quote_byte != 0 and source.utf8_byte_at(index) == 92 -> strip_comments_at(
-            source,
-            index + 1,
-            copy_start,
-            0,
-            quote_byte,
-            true,
-            output,
-        );
-        quote_byte != 0 and source.utf8_byte_at(index) == quote_byte -> strip_comments_at(
-            source,
-            index + 1,
-            copy_start,
-            0,
-            0,
-            false,
-            output,
-        );
-        quote_byte != 0 -> strip_comments_at(
-            source,
-            index + 1,
-            copy_start,
-            0,
-            quote_byte,
-            false,
-            output,
-        );
-        source.utf8_byte_at(index) == 34 or source.utf8_byte_at(index) == 39 ->
-            strip_comments_at(
-                source,
-                index + 1,
-                copy_start,
-                0,
-                source.utf8_byte_at(index),
-                false,
-                output,
-            );
         index + 1 < source.byte_size()
             and source.utf8_byte_at(index) == 47
             and source.utf8_byte_at(index + 1) == 42 -> strip_comments_at(
-                source,
-                index + 2,
-                index + 2,
-                1,
-                0,
-                false,
-                String.append(output, source.utf8_slice(copy_start, index - copy_start)),
-            );
+            source,
+            index + 2,
+            index + 2,
+            1,
+            0,
+            false,
+            String.append(output, source.utf8_slice(copy_start, index - copy_start)),
+        );
         index + 1 < source.byte_size()
             and source.utf8_byte_at(index) == 47
             and source.utf8_byte_at(index + 1) == 47 -> strip_comments_at(
-                source,
-                index + 2,
-                index + 2,
-                2,
-                0,
-                false,
-                String.append(output, source.utf8_slice(copy_start, index - copy_start)),
-            );
-        true -> strip_comments_at(
             source,
-            index + 1,
-            copy_start,
-            0,
+            index + 2,
+            index + 2,
+            2,
             0,
             false,
-            output,
-        )
+            String.append(output, source.utf8_slice(copy_start, index - copy_start)),
+        );
+        true -> strip_comments_at(source, index + 1, copy_start, 0, 0, false, output)
     }.
 
 @pure
@@ -288,10 +246,7 @@ strip_comments(source: String): String ->
 @pure
 struct_fields(field_text: String, body_valid: Bool): List[StructFieldSyntax] ->
     if {
-        body_valid -> lower_fields(drop_terminal_empty(Delimited.split_top_level(
-            strip_comments(field_text),
-            44,
-        )));
+        body_valid -> lower_fields(drop_terminal_empty(Delimited.split_top_level(strip_comments(field_text), 44)));
         true -> List[StructFieldSyntax]()
     }.
 
@@ -304,14 +259,23 @@ struct_message_after_fields(fields: List[StructFieldSyntax], duplicate_field: St
     }.
 
 @pure
-struct_message_after_supported(body_valid: Bool, fields: List[StructFieldSyntax], duplicate_field: String): String ->
+struct_message_after_supported(
+    body_valid: Bool,
+    fields: List[StructFieldSyntax],
+    duplicate_field: String,
+): String ->
     if {
         not body_valid -> "struct body is incomplete";
         true -> struct_message_after_fields(fields, duplicate_field)
     }.
 
 @pure
-struct_message(supported: Bool, body_valid: Bool, fields: List[StructFieldSyntax], duplicate_field: String): String ->
+struct_message(
+    supported: Bool,
+    body_valid: Bool,
+    fields: List[StructFieldSyntax],
+    duplicate_field: String,
+): String ->
     if {
         not supported -> "declaration is not a struct";
         true -> struct_message_after_supported(body_valid, fields, duplicate_field)

@@ -1,18 +1,20 @@
-/** Contextual terminal projection over canonical lexer tokens. */
+/**
+ * Contextual terminal projection over canonical lexer tokens.
+ */
 module self_host.TokenContext.
 
-
-import std.core.Option.{None, Option, Some}.
 import self_host.CanonicalToken.{CanonicalToken, CommentToken, ContextualKeywordToken, DocCommentToken, LowerIdentifierToken, ModuleDocCommentToken, StringToken, TokenCategory, UpperIdentifierToken}.
-
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.{Int, String}.
 
 @pure
-some_token(value: CanonicalToken): Option[CanonicalToken] -> Some(value).
+some_token(value: CanonicalToken): Option[CanonicalToken] ->
+    Some(value).
 
 @pure
-none_token(): Option[CanonicalToken] -> None.
+none_token(): Option[CanonicalToken] ->
+    None.
 
 @pure
 is_trivia(category: TokenCategory): Bool ->
@@ -32,7 +34,11 @@ is_name_token(value: CanonicalToken): Bool ->
 next_significant(tokens: List[CanonicalToken]): Option[CanonicalToken] ->
     case tokens {
         [] -> none_token();
-        [token | rest] -> if { is_trivia(token.category) -> next_significant(rest); true -> some_token(token) }
+        [token | rest] ->
+            if {
+                is_trivia(token.category) -> next_significant(rest);
+                true -> some_token(token)
+            }
     }.
 
 @pure
@@ -41,27 +47,38 @@ with_terminal(token: CanonicalToken, terminal: String): CanonicalToken ->
 
 @pure
 previous_is(previous: Option[CanonicalToken], terminal: String): Bool ->
-    case previous { Some(token) -> token.terminal == terminal; None -> false }.
+    case previous {
+        Some(token) -> token.terminal == terminal;
+        None -> false
+    }.
 
 @pure
 next_is(next: Option[CanonicalToken], terminal: String): Bool ->
-    case next { Some(token) -> token.terminal == terminal; None -> false }.
+    case next {
+        Some(token) -> token.terminal == terminal;
+        None -> false
+    }.
 
 @pure
 next_is_category(next: Option[CanonicalToken], category: TokenCategory): Bool ->
-    case next { Some(token) -> token.category == category; None -> false }.
+    case next {
+        Some(token) -> token.category == category;
+        None -> false
+    }.
 
 @pure
 tight_name_after(token: CanonicalToken, next: Option[CanonicalToken]): Bool ->
     case next {
-        Some(value) -> token.end_byte == value.start_byte and (is_name_token(value) or value.terminal == "#");
+        Some(value) ->
+            token.end_byte == value.start_byte and (is_name_token(value) or value.terminal == "#");
         None -> false
     }.
 
 @pure
 nominal_keyed_open(token: CanonicalToken, previous: Option[CanonicalToken]): Bool ->
     case previous {
-        Some(value) -> token.terminal == "{" and value.end_byte == token.start_byte and is_name(value.category);
+        Some(value) ->
+            token.terminal == "{" and value.end_byte == token.start_byte and is_name(value.category);
         None -> false
     }.
 
@@ -145,12 +162,13 @@ previous_is_tight_name(previous: Option[CanonicalToken], token: CanonicalToken):
 remote_call_tail(tokens: List[CanonicalToken], phase: Int): Bool ->
     case tokens {
         [] -> false;
-        [token | rest] -> if {
-            is_trivia(token.category) -> remote_call_tail(rest, phase);
-            phase == 0 and is_name(token.category) -> remote_call_tail(rest, 1);
-            phase == 1 and (token.terminal == "(" or token.terminal == "[") -> true;
-            true -> false
-        }
+        [token | rest] ->
+            if {
+                is_trivia(token.category) -> remote_call_tail(rest, phase);
+                phase == 0 and is_name(token.category) -> remote_call_tail(rest, 1);
+                phase == 1 and (token.terminal == "(" or token.terminal == "[") -> true;
+                true -> false
+            }
     }.
 
 @pure
@@ -174,20 +192,37 @@ negative_impl(token: CanonicalToken, previous: Option[CanonicalToken]): Bool ->
     token.text == "not" and previous_is(previous, "impl").
 
 @pure
-remote_call_colon(token: CanonicalToken, previous: Option[CanonicalToken], rest: List[CanonicalToken]): Bool ->
+remote_call_colon(
+    token: CanonicalToken,
+    previous: Option[CanonicalToken],
+    rest: List[CanonicalToken],
+): Bool ->
     token.terminal == ":" and previous_is_tight_name(previous, token) and remote_call_tail(rest, 0).
 
 @pure
-function_clause_open(token: CanonicalToken, previous: Option[CanonicalToken], rest: List[CanonicalToken]): Bool ->
-    token.terminal == "(" and balanced_followed_by(rest, "(", ")", 1, "->") and previous_is_tight_name(previous, token).
+function_clause_open(
+    token: CanonicalToken,
+    previous: Option[CanonicalToken],
+    rest: List[CanonicalToken],
+): Bool ->
+    token.terminal == "("
+        and balanced_followed_by(rest, "(", ")", 1, "->")
+        and previous_is_tight_name(previous, token).
 
 @pure
 lambda_open(token: CanonicalToken, rest: List[CanonicalToken]): Bool ->
     token.terminal == "(" and balanced_followed_by(rest, "(", ")", 1, "->").
 
 @pure
-tight_bracket_followed_by(token: CanonicalToken, previous: Option[CanonicalToken], rest: List[CanonicalToken], expected: String): Bool ->
-    token.terminal == "[" and previous_is_tight_name(previous, token) and balanced_followed_by(rest, "[", "]", 1, expected).
+tight_bracket_followed_by(
+    token: CanonicalToken,
+    previous: Option[CanonicalToken],
+    rest: List[CanonicalToken],
+    expected: String,
+): Bool ->
+    token.terminal == "["
+        and previous_is_tight_name(previous, token)
+        and balanced_followed_by(rest, "[", "]", 1, expected).
 
 @pure
 contextualize_after_generic(
@@ -364,14 +399,16 @@ contextualize_one(
     rest: List[CanonicalToken],
 ): CanonicalToken ->
     if {
-        raw_quoted_text(token) ->
-            with_terminal(token, "raw-quoted-text");
+        raw_quoted_text(token) -> with_terminal(token, "raw-quoted-text");
         true -> contextualize_after_raw(token, previous, next, rest)
     }.
 
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
-    case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
 
 @pure
 next_previous(previous: Option[CanonicalToken], token: CanonicalToken): Option[CanonicalToken] ->
@@ -393,7 +430,9 @@ project_at(
             project_at(rest, next_previous(previous, token), [rewritten | output])
     }.
 
-/** Projects context-sensitive grammar terminals without changing token spans. */
+/**
+ * Projects context-sensitive grammar terminals without changing token spans.
+ */
 @pure
 pub project(tokens: List[CanonicalToken]): List[CanonicalToken] ->
     project_at(tokens, none_token(), List[CanonicalToken]()).

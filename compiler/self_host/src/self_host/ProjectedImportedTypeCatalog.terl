@@ -1,4 +1,6 @@
-/** Builds the type identities actually exposed by source imports. */
+/**
+ * Builds the type identities actually exposed by source imports.
+ */
 module self_host.ProjectedImportedTypeCatalog.
 
 import self_host.BackendSyntax.{BackendDeclaration, BackendModule}.
@@ -21,21 +23,29 @@ is_type_symbol(value: ExportedSymbol): Bool ->
 
 @pure
 selected_item(name: String, values: List[ImportItemSyntax]): Bool ->
-    case values { [] -> false; [value | rest] -> value.name == name or selected_item(name, rest) }.
+    case values {
+        [] -> false;
+        [value | rest] -> value.name == name or selected_item(name, rest)
+    }.
 
 @pure
 last(values: List[String], fallback: String): String ->
-    case values { [] -> fallback; [value | rest] -> last(rest, value) }.
+    case values {
+        [] -> fallback;
+        [value | rest] -> last(rest, value)
+    }.
 
 @pure
-module_alias(module_name: String): String -> last(String.split(module_name, "."), module_name).
+module_alias(module_name: String): String ->
+    last(String.split(module_name, "."), module_name).
 
 @pure
-qualified_names(module_name: String, symbol_name: String): List[String] -> [
-    symbol_name,
-    String.concat([module_alias(module_name), ".", symbol_name]),
-    String.concat([module_name, ".", symbol_name]),
-].
+qualified_names(module_name: String, symbol_name: String): List[String] ->
+    [
+        symbol_name,
+        String.concat([module_alias(module_name), ".", symbol_name]),
+        String.concat([module_name, ".", symbol_name]),
+    ].
 
 @pure
 selected_names(imported: ImportSyntax, symbol: ExportedSymbol): List[String] ->
@@ -46,27 +56,31 @@ selected_names(imported: ImportSyntax, symbol: ExportedSymbol): List[String] ->
 
 @pure
 exact_module_names(imported: ImportSyntax, symbol: ExportedSymbol): List[String] ->
-    if { imported.is_selected -> selected_names(imported, symbol); true -> qualified_names(imported.module_name, symbol.name) }.
+    if {
+        imported.is_selected -> selected_names(imported, symbol);
+        true -> qualified_names(imported.module_name, symbol.name)
+    }.
 
 @pure
-direct_symbol_names(imported: ImportSyntax, module_name: String, symbol: ExportedSymbol): List[String] ->
+direct_symbol_names(
+    imported: ImportSyntax,
+    module_name: String,
+    symbol: ExportedSymbol,
+): List[String] ->
     if {
         imported.module_name == String.concat([module_name, ".", symbol.name]) -> [symbol.name];
         true -> List[String]()
     }.
 
 @pure
-selected_submodule_at(
-    module_name: String,
-    parent: String,
-    values: List[ImportItemSyntax],
-): Bool ->
+selected_submodule_at(module_name: String, parent: String, values: List[ImportItemSyntax]): Bool ->
     case values {
         [] -> false;
-        [value | rest] -> if {
-            module_name == String.concat([parent, ".", value.name]) -> true;
-            true -> selected_submodule_at(module_name, parent, rest)
-        }
+        [value | rest] ->
+            if {
+                module_name == String.concat([parent, ".", value.name]) -> true;
+                true -> selected_submodule_at(module_name, parent, rest)
+            }
     }.
 
 @pure
@@ -74,7 +88,11 @@ selected_submodule(module_name: String, imported: ImportSyntax): Bool ->
     selected_submodule_at(module_name, imported.module_name, imported.items).
 
 @pure
-names_for_import(imported: ImportSyntax, module_name: String, symbol: ExportedSymbol): List[String] ->
+names_for_import(
+    imported: ImportSyntax,
+    module_name: String,
+    symbol: ExportedSymbol,
+): List[String] ->
     if {
         not imported.valid or not is_type_symbol(symbol) -> List[String]();
         imported.module_name == module_name -> exact_module_names(imported, symbol);
@@ -84,7 +102,10 @@ names_for_import(imported: ImportSyntax, module_name: String, symbol: ExportedSy
 
 @pure
 append(left: List[String], right: List[String]): List[String] ->
-    case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
 
 @pure
 symbol_import_names(
@@ -94,19 +115,18 @@ symbol_import_names(
 ): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> append(
-            names_for_import(imported, module_name, value),
-            symbol_import_names(imported, module_name, rest),
-        )
+        [value | rest] ->
+            append(
+                names_for_import(imported, module_name, value),
+                symbol_import_names(imported, module_name, rest),
+            )
     }.
 
 @pure
-declaration_import_names(
-    value: BackendDeclaration,
-    interface: ModuleInterface,
-): List[String] ->
+declaration_import_names(value: BackendDeclaration, interface: ModuleInterface): List[String] ->
     case value.payload {
-        ImportPayload(imported) -> symbol_import_names(imported, interface.module_name, interface.symbols);
+        ImportPayload(imported) ->
+            symbol_import_names(imported, interface.module_name, interface.symbols);
         _ -> List[String]()
     }.
 
@@ -117,10 +137,11 @@ interface_import_names(
 ): List[String] ->
     case declarations {
         [] -> List[String]();
-        [value | rest] -> append(
-            declaration_import_names(value, interface),
-            interface_import_names(rest, interface),
-        )
+        [value | rest] ->
+            append(
+                declaration_import_names(value, interface),
+                interface_import_names(rest, interface),
+            )
     }.
 
 @pure
@@ -130,28 +151,23 @@ interfaces_at(
 ): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> append(
-            interface_import_names(declarations, value),
-            interfaces_at(declarations, rest),
-        )
+        [value | rest] ->
+            append(interface_import_names(declarations, value), interfaces_at(declarations, rest))
     }.
 
-/** Returns only imported type identities, including legal qualified spellings. */
+/**
+ * Returns only imported type identities, including legal qualified spellings.
+ */
 @pure
 pub build(source: BackendModule, interfaces: List[ModuleInterface]): List[String] ->
     interfaces_at(source.declarations, interfaces).
 
 @pure
-bindings_for_names(
-    names: List[String],
-    canonical_name: String,
-): List[TypeIdentityBinding] ->
+bindings_for_names(names: List[String], canonical_name: String): List[TypeIdentityBinding] ->
     case names {
         [] -> List[TypeIdentityBinding]();
-        [name | rest] -> [
-            TypeIdentityBinding(name, canonical_name)
-            | bindings_for_names(rest, canonical_name)
-        ]
+        [name | rest] ->
+            [TypeIdentityBinding(name, canonical_name) | bindings_for_names(rest, canonical_name)]
     }.
 
 @pure
@@ -162,16 +178,17 @@ symbol_import_bindings(
 ): List[TypeIdentityBinding] ->
     case values {
         [] -> List[TypeIdentityBinding]();
-        [value | rest] -> if {
-            not is_type_symbol(value) -> symbol_import_bindings(imported, module_name, rest);
-            true -> append_bindings(
-                bindings_for_names(
-                    names_for_import(imported, module_name, value),
-                    String.concat([module_name, ".", value.name]),
-                ),
-                symbol_import_bindings(imported, module_name, rest),
-            )
-        }
+        [value | rest] ->
+            if {
+                not is_type_symbol(value) -> symbol_import_bindings(imported, module_name, rest);
+                true -> append_bindings(
+                    bindings_for_names(
+                        names_for_import(imported, module_name, value),
+                        String.concat([module_name, ".", value.name]),
+                    ),
+                    symbol_import_bindings(imported, module_name, rest),
+                )
+            }
     }.
 
 @pure
@@ -179,7 +196,10 @@ append_bindings(
     left: List[TypeIdentityBinding],
     right: List[TypeIdentityBinding],
 ): List[TypeIdentityBinding] ->
-    case left { [] -> right; [value | rest] -> [value | append_bindings(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append_bindings(rest, right)]
+    }.
 
 @pure
 declaration_import_bindings(
@@ -187,7 +207,8 @@ declaration_import_bindings(
     interface: ModuleInterface,
 ): List[TypeIdentityBinding] ->
     case value.payload {
-        ImportPayload(imported) -> symbol_import_bindings(imported, interface.module_name, interface.symbols);
+        ImportPayload(imported) ->
+            symbol_import_bindings(imported, interface.module_name, interface.symbols);
         _ -> List[TypeIdentityBinding]()
     }.
 
@@ -198,10 +219,11 @@ interface_import_bindings(
 ): List[TypeIdentityBinding] ->
     case declarations {
         [] -> List[TypeIdentityBinding]();
-        [value | rest] -> append_bindings(
-            declaration_import_bindings(value, interface),
-            interface_import_bindings(rest, interface),
-        )
+        [value | rest] ->
+            append_bindings(
+                declaration_import_bindings(value, interface),
+                interface_import_bindings(rest, interface),
+            )
     }.
 
 @pure
@@ -211,15 +233,19 @@ bindings_at(
 ): List[TypeIdentityBinding] ->
     case values {
         [] -> List[TypeIdentityBinding]();
-        [value | rest] -> append_bindings(
-            interface_import_bindings(declarations, value),
-            bindings_at(declarations, rest),
-        )
+        [value | rest] ->
+            append_bindings(
+                interface_import_bindings(declarations, value),
+                bindings_at(declarations, rest),
+            )
     }.
 
-/** Returns each legal imported spelling with its unique semantic identity. */
+/**
+ * Returns each legal imported spelling with its unique semantic identity.
+ */
 @pure
 pub build_bindings(
     source: BackendModule,
     interfaces: List[ModuleInterface],
-): List[TypeIdentityBinding] -> bindings_at(source.declarations, interfaces).
+): List[TypeIdentityBinding] ->
+    bindings_at(source.declarations, interfaces).

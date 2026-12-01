@@ -1,13 +1,11 @@
-/** Semantic coverage and binding checks for projected patterns. */
+/**
+ * Semantic coverage and binding checks for projected patterns.
+ */
 module self_host.ProjectedPatternSemantics.
 
-import std.core.String.
-
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
-
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-
 
 pub struct ProjectedPatternClause {
     pattern: ProjectedExpressionNode,
@@ -16,9 +14,8 @@ pub struct ProjectedPatternClause {
 
 pub constructor ProjectedPatternClause {
     (pattern: ProjectedExpressionNode, has_guard: Bool): ProjectedPatternClause ->
-        ProjectedPatternClause { pattern: pattern, has_guard: has_guard }
+        ProjectedPatternClause {pattern: pattern, has_guard: has_guard}
 }.
-
 
 pub struct ProjectedPatternCoverage {
     exhaustive: Bool,
@@ -37,7 +34,6 @@ pub constructor ProjectedPatternCoverage {
         }
 }.
 
-
 pub struct ProjectedCaseSemantics {
     valid: Bool,
     coverage: ProjectedPatternCoverage,
@@ -46,13 +42,8 @@ pub struct ProjectedCaseSemantics {
 
 pub constructor ProjectedCaseSemantics {
     (valid: Bool, coverage: ProjectedPatternCoverage, message: String): ProjectedCaseSemantics ->
-        ProjectedCaseSemantics {
-            valid: valid,
-            coverage: coverage,
-            message: message,
-        }
+        ProjectedCaseSemantics {valid: valid, coverage: coverage, message: message}
 }.
-
 
 struct CoverageState {
     catch_all: Bool,
@@ -69,7 +60,6 @@ constructor CoverageState {
         }
 }.
 
-
 struct ClauseCollection {
     valid: Bool,
     clauses: List[ProjectedPatternClause],
@@ -78,9 +68,8 @@ struct ClauseCollection {
 
 constructor ClauseCollection {
     (valid: Bool, clauses: List[ProjectedPatternClause], message: String): ClauseCollection ->
-        ClauseCollection { valid: valid, clauses: clauses, message: message }
+        ClauseCollection {valid: valid, clauses: clauses, message: message}
 }.
-
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
@@ -103,18 +92,23 @@ all_irrefutable(values: List[ProjectedExpressionNode]): Bool ->
         [value | rest] -> irrefutable(value) and all_irrefutable(rest)
     }.
 
-/** Returns whether a pattern accepts every value admitted by its position. */
+/**
+ * Returns whether a pattern accepts every value admitted by its position.
+ */
 @pure
 pub irrefutable(value: ProjectedExpressionNode): Bool ->
     value.kind == "wildcard-pattern"
         or value.kind == "binding-pattern"
-        or (value.kind == "pattern" and wrapper_irrefutable(value.children))
-        or (value.kind == "typed-pattern" and value.children == [])
-        or (value.kind == "patterns" and all_irrefutable(value.children)).
+        or value.kind == "pattern" and wrapper_irrefutable(value.children)
+        or value.kind == "typed-pattern" and value.children == []
+        or value.kind == "patterns" and all_irrefutable(value.children).
 
 @pure
 wrapper_irrefutable(values: List[ProjectedExpressionNode]): Bool ->
-    case values { [value] -> irrefutable(value); _ -> false }.
+    case values {
+        [value] -> irrefutable(value);
+        _ -> false
+    }.
 
 @pure
 total_constructor(value: ProjectedExpressionNode): Bool ->
@@ -146,26 +140,44 @@ next_covered(state: CoverageState, key: String): List[String] ->
 
 @pure
 already_unreachable(state: CoverageState, index: Int): Int ->
-    if { state.unreachable_clause >= 0 -> state.unreachable_clause; true -> index }.
+    if {
+        state.unreachable_clause >= 0 -> state.unreachable_clause;
+        true -> index
+    }.
 
 @pure
 clause_unreachable(state: CoverageState, clause: ProjectedPatternClause, key: String): Bool ->
-    state.catch_all or (not clause.has_guard and key != "" and contains(state.covered, key)).
+    state.catch_all or not clause.has_guard and key != "" and contains(state.covered, key).
 
 @pure
-advance_coverage(state: CoverageState, clause: ProjectedPatternClause, index: Int): CoverageState ->
+advance_coverage(
+    state: CoverageState,
+    clause: ProjectedPatternClause,
+    index: Int,
+): CoverageState ->
     let key = covered_key(clause.pattern);
     let unreachable = clause_unreachable(state, clause, key);
-    let catch_all = state.catch_all or (not clause.has_guard and irrefutable(clause.pattern));
-    let covered = if { clause.has_guard -> state.covered; true -> next_covered(state, key) };
+    let catch_all = state.catch_all or not clause.has_guard and irrefutable(clause.pattern);
+    let covered =
+        if {
+            clause.has_guard -> state.covered;
+            true -> next_covered(state, key)
+        };
     CoverageState(
         catch_all,
         covered,
-        if { unreachable -> already_unreachable(state, index); true -> state.unreachable_clause },
+        if {
+            unreachable -> already_unreachable(state, index);
+            true -> state.unreachable_clause
+        },
     ).
 
 @pure
-coverage_state(values: List[ProjectedPatternClause], index: Int, state: CoverageState): CoverageState ->
+coverage_state(
+    values: List[ProjectedPatternClause],
+    index: Int,
+    state: CoverageState,
+): CoverageState ->
     case values {
         [] -> state;
         [value | rest] -> coverage_state(rest, index + 1, advance_coverage(state, value, index))
@@ -175,10 +187,11 @@ coverage_state(values: List[ProjectedPatternClause], index: Int, state: Coverage
 missing(values: List[String], covered: List[String]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> if {
-            contains(covered, value) -> missing(rest, covered);
-            true -> [value | missing(rest, covered)]
-        }
+        [value | rest] ->
+            if {
+                contains(covered, value) -> missing(rest, covered);
+                true -> [value | missing(rest, covered)]
+            }
     }.
 
 @pure
@@ -192,8 +205,7 @@ typed_binding_name(value: ProjectedExpressionNode): String ->
 binding_name(value: ProjectedExpressionNode): String ->
     if {
         value.kind == "binding-pattern" -> value.text;
-        value.kind == "typed-pattern" or value.kind == "string-capture-segment" ->
-            typed_binding_name(value);
+        value.kind == "typed-pattern" or value.kind == "string-capture-segment" -> typed_binding_name(value);
         true -> ""
     }.
 
@@ -216,10 +228,11 @@ child_binding_names(values: List[ProjectedExpressionNode]): List[String] ->
 first_duplicate(values: List[String], seen: List[String]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if {
-            contains(seen, value) -> value;
-            true -> first_duplicate(rest, [value | seen])
-        }
+        [value | rest] ->
+            if {
+                contains(seen, value) -> value;
+                true -> first_duplicate(rest, [value | seen])
+            }
     }.
 
 @pure
@@ -228,37 +241,47 @@ first_clause_duplicate(values: List[ProjectedPatternClause]): String ->
         [] -> "";
         [value | rest] ->
             let duplicate = first_duplicate(binding_names(value.pattern), List[String]());
-            if { duplicate == "" -> first_clause_duplicate(rest); true -> duplicate }
+            if {
+                duplicate == "" -> first_clause_duplicate(rest);
+                true -> duplicate
+            }
     }.
 
-/** Computes finite-constructor coverage without counting guarded clauses as total. */
+/**
+ * Computes finite-constructor coverage without counting guarded clauses as total.
+ */
 @pure
 pub analyze(
     clauses: List[ProjectedPatternClause],
     constructors: List[String],
 ): ProjectedPatternCoverage ->
-    let state = coverage_state(
-        clauses,
-        0,
-        CoverageState(false, List[String](), -1),
-    );
-    let missing_constructors = if {
-        state.catch_all -> List[String]();
-        true -> missing(constructors, state.covered)
-    };
+    let state = coverage_state(clauses, 0, CoverageState(false, List[String](), -1));
+    let missing_constructors =
+        if {
+            state.catch_all -> List[String]();
+            true -> missing(constructors, state.covered)
+        };
     ProjectedPatternCoverage(
-        state.catch_all or (constructors != [] and missing_constructors == []),
+        state.catch_all or constructors != [] and missing_constructors == [],
         state.unreachable_clause,
         missing_constructors,
         first_clause_duplicate(clauses),
     ).
 
 @pure
-collect_clause(value: ProjectedExpressionNode, rest: List[ProjectedExpressionNode]): ClauseCollection ->
+collect_clause(
+    value: ProjectedExpressionNode,
+    rest: List[ProjectedExpressionNode],
+): ClauseCollection ->
     if {
         value.kind != "clause" -> ClauseCollection(false, List[ProjectedPatternClause](), "case child is not a clause");
         true -> case value.children {
-            [] -> ClauseCollection(false, List[ProjectedPatternClause](), "case clause has no pattern");
+            [] ->
+                ClauseCollection(
+                    false,
+                    List[ProjectedPatternClause](),
+                    "case clause has no pattern",
+                );
             [pattern | _children] ->
                 let remaining = collect_clauses(rest);
                 ClauseCollection(
@@ -278,18 +301,13 @@ collect_clauses(values: List[ProjectedExpressionNode]): ClauseCollection ->
 
 @pure
 invalid_case(message: String): ProjectedCaseSemantics ->
-    ProjectedCaseSemantics(
-        false,
-        ProjectedPatternCoverage(false, -1, List[String](), ""),
-        message,
-    ).
+    ProjectedCaseSemantics(false, ProjectedPatternCoverage(false, -1, List[String](), ""), message).
 
-/** Applies pattern semantics directly to one projected case-expression tree. */
+/**
+ * Applies pattern semantics directly to one projected case-expression tree.
+ */
 @pure
-pub analyze_case(
-    value: ProjectedExpressionNode,
-    constructors: List[String],
-): ProjectedCaseSemantics ->
+pub analyze_case(value: ProjectedExpressionNode, constructors: List[String]): ProjectedCaseSemantics ->
     if {
         value.kind != "case" -> invalid_case("expression is not a case");
         true -> case value.children {

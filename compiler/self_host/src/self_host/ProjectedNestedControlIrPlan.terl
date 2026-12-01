@@ -116,16 +116,18 @@ nested_let_if_two(
             parameters,
         );
     let result_type = nested_if_result_type(source, first_body_plan, second_body_plan, facts, parameters);
-    let continuation_parameters = append_ir_parameters(
-        parameters,
-        pattern_parameters(pattern, result_type, facts, parameters),
-    );
-    let continuation_plan = lower_expression(
-        continuation,
-        source_id + node_size(source),
-        facts,
-        continuation_parameters,
-    );
+    let continuation_parameters =
+        append_ir_parameters(
+            parameters,
+            pattern_parameters(pattern, result_type, facts, parameters),
+        );
+    let continuation_plan =
+        lower_expression(
+            continuation,
+            source_id + node_size(source),
+            facts,
+            continuation_parameters,
+        );
     nested_if_cfg(
         pattern,
         register(source_id),
@@ -183,11 +185,7 @@ pub struct ExpressionNodeTriple {
 }.
 
 pub constructor ExpressionNodeTriple {
-    (
-        first: ProjectedExpressionNode,
-        second: ProjectedExpressionNode,
-        third: ProjectedExpressionNode,
-    ): ExpressionNodeTriple ->
+    (first: ProjectedExpressionNode, second: ProjectedExpressionNode, third: ProjectedExpressionNode): ExpressionNodeTriple ->
         ExpressionNodeTriple {first: first, second: second, third: third}
 }.
 
@@ -199,12 +197,7 @@ pub struct ExpressionNodeQuad {
 }.
 
 pub constructor ExpressionNodeQuad {
-    (
-        first: ProjectedExpressionNode,
-        second: ProjectedExpressionNode,
-        third: ProjectedExpressionNode,
-        fourth: ProjectedExpressionNode,
-    ): ExpressionNodeQuad ->
+    (first: ProjectedExpressionNode, second: ProjectedExpressionNode, third: ProjectedExpressionNode, fourth: ProjectedExpressionNode): ExpressionNodeQuad ->
         ExpressionNodeQuad {first: first, second: second, third: third, fourth: fourth}
 }.
 

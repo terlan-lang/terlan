@@ -1,17 +1,15 @@
-/** Derives actor continuation captures from split typed Core IR control flow. */
+/**
+ * Derives actor continuation captures from split typed Core IR control flow.
+ */
 module self_host.SelfHostActorLiveness.
-
-import std.core.String.
 
 import self_host.SelfHostActorCallExtraction.{ActorCallObservation, ActorVisibleValue}.
 import self_host.SelfHostActorCallPlan.{ActorCalleeEntry}.
 import self_host.SelfHostActorCfgSplit.{ActorSplitAnchor}.
 import self_host.SelfHostIrSyntax.{IrBlock, IrFunction, IrInstruction, IrParameter}.
-
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, Int, String}.
-
 
 pub struct ActorResolvedCallee {
     result_name: String,
@@ -32,7 +30,6 @@ pub constructor ActorResolvedCallee {
         }
 }.
 
-
 pub struct ActorObservationPlan {
     valid: Bool,
     observations: List[ActorCallObservation],
@@ -41,21 +38,22 @@ pub struct ActorObservationPlan {
 
 pub constructor ActorObservationPlan {
     (valid: Bool, observations: List[ActorCallObservation], diagnostics: List[String]): ActorObservationPlan ->
-        ActorObservationPlan {
-            valid: valid,
-            observations: observations,
-            diagnostics: diagnostics,
-        }
+        ActorObservationPlan {valid: valid, observations: observations, diagnostics: diagnostics}
 }.
-
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
-    case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
 
 @pure
 contains(value: String, values: List[String]): Bool ->
-    case values { [] -> false; [current | rest] -> current == value or contains(value, rest) }.
+    case values {
+        [] -> false;
+        [current | rest] -> current == value or contains(value, rest)
+    }.
 
 @pure
 unique(values: List[String], seen: List[String]): List[String] ->
@@ -69,7 +67,11 @@ unique(values: List[String], seen: List[String]): List[String] ->
 block_named(label: String, values: List[IrBlock]): Option[IrBlock] ->
     case values {
         [] -> None;
-        [value | rest] -> if { value.label == label -> Some(value); true -> block_named(label, rest) }
+        [value | rest] ->
+            if {
+                value.label == label -> Some(value);
+                true -> block_named(label, rest)
+            }
     }.
 
 @pure
@@ -80,10 +82,8 @@ reachable_targets(
 ): List[String] ->
     case targets {
         [] -> List[String]();
-        [value | rest] -> append(
-            reachable(value, blocks, path),
-            reachable_targets(rest, blocks, path),
-        )
+        [value | rest] ->
+            append(reachable(value, blocks, path), reachable_targets(rest, blocks, path))
     }.
 
 @pure
@@ -92,11 +92,8 @@ reachable(label: String, blocks: List[IrBlock], path: List[String]): List[String
         contains(label, path) -> List[String]();
         true -> case block_named(label, blocks) {
             None -> List[String]();
-            Some(block) -> [label | reachable_targets(
-                block.terminator.targets,
-                blocks,
-                [label | path],
-            )]
+            Some(block) ->
+                [label | reachable_targets(block.terminator.targets, blocks, [label | path])]
         }
     }.
 
@@ -111,10 +108,11 @@ parameter_values(values: List[IrParameter]): List[ActorVisibleValue] ->
 instruction_values(values: List[IrInstruction]): List[ActorVisibleValue] ->
     case values {
         [] -> List[ActorVisibleValue]();
-        [value | rest] -> case value.result {
-            Some(name) -> [ActorVisibleValue(name, value.type_name) | instruction_values(rest)];
-            None -> instruction_values(rest)
-        }
+        [value | rest] ->
+            case value.result {
+                Some(name) -> [ActorVisibleValue(name, value.type_name) | instruction_values(rest)];
+                None -> instruction_values(rest)
+            }
     }.
 
 @pure
@@ -126,7 +124,10 @@ block_values(values: List[IrBlock]): List[ActorVisibleValue] ->
 
 @pure
 value_names(values: List[ActorVisibleValue]): List[String] ->
-    case values { [] -> List[String](); [value | rest] -> [value.name | value_names(rest)] }.
+    case values {
+        [] -> List[String]();
+        [value | rest] -> [value.name | value_names(rest)]
+    }.
 
 @pure
 known_operands(values: List[String], known: List[String]): List[String] ->
@@ -140,49 +141,52 @@ known_operands(values: List[String], known: List[String]): List[String] ->
 instruction_uses(values: List[IrInstruction], known: List[String]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> append(
-            known_operands(value.operands, known),
-            instruction_uses(rest, known),
-        )
+        [value | rest] ->
+            append(known_operands(value.operands, known), instruction_uses(rest, known))
     }.
 
 @pure
 instruction_definitions(values: List[IrInstruction]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> case value.result {
-            Some(name) -> [name | instruction_definitions(rest)];
-            None -> instruction_definitions(rest)
-        }
+        [value | rest] ->
+            case value.result {
+                Some(name) -> [name | instruction_definitions(rest)];
+                None -> instruction_definitions(rest)
+            }
     }.
 
 @pure
 reachable_uses(labels: List[String], blocks: List[IrBlock], known: List[String]): List[String] ->
     case labels {
         [] -> List[String]();
-        [label | rest] -> case block_named(label, blocks) {
-            None -> reachable_uses(rest, blocks, known);
-            Some(block) -> append(
-                instruction_uses(block.instructions, known),
-                append(
-                    known_operands(block.terminator.operands, known),
-                    reachable_uses(rest, blocks, known),
-                ),
-            )
-        }
+        [label | rest] ->
+            case block_named(label, blocks) {
+                None -> reachable_uses(rest, blocks, known);
+                Some(block) ->
+                    append(
+                        instruction_uses(block.instructions, known),
+                        append(
+                            known_operands(block.terminator.operands, known),
+                            reachable_uses(rest, blocks, known),
+                        ),
+                    )
+            }
     }.
 
 @pure
 reachable_definitions(labels: List[String], blocks: List[IrBlock]): List[String] ->
     case labels {
         [] -> List[String]();
-        [label | rest] -> case block_named(label, blocks) {
-            None -> reachable_definitions(rest, blocks);
-            Some(block) -> append(
-                instruction_definitions(block.instructions),
-                reachable_definitions(rest, blocks),
-            )
-        }
+        [label | rest] ->
+            case block_named(label, blocks) {
+                None -> reachable_definitions(rest, blocks);
+                Some(block) ->
+                    append(
+                        instruction_definitions(block.instructions),
+                        reachable_definitions(rest, blocks),
+                    )
+            }
     }.
 
 @pure
@@ -197,30 +201,33 @@ free_uses(uses: List[String], definitions: List[String], output: List[String]): 
 instruction_for(result_name: String, blocks: List[IrBlock]): Option[IrInstruction] ->
     case blocks {
         [] -> None;
-        [block | rest] -> case instruction_for_at(result_name, block.instructions) {
-            Some(value) -> Some(value);
-            None -> instruction_for(result_name, rest)
-        }
+        [block | rest] ->
+            case instruction_for_at(result_name, block.instructions) {
+                Some(value) -> Some(value);
+                None -> instruction_for(result_name, rest)
+            }
     }.
 
 @pure
 instruction_for_at(result_name: String, values: List[IrInstruction]): Option[IrInstruction] ->
     case values {
         [] -> None;
-        [value | rest] -> case value.result {
-            Some(name) where name == result_name -> Some(value);
-            _ -> instruction_for_at(result_name, rest)
-        }
+        [value | rest] ->
+            case value.result {
+                Some(name) where name == result_name -> Some(value);
+                _ -> instruction_for_at(result_name, rest)
+            }
     }.
 
 @pure
 callee_for(result_name: String, values: List[ActorResolvedCallee]): Option[ActorResolvedCallee] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            value.result_name == result_name -> Some(value);
-            true -> callee_for(result_name, rest)
-        }
+        [value | rest] ->
+            if {
+                value.result_name == result_name -> Some(value);
+                true -> callee_for(result_name, rest)
+            }
     }.
 
 @pure
@@ -233,31 +240,34 @@ observation(
     case instruction_for(anchor.result_name, function.blocks) {
         None -> None;
         Some(call) ->
-            let labels = unique(
-                reachable(anchor.continuation_block, function.blocks, List[String]()),
-                List[String](),
-            );
+            let labels =
+                unique(
+                    reachable(anchor.continuation_block, function.blocks, List[String]()),
+                    List[String](),
+                );
             let known = value_names(visible);
             let uses = reachable_uses(labels, function.blocks, known);
             let definitions = reachable_definitions(labels, function.blocks);
-            Some(ActorCallObservation(
-                function.module_name,
-                function.name,
-                function.arity,
-                anchor.continuation_ordinal,
-                anchor.native_call_index,
-                anchor.call_block,
-                anchor.result_name,
-                callee.module_name,
-                callee.function_name,
-                callee.arity,
-                visible,
-                free_uses(uses, definitions, List[String]()),
-                call.type_name,
-                function.return_type,
-                anchor.continuation_block,
-                callee.entries,
-            ))
+            Some(
+                ActorCallObservation(
+                    function.module_name,
+                    function.name,
+                    function.arity,
+                    anchor.continuation_ordinal,
+                    anchor.native_call_index,
+                    anchor.call_block,
+                    anchor.result_name,
+                    callee.module_name,
+                    callee.function_name,
+                    callee.arity,
+                    visible,
+                    free_uses(uses, definitions, List[String]()),
+                    call.type_name,
+                    function.return_type,
+                    anchor.continuation_block,
+                    callee.entries,
+                ),
+            )
     }.
 
 @pure
@@ -272,31 +282,55 @@ observations_at(
         [anchor | rest] ->
             let remaining = observations_at(function, rest, callees, visible);
             case callee_for(anchor.result_name, callees) {
-                None -> ActorObservationPlan(
-                    false,
-                    remaining.observations,
-                    append([
-                        String.concat(["actor call `", anchor.result_name, "` has no resolved callee contract"]),
-                    ], remaining.diagnostics),
-                );
-                Some(callee) -> case observation(function, anchor, callee, visible) {
-                    None -> ActorObservationPlan(
+                None ->
+                    ActorObservationPlan(
                         false,
                         remaining.observations,
-                        append([
-                            String.concat(["actor call instruction `", anchor.result_name, "` is absent"]),
-                        ], remaining.diagnostics),
+                        append(
+                            [
+                                String.concat(
+                                    [
+                                        "actor call `",
+                                        anchor.result_name,
+                                        "` has no resolved callee contract",
+                                    ],
+                                ),
+                            ],
+                            remaining.diagnostics,
+                        ),
                     );
-                    Some(value) -> ActorObservationPlan(
-                        remaining.valid,
-                        [value | remaining.observations],
-                        remaining.diagnostics,
-                    )
-                }
+                Some(callee) ->
+                    case observation(function, anchor, callee, visible) {
+                        None ->
+                            ActorObservationPlan(
+                                false,
+                                remaining.observations,
+                                append(
+                                    [
+                                        String.concat(
+                                            [
+                                                "actor call instruction `",
+                                                anchor.result_name,
+                                                "` is absent",
+                                            ],
+                                        ),
+                                    ],
+                                    remaining.diagnostics,
+                                ),
+                            );
+                        Some(value) ->
+                            ActorObservationPlan(
+                                remaining.valid,
+                                [value | remaining.observations],
+                                remaining.diagnostics,
+                            )
+                    }
             }
     }.
 
-/** Produces typed call observations from split CFG reachability and resolved callees. */
+/**
+ * Produces typed call observations from split CFG reachability and resolved callees.
+ */
 @pure
 pub observations(
     function: IrFunction,

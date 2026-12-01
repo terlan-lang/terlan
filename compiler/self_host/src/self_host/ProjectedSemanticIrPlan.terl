@@ -1113,11 +1113,7 @@ root_case_two_both_embedded_blocks(
                     SemanticBlockPlan(
                         "root_case_unreachable",
                         List[SemanticInstructionPlan](),
-                        SemanticTerminatorPlan(
-                            "unreachable",
-                            List[String](),
-                            List[String](),
-                        ),
+                        SemanticTerminatorPlan("unreachable", List[String](), List[String]()),
                     ),
                     SemanticBlockPlan(
                         "root_case_join",
@@ -1692,11 +1688,7 @@ handler_region(
                             SemanticBlockPlan(
                                 return_label,
                                 List[SemanticInstructionPlan](),
-                                SemanticTerminatorPlan(
-                                    "return",
-                                    [embedded.result],
-                                    List[String](),
-                                ),
+                                SemanticTerminatorPlan("return", [embedded.result], List[String]()),
                             ),
                         ],
                     ),

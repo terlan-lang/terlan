@@ -1,28 +1,28 @@
-/** Deterministic declaration-level semantic analysis for the self-hosted frontend. */
+/**
+ * Deterministic declaration-level semantic analysis for the self-hosted frontend.
+ */
 module self_host.SemanticAnalysis.
 
-
-import std.core.Option.{None, Option, Some}.
-import self_host.FunctionSyntax.{FunctionSyntax}.
-import self_host.Delimited.
 import self_host.ImportSyntax.{ImportItemSyntax, ImportSyntax}.
-import self_host.ParameterSyntax.{ParameterSyntax}.
 import self_host.SemanticSyntax.{DuplicateCallable, DuplicateDeclaration, InterfaceSource, InvalidDeclaration, InvalidSourceExport, MissingExportDefinition, ModuleSource, SemanticDiagnostic, SemanticModule, SemanticSourceKind, SemanticSymbol, TraitConformanceDiagnostic}.
 import self_host.Syntax.{ExportDeclaration, FunctionDeclaration, MethodDeclaration, OpaqueTypeDeclaration, StructDeclaration, TypeDeclaration}.
 import self_host.TraitImplSyntax.{ImplConstantSyntax, TraitImplSyntax}.
 import self_host.TraitSyntax.{TraitConstantSyntax, TraitMethodSyntax, TraitSyntax}.
 import self_host.TypedModuleSyntax.{ImportPayload, TraitImplPayload, TraitPayload, TypedDeclaration, TypedModule}.
-
-
+import self_host.{CallableArity, Delimited, ExportReferenceLowering, FunctionSyntax, ParameterSyntax}.
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.String.
-import self_host.ExportReferenceLowering.
-import self_host.CallableArity.
 
+import type self_host.Syntax.{DeclarationClass}.
+import type self_host.TypeSyntax.{TypeParse}.
 
 @pure
 arity_matches(actual: Option[Int], expected: Int): Bool ->
-    case actual { Some(value) -> value == expected; None -> false }.
+    case actual {
+        Some(value) -> value == expected;
+        None -> false
+    }.
 
 struct AnalysisState {
     valid: Bool,
@@ -32,40 +32,52 @@ struct AnalysisState {
 
 constructor AnalysisState {
     (valid: Bool, symbols: List[SemanticSymbol], diagnostics: List[SemanticDiagnostic]): AnalysisState ->
-        AnalysisState {
-            valid: valid,
-            symbols: symbols,
-            diagnostics: diagnostics,
-        }
+        AnalysisState {valid: valid, symbols: symbols, diagnostics: diagnostics}
 }.
 
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
-    case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
+reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
 
 @pure
-is_type_class(class: self_host.Syntax.DeclarationClass): Bool ->
+is_type_class(class: DeclarationClass): Bool ->
     class == TypeDeclaration or class == OpaqueTypeDeclaration or class == StructDeclaration.
 
 @pure
-duplicate_type_after_value(value: SemanticSymbol, rest: List[SemanticSymbol], declaration: TypedDeclaration): Bool ->
+duplicate_type_after_value(
+    value: SemanticSymbol,
+    rest: List[SemanticSymbol],
+    declaration: TypedDeclaration,
+): Bool ->
     if {
         not is_type_class(declaration.class) -> contains_duplicate_type(rest, declaration);
         true -> duplicate_type_after_declaration(value, rest, declaration)
     }.
 
 @pure
-duplicate_type_after_declaration(value: SemanticSymbol, rest: List[SemanticSymbol], declaration: TypedDeclaration): Bool ->
+duplicate_type_after_declaration(
+    value: SemanticSymbol,
+    rest: List[SemanticSymbol],
+    declaration: TypedDeclaration,
+): Bool ->
     if {
         value.name == declaration.symbol_name -> true;
         true -> contains_duplicate_type(rest, declaration)
     }.
 
 @pure
-duplicate_type_head(value: SemanticSymbol, rest: List[SemanticSymbol], declaration: TypedDeclaration): Bool ->
+duplicate_type_head(
+    value: SemanticSymbol,
+    rest: List[SemanticSymbol],
+    declaration: TypedDeclaration,
+): Bool ->
     if {
         not is_type_class(value.class) -> contains_duplicate_type(rest, declaration);
         true -> duplicate_type_after_value(value, rest, declaration)
@@ -79,32 +91,48 @@ contains_duplicate_type(values: List[SemanticSymbol], declaration: TypedDeclarat
     }.
 
 @pure
-is_callable_class(class: self_host.Syntax.DeclarationClass): Bool ->
+is_callable_class(class: DeclarationClass): Bool ->
     class == FunctionDeclaration or class == MethodDeclaration.
 
 @pure
-identical_after_name(value: SemanticSymbol, rest: List[SemanticSymbol], declaration: TypedDeclaration): Bool ->
+identical_after_name(
+    value: SemanticSymbol,
+    rest: List[SemanticSymbol],
+    declaration: TypedDeclaration,
+): Bool ->
     if {
         value.identity == declaration.semantic_identity -> true;
         true -> contains_identical_callable(rest, declaration)
     }.
 
 @pure
-identical_after_declaration(value: SemanticSymbol, rest: List[SemanticSymbol], declaration: TypedDeclaration): Bool ->
+identical_after_declaration(
+    value: SemanticSymbol,
+    rest: List[SemanticSymbol],
+    declaration: TypedDeclaration,
+): Bool ->
     if {
         value.name != declaration.symbol_name -> contains_identical_callable(rest, declaration);
         true -> identical_after_name(value, rest, declaration)
     }.
 
 @pure
-identical_after_value(value: SemanticSymbol, rest: List[SemanticSymbol], declaration: TypedDeclaration): Bool ->
+identical_after_value(
+    value: SemanticSymbol,
+    rest: List[SemanticSymbol],
+    declaration: TypedDeclaration,
+): Bool ->
     if {
         not is_callable_class(declaration.class) -> contains_identical_callable(rest, declaration);
         true -> identical_after_declaration(value, rest, declaration)
     }.
 
 @pure
-identical_head(value: SemanticSymbol, rest: List[SemanticSymbol], declaration: TypedDeclaration): Bool ->
+identical_head(
+    value: SemanticSymbol,
+    rest: List[SemanticSymbol],
+    declaration: TypedDeclaration,
+): Bool ->
     if {
         not is_callable_class(value.class) -> contains_identical_callable(rest, declaration);
         true -> identical_after_value(value, rest, declaration)
@@ -119,58 +147,122 @@ contains_identical_callable(values: List[SemanticSymbol], declaration: TypedDecl
 
 @pure
 invalid(state: AnalysisState, declaration: TypedDeclaration): AnalysisState ->
-    AnalysisState(valid = false, symbols = state.symbols, diagnostics = [SemanticDiagnostic(InvalidDeclaration, declaration.message, declaration.symbol_name, declaration.span) | state.diagnostics]).
+    AnalysisState(
+        valid = false,
+        symbols = state.symbols,
+        diagnostics = [SemanticDiagnostic(
+    InvalidDeclaration,
+    declaration.message,
+    declaration.symbol_name,
+    declaration.span,
+) | state.diagnostics],
+    ).
 
 @pure
 duplicate(state: AnalysisState, declaration: TypedDeclaration): AnalysisState ->
-    AnalysisState(valid = false, symbols = state.symbols, diagnostics = [SemanticDiagnostic(DuplicateDeclaration, String.append("duplicate type declaration: ", declaration.symbol_name), declaration.symbol_name, declaration.span) | state.diagnostics]).
+    AnalysisState(
+        valid = false,
+        symbols = state.symbols,
+        diagnostics = [SemanticDiagnostic(
+    DuplicateDeclaration,
+    String.append("duplicate type declaration: ", declaration.symbol_name),
+    declaration.symbol_name,
+    declaration.span,
+) | state.diagnostics],
+    ).
 
 @pure
 duplicate_callable(state: AnalysisState, declaration: TypedDeclaration): AnalysisState ->
-    AnalysisState(valid = false, symbols = state.symbols, diagnostics = [SemanticDiagnostic(DuplicateCallable, String.append("duplicate function definition: ", declaration.symbol_name), declaration.symbol_name, declaration.span) | state.diagnostics]).
+    AnalysisState(
+        valid = false,
+        symbols = state.symbols,
+        diagnostics = [SemanticDiagnostic(
+    DuplicateCallable,
+    String.append("duplicate function definition: ", declaration.symbol_name),
+    declaration.symbol_name,
+    declaration.span,
+) | state.diagnostics],
+    ).
 
 @pure
 invalid_source_export(state: AnalysisState, declaration: TypedDeclaration): AnalysisState ->
-    AnalysisState(valid = false, symbols = state.symbols, diagnostics = [SemanticDiagnostic(InvalidSourceExport, "source export declarations are not part of canonical Terlan; use pub on declarations", declaration.symbol_name, declaration.span) | state.diagnostics]).
+    AnalysisState(
+        valid = false,
+        symbols = state.symbols,
+        diagnostics = [SemanticDiagnostic(
+    InvalidSourceExport,
+    "source export declarations are not part of canonical Terlan; use pub on declarations",
+    declaration.symbol_name,
+    declaration.span,
+) | state.diagnostics],
+    ).
 
 @pure
 contains_callable_definition(values: List[TypedDeclaration], name: String, arity: Int): Bool ->
     case values {
         [] -> false;
-        [value | rest] -> if {
-            not is_callable_class(value.class) -> contains_callable_definition(rest, name, arity);
-            value.symbol_name != name -> contains_callable_definition(rest, name, arity);
-            arity_matches(CallableArity.of(value), arity) -> true;
-            true -> contains_callable_definition(rest, name, arity)
-        }
+        [value | rest] ->
+            if {
+                not is_callable_class(value.class) -> contains_callable_definition(rest, name, arity);
+                value.symbol_name != name -> contains_callable_definition(rest, name, arity);
+                arity_matches(CallableArity.of(value), arity) -> true;
+                true -> contains_callable_definition(rest, name, arity)
+            }
     }.
 
 @pure
 missing_export(state: AnalysisState, declaration: TypedDeclaration, name: String): AnalysisState ->
-    AnalysisState(valid = false, symbols = state.symbols, diagnostics = [SemanticDiagnostic(MissingExportDefinition, String.append("exported function is not defined: ", name), name, declaration.span) | state.diagnostics]).
+    AnalysisState(
+        valid = false,
+        symbols = state.symbols,
+        diagnostics = [SemanticDiagnostic(
+    MissingExportDefinition,
+    String.append("exported function is not defined: ", name),
+    name,
+    declaration.span,
+) | state.diagnostics],
+    ).
 
 @pure
-export_defined(reference: self_host.ExportReferenceSyntax.ExportReference, all_declarations: List[TypedDeclaration]): Bool ->
+export_defined(
+    reference: self_host.ExportReferenceSyntax.ExportReference,
+    all_declarations: List[TypedDeclaration],
+): Bool ->
     if {
         not reference.valid -> false;
         true -> contains_callable_definition(all_declarations, reference.name, reference.arity)
     }.
 
 @pure
-export_state(defined: Bool, state: AnalysisState, declaration: TypedDeclaration, name: String): AnalysisState ->
+export_state(
+    defined: Bool,
+    state: AnalysisState,
+    declaration: TypedDeclaration,
+    name: String,
+): AnalysisState ->
     if {
         defined -> state;
         true -> missing_export(state, declaration, name)
     }.
 
 @pure
-validate_export(value: TypedDeclaration, rest: List[TypedDeclaration], all_declarations: List[TypedDeclaration], state: AnalysisState): AnalysisState ->
+validate_export(
+    value: TypedDeclaration,
+    rest: List[TypedDeclaration],
+    all_declarations: List[TypedDeclaration],
+    state: AnalysisState,
+): AnalysisState ->
     let reference = ExportReferenceLowering.lower(value);
     let next = export_state(export_defined(reference, all_declarations), state, value, reference.name);
     validate_interface_exports(rest, all_declarations, next).
 
 @pure
-validate_interface_head(value: TypedDeclaration, rest: List[TypedDeclaration], all_declarations: List[TypedDeclaration], state: AnalysisState): AnalysisState ->
+validate_interface_head(
+    value: TypedDeclaration,
+    rest: List[TypedDeclaration],
+    all_declarations: List[TypedDeclaration],
+    state: AnalysisState,
+): AnalysisState ->
     if {
         value.class == ExportDeclaration -> validate_export(value, rest, all_declarations, state);
         true -> validate_interface_exports(rest, all_declarations, state)
@@ -191,7 +283,17 @@ validate_interface_exports(
 accept(state: AnalysisState, declaration: TypedDeclaration): AnalysisState ->
     if {
         declaration.symbol_name == "" -> state;
-        true -> AnalysisState(valid = state.valid, symbols = [SemanticSymbol(declaration.symbol_name, declaration.class, declaration.semantic_identity, declaration.is_public, declaration.span) | state.symbols], diagnostics = state.diagnostics)
+        true -> AnalysisState(
+            valid = state.valid,
+            symbols = [SemanticSymbol(
+    declaration.symbol_name,
+    declaration.class,
+    declaration.semantic_identity,
+    declaration.is_public,
+    declaration.span,
+) | state.symbols],
+            diagnostics = state.diagnostics,
+        )
     }.
 
 @pure
@@ -209,35 +311,66 @@ named_duplicate_callable(value: TypedDeclaration, state: AnalysisState): Bool ->
     }.
 
 @pure
-analysis_after_duplicate_type(state: AnalysisState, value: TypedDeclaration, duplicate_callable_found: Bool): AnalysisState ->
+analysis_after_duplicate_type(
+    state: AnalysisState,
+    value: TypedDeclaration,
+    duplicate_callable_found: Bool,
+): AnalysisState ->
     if {
         duplicate_callable_found -> duplicate_callable(state, value);
         true -> accept(state, value)
     }.
 
 @pure
-analysis_after_source_export(state: AnalysisState, value: TypedDeclaration, duplicate_type_found: Bool, duplicate_callable_found: Bool): AnalysisState ->
+analysis_after_source_export(
+    state: AnalysisState,
+    value: TypedDeclaration,
+    duplicate_type_found: Bool,
+    duplicate_callable_found: Bool,
+): AnalysisState ->
     if {
         duplicate_type_found -> duplicate(state, value);
         true -> analysis_after_duplicate_type(state, value, duplicate_callable_found)
     }.
 
 @pure
-analysis_after_valid(state: AnalysisState, value: TypedDeclaration, source_kind: SemanticSourceKind, duplicate_type_found: Bool, duplicate_callable_found: Bool): AnalysisState ->
+analysis_after_valid(
+    state: AnalysisState,
+    value: TypedDeclaration,
+    source_kind: SemanticSourceKind,
+    duplicate_type_found: Bool,
+    duplicate_callable_found: Bool,
+): AnalysisState ->
     if {
         source_kind == ModuleSource and value.class == ExportDeclaration -> invalid_source_export(state, value);
         true -> analysis_after_source_export(state, value, duplicate_type_found, duplicate_callable_found)
     }.
 
 @pure
-analysis_next(state: AnalysisState, value: TypedDeclaration, source_kind: SemanticSourceKind, duplicate_type_found: Bool, duplicate_callable_found: Bool): AnalysisState ->
+analysis_next(
+    state: AnalysisState,
+    value: TypedDeclaration,
+    source_kind: SemanticSourceKind,
+    duplicate_type_found: Bool,
+    duplicate_callable_found: Bool,
+): AnalysisState ->
     if {
         not value.valid -> invalid(state, value);
-        true -> analysis_after_valid(state, value, source_kind, duplicate_type_found, duplicate_callable_found)
+        true -> analysis_after_valid(
+            state,
+            value,
+            source_kind,
+            duplicate_type_found,
+            duplicate_callable_found,
+        )
     }.
 
 @pure
-analyze_declaration(value: TypedDeclaration, source_kind: SemanticSourceKind, state: AnalysisState): AnalysisState ->
+analyze_declaration(
+    value: TypedDeclaration,
+    source_kind: SemanticSourceKind,
+    state: AnalysisState,
+): AnalysisState ->
     analysis_next(
         state,
         value,
@@ -254,12 +387,16 @@ analyze_at(
 ): AnalysisState ->
     case values {
         [] -> state;
-        [value | rest] -> analyze_at(rest, source_kind, analyze_declaration(value, source_kind, state))
+        [value | rest] ->
+            analyze_at(rest, source_kind, analyze_declaration(value, source_kind, state))
     }.
 
 @pure
 parameter_annotation(value: ParameterSyntax): String ->
-    if { value.has_annotation -> value.annotation.syntax.text; true -> "" }.
+    if {
+        value.has_annotation -> value.annotation.syntax.text;
+        true -> ""
+    }.
 
 @pure
 type_parameter_name(value: String): String ->
@@ -269,24 +406,21 @@ type_parameter_name(value: String): String ->
     }.
 
 @pure
-type_argument(
-    parameters: List[String],
-    arguments: List[String],
-    name: String,
-): Option[String] ->
+type_argument(parameters: List[String], arguments: List[String], name: String): Option[String] ->
     case {parameters, arguments} {
-        {[parameter | parameter_rest], [argument | argument_rest]} -> if {
-            type_parameter_name(parameter) == name -> Some(argument);
-            true -> type_argument(parameter_rest, argument_rest, name)
-        };
+        {[parameter | parameter_rest], [argument | argument_rest]} ->
+            if {
+                type_parameter_name(parameter) == name -> Some(argument);
+                true -> type_argument(parameter_rest, argument_rest, name)
+            };
         _ -> None
     }.
 
 @pure
 type_identifier_byte(value: Int): Bool ->
-    (value >= 48 and value <= 57)
-        or (value >= 65 and value <= 90)
-        or (value >= 97 and value <= 122)
+    value >= 48 and value <= 57
+        or value >= 65 and value <= 90
+        or value >= 97 and value <= 122
         or value == 95.
 
 @pure
@@ -307,25 +441,26 @@ substitute_type_at(
 ): String ->
     if {
         index >= value.byte_size() -> output;
-        type_identifier_byte(value.utf8_byte_at(index)) ->
-            let end = type_identifier_end(value, index);
-            let identifier = value.utf8_slice(index, end - index);
-            case type_argument(parameters, arguments, identifier) {
-                Some(argument) -> substitute_type_at(
+        type_identifier_byte(value.utf8_byte_at(index)) -> let end = type_identifier_end(value, index);
+        let identifier = value.utf8_slice(index, end - index);
+        case type_argument(parameters, arguments, identifier) {
+            Some(argument) ->
+                substitute_type_at(
                     value,
                     end,
                     parameters,
                     arguments,
                     String.append(output, argument),
                 );
-                None -> substitute_type_at(
+            None ->
+                substitute_type_at(
                     value,
                     end,
                     parameters,
                     arguments,
                     String.append(output, identifier),
                 )
-            };
+        };
         true -> substitute_type_at(
             value,
             index + 1,
@@ -357,7 +492,10 @@ last_path_component(value: String): String ->
 
 @pure
 item_local_name(value: ImportItemSyntax): String ->
-    if { value.has_alias -> value.alias; true -> value.name }.
+    if {
+        value.has_alias -> value.alias;
+        true -> value.name
+    }.
 
 @pure
 selected_type_identity(module_name: String, item: ImportItemSyntax): String ->
@@ -368,19 +506,28 @@ selected_type_identity(module_name: String, item: ImportItemSyntax): String ->
     }.
 
 @pure
-selected_imported_type(module_name: String, values: List[ImportItemSyntax], name: String): String ->
+selected_imported_type(
+    module_name: String,
+    values: List[ImportItemSyntax],
+    name: String,
+): String ->
     case values {
         [] -> "";
-        [value | rest] -> if {
-            item_local_name(value) == name -> selected_type_identity(module_name, value);
-            true -> selected_imported_type(module_name, rest, name)
-        }
+        [value | rest] ->
+            if {
+                item_local_name(value) == name -> selected_type_identity(module_name, value);
+                true -> selected_imported_type(module_name, rest, name)
+            }
     }.
 
 @pure
 direct_imported_type(value: ImportSyntax, name: String): String ->
     let imported_name = last_path_component(value.module_name);
-    let local_name = if { value.has_alias -> value.alias; true -> imported_name };
+    let local_name =
+        if {
+            value.has_alias -> value.alias;
+            true -> imported_name
+        };
     if {
         local_name == name -> if {
             String.ends_with(value.module_name, String.concat([".", imported_name])) -> value.module_name;
@@ -400,12 +547,16 @@ imported_type(value: ImportSyntax, name: String): String ->
 resolve_imported_type(values: List[TypedDeclaration], name: String): String ->
     case values {
         [] -> name;
-        [value | rest] -> case value.payload {
-            ImportPayload(imported) ->
-                let resolved = imported_type(imported, name);
-                if { resolved != "" -> resolved; true -> resolve_imported_type(rest, name) };
-            _ -> resolve_imported_type(rest, name)
-        }
+        [value | rest] ->
+            case value.payload {
+                ImportPayload(imported) ->
+                    let resolved = imported_type(imported, name);
+                    if {
+                        resolved != "" -> resolved;
+                        true -> resolve_imported_type(rest, name)
+                    };
+                _ -> resolve_imported_type(rest, name)
+            }
     }.
 
 @pure
@@ -416,33 +567,33 @@ qualified_type_identifier_byte(value: Int): Bool ->
 qualified_type_identifier_end(value: String, index: Int): Int ->
     if {
         index >= value.byte_size() -> index;
-        qualified_type_identifier_byte(value.utf8_byte_at(index)) ->
-            qualified_type_identifier_end(value, index + 1);
+        qualified_type_identifier_byte(value.utf8_byte_at(index)) -> qualified_type_identifier_end(value, index + 1);
         true -> index
     }.
 
 @pure
-type_space(value: Int): Bool -> value == 32 or value == 9 or value == 10 or value == 13.
+type_space(value: Int): Bool ->
+    value == 32 or value == 9 or value == 10 or value == 13.
 
 @pure
-canonical_type_at(value: String, index: Int, all: List[TypedDeclaration], output: String): String ->
+canonical_type_at(
+    value: String,
+    index: Int,
+    all: List[TypedDeclaration],
+    output: String,
+): String ->
     if {
         index >= value.byte_size() -> output;
         type_space(value.utf8_byte_at(index)) -> canonical_type_at(value, index + 1, all, output);
-        type_identifier_byte(value.utf8_byte_at(index)) ->
-            let end = qualified_type_identifier_end(value, index);
-            let identifier = value.utf8_slice(index, end - index);
-            let resolved = if {
+        type_identifier_byte(value.utf8_byte_at(index)) -> let end = qualified_type_identifier_end(value, index);
+        let identifier = value.utf8_slice(index, end - index);
+        let resolved =
+            if {
                 String.contains(identifier, ".") -> identifier;
                 true -> resolve_imported_type(all, identifier)
             };
-            canonical_type_at(value, end, all, String.append(output, resolved));
-        true -> canonical_type_at(
-            value,
-            index + 1,
-            all,
-            String.append(output, value.utf8_slice(index, 1)),
-        )
+        canonical_type_at(value, end, all, String.append(output, resolved));
+        true -> canonical_type_at(value, index + 1, all, String.append(output, value.utf8_slice(index, 1)))
     }.
 
 @pure
@@ -463,27 +614,18 @@ parameters_match(
 ): Bool ->
     case required {
         [] -> provided == [];
-        [left | left_rest] -> case provided {
-            [] -> false;
-            [right | right_rest] ->
-                left.is_mutable == right.is_mutable
-                    and types_match(
-                        substitute_type(
-                            parameter_annotation(left),
-                            type_parameters,
-                            type_arguments,
-                        ),
-                        parameter_annotation(right),
-                        all,
-                    )
-                    and parameters_match(
-                        left_rest,
-                        right_rest,
-                        type_parameters,
-                        type_arguments,
-                        all,
-                    )
-        }
+        [left | left_rest] ->
+            case provided {
+                [] -> false;
+                [right | right_rest] ->
+                    left.is_mutable == right.is_mutable
+                        and types_match(
+    substitute_type(parameter_annotation(left), type_parameters, type_arguments),
+    parameter_annotation(right),
+    all,
+)
+                        and parameters_match(left_rest, right_rest, type_parameters, type_arguments, all)
+            }
     }.
 
 @pure
@@ -495,48 +637,40 @@ method_signature_matches(
     all: List[TypedDeclaration],
 ): Bool ->
     parameters_match(
-        required.parameters,
-        provided.typed_parameters,
-        type_parameters,
-        type_arguments,
-        all,
-    ) and constraints_match(
-        required.constraints,
-        provided.constraints,
-        type_parameters,
-        type_arguments,
-        all,
-    ) and types_match(
-        substitute_type(required.return_type.syntax.text, type_parameters, type_arguments),
-        provided.return_type.syntax.text,
-        all,
-    ).
+    required.parameters,
+    provided.typed_parameters,
+    type_parameters,
+    type_arguments,
+    all,
+)
+        and constraints_match(required.constraints, provided.constraints, type_parameters, type_arguments, all)
+        and types_match(
+    substitute_type(required.return_type.syntax.text, type_parameters, type_arguments),
+    provided.return_type.syntax.text,
+    all,
+).
 
 @pure
 constraints_match(
-    required: List[self_host.TypeSyntax.TypeParse],
-    provided: List[self_host.TypeSyntax.TypeParse],
+    required: List[TypeParse],
+    provided: List[TypeParse],
     type_parameters: List[String],
     type_arguments: List[String],
     all: List[TypedDeclaration],
 ): Bool ->
     case required {
         [] -> provided == [];
-        [left | left_rest] -> case provided {
-            [] -> false;
-            [right | right_rest] ->
-                types_match(
-                    substitute_type(left.syntax.text, type_parameters, type_arguments),
-                    right.syntax.text,
-                    all,
-                ) and constraints_match(
-                    left_rest,
-                    right_rest,
-                    type_parameters,
-                    type_arguments,
-                    all,
-                )
-        }
+        [left | left_rest] ->
+            case provided {
+                [] -> false;
+                [right | right_rest] ->
+                    types_match(
+    substitute_type(left.syntax.text, type_parameters, type_arguments),
+    right.syntax.text,
+    all,
+)
+                        and constraints_match(left_rest, right_rest, type_parameters, type_arguments, all)
+            }
     }.
 
 @pure
@@ -565,20 +699,25 @@ name_seen(values: List[String], name: String): Bool ->
 first_duplicate_method(values: List[FunctionSyntax], seen: List[String]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if {
-            name_seen(seen, value.name) -> value.name;
-            true -> first_duplicate_method(rest, [value.name | seen])
-        }
+        [value | rest] ->
+            if {
+                name_seen(seen, value.name) -> value.name;
+                true -> first_duplicate_method(rest, [value.name | seen])
+            }
     }.
 
 @pure
-first_undeclared_method(required: List[TraitMethodSyntax], provided: List[FunctionSyntax]): String ->
+first_undeclared_method(
+    required: List[TraitMethodSyntax],
+    provided: List[FunctionSyntax],
+): String ->
     case provided {
         [] -> "";
-        [value | rest] -> if {
-            method_declared(required, value.name) -> first_undeclared_method(required, rest);
-            true -> value.name
-        }
+        [value | rest] ->
+            if {
+                method_declared(required, value.name) -> first_undeclared_method(required, rest);
+                true -> value.name
+            }
     }.
 
 @pure
@@ -590,14 +729,16 @@ method_conformance_message(
     all: List[TypedDeclaration],
 ): String ->
     case find_method(provided, required.name) {
-        Some(value) -> if {
-            method_signature_matches(required, value, type_parameters, type_arguments, all) -> "";
-            true -> String.concat(["trait method signature mismatch: ", required.name])
-        };
-        None -> if {
-            required.has_default -> "";
-            true -> String.concat(["trait implementation missing required method: ", required.name])
-        }
+        Some(value) ->
+            if {
+                method_signature_matches(required, value, type_parameters, type_arguments, all) -> "";
+                true -> String.concat(["trait method signature mismatch: ", required.name])
+            };
+        None ->
+            if {
+                required.has_default -> "";
+                true -> String.concat(["trait implementation missing required method: ", required.name])
+            }
     }.
 
 @pure
@@ -610,13 +751,8 @@ required_methods_conformance_message(
 ): String ->
     case required {
         [] -> "";
-        [value | rest] -> let message = method_conformance_message(
-            value,
-            provided,
-            type_parameters,
-            type_arguments,
-            all,
-        );
+        [value | rest] ->
+            let message = method_conformance_message(value, provided, type_parameters, type_arguments, all);
             if {
                 message != "" -> message;
                 true -> required_methods_conformance_message(
@@ -652,10 +788,7 @@ methods_conformance_message(
     }.
 
 @pure
-find_constant(
-    values: List[ImplConstantSyntax],
-    name: String,
-): Option[ImplConstantSyntax] ->
+find_constant(values: List[ImplConstantSyntax], name: String): Option[ImplConstantSyntax] ->
     case values {
         [] -> None;
         [value | _rest] where value.name == name -> Some(value);
@@ -673,10 +806,11 @@ constant_declared(values: List[TraitConstantSyntax], name: String): Bool ->
 first_duplicate_constant(values: List[ImplConstantSyntax], seen: List[String]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if {
-            name_seen(seen, value.name) -> value.name;
-            true -> first_duplicate_constant(rest, [value.name | seen])
-        }
+        [value | rest] ->
+            if {
+                name_seen(seen, value.name) -> value.name;
+                true -> first_duplicate_constant(rest, [value.name | seen])
+            }
     }.
 
 @pure
@@ -686,10 +820,11 @@ first_undeclared_constant(
 ): String ->
     case provided {
         [] -> "";
-        [value | rest] -> if {
-            constant_declared(required, value.name) -> first_undeclared_constant(required, rest);
-            true -> value.name
-        }
+        [value | rest] ->
+            if {
+                constant_declared(required, value.name) -> first_undeclared_constant(required, rest);
+                true -> value.name
+            }
     }.
 
 @pure
@@ -700,11 +835,7 @@ constant_signature_matches(
     type_arguments: List[String],
 ): Bool ->
     not provided.has_annotation
-        or substitute_type(
-            required.annotation.syntax.text,
-            type_parameters,
-            type_arguments,
-        ) == provided.annotation.syntax.text.
+        or substitute_type(required.annotation.syntax.text, type_parameters, type_arguments) == provided.annotation.syntax.text.
 
 @pure
 constant_conformance_message(
@@ -714,14 +845,16 @@ constant_conformance_message(
     type_arguments: List[String],
 ): String ->
     case find_constant(provided, required.name) {
-        Some(value) -> if {
-            constant_signature_matches(required, value, type_parameters, type_arguments) -> "";
-            true -> String.concat(["trait constant signature mismatch: ", required.name])
-        };
-        None -> if {
-            required.has_default -> "";
-            true -> String.concat(["trait implementation missing required constant: ", required.name])
-        }
+        Some(value) ->
+            if {
+                constant_signature_matches(required, value, type_parameters, type_arguments) -> "";
+                true -> String.concat(["trait constant signature mismatch: ", required.name])
+            };
+        None ->
+            if {
+                required.has_default -> "";
+                true -> String.concat(["trait implementation missing required constant: ", required.name])
+            }
     }.
 
 @pure
@@ -733,12 +866,8 @@ required_constants_conformance_message(
 ): String ->
     case required {
         [] -> "";
-        [value | rest] -> let message = constant_conformance_message(
-            value,
-            provided,
-            type_parameters,
-            type_arguments,
-        );
+        [value | rest] ->
+            let message = constant_conformance_message(value, provided, type_parameters, type_arguments);
             if {
                 message != "" -> message;
                 true -> required_constants_conformance_message(
@@ -762,23 +891,24 @@ constants_conformance_message(
     if {
         duplicate != "" -> String.concat(["duplicate constant `", duplicate, "` in trait implementation"]);
         undeclared != "" -> String.concat(["constant `", undeclared, "` is not declared in trait"]);
-        true -> required_constants_conformance_message(
-            required,
-            provided,
-            type_parameters,
-            type_arguments,
-        )
+        true -> required_constants_conformance_message(required, provided, type_parameters, type_arguments)
     }.
 
 @pure
-append_trait_methods(left: List[TraitMethodSyntax], right: List[TraitMethodSyntax]): List[TraitMethodSyntax] ->
+append_trait_methods(
+    left: List[TraitMethodSyntax],
+    right: List[TraitMethodSyntax],
+): List[TraitMethodSyntax] ->
     case left {
         [] -> right;
         [value | rest] -> [value | append_trait_methods(rest, right)]
     }.
 
 @pure
-append_trait_constants(left: List[TraitConstantSyntax], right: List[TraitConstantSyntax]): List[TraitConstantSyntax] ->
+append_trait_constants(
+    left: List[TraitConstantSyntax],
+    right: List[TraitConstantSyntax],
+): List[TraitConstantSyntax] ->
     case left {
         [] -> right;
         [value | rest] -> [value | append_trait_constants(rest, right)]
@@ -799,13 +929,15 @@ inherited_trait_methods(
 ): List[TraitMethodSyntax] ->
     case parents {
         [] -> List[TraitMethodSyntax]();
-        [parent | rest] -> case find_local_trait(all, trait_reference_base(parent)) {
-            None -> inherited_trait_methods(rest, all, seen);
-            Some(contract) -> append_trait_methods(
-                trait_methods_closure(contract, all, seen),
-                inherited_trait_methods(rest, all, seen),
-            )
-        }
+        [parent | rest] ->
+            case find_local_trait(all, trait_reference_base(parent)) {
+                None -> inherited_trait_methods(rest, all, seen);
+                Some(contract) ->
+                    append_trait_methods(
+                        trait_methods_closure(contract, all, seen),
+                        inherited_trait_methods(rest, all, seen),
+                    )
+            }
     }.
 
 @pure
@@ -830,13 +962,15 @@ inherited_trait_constants(
 ): List[TraitConstantSyntax] ->
     case parents {
         [] -> List[TraitConstantSyntax]();
-        [parent | rest] -> case find_local_trait(all, trait_reference_base(parent)) {
-            None -> inherited_trait_constants(rest, all, seen);
-            Some(contract) -> append_trait_constants(
-                trait_constants_closure(contract, all, seen),
-                inherited_trait_constants(rest, all, seen),
-            )
-        }
+        [parent | rest] ->
+            case find_local_trait(all, trait_reference_base(parent)) {
+                None -> inherited_trait_constants(rest, all, seen);
+                Some(contract) ->
+                    append_trait_constants(
+                        trait_constants_closure(contract, all, seen),
+                        inherited_trait_constants(rest, all, seen),
+                    )
+            }
     }.
 
 @pure
@@ -860,37 +994,29 @@ trait_conformance_message(
     all: List[TypedDeclaration],
 ): String ->
     let arguments = trait_type_arguments(implementation.trait_type.syntax.text);
-    let constants = constants_conformance_message(
-        trait_constants_closure(contract, all, List[String]()),
-        implementation.constants,
-        contract.type_parameters,
-        arguments,
-    );
+    let constants =
+        constants_conformance_message(
+            trait_constants_closure(contract, all, List[String]()),
+            implementation.constants,
+            contract.type_parameters,
+            arguments,
+        );
     if {
-        List.length(contract.type_parameters) != List.length(arguments) ->
-            "trait implementation generic argument count mismatch";
+        List.length(contract.type_parameters) != List.length(arguments) -> "trait implementation generic argument count mismatch";
         constants != "" -> constants;
-        true -> let methods = methods_conformance_message(
+        true -> let methods =
+            methods_conformance_message(
                 trait_methods_closure(contract, all, List[String]()),
                 implementation.methods,
                 contract.type_parameters,
                 arguments,
-            all,
+                all,
             );
-            if {
-                methods == "" -> "";
-                List.is_empty(contract.parents) -> String.concat([
-                    methods,
-                    "; trait `",
-                    contract.name,
-                    "` has no declared parents",
-                ]);
-                true -> String.concat([
-                    methods,
-                    "; declared parents: ",
-                    String.join(contract.parents, ", "),
-                ])
-            }
+        if {
+            methods == "" -> "";
+            List.is_empty(contract.parents) -> String.concat([methods, "; trait `", contract.name, "` has no declared parents"]);
+            true -> String.concat([methods, "; declared parents: ", String.join(contract.parents, ", ")])
+        }
     }.
 
 @pure
@@ -905,10 +1031,9 @@ trait_type_arguments(value: String): List[String] ->
     let open = Delimited.top_level_byte(value, 91);
     if {
         open < 0 or not String.ends_with(value, "]") -> List[String]();
-        true -> trimmed_type_arguments(Delimited.split_top_level(
-            value.utf8_slice(open + 1, value.byte_size() - open - 2),
-            44,
-        ))
+        true -> trimmed_type_arguments(
+            Delimited.split_top_level(value.utf8_slice(open + 1, value.byte_size() - open - 2), 44),
+        )
     }.
 
 @pure
@@ -919,19 +1044,18 @@ trait_base_name(value: TraitImplSyntax): String ->
     }.
 
 @pure
-find_local_trait(
-    values: List[TypedDeclaration],
-    name: String,
-): Option[TraitSyntax] ->
+find_local_trait(values: List[TypedDeclaration], name: String): Option[TraitSyntax] ->
     case values {
         [] -> None;
-        [value | rest] -> case value.payload {
-            TraitPayload(contract) -> if {
-                contract.name == name -> Some(contract);
-                true -> find_local_trait(rest, name)
-            };
-            _ -> find_local_trait(rest, name)
-        }
+        [value | rest] ->
+            case value.payload {
+                TraitPayload(contract) ->
+                    if {
+                        contract.name == name -> Some(contract);
+                        true -> find_local_trait(rest, name)
+                    };
+                _ -> find_local_trait(rest, name)
+            }
     }.
 
 @pure
@@ -943,12 +1067,7 @@ trait_conformance_error(
     AnalysisState(
         valid = false,
         symbols = state.symbols,
-        diagnostics = [SemanticDiagnostic(
-            TraitConformanceDiagnostic,
-            message,
-            declaration.symbol_name,
-            declaration.span,
-        ) | state.diagnostics],
+        diagnostics = [SemanticDiagnostic(TraitConformanceDiagnostic, message, declaration.symbol_name, declaration.span) | state.diagnostics],
     ).
 
 @pure
@@ -960,7 +1079,8 @@ validate_positive_trait_impl(
 ): AnalysisState ->
     case find_local_trait(all, trait_base_name(implementation)) {
         None -> state;
-        Some(contract) -> let message = trait_conformance_message(contract, implementation, all);
+        Some(contract) ->
+            let message = trait_conformance_message(contract, implementation, all);
             if {
                 message == "" -> state;
                 true -> trait_conformance_error(state, declaration, message)
@@ -987,39 +1107,58 @@ validate_trait_implementations(
 ): AnalysisState ->
     case values {
         [] -> state;
-        [value | rest] -> case value.payload {
-            TraitImplPayload(implementation) -> validate_trait_implementations(
-                rest,
-                all,
-                validate_trait_impl(value, implementation, all, state),
-            );
-            _ -> validate_trait_implementations(rest, all, state)
-        }
+        [value | rest] ->
+            case value.payload {
+                TraitImplPayload(implementation) ->
+                    validate_trait_implementations(
+                        rest,
+                        all,
+                        validate_trait_impl(value, implementation, all, state),
+                    );
+                _ -> validate_trait_implementations(rest, all, state)
+            }
     }.
 
-/** Checks declaration validity and module-scope symbols for one source kind. */
+/**
+ * Checks declaration validity and module-scope symbols for one source kind.
+ */
 @pure
 pub analyze_as(source: TypedModule, source_kind: SemanticSourceKind): SemanticModule ->
-    let declarations_state = analyze_at(source.declarations, source_kind, AnalysisState(valid = source.valid, symbols = List[SemanticSymbol](), diagnostics = List[SemanticDiagnostic]()));
-    let state = if {
-        source_kind == InterfaceSource -> validate_interface_exports(
+    let declarations_state =
+        analyze_at(
             source.declarations,
-            source.declarations,
-            declarations_state,
+            source_kind,
+            AnalysisState(
+                valid = source.valid,
+                symbols = List[SemanticSymbol](),
+                diagnostics = List[SemanticDiagnostic](),
+            ),
         );
-        true -> declarations_state
-    };
-    let conformance = validate_trait_implementations(
+    let state =
+        if {
+            source_kind == InterfaceSource -> validate_interface_exports(source.declarations, source.declarations, declarations_state);
+            true -> declarations_state
+        };
+    let conformance = validate_trait_implementations(source.declarations, source.declarations, state);
+    SemanticModule(
+        conformance.valid,
+        source.name,
+        source_kind,
         source.declarations,
-        source.declarations,
-        state,
-    );
-    SemanticModule(conformance.valid, source.name, source_kind, source.declarations, reverse(conformance.symbols), reverse(conformance.diagnostics)).
+        reverse(conformance.symbols),
+        reverse(conformance.diagnostics),
+    ).
 
-/** Checks an ordinary `.terl` source module. */
+/**
+ * Checks an ordinary `.terl` source module.
+ */
 @pure
-pub analyze(source: TypedModule): SemanticModule -> analyze_as(source, ModuleSource).
+pub analyze(source: TypedModule): SemanticModule ->
+    analyze_as(source, ModuleSource).
 
-/** Checks a `.terli` interface summary. */
+/**
+ * Checks a `.terli` interface summary.
+ */
 @pure
-pub analyze_interface(source: TypedModule): SemanticModule -> analyze_as(source, InterfaceSource).
+pub analyze_interface(source: TypedModule): SemanticModule ->
+    analyze_as(source, InterfaceSource).

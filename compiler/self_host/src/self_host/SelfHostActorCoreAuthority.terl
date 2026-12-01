@@ -1,21 +1,22 @@
-/** End-to-end actor authority projected directly from typed Core IR. */
+/**
+ * End-to-end actor authority projected directly from typed Core IR.
+ */
 module self_host.SelfHostActorCoreAuthority.
 
-import std.collections.List.
-import std.core.Result.{Err, Ok, Result}.
-
-import std.core.{String}.
 import self_host.SelfHostActorAuthorityProjection.{ActorFunctionAuthorityRequest}.
 import self_host.SelfHostActorCallFacts.{ActorSuspensionProfile}.
 import self_host.SelfHostActorCoreTraversal.{ActorDynamicCallEvidence}.
 import self_host.SelfHostActorIrSyntax.{ActorContinuation, ActorIrPlan, ActorSuspensionSite}.
 import self_host.SelfHostActorProjection.{ActorFunctionProjection, ActorModuleProjection}.
 import self_host.SelfHostIrSyntax.{IrFunction}.
-import self_host.SelfHostActorAuthorityProjection.
-import self_host.SelfHostActorCoreTraversal.
+import self_host.{SelfHostActorAuthorityProjection, SelfHostActorCoreTraversal}.
+import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
+import std.core.{String}.
 
-
-/** Complete typed evidence required to project one function. */
+/**
+ * Complete typed evidence required to project one function.
+ */
 pub struct ActorCoreFunctionRequest {
     function: IrFunction,
     dynamic_calls: List[ActorDynamicCallEvidence],
@@ -31,7 +32,6 @@ pub constructor ActorCoreFunctionRequest {
         }
 }.
 
-
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
     case left {
@@ -45,13 +45,7 @@ empty_actors(): ActorIrPlan ->
 
 @pure
 empty_module(): ActorModuleProjection ->
-    ActorModuleProjection(
-        true,
-        List[IrFunction](),
-        empty_actors(),
-        List[String](),
-    ).
-
+    ActorModuleProjection(true, List[IrFunction](), empty_actors(), List[String]()).
 
 /**
  * Runs canonical Core IR traversal, call/effect resolution, CFG splitting,
@@ -61,18 +55,21 @@ empty_module(): ActorModuleProjection ->
 pub function(value: ActorCoreFunctionRequest): Result[ActorFunctionProjection, String] ->
     case SelfHostActorCoreTraversal.function(value.function, value.dynamic_calls) {
         Err(reason) -> Err(reason);
-        Ok(traversal) -> SelfHostActorAuthorityProjection.function(
-            ActorFunctionAuthorityRequest(
-                value.function,
-                traversal.observations,
-                value.suspension_profiles,
-            ),
-        )
+        Ok(traversal) ->
+            SelfHostActorAuthorityProjection.function(
+                ActorFunctionAuthorityRequest(
+                    value.function,
+                    traversal.observations,
+                    value.suspension_profiles,
+                ),
+            )
     }.
 
-
 @pure
-combine(current: ActorFunctionProjection, remaining: ActorModuleProjection): ActorModuleProjection ->
+combine(
+    current: ActorFunctionProjection,
+    remaining: ActorModuleProjection,
+): ActorModuleProjection ->
     ActorModuleProjection(
         current.valid and remaining.valid,
         [current.function | remaining.functions],
@@ -87,17 +84,20 @@ combine(current: ActorFunctionProjection, remaining: ActorModuleProjection): Act
 functions(values: List[ActorCoreFunctionRequest]): Result[ActorModuleProjection, String] ->
     case values {
         [] -> Ok(empty_module());
-        [value | rest] -> case function(value) {
-            Err(reason) -> Err(reason);
-            Ok(current) -> case functions(rest) {
+        [value | rest] ->
+            case function(value) {
                 Err(reason) -> Err(reason);
-                Ok(remaining) -> Ok(combine(current, remaining))
+                Ok(current) ->
+                    case functions(rest) {
+                        Err(reason) -> Err(reason);
+                        Ok(remaining) -> Ok(combine(current, remaining))
+                    }
             }
-        }
     }.
 
-
-/** Projects an ordered typed Core IR function set and one complete actor plan. */
+/**
+ * Projects an ordered typed Core IR function set and one complete actor plan.
+ */
 @pure
 pub build_module(values: List[ActorCoreFunctionRequest]): Result[ActorModuleProjection, String] ->
     functions(values).

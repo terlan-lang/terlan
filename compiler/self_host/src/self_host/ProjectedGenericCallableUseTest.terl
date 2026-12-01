@@ -1,31 +1,32 @@
-/** Explicit generic call targets remain callable names rather than runtime indexes. */
+/**
+ * Explicit generic call targets remain callable names rather than runtime indexes.
+ */
 module self_host.ProjectedGenericCallableUseTest.
 
-import self_host.CanonicalLexer.
-import self_host.ProjectedFrontend.
-import self_host.ProjectedSemanticEventAdapter.
 import self_host.ProjectedCallableSyntax.{CallableUse}.
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedSemanticEventAdapter}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.String.
 
 uses(): List[CallableUse] ->
-    let source = String.concat([
-        "module demo.GenericCalls.\n",
-        "single(): List[String] -> List[String]().\n",
-        "multiple(): Map[String, Int] -> Map[String, Int]().\n",
-        "structural(): List[{Int, String}] -> List[{Int, String}]().\n",
-        "runtime(values: List[(Int) -> Int], index: Int): Int -> values[index](1).\n",
-    ]);
+    let source =
+        String.concat(
+            [
+                "module demo.GenericCalls.\n",
+                "single(): List[String] -> List[String]().\n",
+                "multiple(): Map[String, Int] -> Map[String, Int]().\n",
+                "structural(): List[{Int, String}] -> List[{Int, String}]().\n",
+                "runtime(values: List[(Int) -> Int], index: Int): Int -> values[index](1).\n",
+            ],
+        );
     let lexed = CanonicalLexer.lex(source);
     ProjectedSemanticEventAdapter.adapt_callable_uses(
         ProjectedFrontend.compile(source, lexed.tokens).bodies,
     ).
 
 generic_call(value: CallableUse, module_name: String): Bool ->
-    value.module_name == Some(module_name)
-        and value.name == "new"
-        and value.arity == 0.
+    value.module_name == Some(module_name) and value.name == "new" and value.arity == 0.
 
 @test
 pub explicit_type_arguments_preserve_the_static_callable_target(): Bool ->
@@ -40,4 +41,5 @@ pub explicit_type_arguments_preserve_the_static_callable_target(): Bool ->
         _ -> false
     }.
 
-pub self_test(): Bool -> explicit_type_arguments_preserve_the_static_callable_target().
+pub self_test(): Bool ->
+    explicit_type_arguments_preserve_the_static_callable_target().
