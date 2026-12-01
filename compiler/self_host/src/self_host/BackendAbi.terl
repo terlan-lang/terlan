@@ -68,14 +68,14 @@ pub class_name(class: DeclarationClass): String -> class_import(class).
 @pure
 annotation_paths(values: List[AnnotationUse]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.path | annotation_paths(rest)]
     }.
 
 @pure
 declarations(values: List[BackendDeclaration]): List[BackendAbiDeclaration] ->
     case values {
-        [] -> List.new[BackendAbiDeclaration]();
+        [] -> List[BackendAbiDeclaration]();
         [value | rest] -> [BackendAbiDeclaration(class_name(value.class), value.symbol_name, value.semantic_identity, value.is_public, value.source_text, value.span.start_byte, value.span.end_byte, annotation_paths(value.annotations), value.docs) | declarations(rest)]
     }.
 

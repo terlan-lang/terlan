@@ -113,11 +113,11 @@ member_plan(
         Some(value) where count == 1 -> VariantLayoutPlan(
             true,
             [VariantLayout(owner, name, discriminant, value.type_parameters, value.parameter_types)],
-            List.new[String](),
+            List[String](),
         );
         _ -> VariantLayoutPlan(
             false,
-            List.new[VariantLayout](),
+            List[VariantLayout](),
             [member_diagnostic(owner, name, count)],
         )
     }.
@@ -130,7 +130,7 @@ members_plan(
     discriminant: Int,
 ): VariantLayoutPlan ->
     case values {
-        [] -> VariantLayoutPlan(true, List.new[VariantLayout](), List.new[String]());
+        [] -> VariantLayoutPlan(true, List[VariantLayout](), List[String]());
         [value | rest] ->
             let current = member_plan(owner, value, discriminant, constructors);
             let remaining = members_plan(owner, rest, constructors, discriminant + 1);
@@ -147,7 +147,7 @@ sums_plan(
     constructors: List[PatternConstructorContract],
 ): VariantLayoutPlan ->
     case values {
-        [] -> VariantLayoutPlan(true, List.new[VariantLayout](), List.new[String]());
+        [] -> VariantLayoutPlan(true, List[VariantLayout](), List[String]());
         [value | rest] ->
             let current = members_plan(value.name, value.members, constructors, 0);
             let remaining = sums_plan(rest, constructors);

@@ -20,8 +20,8 @@ all_nonempty(values: List[String]): Bool ->
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
-        [""] -> List.new[String]();
+        [] -> List[String]();
+        [""] -> List[String]();
         [value | rest] -> [value | drop_terminal_empty(rest)]
     }.
 
@@ -47,7 +47,7 @@ starts_digit(source: String): Bool ->
 parts_after_collection(source: String, class: PatternClass): List[String] ->
     if {
         class == ListConsPattern -> Delimited.split_top_level(inner(source), 124);
-        true -> List.new[String]()
+        true -> List[String]()
     }.
 
 @pure
@@ -162,7 +162,7 @@ classify(source: String): PatternClass ->
 
 @pure
 invalid(source: String, message: String): PatternParse ->
-    PatternParse(false, PatternSyntax(InvalidPattern, source, List.new[String]()), message).
+    PatternParse(false, PatternSyntax(InvalidPattern, source, List[String]()), message).
 
 @pure
 has_invalid_map_fields(class: PatternClass, parts: List[String]): Bool ->

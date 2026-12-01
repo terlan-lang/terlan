@@ -73,7 +73,7 @@ capture_values(
     result_name: String,
 ): List[ActorVisibleValue] ->
     case values {
-        [] -> List.new[ActorVisibleValue]();
+        [] -> List[ActorVisibleValue]();
         [value | rest] where value.name != result_name and contains(value.name, uses) ->
             [value | capture_values(rest, uses, result_name)];
         [_value | rest] -> capture_values(rest, uses, result_name)
@@ -81,11 +81,11 @@ capture_values(
 
 @pure
 capture_names(values: List[ActorVisibleValue]): List[String] ->
-    case values { [] -> List.new[String](); [value | rest] -> [value.name | capture_names(rest)] }.
+    case values { [] -> List[String](); [value | rest] -> [value.name | capture_names(rest)] }.
 
 @pure
 capture_types(values: List[ActorVisibleValue]): List[String] ->
-    case values { [] -> List.new[String](); [value | rest] -> [value.type_name | capture_types(rest)] }.
+    case values { [] -> List[String](); [value | rest] -> [value.type_name | capture_types(rest)] }.
 
 @pure
 call_site(value: ActorCallObservation): ActorCallSitePlan ->
@@ -116,7 +116,7 @@ call_site(value: ActorCallObservation): ActorCallSitePlan ->
 @pure
 call_sites(values: List[ActorCallObservation]): List[ActorCallSitePlan] ->
     case values {
-        [] -> List.new[ActorCallSitePlan]();
+        [] -> List[ActorCallSitePlan]();
         [value | rest] -> [call_site(value) | call_sites(rest)]
     }.
 

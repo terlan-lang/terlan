@@ -387,7 +387,7 @@ project_at(
     output: List[CanonicalToken],
 ): List[CanonicalToken] ->
     case tokens {
-        [] -> reverse_at(output, List.new[CanonicalToken]());
+        [] -> reverse_at(output, List[CanonicalToken]());
         [token | rest] ->
             let rewritten = contextualize_one(token, previous, next_significant(rest), rest);
             project_at(rest, next_previous(previous, token), [rewritten | output])
@@ -396,4 +396,4 @@ project_at(
 /** Projects context-sensitive grammar terminals without changing token spans. */
 @pure
 pub project(tokens: List[CanonicalToken]): List[CanonicalToken] ->
-    project_at(tokens, none_token(), List.new[CanonicalToken]()).
+    project_at(tokens, none_token(), List[CanonicalToken]()).

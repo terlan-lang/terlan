@@ -18,7 +18,7 @@ declaration(source: ProjectedSurfaceDeclaration): DeclarationSyntax ->
 @pure
 declarations(values: List[ProjectedSurfaceDeclaration]): List[DeclarationSyntax] ->
     case values {
-        [] -> List.new[DeclarationSyntax]();
+        [] -> List[DeclarationSyntax]();
         [value | rest] -> [declaration(value) | declarations(rest)]
     }.
 
@@ -29,6 +29,6 @@ pub lower(source: ProjectedSurfaceModule): ModuleSyntax ->
         valid = source.valid,
         name = source.name,
         declarations = declarations(source.declarations),
-        errors = List.new[ParseError](),
+        errors = List[ParseError](),
         span = SyntaxSpan(0, 0),
     ).

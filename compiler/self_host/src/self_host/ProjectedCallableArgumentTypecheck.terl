@@ -111,7 +111,7 @@ argument_type(
 @pure
 remaining_node_ids(values: List[Int]): List[Int] ->
     case values {
-        [] -> List.new[Int]();
+        [] -> List[Int]();
         [_value | rest] -> rest
     }.
 
@@ -268,7 +268,7 @@ check_use(
     value.source.argument_node_ids,
     declaration,
     facts,
-    ArgumentState(List.new[GenericBinding](), output),
+    ArgumentState(List[GenericBinding](), output),
 ).diagnostics
     }.
 
@@ -304,8 +304,8 @@ pub check(callables: CallableResolution, types: TypeConstraintResolution): TypeC
         append(
             types.diagnostics,
             reverse_at(
-                check_uses(callables.uses, types.facts, List.new[TypeConstraintDiagnostic]()),
-                List.new[TypeConstraintDiagnostic](),
+                check_uses(callables.uses, types.facts, List[TypeConstraintDiagnostic]()),
+                List[TypeConstraintDiagnostic](),
             ),
         ),
     ).

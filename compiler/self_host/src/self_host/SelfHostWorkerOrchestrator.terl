@@ -70,7 +70,7 @@ has_duplicate(values: List[String]): Bool ->
 @pure
 remove(value: String, values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [current | rest] -> if {
             current == value -> rest;
             true -> [current | remove(value, rest)]
@@ -80,7 +80,7 @@ remove(value: String, values: List[String]): List[String] ->
 @pure
 batch_modules(values: List[WorkerBatch]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(value.modules, batch_modules(rest))
     }.
 

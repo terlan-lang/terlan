@@ -210,7 +210,7 @@ pub evaluate(evidence: ProductionEvidence): ProductionDecision ->
         and evidence.stage1_identity == evidence.stage2_identity;
     let actor_fixed_point = evidence.stage1_actor_identity != ""
         and evidence.stage1_actor_identity == evidence.stage2_actor_identity;
-    let failures0 = List.new[String]();
+    let failures0 = List[String]();
     let failures1 = require(evidence.frontend_authority, "frontend-authority", failures0);
     let failures2 = require(evidence.type_system_authority, "type-system-authority", failures1);
     let failures3 = require(evidence.core_ir_authority, "core-ir-authority", failures2);
@@ -245,7 +245,7 @@ pub evaluate(evidence: ProductionEvidence): ProductionDecision ->
     let failures32 = require(evidence.hardening.dynamic_call_target_authority, "dynamic-call-target-authority", failures31);
     let failures33 = require(evidence.hardening.target_independent_optimizer_authority, "target-independent-optimizer-authority", failures32);
     let failures34 = require(evidence.hardening.bounded_parallel_backend_authority, "bounded-parallel-backend-authority", failures33);
-    let failures = reverse_at(failures34, List.new[String]());
+    let failures = reverse_at(failures34, List[String]());
     ProductionDecision(
         List.is_empty(failures),
         true,

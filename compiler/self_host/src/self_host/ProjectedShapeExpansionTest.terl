@@ -14,17 +14,17 @@ node(kind: String, text: String, children: List[ProjectedExpressionNode]): Proje
 
 @pure
 binding(name: String): ProjectedExpressionNode ->
-    node("binding-pattern", name, List.new[ProjectedExpressionNode]()).
+    node("binding-pattern", name, List[ProjectedExpressionNode]()).
 
 @pure
 empty_guard(): ProjectedExpressionNode ->
-    node("invalid", "", List.new[ProjectedExpressionNode]()).
+    node("invalid", "", List[ProjectedExpressionNode]()).
 
 @pure
 substitutes_pattern_and_guard(): Bool ->
     let guard = node("binary", ">", [
-        node("name", "value", List.new[ProjectedExpressionNode]()),
-        node("literal", "0", List.new[ProjectedExpressionNode]()),
+        node("name", "value", List[ProjectedExpressionNode]()),
+        node("literal", "0", List[ProjectedExpressionNode]()),
     ]);
     let definition = ProjectedShapeDefinition("Positive", ["value"], binding("value"), true, guard);
     let expanded = ProjectedShapeExpansion.expand(
@@ -45,7 +45,7 @@ substitutes_pattern_and_guard(): Bool ->
 rejects_wrong_arity(): Bool ->
     let definition = ProjectedShapeDefinition("Named", ["value"], binding("value"), false, empty_guard());
     let expanded = ProjectedShapeExpansion.expand(
-        node("constructor-pattern", "Named", List.new[ProjectedExpressionNode]()),
+        node("constructor-pattern", "Named", List[ProjectedExpressionNode]()),
         [definition],
     );
     not expanded.valid and expanded.message == "shape `Named` expects 1 argument(s), found 0".

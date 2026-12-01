@@ -31,7 +31,7 @@ append[T](left: List[T], right: List[T]): List[T] ->
 @pure
 parameter_bindings(values: List[IrParameter]): List[OperandTypeBinding] ->
     case values {
-        [] -> List.new[OperandTypeBinding]();
+        [] -> List[OperandTypeBinding]();
         [value | rest] -> [OperandTypeBinding(value.name, value.type_name)
             | parameter_bindings(rest)]
     }.
@@ -39,9 +39,9 @@ parameter_bindings(values: List[IrParameter]): List[OperandTypeBinding] ->
 @pure
 instruction_binding(value: SemanticInstructionPlan): List[OperandTypeBinding] ->
     case value.result {
-        None -> List.new[OperandTypeBinding]();
+        None -> List[OperandTypeBinding]();
         Some(name) -> case value.resolved_type {
-            None -> List.new[OperandTypeBinding]();
+            None -> List[OperandTypeBinding]();
             Some(type_name) -> [OperandTypeBinding(name, type_name)]
         }
     }.
@@ -49,14 +49,14 @@ instruction_binding(value: SemanticInstructionPlan): List[OperandTypeBinding] ->
 @pure
 instruction_bindings(values: List[SemanticInstructionPlan]): List[OperandTypeBinding] ->
     case values {
-        [] -> List.new[OperandTypeBinding]();
+        [] -> List[OperandTypeBinding]();
         [value | rest] -> append(instruction_binding(value), instruction_bindings(rest))
     }.
 
 @pure
 block_bindings(values: List[SemanticBlockPlan]): List[OperandTypeBinding] ->
     case values {
-        [] -> List.new[OperandTypeBinding]();
+        [] -> List[OperandTypeBinding]();
         [value | rest] -> append(instruction_bindings(value.instructions), block_bindings(rest))
     }.
 
@@ -91,7 +91,7 @@ operand_types(
     bindings: List[OperandTypeBinding],
 ): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] -> [operand_type(value, bindings) | operand_types(rest, bindings)]
     }.
 
@@ -101,7 +101,7 @@ instructions(
     bindings: List[OperandTypeBinding],
 ): List[SemanticInstructionPlan] ->
     case values {
-        [] -> List.new[SemanticInstructionPlan]();
+        [] -> List[SemanticInstructionPlan]();
         [value | rest] -> [SemanticInstructionPlan(
             value.opcode,
             value.result,
@@ -118,7 +118,7 @@ blocks(
     bindings: List[OperandTypeBinding],
 ): List[SemanticBlockPlan] ->
     case values {
-        [] -> List.new[SemanticBlockPlan]();
+        [] -> List[SemanticBlockPlan]();
         [value | rest] -> [SemanticBlockPlan(
             value.label,
             instructions(value.instructions, bindings),
@@ -145,7 +145,7 @@ function(value: SemanticFunctionPlan): SemanticFunctionPlan ->
 @pure
 functions(values: List[SemanticFunctionPlan]): List[SemanticFunctionPlan] ->
     case values {
-        [] -> List.new[SemanticFunctionPlan]();
+        [] -> List[SemanticFunctionPlan]();
         [value | rest] -> [function(value) | functions(rest)]
     }.
 

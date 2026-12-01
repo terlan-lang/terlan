@@ -135,7 +135,7 @@ decisions(
     affected: List[String],
 ): List[IncrementalDecision] ->
     case current {
-        [] -> List.new[IncrementalDecision]();
+        [] -> List[IncrementalDecision]();
         [value | rest] -> [IncrementalDecision(
             value.module_name,
             contains(value.module_name, affected),
@@ -149,5 +149,5 @@ pub plan(
     current: List[IncrementalUnit],
     previous: List[IncrementalUnit],
 ): IncrementalPlan ->
-    let affected = affected_fixed_point(current, previous, List.new[String]());
+    let affected = affected_fixed_point(current, previous, List[String]());
     IncrementalPlan(affected, decisions(current, previous, affected)).

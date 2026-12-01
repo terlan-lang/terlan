@@ -114,12 +114,12 @@ map_contents(source: String): String ->
 @pure
 parse_requirement(subject: String, requirement: TypeParse): StructuralImplicationSyntax ->
     if {
-        not requirement.valid -> StructuralImplicationSyntax(false, subject, List.new[StructuralField](), requirement.message);
-        requirement.syntax.class != MapType -> StructuralImplicationSyntax(false, subject, List.new[StructuralField](), "structural implication requires a keyed field type");
+        not requirement.valid -> StructuralImplicationSyntax(false, subject, List[StructuralField](), requirement.message);
+        requirement.syntax.class != MapType -> StructuralImplicationSyntax(false, subject, List[StructuralField](), "structural implication requires a keyed field type");
         true ->
             let parsed = parse_fields(
                 Delimited.split_top_level(map_contents(requirement.syntax.text), 44),
-                List.new[StructuralField](),
+                List[StructuralField](),
             );
             StructuralImplicationSyntax(parsed.valid, subject, parsed.fields, parsed.message)
     }.
@@ -130,13 +130,13 @@ pub parse(source: String): StructuralImplicationSyntax ->
     let parsed = TypeParser.parse(source);
     let arrow = Delimited.top_level_pair(source, 61, 62);
     if {
-        not parsed.valid -> StructuralImplicationSyntax(false, "", List.new[StructuralField](), parsed.message);
-        parsed.syntax.class != ImplicationType or arrow < 1 -> StructuralImplicationSyntax(false, "", List.new[StructuralField](), "type is not a structural implication");
+        not parsed.valid -> StructuralImplicationSyntax(false, "", List[StructuralField](), parsed.message);
+        parsed.syntax.class != ImplicationType or arrow < 1 -> StructuralImplicationSyntax(false, "", List[StructuralField](), "type is not a structural implication");
         true ->
             let subject = String.trim(source.utf8_slice(0, arrow));
             let requirement_text = String.trim(source.utf8_slice(arrow + 2, source.byte_size() - arrow - 2));
             if {
-                subject == "" -> StructuralImplicationSyntax(false, "", List.new[StructuralField](), "structural implication subject is empty");
+                subject == "" -> StructuralImplicationSyntax(false, "", List[StructuralField](), "structural implication subject is empty");
                 true -> parse_requirement(subject, TypeParser.parse(requirement_text))
             }
     }.

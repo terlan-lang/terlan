@@ -14,7 +14,7 @@ node(kind: String, text: String, children: List[ProjectedExpressionNode]): Proje
 
 @pure
 binding(name: String): ProjectedExpressionNode ->
-    node("binding-pattern", name, List.new[ProjectedExpressionNode]()).
+    node("binding-pattern", name, List[ProjectedExpressionNode]()).
 
 @pure
 constructor_node(name: String, children: List[ProjectedExpressionNode]): ProjectedExpressionNode ->
@@ -25,7 +25,7 @@ finite_sum_is_exhaustive(): Bool ->
     let coverage = ProjectedPatternSemantics.analyze(
         [
             ProjectedPatternClause(constructor_node("Some", [binding("value")]), false),
-            ProjectedPatternClause(constructor_node("None", List.new[ProjectedExpressionNode]()), false),
+            ProjectedPatternClause(constructor_node("None", List[ProjectedExpressionNode]()), false),
         ],
         ["Some", "None"],
     );
@@ -38,7 +38,7 @@ guarded_constructor_is_not_total(): Bool ->
     let coverage = ProjectedPatternSemantics.analyze(
         [
             ProjectedPatternClause(constructor_node("Some", [binding("value")]), true),
-            ProjectedPatternClause(constructor_node("None", List.new[ProjectedExpressionNode]()), false),
+            ProjectedPatternClause(constructor_node("None", List[ProjectedExpressionNode]()), false),
         ],
         ["Some", "None"],
     );
@@ -49,7 +49,7 @@ catch_all_makes_later_clause_unreachable(): Bool ->
     let coverage = ProjectedPatternSemantics.analyze(
         [
             ProjectedPatternClause(binding("value"), false),
-            ProjectedPatternClause(constructor_node("None", List.new[ProjectedExpressionNode]()), false),
+            ProjectedPatternClause(constructor_node("None", List[ProjectedExpressionNode]()), false),
         ],
         ["Some", "None"],
     );
@@ -62,23 +62,23 @@ duplicate_binding_is_rejected(): Bool ->
             node("tuple-pattern", "", [binding("value"), binding("value")]),
             false,
         )],
-        List.new[String](),
+        List[String](),
     );
     coverage.duplicate_binding == "value".
 
 @pure
 projected_case_uses_real_clause_shape(): Bool ->
-    let subject = node("name", "option", List.new[ProjectedExpressionNode]());
-    let body = node("literal", "0", List.new[ProjectedExpressionNode]());
+    let subject = node("name", "option", List[ProjectedExpressionNode]());
+    let body = node("literal", "0", List[ProjectedExpressionNode]());
     let some_clause = node(
         "clause",
         "where",
-        [constructor_node("Some", [binding("value")]), node("binary", ">", List.new[ProjectedExpressionNode]()), body],
+        [constructor_node("Some", [binding("value")]), node("binary", ">", List[ProjectedExpressionNode]()), body],
     );
     let none_clause = node(
         "clause",
         "",
-        [constructor_node("None", List.new[ProjectedExpressionNode]()), body],
+        [constructor_node("None", List[ProjectedExpressionNode]()), body],
     );
     let result = ProjectedPatternSemantics.analyze_case(
         node("case", "case", [subject, some_clause, none_clause]),
@@ -91,8 +91,8 @@ projected_case_uses_real_clause_shape(): Bool ->
 @pure
 malformed_case_is_rejected(): Bool ->
     let result = ProjectedPatternSemantics.analyze_case(
-        node("case", "case", [node("name", "value", List.new[ProjectedExpressionNode]())]),
-        List.new[String](),
+        node("case", "case", [node("name", "value", List[ProjectedExpressionNode]())]),
+        List[String](),
     );
     not result.valid and result.message == "case expression has no clauses".
 

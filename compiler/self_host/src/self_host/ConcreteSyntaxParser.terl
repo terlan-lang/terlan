@@ -35,7 +35,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List.new[T]()).
+reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
 
 @pure
 opening_close(text: String): String ->
@@ -50,7 +50,7 @@ is_closing(text: String): Bool -> text == ")" or text == "]" or text == "}".
 
 @pure
 leaf(value: ProjectedCanonicalToken): ConcreteSyntaxNode ->
-    ConcreteSyntaxNode(value.terminal, value.text, value.start_byte, value.end_byte, List.new[ConcreteSyntaxNode]()).
+    ConcreteSyntaxNode(value.terminal, value.text, value.start_byte, value.end_byte, List[ConcreteSyntaxNode]()).
 
 @pure
 missing_close_message(expected_close: String): String ->
@@ -104,7 +104,7 @@ parse_opening(
         close_text == "" -> parse_at(rest, expected_close, [leaf(value) | output]);
         true -> nested_result(
             value,
-            parse_at(rest, close_text, List.new[ConcreteSyntaxNode]()),
+            parse_at(rest, close_text, List[ConcreteSyntaxNode]()),
             expected_close,
             output,
         )
@@ -143,12 +143,12 @@ parse_at(
     output: List[ConcreteSyntaxNode],
 ): NodeParse ->
     case values {
-        [] -> NodeParse(expected_close == "", reverse(output), List.new[ProjectedCanonicalToken](), None, missing_close_message(expected_close));
+        [] -> NodeParse(expected_close == "", reverse(output), List[ProjectedCanonicalToken](), None, missing_close_message(expected_close));
         [value | rest] -> parse_token(value, rest, values, expected_close, output)
     }.
 
 /** Parses every projected token into a delimiter-balanced concrete tree. */
 @pure
 pub parse(values: List[ProjectedCanonicalToken]): ConcreteSyntaxDocument ->
-    let parsed = parse_at(values, "", List.new[ConcreteSyntaxNode]());
+    let parsed = parse_at(values, "", List[ConcreteSyntaxNode]());
     ConcreteSyntaxDocument(parsed.valid, parsed.nodes, parsed.message).

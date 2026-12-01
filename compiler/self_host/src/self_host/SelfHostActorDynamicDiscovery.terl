@@ -184,7 +184,7 @@ propagated_targets(instruction: IrInstruction, bindings: List[ClosureBinding]): 
             [source] -> source_targets(source, bindings);
             _ -> None
         };
-        instruction.opcode == "phi" -> phi_sources(instruction.operands, bindings, List.new[ActorCallableIdentity]());
+        instruction.opcode == "phi" -> phi_sources(instruction.operands, bindings, List[ActorCallableIdentity]());
         instruction.opcode == "select" -> select_sources(instruction.operands, bindings);
         true -> None
     }.
@@ -287,12 +287,12 @@ intraprocedural_function(
     value: IrFunction,
     functions: List[IrFunction],
 ): Result[List[ActorDynamicCallEvidence], String] ->
-    case initial_blocks(value, value.blocks, functions, List.new[ClosureBinding]()) {
+    case initial_blocks(value, value.blocks, functions, List[ClosureBinding]()) {
         Err(reason) -> Err(reason);
         Ok(initial) -> let bindings = fixed_point(value.blocks, initial, 64);
-        case calls_blocks(value.blocks, bindings, List.new[ActorDynamicCallEvidence]()) {
+        case calls_blocks(value.blocks, bindings, List[ActorDynamicCallEvidence]()) {
             Err(reason) -> Err(reason);
-            Ok(reversed) -> Ok(reverse(reversed, List.new[ActorDynamicCallEvidence]()))
+            Ok(reversed) -> Ok(reverse(reversed, List[ActorDynamicCallEvidence]()))
         }
     }.
 
@@ -370,7 +370,7 @@ parameter_targets(
     values: List[ParameterTargets],
 ): List[ActorCallableIdentity] ->
     case values {
-        [] -> List.new[ActorCallableIdentity]();
+        [] -> List[ActorCallableIdentity]();
         [value | rest] -> if {
             same_parameter(value, function, parameter_name) -> value.targets;
             true -> parameter_targets(function, parameter_name, rest)
@@ -404,7 +404,7 @@ function_bindings(
     functions: List[IrFunction],
     targets: List[ParameterTargets],
 ): Result[List[ClosureBinding], String] ->
-    case initial_blocks(function, function.blocks, functions, List.new[ClosureBinding]()) {
+    case initial_blocks(function, function.blocks, functions, List[ClosureBinding]()) {
         Err(reason) -> Err(reason);
         Ok(initial) -> Ok(fixed_point(
             function.blocks,
@@ -609,13 +609,13 @@ module_calls(
     targets: List[ParameterTargets],
 ): Result[List[DiscoveredDynamicFunction], String] ->
     case values {
-        [] -> Ok(List.new[DiscoveredDynamicFunction]());
+        [] -> Ok(List[DiscoveredDynamicFunction]());
         [value | rest] -> case function_bindings(value, functions, targets) {
             Err(reason) -> Err(reason);
             Ok(bindings) -> case calls_blocks(
                 value.blocks,
                 bindings,
-                List.new[ActorDynamicCallEvidence](),
+                List[ActorDynamicCallEvidence](),
             ) {
                 Err(reason) -> Err(reason);
                 Ok(reversed) -> case module_calls(rest, functions, targets) {
@@ -624,7 +624,7 @@ module_calls(
                         value.module_name,
                         value.name,
                         value.arity,
-                        reverse(reversed, List.new[ActorDynamicCallEvidence]()),
+                        reverse(reversed, List[ActorDynamicCallEvidence]()),
                     ) | remaining])
                 }
             }
@@ -634,7 +634,7 @@ module_calls(
 /** Computes the closure-parameter fixed point once for reuse by every function. */
 @pure
 pub environment(values: List[IrFunction]): Result[DynamicTargetEnvironment, String] ->
-    case parameter_fixed_point(values, List.new[ParameterTargets](), 64) {
+    case parameter_fixed_point(values, List[ParameterTargets](), 64) {
         Err(reason) -> Err(reason);
         Ok(targets) -> Ok(DynamicTargetEnvironment(values, targets))
     }.
@@ -649,10 +649,10 @@ pub function_in(
         Ok(bindings) -> case calls_blocks(
             value.blocks,
             bindings,
-            List.new[ActorDynamicCallEvidence](),
+            List[ActorDynamicCallEvidence](),
         ) {
             Err(reason) -> Err(reason);
-            Ok(reversed) -> Ok(reverse(reversed, List.new[ActorDynamicCallEvidence]()))
+            Ok(reversed) -> Ok(reverse(reversed, List[ActorDynamicCallEvidence]()))
         }
     }.
 

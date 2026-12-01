@@ -95,7 +95,7 @@ continuation_profiled(
 @pure
 profile_entries_as_resumes(values: List[ActorCalleeEntry]): List[ActorResumeEdge] ->
     case values {
-        [] -> List.new[ActorResumeEdge]();
+        [] -> List[ActorResumeEdge]();
         [value | rest] -> [ActorResumeEdge(
             value.export_identity,
             value.continuation_identity,

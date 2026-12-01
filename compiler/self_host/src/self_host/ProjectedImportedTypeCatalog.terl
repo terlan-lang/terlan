@@ -41,7 +41,7 @@ qualified_names(module_name: String, symbol_name: String): List[String] -> [
 selected_names(imported: ImportSyntax, symbol: ExportedSymbol): List[String] ->
     if {
         selected_item(symbol.name, imported.items) -> qualified_names(imported.module_name, symbol.name);
-        true -> List.new[String]()
+        true -> List[String]()
     }.
 
 @pure
@@ -52,7 +52,7 @@ exact_module_names(imported: ImportSyntax, symbol: ExportedSymbol): List[String]
 direct_symbol_names(imported: ImportSyntax, module_name: String, symbol: ExportedSymbol): List[String] ->
     if {
         imported.module_name == String.concat([module_name, ".", symbol.name]) -> [symbol.name];
-        true -> List.new[String]()
+        true -> List[String]()
     }.
 
 @pure
@@ -76,7 +76,7 @@ selected_submodule(module_name: String, imported: ImportSyntax): Bool ->
 @pure
 names_for_import(imported: ImportSyntax, module_name: String, symbol: ExportedSymbol): List[String] ->
     if {
-        not imported.valid or not is_type_symbol(symbol) -> List.new[String]();
+        not imported.valid or not is_type_symbol(symbol) -> List[String]();
         imported.module_name == module_name -> exact_module_names(imported, symbol);
         selected_submodule(module_name, imported) -> qualified_names(module_name, symbol.name);
         true -> direct_symbol_names(imported, module_name, symbol)
@@ -93,7 +93,7 @@ symbol_import_names(
     values: List[ExportedSymbol],
 ): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(
             names_for_import(imported, module_name, value),
             symbol_import_names(imported, module_name, rest),
@@ -107,7 +107,7 @@ declaration_import_names(
 ): List[String] ->
     case value.payload {
         ImportPayload(imported) -> symbol_import_names(imported, interface.module_name, interface.symbols);
-        _ -> List.new[String]()
+        _ -> List[String]()
     }.
 
 @pure
@@ -116,7 +116,7 @@ interface_import_names(
     interface: ModuleInterface,
 ): List[String] ->
     case declarations {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(
             declaration_import_names(value, interface),
             interface_import_names(rest, interface),
@@ -129,7 +129,7 @@ interfaces_at(
     values: List[ModuleInterface],
 ): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(
             interface_import_names(declarations, value),
             interfaces_at(declarations, rest),
@@ -147,7 +147,7 @@ bindings_for_names(
     canonical_name: String,
 ): List[TypeIdentityBinding] ->
     case names {
-        [] -> List.new[TypeIdentityBinding]();
+        [] -> List[TypeIdentityBinding]();
         [name | rest] -> [
             TypeIdentityBinding(name, canonical_name)
             | bindings_for_names(rest, canonical_name)
@@ -161,7 +161,7 @@ symbol_import_bindings(
     values: List[ExportedSymbol],
 ): List[TypeIdentityBinding] ->
     case values {
-        [] -> List.new[TypeIdentityBinding]();
+        [] -> List[TypeIdentityBinding]();
         [value | rest] -> if {
             not is_type_symbol(value) -> symbol_import_bindings(imported, module_name, rest);
             true -> append_bindings(
@@ -188,7 +188,7 @@ declaration_import_bindings(
 ): List[TypeIdentityBinding] ->
     case value.payload {
         ImportPayload(imported) -> symbol_import_bindings(imported, interface.module_name, interface.symbols);
-        _ -> List.new[TypeIdentityBinding]()
+        _ -> List[TypeIdentityBinding]()
     }.
 
 @pure
@@ -197,7 +197,7 @@ interface_import_bindings(
     interface: ModuleInterface,
 ): List[TypeIdentityBinding] ->
     case declarations {
-        [] -> List.new[TypeIdentityBinding]();
+        [] -> List[TypeIdentityBinding]();
         [value | rest] -> append_bindings(
             declaration_import_bindings(value, interface),
             interface_import_bindings(rest, interface),
@@ -210,7 +210,7 @@ bindings_at(
     values: List[ModuleInterface],
 ): List[TypeIdentityBinding] ->
     case values {
-        [] -> List.new[TypeIdentityBinding]();
+        [] -> List[TypeIdentityBinding]();
         [value | rest] -> append_bindings(
             interface_import_bindings(declarations, value),
             bindings_at(declarations, rest),

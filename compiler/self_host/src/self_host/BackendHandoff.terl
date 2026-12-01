@@ -13,7 +13,7 @@ import self_host.ModuleInterface.
 @pure
 declarations(values: List[TypedDeclaration]): List[BackendDeclaration] ->
     case values {
-        [] -> List.new[BackendDeclaration]();
+        [] -> List[BackendDeclaration]();
         [value | rest] -> [BackendDeclaration(value.class, value.symbol_name, value.semantic_identity, value.is_public, value.source_text, value.payload, value.annotations, value.docs, value.span) | declarations(rest)]
     }.
 

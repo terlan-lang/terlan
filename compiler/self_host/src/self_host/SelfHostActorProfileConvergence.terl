@@ -91,8 +91,8 @@ generated_match_seed(
     case generated {
         [] -> true;
         [value | rest] -> case profile_for(value, seed) {
-            None -> false;
-            Some(found) -> equivalent(value, found) and generated_match_seed(rest, seed)
+            Some(found) -> equivalent(value, found) and generated_match_seed(rest, seed);
+            _ -> false
         }
     }.
 
@@ -109,9 +109,9 @@ seed_entries_valid(
             value.module_name != module_name -> seed_entries_valid(rest, generated, module_name, functions);
             native_function(value, functions) -> seed_entries_valid(rest, generated, module_name, functions);
             true -> case profile_for(value, generated) {
-                None -> false;
                 Some(found) -> equivalent(value, found)
-                    and seed_entries_valid(rest, generated, module_name, functions)
+                    and seed_entries_valid(rest, generated, module_name, functions);
+                _ -> false
             }
         }
     }.
@@ -134,7 +134,7 @@ preserved(
     functions: List[IrFunction],
 ): List[ActorSuspensionProfile] ->
     case seed {
-        [] -> List.new[ActorSuspensionProfile]();
+        [] -> List[ActorSuspensionProfile]();
         [value | rest] -> if {
             value.module_name != module_name or native_function(value, functions) ->
                 [value | preserved(rest, module_name, functions)];
@@ -166,7 +166,7 @@ pub runtime_profiles(
     module_name: String,
 ): List[ActorSuspensionProfile] ->
     case values {
-        [] -> List.new[ActorSuspensionProfile]();
+        [] -> List[ActorSuspensionProfile]();
         [value | rest] -> if {
             value.module_name == module_name and value.runtime_owned ->
                 [value | runtime_profiles(rest, module_name)];

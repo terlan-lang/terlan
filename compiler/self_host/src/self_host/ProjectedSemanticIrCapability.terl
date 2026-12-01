@@ -59,7 +59,7 @@ instruction_gaps(
     block_label: String,
 ): List[String] ->
     let nested = case value.try_region {
-        None -> List.new[String]();
+        None -> List[String]();
         Some(region) -> try_gaps(region, function_name)
     };
     if {
@@ -77,7 +77,7 @@ instructions_gaps(
     block_label: String,
 ): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(
             instruction_gaps(value, function_name, block_label),
             instructions_gaps(rest, function_name, block_label),
@@ -102,7 +102,7 @@ block_gaps(value: SemanticBlockPlan, function_name: String): List[String] ->
 @pure
 blocks_gaps(values: List[SemanticBlockPlan], function_name: String): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(
             block_gaps(value, function_name),
             blocks_gaps(rest, function_name),
@@ -116,7 +116,7 @@ region_gaps(value: SemanticRegionPlan, function_name: String): List[String] ->
 @pure
 regions_gaps(values: List[SemanticRegionPlan], function_name: String): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(
             region_gaps(value, function_name),
             regions_gaps(rest, function_name),
@@ -130,7 +130,7 @@ function_gaps(value: SemanticFunctionPlan): List[String] ->
 @pure
 functions_gaps(values: List[SemanticFunctionPlan]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(function_gaps(value), functions_gaps(rest))
     }.
 

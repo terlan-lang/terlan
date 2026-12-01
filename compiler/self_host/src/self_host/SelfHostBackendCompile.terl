@@ -60,7 +60,7 @@ pub constructor CoreOptimizationCompilation {
 @pure
 lowering_messages_at(values: List[IrLoweringDiagnostic], output: List[String]): List[String] ->
     case values {
-        [] -> reverse_messages(output, List.new[String]());
+        [] -> reverse_messages(output, List[String]());
         [value | rest] -> lowering_messages_at(rest, [String.concat([
                 value.code,
                 " function=", value.function_name,
@@ -72,7 +72,7 @@ lowering_messages_at(values: List[IrLoweringDiagnostic], output: List[String]): 
 @pure
 validation_messages_at(values: List[IrDiagnostic], output: List[String]): List[String] ->
     case values {
-        [] -> reverse_messages(output, List.new[String]());
+        [] -> reverse_messages(output, List[String]());
         [value | rest] -> validation_messages_at(rest, [String.concat([
                 value.code,
                 " function=", value.function_name,
@@ -87,11 +87,11 @@ reverse_messages(values: List[String], output: List[String]): List[String] ->
 
 @pure
 lowering_messages(values: List[IrLoweringDiagnostic]): List[String] ->
-    lowering_messages_at(values, List.new[String]()).
+    lowering_messages_at(values, List[String]()).
 
 @pure
 validation_messages(values: List[IrDiagnostic]): List[String] ->
-    validation_messages_at(values, List.new[String]()).
+    validation_messages_at(values, List[String]()).
 
 @pure
 none_envelope(): Option[BackendEnvelope] -> None.
@@ -117,11 +117,11 @@ none_optimization_compilation(
 
 @pure
 failed_before(diagnostics: List[String]): CoreOptimizationCompilation ->
-    none_optimization_compilation(diagnostics, List.new[String]()).
+    none_optimization_compilation(diagnostics, List[String]()).
 
 @pure
 failed_after(diagnostics: List[String]): CoreOptimizationCompilation ->
-    none_optimization_compilation(List.new[String](), diagnostics).
+    none_optimization_compilation(List[String](), diagnostics).
 
 @pure
 append_messages(left: List[String], right: List[String]): List[String] ->
@@ -164,8 +164,8 @@ encoded_optimizer_regeneration(
                         optimized_regenerated_json = Some(optimized_regenerated_json),
                         optimized_module_json = Some(SelfHostIrJson.encode_module(optimized_once)),
                         optimized_envelope = Some(envelope),
-                        diagnostics_before = List.new[String](),
-                        diagnostics_after = List.new[String](),
+                        diagnostics_before = List[String](),
+                        diagnostics_after = List[String](),
                     )
                 }
             }

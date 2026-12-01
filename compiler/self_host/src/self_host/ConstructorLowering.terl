@@ -21,8 +21,8 @@ import self_host.TypeParser.
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
-        [""] -> List.new[String]();
+        [] -> List[String]();
+        [""] -> List[String]();
         [value | rest] -> [value | drop_terminal_empty(rest)]
     }.
 
@@ -105,7 +105,7 @@ lower_clause(source: String): ConstructorClauseSyntax ->
 @pure
 lower_clauses(values: List[String]): List[ConstructorClauseSyntax] ->
     case values {
-        [] -> List.new[ConstructorClauseSyntax]();
+        [] -> List[ConstructorClauseSyntax]();
         [value | rest] -> [lower_clause(value) | lower_clauses(rest)]
     }.
 
@@ -134,7 +134,7 @@ parameter_shape(value: ParameterSyntax): String ->
 @pure
 parameter_shapes(values: List[ParameterSyntax]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [parameter_shape(value) | parameter_shapes(rest)]
     }.
 
@@ -179,7 +179,7 @@ constructor_clause_text(source: DeclarationSyntax, open: Int, body_valid: Bool):
 constructor_clauses(clause_text: String, body_valid: Bool): List[ConstructorClauseSyntax] ->
     if {
         body_valid -> lower_clauses(drop_terminal_empty(Delimited.split_top_level(clause_text, 59)));
-        true -> List.new[ConstructorClauseSyntax]()
+        true -> List[ConstructorClauseSyntax]()
     }.
 
 @pure
@@ -223,7 +223,7 @@ pub lower(source: DeclarationSyntax): ConstructorSyntax ->
     let body_valid = open >= 0 and String.ends_with(String.trim(source.body), "}.");
     let clause_text = constructor_clause_text(source, open, body_valid);
     let clauses = constructor_clauses(clause_text, body_valid);
-    let duplicate_clause = has_duplicate_clause_shape(clauses, List.new[String]());
+    let duplicate_clause = has_duplicate_clause_shape(clauses, List[String]());
     ConstructorSyntax(
         supported and body_valid and clauses_valid(clauses) and not duplicate_clause,
         source.name,

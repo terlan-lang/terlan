@@ -14,7 +14,7 @@ import self_host.SelfHostVariantIrJson.
 @test
 canonical_document_retains_runtime_authority(): Bool ->
     let encoded = SelfHostVariantIrJson.encode_layouts([
-        IrVariantLayout("Option", "None", 0, ["T"], List.new[Option[String]]()),
+        IrVariantLayout("Option", "None", 0, ["T"], List[Option[String]]()),
         IrVariantLayout("Option", "Some", 1, ["T"], [Some("T")]),
     ]);
     case encoded {
@@ -30,7 +30,7 @@ canonical_document_retains_runtime_authority(): Bool ->
 @test
 unknown_payload_type_is_explicit(): Bool ->
     case SelfHostVariantIrJson.encode_layouts([
-        IrVariantLayout("Dynamic", "Value", 0, List.new[String](), [None]),
+        IrVariantLayout("Dynamic", "Value", 0, List[String](), [None]),
     ]) {
         Ok(text) -> assert(String.contains(text, "\"known\":false"));
         Err(_) -> assert(false)

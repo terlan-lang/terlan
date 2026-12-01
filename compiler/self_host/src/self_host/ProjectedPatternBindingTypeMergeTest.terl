@@ -28,7 +28,7 @@ pub list_head_and_tail_bindings_retain_subject_types(): Bool ->
     let lexed = CanonicalLexer.lex(source);
     ProjectedSemanticAnalysis.analyze(
     ProjectedFrontend.compile(source, lexed.tokens),
-    List.new[String](),
+    List[String](),
 ).expression_typecheck.valid.
 
 @pure
@@ -42,11 +42,11 @@ node(
 
 @test
 pub constructor_payload_bindings_receive_instantiated_types(): Bool ->
-    let first = node("binding-pattern", "first", 25, List.new[ProjectedExpressionNode]());
-    let second = node("binding-pattern", "second", 32, List.new[ProjectedExpressionNode]());
+    let first = node("binding-pattern", "first", 25, List[ProjectedExpressionNode]());
+    let second = node("binding-pattern", "second", 32, List[ProjectedExpressionNode]());
     let pattern = node("constructor-pattern", "Pair", 20, [first, second]);
     let clause = node("clause", "->", 20, [pattern]);
-    let subject = node("identifier", "pair", 10, List.new[ProjectedExpressionNode]());
+    let subject = node("identifier", "pair", 10, List[ProjectedExpressionNode]());
     let expression = node("case", "case", 5, [subject, clause]);
     let bodies =
         ProjectedBodies(

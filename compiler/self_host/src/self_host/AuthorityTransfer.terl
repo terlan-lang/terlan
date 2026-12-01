@@ -31,7 +31,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List.new[T]()).
+reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
 
 /** Requires every parity gate and a non-empty reproducible bootstrap hash. */
 @pure
@@ -40,7 +40,7 @@ pub evaluate(evidence: AuthorityEvidence): AuthorityDecision ->
         and evidence.stage0_artifact_hash == evidence.stage1_artifact_hash
         and evidence.stage0_actor_hash != ""
         and evidence.stage0_actor_hash == evidence.stage1_actor_hash;
-    let state0 = GateState(passed = List.new[AuthorityGate](), failed = List.new[AuthorityGate]());
+    let state0 = GateState(passed = List[AuthorityGate](), failed = List[AuthorityGate]());
     let state1 = record(state0, TokenParityGate, evidence.token_parity);
     let state2 = record(state1, AcceptedParserParityGate, evidence.accepted_parser_parity);
     let state3 = record(state2, RejectedParserParityGate, evidence.rejected_parser_parity);

@@ -97,13 +97,13 @@ parse_parameter_constraints(
 /** Parses implications only from already-delimited generic parameter entries. */
 @pure
 pub constraints(generic_parameters: List[String]): ImplicationConstraintSet ->
-    parse_parameter_constraints(generic_parameters, List.new[StructuralImplicationSyntax]()).
+    parse_parameter_constraints(generic_parameters, List[StructuralImplicationSyntax]()).
 
 
 @pure
 visible_fields(values: List[StructFieldSyntax]): List[StructuralField] ->
     case values {
-        [] -> List.new[StructuralField]();
+        [] -> List[StructuralField]();
         [value | rest] -> if {
             value.is_private or not value.valid or not value.annotation.valid -> visible_fields(rest);
             true -> [StructuralField(value.name, value.annotation.syntax.text) | visible_fields(rest)]
@@ -115,13 +115,13 @@ shape_from_declaration(value: TypedDeclaration): List[ClosedStructShape] ->
     case value.payload {
         StructPayload(structure) where value.valid and structure.valid ->
             [ClosedStructShape(structure.name, visible_fields(structure.fields))];
-        _ -> List.new[ClosedStructShape]()
+        _ -> List[ClosedStructShape]()
     }.
 
 @pure
 shapes_from_declarations(values: List[TypedDeclaration]): List[ClosedStructShape] ->
     case values {
-        [] -> List.new[ClosedStructShape]();
+        [] -> List[ClosedStructShape]();
         [value | rest] -> append(
             shape_from_declaration(value),
             shapes_from_declarations(rest),
@@ -136,7 +136,7 @@ pub catalog(typed_module: TypedModule): List[ClosedStructShape] ->
 @pure
 find_shape(type_name: String, values: List[ClosedStructShape]): ClosedStructShape ->
     case values {
-        [] -> ClosedStructShape("", List.new[StructuralField]());
+        [] -> ClosedStructShape("", List[StructuralField]());
         [value | rest] -> if {
             value.name == type_name or type_name.ends_with(String.concat([".", value.name])) -> value;
             true -> find_shape(type_name, rest)

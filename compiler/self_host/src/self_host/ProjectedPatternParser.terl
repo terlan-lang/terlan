@@ -41,7 +41,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 node(
@@ -97,20 +97,20 @@ prefix_start(found: Bool, value: ProjectedCanonicalToken, opening: ProjectedCano
 element_children(value: Option[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
     case value {
         Some(node_value) -> node_value.children;
-        None -> List.new[ProjectedExpressionNode]()
+        None -> List[ProjectedExpressionNode]()
     }.
 
 @pure
 token_nodes(values: List[ProjectedCanonicalToken]): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] ->
             [node(
     "pattern-token",
     value.text,
     value.start_byte,
     value.end_byte,
-    List.new[ProjectedExpressionNode](),
+    List[ProjectedExpressionNode](),
 ) | token_nodes(rest)]
     }.
 
@@ -189,7 +189,7 @@ split_at(
             TokenSplit(
                 found = false,
                 left = reverse(output),
-                right = List.new[ProjectedCanonicalToken](),
+                right = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.text == delimiter and parens == 0 and brackets == 0 and braces == 0 ->
             TokenSplit(found = true, left = reverse(output), right = rest);
@@ -198,7 +198,7 @@ split_at(
 
 @pure
 split(values: List[ProjectedCanonicalToken], delimiter: String): TokenSplit ->
-    split_at(values, delimiter, 0, 0, 0, List.new[ProjectedCanonicalToken]()).
+    split_at(values, delimiter, 0, 0, 0, List[ProjectedCanonicalToken]()).
 
 @pure
 close_group_depth(text: String, depth: Int): Int ->
@@ -237,7 +237,7 @@ group_at(
                 valid = false,
                 inner = reverse(output),
                 close = None,
-                rest = List.new[ProjectedCanonicalToken](),
+                rest = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.text == close_text and depth == 1 ->
             GroupSlice(valid = true, inner = reverse(output), close = Some(value), rest = rest);
@@ -260,7 +260,7 @@ group_close(text: String): String ->
 
 @pure
 group(opening: ProjectedCanonicalToken, values: List[ProjectedCanonicalToken]): GroupSlice ->
-    group_at(values, group_close(opening.text), 1, List.new[ProjectedCanonicalToken]()).
+    group_at(values, group_close(opening.text), 1, List[ProjectedCanonicalToken]()).
 
 @pure
 finish_pattern_sequence(
@@ -312,7 +312,7 @@ pattern_sequence(
     if {
         values == [] -> let ordered = reverse(output);
         let sequence = node("patterns", "", 0, 0, ordered);
-        ProjectedExpressionResult(true, Some(sequence), List.new[ProjectedCanonicalToken](), "");
+        ProjectedExpressionResult(true, Some(sequence), List[ProjectedCanonicalToken](), "");
         true -> nonempty_pattern_sequence(values, output)
     }.
 
@@ -401,7 +401,7 @@ keyed_pattern_sequence(
     if {
         values == [] -> let ordered = reverse(output);
         let fields_node = node("keyed-pattern-fields", "", 0, 0, ordered);
-        ProjectedExpressionResult(true, Some(fields_node), List.new[ProjectedCanonicalToken](), "");
+        ProjectedExpressionResult(true, Some(fields_node), List[ProjectedCanonicalToken](), "");
         true -> nonempty_keyed_pattern(values, output)
     }.
 
@@ -459,8 +459,8 @@ group_elements(
     values: List[ProjectedCanonicalToken],
 ): ProjectedExpressionResult ->
     if {
-        opening.text == "{" and colon.found -> keyed_pattern_sequence(values, List.new[ProjectedExpressionNode]());
-        true -> pattern_sequence(values, List.new[ProjectedExpressionNode]())
+        opening.text == "{" and colon.found -> keyed_pattern_sequence(values, List[ProjectedExpressionNode]());
+        true -> pattern_sequence(values, List[ProjectedExpressionNode]())
     }.
 
 @pure
@@ -655,7 +655,7 @@ string_literal_segment(
         body.utf8_slice(start, end - start),
         source_start + start,
         source_start + end,
-        List.new[ProjectedExpressionNode](),
+        List[ProjectedExpressionNode](),
     ).
 
 @pure
@@ -670,7 +670,7 @@ string_capture_segment(
         String.trim(body.utf8_slice(opening + 2, closing - opening - 2)),
         source_start + opening,
         source_start + closing + 1,
-        List.new[ProjectedExpressionNode](),
+        List[ProjectedExpressionNode](),
     ).
 
 @pure
@@ -709,12 +709,12 @@ string_segments_closed_capture(
     if {
         capture.text == "" -> StringPatternSegments(
             false,
-            List.new[ProjectedExpressionNode](),
+            List[ProjectedExpressionNode](),
             "string capture pattern is empty",
         );
         opening == cursor and previous_string_capture(output) -> StringPatternSegments(
             false,
-            List.new[ProjectedExpressionNode](),
+            List[ProjectedExpressionNode](),
             "adjacent string captures require a literal separator",
         );
         opening == cursor -> string_segments_at(body, closing + 1, source_start, [capture | output]);
@@ -738,7 +738,7 @@ string_segments_capture(
     if {
         closing < 0 -> StringPatternSegments(
             false,
-            List.new[ProjectedExpressionNode](),
+            List[ProjectedExpressionNode](),
             "string capture pattern is unterminated",
         );
         true -> string_segments_closed_capture(body, cursor, opening, closing, source_start, output)
@@ -781,10 +781,10 @@ string_pattern_result(
                     parsed.values,
                 ),
             ),
-            List.new[ProjectedCanonicalToken](),
+            List[ProjectedCanonicalToken](),
             "",
         );
-        true -> ProjectedExpressionResult(false, None, List.new[ProjectedCanonicalToken](), parsed.message)
+        true -> ProjectedExpressionResult(false, None, List[ProjectedCanonicalToken](), parsed.message)
     }.
 
 @pure
@@ -795,13 +795,13 @@ string_pattern(value: ProjectedCanonicalToken): ProjectedExpressionResult ->
         not quoted -> ProjectedExpressionResult(
             false,
             None,
-            List.new[ProjectedCanonicalToken](),
+            List[ProjectedCanonicalToken](),
             "string capture pattern must be quoted",
         );
         true -> let body = value.text.utf8_slice(1, size - 2);
         string_pattern_result(
             value,
-            string_segments_at(body, 0, value.start_byte + 1, List.new[ProjectedExpressionNode]()),
+            string_segments_at(body, 0, value.start_byte + 1, List[ProjectedExpressionNode]()),
         )
     }.
 
@@ -816,9 +816,9 @@ single_pattern(value: ProjectedCanonicalToken): ProjectedExpressionResult ->
                 value.text,
                 value.start_byte,
                 value.end_byte,
-                List.new[ProjectedExpressionNode](),
+                List[ProjectedExpressionNode](),
             );
-        ProjectedExpressionResult(true, Some(value_node), List.new[ProjectedCanonicalToken](), "")
+        ProjectedExpressionResult(true, Some(value_node), List[ProjectedCanonicalToken](), "")
     }.
 
 @pure
@@ -881,7 +881,7 @@ opening_pattern(
 plain_pattern(values: List[ProjectedCanonicalToken]): ProjectedExpressionResult ->
     let children = token_nodes(values);
     let pattern_node = node("pattern", "", first_token_start(values), last_token_end(values), children);
-    ProjectedExpressionResult(true, Some(pattern_node), List.new[ProjectedCanonicalToken](), "").
+    ProjectedExpressionResult(true, Some(pattern_node), List[ProjectedCanonicalToken](), "").
 
 /**
  * Parses one complete pattern into the shared projected tree format.

@@ -177,7 +177,7 @@ remove_replaced_diagnostics(
     byte_offset: Int,
 ): List[TypeConstraintDiagnostic] ->
     case values {
-        [] -> List.new[TypeConstraintDiagnostic]();
+        [] -> List[TypeConstraintDiagnostic]();
         [value | rest] -> if {
             replaced_try_diagnostic(value, byte_offset) -> remove_replaced_diagnostics(rest, byte_offset);
             true -> [value | remove_replaced_diagnostics(rest, byte_offset)]

@@ -23,7 +23,7 @@ strip_terminal_dot(source: String): String ->
 @pure
 trim_items(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [String.trim(value) | trim_items(rest)]
     }.
 
@@ -78,20 +78,20 @@ selective_items_after_raw(raw: String, tail: List[String]): List[String] ->
     if {
         List.is_empty(tail) and String.ends_with(raw, "}") ->
             trim_items(String.split(String.utf8_slice(raw, 0, String.byte_size(raw) - 1), ","));
-        true -> List.new[String]()
+        true -> List[String]()
     }.
 
 @pure
 selective_items_after_module(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [raw | tail] -> selective_items_after_raw(raw, tail)
     }.
 
 @pure
 selective_items(parts: List[String]): List[String] ->
     case parts {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [_module | rest] -> selective_items_after_module(rest)
     }.
 

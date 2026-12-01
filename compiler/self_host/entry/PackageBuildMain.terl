@@ -1,0 +1,150 @@
+/**
+ * Minimal bootstrap root for building a complete self-hosted compiler package.
+ *
+ * The produced package still contains the complete compiler source closure.
+ * This root only keeps unrelated CLI modes out of the seed image.
+ */
+module self_host.Main.
+
+import self_host.ProjectedBackendCatalog.
+import self_host.ProjectedInterfaceCatalog.
+import self_host.SelfHostPackageBuild.
+import self_host.SelfHostPath.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Int, String, Unit}.
+import std.io.Console.eprintln.
+import std.io.Directory.
+import std.system.Arguments.
+
+report_false(message: String): Bool ->
+    let _reported = eprintln(message);
+    false.
+
+report_unit(message: String): Unit ->
+    let _reported = eprintln(message);
+    Unit.
+
+ensure_directory(path: String): Bool ->
+    if {
+        path == "" -> true;
+        true -> case Directory.create_all(path) {
+            Ok(_unit) -> true;
+            Err(reason) -> report_false(reason.message)
+        }
+    }.
+
+package_usage(): Unit ->
+    report_unit(
+        "usage: terlan-self-host package-build <worker-program> <compiler-identity> <sources.manifest> <output> <cache> <workers>",
+    ).
+
+run_package_build(
+    worker: String,
+    compiler_identity: String,
+    sources: String,
+    output: String,
+    cache: String,
+    workers: String,
+): Unit ->
+    case Int.from_string(workers) {
+        Some(worker_limit) where worker_limit > 0 ->
+            if {
+                SelfHostPackageBuild.run(
+                    worker,
+                    compiler_identity,
+                    sources,
+                    output,
+                    cache,
+                    worker_limit,
+                ) -> Unit;
+                true -> report_unit("self-hosted package build failed")
+            };
+        _ -> report_unit("package-build worker limit must be a positive integer")
+    }.
+
+main_package_build(): Unit ->
+    case {
+        Arguments.get(1),
+        Arguments.get(2),
+        Arguments.get(3),
+        Arguments.get(4),
+        Arguments.get(5),
+        Arguments.get(6),
+    } {
+        {
+            Some(worker),
+            Some(compiler_identity),
+            Some(sources),
+            Some(output),
+            Some(cache),
+            Some(workers),
+        } -> run_package_build(worker, compiler_identity, sources, output, cache, workers);
+        _ -> package_usage()
+    }.
+
+run_interface_units(index: Int): Bool ->
+    case {Arguments.get(index), Arguments.get(index + 1)} {
+        {Some(input), Some(output)} ->
+            let completed =
+                ensure_directory(SelfHostPath.parent(output))
+                    and ProjectedInterfaceCatalog.write_interface(input, output);
+            let remaining = run_interface_units(index + 2);
+            completed and remaining;
+        {None, None} -> true;
+        _ -> false
+    }.
+
+main_interface_units(): Unit ->
+    if {
+        run_interface_units(1) -> Unit;
+        true -> report_unit(
+            "usage: terlan-self-host interface-units [<source.terl> <interface>]...",
+        )
+    }.
+
+run_backend_units(
+    index: Int,
+    catalog: self_host.ProjectedInterfaceCatalog.InterfaceCatalog,
+): Bool ->
+    case {Arguments.get(index), Arguments.get(index + 1), Arguments.get(index + 2)} {
+        {Some(input), Some(output), Some(diagnostics)} ->
+            let completed =
+                ensure_directory(SelfHostPath.parent(output))
+                    and ensure_directory(SelfHostPath.parent(diagnostics))
+                    and ProjectedBackendCatalog.write_backend_catalog(
+                        input,
+                        catalog,
+                        output,
+                        diagnostics,
+                    );
+            let remaining = run_backend_units(index + 3, catalog);
+            completed and remaining;
+        {None, None, None} -> true;
+        _ -> false
+    }.
+
+main_backend_units(): Unit ->
+    case Arguments.get(1) {
+        Some(interface_manifest) ->
+            let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+            if {
+                run_backend_units(2, catalog) -> Unit;
+                true -> report_unit(
+                    "usage: terlan-self-host backend-units <interfaces.manifest> [<source.terl> <output> <diagnostics>]...",
+                )
+            };
+        None -> report_unit(
+            "usage: terlan-self-host backend-units <interfaces.manifest> [<source.terl> <output> <diagnostics>]...",
+        )
+    }.
+
+pub main(): Unit ->
+    case Arguments.get(0) {
+        Some("package-build") -> main_package_build();
+        Some("interface-units") -> main_interface_units();
+        Some("backend-units") -> main_backend_units();
+        _ -> report_unit(
+            "usage: terlan-self-host package-build ... | interface-units ... | backend-units ...",
+        )
+    }.

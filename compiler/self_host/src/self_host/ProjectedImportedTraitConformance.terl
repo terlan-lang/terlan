@@ -38,13 +38,13 @@ without_closing_bracket(value: String): String ->
 
 @pure
 trimmed(values: List[String]): List[String] ->
-    case values { [] -> List.new[String](); [value | rest] -> [String.trim(value) | trimmed(rest)] }.
+    case values { [] -> List[String](); [value | rest] -> [String.trim(value) | trimmed(rest)] }.
 
 @pure
 type_arguments(value: String): List[String] ->
     case String.split(value, "[") {
         [_name, tail] -> trimmed(Delimited.split_top_level(without_closing_bracket(tail), 44));
-        _ -> List.new[String]()
+        _ -> List[String]()
     }.
 
 @pure
@@ -73,7 +73,7 @@ trait_visible(name: String, module_name: String, visible: List[String]): Bool ->
 @pure
 owned_members(owner: String, values: List[ExportedSymbol]): List[ExportedSymbol] ->
     case values {
-        [] -> List.new[ExportedSymbol]();
+        [] -> List[ExportedSymbol]();
         [value | rest] -> case value.owner {
             Some(name) where name == owner -> [value | owned_members(owner, rest)];
             _ -> owned_members(owner, rest)
@@ -87,7 +87,7 @@ interface_contracts(
     visible: List[String],
 ): List[ImportedTraitContract] ->
     case interface.symbols {
-        [] -> List.new[ImportedTraitContract]();
+        [] -> List[ImportedTraitContract]();
         [value | rest] -> if {
             value.owner == None
                 and value.class == TraitDeclaration
@@ -117,7 +117,7 @@ contracts(
     visible: List[String],
 ): List[ImportedTraitContract] ->
     case interfaces {
-        [] -> List.new[ImportedTraitContract]();
+        [] -> List[ImportedTraitContract]();
         [value | rest] -> append(
             interface_contracts(requested, value, visible),
             contracts(requested, rest, visible),
@@ -140,7 +140,7 @@ parameter_type(value: ParameterSyntax): Option[String] ->
 
 @pure
 parameter_types(values: List[ParameterSyntax]): List[Option[String]] ->
-    case values { [] -> List.new[Option[String]](); [value | rest] -> [parameter_type(value) | parameter_types(rest)] }.
+    case values { [] -> List[Option[String]](); [value | rest] -> [parameter_type(value) | parameter_types(rest)] }.
 
 @pure
 method_matches(
@@ -230,7 +230,7 @@ substitute_optional(value: Option[String], parameters: List[String], arguments: 
 @pure
 substitute_parameters(values: List[Option[String]], parameters: List[String], arguments: List[String]): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] -> [substitute_optional(value, parameters, arguments) | substitute_parameters(rest, parameters, arguments)]
     }.
 
@@ -243,7 +243,7 @@ required_member_diagnostics(
     type_arguments: List[String],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedExpressionTypeDiagnostic]();
+        [] -> List[ProjectedExpressionTypeDiagnostic]();
         [value | rest] -> if {
             value.has_default -> required_member_diagnostics(trait_name, rest, implementation, type_parameters, type_arguments);
             value.class == MethodDeclaration and not has_method(value, implementation.methods, type_parameters, type_arguments) -> [diagnostic(
@@ -269,7 +269,7 @@ extra_method_diagnostics(
     members: List[ExportedSymbol],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedExpressionTypeDiagnostic]();
+        [] -> List[ProjectedExpressionTypeDiagnostic]();
         [value | rest] -> if {
             member_declared(value.name, MethodDeclaration, members) -> extra_method_diagnostics(trait_name, rest, members);
             true -> [diagnostic(trait_name, "declared trait method", value.name, String.concat([
@@ -285,7 +285,7 @@ extra_constant_diagnostics(
     members: List[ExportedSymbol],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedExpressionTypeDiagnostic]();
+        [] -> List[ProjectedExpressionTypeDiagnostic]();
         [value | rest] -> if {
             member_declared(value.name, ConstantDeclaration, members) -> extra_constant_diagnostics(trait_name, rest, members);
             true -> [diagnostic(trait_name, "declared trait constant", value.name, String.concat([
@@ -303,7 +303,7 @@ method_signature_diagnostics(
     type_arguments: List[String],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedExpressionTypeDiagnostic]();
+        [] -> List[ProjectedExpressionTypeDiagnostic]();
         [value | rest] -> case method_contract(value.name, members) {
             None -> method_signature_diagnostics(trait_name, rest, members, type_parameters, type_arguments);
             Some(contract) -> if {
@@ -325,7 +325,7 @@ contract_diagnostics(
     arguments: List[String],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     if {
-        implementation.is_negative -> List.new[ProjectedExpressionTypeDiagnostic]();
+        implementation.is_negative -> List[ProjectedExpressionTypeDiagnostic]();
         true -> append(
             required_member_diagnostics(contract.name, contract.members, implementation, contract.type_parameters, arguments),
             append(
@@ -348,7 +348,7 @@ implementation_diagnostics(
     let requested = base_name(implementation.trait_type.syntax.text);
     let arguments = type_arguments(implementation.trait_type.syntax.text);
     if {
-        local_trait(requested, source.declarations) -> List.new[ProjectedExpressionTypeDiagnostic]();
+        local_trait(requested, source.declarations) -> List[ProjectedExpressionTypeDiagnostic]();
         true -> case contracts(requested, interfaces, visible) {
             [] -> [diagnostic(requested, "visible trait", "missing", String.concat([
                 "trait implementation references an unknown or unimported trait: ", requested,
@@ -376,7 +376,7 @@ declaration_diagnostics(
     visible: List[String],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedExpressionTypeDiagnostic]();
+        [] -> List[ProjectedExpressionTypeDiagnostic]();
         [value | rest] -> case value.payload {
             TraitImplPayload(implementation) -> append(
                 implementation_diagnostics(implementation, source, interfaces, visible),

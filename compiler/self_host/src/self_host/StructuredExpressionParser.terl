@@ -66,7 +66,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
@@ -128,7 +128,7 @@ split_at(
                 found = false,
                 left = reverse(output),
                 separator = None,
-                right = List.new[ProjectedCanonicalToken](),
+                right = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.text == delimiter and parens == 0 and brackets == 0 and braces == 0 ->
             TokenSplit(found = true, left = reverse(output), separator = Some(value), right = rest);
@@ -145,7 +145,7 @@ split_at(
 
 @pure
 split(values: List[ProjectedCanonicalToken], delimiter: String): TokenSplit ->
-    split_at(values, delimiter, 0, 0, 0, List.new[ProjectedCanonicalToken]()).
+    split_at(values, delimiter, 0, 0, 0, List[ProjectedCanonicalToken]()).
 
 @pure
 split_case_block_at(
@@ -161,7 +161,7 @@ split_case_block_at(
                 found = false,
                 left = reverse(output),
                 separator = None,
-                right = List.new[ProjectedCanonicalToken](),
+                right = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.text == "{"
     and value.terminal != "string"
@@ -183,7 +183,7 @@ split_case_block_at(
 
 @pure
 split_case_block(values: List[ProjectedCanonicalToken]): TokenSplit ->
-    split_case_block_at(values, 0, 0, 0, List.new[ProjectedCanonicalToken]()).
+    split_case_block_at(values, 0, 0, 0, List[ProjectedCanonicalToken]()).
 
 @pure
 split_terminal_at(
@@ -200,7 +200,7 @@ split_terminal_at(
                 found = false,
                 left = reverse(output),
                 separator = None,
-                right = List.new[ProjectedCanonicalToken](),
+                right = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.terminal == delimiter and parens == 0 and brackets == 0 and braces == 0 ->
             TokenSplit(found = true, left = reverse(output), separator = Some(value), right = rest);
@@ -217,7 +217,7 @@ split_terminal_at(
 
 @pure
 split_terminal(values: List[ProjectedCanonicalToken], delimiter: String): TokenSplit ->
-    split_terminal_at(values, delimiter, 0, 0, 0, List.new[ProjectedCanonicalToken]()).
+    split_terminal_at(values, delimiter, 0, 0, 0, List[ProjectedCanonicalToken]()).
 
 @pure
 group_at(
@@ -232,7 +232,7 @@ group_at(
                 valid = false,
                 inner = reverse(output),
                 close = None,
-                rest = List.new[ProjectedCanonicalToken](),
+                rest = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.text == close_text and depth == 1 ->
             GroupSlice(valid = true, inner = reverse(output), close = Some(value), rest = rest);
@@ -242,7 +242,7 @@ group_at(
 
 @pure
 group(opening: ProjectedCanonicalToken, values: List[ProjectedCanonicalToken]): GroupSlice ->
-    group_at(values, group_close(opening.text), 1, List.new[ProjectedCanonicalToken]()).
+    group_at(values, group_close(opening.text), 1, List[ProjectedCanonicalToken]()).
 
 @pure
 group_close(opening: String): String ->
@@ -271,14 +271,14 @@ node(
 @pure
 token_nodes(values: List[ProjectedCanonicalToken]): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] ->
             [node(
     "pattern-token",
     value.text,
     value.start_byte,
     value.end_byte,
-    List.new[ProjectedExpressionNode](),
+    List[ProjectedExpressionNode](),
 ) | token_nodes(rest)]
     }.
 
@@ -287,7 +287,7 @@ pattern_children(values: List[ProjectedCanonicalToken]): List[ProjectedExpressio
     case ProjectedPatternParser.parse(values).node {
         Some(value) where value.kind == "patterns" -> value.children;
         Some(value) -> [value];
-        None -> List.new[ProjectedExpressionNode]()
+        None -> List[ProjectedExpressionNode]()
     }.
 
 @pure
@@ -298,7 +298,7 @@ pattern_node(
 ): ProjectedExpressionNode ->
     case ProjectedPatternParser.parse(values).node {
         Some(value) -> value;
-        None -> node("pattern", "", start_byte, end_byte, List.new[ProjectedExpressionNode]())
+        None -> node("pattern", "", start_byte, end_byte, List[ProjectedExpressionNode]())
     }.
 
 @pure
@@ -581,7 +581,7 @@ finish_if_block(
     values: List[ProjectedCanonicalToken],
     slice: GroupSlice,
 ): ProjectedExpressionResult ->
-    let parsed = clauses_at(slice.inner, false, true, List.new[ProjectedExpressionNode]());
+    let parsed = clauses_at(slice.inner, false, true, List[ProjectedExpressionNode]());
     case slice.close {
         Some(close) ->
             ProjectedExpressionResult(
@@ -613,7 +613,7 @@ parse_case_block(
 ): ProjectedExpressionResult ->
     let subject = parse(before_block.left);
     let slice = group(opening, before_block.right);
-    let parsed = clauses_at(slice.inner, true, true, List.new[ProjectedExpressionNode]());
+    let parsed = clauses_at(slice.inner, true, true, List[ProjectedExpressionNode]());
     case subject.node {
         Some(subject_node) -> finish_case(values, keyword, subject, subject_node, slice, parsed);
         None -> invalid(values, "case expression is invalid")
@@ -662,7 +662,7 @@ after_section_nodes(
 ): List[ProjectedExpressionNode] ->
     case value {
         Some(after_node) -> [section("after-clause", [after_node], fallback)];
-        None -> List.new[ProjectedExpressionNode]()
+        None -> List[ProjectedExpressionNode]()
     }.
 
 @pure
@@ -690,8 +690,8 @@ parse_try_block(
     let after_split = split(after_source, "after");
     let success_tokens = try_success_tokens(catch_split, after_split);
     let catch_tokens = try_catch_tokens(catch_split, after_split);
-    let success = clauses_at(success_tokens, true, false, List.new[ProjectedExpressionNode]());
-    let catches = clauses_at(catch_tokens, true, false, List.new[ProjectedExpressionNode]());
+    let success = clauses_at(success_tokens, true, false, List[ProjectedExpressionNode]());
+    let catches = clauses_at(catch_tokens, true, false, List[ProjectedExpressionNode]());
     let after_clause = try_after_clause(after_split);
     case body.node {
         Some(body_node) ->
@@ -736,14 +736,14 @@ try_catch_tokens(
 ): List[ProjectedCanonicalToken] ->
     if {
         catch_split.found -> after_split.left;
-        true -> List.new[ProjectedCanonicalToken]()
+        true -> List[ProjectedCanonicalToken]()
     }.
 
 @pure
 try_after_clause(after_split: TokenSplit): ProjectedExpressionResult ->
     if {
         after_split.found -> clause(after_split.right, false);
-        true -> ProjectedExpressionResult(true, None, List.new[ProjectedCanonicalToken](), "")
+        true -> ProjectedExpressionResult(true, None, List[ProjectedCanonicalToken](), "")
     }.
 
 @pure
@@ -1022,7 +1022,7 @@ parse_fallback_clauses(
     rest: List[ProjectedCanonicalToken],
 ): ProjectedExpressionResult ->
     let slice = group(opening, rest);
-    let parsed = clauses_at(slice.inner, true, false, List.new[ProjectedExpressionNode]());
+    let parsed = clauses_at(slice.inner, true, false, List[ProjectedExpressionNode]());
     case slice.close {
         Some(close) -> finish_fallback(values, else_token, slice, parsed, close);
         None -> invalid(values, "refutable when fallback is missing }")
@@ -1157,7 +1157,7 @@ parse_refutable_group(
     values: List[ProjectedCanonicalToken],
 ): ProjectedExpressionResult ->
     let group_slice = group(opening, values);
-    let bindings = bindings_at(group_slice.inner, List.new[ProjectedExpressionNode]());
+    let bindings = bindings_at(group_slice.inner, List[ProjectedExpressionNode]());
     if {
         not group_slice.valid -> invalid(values, "refutable when binding group is missing }");
         not bindings.valid -> invalid(values, bindings.message);
@@ -1532,7 +1532,7 @@ parse_list_pipe(
     pipe: TokenSplit,
 ): ProjectedExpressionResult ->
     let result = parse(pipe.left);
-    let qualifiers = qualifiers_at(pipe.right, List.new[ProjectedExpressionNode](), false);
+    let qualifiers = qualifiers_at(pipe.right, List[ProjectedExpressionNode](), false);
     case result.node {
         Some(result_node) ->
             finish_list_close(opening, values, slice, pipe, result, result_node, qualifiers);
@@ -1656,7 +1656,7 @@ parse_macro_name(
                         name.text,
                         marker.start_byte,
                         name.end_byte,
-                        List.new[ProjectedExpressionNode](),
+                        List[ProjectedExpressionNode](),
                     ),
                 ),
                 values,

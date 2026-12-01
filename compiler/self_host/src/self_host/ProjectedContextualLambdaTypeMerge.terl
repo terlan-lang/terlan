@@ -57,11 +57,11 @@ expected_arguments(node_ids: List[Int], types: List[Option[String]]): List[Expec
             append(
                 case type_name {
                     Some(name) where node_id >= 0 -> [ExpectedNodeType(node_id, name)];
-                    _ -> List.new[ExpectedNodeType]()
+                    _ -> List[ExpectedNodeType]()
                 },
                 expected_arguments(node_rest, type_rest),
             );
-        _ -> List.new[ExpectedNodeType]()
+        _ -> List[ExpectedNodeType]()
     }.
 
 @pure
@@ -80,7 +80,7 @@ expectations(
     facts: List[InferredTypeFact],
 ): List[ExpectedNodeType] ->
     case values {
-        [] -> List.new[ExpectedNodeType]();
+        [] -> List[ExpectedNodeType]();
         [value | rest] -> append(use_expectations(value, facts), expectations(rest, facts))
     }.
 
@@ -124,7 +124,7 @@ parameter_source(value: String, arrow: Int): String ->
 function_parameter_types(value: String): List[String] ->
     let arrow = arrow_at(value, 0, 0);
     if {
-        arrow < 0 -> List.new[String]();
+        arrow < 0 -> List[String]();
         true -> Delimited.split_top_level(parameter_source(value, arrow), 44)
     }.
 
@@ -141,7 +141,7 @@ parameter_facts(
     type_name = Some(String.trim(type_name)),
     byte_offset = pattern.start_byte,
 ) | parameter_facts(pattern_rest, node_id + node_size(pattern), type_rest)];
-        _ -> List.new[InferredTypeFact]()
+        _ -> List[InferredTypeFact]()
     }.
 
 @pure
@@ -153,7 +153,7 @@ lambda_facts(
     case value.children {
         [patterns | _rest] ->
             [InferredTypeFact(node_id = node_id, type_name = Some(type_name), byte_offset = value.start_byte) | parameter_facts(patterns.children, node_id + 2, function_parameter_types(type_name))];
-        _ -> List.new[InferredTypeFact]()
+        _ -> List[InferredTypeFact]()
     }.
 
 @pure
@@ -163,7 +163,7 @@ scan_children(
     expected: List[ExpectedNodeType],
 ): LambdaScan ->
     case values {
-        [] -> LambdaScan(node_id, List.new[InferredTypeFact]());
+        [] -> LambdaScan(node_id, List[InferredTypeFact]());
         [value | rest] ->
             let current = scan_node(value, node_id, expected);
             let remaining = scan_children(rest, current.next_id, expected);
@@ -179,9 +179,9 @@ scan_node(
     let children = scan_children(value.children, node_id + 1, expected);
     let facts =
         if {
-            value.kind != "lambda" -> List.new[InferredTypeFact]();
+            value.kind != "lambda" -> List[InferredTypeFact]();
             true -> case expected_type(node_id, expected) {
-                None -> List.new[InferredTypeFact]();
+                None -> List[InferredTypeFact]();
                 Some(type_name) -> lambda_facts(value, node_id, type_name)
             }
         };
@@ -194,7 +194,7 @@ scan_bodies(
     expected: List[ExpectedNodeType],
 ): LambdaScan ->
     case values {
-        [] -> LambdaScan(node_id, List.new[InferredTypeFact]());
+        [] -> LambdaScan(node_id, List[InferredTypeFact]());
         [value | rest] ->
             case value.expression.node {
                 None -> scan_bodies(rest, node_id, expected);

@@ -17,7 +17,7 @@ pub canonical_type_identity_is_preserved_for_each_visible_spelling(): Bool ->
             TypeIdentityBinding("Data.Row", "sample.Data.Row"),
             TypeIdentityBinding("sample.Data.Row", "sample.Data.Row"),
         ],
-        List.new[self_host.ProjectedTypeResolutionSyntax.ProjectedTypeDiagnostic](),
+        List[self_host.ProjectedTypeResolutionSyntax.ProjectedTypeDiagnostic](),
     );
     canonical_name(resolution, "Point") == Some("sample.Geometry.Point")
         and canonical_name(resolution, "Row") == Some("sample.Data.Row")

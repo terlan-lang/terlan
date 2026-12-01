@@ -85,13 +85,13 @@ adapt_one(token: CanonicalToken): ProjectionToken ->
 @pure
 adapt_at(values: List[CanonicalToken], output: List[ProjectionToken]): List[ProjectionToken] ->
     case values {
-        [] -> reverse_at(output, List.new[ProjectionToken]());
+        [] -> reverse_at(output, List[ProjectionToken]());
         [value | rest] -> adapt_at(rest, [adapt_one(value) | output])
     }.
 
 @pure
 pub adapt(values: List[CanonicalToken]): List[ProjectionToken] ->
-    adapt_at(values, List.new[ProjectionToken]()).
+    adapt_at(values, List[ProjectionToken]()).
 
 @pure
 concrete_terminal(value: CanonicalToken): String ->
@@ -104,7 +104,7 @@ concrete_tokens_at(
     output: List[ProjectedCanonicalToken],
 ): List[ProjectedCanonicalToken] ->
     case values {
-        [] -> reverse_at(output, List.new[ProjectedCanonicalToken]());
+        [] -> reverse_at(output, List[ProjectedCanonicalToken]());
         [value | rest] ->
             if {
                 terminal_is(value, "eof", "EOF")
@@ -125,7 +125,7 @@ concrete_tokens_at(
 
 @pure
 pub concrete_tokens(values: List[CanonicalToken]): List[ProjectedCanonicalToken] ->
-    concrete_tokens_at(values, List.new[ProjectedCanonicalToken]()).
+    concrete_tokens_at(values, List[ProjectedCanonicalToken]()).
 
 @pure
 prepend(value: Option[ProjectionMark], output: List[ProjectionMark]): List[ProjectionMark] ->
@@ -140,7 +140,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List.new[T]()).
+reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
 
 @pure
 some_projection_token(value: ProjectionToken): Option[ProjectionToken] -> Some(value).
@@ -307,7 +307,7 @@ sort_marks_at(values: List[ProjectionMark], output: List[ProjectionMark]): List[
 
 @pure
 sort_marks(values: List[ProjectionMark]): List[ProjectionMark] ->
-    sort_marks_at(values, List.new[ProjectionMark]()).
+    sort_marks_at(values, List[ProjectionMark]()).
 
 struct MarkSelection {
     mark: Option[ProjectionMark],
@@ -348,7 +348,7 @@ select_marks(
     current: Option[ProjectionMark],
 ): MarkSelection ->
     case values {
-        [] -> MarkSelection(mark = current, rest = List.new[ProjectionMark]());
+        [] -> MarkSelection(mark = current, rest = List[ProjectionMark]());
         [value | rest] -> select_value(values, value, rest, start_byte, current)
     }.
 
@@ -372,7 +372,7 @@ rewrite_at(
     output: List[ProjectedCanonicalToken],
 ): List[ProjectedCanonicalToken] ->
     case values {
-        [] -> reverse_at(output, List.new[ProjectedCanonicalToken]());
+        [] -> reverse_at(output, List[ProjectedCanonicalToken]());
         [value | rest] ->
             if {
                 value.start_byte < skip_until ->
@@ -389,5 +389,5 @@ pub rewrite(source: String, values: List[CanonicalToken]): List[ProjectedCanonic
         values,
         sort_marks(project(values).marks),
         -1,
-        List.new[ProjectedCanonicalToken](),
+        List[ProjectedCanonicalToken](),
     ).

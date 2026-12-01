@@ -225,7 +225,7 @@ requests_with_profiles(
     profiles: List[ActorSuspensionProfile],
 ): Result[List[ActorCoreFunctionRequest], String] ->
     case values {
-        [] -> Ok(List.new[ActorCoreFunctionRequest]());
+        [] -> Ok(List[ActorCoreFunctionRequest]());
         [value | rest] -> case SelfHostActorDynamicTargets.resolve(
             value.dynamic_calls,
             profiles,

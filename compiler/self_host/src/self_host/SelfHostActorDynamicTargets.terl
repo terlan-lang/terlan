@@ -131,7 +131,7 @@ resolve_one(
             value.targets,
             profiles,
             value.arity,
-            List.new[ActorCalleeEntry](),
+            List[ActorCalleeEntry](),
         ) {
             Err(reason) -> Err(reason);
             Ok(entries) -> let profile = resolved_profile(value, entries);
@@ -152,7 +152,7 @@ pub resolve(
     profiles: List[ActorSuspensionProfile],
 ): Result[List[ActorDynamicCallEvidence], String] ->
     case values {
-        [] -> Ok(List.new[ActorDynamicCallEvidence]());
+        [] -> Ok(List[ActorDynamicCallEvidence]());
         [value | rest] -> case resolve_one(value, profiles) {
             Err(reason) -> Err(reason);
             Ok(current) -> case resolve(rest, profiles) {

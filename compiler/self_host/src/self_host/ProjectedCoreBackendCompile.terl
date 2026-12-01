@@ -35,7 +35,7 @@ type_symbol(value: ExportedSymbol): Bool ->
 
 interface_types(value: ModuleInterface, symbols: List[ExportedSymbol]): List[String] ->
     case symbols {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [symbol | rest] where type_symbol(symbol) -> [
             symbol.name
             | [
@@ -48,20 +48,20 @@ interface_types(value: ModuleInterface, symbols: List[ExportedSymbol]): List[Str
 
 external_types(values: List[ModuleInterface]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(interface_types(value, value.symbols), external_types(rest))
     }.
 
 resolution_diagnostic_messages(values: List[ProjectedTypeDiagnostic]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [String.concat([value.type_name, ": ", value.message])
             | resolution_diagnostic_messages(rest)]
     }.
 
 type_diagnostic_messages(values: List[TypeConstraintDiagnostic]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [String.concat([
             value.code,
             "@",
@@ -74,7 +74,7 @@ type_diagnostic_messages(values: List[TypeConstraintDiagnostic]): List[String] -
 
 expression_diagnostic_messages(values: List[ProjectedExpressionTypeDiagnostic]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [String.concat([
             value.declaration_head,
             ": ",
@@ -90,7 +90,7 @@ expression_diagnostic_messages(values: List[ProjectedExpressionTypeDiagnostic]):
 semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
     append(
         if {
-            semantics.type_resolution.valid -> List.new[String]();
+            semantics.type_resolution.valid -> List[String]();
             true -> append(
                 ["projected-type-resolution-failed"],
                 resolution_diagnostic_messages(semantics.type_resolution.diagnostics),
@@ -98,14 +98,14 @@ semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
         },
         append(
             if {
-                semantics.expression_typecheck.valid -> List.new[String]();
+                semantics.expression_typecheck.valid -> List[String]();
                 true -> append(
                     ["projected-expression-typecheck-failed"],
                     expression_diagnostic_messages(semantics.expression_typecheck.diagnostics),
                 )
             },
             if {
-                semantics.pattern_semantics.valid -> List.new[String]();
+                semantics.pattern_semantics.valid -> List[String]();
                 true -> ["projected-pattern-semantics-failed"]
             },
         ),
@@ -123,7 +123,7 @@ optimization_failure(diagnostics: List[String]): CoreOptimizationCompilation ->
         optimized_module_json = None,
         optimized_envelope = None,
         diagnostics_before = diagnostics,
-        diagnostics_after = List.new[String](),
+        diagnostics_after = List[String](),
     ).
 
 pub compile(

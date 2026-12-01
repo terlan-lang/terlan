@@ -11,8 +11,8 @@ import std.core.{Int, String}.
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
-        [""] -> List.new[String]();
+        [] -> List[String]();
+        [""] -> List[String]();
         [value | rest] -> [value | drop_terminal_empty(rest)]
     }.
 
@@ -383,7 +383,7 @@ classify(source: String): ExpressionClass ->
 parts_comprehension(source: String, class: ExpressionClass): List[String] ->
     if {
         class == ListComprehensionExpression -> Delimited.split_top_level(inner(source), 124);
-        true -> List.new[String]()
+        true -> List[String]()
     }.
 
 @pure
@@ -423,7 +423,7 @@ parts_for(source: String, class: ExpressionClass): List[String] ->
 
 @pure
 invalid(source: String, message: String): ExpressionParse ->
-    ExpressionParse(false, ExpressionSyntax(InvalidExpression, source, List.new[String]()), message).
+    ExpressionParse(false, ExpressionSyntax(InvalidExpression, source, List[String]()), message).
 
 @pure
 parse_comprehension(

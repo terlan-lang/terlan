@@ -84,7 +84,7 @@ classify_braced(source: String): TypeClass ->
 
 @pure
 invalid(source: String, message: String): TypeParse ->
-    TypeParse(false, TypeSyntax(InvalidType, source, List.new[String]()), message).
+    TypeParse(false, TypeSyntax(InvalidType, source, List[String]()), message).
 
 /** Parses one complete type expression without discarding source spelling. */
 @pure

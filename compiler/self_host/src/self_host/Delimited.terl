@@ -312,7 +312,7 @@ pub balanced(source: String): Bool ->
         and result.braces == 0
         and result.quote_byte == 0
         and not result.escaped
-        and properly_nested_at(source, 0, List.new[Int](), 0, false).
+        and properly_nested_at(source, 0, List[Int](), 0, false).
 
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
@@ -333,7 +333,7 @@ split_at(
     if {
         index == source.byte_size() -> reverse_at(
             [String.trim(source.utf8_slice(start, source.byte_size() - start)) | output],
-            List.new[String](),
+            List[String](),
         );
         outside(state) and source.utf8_byte_at(index) == delimiter -> split_at(
             source,
@@ -358,7 +358,7 @@ split_at(
  */
 @pure
 pub split_top_level(source: String, delimiter: Int): List[String] ->
-    split_at(source, delimiter, 0, 0, initial(), List.new[String]()).
+    split_at(source, delimiter, 0, 0, initial(), List[String]()).
 
 @pure
 top_level_byte_at(source: String, expected: Int, index: Int, state: ScanState): Int ->

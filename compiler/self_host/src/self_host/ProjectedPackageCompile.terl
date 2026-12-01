@@ -38,7 +38,7 @@ compile_modules(
     target: String,
 ): List[ProjectedPackageArtifact] ->
     case sources {
-        [] -> List.new[ProjectedPackageArtifact]();
+        [] -> List[ProjectedPackageArtifact]();
         [source | rest] ->
             let lexed = CanonicalLexer.lex(source);
             let frontend = ProjectedFrontend.compile(source, lexed.tokens);
@@ -68,14 +68,14 @@ artifacts_valid(values: List[ProjectedPackageArtifact]): Bool ->
 @pure
 artifact_diagnostics(values: List[ProjectedPackageArtifact]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(value.diagnostics, artifact_diagnostics(rest))
     }.
 
 @pure
 program_diagnostics(valid: Bool): List[String] ->
     if {
-        valid -> List.new[String]();
+        valid -> List[String]();
         true -> ["package-import-resolution-failed"]
     }.
 

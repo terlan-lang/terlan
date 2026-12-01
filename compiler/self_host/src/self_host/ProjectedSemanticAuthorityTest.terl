@@ -10,7 +10,7 @@ analyze(source: String): self_host.ProjectedSemanticSyntax.ProjectedSemanticModu
     let lexed = CanonicalLexer.lex(source);
     ProjectedSemanticAnalysis.analyze(
         ProjectedFrontend.compile(source, lexed.tokens),
-        List.new[String](),
+        List[String](),
     ).
 
 declared_generic_is_scoped(): Bool ->

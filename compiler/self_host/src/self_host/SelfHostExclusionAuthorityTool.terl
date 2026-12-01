@@ -26,7 +26,7 @@ manifest_paths(lines: List[String]): List[String] ->
 
 read_sources(paths: List[String]): Option[List[ExclusionSource]] ->
     case paths {
-        [] -> Some(List.new[ExclusionSource]());
+        [] -> Some(List[ExclusionSource]());
         [path | rest] -> case File.read_text(path) {
             Err(_) -> None;
             Ok(source) -> case read_sources(rest) {

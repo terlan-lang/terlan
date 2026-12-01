@@ -30,8 +30,8 @@ pub constructor PatternConstructorContract {
         PatternConstructorContract {
             name: name,
             arity: arity,
-            type_parameters: List.new[String](),
-            parameter_types: List.new[Option[String]](),
+            type_parameters: List[String](),
+            parameter_types: List[Option[String]](),
             owner: None,
         };
 
@@ -86,7 +86,7 @@ pub constructor PatternAuthorityCatalog {
         PatternAuthorityCatalog {
             constructors: constructors,
             sums: sums,
-            records: List.new[PatternRecordContract](),
+            records: List[PatternRecordContract](),
         };
 
     (constructors: List[PatternConstructorContract], sums: List[FiniteSumContract], records: List[PatternRecordContract]): PatternAuthorityCatalog ->
@@ -168,7 +168,7 @@ payload_type(value: String): Option[String] ->
 @pure
 payload_types(values: List[String]): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] ->
             case payload_type(value) {
                 None -> payload_types(rest);
@@ -179,10 +179,10 @@ payload_types(values: List[String]): List[Option[String]] ->
 @pure
 constructor_payload_types(value: TypeDeclarationSyntax): List[Option[String]] ->
     if {
-        not value.has_representation or not value.representation.valid -> List.new[Option[String]]();
+        not value.has_representation or not value.representation.valid -> List[Option[String]]();
         true -> let text = String.trim(value.representation.syntax.text);
         if {
-            not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List.new[Option[String]]();
+            not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[Option[String]]();
             true -> payload_types(Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44))
         }
     }.
@@ -195,11 +195,11 @@ type_constructor(value: TypeDeclarationSyntax): PatternConstructorContract ->
 @pure
 type_members(value: TypeDeclarationSyntax): List[String] ->
     if {
-        not value.has_representation or not value.representation.valid -> List.new[String]();
+        not value.has_representation or not value.representation.valid -> List[String]();
         true -> let text = String.trim(value.representation.syntax.text);
         let parts = Delimited.split_top_level(text, 124);
         if {
-            String.starts_with(text, "{") -> List.new[String]();
+            String.starts_with(text, "{") -> List[String]();
             List.length(parts) < 2 -> [type_base(text)];
             true -> member_names(parts)
         }
@@ -208,21 +208,21 @@ type_members(value: TypeDeclarationSyntax): List[String] ->
 @pure
 member_names(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [type_base(value) | member_names(rest)]
     }.
 
 @pure
 arm_names(values: List[ValuedUnionArmSyntax]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.name | arm_names(rest)]
     }.
 
 @pure
 arm_constructors(values: List[ValuedUnionArmSyntax]): List[PatternConstructorContract] ->
     case values {
-        [] -> List.new[PatternConstructorContract]();
+        [] -> List[PatternConstructorContract]();
         [value | rest] -> [PatternConstructorContract(value.name, 0) | arm_constructors(rest)]
     }.
 
@@ -231,7 +231,7 @@ declaration_constructors(value: TypedDeclaration): List[PatternConstructorContra
     case value.payload {
         TypePayload(declaration) where declaration.valid -> [type_constructor(declaration)];
         ValuedUnionPayload(union) where union.valid -> arm_constructors(union.arms);
-        _ -> List.new[PatternConstructorContract]()
+        _ -> List[PatternConstructorContract]()
     }.
 
 @pure
@@ -240,18 +240,18 @@ declaration_sums(value: TypedDeclaration): List[FiniteSumContract] ->
         TypePayload(declaration) where declaration.valid ->
             let members = type_members(declaration);
             if {
-                members == [] -> List.new[FiniteSumContract]();
+                members == [] -> List[FiniteSumContract]();
                 true -> [FiniteSumContract(declaration.name, members)]
             };
         ValuedUnionPayload(union) where union.valid ->
             [FiniteSumContract(union.name, arm_names(union.arms))];
-        _ -> List.new[FiniteSumContract]()
+        _ -> List[FiniteSumContract]()
     }.
 
 @pure
 constructors(values: List[TypedDeclaration]): List[PatternConstructorContract] ->
     case values {
-        [] -> List.new[PatternConstructorContract]();
+        [] -> List[PatternConstructorContract]();
         [value | rest] -> append(declaration_constructors(value), constructors(rest))
     }.
 
@@ -308,7 +308,7 @@ owned_constructors(
     constructors: List[PatternConstructorContract],
 ): List[PatternConstructorContract] ->
     case values {
-        [] -> List.new[PatternConstructorContract]();
+        [] -> List[PatternConstructorContract]();
         [value | rest] ->
             [owned_constructor(value, sums, constructors) | owned_constructors(rest, sums, constructors)]
     }.
@@ -316,7 +316,7 @@ owned_constructors(
 @pure
 sums(values: List[TypedDeclaration]): List[FiniteSumContract] ->
     case values {
-        [] -> List.new[FiniteSumContract]();
+        [] -> List[FiniteSumContract]();
         [value | rest] -> append(declaration_sums(value), sums(rest))
     }.
 
@@ -325,7 +325,7 @@ record_field(value: String): List[ExportedStructField] ->
     let text = String.trim(value);
     let colon = Delimited.top_level_byte(text, 58);
     if {
-        colon < 0 -> List.new[ExportedStructField]();
+        colon < 0 -> List[ExportedStructField]();
         true -> [
             ExportedStructField(
                 String.trim(text.utf8_slice(0, colon)),
@@ -337,23 +337,23 @@ record_field(value: String): List[ExportedStructField] ->
 @pure
 record_fields_at(values: List[String]): List[ExportedStructField] ->
     case values {
-        [] -> List.new[ExportedStructField]();
+        [] -> List[ExportedStructField]();
         [value | rest] -> append(record_field(value), record_fields_at(rest))
     }.
 
 @pure
 type_record(value: TypeDeclarationSyntax): List[PatternRecordContract] ->
     if {
-        not value.has_representation or not value.representation.valid -> List.new[PatternRecordContract]();
+        not value.has_representation or not value.representation.valid -> List[PatternRecordContract]();
         true -> let text = String.trim(value.representation.syntax.text);
         if {
-            not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List.new[PatternRecordContract]();
+            not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[PatternRecordContract]();
             true -> let fields =
                 record_fields_at(
                     Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44),
                 );
             if {
-                fields == [] -> List.new[PatternRecordContract]();
+                fields == [] -> List[PatternRecordContract]();
                 true -> [PatternRecordContract(value.name, value.type_parameters, fields)]
             }
         }
@@ -362,7 +362,7 @@ type_record(value: TypeDeclarationSyntax): List[PatternRecordContract] ->
 @pure
 struct_record_fields(values: List[StructFieldSyntax]): List[ExportedStructField] ->
     case values {
-        [] -> List.new[ExportedStructField]();
+        [] -> List[ExportedStructField]();
         [value | rest] ->
             if {
                 value.is_private -> struct_record_fields(rest);
@@ -384,17 +384,17 @@ declaration_records(value: TypedDeclaration): List[PatternRecordContract] ->
             [
                 PatternRecordContract(
                     layout.name,
-                    List.new[String](),
+                    List[String](),
                     struct_record_fields(layout.fields),
                 ),
             ];
-        _ -> List.new[PatternRecordContract]()
+        _ -> List[PatternRecordContract]()
     }.
 
 @pure
 records(values: List[TypedDeclaration]): List[PatternRecordContract] ->
     case values {
-        [] -> List.new[PatternRecordContract]();
+        [] -> List[PatternRecordContract]();
         [value | rest] -> append(declaration_records(value), records(rest))
     }.
 
@@ -436,7 +436,7 @@ interface_constructors_at(
     symbols: List[ExportedSymbol],
 ): List[PatternConstructorContract] ->
     case values {
-        [] -> List.new[PatternConstructorContract]();
+        [] -> List[PatternConstructorContract]();
         [value | rest] ->
             if {
                 not owned_type_symbol(value) -> interface_constructors_at(rest, symbols);
@@ -500,7 +500,7 @@ interface_sums_at(
 @pure
 interfaces_constructors(values: List[ModuleInterface]): List[PatternConstructorContract] ->
     case values {
-        [] -> List.new[PatternConstructorContract]();
+        [] -> List[PatternConstructorContract]();
         [value | rest] ->
             append(interface_constructors(value.symbols), interfaces_constructors(rest))
     }.
@@ -508,10 +508,10 @@ interfaces_constructors(values: List[ModuleInterface]): List[PatternConstructorC
 @pure
 interfaces_sums(values: List[ModuleInterface]): List[FiniteSumContract] ->
     case values {
-        [] -> List.new[FiniteSumContract]();
+        [] -> List[FiniteSumContract]();
         [value | rest] ->
             append(
-                interface_sums_at(value.symbols, List.new[FiniteSumContract]()),
+                interface_sums_at(value.symbols, List[FiniteSumContract]()),
                 interfaces_sums(rest),
             )
     }.
@@ -519,7 +519,7 @@ interfaces_sums(values: List[ModuleInterface]): List[FiniteSumContract] ->
 @pure
 interface_records(values: List[ExportedSymbol]): List[PatternRecordContract] ->
     case values {
-        [] -> List.new[PatternRecordContract]();
+        [] -> List[PatternRecordContract]();
         [value | rest] ->
             if {
                 value.owner == None and value.record_fields != [] -> [PatternRecordContract(value.name, value.type_parameters, value.record_fields) | interface_records(rest)];
@@ -530,7 +530,7 @@ interface_records(values: List[ExportedSymbol]): List[PatternRecordContract] ->
 @pure
 interfaces_records(values: List[ModuleInterface]): List[PatternRecordContract] ->
     case values {
-        [] -> List.new[PatternRecordContract]();
+        [] -> List[PatternRecordContract]();
         [value | rest] -> append(interface_records(value.symbols), interfaces_records(rest))
     }.
 
@@ -600,7 +600,7 @@ visible_symbols(
     declarations: List[TypedDeclaration],
 ): List[ExportedSymbol] ->
     case values {
-        [] -> List.new[ExportedSymbol]();
+        [] -> List[ExportedSymbol]();
         [value | rest] ->
             if {
                 declarations_expose(declarations, module_name, value) -> [value | visible_symbols(rest, module_name, declarations)];
@@ -614,7 +614,7 @@ visible_interfaces(
     declarations: List[TypedDeclaration],
 ): List[ModuleInterface] ->
     case values {
-        [] -> List.new[ModuleInterface]();
+        [] -> List[ModuleInterface]();
         [value | rest] ->
             let symbols = visible_symbols(value.symbols, value.module_name, declarations);
             if {
@@ -636,7 +636,7 @@ unshadowed_constructors(
     local: List[PatternConstructorContract],
 ): List[PatternConstructorContract] ->
     case values {
-        [] -> List.new[PatternConstructorContract]();
+        [] -> List[PatternConstructorContract]();
         [value | rest] ->
             if {
                 has_constructor(value.name, local) -> unshadowed_constructors(rest, local);
@@ -647,7 +647,7 @@ unshadowed_constructors(
 @pure
 unshadowed_members(values: List[String], local: List[PatternConstructorContract]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             if {
                 has_constructor(value, local) -> unshadowed_members(rest, local);
@@ -661,7 +661,7 @@ unshadowed_sums(
     local: List[PatternConstructorContract],
 ): List[FiniteSumContract] ->
     case values {
-        [] -> List.new[FiniteSumContract]();
+        [] -> List[FiniteSumContract]();
         [value | rest] ->
             let members = unshadowed_members(value.members, local);
             if {
@@ -683,7 +683,7 @@ unshadowed_records(
     local: List[PatternRecordContract],
 ): List[PatternRecordContract] ->
     case values {
-        [] -> List.new[PatternRecordContract]();
+        [] -> List[PatternRecordContract]();
         [value | rest] ->
             if {
                 has_record(value.name, local) -> unshadowed_records(rest, local);
@@ -779,12 +779,12 @@ constructor_diagnostics(
 ): List[ProjectedPatternSemanticDiagnostic] ->
     let own =
         if {
-            value.kind != "constructor-pattern" -> List.new[ProjectedPatternSemanticDiagnostic]();
+            value.kind != "constructor-pattern" -> List[ProjectedPatternSemanticDiagnostic]();
             true -> case find_constructor(value.text, catalog.constructors) {
-                None -> List.new[ProjectedPatternSemanticDiagnostic]();
+                None -> List[ProjectedPatternSemanticDiagnostic]();
                 Some(contract) ->
                     if {
-                        List.length(value.children) == contract.arity -> List.new[ProjectedPatternSemanticDiagnostic]();
+                        List.length(value.children) == contract.arity -> List[ProjectedPatternSemanticDiagnostic]();
                         true -> [
                             diagnostic(
                                 head,
@@ -813,7 +813,7 @@ constructor_children_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] ->
             append(
                 constructor_diagnostics(value, catalog, head),
@@ -861,7 +861,7 @@ covered_members(
     catalog: PatternAuthorityCatalog,
 ): List[String] ->
     case clauses {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             case clause_pattern(value) {
                 Some(pattern) where pattern.kind == "constructor-pattern"
@@ -891,7 +891,7 @@ has_catch_all(clauses: List[ProjectedExpressionNode]): Bool ->
 @pure
 missing_members(values: List[String], covered: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             if {
                 contains(covered, value) -> missing_members(rest, covered);
@@ -907,7 +907,7 @@ mixed_owner_diagnostic(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case clauses {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] ->
             case clause_pattern(value) {
                 Some(pattern) where pattern.kind == "constructor-pattern" ->
@@ -992,7 +992,7 @@ clause_type_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case clauses {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] ->
             when {
                 Some(pattern) <- clause_pattern(value);
@@ -1020,7 +1020,7 @@ subject_type_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case subject_syntax_type(subject) {
-        None -> List.new[ProjectedPatternSemanticDiagnostic]();
+        None -> List[ProjectedPatternSemanticDiagnostic]();
         Some(name) -> clause_type_diagnostics(clauses, name, catalog, head)
     }.
 
@@ -1033,7 +1033,7 @@ coverage_diagnostics(
 ): List[ProjectedPatternSemanticDiagnostic] ->
     let owner = first_known_owner(clauses, catalog.sums);
     if {
-        owner == "" -> List.new[ProjectedPatternSemanticDiagnostic]();
+        owner == "" -> List[ProjectedPatternSemanticDiagnostic]();
         owner == "<ambiguous>" -> [diagnostic(head, value, "constructor pattern has ambiguous finite-sum ownership")];
         true -> let mixed = mixed_owner_diagnostic(clauses, owner, catalog, head);
         if {
@@ -1076,7 +1076,7 @@ pub case_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case value.children {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [subject | clauses] ->
             let constructors = constructor_children_diagnostics(clauses, catalog, head);
             append(
@@ -1097,7 +1097,7 @@ node_diagnostics(
     append(
         if {
             value.kind == "case" -> case_diagnostics(value, catalog, head);
-            true -> List.new[ProjectedPatternSemanticDiagnostic]()
+            true -> List[ProjectedPatternSemanticDiagnostic]()
         },
         nodes_diagnostics(value.children, catalog, head),
     ).
@@ -1109,7 +1109,7 @@ nodes_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] ->
             append(node_diagnostics(value, catalog, head), nodes_diagnostics(rest, catalog, head))
     }.
@@ -1120,7 +1120,7 @@ body_diagnostics(
     catalog: PatternAuthorityCatalog,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case value.expression.node {
-        None -> List.new[ProjectedPatternSemanticDiagnostic]();
+        None -> List[ProjectedPatternSemanticDiagnostic]();
         Some(node) -> node_diagnostics(node, catalog, value.declaration_head)
     }.
 
@@ -1130,7 +1130,7 @@ bodies_diagnostics(
     catalog: PatternAuthorityCatalog,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] ->
             append(body_diagnostics(value, catalog), bodies_diagnostics(rest, catalog))
     }.

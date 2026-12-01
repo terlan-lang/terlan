@@ -44,7 +44,7 @@ prepend_children(
 @pure
 rows_at(work: List[ExpressionEvidenceTask], output: List[String]): String ->
     case work {
-        [] -> String.concat(reverse_strings_at(output, List.new[String]()));
+        [] -> String.concat(reverse_strings_at(output, List[String]()));
         [task | rest] -> rows_at(
             prepend_children(task.node.children, task.depth + 1, rest),
             [String.concat([
@@ -56,7 +56,7 @@ rows_at(work: List[ExpressionEvidenceTask], output: List[String]): String ->
 
 @pure
 rows(value: ProjectedExpressionNode): String ->
-    rows_at([ExpressionEvidenceTask(value, 0)], List.new[String]()).
+    rows_at([ExpressionEvidenceTask(value, 0)], List[String]()).
 
 @pure
 node_rows(value: Option[ProjectedExpressionNode]): String ->

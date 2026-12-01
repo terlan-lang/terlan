@@ -59,7 +59,7 @@ expression_diagnostic_messages(
     values: List[ProjectedExpressionTypeDiagnostic],
 ): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [String.concat([
             value.declaration_head,
             ": ",
@@ -83,7 +83,7 @@ append[T](left: List[T], right: List[T]): List[T] ->
 
 interface_types(value: ModuleInterface, symbols: List[ExportedSymbol]): List[String] ->
     case symbols {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [symbol | rest] where type_symbol(symbol) -> [
             symbol.name
             | [
@@ -96,7 +96,7 @@ interface_types(value: ModuleInterface, symbols: List[ExportedSymbol]): List[Str
 
 external_types(values: List[ModuleInterface]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(
             interface_types(value, value.symbols),
             external_types(rest),
@@ -106,7 +106,7 @@ external_types(values: List[ModuleInterface]): List[String] ->
 semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
     append(
         if {
-            semantics.type_resolution.valid -> List.new[String]();
+            semantics.type_resolution.valid -> List[String]();
             true -> append(
                 ["projected-type-resolution-failed"],
                 resolution_diagnostic_messages(semantics.type_resolution.diagnostics),
@@ -114,14 +114,14 @@ semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
         },
         append(
             if {
-                semantics.expression_typecheck.valid -> List.new[String]();
+                semantics.expression_typecheck.valid -> List[String]();
                 true -> append(
                     ["projected-expression-typecheck-failed"],
                     expression_diagnostic_messages(semantics.expression_typecheck.diagnostics),
                 )
             },
             if {
-                semantics.pattern_semantics.valid -> List.new[String]();
+                semantics.pattern_semantics.valid -> List[String]();
                 true -> ["projected-pattern-semantics-failed"]
             },
         ),
@@ -208,6 +208,6 @@ pub compile_actor(
         frontend,
         imported_interfaces,
         imported_profiles,
-        List.new[ActorFunctionCompileEvidence](),
+        List[ActorFunctionCompileEvidence](),
         target,
     ).

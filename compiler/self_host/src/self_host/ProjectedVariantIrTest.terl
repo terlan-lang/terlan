@@ -14,7 +14,7 @@ valid_layout_crosses_the_core_ir_boundary(): Bool ->
     let result = ProjectedVariantIr.lower(VariantLayoutPlan(
         true,
         [VariantLayout("Option", "Some", 1, ["T"], [Some("T")])],
-        List.new[String](),
+        List[String](),
     ));
     case result {
         Some([value]) -> assert(
@@ -31,6 +31,6 @@ valid_layout_crosses_the_core_ir_boundary(): Bool ->
 invalid_layout_cannot_cross_the_core_ir_boundary(): Bool ->
     assert(ProjectedVariantIr.lower(VariantLayoutPlan(
         false,
-        List.new[VariantLayout](),
+        List[VariantLayout](),
         ["missing constructor schema"],
     )) == None).

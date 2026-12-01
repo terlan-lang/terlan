@@ -14,7 +14,7 @@ positive_import(): Bool ->
         "module demo.Provider.\npub struct User { id: Int }.\n",
         "module demo.Consumer.\nimport type demo.Provider.{User}.\n",
     ]);
-    ImportResolution.resolve(bundle, List.new[ModuleInterface]()).valid.
+    ImportResolution.resolve(bundle, List[ModuleInterface]()).valid.
 
 @pure
 missing_symbol(): Bool ->
@@ -22,6 +22,6 @@ missing_symbol(): Bool ->
         "module demo.Provider.\npub struct User { id: Int }.\n",
         "module demo.Consumer.\nimport type demo.Provider.{Missing}.\n",
     ]);
-    not ImportResolution.resolve(bundle, List.new[ModuleInterface]()).valid.
+    not ImportResolution.resolve(bundle, List[ModuleInterface]()).valid.
 
 pub self_test(): Bool -> positive_import() and missing_symbol().

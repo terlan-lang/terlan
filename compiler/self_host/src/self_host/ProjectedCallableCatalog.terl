@@ -62,7 +62,7 @@ callable(
 
 trimmed_strings(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [String.trim(value) | trimmed_strings(rest)]
     }.
 
@@ -75,7 +75,7 @@ generic_tail(value: String): String ->
 callable_type_parameters(value: String): List[String] ->
     case String.split(value, "[") {
         [_head, tail] -> trimmed_strings(String.split(generic_tail(tail), ","));
-        _ -> List.new[String]()
+        _ -> List[String]()
     }.
 
 parameter_type(value: ParameterSyntax): Option[String] ->
@@ -86,7 +86,7 @@ parameter_type(value: ParameterSyntax): Option[String] ->
 
 parameter_types(values: List[ParameterSyntax]): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] -> [parameter_type(value) | parameter_types(rest)]
     }.
 
@@ -103,7 +103,7 @@ constructor_clauses(
     byte_offset: Int,
 ): List[CallableDeclaration] ->
     case values {
-        [] -> List.new[CallableDeclaration]();
+        [] -> List[CallableDeclaration]();
         [value | rest] ->
             [constructor_callable(module_name, name, value, byte_offset) | constructor_clauses(module_name, name, rest, byte_offset)]
     }.
@@ -120,7 +120,7 @@ constructor_callable(
         value.parameters.length(),
         "constructor",
         false,
-        List.new[String](),
+        List[String](),
         parameter_types(value.parameters),
         selected_return_type(value.return_type.valid, value.return_type.syntax.text),
         byte_offset,
@@ -226,7 +226,7 @@ payload_type(value: String): Option[String] ->
 
 type_payload_parameter_types(values: List[String]): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] ->
             case payload_type(value) {
                 None -> type_payload_parameter_types(rest);
@@ -236,10 +236,10 @@ type_payload_parameter_types(values: List[String]): List[Option[String]] ->
 
 type_constructor_parameter_types(value: TypeDeclarationSyntax): List[Option[String]] ->
     if {
-        not value.has_representation or not value.representation.valid -> List.new[Option[String]]();
+        not value.has_representation or not value.representation.valid -> List[Option[String]]();
         true -> let text = String.trim(value.representation.syntax.text);
         if {
-            not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List.new[Option[String]]();
+            not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[Option[String]]();
             true -> type_payload_parameter_types(
                 Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44),
             )
@@ -337,7 +337,7 @@ struct_parameter_type(value: StructFieldSyntax): Option[String] ->
 
 struct_parameter_types(values: List[StructFieldSyntax]): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] -> [struct_parameter_type(value) | struct_parameter_types(rest)]
     }.
 
@@ -374,7 +374,7 @@ local_struct_payload(
         StructPayload(value) where value.valid ->
             let parameters = struct_parameter_types(value.fields);
             if {
-                explicit_constructor_has_arity(value.name, parameters.length(), declarations) -> List.new[CallableDeclaration]();
+                explicit_constructor_has_arity(value.name, parameters.length(), declarations) -> List[CallableDeclaration]();
                 true -> [
                     callable(
                         module_name,
@@ -399,7 +399,7 @@ trait_method_callables(
     byte_offset: Int,
 ): List[CallableDeclaration] ->
     case values {
-        [] -> List.new[CallableDeclaration]();
+        [] -> List[CallableDeclaration]();
         [value | rest] ->
             [callable(
     owner,
@@ -426,7 +426,7 @@ local_trait_payload(
                 value.methods,
                 declaration_offset(declaration),
             );
-        _ -> List.new[CallableDeclaration]()
+        _ -> List[CallableDeclaration]()
     }.
 
 prepend_all(
@@ -448,7 +448,7 @@ reverse_at(
     }.
 
 reverse(values: List[CallableDeclaration]): List[CallableDeclaration] ->
-    reverse_at(values, List.new[CallableDeclaration]()).
+    reverse_at(values, List[CallableDeclaration]()).
 
 local_at(
     module_name: String,
@@ -516,7 +516,7 @@ constructor_class_kind(value: DeclarationClass): String ->
 
 interface_symbols(module_name: String, values: List[ExportedSymbol]): List[CallableDeclaration] ->
     case values {
-        [] -> List.new[CallableDeclaration]();
+        [] -> List[CallableDeclaration]();
         [value | rest] -> interface_symbol(module_name, value, rest)
     }.
 
@@ -672,7 +672,7 @@ pub local(current_module: BackendModule): List[CallableDeclaration] ->
             current_module.module_name,
             current_module.declarations,
             current_module.declarations,
-            List.new[CallableDeclaration](),
+            List[CallableDeclaration](),
         ),
     ).
 
@@ -685,13 +685,13 @@ pub build(
             "",
             current_module.declarations,
             current_module.declarations,
-            List.new[CallableDeclaration](),
+            List[CallableDeclaration](),
         ),
         reverse(
             interfaces_at(
                 imported_interfaces,
                 current_module.declarations,
-                List.new[CallableDeclaration](),
+                List[CallableDeclaration](),
             ),
         ),
     ).

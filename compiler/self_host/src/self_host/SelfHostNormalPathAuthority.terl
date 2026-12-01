@@ -102,7 +102,7 @@ decode_lines(
     output: List[NormalPathEntry],
 ): Option[List[NormalPathEntry]] ->
     case lines {
-        [] -> Some(reverse_at(output, List.new[NormalPathEntry]()));
+        [] -> Some(reverse_at(output, List[NormalPathEntry]()));
         [line | rest] -> let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") ->
@@ -116,7 +116,7 @@ decode_lines(
 
 @pure
 pub decode(manifest: String): Option[List[NormalPathEntry]] ->
-    decode_lines(String.split(manifest, "\n"), List.new[NormalPathEntry]()).
+    decode_lines(String.split(manifest, "\n"), List[NormalPathEntry]()).
 
 @pure
 canonical_roles(values: List[NormalPathEntry], roles: List[String]): Bool ->

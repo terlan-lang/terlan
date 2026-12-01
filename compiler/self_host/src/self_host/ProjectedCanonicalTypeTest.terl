@@ -10,18 +10,18 @@ import std.core.Result.{Ok}.
 resolution(): ProjectedTypeResolution -> ProjectedTypeResolution(
     true,
     ["Point"],
-    List.new[String](),
+    List[String](),
     [TypeIdentityBinding("Point", "sample.Geometry.Point")],
-    List.new[ProjectedTypeDiagnostic](),
+    List[ProjectedTypeDiagnostic](),
 ).
 
 @test
 pub generic_arguments_use_resolved_canonical_identities(): Bool ->
-    let point = ProjectedTypeNode("named-type", "Point", 5, 10, List.new[ProjectedTypeNode]());
+    let point = ProjectedTypeNode("named-type", "Point", 5, 10, List[ProjectedTypeNode]());
     let list = ProjectedTypeNode("generic-type", "List", 0, 11, [point]);
-    qualify(list, resolution(), List.new[String]()) == Ok("List[sample.Geometry.Point]").
+    qualify(list, resolution(), List[String]()) == Ok("List[sample.Geometry.Point]").
 
 @test
 pub lexical_type_parameters_remain_lexical(): Bool ->
-    let parameter = ProjectedTypeNode("named-type", "T", 0, 1, List.new[ProjectedTypeNode]());
+    let parameter = ProjectedTypeNode("named-type", "T", 0, 1, List[ProjectedTypeNode]());
     qualify(parameter, resolution(), ["T"]) == Ok("T").

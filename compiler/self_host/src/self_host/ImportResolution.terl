@@ -38,7 +38,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List.new[T]()).
+reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
@@ -278,9 +278,9 @@ resolve_modules(
                 value.module_name,
                 value.declarations,
                 interfaces,
-                ResolutionState(valid = true, imported_names = List.new[String](), imports = List.new[ResolvedImport](), diagnostics = List.new[ImportDiagnostic]()),
+                ResolutionState(valid = true, imported_names = List[String](), imports = List[ResolvedImport](), diagnostics = List[ImportDiagnostic]()),
             );
-            resolve_modules(rest, interfaces, ResolutionState(valid = state.valid and module_state.valid, imported_names = List.new[String](), imports = append(reverse(module_state.imports), state.imports), diagnostics = append(reverse(module_state.diagnostics), state.diagnostics)))
+            resolve_modules(rest, interfaces, ResolutionState(valid = state.valid and module_state.valid, imported_names = List[String](), imports = append(reverse(module_state.imports), state.imports), diagnostics = append(reverse(module_state.diagnostics), state.diagnostics)))
     }.
 
 /** Resolves every import against bundle interfaces plus supplied dependencies. */
@@ -290,5 +290,5 @@ pub resolve(
     external_interfaces: List[ModuleInterface],
 ): ResolvedCompilationBundle ->
     let interfaces = append(bundle.interfaces, external_interfaces);
-    let state = resolve_modules(bundle.modules, interfaces, ResolutionState(valid = bundle.valid, imported_names = List.new[String](), imports = List.new[ResolvedImport](), diagnostics = List.new[ImportDiagnostic]()));
+    let state = resolve_modules(bundle.modules, interfaces, ResolutionState(valid = bundle.valid, imported_names = List[String](), imports = List[ResolvedImport](), diagnostics = List[ImportDiagnostic]()));
     ResolvedCompilationBundle(state.valid, bundle, interfaces, reverse(state.imports), reverse(state.diagnostics)).

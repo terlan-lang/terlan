@@ -47,7 +47,7 @@ reverse_strings_at(values: List[String], output: List[String]): List[String] ->
 
 @pure
 reverse_strings(values: List[String]): List[String] ->
-    reverse_strings_at(values, List.new[String]()).
+    reverse_strings_at(values, List[String]()).
 
 @pure
 contains(values: List[String], target: String): Bool ->
@@ -126,7 +126,7 @@ import_module(line: String): String ->
 @pure
 import_modules(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> let module_name = import_module(value);
             if {
                 module_name == "" -> import_modules(rest);
@@ -137,7 +137,7 @@ import_modules(values: List[String]): List[String] ->
 @pure
 manifest_lines(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> let line = String.trim(value);
             if {
                 line == "" or String.starts_with(line, "#") -> manifest_lines(rest);
@@ -168,7 +168,7 @@ dependency_record(path: String): DependencyRecord ->
         Err(_reason) -> DependencyRecord(
             path = path,
             module_name = "",
-            imports = List.new[String](),
+            imports = List[String](),
         );
         Ok(source) -> let lines = String.split(source, "\n");
             DependencyRecord(
@@ -180,7 +180,7 @@ dependency_record(path: String): DependencyRecord ->
 
 dependency_records(paths: List[String]): List[DependencyRecord] ->
     case paths {
-        [] -> List.new[DependencyRecord]();
+        [] -> List[DependencyRecord]();
         [path | rest] -> [dependency_record(path) | dependency_records(rest)]
     }.
 
@@ -190,7 +190,7 @@ affected_modules(
     affected: List[String],
 ): List[String] ->
     case records {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [record | rest] -> if {
             contains(affected, record.path) -> [
                 record.module_name | affected_modules(rest, affected)
@@ -236,7 +236,7 @@ expand_affected(
 @pure
 ordered_affected(paths: List[String], affected: List[String]): List[String] ->
     case paths {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [path | rest] -> if {
             contains(affected, path) -> [path | ordered_affected(rest, affected)];
             true -> ordered_affected(rest, affected)
@@ -359,7 +359,7 @@ write_closure(output: String, closure: ClosureState): Bool ->
     }.
 
 write_initial(output: String, initial: List[String]): Bool ->
-    let seeded = add_paths(initial, ClosureState(queue = List.new[String](), seen = List.new[String](), unresolved = List.new[String]()));
+    let seeded = add_paths(initial, ClosureState(queue = List[String](), seen = List[String](), unresolved = List[String]()));
     write_closure(output, discover(seeded)).
 
 /** Discovers the compiler and imported std source closure and writes a manifest. */

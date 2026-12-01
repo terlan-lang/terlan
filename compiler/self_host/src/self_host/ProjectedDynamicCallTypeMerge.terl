@@ -27,7 +27,7 @@ constructor DynamicCallSite {
             call_offset: call_offset,
             callee_node_id: -1,
             callee_offset: callee_offset,
-            argument_node_ids: List.new[Int](),
+            argument_node_ids: List[Int](),
             argument_offsets: argument_offsets,
         };
     (call_node_id: Int, call_offset: Int, callee_node_id: Int, callee_offset: Int, argument_node_ids: List[Int], argument_offsets: List[Int]): DynamicCallSite ->

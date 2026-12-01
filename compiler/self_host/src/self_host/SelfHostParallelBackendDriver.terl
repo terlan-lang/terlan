@@ -82,21 +82,21 @@ has_duplicate(values: List[String]): Bool ->
 @pure
 identities(values: List[BackendWorkerJob]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.identity | identities(rest)]
     }.
 
 @pure
 outputs(values: List[BackendWorkerJob]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.output | outputs(rest)]
     }.
 
 @pure
 diagnostic_outputs(values: List[BackendWorkerJob]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.diagnostics | diagnostic_outputs(rest)]
     }.
 
@@ -122,9 +122,9 @@ valid_paths(values: List[BackendWorkerJob]): Bool ->
 @pure
 take_jobs(values: List[BackendWorkerJob], remaining: Int): List[BackendWorkerJob] ->
     if {
-        remaining <= 0 -> List.new[BackendWorkerJob]();
+        remaining <= 0 -> List[BackendWorkerJob]();
         true -> case values {
-            [] -> List.new[BackendWorkerJob]();
+            [] -> List[BackendWorkerJob]();
             [value | rest] -> [value | take_jobs(rest, remaining - 1)]
         }
     }.
@@ -134,7 +134,7 @@ drop_jobs(values: List[BackendWorkerJob], remaining: Int): List[BackendWorkerJob
     if {
         remaining <= 0 -> values;
         true -> case values {
-            [] -> List.new[BackendWorkerJob]();
+            [] -> List[BackendWorkerJob]();
             [_ | rest] -> drop_jobs(rest, remaining - 1)
         }
     }.
@@ -142,14 +142,14 @@ drop_jobs(values: List[BackendWorkerJob], remaining: Int): List[BackendWorkerJob
 @pure
 job_identities(values: List[BackendWorkerJob]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.identity | job_identities(rest)]
     }.
 
 @pure
 batches(values: List[BackendWorkerJob], width: Int, index: Int): List[WorkerBatch] ->
     case values {
-        [] -> List.new[WorkerBatch]();
+        [] -> List[WorkerBatch]();
         [_ | _] -> [WorkerBatch(index, job_identities(take_jobs(values, width)))
             | batches(drop_jobs(values, width), width, index + 1)]
     }.
@@ -189,7 +189,7 @@ active_contains(identity: String, values: List[ActiveBackendWorker]): Bool ->
 @pure
 remove_active(identity: String, values: List[ActiveBackendWorker]): List[ActiveBackendWorker] ->
     case values {
-        [] -> List.new[ActiveBackendWorker]();
+        [] -> List[ActiveBackendWorker]();
         [value | rest] -> if {
             value.identity == identity -> rest;
             true -> [value | remove_active(identity, rest)]
@@ -210,7 +210,7 @@ spawn_workers(
     reply_to: std.vm.Process.Process[BackendWorkerReply],
 ): Result[List[ActiveBackendWorker], String] ->
     case modules {
-        [] -> Ok(List.new[ActiveBackendWorker]());
+        [] -> Ok(List[ActiveBackendWorker]());
         [identity | rest] -> case job(identity, jobs) {
             None -> Err("worker batch names an unknown backend job");
             Some(value) -> let process = Process.spawn[BackendWorkerCommand](

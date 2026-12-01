@@ -19,12 +19,12 @@ import self_host.ProjectedSemanticIrCapability.
 plan(opcode: String, terminator: String): SemanticModulePlan ->
     SemanticModulePlan(
         "sample.Capability",
-        List.new[IrStructLayout](),
+        List[IrStructLayout](),
         [SemanticFunctionPlan(
             "sample.Capability",
             "run",
             0,
-            List.new[IrParameter](),
+            List[IrParameter](),
             None,
             [SemanticBlockPlan(
                 "entry",

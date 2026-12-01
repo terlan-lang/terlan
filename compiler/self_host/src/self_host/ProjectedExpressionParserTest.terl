@@ -566,7 +566,7 @@ pub malformed_generic_cast_is_rejected(): Bool ->
 
 @test
 pub parsing_can_continue_from_a_structured_primary(): Bool ->
-    let value = ProjectedExpressionNode("identifier", "value", 0, 5, List.new[ProjectedExpressionNode]());
+    let value = ProjectedExpressionNode("identifier", "value", 0, 5, List[ProjectedExpressionNode]());
     let parsed =
         ProjectedExpressionParser.continue_from(
             value,

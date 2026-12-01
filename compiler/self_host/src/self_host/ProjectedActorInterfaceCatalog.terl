@@ -19,7 +19,7 @@ import self_host.SelfHostActorProfileCatalog.
 @pure
 non_empty_paths(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> if {
             String.trim(value) == "" -> non_empty_paths(rest);
             true -> [String.trim(value) | non_empty_paths(rest)]

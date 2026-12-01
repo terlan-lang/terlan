@@ -70,7 +70,7 @@ qualify_nodes_at(
     output: List[String],
 ): Result[List[String], String] ->
     case values {
-        [] -> Ok(reverse_at(output, List.new[String]()));
+        [] -> Ok(reverse_at(output, List[String]()));
         [value | rest] -> case qualify(value, resolution, parameters) {
             Err(message) -> Err(message);
             Ok(canonical) -> qualify_nodes_at(rest, resolution, parameters, [canonical | output])
@@ -89,7 +89,7 @@ qualify_generic(
             value.children,
             resolution,
             parameters,
-            List.new[String](),
+            List[String](),
         ) {
             Err(message) -> Err(message);
             Ok(arguments) -> Ok(String.concat([generic_name, "[", join(arguments, ", "), "]"]))
@@ -105,7 +105,7 @@ qualify_children(
     separator: String,
     closing: String,
 ): Result[String, String] ->
-    case qualify_nodes_at(value.children, resolution, parameters, List.new[String]()) {
+    case qualify_nodes_at(value.children, resolution, parameters, List[String]()) {
         Err(message) -> Err(message);
         Ok(children) -> Ok(String.concat([opening, join(children, separator), closing]))
     }.
@@ -147,10 +147,10 @@ qualify_function_reversed(
         ) {
             Err(message) -> Err(message);
             Ok(result) -> case qualify_nodes_at(
-                reverse_at(reversed_parameters, List.new[ProjectedTypeNode]()),
+                reverse_at(reversed_parameters, List[ProjectedTypeNode]()),
                 resolution,
                 parameters,
-                List.new[String](),
+                List[String](),
             ) {
                 Err(message) -> Err(message);
                 Ok(inputs) -> Ok(String.concat(["(", join(inputs, ", "), ") -> ", result]))
@@ -164,7 +164,7 @@ qualify_function(
     resolution: ProjectedTypeResolution,
     parameters: List[String],
 ): Result[String, String] -> qualify_function_reversed(
-    reverse_at(value.children, List.new[ProjectedTypeNode]()),
+    reverse_at(value.children, List[ProjectedTypeNode]()),
     resolution,
     parameters,
 ).

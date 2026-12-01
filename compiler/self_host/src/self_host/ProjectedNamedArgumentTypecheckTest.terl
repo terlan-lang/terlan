@@ -23,7 +23,7 @@ pub record_fields_retain_their_types_in_named_arguments(): Bool ->
     let lexed = CanonicalLexer.lex(source);
     ProjectedSemanticAnalysis.analyze(
         ProjectedFrontend.compile(source, lexed.tokens),
-        List.new[String](),
+        List[String](),
     ).expression_typecheck.valid.
 
 pub self_test(): Bool -> record_fields_retain_their_types_in_named_arguments().

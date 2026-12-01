@@ -85,7 +85,7 @@ append[T](left: List[T], right: List[T]): List[T] ->
 @pure
 resume_edges(values: List[ActorCalleeEntry], completion: String): List[ActorResumeEdge] ->
     case values {
-        [] -> List.new[ActorResumeEdge]();
+        [] -> List[ActorResumeEdge]();
         [value | rest] -> [ActorResumeEdge(
             value.export_identity,
             value.continuation_identity,
@@ -98,7 +98,7 @@ resume_edges(values: List[ActorCalleeEntry], completion: String): List[ActorResu
 @pure
 call_sites(values: List[ActorCallSitePlan]): ActorCallAccumulation ->
     case values {
-        [] -> ActorCallAccumulation(List.new[ActorContinuation](), List.new[ActorSuspensionSite]());
+        [] -> ActorCallAccumulation(List[ActorContinuation](), List[ActorSuspensionSite]());
         [value | rest] ->
             let completion = SelfHostActorIdentity.composed_completion(
                 value.source_module,

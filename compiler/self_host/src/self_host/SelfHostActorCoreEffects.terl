@@ -65,11 +65,11 @@ function_edges(value: ActorCoreFunctionRequest): Result[List[ActorStaticCallEdge
         Err(reason) -> Err(reason);
         Ok(traversal) -> case observation_edges(
             traversal.observations,
-            List.new[ActorStaticCallEdge](),
+            List[ActorStaticCallEdge](),
         ) {
             Err(reason) -> Err(reason);
             Ok(reversed) -> Ok(append(
-                reverse_edges(reversed, List.new[ActorStaticCallEdge]()),
+                reverse_edges(reversed, List[ActorStaticCallEdge]()),
                 dynamic_edges(value, value.dynamic_calls),
             ))
         }
@@ -81,7 +81,7 @@ dynamic_edges(
     values: List[ActorDynamicCallEvidence],
 ): List[ActorStaticCallEdge] ->
     case values {
-        [] -> List.new[ActorStaticCallEdge]();
+        [] -> List[ActorStaticCallEdge]();
         [value | rest] -> append(
             target_edges(request, value.targets),
             dynamic_edges(request, rest),
@@ -94,7 +94,7 @@ target_edges(
     values: List[ActorCallableIdentity],
 ): List[ActorStaticCallEdge] ->
     case values {
-        [] -> List.new[ActorStaticCallEdge]();
+        [] -> List[ActorStaticCallEdge]();
         [value | rest] -> [ActorStaticCallEdge(
             request.function.module_name,
             request.function.name,
@@ -109,7 +109,7 @@ target_edges(
 @pure
 pub build_module(values: List[ActorCoreFunctionRequest]): Result[List[ActorStaticCallEdge], String] ->
     case values {
-        [] -> Ok(List.new[ActorStaticCallEdge]());
+        [] -> Ok(List[ActorStaticCallEdge]());
         [value | rest] -> case function_edges(value) {
             Err(reason) -> Err(reason);
             Ok(current) -> case build_module(rest) {
@@ -142,7 +142,7 @@ pub seeds(
     values: List[ActorCoreFunctionRequest],
 ): List[ActorCallableSeed] ->
     case values {
-        [] -> List.new[ActorCallableSeed]();
+        [] -> List[ActorCallableSeed]();
         [value | rest] -> [ActorCallableSeed(
             request_identity(value),
             dynamic_suspends(value.dynamic_calls),
@@ -196,4 +196,4 @@ pub imported_suspending(
     edges: List[ActorStaticCallEdge],
     functions: List[ActorCoreFunctionRequest],
 ): List[ActorCallableIdentity] ->
-    imported_at(edges, functions, List.new[ActorCallableIdentity]()).
+    imported_at(edges, functions, List[ActorCallableIdentity]()).

@@ -42,7 +42,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
@@ -72,7 +72,7 @@ node(
 node_children(value: Option[ProjectedTypeNode]): List[ProjectedTypeNode] ->
     case value {
         Some(node_value) -> node_value.children;
-        None -> List.new[ProjectedTypeNode]()
+        None -> List[ProjectedTypeNode]()
     }.
 
 @pure
@@ -172,7 +172,7 @@ split_at(
                 found = false,
                 left = reverse(output),
                 separator = None,
-                right = List.new[ProjectedCanonicalToken](),
+                right = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.text == delimiter and parens == 0 and brackets == 0 and braces == 0 ->
             TokenSplit(found = true, left = reverse(output), separator = Some(value), right = rest);
@@ -181,7 +181,7 @@ split_at(
 
 @pure
 split(values: List[ProjectedCanonicalToken], delimiter: String): TokenSplit ->
-    split_at(values, delimiter, 0, 0, 0, List.new[ProjectedCanonicalToken]()).
+    split_at(values, delimiter, 0, 0, 0, List[ProjectedCanonicalToken]()).
 
 @pure
 close_group_depth(text: String, depth: Int): Int ->
@@ -220,7 +220,7 @@ group_at(
                 valid = false,
                 inner = reverse(output),
                 close = None,
-                rest = List.new[ProjectedCanonicalToken](),
+                rest = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.text == close_text and depth == 1 ->
             GroupSlice(valid = true, inner = reverse(output), close = Some(value), rest = rest);
@@ -243,7 +243,7 @@ group_close(text: String): String ->
 
 @pure
 group(opening: ProjectedCanonicalToken, values: List[ProjectedCanonicalToken]): GroupSlice ->
-    group_at(values, group_close(opening.text), 1, List.new[ProjectedCanonicalToken]()).
+    group_at(values, group_close(opening.text), 1, List[ProjectedCanonicalToken]()).
 
 @pure
 finish_type_list(
@@ -295,7 +295,7 @@ type_list(
     if {
         values == [] -> let ordered = reverse(output);
         let types_node = node("types", "", 0, 0, ordered);
-        ProjectedTypeResult(true, Some(types_node), List.new[ProjectedCanonicalToken](), "");
+        ProjectedTypeResult(true, Some(types_node), List[ProjectedCanonicalToken](), "");
         true -> nonempty_type_list(values, output)
     }.
 
@@ -402,7 +402,7 @@ record_fields(
     if {
         values == [] -> let ordered = reverse(output);
         let fields_node = node("fields", "", 0, 0, ordered);
-        ProjectedTypeResult(true, Some(fields_node), List.new[ProjectedCanonicalToken](), "");
+        ProjectedTypeResult(true, Some(fields_node), List[ProjectedCanonicalToken](), "");
         true -> nonempty_record_fields(values, output)
     }.
 
@@ -412,7 +412,7 @@ record_group(
     close: ProjectedCanonicalToken,
     slice: GroupSlice,
 ): ProjectedTypeResult ->
-    let fields = record_fields(slice.inner, List.new[ProjectedTypeNode]());
+    let fields = record_fields(slice.inner, List[ProjectedTypeNode]());
     let grouped_node =
         node(
             "record-or-tuple-type",
@@ -502,7 +502,7 @@ non_record_group(
     close: ProjectedCanonicalToken,
     slice: GroupSlice,
 ): ProjectedTypeResult ->
-    group_rest(opening, close, slice, type_list(slice.inner, List.new[ProjectedTypeNode]())).
+    group_rest(opening, close, slice, type_list(slice.inner, List[ProjectedTypeNode]())).
 
 @pure
 closed_group(
@@ -570,7 +570,7 @@ plain_named(
     qualified: TokenSplit,
 ): ProjectedTypeResult ->
     if {
-        values == [] -> ProjectedTypeResult(false, None, List.new[ProjectedCanonicalToken](), "type name is empty");
+        values == [] -> ProjectedTypeResult(false, None, List[ProjectedCanonicalToken](), "type name is empty");
         true -> nonempty_named(values, is_atom_alias, qualified)
     }.
 
@@ -586,9 +586,9 @@ nonempty_named(
             token_text(values),
             start(values),
             end(values),
-            List.new[ProjectedTypeNode](),
+            List[ProjectedTypeNode](),
         );
-    ProjectedTypeResult(true, Some(named_node), List.new[ProjectedCanonicalToken](), "").
+    ProjectedTypeResult(true, Some(named_node), List[ProjectedCanonicalToken](), "").
 
 @pure
 generic_close(
@@ -615,7 +615,7 @@ generic_close(
 @pure
 generic_slice(generic: TokenSplit, opening: ProjectedCanonicalToken): ProjectedTypeResult ->
     let slice = group(opening, generic.right);
-    let arguments = type_list(slice.inner, List.new[ProjectedTypeNode]());
+    let arguments = type_list(slice.inner, List[ProjectedTypeNode]());
     case slice.close {
         Some(close) -> generic_close(generic, slice, arguments, close);
         None -> ProjectedTypeResult(false, None, slice.rest, "generic type is missing ]")

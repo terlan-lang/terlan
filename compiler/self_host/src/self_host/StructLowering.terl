@@ -19,8 +19,8 @@ import self_host.TypeParser.
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
-        [""] -> List.new[String]();
+        [] -> List[String]();
+        [""] -> List[String]();
         [value | rest] -> [value | drop_terminal_empty(rest)]
     }.
 
@@ -103,7 +103,7 @@ lower_field(source: String): StructFieldSyntax ->
 @pure
 pub lower_fields(values: List[String]): List[StructFieldSyntax] ->
     case values {
-        [] -> List.new[StructFieldSyntax]();
+        [] -> List[StructFieldSyntax]();
         [value | rest] -> [lower_field(value) | lower_fields(rest)]
     }.
 
@@ -292,7 +292,7 @@ struct_fields(field_text: String, body_valid: Bool): List[StructFieldSyntax] ->
             strip_comments(field_text),
             44,
         )));
-        true -> List.new[StructFieldSyntax]()
+        true -> List[StructFieldSyntax]()
     }.
 
 @pure

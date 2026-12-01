@@ -29,7 +29,7 @@ pub constructor ActorDynamicCallEvidence {
         ActorDynamicCallEvidence {
             result_name: result_name,
             arity: 0,
-            targets: List.new[ActorCallableIdentity](),
+            targets: List[ActorCallableIdentity](),
             suspends: suspends,
             profile: profile,
         };

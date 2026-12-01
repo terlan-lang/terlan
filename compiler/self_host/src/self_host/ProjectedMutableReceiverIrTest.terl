@@ -30,7 +30,7 @@ mutable_command_rebinds_later_receiver_reads(): Bool ->
                 ),
                 SemanticInstructionPlan("move", Some("observed"), ["map"], Some("Map[String, Int]")),
             ],
-            SemanticTerminatorPlan("return", ["observed"], List.new[String]()),
+            SemanticTerminatorPlan("return", ["observed"], List[String]()),
         )],
         None,
     );
@@ -42,14 +42,14 @@ mutable_command_rebinds_later_receiver_reads(): Bool ->
         Some("Unit"),
         [SemanticBlockPlan(
             "entry",
-            List.new[SemanticInstructionPlan](),
-            SemanticTerminatorPlan("return", ["map"], List.new[String]()),
+            List[SemanticInstructionPlan](),
+            SemanticTerminatorPlan("return", ["map"], List[String]()),
         )],
         None,
     );
     let normalized = ProjectedMutableReceiverIr.normalize(SemanticModulePlan(
         "sample.Mutable",
-        List.new[IrStructLayout](),
+        List[IrStructLayout](),
         [function, put],
     ));
     case normalized.functions {

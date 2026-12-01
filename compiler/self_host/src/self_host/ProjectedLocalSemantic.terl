@@ -98,8 +98,8 @@ append_callable_declarations(
 
 function_parameter_types(values: List[ProjectedTypeNode]): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
-        [_return_type] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
+        [_return_type] -> List[Option[String]]();
         [value | rest] -> [Some(render(value)) | function_parameter_types(rest)]
     }.
 
@@ -122,7 +122,7 @@ callable_parameter_declaration(
 ): List[CallableDeclaration] ->
     let name = parameter_name(value);
     if {
-        name == "" or annotation.kind != "function-type" -> List.new[CallableDeclaration]();
+        name == "" or annotation.kind != "function-type" -> List[CallableDeclaration]();
         true -> [
             CallableDeclaration(
                 module_name = "",
@@ -130,7 +130,7 @@ callable_parameter_declaration(
                 arity = annotation.children.length() - 1,
                 callable_kind = "local-callable-binding",
                 receiver_mutable = false,
-                type_parameters = List.new[String](),
+                type_parameters = List[String](),
                 parameter_types = function_parameter_types(annotation.children),
                 return_type = function_return_type(annotation.children),
                 byte_offset = annotation.start_byte,
@@ -141,12 +141,12 @@ callable_parameter_declaration(
 callable_parameter(value: ProjectedParameterTree): List[CallableDeclaration] ->
     case value.annotation {
         Some(annotation) -> callable_parameter_declaration(value, annotation);
-        None -> List.new[CallableDeclaration]()
+        None -> List[CallableDeclaration]()
     }.
 
 callable_parameters(values: List[ProjectedParameterTree]): List[CallableDeclaration] ->
     case values {
-        [] -> List.new[CallableDeclaration]();
+        [] -> List[CallableDeclaration]();
         [value | rest] ->
             append_callable_declarations(callable_parameter(value), callable_parameters(rest))
     }.
@@ -155,7 +155,7 @@ callable_parameter_declarations(
     values: List[ProjectedCallableSignature],
 ): List[CallableDeclaration] ->
     case values {
-        [] -> List.new[CallableDeclaration]();
+        [] -> List[CallableDeclaration]();
         [value | rest] ->
             append_callable_declarations(
                 callable_parameters(value.parameters),
@@ -293,7 +293,7 @@ generic_constraint_diagnostic(value: TypeConstraintDiagnostic): Bool ->
 
 specialized_diagnostics(values: List[TypeConstraintDiagnostic]): List[TypeConstraintDiagnostic] ->
     case values {
-        [] -> List.new[TypeConstraintDiagnostic]();
+        [] -> List[TypeConstraintDiagnostic]();
         [value | rest] ->
             if {
                 generic_constraint_diagnostic(value) -> specialized_diagnostics(rest);
@@ -324,7 +324,7 @@ prefer_existing_facts(
     propagated: List[InferredTypeFact],
 ): List[InferredTypeFact] ->
     case {existing, propagated} {
-        {[], _} -> List.new[InferredTypeFact]();
+        {[], _} -> List[InferredTypeFact]();
         {[value | rest], [candidate | candidate_rest]} ->
             [prefer_existing_fact(value, candidate) | prefer_existing_facts(rest, candidate_rest)];
         {values, []} -> values

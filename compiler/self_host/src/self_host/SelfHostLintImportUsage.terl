@@ -72,7 +72,7 @@ is_identifier(value: CanonicalToken): Bool ->
 @pure
 import_tokens(values: List[CanonicalToken], found: Bool): List[CanonicalToken] ->
     case values {
-        [] -> List.new[CanonicalToken]();
+        [] -> List[CanonicalToken]();
         [value | rest] -> if {
             found -> [value | import_tokens(rest, true)];
             value.terminal == "import" -> [value | import_tokens(rest, true)];
@@ -175,7 +175,7 @@ selected_values(
 @pure
 selected_after_open(values: List[CanonicalToken]): List[SelectedBinding] ->
     case values {
-        [] -> List.new[SelectedBinding]();
+        [] -> List[SelectedBinding]();
         [value | rest] -> if {
             value.terminal == "{" or value.terminal == "nominal-keyed-{" ->
                 selected_values(rest, "", "", "", false, []);
@@ -220,7 +220,7 @@ usage_import(value: TokenSegment): Option[UsageImport] ->
 @pure
 imports(values: List[TokenSegment]): List[UsageImport] ->
     case values {
-        [] -> List.new[UsageImport]();
+        [] -> List[UsageImport]();
         [value | rest] -> case usage_import(value) {
             None -> imports(rest);
             Some(import_value) -> [import_value | imports(rest)]
@@ -268,7 +268,7 @@ contains(value: String, values: List[String]): Bool ->
 @pure
 grouped(values: List[UsageImport], seen: List[String], path: String, source: String): List[LintDiagnostic] ->
     case values {
-        [] -> List.new[LintDiagnostic]();
+        [] -> List[LintDiagnostic]();
         [value | rest] -> if {
             value.selected_module == "" -> grouped(rest, seen, path, source);
             contains(value.selected_module, seen) -> [diagnostic(
@@ -317,7 +317,7 @@ unused_selected_bindings(
     source: String,
 ): List[LintDiagnostic] ->
     case values {
-        [] -> List.new[LintDiagnostic]();
+        [] -> List[LintDiagnostic]();
         [value | rest] -> if {
             constructor_shaped(value.binding) or used(value.binding, segments) ->
                 unused_selected_bindings(import_value, rest, segments, path, source);
@@ -340,7 +340,7 @@ unused_selected(
     source: String,
 ): List[LintDiagnostic] ->
     case values {
-        [] -> List.new[LintDiagnostic]();
+        [] -> List[LintDiagnostic]();
         [value | rest] -> append(
             unused_selected_bindings(value, value.selected, segments, path, source),
             unused_selected(rest, segments, path, source),
@@ -355,7 +355,7 @@ unused_modules(
     source: String,
 ): List[LintDiagnostic] ->
     case values {
-        [] -> List.new[LintDiagnostic]();
+        [] -> List[LintDiagnostic]();
         [value | rest] -> if {
             value.module_binding == "" or used(value.module_binding, segments) ->
                 unused_modules(rest, segments, path, source);

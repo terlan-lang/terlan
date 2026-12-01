@@ -1,0 +1,248 @@
+/** Backend emission over the persistent self-hosted interface catalog. */
+module self_host.ProjectedBackendCatalog.
+
+import self_host.ModuleInterfaceSyntax.ModuleInterface.
+import self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
+import self_host.{CanonicalLexer, ProjectedCoreBackendCompile, ProjectedFrontend, ProjectedInterfaceCatalog, SelfHostCoreOptimizeArtifactTool}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Bool, String}.
+import std.io.File.
+
+@pure
+diagnostics_text(values: List[String]): String ->
+    case values {
+        [] -> "";
+        [value | rest] -> String.concat([value, "\n", diagnostics_text(rest)])
+    }.
+
+write_failure(diagnostics_output: String, message: String): Bool ->
+    case File.write_text(diagnostics_output, String.concat([message, "\n"])) {
+        Err(_error) -> false;
+        Ok(_unit) -> false
+    }.
+
+write_empty_diagnostics(diagnostics_output: String): Bool ->
+    case File.write_text(diagnostics_output, "") {
+        Err(_error) -> false;
+        Ok(_unit) -> true
+    }.
+
+write_envelope(output: String, diagnostics_output: String, json: String): Bool ->
+    case File.write_text(output, json) {
+        Err(_error) -> write_failure(diagnostics_output, "cannot write ABI-1 envelope");
+        Ok(_unit) -> write_empty_diagnostics(diagnostics_output)
+    }.
+
+write_backend_json(output: String, diagnostics_output: String, value: Option[String]): Bool ->
+    case value {
+        None -> write_failure(diagnostics_output, "backend emitted no ABI-1 envelope");
+        Some(json) -> write_envelope(output, diagnostics_output, json)
+    }.
+
+write_backend_diagnostics(diagnostics_output: String, diagnostic_text: String): Bool ->
+    case File.write_text(diagnostics_output, diagnostic_text) {
+        Err(_error) -> false;
+        Ok(_unit) -> false
+    }.
+
+write_diagnostic_result(
+    diagnostics: List[String],
+    json: Option[String],
+    output: String,
+    diagnostics_output: String,
+): Bool ->
+    if {
+        not List.is_empty(diagnostics) -> write_backend_diagnostics(diagnostics_output, diagnostics_text(diagnostics));
+        true -> write_backend_json(output, diagnostics_output, json)
+    }.
+
+write_frontend_result(
+    frontend_valid: Bool,
+    frontend_message: String,
+    diagnostics: List[String],
+    json: Option[String],
+    output: String,
+    diagnostics_output: String,
+): Bool ->
+    if {
+        not frontend_valid -> write_failure(
+            diagnostics_output,
+            String.concat(["projected frontend rejected backend source: ", frontend_message]),
+        );
+        true -> write_diagnostic_result(diagnostics, json, output, diagnostics_output)
+    }.
+
+write_backend_result(
+    lex_valid: Bool,
+    frontend_valid: Bool,
+    frontend_message: String,
+    diagnostics: List[String],
+    json: Option[String],
+    output: String,
+    diagnostics_output: String,
+): Bool ->
+    if {
+        not lex_valid -> write_failure(diagnostics_output, "canonical lexer rejected backend source");
+        true -> write_frontend_result(
+            frontend_valid,
+            frontend_message,
+            diagnostics,
+            json,
+            output,
+            diagnostics_output,
+        )
+    }.
+
+write_backend_source(
+    source: String,
+    interfaces: List[ModuleInterface],
+    output: String,
+    diagnostics_output: String,
+): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let backend = ProjectedCoreBackendCompile.compile(frontend, interfaces, "terlan-vm");
+    write_backend_result(
+        lexed.valid,
+        frontend.valid,
+        frontend.message,
+        backend.diagnostics,
+        backend.json,
+        output,
+        diagnostics_output,
+    ).
+
+read_backend_source(
+    source_path: String,
+    interfaces: List[ModuleInterface],
+    output: String,
+    diagnostics_output: String,
+): Bool ->
+    case File.read_text(source_path) {
+        Err(_error) -> write_failure(diagnostics_output, "cannot read backend source");
+        Ok(source) -> write_backend_source(source, interfaces, output, diagnostics_output)
+    }.
+
+/**
+ * Compiles one source against a persistent complete-closure interface set.
+ */
+pub write_backend_catalog(
+    source_path: String,
+    catalog: InterfaceCatalog,
+    output: String,
+    diagnostics_output: String,
+): Bool ->
+    if {
+        not catalog.valid -> write_failure(diagnostics_output, catalog.message);
+        true -> read_backend_source(source_path, catalog.interfaces, output, diagnostics_output)
+    }.
+
+/**
+ * Loads a catalog once for a single-unit compatibility entry point.
+ */
+pub write_backend(
+    source_path: String,
+    interface_manifest: String,
+    output: String,
+    diagnostics_output: String,
+): Bool ->
+    write_backend_catalog(source_path, ProjectedInterfaceCatalog.load(interface_manifest), output, diagnostics_output).
+
+write_optimizer_artifacts_source(
+    source: String,
+    interfaces: List[ModuleInterface],
+    target: String,
+    output: String,
+): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    if {
+        not lexed.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(
+            output,
+            "canonical lexer rejected optimizer source",
+        );
+        not frontend.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(
+            output,
+            String.concat(["projected frontend rejected optimizer source: ", frontend.message]),
+        );
+        true -> SelfHostCoreOptimizeArtifactTool.write(
+            output,
+            ProjectedCoreBackendCompile.compile_optimizer_artifacts(frontend, interfaces, target),
+        )
+    }.
+
+read_optimizer_artifacts_source(
+    source_path: String,
+    interfaces: List[ModuleInterface],
+    output: String,
+): Bool ->
+    case File.read_text(source_path) {
+        Err(_error) ->
+            SelfHostCoreOptimizeArtifactTool.write_failure(output, "cannot read optimizer source");
+        Ok(source) -> write_optimizer_artifacts_source(source, interfaces, "terlan-vm", output)
+    }.
+
+write_cross_target_source(
+    source: String,
+    interfaces: List[ModuleInterface],
+    target_a: String,
+    target_b: String,
+    output: String,
+): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    if {
+        not lexed.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(
+            output,
+            "canonical lexer rejected cross-target optimizer source",
+        );
+        not frontend.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(
+            output,
+            String.concat(
+                ["projected frontend rejected cross-target optimizer source: ", frontend.message],
+            ),
+        );
+        true -> SelfHostCoreOptimizeArtifactTool.write_cross_target(
+            output,
+            target_a,
+            target_b,
+            ProjectedCoreBackendCompile.compile_optimizer_artifacts(frontend, interfaces, target_a),
+            ProjectedCoreBackendCompile.compile_optimizer_artifacts(frontend, interfaces, target_b),
+        )
+    }.
+
+/**
+ * Proves optimizer output is unchanged across two distinct target requests.
+ */
+pub write_optimizer_cross_target(
+    source_path: String,
+    interface_manifest: String,
+    target_a: String,
+    target_b: String,
+    output: String,
+): Bool ->
+    let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+    if {
+        not catalog.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(output, catalog.message);
+        true -> case File.read_text(source_path) {
+            Err(_error) ->
+                SelfHostCoreOptimizeArtifactTool.write_failure(
+                    output,
+                    "cannot read cross-target optimizer source",
+                );
+            Ok(source) ->
+                write_cross_target_source(source, catalog.interfaces, target_a, target_b, output)
+        }
+    }.
+
+/**
+ * Materializes validated pre/post optimizer Core artifacts from one source unit.
+ */
+pub write_optimizer_artifacts(source_path: String, interface_manifest: String, output: String): Bool ->
+    let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+    if {
+        not catalog.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(output, catalog.message);
+        true -> read_optimizer_artifacts_source(source_path, catalog.interfaces, output)
+    }.

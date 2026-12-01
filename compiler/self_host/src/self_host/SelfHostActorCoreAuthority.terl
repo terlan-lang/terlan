@@ -41,15 +41,15 @@ append[T](left: List[T], right: List[T]): List[T] ->
 
 @pure
 empty_actors(): ActorIrPlan ->
-    ActorIrPlan(List.new[ActorContinuation](), List.new[ActorSuspensionSite]()).
+    ActorIrPlan(List[ActorContinuation](), List[ActorSuspensionSite]()).
 
 @pure
 empty_module(): ActorModuleProjection ->
     ActorModuleProjection(
         true,
-        List.new[IrFunction](),
+        List[IrFunction](),
         empty_actors(),
-        List.new[String](),
+        List[String](),
     ).
 
 

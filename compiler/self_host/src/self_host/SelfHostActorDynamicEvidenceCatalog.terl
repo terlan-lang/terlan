@@ -122,9 +122,9 @@ targets(value: Json): Result[List[ActorCallableIdentity], String] ->
         Err(_) -> Err("actor dynamic targets field is not an array");
         Ok(0) -> Err("actor dynamic call has no finite targets");
         Ok(length) ->
-            case targets_at(value, 0, length, List.new[ActorCallableIdentity]()) {
+            case targets_at(value, 0, length, List[ActorCallableIdentity]()) {
                 Err(reason) -> Err(reason);
-                Ok(reversed) -> Ok(reverse_targets(reversed, List.new[ActorCallableIdentity]()))
+                Ok(reversed) -> Ok(reverse_targets(reversed, List[ActorCallableIdentity]()))
             }
     }.
 
@@ -206,9 +206,9 @@ calls(value: Json): Result[List[ActorDynamicCallEvidence], String] ->
         Err(_) -> Err("actor dynamic calls field is not an array");
         Ok(0) -> Err("actor function evidence has no dynamic calls");
         Ok(length) ->
-            case calls_at(value, 0, length, List.new[ActorDynamicCallEvidence]()) {
+            case calls_at(value, 0, length, List[ActorDynamicCallEvidence]()) {
                 Err(reason) -> Err(reason);
-                Ok(reversed) -> Ok(reverse_calls(reversed, List.new[ActorDynamicCallEvidence]()))
+                Ok(reversed) -> Ok(reverse_calls(reversed, List[ActorDynamicCallEvidence]()))
             }
     }.
 
@@ -317,13 +317,13 @@ pub decode(text: String): Result[List[ActorFunctionCompileEvidence], String] ->
                 case functions.length() {
                     Err(_) -> Err("actor dynamic evidence functions field is not an array");
                     Ok(length) ->
-                        case functions_at(functions, 0, length, List.new[ActorFunctionCompileEvidence]()) {
+                        case functions_at(functions, 0, length, List[ActorFunctionCompileEvidence]()) {
                             Err(reason) -> Err(reason);
                             Ok(reversed) ->
                                 Ok(
                                     reverse_functions(
                                         reversed,
-                                        List.new[ActorFunctionCompileEvidence](),
+                                        List[ActorFunctionCompileEvidence](),
                                     ),
                                 )
                         }
@@ -353,7 +353,7 @@ merge(
 
 pub read_all(paths: List[String]): Result[List[ActorFunctionCompileEvidence], String] ->
     case paths {
-        [] -> Ok(List.new[ActorFunctionCompileEvidence]());
+        [] -> Ok(List[ActorFunctionCompileEvidence]());
         [path | rest] ->
             case read(path) {
                 Err(reason) -> Err(reason);

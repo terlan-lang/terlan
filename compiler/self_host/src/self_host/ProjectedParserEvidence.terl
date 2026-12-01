@@ -31,7 +31,7 @@ row(value: ProjectedSurfaceDeclaration): String ->
 @pure
 rows(values: List[ProjectedSurfaceDeclaration]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [row(value) | rows(rest)]
     }.
 

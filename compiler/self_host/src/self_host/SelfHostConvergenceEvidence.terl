@@ -110,7 +110,7 @@ pub compare(reference: StageEvidence, candidate: StageEvidence): ConvergenceEvid
                                     add_difference(
                                         reference.tokens == candidate.tokens,
                                         "tokens",
-                                        List.new[String](),
+                                        List[String](),
                                     ),
                                     ),
                                 ),
@@ -121,7 +121,7 @@ pub compare(reference: StageEvidence, candidate: StageEvidence): ConvergenceEvid
             ),
         ),
     );
-    let differences = reverse_at(reversed, List.new[String]());
+    let differences = reverse_at(reversed, List[String]());
     ConvergenceEvidence(
         List.is_empty(differences),
         10,

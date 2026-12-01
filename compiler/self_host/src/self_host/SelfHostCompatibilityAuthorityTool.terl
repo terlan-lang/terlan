@@ -26,7 +26,7 @@ manifest_paths(lines: List[String]): List[String] ->
 
 read_sources(paths: List[String]): Option[List[CompatibilitySource]] ->
     case paths {
-        [] -> Some(List.new[CompatibilitySource]());
+        [] -> Some(List[CompatibilitySource]());
         [path | rest] -> case File.read_text(path) {
             Err(_) -> None;
             Ok(source) -> case read_sources(rest) {

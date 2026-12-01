@@ -15,7 +15,7 @@ is_trivia(kind: ProjectionTokenKind): Bool ->
 @pure
 pub significant(values: List[ProjectionToken]): List[ProjectionToken] ->
     case values {
-        [] -> List.new[ProjectionToken]();
+        [] -> List[ProjectionToken]();
         [value | rest] where is_trivia(value.kind) -> significant(rest);
         [value | rest] -> [value | significant(rest)]
     }.
@@ -121,7 +121,7 @@ balanced_brace_opening(
 @pure
 after_bracket_at(values: List[ProjectionToken], depth: Int): List[ProjectionToken] ->
     case values {
-        [] -> List.new[ProjectionToken]();
+        [] -> List[ProjectionToken]();
         [value | rest] -> after_bracket_token(value, rest, depth)
     }.
 
@@ -158,7 +158,7 @@ finish_after_bracket(rest: List[ProjectionToken], depth: Int): List[ProjectionTo
 after_balanced_bracket(values: List[ProjectionToken]): List[ProjectionToken] ->
     case values {
         [opening | rest] -> after_bracket_opening(opening, rest);
-        [] -> List.new[ProjectionToken]()
+        [] -> List[ProjectionToken]()
     }.
 
 @pure
@@ -168,7 +168,7 @@ after_bracket_opening(
 ): List[ProjectionToken] ->
     if {
         opening.kind == LBracketProjection -> after_bracket_at(rest, 1);
-        true -> List.new[ProjectionToken]()
+        true -> List[ProjectionToken]()
     }.
 
 /**
@@ -434,7 +434,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 next_significant(values: List[ProjectionToken]): Option[ProjectionToken] ->
@@ -557,7 +557,7 @@ pub function_body_arrows(values: List[ProjectionToken]): List[ProjectionMark] ->
         signature_brackets = 0,
         signature_braces = 0,
         previous = none_projection_token(),
-        marks = List.new[ProjectionMark](),
+        marks = List[ProjectionMark](),
     ),
 ).marks,
     ).
@@ -1030,7 +1030,7 @@ scan_lambda_nested(
 pub lambda_sequence_semicolons(values: List[ProjectionToken]): List[ProjectionMark] ->
     case significant(values) {
         [opening | rest] -> lambda_sequence_opening(opening, rest);
-        [] -> List.new[ProjectionMark]()
+        [] -> List[ProjectionMark]()
     }.
 
 @pure
@@ -1040,21 +1040,21 @@ lambda_sequence_opening(
 ): List[ProjectionMark] ->
     if {
         opening.kind == LParenProjection -> lambda_sequence_tail(paren_close_at(rest, 1));
-        true -> List.new[ProjectionMark]()
+        true -> List[ProjectionMark]()
     }.
 
 @pure
 lambda_sequence_tail(tail: Option[ParenTail]): List[ProjectionMark] ->
     case tail {
         Some(value) -> lambda_sequence_arrow(significant(value.rest));
-        None -> List.new[ProjectionMark]()
+        None -> List[ProjectionMark]()
     }.
 
 @pure
 lambda_sequence_arrow(values: List[ProjectionToken]): List[ProjectionMark] ->
     case values {
         [arrow | body] -> validate_lambda_sequence_arrow(arrow, body);
-        [] -> List.new[ProjectionMark]()
+        [] -> List[ProjectionMark]()
     }.
 
 @pure
@@ -1071,11 +1071,11 @@ validate_lambda_sequence_arrow(
         brackets = 0,
         braces = 0,
         leave_let_separator = next_is_let(body),
-        marks = List.new[ProjectionMark](),
+        marks = List[ProjectionMark](),
     ),
 ).marks,
         );
-        true -> List.new[ProjectionMark]()
+        true -> List[ProjectionMark]()
     }.
 
 struct TypedPatternState {
@@ -1247,11 +1247,11 @@ pub typed_lambda_patterns(values: List[ProjectionToken]): List[ProjectionMark] -
                         first = none_projection_token(),
                         last = none_projection_token(),
                         typed = false,
-                        marks = List.new[ProjectionMark](),
+                        marks = List[ProjectionMark](),
                     ),
                 ),
             );
-        _ -> List.new[ProjectionMark]()
+        _ -> List[ProjectionMark]()
     }.
 
 struct CastState {
@@ -1343,7 +1343,7 @@ pub cast_type_lbrackets(values: List[ProjectionToken]): List[ProjectionMark] ->
     CastState(
         pending = false,
         previous = none_projection_token(),
-        marks = List.new[ProjectionMark](),
+        marks = List[ProjectionMark](),
     ),
 ).marks,
     ).
@@ -1492,7 +1492,7 @@ scan_clause_opening(
     seen_subject: Bool,
 ): List[ProjectionMark] ->
     case values {
-        [] -> List.new[ProjectionMark]();
+        [] -> List[ProjectionMark]();
         [value | rest] -> scan_clause_token(value, rest, parens, brackets, braces, seen_subject)
     }.
 
@@ -1510,7 +1510,7 @@ scan_clause_token(
             and parens == 0
             and brackets == 0
             and braces == 0
-            and seen_subject -> reverse(scan_if_body(rest, 1, 0, 0, List.new[ProjectionMark]()));
+            and seen_subject -> reverse(scan_if_body(rest, 1, 0, 0, List[ProjectionMark]()));
         true -> scan_clause_opening(
             rest,
             adjust_depth(value.kind, LParenProjection, RParenProjection, parens),
@@ -1527,7 +1527,7 @@ scan_clause_token(
 pub if_clause_semicolons(values: List[ProjectionToken]): List[ProjectionMark] ->
     case leading_significant(values) {
         [keyword | rest] -> clause_semicolon_keyword(keyword, rest);
-        [] -> List.new[ProjectionMark]()
+        [] -> List[ProjectionMark]()
     }.
 
 @pure
@@ -1544,7 +1544,7 @@ clause_semicolon_keyword(
 if_semicolon_opening(values: List[ProjectionToken]): List[ProjectionMark] ->
     case values {
         [opening | body] -> validate_if_semicolon_opening(opening, body);
-        [] -> List.new[ProjectionMark]()
+        [] -> List[ProjectionMark]()
     }.
 
 @pure
@@ -1553,8 +1553,8 @@ validate_if_semicolon_opening(
     body: List[ProjectionToken],
 ): List[ProjectionMark] ->
     if {
-        opening.kind == LBraceProjection -> reverse(scan_if_body(body, 1, 0, 0, List.new[ProjectionMark]()));
-        true -> List.new[ProjectionMark]()
+        opening.kind == LBraceProjection -> reverse(scan_if_body(body, 1, 0, 0, List[ProjectionMark]()));
+        true -> List[ProjectionMark]()
     }.
 
 @pure
@@ -1564,5 +1564,5 @@ case_semicolon_keyword(
 ): List[ProjectionMark] ->
     if {
         keyword.text == "case" -> scan_clause_opening(rest, 0, 0, 0, false);
-        true -> List.new[ProjectionMark]()
+        true -> List[ProjectionMark]()
     }.

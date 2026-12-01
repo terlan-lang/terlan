@@ -49,7 +49,7 @@ alias_value(name: String, values: List[ReceiverAlias]): String ->
 @pure
 rewrite_operands(values: List[String], aliases: List[ReceiverAlias]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [alias_value(value, aliases) | rewrite_operands(rest, aliases)]
     }.
 
@@ -92,7 +92,7 @@ mutable_place(value: SemanticInstructionPlan): String ->
 @pure
 without_alias(place: String, values: List[ReceiverAlias]): List[ReceiverAlias] ->
     case values {
-        [] -> List.new[ReceiverAlias]();
+        [] -> List[ReceiverAlias]();
         [value | rest] -> if {
             value.place == place -> without_alias(place, rest);
             true -> [value | without_alias(place, rest)]
@@ -116,7 +116,7 @@ thread_instructions(
     aliases: List[ReceiverAlias],
 ): InstructionThread ->
     case values {
-        [] -> InstructionThread(List.new[SemanticInstructionPlan](), aliases);
+        [] -> InstructionThread(List[SemanticInstructionPlan](), aliases);
         [value | rest] ->
             let normalized = SemanticInstructionPlan(
                 value.opcode,
@@ -132,7 +132,7 @@ thread_instructions(
 
 @pure
 normalize_block(value: SemanticBlockPlan): SemanticBlockPlan ->
-    let threaded = thread_instructions(value.instructions, List.new[ReceiverAlias]());
+    let threaded = thread_instructions(value.instructions, List[ReceiverAlias]());
     SemanticBlockPlan(
         value.label,
         threaded.instructions,
@@ -145,22 +145,22 @@ normalize_block(value: SemanticBlockPlan): SemanticBlockPlan ->
 
 @pure
 normalize_blocks(values: List[SemanticBlockPlan]): List[SemanticBlockPlan] ->
-    case values { [] -> List.new[SemanticBlockPlan](); [value | rest] -> [normalize_block(value) | normalize_blocks(rest)] }.
+    case values { [] -> List[SemanticBlockPlan](); [value | rest] -> [normalize_block(value) | normalize_blocks(rest)] }.
 
 @pure
 instruction_targets(value: SemanticInstructionPlan): List[MutableTarget] ->
     if {
-        value.opcode != "call-local-mut-receiver" -> List.new[MutableTarget]();
+        value.opcode != "call-local-mut-receiver" -> List[MutableTarget]();
         true -> case value.operands {
             [callee | [_place | arguments]] -> [MutableTarget(callee, List.length(arguments))];
-            _ -> List.new[MutableTarget]()
+            _ -> List[MutableTarget]()
         }
     }.
 
 @pure
 instructions_targets(values: List[SemanticInstructionPlan]): List[MutableTarget] ->
     case values {
-        [] -> List.new[MutableTarget]();
+        [] -> List[MutableTarget]();
         [value | rest] -> append_targets(instruction_targets(value), instructions_targets(rest))
     }.
 
@@ -171,14 +171,14 @@ append_targets(left: List[MutableTarget], right: List[MutableTarget]): List[Muta
 @pure
 blocks_targets(values: List[SemanticBlockPlan]): List[MutableTarget] ->
     case values {
-        [] -> List.new[MutableTarget]();
+        [] -> List[MutableTarget]();
         [value | rest] -> append_targets(instructions_targets(value.instructions), blocks_targets(rest))
     }.
 
 @pure
 functions_targets(values: List[SemanticFunctionPlan]): List[MutableTarget] ->
     case values {
-        [] -> List.new[MutableTarget]();
+        [] -> List[MutableTarget]();
         [value | rest] -> append_targets(blocks_targets(value.blocks), functions_targets(rest))
     }.
 
@@ -218,7 +218,7 @@ normalize_function(value: SemanticFunctionPlan, targets: List[MutableTarget]): S
 @pure
 normalize_functions(values: List[SemanticFunctionPlan], targets: List[MutableTarget]): List[SemanticFunctionPlan] ->
     case values {
-        [] -> List.new[SemanticFunctionPlan]();
+        [] -> List[SemanticFunctionPlan]();
         [value | rest] -> [normalize_function(value, targets) | normalize_functions(rest, targets)]
     }.
 

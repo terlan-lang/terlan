@@ -44,7 +44,7 @@ pub constructor ExportedSymbol {
             parameter_types: parameter_types,
             return_type: return_type,
             span: span,
-            record_fields: List.new[ExportedStructField](),
+            record_fields: List[ExportedStructField](),
         };
     (name: String, arity: Int, class: DeclarationClass, owner: Option[String], has_default: Bool, receiver_mutable: Bool, type_parameters: List[String], parameter_types: List[Option[String]], return_type: Option[String], span: SyntaxSpan): ExportedSymbol ->
         ExportedSymbol {
@@ -58,7 +58,7 @@ pub constructor ExportedSymbol {
             parameter_types: parameter_types,
             return_type: return_type,
             span: span,
-            record_fields: List.new[ExportedStructField](),
+            record_fields: List[ExportedStructField](),
         };
     (name: String, arity: Int, class: DeclarationClass, owner: Option[String], has_default: Bool, receiver_mutable: Bool, type_parameters: List[String], parameter_types: List[Option[String]], return_type: Option[String], span: SyntaxSpan, record_fields: List[ExportedStructField]): ExportedSymbol ->
         ExportedSymbol {

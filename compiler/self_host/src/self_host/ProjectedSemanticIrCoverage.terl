@@ -66,11 +66,11 @@ declaration_diagnostics(
 ): List[String] ->
     let arity = declaration_arity(value);
     if {
-        arity < 0 -> List.new[String]();
+        arity < 0 -> List[String]();
         true -> case ProjectedExpressionSupportIrPlan.body_for(value.symbol_name, bodies) {
-            None -> List.new[String]();
+            None -> List[String]();
             Some(_body) -> if {
-                contains_plan(functions, module_name, symbol_base(value.symbol_name), arity) -> List.new[String]();
+                contains_plan(functions, module_name, symbol_base(value.symbol_name), arity) -> List[String]();
                 true -> [missing_message(module_name, value, arity)]
             }
         }
@@ -87,7 +87,7 @@ declarations_diagnostics(
     functions: List[SemanticFunctionPlan],
 ): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(
             declaration_diagnostics(module_name, value, bodies, functions),
             declarations_diagnostics(module_name, rest, bodies, functions),

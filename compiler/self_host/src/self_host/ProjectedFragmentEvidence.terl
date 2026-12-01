@@ -19,7 +19,7 @@ import self_host.CanonicalToken.{CanonicalToken}.
 @pure
 without_eof(values: List[CanonicalToken]): List[CanonicalToken] ->
     case values {
-        [] -> List.new[CanonicalToken]();
+        [] -> List[CanonicalToken]();
         [value | rest] -> if {
             value.terminal == "eof" -> without_eof(rest);
             true -> [value | without_eof(rest)]

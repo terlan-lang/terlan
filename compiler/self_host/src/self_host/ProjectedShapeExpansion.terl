@@ -81,11 +81,11 @@ constructor ExpandedChildren {
 
 @pure
 empty_node(): ProjectedExpressionNode ->
-    ProjectedExpressionNode("invalid-pattern", "", 0, 0, List.new[ProjectedExpressionNode]()).
+    ProjectedExpressionNode("invalid-pattern", "", 0, 0, List[ProjectedExpressionNode]()).
 
 @pure
 failure(message: String): ProjectedShapeExpansionResult ->
-    ProjectedShapeExpansionResult(false, empty_node(), List.new[ProjectedExpressionNode](), message).
+    ProjectedShapeExpansionResult(false, empty_node(), List[ProjectedExpressionNode](), message).
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
@@ -126,9 +126,9 @@ bind_arguments(
     arguments: List[ProjectedExpressionNode],
 ): List[ShapeBinding] ->
     case parameters {
-        [] -> List.new[ShapeBinding]();
+        [] -> List[ShapeBinding]();
         [parameter | parameter_rest] -> case arguments {
-            [] -> List.new[ShapeBinding]();
+            [] -> List[ShapeBinding]();
             [argument | argument_rest] -> [
                 ShapeBinding(parameter, argument)
                 | bind_arguments(parameter_rest, argument_rest)
@@ -142,7 +142,7 @@ substitute_pattern_children(
     bindings: List[ShapeBinding],
 ): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] -> [substitute_pattern(value, bindings) | substitute_pattern_children(rest, bindings)]
     }.
 
@@ -168,7 +168,7 @@ substitute_pattern(
 @pure
 pattern_as_expression_children(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] -> [pattern_as_expression(value) | pattern_as_expression_children(rest)]
     }.
 
@@ -201,7 +201,7 @@ substitute_guard_children(
     bindings: List[ShapeBinding],
 ): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] -> [substitute_guard(value, bindings) | substitute_guard_children(rest, bindings)]
     }.
 
@@ -249,11 +249,11 @@ expand_children(
     stack: List[String],
 ): ExpandedChildren ->
     case values {
-        [] -> ExpandedChildren(true, List.new[ProjectedExpressionNode](), List.new[ProjectedExpressionNode](), "");
+        [] -> ExpandedChildren(true, List[ProjectedExpressionNode](), List[ProjectedExpressionNode](), "");
         [value | rest] ->
             let current = expand_at(value, definitions, stack);
             if {
-                not current.valid -> ExpandedChildren(false, List.new[ProjectedExpressionNode](), List.new[ProjectedExpressionNode](), current.message);
+                not current.valid -> ExpandedChildren(false, List[ProjectedExpressionNode](), List[ProjectedExpressionNode](), current.message);
                 true ->
                     let remaining = expand_children(rest, definitions, stack);
                     ExpandedChildren(
@@ -276,11 +276,11 @@ finish_shape_expansion(
         true ->
             let own_guards = if {
                 definition.has_guard -> [substitute_guard(definition.guard, bindings)];
-                true -> List.new[ProjectedExpressionNode]()
+                true -> List[ProjectedExpressionNode]()
             };
             let duplicate = ProjectedPatternSemantics.analyze(
                 [ProjectedPatternClause(nested.pattern, false)],
-                List.new[String](),
+                List[String](),
             ).duplicate_binding;
             if {
                 duplicate != "" -> failure(String.concat([
@@ -346,4 +346,4 @@ pub expand(
     value: ProjectedExpressionNode,
     definitions: List[ProjectedShapeDefinition],
 ): ProjectedShapeExpansionResult ->
-    expand_at(value, definitions, List.new[String]()).
+    expand_at(value, definitions, List[String]()).

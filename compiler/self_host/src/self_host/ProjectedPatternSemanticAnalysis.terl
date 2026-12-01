@@ -47,7 +47,7 @@ append[T](left: List[T], right: List[T]): List[T] ->
 @pure
 collect_shapes(values: List[TypedDeclaration]): List[ShapeSyntax] ->
     case values {
-        [] -> List.new[ShapeSyntax]();
+        [] -> List[ShapeSyntax]();
         [value | rest] -> case value.payload {
             ShapePayload(shape) -> [shape | collect_shapes(rest)];
             _ -> collect_shapes(rest)
@@ -70,11 +70,11 @@ expanded_clause(
     head: String,
 ): ExpandedClauses ->
     case value.children {
-        [] -> ExpandedClauses(false, List.new[ProjectedExpressionNode](), [invalid_clause_diagnostic(head, value)]);
+        [] -> ExpandedClauses(false, List[ProjectedExpressionNode](), [invalid_clause_diagnostic(head, value)]);
         [pattern | _children] ->
             let expanded = ProjectedShapeExpansion.expand(pattern, definitions);
             if {
-                not expanded.valid -> ExpandedClauses(false, List.new[ProjectedExpressionNode](), [diagnostic(head, pattern, expanded.message)]);
+                not expanded.valid -> ExpandedClauses(false, List[ProjectedExpressionNode](), [diagnostic(head, pattern, expanded.message)]);
                 true ->
                     let remaining = expand_clauses(rest, definitions, head);
                     let guarded = value.text == "where" or expanded.guards != [];
@@ -100,9 +100,9 @@ expand_clauses(
     head: String,
 ): ExpandedClauses ->
     case values {
-        [] -> ExpandedClauses(true, List.new[ProjectedExpressionNode](), List.new[ProjectedPatternSemanticDiagnostic]());
+        [] -> ExpandedClauses(true, List[ProjectedExpressionNode](), List[ProjectedPatternSemanticDiagnostic]());
         [value | rest] -> if {
-            value.kind != "clause" -> ExpandedClauses(false, List.new[ProjectedExpressionNode](), [diagnostic(head, value, "case child is not a clause")]);
+            value.kind != "clause" -> ExpandedClauses(false, List[ProjectedExpressionNode](), [diagnostic(head, value, "case child is not a clause")]);
             true -> expanded_clause(value, rest, definitions, head)
         }
     }.
@@ -118,9 +118,9 @@ coverage_diagnostics(
         "case",
         case_node.start_byte,
         case_node.end_byte,
-        [ProjectedExpressionNode("subject", "", 0, 0, List.new[ProjectedExpressionNode]()) | clauses],
+        [ProjectedExpressionNode("subject", "", 0, 0, List[ProjectedExpressionNode]()) | clauses],
     );
-    let semantic = ProjectedPatternSemantics.analyze_case(projected_case, List.new[String]());
+    let semantic = ProjectedPatternSemantics.analyze_case(projected_case, List[String]());
     if {
         not semantic.valid -> [diagnostic(head, case_node, semantic.message)];
         semantic.coverage.duplicate_binding != "" -> [diagnostic(
@@ -133,7 +133,7 @@ coverage_diagnostics(
             case_node,
             String.concat(["unreachable case clause ", Int.to_string(semantic.coverage.unreachable_clause + 1)]),
         )];
-        true -> List.new[ProjectedPatternSemanticDiagnostic]()
+        true -> List[ProjectedPatternSemanticDiagnostic]()
     }.
 
 @pure
@@ -160,7 +160,7 @@ children_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] -> append(
             node_diagnostics(value, definitions, head),
             children_diagnostics(rest, definitions, head),
@@ -176,7 +176,7 @@ node_diagnostics(
     append(
         if {
             value.kind == "case" -> case_diagnostics(value, definitions, head);
-            true -> List.new[ProjectedPatternSemanticDiagnostic]()
+            true -> List[ProjectedPatternSemanticDiagnostic]()
         },
         children_diagnostics(value.children, definitions, head),
     ).
@@ -187,7 +187,7 @@ body_diagnostics(
     definitions: List[ProjectedShapeDefinition],
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case value.expression.node {
-        None -> List.new[ProjectedPatternSemanticDiagnostic]();
+        None -> List[ProjectedPatternSemanticDiagnostic]();
         Some(node) -> node_diagnostics(node, definitions, value.declaration_head)
     }.
 
@@ -197,7 +197,7 @@ bodies_diagnostics(
     definitions: List[ProjectedShapeDefinition],
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] -> append(
             body_diagnostics(value, definitions),
             bodies_diagnostics(rest, definitions),

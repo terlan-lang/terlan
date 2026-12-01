@@ -1,0 +1,19 @@
+/** Contracts for dependency-safe self-hosted package cache identities. */
+module self_host.SelfHostPackageCacheTest.
+
+import self_host.SelfHostPackageCache.
+
+@test
+interface_identity_covers_authority_and_source(): Bool ->
+    let base = SelfHostPackageCache.interface_key("authority-a", "source-a");
+    base == SelfHostPackageCache.interface_key("authority-a", "source-a")
+        and base != SelfHostPackageCache.interface_key("authority-b", "source-a")
+        and base != SelfHostPackageCache.interface_key("authority-a", "source-b").
+
+@test
+backend_identity_covers_authority_source_and_catalog(): Bool ->
+    let base = SelfHostPackageCache.backend_key("authority-a", "source-a", "catalog-a");
+    base == SelfHostPackageCache.backend_key("authority-a", "source-a", "catalog-a")
+        and base != SelfHostPackageCache.backend_key("authority-b", "source-a", "catalog-a")
+        and base != SelfHostPackageCache.backend_key("authority-a", "source-b", "catalog-a")
+        and base != SelfHostPackageCache.backend_key("authority-a", "source-a", "catalog-b").

@@ -11,7 +11,7 @@ valid_source(source: String): Bool ->
     let lexed = CanonicalLexer.lex(source);
     ProjectedSemanticAnalysis.analyze(
         ProjectedFrontend.compile(source, lexed.tokens),
-        List.new[String](),
+        List[String](),
     ).valid.
 
 valid_builtin_applications(): Bool ->
@@ -30,7 +30,7 @@ invalid_builtin_arity(): Bool ->
     let lexed = CanonicalLexer.lex(source);
     let semantic = ProjectedSemanticAnalysis.analyze(
         ProjectedFrontend.compile(source, lexed.tokens),
-        List.new[String](),
+        List[String](),
     );
     case semantic.type_resolution.diagnostics {
         [diagnostic | _rest] ->
