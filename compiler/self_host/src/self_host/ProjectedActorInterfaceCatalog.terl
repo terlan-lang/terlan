@@ -48,17 +48,21 @@ write_backend_diagnostics(diagnostics_output: String, diagnostic_text: String): 
 read_actor_profiles(manifest: String): Result[List[ActorSuspensionProfile], String] ->
     case File.read_text(manifest) {
         Err(_) -> Err("cannot read actor profile manifest");
-        Ok(paths) -> SelfHostActorProfileCatalog.read_all(
-            non_empty_paths(String.split(paths, "\n")),
-        )
+        Ok(paths) ->
+            SelfHostActorProfileCatalog.read_all(non_empty_paths(String.split(paths, "\n")))
     }.
 
 read_actor_evidence(manifest: String): Result[List[ActorFunctionCompileEvidence], String] ->
     case File.read_text(manifest) {
         Err(_) -> Err("cannot read actor dynamic evidence manifest");
-        Ok(paths) -> SelfHostActorDynamicEvidenceCatalog.read_all(
-            non_empty_paths(String.split(paths, "\n")),
-        )
+        Ok(paths) ->
+            SelfHostActorDynamicEvidenceCatalog.read_all(non_empty_paths(String.split(paths, "\n")))
+    }.
+
+write_actor_file(path: String, contents: String, failure: String): Result[Bool, String] ->
+    case File.write_text(path, contents) {
+        Err(_) -> Err(failure);
+        Ok(_) -> Ok(true)
     }.
 
 write_actor_payloads(
@@ -71,22 +75,48 @@ write_actor_payloads(
     diagnostics_output: String,
     completion_marker: String,
 ): Bool ->
-    case File.write_text(core_output, core_json) {
-        Err(_) -> write_failure(diagnostics_output, "cannot write actor Core IR envelope");
-        Ok(_) -> case File.write_text(variant_output, variant_json) {
-            Err(_) -> write_failure(diagnostics_output, "cannot write actor variant IR sidecar");
-            Ok(_) -> case File.write_text(actor_output, actor_json) {
-                Err(_) -> write_failure(diagnostics_output, "cannot write actor continuation IR sidecar");
-                Ok(_) -> case File.write_text(diagnostics_output, "") {
-                    Err(_) -> false;
-                    Ok(_) -> case File.write_text(completion_marker, "complete\n") {
-                        Err(_) -> false;
-                        Ok(_) -> true
-                    }
-                }
-            }
-        }
-    }.
+    when {
+        Ok(_) <- write_actor_file(core_output, core_json, "cannot write actor Core IR envelope");
+        Ok(_) <- write_actor_file(variant_output, variant_json, "cannot write actor variant IR sidecar");
+        Ok(_) <- write_actor_file(actor_output, actor_json, "cannot write actor continuation IR sidecar");
+        Ok(_) <- write_actor_file(diagnostics_output, "", "cannot clear actor backend diagnostics");
+        Ok(_) <-
+            write_actor_file(
+                completion_marker,
+                "complete\n",
+                "cannot write actor backend completion marker",
+            )
+    } else {
+        Err(message) -> write_failure(diagnostics_output, message);
+        _ -> false
+    };
+    true.
+
+write_actor_artifacts(
+    compilation: ActorBackendCompilation,
+    core_output: String,
+    variant_output: String,
+    actor_output: String,
+    diagnostics_output: String,
+    completion_marker: String,
+): Bool ->
+    when {
+        Some(core_json) <- compilation.backend_json;
+        Some(variant_json) <- compilation.variant_json;
+        Some(actor_json) <- compilation.actor_json
+    } else {
+        _ -> write_failure(diagnostics_output, "actor backend emitted an incomplete artifact set")
+    };
+    write_actor_payloads(
+        core_json,
+        variant_json,
+        actor_json,
+        core_output,
+        variant_output,
+        actor_output,
+        diagnostics_output,
+        completion_marker,
+    ).
 
 write_actor_compilation(
     compilation: ActorBackendCompilation,
@@ -97,30 +127,15 @@ write_actor_compilation(
     completion_marker: String,
 ): Bool ->
     if {
-        not List.is_empty(compilation.diagnostics) ->
-            write_backend_diagnostics(
-                diagnostics_output,
-                diagnostics_text(compilation.diagnostics),
-            );
-        true -> case compilation.backend_json {
-            Some(core_json) -> case compilation.variant_json {
-                Some(variant_json) -> case compilation.actor_json {
-                    Some(actor_json) -> write_actor_payloads(
-                        core_json,
-                        variant_json,
-                        actor_json,
-                        core_output,
-                        variant_output,
-                        actor_output,
-                        diagnostics_output,
-                        completion_marker,
-                    );
-                    _ -> write_failure(diagnostics_output, "actor backend emitted an incomplete artifact set")
-                };
-                _ -> write_failure(diagnostics_output, "actor backend emitted an incomplete artifact set")
-            };
-            _ -> write_failure(diagnostics_output, "actor backend emitted an incomplete artifact set")
-        }
+        not List.is_empty(compilation.diagnostics) -> write_backend_diagnostics(diagnostics_output, diagnostics_text(compilation.diagnostics));
+        true -> write_actor_artifacts(
+            compilation,
+            core_output,
+            variant_output,
+            actor_output,
+            diagnostics_output,
+            completion_marker,
+        )
     }.
 
 write_actor_source(
