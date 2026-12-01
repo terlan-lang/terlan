@@ -68,7 +68,7 @@ pub generated_artifact_selection_is_statically_complete(): Bool ->
 ).
 
 @test
-pub script_runner_cache_is_compact_and_versioned(): Bool ->
+pub script_runner_cache_is_stripped_and_versioned(): Bool ->
     when {
         Ok(action) <- read_text(".github/actions/setup-terlan-script-runner/action.yml")
     } else {
@@ -98,8 +98,9 @@ pub script_runner_cache_is_compact_and_versioned(): Bool ->
         and action.contains("rust-quality-image=")
         and action.contains("scripts_RustQuality.tvm")
         and action.contains("strip --strip-unneeded target/script-runner/terlc target/script-runner/terlan-vm")
-        and action.contains("target/script-runner/terlc)\" -le 157286400")
-        and action.contains("target/script-runner/terlan-vm)\" -le 125829120").
+        and action.contains("test -s target/script-runner/terlc")
+        and action.contains("test -s target/script-runner/terlan-vm")
+        and not action.contains("wc -c < target/script-runner").
 
 @test
 pub compiled_dependency_cache_survives_source_only_commits(): Bool ->

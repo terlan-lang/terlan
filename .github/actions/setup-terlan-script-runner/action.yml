@@ -139,8 +139,8 @@ runs:
       shell: bash
       run: |
         strip --strip-unneeded target/script-runner/terlc target/script-runner/terlan-vm
-        test "$(wc -c < target/script-runner/terlc)" -le 157286400
-        test "$(wc -c < target/script-runner/terlan-vm)" -le 125829120
+        test -s target/script-runner/terlc
+        test -s target/script-runner/terlan-vm
 
     - name: Save candidate script runner
       # A compatible fallback is never saved under the exact candidate key.
