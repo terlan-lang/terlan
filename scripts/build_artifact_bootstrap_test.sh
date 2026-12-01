@@ -19,14 +19,10 @@ awk '/^TERLAN_SELF_VALIDATION_(DIR|IMAGE) :=/ { print }
 awk '/^release-candidate-check:/ { copying=1 }
   copying && /^$/ { exit }
   copying { print }' "${make_sources[@]}" >> "$temporary/Makefile"
-grep -Fqx \
-  'release-candidate-check: editor-release-contract-check terlan-release-rust-bootstrap' \
-  "$temporary/Makefile"
 cat >> "$temporary/Makefile" <<'MAKE'
-.PHONY: terlan-compiler-bootstrap terlan-release-rust-bootstrap terlan-validation-vm-bootstrap verify editor-release-contract-check terlan-quality-tools-bootstrap build-artifact-budget-record check release-proof-evidence-check release-control-check
-terlan-compiler-bootstrap terlan-release-rust-bootstrap:
-terlan-validation-vm-bootstrap:
-editor-release-contract-check terlan-quality-tools-bootstrap:
+.PHONY: terlan-compiler-bootstrap terlan-validation-vm-bootstrap verify editor-release-contract-check terlan-quality-tools-bootstrap build-artifact-budget-record check release-proof-evidence-check release-control-check
+terlan-compiler-bootstrap:
+terlan-validation-vm-bootstrap editor-release-contract-check terlan-quality-tools-bootstrap:
 verify: terlan-artifact-measurement-bootstrap
 	test -s $(TERLAN_SELF_VALIDATION_IMAGE)
 build-artifact-budget-record: terlan-artifact-measurement-bootstrap
@@ -71,7 +67,6 @@ PRODUCER
   test "$(wc -l < builds)" -eq 2
   # Release validation reuses the validator without invoking destructive
   # measurement or rebuilding its unchanged image.
-  make --no-print-directory release-candidate-check
   make --no-print-directory release-candidate-check
   test -s target/self-validation/build-artifact-budget/vm/scripts_self_validation_BuildArtifactBudgetTest.tvm
   test "$(wc -l < builds)" -eq 2

@@ -3,13 +3,12 @@
  */
 module scripts.self_validation.GeneratedPackageContract.
 
-import std.core.Result.{Ok}.
+import std.core.Result.{Ok, with_default}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
 import std.regex.Regex.
 
-import type std.core.Option.
 import type std.data.Json.
 import type std.regex.Regex.
 
@@ -111,13 +110,13 @@ validate_report(report: Json, sha256: Regex): Bool ->
 
 string_field_is(report: Json, name: String, expected: String): Bool ->
     case report.get(name) {
-        Ok(value) -> value.as_string().with_default("") == expected;
+        Ok(value) -> with_default(value.as_string(), "") == expected;
         _ -> false
     }.
 
 int_field_is(report: Json, name: String, expected: Int): Bool ->
     case report.get(name) {
-        Ok(value) -> value.as_int().with_default(-1) == expected;
+        Ok(value) -> with_default(value.as_int(), -1) == expected;
         _ -> false
     }.
 
@@ -138,11 +137,11 @@ string_array_field_is(report: Json, name: String, expected: List[String]): Bool 
 
 json_string_array_is(value: Json, index: Int, expected: List[String]): Bool ->
     case expected {
-        [] -> value.length().with_default(-1) == index;
+        [] -> with_default(value.length(), -1) == index;
         [head | rest] ->
             case value.at(index) {
                 Ok(item) ->
-                    item.as_string().with_default("") == head
+                    with_default(item.as_string(), "") == head
                         and json_string_array_is(value, index + 1, rest);
                 _ -> false
             }

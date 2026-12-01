@@ -16,7 +16,10 @@ import type std.core.Option.
 import type std.io.File.TextFile.
 
 environment_or(name: String, fallback: String): String ->
-    Environment.get(name).with_default(fallback).
+    case Environment.get(name) {
+        Some(value) -> value;
+        None -> fallback
+    }.
 
 @pure
 is_make_source(path: String): Bool ->

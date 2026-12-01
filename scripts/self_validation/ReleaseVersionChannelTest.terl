@@ -254,7 +254,15 @@ json_version_fields(root: String, version: String): List[CheckedField] ->
             tree_root,
             version,
         );
-    [vscode_package_field | [tree_package_field | [vscode_lock_field | [vscode_root_field | [tree_lock_field | [tree_root_field | List[CheckedField]()]]]]]].
+    let bindings_path = "std/js/manifests/std_js_dom_inputs.json";
+    let bindings_field =
+        checked(
+            bindings_path,
+            "generator.version",
+            json_generator_version(root, bindings_path),
+            version,
+        );
+    [vscode_package_field | [tree_package_field | [vscode_lock_field | [vscode_root_field | [tree_lock_field | [tree_root_field | [bindings_field | List[CheckedField]()]]]]]]].
 
 manifest_version(root: String): String ->
     when {
@@ -618,6 +626,24 @@ if {
     true
 }).
 
+write_json_generator_version(path: String, version: String): Bool ->
+    when {
+        Ok(source) <- read_text(path);
+        Ok(value) <- Json.parse(source);
+        Ok(generator) <- value.get("generator")
+    } else {
+        _ -> false
+    };
+    (let _version = generator.put("version", Json.string(version));
+let _generator = value.put("generator", generator);
+when {
+    Ok(encoded) <- Json.stringify_pretty(value);
+    Ok(Unit) <- write_text(path, String.append(encoded, "\n"))
+} else {
+    _ -> false
+};
+true).
+
 write_text_fields(root: String, specs: List[TextField]): Bool ->
     case specs {
         [] -> true;
@@ -688,9 +714,14 @@ write_versions(root: String, version: String): Bool ->
     }.
 
 write_json_versions(root: String, version: String): Bool ->
+    let bindings =
+        write_json_generator_version(
+            child(root, "std/js/manifests/std_js_dom_inputs.json"),
+            version,
+        );
     let vscode_package = write_json_version(child(root, "editors/vscode/package.json"), false, version);
     if {
-        not vscode_package -> false;
+        not bindings or not vscode_package -> false;
         true -> let tree_package = write_json_version(child(root, "tree-sitter-terlan/package.json"), false, version);
         if {
             not tree_package -> false;
@@ -932,7 +963,6 @@ pub write_mode_updates_supported_metadata(): Bool ->
     case create_temporary("terlan-release-version-channel") {
         Ok(root) ->
             let staged = stage_files(".", root, fixture_paths());
-            let generator_before = json_generator_version(root, "std/js/manifests/std_js_dom_inputs.json");
             let written =
                 if {
                     staged -> write_versions(root, "0.0.8-test");
@@ -941,14 +971,14 @@ pub write_mode_updates_supported_metadata(): Bool ->
             let updated =
                 if {
                     not written -> false;
-                    true -> updated_fixture_holds(root, generator_before)
+                    true -> updated_fixture_holds(root)
                 };
             let cleaned = remove_succeeds(root);
             written and updated and cleaned;
         Err(_reason) -> false
     }.
 
-updated_fixture_holds(root: String, generator_before: String): Bool ->
+updated_fixture_holds(root: String): Bool ->
     case workspace_version(root) {
         Some(version) ->
             let tree_version = json_version(root, "tree-sitter-terlan/package.json");
@@ -962,7 +992,7 @@ updated_fixture_holds(root: String, generator_before: String): Bool ->
                 and tree_version == version
                 and lock_version == version
                 and std_version == version
-                and bindings_version == generator_before
+                and bindings_version == version
                 and install_value == install_spec.replacement;
         None -> false
     }.

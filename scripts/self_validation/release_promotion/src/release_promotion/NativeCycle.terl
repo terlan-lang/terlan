@@ -15,7 +15,7 @@ import std.io.File.
 import std.io.File.{NotFound}.
 
 import type release_promotion.PreparationOwner.Owner.
-import type std.core.{Option, Result}.
+import type std.core.Result.
 import type std.data.Json.
 
 pub path(candidate: String, graph: String): String ->
@@ -113,7 +113,10 @@ pub open(root: String, candidate: String, graph: String): Result[Json, String] -
     Ok(state).
 
 pub active(state: Json): String ->
-    OwnerStorage.text(state, "active_owner").with_default("").
+    case OwnerStorage.text(state, "active_owner") {
+        Some(owner) -> owner;
+        None -> ""
+    }.
 
 activity_path(root: String, owner: Owner): String ->
     when {

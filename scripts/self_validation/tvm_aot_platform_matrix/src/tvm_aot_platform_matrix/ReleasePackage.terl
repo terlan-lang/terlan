@@ -3,7 +3,7 @@
  */
 module tvm_aot_platform_matrix.ReleasePackage.
 
-import std.collections.List.{List, concat, length}.
+import std.collections.List.{concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
@@ -14,6 +14,7 @@ import std.io.{Archive, Directory, File}.
 import std.system.Process.
 import tvm_aot_platform_matrix.{LinuxCompatibility, ReleaseMetadata, ReleasePayload, ReleasePlatform}.
 
+import type std.collections.List.
 import type std.core.Option.
 import type std.data.Json.
 import type std.system.Process.Output.

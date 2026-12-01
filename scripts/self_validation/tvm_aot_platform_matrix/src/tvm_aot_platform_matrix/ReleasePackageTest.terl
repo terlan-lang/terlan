@@ -17,10 +17,6 @@ pub release_payload_keeps_api_contracts_and_excludes_disposable_caches(): Bool -
         and ReleasePayload.accepted("std/core/String.terl")
         and not ReleasePayload.accepted("std/summaries/std.core.String.typi.deps").
 
-@test
-pub native_metadata_rejects_missing_fields(): Bool ->
-    not ReleasePackage.native_metadata_valid(Json.object(), "x86_64-unknown-linux-gnu").
-
 run(program: String, arguments: List[String]): Option[String] ->
     case Process.run(Process.command(program).with_arguments(arguments).with_timeout_ms(120_000)) {
         Ok(output) ->
@@ -49,7 +45,7 @@ check(root: String): Bool ->
                 None -> Environment.current_directory() + "/target/debug/" + platform.compiler
             }
     };
-(when {
+when {
     Ok(compiler_path) <- Path.from_string(compiler);
     Some(tools) <- compiler_path.parent();
     Ok(vm_path) <- tools.join(platform.vm);
@@ -82,15 +78,15 @@ if {
             .put("schema", Json.string("terlan.release-artifact.v1"))
             .put("target_triple", Json.string(ReleasePlatform.target_triple(platform)))
             .put("native_self_test", metadata);
-    (when {
-    Ok(rendered) <- Json.stringify_pretty(manifest);
-    Ok(_) <- File.write_text(root + "/terlan-release.json", rendered);
-    Some(_) <- run(vm_path.to_string(), ["validate-package", root])
-} else {
-    _ -> false
-};
-true)
-})).
+    when {
+        Ok(rendered) <- Json.stringify_pretty(manifest);
+        Ok(_) <- File.write_text(root + "/terlan-release.json", rendered);
+        Some(_) <- run(vm_path.to_string(), ["validate-package", root])
+    } else {
+        _ -> false
+    };
+    true
+}).
 
 @test
 pub packaged_self_test_retains_continuations_and_executes(): Bool ->

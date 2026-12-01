@@ -91,7 +91,10 @@ run_command(
     }.
 
 command_output(root: String, program: String, arguments: List[String]): Option[String] ->
-    run_command(root, program, arguments, []).map((output: Output) -> String.trim(output.stdout)).
+    case run_command(root, program, arguments, []) {
+        Some(output) -> Some(String.trim(output.stdout));
+        None -> None
+    }.
 
 string_member(values: List[String], expected: String): Bool ->
     case values {

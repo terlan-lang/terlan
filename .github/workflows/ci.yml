@@ -8,7 +8,7 @@ on:
         required: false
         type: string
       validated_revision:
-        description: Exact revision already validated by the normal local hook
+        description: Exact ancestor already validated by the normal local hook
         required: false
         type: string
   pull_request:
@@ -43,7 +43,6 @@ on:
       - ".github/workflows/release.yml"
       - ".github/workflows/publish.yml"
       - ".github/workflows/security.yml"
-      - ".github/workflows/type-fuzz.yml"
       - ".github/actions/**"
       - ".github/dependabot.yml"
       - ".github/WORKFLOWS.md"
@@ -82,7 +81,6 @@ on:
       - ".github/workflows/release.yml"
       - ".github/workflows/publish.yml"
       - ".github/workflows/security.yml"
-      - ".github/workflows/type-fuzz.yml"
       - ".github/actions/**"
       - ".github/dependabot.yml"
       - ".github/WORKFLOWS.md"
@@ -449,14 +447,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Terlan script runner
-        id: script-runner
-        if: ${{ needs.changes.outputs.compiler == 'true' }}
-        uses: ./.github/actions/setup-terlan-script-runner
-        with:
-          native-worker: "true"
-          validation-tools: "true"
-
       - name: Install native build dependencies
         if: ${{ needs.changes.outputs.compiler == 'true' }}
         uses: ./.github/actions/setup-native-dependencies
@@ -473,17 +463,11 @@ jobs:
           cache-scope: ubuntu-24.04
           cache-profile: compiler-validation
 
-      - name: Setup exact release harness
-        if: ${{ needs.changes.outputs.compiler == 'true' }}
-        uses: ./.github/actions/setup-terlan-release-harness
-
       - name: Validate release candidate
         id: release-candidate
         if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler == 'true' }}
         run: make release-candidate-check
         env:
-          # Exact validation binaries were restored by the script-runner action.
-          TERLAN_RELEASE_BINARIES_PREBUILT: "1"
           TERLAN_TEST_PHASE_TIMEOUT_SECONDS: "600"
           # The required source-preflight job already ran the exact policy.
           TERLAN_RUST_LINT_ALLOWANCE_PRECHECKED: "1"
@@ -495,14 +479,13 @@ jobs:
         run: |
           [[ "$VALIDATED_REVISION" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$VALIDATED_REVISION" "$GITHUB_SHA"
+          test "$VALIDATED_REVISION" != "$GITHUB_SHA"
           echo "Compiler inputs unchanged since validated revision $VALIDATED_REVISION"
 
       - name: Validate changed compiler scope
         if: ${{ github.event_name != 'workflow_dispatch' }}
         env:
           BASE_REVISION: ${{ needs.changes.outputs.validation-base }}
-          TERLAN_HOOK_LATEST_TERLC: ${{ steps.script-runner.outputs.terlc }}
-          TERLAN_HOOK_LATEST_IS_EXACT: "1"
           TERLAN_HOSTED_SOURCE_PREFLIGHT: "1"
           # The parallel dependency-audit job is the sole hosted owner. Local
           # full hooks retain both audits, while compiler validation avoids a
@@ -518,11 +501,8 @@ jobs:
           mkdir -p target/ci
           git diff --no-renames --name-only "$base" "$GITHUB_SHA" -- > target/ci/changed-paths.txt
           test -s target/ci/changed-paths.txt
-          # The developer hook already owns full staged-tree validation. Push
-          # CI validates the cumulative changed scope; manual release CI is the
-          # sole hosted owner of the full release-candidate gate.
           CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" \
-            TERLAN_HOOK_MODE=fast \
+            TERLAN_HOOK_MODE=full \
             bash scripts/git_hooks/check.sh target/ci/changed-paths.txt "$base"
           git diff --exit-code
 
@@ -578,7 +558,7 @@ jobs:
 
       - name: Test local commit policy
         if: ${{ needs.changes.outputs.compiler == 'true' }}
-        run: ${{ steps.script-runner.outputs.terlc }} test scripts/git_hooks/src/git_hooks/PlanTest.terl
+        run: target/debug/terlc test scripts/git_hooks/src/git_hooks/PlanTest.terl
 
       - name: Upload completed compiler coverage
         id: coverage

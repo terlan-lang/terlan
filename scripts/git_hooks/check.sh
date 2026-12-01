@@ -9,14 +9,6 @@ hosted_source_preflight=${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0}
 case "$hosted_source_preflight" in 0|1) ;; *) echo "unsupported hosted source-preflight mode: $hosted_source_preflight" >&2; exit 2 ;; esac
 hosted_dependency_audit=${TERLAN_HOSTED_DEPENDENCY_AUDIT:-0}
 case "$hosted_dependency_audit" in 0|1) ;; *) echo "unsupported hosted dependency-audit mode: $hosted_dependency_audit" >&2; exit 2 ;; esac
-latest_compiler_is_exact=${TERLAN_HOOK_LATEST_IS_EXACT:-0}
-case "$latest_compiler_is_exact" in 0|1) ;; *) echo "unsupported exact latest-compiler mode: $latest_compiler_is_exact" >&2; exit 2 ;; esac
-test ! -L "$CARGO_TARGET_DIR"
-mkdir -p "$CARGO_TARGET_DIR"
-validation_tmp="/tmp/terlan-validation-attempt.$$"
-test ! -L "$validation_tmp"
-mkdir -p "$validation_tmp"
-export TMPDIR="$validation_tmp"
 target_terlc="$CARGO_TARGET_DIR/debug/terlc"
 terlc="$target_terlc"
 export TERLC="$terlc"
@@ -90,24 +82,13 @@ compiler_input_key="$({
   fi
 } | git hash-object --stdin)"
 compiler_input_receipt="$CARGO_TARGET_DIR/.terlan-compiler-input"
-candidate_snapshot_directory="$CARGO_TARGET_DIR/debug/validation-tools/staged-compiler-$compiler_input_key"
-candidate_snapshot_terlc="$candidate_snapshot_directory/terlc"
-candidate_snapshot_vm="$candidate_snapshot_directory/terlan-vm"
-candidate_snapshot_worker="$candidate_snapshot_directory/terlan-native-worker"
 exact_compiler_inputs=false
-if [[ -x "$candidate_snapshot_terlc" \
-  && ! -L "$candidate_snapshot_terlc" \
-  && -x "$candidate_snapshot_vm" \
-  && ! -L "$candidate_snapshot_vm" \
-  && -x "$candidate_snapshot_worker" \
-  && ! -L "$candidate_snapshot_worker" \
+if [[ -x "$target_terlc" \
   && -f "$compiler_input_receipt" \
   && ! -L "$compiler_input_receipt" \
   && $(wc -l < "$compiler_input_receipt") == 1 \
   && $(sed -n '1p' "$compiler_input_receipt") == "$compiler_input_key" ]]; then
   exact_compiler_inputs=true
-  terlc="$candidate_snapshot_terlc"
-  export TERLC="$terlc"
 fi
 compiler_build=true
 if [[ "$exact_compiler_inputs" == true ]]; then compiler_build=false; fi
@@ -178,12 +159,10 @@ if [[ "$hook_mode" == full && "$compiler_build" == false ]]; then
 fi
 if [[ "$compiler_build" == true \
   && "$exact_compiler_inputs" == true ]] \
-  && run_plan "$candidate_snapshot_terlc"; then
+  && run_plan "$target_terlc"; then
   compiler_build=false
-  terlc="$candidate_snapshot_terlc"
+  terlc="$target_terlc"
   export TERLC="$terlc"
-  export TERLAN_NATIVE_WORKER="$candidate_snapshot_worker"
-  native_test_companions_ready=true
   echo 'pre-commit: reuse exact staged compiler inputs'
 fi
 if [[ "$compiler_build" == true ]]; then
@@ -215,8 +194,7 @@ else
   echo 'pre-commit: reuse compiler; no compiler inputs changed'
 fi
 compiler_validation_identity=$compiler_input_key
-if [[ "$terlc" != "$target_terlc" \
-  && "$terlc" != "$candidate_snapshot_terlc" ]]; then
+if [[ "$terlc" != "$target_terlc" ]]; then
   # A compatible external compiler may bootstrap planning, but its validation
   # evidence is not interchangeable with the staged candidate compiler.
   compiler_validation_identity=$(git hash-object "$terlc")
@@ -466,21 +444,9 @@ if preflight_has terlan-format; then
   done < "$changes"
   if (( ${#terlan_paths[@]} > 0 )); then
     echo 'pre-commit: early Terlan readability canonicalization'
-    bash scripts/git_hooks/lint_changed_lines.sh "$base" "$terlc" "${terlan_paths[@]}"
-    format_paths=()
-    for path in "${terlan_paths[@]}"; do
-      case "$path" in
-        compiler/self_host/*)
-          # Bootstrap sources straddle previous and candidate syntax while the
-          # self-host convergence lane owns their canonical formatting.
-          ;;
-        *) format_paths+=("$path") ;;
-      esac
-    done
-    if (( ${#format_paths[@]} > 0 )); then
-      echo 'pre-commit: early Terlan formatting'
-      "$terlc" fmt --check "${format_paths[@]}"
-    fi
+    "$terlc" lint --only TL0009 --only TL0010 "${terlan_paths[@]}"
+    echo 'pre-commit: early Terlan formatting'
+    "$terlc" fmt --check "${terlan_paths[@]}"
   fi
 fi
 
@@ -630,54 +596,6 @@ ensure_native_test_companions() {
   native_test_companions_ready=true
   export TERLAN_NATIVE_WORKER="$CARGO_TARGET_DIR/debug/terlan-native-worker"
 }
-activate_staged_candidate_compiler() {
-  if [[ "$compiler_build" == false ]]; then
-    return
-  fi
-  local source_directory
-  if [[ "$latest_compiler_is_exact" == 1 ]]; then
-    [[ -n ${TERLAN_HOOK_LATEST_TERLC:-} \
-      && "$terlc" == "$TERLAN_HOOK_LATEST_TERLC" ]]
-    source_directory=$(dirname "$terlc")
-    echo 'pre-commit: activate exact hosted compiler'
-  else
-    echo 'pre-commit: build and activate exact staged compiler'
-    cargo build --locked -p terlan \
-      --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality \
-      --features "$hook_test_features"
-    source_directory="$CARGO_TARGET_DIR/debug"
-  fi
-  [[ -x "$source_directory/terlc" && ! -L "$source_directory/terlc" ]]
-  [[ -x "$source_directory/terlan-vm" \
-    && ! -L "$source_directory/terlan-vm" ]]
-  [[ -x "$source_directory/terlan-native-worker" \
-    && ! -L "$source_directory/terlan-native-worker" ]]
-  [[ -x "$source_directory/terlan-quality" \
-    && ! -L "$source_directory/terlan-quality" ]]
-  mkdir -p "$candidate_snapshot_directory"
-  local source destination temporary
-  for source in \
-    "$source_directory/terlc" \
-    "$source_directory/terlan-vm" \
-    "$source_directory/terlan-native-worker" \
-    "$source_directory/terlan-quality"; do
-    destination="$candidate_snapshot_directory/${source##*/}"
-    temporary="$destination.tmp.$$"
-    install -m 755 "$source" "$temporary"
-    mv "$temporary" "$destination"
-  done
-  local temporary_receipt
-  temporary_receipt=$(mktemp "$CARGO_TARGET_DIR/.terlan-compiler-input.XXXXXX")
-  printf '%s\n' "$compiler_input_key" > "$temporary_receipt"
-  mv "$temporary_receipt" "$compiler_input_receipt"
-  terlc="$candidate_snapshot_terlc"
-  export TERLC="$terlc"
-  export TERLAN_NATIVE_WORKER="$candidate_snapshot_worker"
-  compiler_build=false
-  compiler_validation_identity=$compiler_input_key
-  native_test_companions_ready=true
-  test_program_snapshots_ready=false
-}
 snapshot_test_programs() {
   "$orchestrator_path" --snapshot-test-programs "$CARGO_TARGET_DIR"
 }
@@ -717,17 +635,7 @@ run_compiler_heavy_rust_tests() {
   test_threads=${RUST_TEST_THREADS:-$default_test_threads}
   echo "pre-commit: compiler-heavy Rust shape: tests=$test_threads builds=$build_threads"
   RUST_TEST_THREADS=$test_threads TERLAN_BUILD_JOBS=$build_threads \
-    run_exact_terlan_test "$@"
-}
-hook_test_features=validation-union,hook-test-partitioned
-if lane_has quality || lane_has workspace; then
-  hook_test_features+=,hook-test-quality
-fi
-if lane_has phase || lane_has commands-test || lane_has workspace; then
-  hook_test_features+=,hook-test-root
-fi
-run_exact_terlan_test() {
-  bash scripts/run_exact_cargo_test.sh --features "$hook_test_features" "$@"
+    bash scripts/run_exact_cargo_test.sh "$@"
 }
 run_commands_test_lane() {
   run_compiler_heavy_rust_tests --locked -p terlan --lib commands::test:: \
@@ -793,14 +701,8 @@ run_core_contracts_lane() {
 
 run_focused_rust_crate() {
   local package=$1
-  cargo clippy --locked -p "$package" --lib --bins -- -D warnings || return $?
-  cargo test --profile dev --locked -p "$package" --lib
-}
-
-run_focused_rust_binary() {
-  local package=$1
-  cargo clippy --locked -p "$package" --bin "$package" -- -D warnings || return $?
-  cargo test --profile dev --locked -p "$package" --bin "$package"
+  cargo clippy --locked -p "$package" --all-targets -- -D warnings || return $?
+  cargo test --profile dev --locked -p "$package"
 }
 
 run_affected_rust_lane() {
@@ -809,17 +711,16 @@ run_affected_rust_lane() {
   case "$lane" in
     commands-test) run_commands_test_lane ;;
     commands)
-      ensure_native_test_companions || return
+      ensure_native_test_companions
       run_compiler_heavy_rust_tests --locked -p terlan --lib commands::
       ;;
     commands-emit-js)
-      run_exact_terlan_test --locked -p terlan --lib commands::emit_js:: || return
-      TERLC="$terlc" bash crates/terl-docs/scripts/check-search-policy.sh
+      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib commands::emit_js::
       ;;
     commands-build-cache)
-      run_exact_terlan_test --locked -p terlan --lib \
-        commands::build::source_roots_test:: || return
-      run_exact_terlan_test --locked -p terlan --lib \
+      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
+        commands::build::source_roots_test::
+      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
         commands::build::vm_artifact::parallel_compile_test::
       ;;
     commands-build)
@@ -827,53 +728,46 @@ run_affected_rust_lane() {
       ;;
     commands-vm-artifact) run_commands_vm_artifact_lane ;;
     commands-clean)
-      run_exact_terlan_test --locked -p terlan --lib commands::clean::clean_test
+      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib commands::clean::clean_test
       ;;
     commands-doctor)
-      run_exact_terlan_test --locked -p terlan --lib commands::doctor::doctor_test
+      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib commands::doctor::doctor_test
       ;;
     commands-init)
-      run_exact_terlan_test --locked -p terlan --lib commands::init::init_test
+      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib commands::init::init_test
       ;;
     phase)
-      run_exact_terlan_test --locked -p terlan --lib \
+      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
+        --features validation-union \
         tests::run_phase_contract_fixtures_match_golden -- --exact
       ;;
     native-ir)
       if lane_has phase; then
         echo 'pre-commit: native IR and phase tests share validation-union artifact'
-        run_exact_terlan_test --locked -p terlan --lib compiler::native_ir::
+        bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
+          --features validation-union compiler::native_ir::
       else
-        run_exact_terlan_test --locked -p terlan --lib compiler::native_ir::
+        bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib compiler::native_ir::
       fi
       ;;
     native-construction)
-      run_exact_terlan_test --locked -p terlan --lib \
+      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
         compiler::native_ir::source_constructor_test::
       ;;
     runtime)
-      ensure_native_test_companions || return
-      run_exact_terlan_test --locked -p terlan --lib runtime::
-      ;;
-    validation)
-      run_exact_terlan_test --locked -p terlan --lib validation::
-      ;;
-    quality)
-      run_exact_terlan_test --locked -p terlan --lib quality::
+      ensure_native_test_companions
+      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib runtime::
       ;;
     syntax|compiler)
       filter=compiler::
       if [[ "$lane" == syntax ]]; then filter=compiler::syntax::; fi
-      if lane_has phase; then
-        echo "pre-commit: $lane and phase tests share validation-union artifact"
-      fi
-      run_exact_terlan_test --locked -p terlan --lib "$filter"
+      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib "$filter"
       ;;
     workspace)
       run_workspace_suite
       ;;
     dependencies)
-      echo 'pre-commit: Terlan library and binaries reuse candidate tests'
+      echo 'pre-commit: Terlan library and binaries reuse candidate Clippy'
       cargo check --locked --workspace --tests --exclude terlan
       ;;
     native-planning) run_focused_rust_crate terlan-native-planning ;;
@@ -882,8 +776,15 @@ run_affected_rust_lane() {
     cli-integration)
       echo 'pre-commit: CLI adapters compiled by candidate workspace Clippy'
       ;;
+    clippy)
+      if ! lane_has workspace; then
+        make --no-print-directory rust-clippy-compiler-precommit-check
+      else
+        make --no-print-directory rust-clippy-precommit-check
+      fi
+      ;;
     test-orchestrator) run_focused_rust_crate terlan-test-orchestrator ;;
-    rust-boundary-audit) run_focused_rust_binary terlan-rust-boundary-audit ;;
+    rust-boundary-audit) run_focused_rust_crate terlan-rust-boundary-audit ;;
     *) affected_rust_lane_supported=false; return 2 ;;
   esac
 }
@@ -893,12 +794,12 @@ run_workspace_suite() {
   local report="$PWD/target/quality/rust-test-suite-report.json"
   local metadata="$PWD/target/quality/rust-cargo-metadata.json"
   local receipts="${TERLAN_RUST_PHASE_RECEIPT_DIR:-${CARGO_TARGET_DIR:-$PWD/target}/validation-results/rust-phases}"
-  ensure_test_program_snapshots || return
+  ensure_test_program_snapshots
   TERLC="$TERLAN_RUST_SUITE_TERLC" \
   TERLAN_VALIDATION_BOOTSTRAPPED=1 \
   TERLAN_RUST_ORCHESTRATOR="$orchestrator_path" \
   TERLAN_CARGO_METADATA_OWNER="$orchestrator_path" \
-    "$orchestrator_path" --cargo-metadata "$metadata" -- cargo || return
+    "$orchestrator_path" --cargo-metadata "$metadata" -- cargo
   if TERLC="$TERLAN_RUST_SUITE_TERLC" \
     TERLAN_VALIDATION_BOOTSTRAPPED=1 \
     TERLAN_RUST_ORCHESTRATOR="$orchestrator_path" \
@@ -917,7 +818,7 @@ run_workspace_suite() {
 
 run_proof_checks() {
   ensure_quality_tools
-  TERLC="${TERLAN_RUST_SUITE_TERLC:-$terlc}" bash scripts/git_hooks/proofs.sh
+  TERLC="$TERLAN_RUST_SUITE_TERLC" bash scripts/git_hooks/proofs.sh
 }
 
 run_proof_evidence() {
@@ -926,18 +827,11 @@ run_proof_evidence() {
 }
 
 run_release_contract_lane() {
-  TERLAN_REPOSITORY_ROOT="$PWD" \
-    "$terlc" run scripts/self_validation/RepositoryValidation.terls -- \
-      build-release-source-contract || return
+  ensure_quality_tools
+  make --no-print-directory vm-release-install-validation-check \
+    TERLAN_VALIDATION_BOOTSTRAPPED=1 \
+    "TERLAN_QUALITY=$quality_path"
   "$terlc" test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseCleanupTest.terl
-}
-run_negative_api_contracts() {
-  echo 'pre-commit: standard-library negative API contracts'
-  local contract
-  for contract in negative-api io-negative-api; do
-    TERLAN_REPOSITORY_ROOT="$PWD" TERLAN_STDLIB_VALIDATION_TERLC="$terlc" \
-      "$terlc" run scripts/self_validation/StdlibValidationMain.terl -- "$contract" || return
-  done
 }
 
 rust_lane_receipt_schema=terlan-affected-rust-lane-v1
@@ -948,9 +842,6 @@ rust_lane_key() {
   {
     printf '%s\n%s\n' "$rust_lane_receipt_schema" "$lane"
     git ls-files -s -z -- . \
-      ':(exclude)scripts/git_hooks/**' \
-      ':(exclude)scripts/git_hooks.sh' \
-      ':(exclude)scripts/git_hooks_test.sh' \
       ':(exclude)docs/quality/RUST_DEPENDENCY_IMPACT.json'
     printf '%s\n%s\n' \
       "CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-<default>}" \
@@ -989,11 +880,6 @@ run_cached_affected_rust_lane() {
 if lane_has rust-reports; then
   echo 'pre-commit: defer full Rust inventories to release validation'
 fi
-
-# Compiler source contracts must execute the exact staged candidate.  Activate
-# it before provisioning test companions or running Terlan source gates so one
-# candidate build owns every later compiler, VM, worker, and quality check.
-activate_staged_candidate_compiler
 
 # Native representation changes are cross-cutting: validate all bounded VM
 # source contracts before broad Cargo lanes, then mark them as consumed so
@@ -1050,9 +936,9 @@ if lane_has summaries; then
   echo 'pre-commit: early summary drift'
   run_summaries_lane
 fi
-# Static shell diagnostics are cheap candidate contracts. Run them before
-# broad Rust suites so deterministic source failures cannot invalidate an
-# expensive test result. Proof validation still follows its runtime owner.
+# Static shell and Clippy diagnostics are cheap candidate contracts. Run them
+# before broad Rust suites so deterministic source failures cannot invalidate
+# an expensive test result. Proof validation still follows its runtime owner.
 if lane_has shell; then
   echo 'pre-commit: early shell syntax'
   while IFS= read -r path; do
@@ -1075,21 +961,22 @@ if preflight_has artifact-bootstrap; then
 fi
 
 # Focused Terlan and generated-contract checks above are cheaper and produce
-# more actionable diagnostics than broad Cargo suites.  Clippy owns a distinct
-# Rust artifact and used to compile the compiler graph a second time before
-# tests.  Release validation and CI retain that lint gate; pre-commit spends
-# its bounded budget on executable correctness tests for the staged candidate.
+# more actionable diagnostics than broad Cargo suites. Clippy must precede
+# candidate test compilation: a static lint failure must never invalidate a
+# successfully compiled multi-minute test binary.
 remaining_plan="${plan%.plan}.remaining-plan"
 : > "$remaining_plan"
-if lane_has clippy; then
-  echo 'pre-commit: defer Clippy to release validation'
-fi
-if preflight_has negative-api; then
-  run_negative_api_contracts || {
-    negative_api_status=$?
-    echo 'pre-commit: stop after negative API contract failure' >&2
-    exit "$negative_api_status"
-  }
+early_clippy=false
+if lane_has clippy; then early_clippy=true; fi
+if [[ "$early_clippy" == true ]]; then
+  affected_rust_lane_supported=true
+  if run_cached_affected_rust_lane clippy; then
+    echo 'pre-commit: early affected Rust lane passed: clippy'
+  else
+    clippy_status=$?
+    echo 'pre-commit: early affected Rust lane failed: clippy' >&2
+    exit "$clippy_status"
+  fi
 fi
 while IFS= read -r lane; do
   if [[ "$lane" == clippy ]]; then
@@ -1116,10 +1003,9 @@ if [[ "$workspace_lane_selected" == true ]] && lane_has native-bindings; then
   mv "$remaining_plan" "$plan"
 fi
 if [[ "$workspace_lane_selected" == true ]] && lane_has proofs; then
-  # Compiler-wide commits already run the canonical Rust suite in this hook.
-  # Proof admission remains a release-validation responsibility; repeating it
-  # here made a successful compiler lane exceed the bounded commit budget.
-  echo 'pre-commit: defer proof admission to release validation'
+  echo 'pre-commit: proof evidence and checks follow canonical Rust suite'
+  run_proof_evidence
+  run_proof_checks
   remaining_plan="${plan%.plan}.without-proofs.plan"
   grep -Fvx 'proofs' "$plan" > "$remaining_plan" || true
   mv "$remaining_plan" "$plan"
@@ -1172,6 +1058,13 @@ if preflight_has js-bindings; then
   TERLAN_JS_BINDINGS_ROOT="$PWD" TERLAN_JS_BINDINGS_TERLC="$terlc" \
     "$terlc" test scripts/self_validation/JsBindingsDriftTest.terl
 fi
+if preflight_has negative-api; then
+  echo 'pre-commit: standard-library negative API contracts'
+  for contract in negative-api io-negative-api; do
+    TERLAN_REPOSITORY_ROOT="$PWD" TERLAN_STDLIB_VALIDATION_TERLC="$terlc" \
+      "$terlc" run scripts/self_validation/StdlibValidationMain.terl -- "$contract"
+  done
+fi
 if lane_has native-bindings; then
   echo 'pre-commit: native binding generation, drift, and compiled protocols'
   make --no-print-directory native-binding-consistency-check
@@ -1194,6 +1087,11 @@ if preflight_has release-manifest; then
     --out-dir target/git-hooks-js-constructor-types
   TERLAN_RELEASE_MANIFEST_ROOT="$PWD" TERLAN_RELEASE_MANIFEST_TERLC="$terlc" \
     "$terlc" test scripts/self_validation/release_manifest
+fi
+if preflight_has rust-docs; then
+  echo 'pre-commit: Rust documentation'
+  ensure_quality_tools
+  "$quality_path" rust-docs
 fi
 if preflight_has preparation; then
   echo 'pre-commit: preparation owner Cargo resource controls'
@@ -1245,6 +1143,16 @@ while IFS= read -r lane; do
       # Already checked once before release-profile consumers.
       ;;
     proofs)
+      if [[ "$workspace_lane_selected" == false ]]; then
+        echo 'pre-commit: canonical Rust suite required by proof runtime oracles'
+        if run_workspace_suite; then
+          workspace_lane_selected=true
+        else
+          lane_status=$?
+          echo 'pre-commit: stopping after canonical Rust suite failure' >&2
+          exit "$lane_status"
+        fi
+      fi
       run_proof_evidence
       run_proof_checks
       ;;
@@ -1268,7 +1176,7 @@ while IFS= read -r lane; do
         if [[ -f "$path" && ( "$path" == *.sh || "$path" == .githooks/* ) ]]; then bash -n "$path"; fi
       done < "$changes"
       ;;
-    clippy|cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-ir|runtime|validation|quality|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
+    clippy|cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-ir|runtime|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
       echo "pre-commit: duplicate affected Rust lane remained scheduled: $lane" >&2
       exit 1
       ;;

@@ -120,15 +120,19 @@ pub configuration(root: String, env: List[EnvironmentEntry]): Result[String, Str
     } else {
         _ -> Err("preparation requires an explicit HOME")
     };
-    (let cargo_home = setting(env, "CARGO_HOME").with_default(OwnerStorage.child(home, ".cargo"));
-(when {
+    (let cargo_home =
+    case setting(env, "CARGO_HOME") {
+        Some(value) -> value;
+        None -> OwnerStorage.child(home, ".cargo")
+    };
+when {
     Ok(ancestors) <- configs(root, Json.array());
     Ok(legacy) <- config(OwnerStorage.child(cargo_home, "config"), ancestors);
     Ok(current) <- config(OwnerStorage.child(cargo_home, "config.toml"), legacy)
 } else {
     _ -> Err("cannot fingerprint Cargo configuration")
 };
-OwnerStorage.digest(current))).
+OwnerStorage.digest(current)).
 
 /**
  * Hashes actual tool bytes; a tool reporting the same version is not sufficient.

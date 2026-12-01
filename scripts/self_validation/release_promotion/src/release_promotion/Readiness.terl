@@ -14,7 +14,6 @@ import std.io.Console.{eprintln}.
 import std.io.{Directory, File}.
 import std.system.Environment.
 
-import type std.core.Option.
 import type std.data.Json.
 import type std.data.Json.RequiredFieldRow.
 
@@ -151,8 +150,10 @@ archive_hash_holds(root: String, path: String, digest: String): Bool ->
 
 write_report(root: String, candidate: Json, archive: String, digest: String): Bool ->
     let output =
-        Environment.get("TERLAN_READINESS_OUTPUT")
-            .with_default(child(root, "target/quality/release-readiness-attestation-report.json"));
+        case Environment.get("TERLAN_READINESS_OUTPUT") {
+            Some(path) -> path;
+            None -> child(root, "target/quality/release-readiness-attestation-report.json")
+        };
     let report =
         Json.object()
             .put("schema", Json.string("terlan.release-readiness-attestation.v1"))

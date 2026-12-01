@@ -9,6 +9,7 @@ import std.core.Result.{Err, Ok}.
 import std.data.Json.
 import std.io.File.{read_text}.
 
+import type std.collections.List.
 import type std.core.Result.
 
 /**

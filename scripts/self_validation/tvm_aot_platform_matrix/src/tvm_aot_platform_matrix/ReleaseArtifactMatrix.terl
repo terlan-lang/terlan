@@ -13,6 +13,7 @@ import std.io.Console.{eprintln, println}.
 import std.io.{Archive, Directory, File}.
 import tvm_aot_platform_matrix.{ReleasePayload, ReleasePlatform, ReleaseSmoke}.
 
+import type std.collections.List.
 import type std.core.Option.
 import type std.data.Json.
 import type tvm_aot_platform_matrix.ReleasePayload.Payload.
@@ -329,7 +330,7 @@ pub run(root: String): Bool ->
         _ -> failure("inputs", "cannot collect release artifact matrix evidence")
     };
     (let report = report_value(root, host, values, payloads, hashes, evidence, version);
-(when {
+when {
     Ok(rendered) <- Json.stringify_pretty(report);
     Ok(_created) <- Directory.create_all(ReleasePayload.child(root, "target/quality"));
     Ok(Unit) <-
@@ -350,4 +351,4 @@ pub run(root: String): Bool ->
             ],
         ),
     );
-true))).
+true)).

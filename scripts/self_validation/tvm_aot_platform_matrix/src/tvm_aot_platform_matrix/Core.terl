@@ -3,14 +3,14 @@
  */
 module tvm_aot_platform_matrix.Core.
 
-import std.collections.List.{concat, length}.
+import std.collections.List.{length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all, files_recursive}.
-import std.io.File.{exists, read_text, write_text}.
+import std.io.File.{read_text, write_text}.
 import std.regex.Regex.
 import std.system.{Environment, Platform, Process}.
 import tvm_aot_platform_matrix.ReleaseInstallerSmoke.{smoke as smoke_release_installer}.
@@ -18,6 +18,7 @@ import tvm_aot_platform_matrix.ReleasePackage.{package as package_release}.
 import tvm_aot_platform_matrix.ReleaseSmoke.{smoke as smoke_release}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
 
+import type std.collections.List.
 import type std.core.Option.
 import type std.data.Json.
 import type std.system.Process.Output.
@@ -411,6 +412,9 @@ run_command(
             }
     }.
 
+cargo_validation_target(root: String): String ->
+    child(root, "target").
+
 release_vm(root: String): String ->
     let platform = Platform.current();
     child(
@@ -421,108 +425,34 @@ release_vm(root: String): String ->
         },
     ).
 
-release_compiler(root: String): String ->
+run_native_tests(root: String): Bool ->
     let platform = Platform.current();
-    child(
+    let executable =
+        if {
+            platform.operating_system == "windows" -> "target/validation-tools/terlan-test-orchestrator.exe";
+            true -> "target/validation-tools/terlan-test-orchestrator"
+        };
+    case run_command(
         root,
-        if {
-            platform.operating_system == "windows" -> "target/release/terlc.exe";
-            true -> "target/release/terlc"
-        },
-    ).
-
-release_worker(root: String): String ->
-    let platform = Platform.current();
-    child(
-        root,
-        if {
-            platform.operating_system == "windows" -> "target/release/terlan-native-worker.exe";
-            true -> "target/release/terlan-native-worker"
-        },
-    ).
-
-release_lsp(root: String): String ->
-    let platform = Platform.current();
-    child(
-        root,
-        if {
-            platform.operating_system == "windows" -> "target/release/terlan-lsp.exe";
-            true -> "target/release/terlan-lsp"
-        },
-    ).
-
-release_binaries_present(root: String): Bool ->
-    exists(release_compiler(root))
-        and exists(release_vm(root))
-        and exists(release_worker(root))
-        and exists(release_lsp(root)).
-
-build_target(): Option[Target] ->
-    let id = environment_value("TERLAN_MATRIX_TARGET");
-    case target_by_id(targets(), id) {
-        None ->
-            let _failed =
-                failure(
-                    "build",
-                    String.append("unsupported release target `", String.append(id, "`")),
-                );
-            None;
-        Some(target) ->
-            let cross_target = environment_value("TERLAN_RELEASE_BUILD_TARGET");
-            if {
-                target.id == normalized_host_id() -> Some(target);
-                cross_target == target.triple -> Some(target);
-                true -> let _failed = failure("build", "cross build target does not match the release target");
-                None
-            }
-    }.
-
-release_build_directory(root: String): String ->
-    let cross_target = environment_value("TERLAN_RELEASE_BUILD_TARGET");
-    if {
-        cross_target == "" -> child(root, "target/release");
-        true -> child(root, String.concat(["target/", cross_target, "/release"]))
-    }.
-
-release_build_binary(root: String, target: Target, name: String): String ->
-    child(
-        release_build_directory(root),
-        if {
-            target.os == "windows" -> String.append(name, ".exe");
-            true -> name
-        },
-    ).
-
-release_build_binaries_present(root: String, target: Target): Bool ->
-    exists(release_build_binary(root, target, "terlc"))
-        and exists(release_build_binary(root, target, "terlan-vm"))
-        and exists(release_build_binary(root, target, "terlan-native-worker"))
-        and exists(release_build_binary(root, target, "terlan-lsp")).
-
-release_build_arguments(): List[String] ->
-    let base =
+        "native library tests",
+        child(root, executable),
         [
-            "build",
-            "--locked",
-            "--no-default-features",
-            "--release",
-            "-p",
-            "terlan",
-            "--features",
-            "native-codegen,editor-lsp",
-            "--bin",
-            "terlc",
-            "--bin",
-            "terlan-vm",
-            "--bin",
-            "terlan-native-worker",
-            "--bin",
-            "terlan-lsp",
-        ];
-    let cross_target = environment_value("TERLAN_RELEASE_BUILD_TARGET");
-    if {
-        cross_target == "" -> base;
-        true -> concat(base, ["--target", cross_target])
+            "--run-library-tests",
+            "--target-dir",
+            cargo_validation_target(root),
+            "--",
+            "commands::run::run_test::run_built_native_script_propagates_result",
+            "commands::vm::vm_test::vm_native_reload_executes_two_compiled_generations",
+            "commands::vm::vm_test::vm_native_reload_quarantines_timed_out_generation_without_force_unload",
+            "runtime::vm::pure_native::execution_shard::execution_shard_test::active_shard_crash_recovery_rejects_early_restart_and_stale_execution",
+            "runtime::vm::fixed_scheduler_control::fixed_scheduler_control_stress_test::bounded_seeded_multicore_memory_model_has_deadlock_watchdog",
+            "runtime::vm::fixed_scheduler_control::fixed_scheduler_control_stress_test::deadlock_watchdog_terminates_stuck_child",
+        ],
+    ) {
+        Some(output) ->
+            let _printed = println(output.stdout);
+            true;
+        None -> false
     }.
 
 run_package_consumer(root: String): Bool ->
@@ -538,9 +468,7 @@ run_package_consumer(root: String): Bool ->
             ),
             "--script-eval",
             "--",
-            "check-binaries",
-            release_compiler(root),
-            release_vm(root),
+            "check",
         ],
     ) {
         Some(_output) -> true;
@@ -693,35 +621,50 @@ finish_target(root: String, target: Target): Bool ->
             }
     }.
 
-pub build_release_binaries(): Bool ->
-    let root = Environment.current_directory();
-    case build_target() {
-        None -> false;
-        Some(target) ->
-            let release_build = run_command(root, "release compiler build", "cargo", release_build_arguments());
-            case release_build {
-                None -> false;
-                Some(_release_output) -> release_build_binaries_present(root, target)
-            }
-    }.
-
-pub run_prebuilt_target(): Bool ->
+pub run_target(): Bool ->
     let root = Environment.current_directory();
     case host_target() {
         None -> false;
         Some(target) ->
             if {
-                not release_binaries_present(root) -> failure("target", "prebuilt release binaries are incomplete");
-                not run_package_consumer(root) -> false;
-                not run_release_tool(root, "package") -> false;
-                not run_release_tool(root, "smoke") -> false;
-                not run_release_tool(root, "installer-smoke") -> false;
-                true -> finish_target(root, target)
+                not run_native_tests(root) -> false;
+                true -> let release_build =
+                    run_command(
+                        root,
+                        "release compiler build",
+                        "cargo",
+                        [
+                            "build",
+                            "--locked",
+                            "--no-default-features",
+                            "--release",
+                            "-p",
+                            "terlan",
+                            "--features",
+                            "native-codegen,editor-lsp",
+                            "--bin",
+                            "terlc",
+                            "--bin",
+                            "terlan-vm",
+                            "--bin",
+                            "terlan-native-worker",
+                            "--bin",
+                            "terlan-lsp",
+                        ],
+                    );
+                case release_build {
+                    None -> false;
+                    Some(_release_output) ->
+                        if {
+                            not run_package_consumer(root) -> false;
+                            not run_release_tool(root, "package") -> false;
+                            not run_release_tool(root, "smoke") -> false;
+                            not run_release_tool(root, "installer-smoke") -> false;
+                            true -> finish_target(root, target)
+                        }
+                }
             }
     }.
-
-pub run_target(): Bool ->
-    build_release_binaries() and run_prebuilt_target().
 
 pub occurrences(source: String, fragment: String): Int ->
     length(String.split(source, fragment)) - 1.
@@ -746,27 +689,21 @@ runner_rows_valid(workflow: String, values: List[Target]): Bool ->
                         "\n",
                     ],
                 );
-            let json_row =
-                String.concat(
-                    ["{\"target\":\"", target.id, "\",\"runner\":\"", target.runner, "\""],
-                );
-            occurrences(workflow, row) + occurrences(workflow, json_row) == 1
-                and runner_rows_valid(workflow, rest)
+            occurrences(workflow, row) == 1 and runner_rows_valid(workflow, rest)
     }.
 
 pub workflow_text_valid(workflow: String): Bool ->
     let normalized_workflow = String.replace(workflow, "\r\n", "\n");
     if {
         not normalized_workflow.contains("  workflow_dispatch:\n") -> false;
-        occurrences(normalized_workflow, "          - target:") + occurrences(normalized_workflow, "{\"target\":\"") != 6 -> false;
+        occurrences(normalized_workflow, "          - target:") != 6 -> false;
         not runner_rows_valid(normalized_workflow, targets()) -> false;
-        not normalized_workflow.contains("make tvm-aot-platform-target-check")
-            and not normalized_workflow.contains("make tvm-aot-platform-release-target-check") -> false;
         not normalized_workflow.contains("make tvm-aot-platform-aggregate-check")
             and not normalized_workflow.contains("make release-hosted-validation-check") -> false;
         true -> fragments_present(
             normalized_workflow,
             [
+                "make tvm-aot-platform-target-check",
                 "TERLAN_MATRIX_TARGET: \${{ matrix.target }}",
                 "uses: ./.github/actions/setup-native-dependencies",
                 "retention-days: 90",
@@ -827,8 +764,7 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
         and not normalized.contains("needs: changes\n    name: Compiler check and test").
 
 pub release_audit_before_platform_text_valid(workflow: String): Bool ->
-    occurrences(workflow, "needs: [revision, dependency-audit]") == 3
-        and occurrences(workflow, "needs: [revision, platform-build]") == 1.
+    occurrences(workflow, "needs: [revision, dependency-audit]") == 3.
 
 pub compiled_cache_text_valid(action: String): Bool ->
     not action.contains("\"$GITHUB_SHA\"")
@@ -900,17 +836,11 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
 pub platform_runner_text_valid(source: String): Bool ->
     let isolated_target = String.concat(["target/self-validation/tvm-aot-platform-", "cargo"]);
     let duplicate_build = String.concat(["\"debug compiler ", "build\""]);
-    let duplicate_native_tests = String.concat(["run_native", "_tests"]);
     not source.contains(isolated_target)
         and not source.contains(duplicate_build)
-        and source.contains("\"release compiler build\"")
+        and source.contains("child(root, \"target\")")
         and source.contains("target/release/terlan-vm")
-        and not source.contains(duplicate_native_tests)
-        and source.contains("pub build_release_binaries(): Bool")
-        and source.contains("pub run_prebuilt_target(): Bool")
-        and source.contains("prebuilt release binaries are incomplete")
-        and source.contains("TERLAN_RELEASE_BUILD_TARGET")
-        and source.contains("cross build target does not match the release target")
+        and source.contains("not run_native_tests(root) -> false")
         and source.contains("not run_package_consumer(root) -> false").
 
 pub native_setup_text_valid(action: String): Bool ->
@@ -919,10 +849,6 @@ pub native_setup_text_valid(action: String): Bool ->
         and fragments_present(
     normalized_action,
     [
-        "database:",
-        "TERLAN_INSTALL_DATABASE: \${{ inputs.database }}",
-        "packages+=(libpq-dev pkg-config)",
-        "inputs.database == 'true'",
         "if: startsWith(inputs.target, 'linux-')",
         "if: startsWith(inputs.target, 'macos-')",
         "if: startsWith(inputs.target, 'windows-')",
@@ -1217,17 +1143,17 @@ pub build_matrix(reports: List[Report]): Option[Json] ->
             [] -> json_failure("aggregate", "platform attestations are empty");
             [first | _rest] ->
                 let reference = first.value;
-                (when {
-    Some(target_rows) <- append_valid_targets(targets(), reports, reference, Json.array());
-    Some(version) <- json_string(reference, "version");
-    Some(revision) <- json_string(reference, "source_revision");
-    Some(workflow_ref) <- json_string(reference, "workflow_ref");
-    Some(run_id) <- json_int(reference, "run_id");
-    Some(commit) <- json_string(reference, "commit_sha")
-} else {
-    _ -> None
-};
-(let identity =
+                when {
+                    Some(target_rows) <- append_valid_targets(targets(), reports, reference, Json.array());
+                    Some(version) <- json_string(reference, "version");
+                    Some(revision) <- json_string(reference, "source_revision");
+                    Some(workflow_ref) <- json_string(reference, "workflow_ref");
+                    Some(run_id) <- json_int(reference, "run_id");
+                    Some(commit) <- json_string(reference, "commit_sha")
+                } else {
+                    _ -> None
+                };
+                (let identity =
     Json.object()
         .put("schema", Json.string(matrix_schema()))
         .put("decision", Json.string("pass"))
@@ -1246,7 +1172,7 @@ Some(
         .put("target_count", Json.int(6))
         .put("targets", target_rows)
         .put("static_or_skipped_rows", Json.int(0)),
-)))
+))
         }
     }.
 

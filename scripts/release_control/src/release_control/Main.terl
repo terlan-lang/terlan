@@ -14,7 +14,7 @@ import std.io.{Directory, File}.
 import std.system.{Arguments, Environment}.
 import std.time.Clock.
 
-import type std.core.{Option, Result}.
+import type std.core.Result.
 import type std.data.Json.
 
 struct DispatchState {
@@ -23,7 +23,10 @@ struct DispatchState {
 }.
 
 argument(index: Int, fallback: String): String ->
-    Arguments.get(index).with_default(fallback).
+    case Arguments.get(index) {
+        Some(value) -> value;
+        None -> fallback
+    }.
 
 wait_seconds(): Result[Int, String] ->
     case Environment.get("TERLAN_RELEASE_WAIT_SECONDS") {

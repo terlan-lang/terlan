@@ -13,6 +13,7 @@ import std.data.Json.
 import std.io.{Console, Directory}.
 
 import type release_promotion.PreparationOwner.{Admission, Owner}.
+import type std.collections.List.
 import type std.core.{Option, Result}.
 
 /**
@@ -132,7 +133,7 @@ pub validate(nodes: List[Node]): Result[String, String] ->
         _ -> Err("preparation graph cannot be empty")
     };
     (let candidate = first.producer.candidate;
-(when {
+when {
     Ok(_valid) <- validate_at(nodes, candidate, [], [], [], 256)
 } else {
     Err(reason) -> Err(reason)
@@ -143,7 +144,7 @@ pub validate(nodes: List[Node]): Result[String, String] ->
     _ ->
         Err("preparation graph consumes another owner's output without an explicit dependency edge")
 };
-Ok(candidate)))).
+Ok(candidate))).
 
 producer_for_path(nodes: List[Node], path: String): Option[String] ->
     case nodes {

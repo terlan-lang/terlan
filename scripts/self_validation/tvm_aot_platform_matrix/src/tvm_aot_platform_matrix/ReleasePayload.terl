@@ -3,7 +3,7 @@
  */
 module tvm_aot_platform_matrix.ReleasePayload.
 
-import std.collections.List.{List, concat, length}.
+import std.collections.List.{concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.Lt.
 import std.core.Result.{Err, Ok}.
@@ -15,6 +15,7 @@ import std.io.{Directory, File}.
 import tvm_aot_platform_matrix.ReleasePlatform.{target_triple}.
 import tvm_aot_platform_matrix.{ReleaseChecksums, ReleasePlatform}.
 
+import type std.collections.List.
 import type std.core.Option.
 import type std.crypto.Hash.LabeledFile.
 import type std.data.Json.

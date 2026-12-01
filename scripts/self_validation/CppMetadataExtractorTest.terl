@@ -351,13 +351,13 @@ write_live_database(repository: String, database: String): Bool ->
     };
     (let _directory = command.put("directory", Json.string(fixture_root(repository)));
 let _command = commands.set(0, command);
-(when {
+when {
     Ok(source) <- Json.stringify_pretty(commands);
     Ok(_unit) <- write_text(child(database, "compile_commands.json"), String.append(source, "\n"))
 } else {
     _ -> false
 };
-true)).
+true).
 
 run_extractor(
     repository: String,
