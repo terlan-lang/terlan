@@ -1,16 +1,14 @@
-/** Lowers canonical module and selective import source into semantic references. */
+/**
+ * Lowers canonical module and selective import source into semantic references.
+ */
 module self_host.ImportReferenceLowering.
 
-import std.core.String.
-
 import self_host.BackendSyntax.{BackendDeclaration}.
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
+import self_host.DeclarationSyntax.
 import self_host.ImportReferenceSyntax.{ImportReference}.
 import self_host.Syntax.{ImportDeclaration}.
-
 import std.collections.List.
 import std.core.{Bool, String}.
-
 
 @pure
 strip_terminal_dot(source: String): String ->
@@ -29,7 +27,10 @@ trim_items(values: List[String]): List[String] ->
 
 @pure
 all_named(values: List[String]): Bool ->
-    case values { [] -> true; [value | rest] -> value != "" and all_named(rest) }.
+    case values {
+        [] -> true;
+        [value | rest] -> value != "" and all_named(rest)
+    }.
 
 @pure
 imported_text(text: String, supported: Bool): String ->
@@ -76,8 +77,7 @@ import_module_name(parts: List[String], payload: String): String ->
 @pure
 selective_items_after_raw(raw: String, tail: List[String]): List[String] ->
     if {
-        List.is_empty(tail) and String.ends_with(raw, "}") ->
-            trim_items(String.split(String.utf8_slice(raw, 0, String.byte_size(raw) - 1), ","));
+        List.is_empty(tail) and String.ends_with(raw, "}") -> trim_items(String.split(String.utf8_slice(raw, 0, String.byte_size(raw) - 1), ","));
         true -> List[String]()
     }.
 
@@ -127,7 +127,7 @@ pub lower(source: DeclarationSyntax): ImportReference ->
     let selective = has_two(parts);
     let module_name = import_module_name(parts, payload);
     let items = selective_items(parts);
-    let valid_items = not selective or (items != [] and all_named(items));
+    let valid_items = not selective or items != [] and all_named(items);
     ImportReference(
         supported and module_name != "" and valid_items,
         module_name,
@@ -138,7 +138,18 @@ pub lower(source: DeclarationSyntax): ImportReference ->
         import_message(supported, module_name, valid_items),
     ).
 
-/** Lowers the source retained at the backend boundary without reparsing a module. */
+/**
+ * Lowers the source retained at the backend boundary without reparsing a module.
+ */
 @pure
 pub lower_backend(source: BackendDeclaration): ImportReference ->
-    lower(DeclarationSyntax(source.class, source.symbol_name, source.semantic_identity, source.source_text, source.is_public, source.span)).
+    lower(
+        DeclarationSyntax(
+            source.class,
+            source.symbol_name,
+            source.semantic_identity,
+            source.source_text,
+            source.is_public,
+            source.span,
+        ),
+    ).

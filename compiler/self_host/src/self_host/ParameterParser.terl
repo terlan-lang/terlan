@@ -1,17 +1,11 @@
-/** Canonical parameter parser shared by all callable declaration families. */
+/**
+ * Canonical parameter parser shared by all callable declaration families.
+ */
 module self_host.ParameterParser.
 
-import std.core.String.
-
-import self_host.ParameterSyntax.{ParameterSyntax}.
-
+import self_host.{Delimited, ExpressionParser, ParameterSyntax, PatternParser, TypeParser}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-import self_host.Delimited.
-import self_host.ExpressionParser.
-import self_host.PatternParser.
-import self_host.TypeParser.
-
 
 @pure
 drop_prefix(source: String, count: Int): String ->
@@ -27,11 +21,26 @@ without_varargs(source: String): String ->
 @pure
 without_modifiers(source: String): String ->
     let varargs_removed = without_varargs(source);
-    if { String.starts_with(varargs_removed, "mut ") -> drop_prefix(varargs_removed, 4); true -> varargs_removed }.
+    if {
+        String.starts_with(varargs_removed, "mut ") -> drop_prefix(varargs_removed, 4);
+        true -> varargs_removed
+    }.
 
 @pure
 empty_parameter(message: String): ParameterSyntax ->
-    ParameterSyntax(false, "", PatternParser.parse(""), false, TypeParser.parse(""), false, ExpressionParser.parse(""), false, false, false, message).
+    ParameterSyntax(
+        false,
+        "",
+        PatternParser.parse(""),
+        false,
+        TypeParser.parse(""),
+        false,
+        ExpressionParser.parse(""),
+        false,
+        false,
+        false,
+        message,
+    ).
 
 @pure
 structural_message_after_name(annotation_valid: Bool, annotation_message: String): String ->
@@ -41,14 +50,24 @@ structural_message_after_name(annotation_valid: Bool, annotation_message: String
     }.
 
 @pure
-structural_message_after_pattern(name_text: String, annotation_valid: Bool, annotation_message: String): String ->
+structural_message_after_pattern(
+    name_text: String,
+    annotation_valid: Bool,
+    annotation_message: String,
+): String ->
     if {
         name_text == "" -> "structural binding name is empty";
         true -> structural_message_after_name(annotation_valid, annotation_message)
     }.
 
 @pure
-structural_message(pattern_valid: Bool, pattern_message: String, name_text: String, annotation_valid: Bool, annotation_message: String): String ->
+structural_message(
+    pattern_valid: Bool,
+    pattern_message: String,
+    name_text: String,
+    annotation_valid: Bool,
+    annotation_message: String,
+): String ->
     if {
         not pattern_valid -> pattern_message;
         true -> structural_message_after_pattern(name_text, annotation_valid, annotation_message)
@@ -72,7 +91,13 @@ parse_structural(normalized: String, assignment: Int, colon: Int): ParameterSynt
         false,
         false,
         true,
-        structural_message(pattern.valid, pattern.message, name_text, annotation.valid, annotation.message),
+        structural_message(
+            pattern.valid,
+            pattern.message,
+            name_text,
+            annotation.valid,
+            annotation.message,
+        ),
     ).
 
 @pure
@@ -111,24 +136,51 @@ regular_default_text(normalized: String, assignment: Int): String ->
     }.
 
 @pure
-regular_message_after_annotation(assignment: Int, default_valid: Bool, default_message: String): String ->
+regular_message_after_annotation(
+    assignment: Int,
+    default_valid: Bool,
+    default_message: String,
+): String ->
     if {
         assignment >= 0 and not default_valid -> default_message;
         true -> ""
     }.
 
 @pure
-regular_message_after_pattern(colon: Int, annotation_valid: Bool, annotation_message: String, assignment: Int, default_valid: Bool, default_message: String): String ->
+regular_message_after_pattern(
+    colon: Int,
+    annotation_valid: Bool,
+    annotation_message: String,
+    assignment: Int,
+    default_valid: Bool,
+    default_message: String,
+): String ->
     if {
         colon >= 0 and not annotation_valid -> annotation_message;
         true -> regular_message_after_annotation(assignment, default_valid, default_message)
     }.
 
 @pure
-regular_message(pattern_valid: Bool, pattern_message: String, colon: Int, annotation_valid: Bool, annotation_message: String, assignment: Int, default_valid: Bool, default_message: String): String ->
+regular_message(
+    pattern_valid: Bool,
+    pattern_message: String,
+    colon: Int,
+    annotation_valid: Bool,
+    annotation_message: String,
+    assignment: Int,
+    default_valid: Bool,
+    default_message: String,
+): String ->
     if {
         not pattern_valid -> pattern_message;
-        true -> regular_message_after_pattern(colon, annotation_valid, annotation_message, assignment, default_valid, default_message)
+        true -> regular_message_after_pattern(
+            colon,
+            annotation_valid,
+            annotation_message,
+            assignment,
+            default_valid,
+            default_message,
+        )
     }.
 
 @pure
@@ -142,9 +194,10 @@ parse_regular(normalized: String, colon: Int, assignment: Int): ParameterSyntax 
     let pattern = PatternParser.parse(pattern_text);
     let annotation = TypeParser.parse(annotation_text);
     let default_value = ExpressionParser.parse(default_text);
-    let valid = pattern.valid
-        and (colon < 0 or annotation.valid)
-        and (assignment < 0 or default_value.valid);
+    let valid =
+        pattern.valid
+            and (colon < 0 or annotation.valid)
+            and (assignment < 0 or default_value.valid);
     ParameterSyntax(
         valid,
         pattern_text,
@@ -157,12 +210,23 @@ parse_regular(normalized: String, colon: Int, assignment: Int): ParameterSyntax 
         String.starts_with(left, "..."),
         String.starts_with(pattern_text, "{")
             or String.starts_with(pattern_text, "[")
-            or (not String.starts_with(pattern_text, "{") and String.contains(pattern_text, "{"))
+            or not String.starts_with(pattern_text, "{") and String.contains(pattern_text, "{")
             or String.contains(pattern_text, "("),
-        regular_message(pattern.valid, pattern.message, colon, annotation.valid, annotation.message, assignment, default_value.valid, default_value.message),
+        regular_message(
+            pattern.valid,
+            pattern.message,
+            colon,
+            annotation.valid,
+            annotation.message,
+            assignment,
+            default_value.valid,
+            default_value.message,
+        ),
     ).
 
-/** Parses one complete canonical parameter. */
+/**
+ * Parses one complete canonical parameter.
+ */
 @pure
 pub parse(source: String): ParameterSyntax ->
     let normalized = String.trim(source);
@@ -189,7 +253,9 @@ parse_all_at(values: List[String]): List[ParameterSyntax] ->
         [value | rest] -> [parse(value) | parse_all_at(rest)]
     }.
 
-/** Parses a comma-separated parameter region. */
+/**
+ * Parses a comma-separated parameter region.
+ */
 @pure
 pub parse_all(source: String): List[ParameterSyntax] ->
     parse_all_at(drop_terminal_empty(Delimited.split_top_level(source, 44))).
@@ -205,5 +271,9 @@ pub all_valid(values: List[ParameterSyntax]): Bool ->
 pub first_error(values: List[ParameterSyntax]): String ->
     case values {
         [] -> "";
-        [value | rest] -> if { value.valid -> first_error(rest); true -> value.message }
+        [value | rest] ->
+            if {
+                value.valid -> first_error(rest);
+                true -> value.message
+            }
     }.

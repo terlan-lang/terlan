@@ -1,27 +1,33 @@
-/** Positive and negative cross-module import resolution contracts. */
+/**
+ * Positive and negative cross-module import resolution contracts.
+ */
 module self_host.ImportResolutionTest.
 
 import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
-
+import self_host.{CompilationBundle, ImportResolution}.
 import std.collections.List.
-import self_host.CompilationBundle.
-import self_host.ImportResolution.
-
 
 @pure
 positive_import(): Bool ->
-    let bundle = CompilationBundle.compile([
-        "module demo.Provider.\npub struct User { id: Int }.\n",
-        "module demo.Consumer.\nimport type demo.Provider.{User}.\n",
-    ]);
+    let bundle =
+        CompilationBundle.compile(
+            [
+                "module demo.Provider.\npub struct User { id: Int }.\n",
+                "module demo.Consumer.\nimport type demo.Provider.{User}.\n",
+            ],
+        );
     ImportResolution.resolve(bundle, List[ModuleInterface]()).valid.
 
 @pure
 missing_symbol(): Bool ->
-    let bundle = CompilationBundle.compile([
-        "module demo.Provider.\npub struct User { id: Int }.\n",
-        "module demo.Consumer.\nimport type demo.Provider.{Missing}.\n",
-    ]);
+    let bundle =
+        CompilationBundle.compile(
+            [
+                "module demo.Provider.\npub struct User { id: Int }.\n",
+                "module demo.Consumer.\nimport type demo.Provider.{Missing}.\n",
+            ],
+        );
     not ImportResolution.resolve(bundle, List[ModuleInterface]()).valid.
 
-pub self_test(): Bool -> positive_import() and missing_symbol().
+pub self_test(): Bool ->
+    positive_import() and missing_symbol().

@@ -7,13 +7,9 @@
  */
 module self_host.Parser.
 
-import std.core.String.
-
 import self_host.Syntax.{AnnotationSchemaDeclaration, ConfigDeclaration, ConstFunctionDeclaration, ConstantDeclaration, ConstructorDeclaration, DeclarationClass, ExportDeclaration, FunctionDeclaration, ImportDeclaration, InvalidModuleDeclaration, MethodDeclaration, MissingModuleDeclaration, NativeDeclaration, OpaqueTypeDeclaration, ParseError, ShapeDeclaration, SourceBeforeModuleDeclaration, StructDeclaration, SurfaceDeclaration, SurfaceModule, SyntaxSpan, TemplateDeclaration, TraitDeclaration, TraitImplDeclaration, TypeDeclaration, UnknownDeclaration, UnterminatedDeclaration}.
-
 import std.collections.List.
 import std.core.{Int, String}.
-
 
 struct ParseState {
     saw_module: Bool,
@@ -59,7 +55,15 @@ error(class: self_host.Syntax.ParseErrorClass, message: String, at: SyntaxSpan):
 
 @pure
 initial_state(): ParseState ->
-    ParseState(saw_module = false, module_name = "", current_text = "", current_start = 0, offset = 0, declarations = List[SurfaceDeclaration](), errors = List[ParseError]()).
+    ParseState(
+        saw_module = false,
+        module_name = "",
+        current_text = "",
+        current_start = 0,
+        offset = 0,
+        declarations = List[SurfaceDeclaration](),
+        errors = List[ParseError](),
+    ).
 
 @pure
 is_trivia(line: String): Bool ->
@@ -115,8 +119,7 @@ declaration_after_method(head: String, text: String): DeclarationClass ->
 declaration_after_native(head: String, text: String): DeclarationClass ->
     if {
         String.starts_with(head, "(") -> MethodDeclaration;
-        (String.contains(text, "@compiler.native")
-            or String.contains(text, "@compiler.intrinsic"))
+        (String.contains(text, "@compiler.native") or String.contains(text, "@compiler.intrinsic"))
             and String.contains(head, "(")
             and String.contains(text, ")") -> FunctionDeclaration;
         true -> declaration_after_method(head, text)
@@ -124,7 +127,10 @@ declaration_after_native(head: String, text: String): DeclarationClass ->
 
 @pure
 declaration_after_config(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "native ") -> NativeDeclaration; true -> declaration_after_native(head, text) }.
+    if {
+        String.starts_with(head, "native ") -> NativeDeclaration;
+        true -> declaration_after_native(head, text)
+    }.
 
 @pure
 declaration_after_shape(head: String, text: String): DeclarationClass ->
@@ -138,43 +144,73 @@ declaration_after_shape(head: String, text: String): DeclarationClass ->
 
 @pure
 declaration_after_template(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "shape ") -> ShapeDeclaration; true -> declaration_after_shape(head, text) }.
+    if {
+        String.starts_with(head, "shape ") -> ShapeDeclaration;
+        true -> declaration_after_shape(head, text)
+    }.
 
 @pure
 declaration_after_annotation(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "template ") -> TemplateDeclaration; true -> declaration_after_template(head, text) }.
+    if {
+        String.starts_with(head, "template ") -> TemplateDeclaration;
+        true -> declaration_after_template(head, text)
+    }.
 
 @pure
 declaration_after_impl(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "annotation ") -> AnnotationSchemaDeclaration; true -> declaration_after_annotation(head, text) }.
+    if {
+        String.starts_with(head, "annotation ") -> AnnotationSchemaDeclaration;
+        true -> declaration_after_annotation(head, text)
+    }.
 
 @pure
 declaration_after_trait(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "impl ") or String.starts_with(head, "!impl ") -> TraitImplDeclaration; true -> declaration_after_impl(head, text) }.
+    if {
+        String.starts_with(head, "impl ") or String.starts_with(head, "!impl ") -> TraitImplDeclaration;
+        true -> declaration_after_impl(head, text)
+    }.
 
 @pure
 declaration_after_constructor(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "trait ") -> TraitDeclaration; true -> declaration_after_trait(head, text) }.
+    if {
+        String.starts_with(head, "trait ") -> TraitDeclaration;
+        true -> declaration_after_trait(head, text)
+    }.
 
 @pure
 declaration_after_struct(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "constructor ") -> ConstructorDeclaration; true -> declaration_after_constructor(head, text) }.
+    if {
+        String.starts_with(head, "constructor ") -> ConstructorDeclaration;
+        true -> declaration_after_constructor(head, text)
+    }.
 
 @pure
 declaration_after_type(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "struct ") -> StructDeclaration; true -> declaration_after_struct(head, text) }.
+    if {
+        String.starts_with(head, "struct ") -> StructDeclaration;
+        true -> declaration_after_struct(head, text)
+    }.
 
 @pure
 declaration_after_opaque(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "type ") -> TypeDeclaration; true -> declaration_after_type(head, text) }.
+    if {
+        String.starts_with(head, "type ") -> TypeDeclaration;
+        true -> declaration_after_type(head, text)
+    }.
 
 @pure
 declaration_after_const(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "opaque type ") -> OpaqueTypeDeclaration; true -> declaration_after_opaque(head, text) }.
+    if {
+        String.starts_with(head, "opaque type ") -> OpaqueTypeDeclaration;
+        true -> declaration_after_opaque(head, text)
+    }.
 
 @pure
 declaration_after_const_function(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "const ") -> ConstantDeclaration; true -> declaration_after_const(head, text) }.
+    if {
+        String.starts_with(head, "const ") -> ConstantDeclaration;
+        true -> declaration_after_const(head, text)
+    }.
 
 @pure
 declaration_after_export(head: String, text: String): DeclarationClass ->
@@ -185,41 +221,90 @@ declaration_after_export(head: String, text: String): DeclarationClass ->
 
 @pure
 declaration_after_import(head: String, text: String): DeclarationClass ->
-    if { String.starts_with(head, "export ") -> ExportDeclaration; true -> declaration_after_export(head, text) }.
+    if {
+        String.starts_with(head, "export ") -> ExportDeclaration;
+        true -> declaration_after_export(head, text)
+    }.
 
 @pure
 pub declaration_class(text: String): DeclarationClass ->
     let head = without_public(declaration_head(text));
-    if { String.starts_with(head, "import ") -> ImportDeclaration; true -> declaration_after_import(head, text) }.
+    if {
+        String.starts_with(head, "import ") -> ImportDeclaration;
+        true -> declaration_after_import(head, text)
+    }.
 
 @pure
 finish_declaration(state: ParseState, end_byte: Int): ParseState ->
     let head = declaration_head(state.current_text);
-    let declaration = SurfaceDeclaration(declaration_class(state.current_text), state.current_text, span(state.current_start, end_byte), String.starts_with(head, "pub "));
-    ParseState(saw_module = state.saw_module, module_name = state.module_name, current_text = "", current_start = end_byte, offset = state.offset, declarations = [declaration | state.declarations], errors = state.errors).
+    let declaration =
+        SurfaceDeclaration(
+            declaration_class(state.current_text),
+            state.current_text,
+            span(state.current_start, end_byte),
+            String.starts_with(head, "pub "),
+        );
+    ParseState(
+        saw_module = state.saw_module,
+        module_name = state.module_name,
+        current_text = "",
+        current_start = end_byte,
+        offset = state.offset,
+        declarations = [declaration | state.declarations],
+        errors = state.errors,
+    ).
 
 @pure
 with_offset(state: ParseState, offset: Int): ParseState ->
-    ParseState(saw_module = state.saw_module, module_name = state.module_name, current_text = state.current_text, current_start = state.current_start, offset = offset, declarations = state.declarations, errors = state.errors).
+    ParseState(
+        saw_module = state.saw_module,
+        module_name = state.module_name,
+        current_text = state.current_text,
+        current_start = state.current_start,
+        offset = offset,
+        declarations = state.declarations,
+        errors = state.errors,
+    ).
 
 @pure
 before_module(state: ParseState, line: String, normalized: String, next_offset: Int): ParseState ->
     if {
         is_trivia(normalized) -> with_offset(state, next_offset);
-        String.starts_with(normalized, "module ") and String.ends_with(normalized, ".") ->
-            ParseState(saw_module = true, module_name = module_name(normalized), current_text = "", current_start = next_offset, offset = next_offset, declarations = state.declarations, errors = state.errors);
-        String.starts_with(normalized, "module ") ->
-            ParseState(saw_module = true, module_name = "", current_text = "", current_start = next_offset, offset = next_offset, declarations = state.declarations, errors = [error(
-                    InvalidModuleDeclaration,
-                    "module declaration must end with a dot",
-                    span(state.offset, state.offset + String.byte_size(line)),
-                ) | state.errors]);
-        true ->
-            ParseState(saw_module = false, module_name = state.module_name, current_text = state.current_text, current_start = state.current_start, offset = next_offset, declarations = state.declarations, errors = [error(
-                    SourceBeforeModuleDeclaration,
-                    "source declaration appears before the module declaration",
-                    span(state.offset, state.offset + String.byte_size(line)),
-                ) | state.errors])
+        String.starts_with(normalized, "module ") and String.ends_with(normalized, ".") -> ParseState(
+            saw_module = true,
+            module_name = module_name(normalized),
+            current_text = "",
+            current_start = next_offset,
+            offset = next_offset,
+            declarations = state.declarations,
+            errors = state.errors,
+        );
+        String.starts_with(normalized, "module ") -> ParseState(
+            saw_module = true,
+            module_name = "",
+            current_text = "",
+            current_start = next_offset,
+            offset = next_offset,
+            declarations = state.declarations,
+            errors = [error(
+    InvalidModuleDeclaration,
+    "module declaration must end with a dot",
+    span(state.offset, state.offset + String.byte_size(line)),
+) | state.errors],
+        );
+        true -> ParseState(
+            saw_module = false,
+            module_name = state.module_name,
+            current_text = state.current_text,
+            current_start = state.current_start,
+            offset = next_offset,
+            declarations = state.declarations,
+            errors = [error(
+    SourceBeforeModuleDeclaration,
+    "source declaration appears before the module declaration",
+    span(state.offset, state.offset + String.byte_size(line)),
+) | state.errors],
+        )
     }.
 
 @pure
@@ -230,7 +315,12 @@ declaration_start(state: ParseState): Int ->
     }.
 
 @pure
-finish_pending(state: ParseState, line: String, normalized: String, pending: ParseState): ParseState ->
+finish_pending(
+    state: ParseState,
+    line: String,
+    normalized: String,
+    pending: ParseState,
+): ParseState ->
     if {
         String.ends_with(normalized, ".") -> finish_declaration(pending, state.offset + String.byte_size(line));
         true -> pending
@@ -240,11 +330,19 @@ finish_pending(state: ParseState, line: String, normalized: String, pending: Par
 after_module(state: ParseState, line: String, normalized: String, next_offset: Int): ParseState ->
     if {
         state.current_text == "" and is_trivia(normalized) -> with_offset(state, next_offset);
-        true ->
-            let start = declaration_start(state);
-            let accumulated = append_line(state.current_text, line);
-            let pending = ParseState(saw_module = state.saw_module, module_name = state.module_name, current_text = accumulated, current_start = start, offset = next_offset, declarations = state.declarations, errors = state.errors);
-            finish_pending(state, line, normalized, pending)
+        true -> let start = declaration_start(state);
+        let accumulated = append_line(state.current_text, line);
+        let pending =
+            ParseState(
+                saw_module = state.saw_module,
+                module_name = state.module_name,
+                current_text = accumulated,
+                current_start = start,
+                offset = next_offset,
+                declarations = state.declarations,
+                errors = state.errors,
+            );
+        finish_pending(state, line, normalized, pending)
     }.
 
 @pure
@@ -268,31 +366,39 @@ parse_lines(lines: List[String], state: ParseState): ParseState ->
 missing_module_errors(state: ParseState): List[ParseError] ->
     if {
         state.saw_module -> state.errors;
-        true -> [error(
-            MissingModuleDeclaration,
-            "source is missing a module declaration",
-            span(0, 0),
-        ) | state.errors]
+        true -> [error(MissingModuleDeclaration, "source is missing a module declaration", span(0, 0)) | state.errors]
     }.
 
 @pure
-unterminated_errors(source: String, state: ParseState, missing: List[ParseError]): List[ParseError] ->
+unterminated_errors(
+    source: String,
+    state: ParseState,
+    missing: List[ParseError],
+): List[ParseError] ->
     if {
         state.current_text == "" -> missing;
         true -> [error(
-            UnterminatedDeclaration,
-            "top-level declaration must end with a dot",
-            span(state.current_start, String.byte_size(source)),
-        ) | missing]
+    UnterminatedDeclaration,
+    "top-level declaration must end with a dot",
+    span(state.current_start, String.byte_size(source)),
+) | missing]
     }.
 
 @pure
 finalize(source: String, state: ParseState): SurfaceModule ->
     let missing = missing_module_errors(state);
     let final_errors = unterminated_errors(source, state, missing);
-    SurfaceModule(List.is_empty(final_errors), state.module_name, reverse(state.declarations), reverse(final_errors), span(0, String.byte_size(source))).
+    SurfaceModule(
+        List.is_empty(final_errors),
+        state.module_name,
+        reverse(state.declarations),
+        reverse(final_errors),
+        span(0, String.byte_size(source)),
+    ).
 
-/** Parses module and top-level declaration boundaries with error recovery. */
+/**
+ * Parses module and top-level declaration boundaries with error recovery.
+ */
 @pure
 pub parse_surface(source: String): SurfaceModule ->
     finalize(source, parse_lines(String.split(source, "\n"), initial_state())).

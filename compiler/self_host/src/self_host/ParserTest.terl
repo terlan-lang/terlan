@@ -1,17 +1,19 @@
-/** Positive and negative contracts for the self-hosted surface parser. */
+/**
+ * Positive and negative contracts for the self-hosted surface parser.
+ */
 module self_host.ParserTest.
 
+import self_host.Parser.
+import self_host.Syntax.{FunctionDeclaration, ImportDeclaration, ShapeDeclaration}.
+import std.collections.List.
 import std.core.String.
 
-import self_host.Syntax.{FunctionDeclaration, ImportDeclaration, ShapeDeclaration}.
-
-import std.collections.List.
-import self_host.Parser.
+import type self_host.Syntax.{DeclarationClass}.
 
 @pure
-declaration_classes(values: List[self_host.Syntax.SurfaceDeclaration]): List[self_host.Syntax.DeclarationClass] ->
+declaration_classes(values: List[self_host.Syntax.SurfaceDeclaration]): List[DeclarationClass] ->
     case values {
-        [] -> List[self_host.Syntax.DeclarationClass]();
+        [] -> List[DeclarationClass]();
         [value | rest] -> [value.class | declaration_classes(rest)]
     }.
 
@@ -36,14 +38,18 @@ negative_unterminated_declaration(): Bool ->
 
 @pure
 positive_multiline_function_signature(): Bool ->
-    let parsed = Parser.parse_surface("module demo.Multiline.\npub combine(\n    left: Int,\n    right: Int,\n): Int ->\n    left + right.\n");
+    let parsed =
+        Parser.parse_surface(
+            "module demo.Multiline.\npub combine(\n    left: Int,\n    right: Int,\n): Int ->\n    left + right.\n",
+        );
     parsed.valid and declaration_classes(parsed.declarations) == [FunctionDeclaration].
 
 @pure
 positive_native_function_signature(): Bool ->
-    let parsed = Parser.parse_surface(
-        "module demo.Native.\n@compiler.native {demo.native.read}\npub read(value: String): Int.\n",
-    );
+    let parsed =
+        Parser.parse_surface(
+            "module demo.Native.\n@compiler.native {demo.native.read}\npub read(value: String): Int.\n",
+        );
     parsed.valid and declaration_classes(parsed.declarations) == [FunctionDeclaration].
 
 pub self_test(): Bool ->

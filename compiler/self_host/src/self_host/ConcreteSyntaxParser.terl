@@ -1,15 +1,13 @@
-/** Builds a balanced, lossless CST from projected canonical terminals. */
+/**
+ * Builds a balanced, lossless CST from projected canonical terminals.
+ */
 module self_host.ConcreteSyntaxParser.
 
-
-import std.core.Option.{None, Option, Some}.
 import self_host.ConcreteSyntaxTree.{ConcreteSyntaxDocument, ConcreteSyntaxNode}.
 import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
-
-
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.String.
-
 
 struct NodeParse {
     valid: Bool,
@@ -21,36 +19,51 @@ struct NodeParse {
 
 constructor NodeParse {
     (valid: Bool, nodes: List[ConcreteSyntaxNode], rest: List[ProjectedCanonicalToken], close: Option[ProjectedCanonicalToken], message: String): NodeParse ->
-        NodeParse {
-            valid: valid,
-            nodes: nodes,
-            rest: rest,
-            close: close,
-            message: message,
-        }
+        NodeParse {valid: valid, nodes: nodes, rest: rest, close: close, message: message}
 }.
 
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
-    case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
+reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
 
 @pure
 opening_close(text: String): String ->
-    if { text == "(" -> ")"; text == "[" -> "]"; text == "{" -> "}"; true -> "" }.
+    if {
+        text == "(" -> ")";
+        text == "[" -> "]";
+        text == "{" -> "}";
+        true -> ""
+    }.
 
 @pure
 group_terminal(text: String): String ->
-    if { text == "(" -> "group-()"; text == "[" -> "group-[]"; text == "{" -> "group-{}"; true -> "group" }.
+    if {
+        text == "(" -> "group-()";
+        text == "[" -> "group-[]";
+        text == "{" -> "group-{}";
+        true -> "group"
+    }.
 
 @pure
-is_closing(text: String): Bool -> text == ")" or text == "]" or text == "}".
+is_closing(text: String): Bool ->
+    text == ")" or text == "]" or text == "}".
 
 @pure
 leaf(value: ProjectedCanonicalToken): ConcreteSyntaxNode ->
-    ConcreteSyntaxNode(value.terminal, value.text, value.start_byte, value.end_byte, List[ConcreteSyntaxNode]()).
+    ConcreteSyntaxNode(
+        value.terminal,
+        value.text,
+        value.start_byte,
+        value.end_byte,
+        List[ConcreteSyntaxNode](),
+    ).
 
 @pure
 missing_close_message(expected_close: String): String ->
@@ -61,7 +74,13 @@ missing_close_message(expected_close: String): String ->
 
 @pure
 nested_failure(nested: NodeParse, output: List[ConcreteSyntaxNode]): NodeParse ->
-    NodeParse(valid = false, nodes = reverse(output), rest = nested.rest, close = None, message = nested.message).
+    NodeParse(
+        valid = false,
+        nodes = reverse(output),
+        rest = nested.rest,
+        close = None,
+        message = nested.message,
+    ).
 
 @pure
 nested_with_close(
@@ -75,7 +94,13 @@ nested_with_close(
         nested.valid -> parse_at(
             nested.rest,
             expected_close,
-            [ConcreteSyntaxNode(group_terminal(opening.text), "", opening.start_byte, close.end_byte, nested.nodes) | output],
+            [ConcreteSyntaxNode(
+    group_terminal(opening.text),
+    "",
+    opening.start_byte,
+    close.end_byte,
+    nested.nodes,
+) | output],
         );
         true -> nested_failure(nested, output)
     }.
@@ -119,7 +144,13 @@ parse_after_expected_close(
     output: List[ConcreteSyntaxNode],
 ): NodeParse ->
     if {
-        is_closing(value.text) -> NodeParse(valid = false, nodes = reverse(output), rest = values, close = None, message = String.append("unexpected closing delimiter: ", value.text));
+        is_closing(value.text) -> NodeParse(
+            valid = false,
+            nodes = reverse(output),
+            rest = values,
+            close = None,
+            message = String.append("unexpected closing delimiter: ", value.text),
+        );
         true -> parse_opening(value, rest, expected_close, output)
     }.
 
@@ -132,7 +163,13 @@ parse_token(
     output: List[ConcreteSyntaxNode],
 ): NodeParse ->
     if {
-        expected_close != "" and value.text == expected_close -> NodeParse(valid = true, nodes = reverse(output), rest = rest, close = Some(value), message = "");
+        expected_close != "" and value.text == expected_close -> NodeParse(
+            valid = true,
+            nodes = reverse(output),
+            rest = rest,
+            close = Some(value),
+            message = "",
+        );
         true -> parse_after_expected_close(value, rest, values, expected_close, output)
     }.
 
@@ -143,11 +180,20 @@ parse_at(
     output: List[ConcreteSyntaxNode],
 ): NodeParse ->
     case values {
-        [] -> NodeParse(expected_close == "", reverse(output), List[ProjectedCanonicalToken](), None, missing_close_message(expected_close));
+        [] ->
+            NodeParse(
+                expected_close == "",
+                reverse(output),
+                List[ProjectedCanonicalToken](),
+                None,
+                missing_close_message(expected_close),
+            );
         [value | rest] -> parse_token(value, rest, values, expected_close, output)
     }.
 
-/** Parses every projected token into a delimiter-balanced concrete tree. */
+/**
+ * Parses every projected token into a delimiter-balanced concrete tree.
+ */
 @pure
 pub parse(values: List[ProjectedCanonicalToken]): ConcreteSyntaxDocument ->
     let parsed = parse_at(values, "", List[ConcreteSyntaxNode]());

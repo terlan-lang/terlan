@@ -1,27 +1,25 @@
-/** Exact ABI-1 backend envelope production for authority and bootstrap gates. */
+/**
+ * Exact ABI-1 backend envelope production for authority and bootstrap gates.
+ */
 module self_host.ProjectedBackendEvidence.
 
-
-import std.core.Option.{Option}.
 import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
-import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
-
 import self_host.ProjectedBackendCompile.
+import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
 import std.collections.List.
-import std.core.String.
+import std.core.{Option, String}.
 
-/** Compiles one projected frontend module without ambient imports. */
+/**
+ * Compiles one projected frontend module without ambient imports.
+ */
 pub document(frontend: ProjectedFrontendModule, target: String): Option[String] ->
-    ProjectedBackendCompile.compile(
-        frontend,
-        List[ModuleInterface](),
-        target,
-    ).json.
+    ProjectedBackendCompile.compile(frontend, List[ModuleInterface](), target).json.
 
-/** Renders backend lowering diagnostics when no ABI-1 envelope is available. */
+/**
+ * Renders backend lowering diagnostics when no ABI-1 envelope is available.
+ */
 pub diagnostics(frontend: ProjectedFrontendModule, target: String): String ->
-    String.join(ProjectedBackendCompile.compile(
-            frontend,
-            List[ModuleInterface](),
-            target,
-        ).diagnostics, "\n").
+    String.join(
+        ProjectedBackendCompile.compile(frontend, List[ModuleInterface](), target).diagnostics,
+        "\n",
+    ).

@@ -1,4 +1,6 @@
-/** Backend emission over the persistent self-hosted interface catalog. */
+/**
+ * Backend emission over the persistent self-hosted interface catalog.
+ */
 module self_host.ProjectedBackendCatalog.
 
 import self_host.ModuleInterfaceSyntax.ModuleInterface.
@@ -148,7 +150,12 @@ pub write_backend(
     output: String,
     diagnostics_output: String,
 ): Bool ->
-    write_backend_catalog(source_path, ProjectedInterfaceCatalog.load(interface_manifest), output, diagnostics_output).
+    write_backend_catalog(
+        source_path,
+        ProjectedInterfaceCatalog.load(interface_manifest),
+        output,
+        diagnostics_output,
+    ).
 
 write_optimizer_artifacts_source(
     source: String,

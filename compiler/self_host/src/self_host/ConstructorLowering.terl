@@ -1,22 +1,15 @@
-/** Self-hosted lowering for constructor clause blocks. */
+/**
+ * Self-hosted lowering for constructor clause blocks.
+ */
 module self_host.ConstructorLowering.
 
-import std.core.String.
-
 import self_host.ConstructorSyntax.{ConstructorClauseSyntax, ConstructorSyntax}.
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
 import self_host.ExpressionSyntax.{ExpressionParse}.
-import self_host.ParameterSyntax.{ParameterSyntax}.
 import self_host.Syntax.{ConstructorDeclaration}.
 import self_host.TypeSyntax.{TypeParse}.
-
+import self_host.{DeclarationSyntax, Delimited, ExpressionParser, ParameterParser, ParameterSyntax, TypeParser}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-import self_host.Delimited.
-import self_host.ExpressionParser.
-import self_host.ParameterParser.
-import self_host.TypeParser.
-
 
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
@@ -43,7 +36,9 @@ clause_return_type(normalized: String, colon: Int, arrow: Int): TypeParse ->
 @pure
 clause_body(normalized: String, arrow: Int): ExpressionParse ->
     if {
-        arrow >= 0 -> ExpressionParser.parse(String.trim(normalized.utf8_slice(arrow + 2, normalized.byte_size() - arrow - 2)));
+        arrow >= 0 -> ExpressionParser.parse(
+            String.trim(normalized.utf8_slice(arrow + 2, normalized.byte_size() - arrow - 2)),
+        );
         true -> ExpressionParser.parse("")
     }.
 
@@ -55,24 +50,49 @@ clause_message_after_return(body_valid: Bool, body_message: String): String ->
     }.
 
 @pure
-clause_message_after_parameters(return_valid: Bool, return_message: String, body_valid: Bool, body_message: String): String ->
+clause_message_after_parameters(
+    return_valid: Bool,
+    return_message: String,
+    body_valid: Bool,
+    body_message: String,
+): String ->
     if {
         not return_valid -> return_message;
         true -> clause_message_after_return(body_valid, body_message)
     }.
 
 @pure
-clause_message_after_open(parameters: List[ParameterSyntax], return_valid: Bool, return_message: String, body_valid: Bool, body_message: String): String ->
+clause_message_after_open(
+    parameters: List[ParameterSyntax],
+    return_valid: Bool,
+    return_message: String,
+    body_valid: Bool,
+    body_message: String,
+): String ->
     if {
         not ParameterParser.all_valid(parameters) -> ParameterParser.first_error(parameters);
         true -> clause_message_after_parameters(return_valid, return_message, body_valid, body_message)
     }.
 
 @pure
-clause_message(opened: Bool, parameters_closed: Bool, parameters: List[ParameterSyntax], return_valid: Bool, return_message: String, body_valid: Bool, body_message: String): String ->
+clause_message(
+    opened: Bool,
+    parameters_closed: Bool,
+    parameters: List[ParameterSyntax],
+    return_valid: Bool,
+    return_message: String,
+    body_valid: Bool,
+    body_message: String,
+): String ->
     if {
         not opened or not parameters_closed -> "constructor parameter list is incomplete";
-        true -> clause_message_after_open(parameters, return_valid, return_message, body_valid, body_message)
+        true -> clause_message_after_open(
+            parameters,
+            return_valid,
+            return_message,
+            body_valid,
+            body_message,
+        )
     }.
 
 @pure
@@ -80,26 +100,36 @@ lower_clause(source: String): ConstructorClauseSyntax ->
     let normalized = String.trim(source);
     let colon = Delimited.top_level_byte(normalized, 58);
     let arrow = Delimited.top_level_pair(normalized, 45, 62);
-    let parameters_closed = if {
-        colon <= 0 -> false;
-        true -> normalized.utf8_byte_at(colon - 1) == 41
-    };
+    let parameters_closed =
+        if {
+            colon <= 0 -> false;
+            true -> normalized.utf8_byte_at(colon - 1) == 41
+        };
     let opened = String.starts_with(normalized, "(");
     let parameter_text = clause_parameter_text(normalized, parameters_closed, colon);
     let parameters = ParameterParser.parse_all(parameter_text);
     let return_type = clause_return_type(normalized, colon, arrow);
     let body = clause_body(normalized, arrow);
-    let valid = opened
-        and parameters_closed
-        and ParameterParser.all_valid(parameters)
-        and return_type.valid
-        and body.valid;
+    let valid =
+        opened
+            and parameters_closed
+            and ParameterParser.all_valid(parameters)
+            and return_type.valid
+            and body.valid;
     ConstructorClauseSyntax(
         valid,
         parameters,
         return_type,
         body,
-        clause_message(opened, parameters_closed, parameters, return_type.valid, return_type.message, body.valid, body.message),
+        clause_message(
+            opened,
+            parameters_closed,
+            parameters,
+            return_type.valid,
+            return_type.message,
+            body.valid,
+            body.message,
+        ),
     ).
 
 @pure
@@ -121,15 +151,27 @@ clauses_valid(values: List[ConstructorClauseSyntax]): Bool ->
 first_error(values: List[ConstructorClauseSyntax]): String ->
     case values {
         [] -> "constructor requires at least one clause";
-        [value | rest] -> if { value.valid -> first_error(rest); true -> value.message }
+        [value | rest] ->
+            if {
+                value.valid -> first_error(rest);
+                true -> value.message
+            }
     }.
 
 @pure
 parameter_shape(value: ParameterSyntax): String ->
-    String.concat([
-        if { value.is_mutable -> "mut:"; true -> "value:" },
-        if { value.has_annotation -> value.annotation.syntax.text; true -> "" },
-    ]).
+    String.concat(
+        [
+            if {
+                value.is_mutable -> "mut:";
+                true -> "value:"
+            },
+            if {
+                value.has_annotation -> value.annotation.syntax.text;
+                true -> ""
+            },
+        ],
+    ).
 
 @pure
 parameter_shapes(values: List[ParameterSyntax]): List[String] ->
@@ -140,12 +182,14 @@ parameter_shapes(values: List[ParameterSyntax]): List[String] ->
 
 @pure
 clause_shape(value: ConstructorClauseSyntax): String ->
-    String.concat([
-        "(",
-        String.join(parameter_shapes(value.parameters), ","),
-        ")->",
-        value.return_type.syntax.text,
-    ]).
+    String.concat(
+        [
+            "(",
+            String.join(parameter_shapes(value.parameters), ","),
+            ")->",
+            value.return_type.syntax.text,
+        ],
+    ).
 
 @pure
 contains_shape(values: List[String], shape: String): Bool ->
@@ -155,13 +199,11 @@ contains_shape(values: List[String], shape: String): Bool ->
     }.
 
 @pure
-has_duplicate_clause_shape(
-    values: List[ConstructorClauseSyntax],
-    seen: List[String],
-): Bool ->
+has_duplicate_clause_shape(values: List[ConstructorClauseSyntax], seen: List[String]): Bool ->
     case values {
         [] -> false;
-        [value | rest] -> let shape = clause_shape(value);
+        [value | rest] ->
+            let shape = clause_shape(value);
             if {
                 contains_shape(seen, shape) -> true;
                 true -> has_duplicate_clause_shape(rest, [shape | seen])

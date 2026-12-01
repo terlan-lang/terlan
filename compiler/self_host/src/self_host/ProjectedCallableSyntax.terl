@@ -3,9 +3,9 @@
  */
 module self_host.ProjectedCallableSyntax.
 
-
-import std.core.Option.{Option}.
 import std.collections.List.
+import std.core.Option.
+
 pub struct CallableDeclaration {
     module_name: String,
     name: String,
@@ -31,6 +31,7 @@ pub constructor CallableDeclaration {
             return_type: return_type,
             byte_offset: byte_offset,
         };
+
     (module_name: String, name: String, arity: Int, callable_kind: String, receiver_mutable: Bool, type_parameters: List[String], parameter_types: List[Option[String]], return_type: Option[String], byte_offset: Int): CallableDeclaration ->
         CallableDeclaration {
             module_name: module_name,
@@ -44,7 +45,6 @@ pub constructor CallableDeclaration {
             byte_offset: byte_offset,
         }
 }.
-
 
 pub struct CallableUse {
     module_name: Option[String],
@@ -67,6 +67,7 @@ pub constructor CallableUse {
             node_id: -1,
             argument_node_ids: List[Int](),
         };
+
     (module_name: Option[String], name: String, arity: Int, argument_offsets: List[Int], byte_offset: Int, node_id: Int, argument_node_ids: List[Int]): CallableUse ->
         CallableUse {
             module_name: module_name,
@@ -79,7 +80,6 @@ pub constructor CallableUse {
         }
 }.
 
-
 pub struct ResolvedCallableUse {
     source: self_host.ProjectedCallableSyntax.CallableUse,
     declaration: Option[self_host.ProjectedCallableSyntax.CallableDeclaration],
@@ -87,12 +87,8 @@ pub struct ResolvedCallableUse {
 
 pub constructor ResolvedCallableUse {
     (source: self_host.ProjectedCallableSyntax.CallableUse, declaration: Option[self_host.ProjectedCallableSyntax.CallableDeclaration]): ResolvedCallableUse ->
-        ResolvedCallableUse {
-            source: source,
-            declaration: declaration,
-        }
+        ResolvedCallableUse {source: source, declaration: declaration}
 }.
-
 
 pub struct CallableDiagnostic {
     code: String,
@@ -102,13 +98,8 @@ pub struct CallableDiagnostic {
 
 pub constructor CallableDiagnostic {
     (code: String, message: String, byte_offset: Int): CallableDiagnostic ->
-        CallableDiagnostic {
-            code: code,
-            message: message,
-            byte_offset: byte_offset,
-        }
+        CallableDiagnostic {code: code, message: message, byte_offset: byte_offset}
 }.
-
 
 pub struct CallableResolution {
     uses: List[self_host.ProjectedCallableSyntax.ResolvedCallableUse],
@@ -117,9 +108,5 @@ pub struct CallableResolution {
 
 pub constructor CallableResolution {
     (uses: List[self_host.ProjectedCallableSyntax.ResolvedCallableUse], diagnostics: List[self_host.ProjectedCallableSyntax.CallableDiagnostic]): CallableResolution ->
-        CallableResolution {
-            uses: uses,
-            diagnostics: diagnostics,
-        }
+        CallableResolution {uses: uses, diagnostics: diagnostics}
 }.
-

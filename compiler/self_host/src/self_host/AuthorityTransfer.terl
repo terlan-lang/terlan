@@ -1,10 +1,10 @@
-/** Evaluates all mandatory parity and fixed-point gates for authority transfer. */
+/**
+ * Evaluates all mandatory parity and fixed-point gates for authority transfer.
+ */
 module self_host.AuthorityTransfer.
 
 import self_host.AuthoritySyntax.{AcceptedParserParityGate, ActorBackendAdapterGate, ActorIrParityGate, ActorNativeConsumerGate, ActorProfileCatalogGate, ActorProfileFixedPointGate, AuthorityDecision, AuthorityEvidence, AuthorityGate, BackendContractParityGate, BootstrapFixedPointGate, NativeImageConsumerGate, RejectedParserParityGate, SemanticParityGate, TokenParityGate, TypedBackendAdapterGate}.
-
 import std.collections.List.
-
 
 struct GateState {
     passed: List[AuthorityGate],
@@ -13,10 +13,7 @@ struct GateState {
 
 constructor GateState {
     (passed: List[AuthorityGate], failed: List[AuthorityGate]): GateState ->
-        GateState {
-            passed: passed,
-            failed: failed,
-        }
+        GateState {passed: passed, failed: failed}
 }.
 
 @pure
@@ -28,18 +25,25 @@ record(state: GateState, gate: AuthorityGate, passed: Bool): GateState ->
 
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
-    case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
+reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
 
-/** Requires every parity gate and a non-empty reproducible bootstrap hash. */
+/**
+ * Requires every parity gate and a non-empty reproducible bootstrap hash.
+ */
 @pure
 pub evaluate(evidence: AuthorityEvidence): AuthorityDecision ->
-    let fixed_point = evidence.stage0_artifact_hash != ""
-        and evidence.stage0_artifact_hash == evidence.stage1_artifact_hash
-        and evidence.stage0_actor_hash != ""
-        and evidence.stage0_actor_hash == evidence.stage1_actor_hash;
+    let fixed_point =
+        evidence.stage0_artifact_hash != ""
+            and evidence.stage0_artifact_hash == evidence.stage1_artifact_hash
+            and evidence.stage0_actor_hash != ""
+            and evidence.stage0_actor_hash == evidence.stage1_actor_hash;
     let state0 = GateState(passed = List[AuthorityGate](), failed = List[AuthorityGate]());
     let state1 = record(state0, TokenParityGate, evidence.token_parity);
     let state2 = record(state1, AcceptedParserParityGate, evidence.accepted_parser_parity);
@@ -55,7 +59,13 @@ pub evaluate(evidence: AuthorityEvidence): AuthorityDecision ->
     let state12 = record(state11, ActorProfileFixedPointGate, evidence.actor_profile_fixed_point);
     let state13 = record(state12, BootstrapFixedPointGate, fixed_point);
     let transferable = state13.failed == [];
-    AuthorityDecision(transferable, reverse(state13.passed), reverse(state13.failed), not transferable, if {
+    AuthorityDecision(
+        transferable,
+        reverse(state13.passed),
+        reverse(state13.failed),
+        not transferable,
+        if {
             transferable -> "self-hosted compiler may become authoritative";
             true -> "authority transfer denied: one or more mandatory gates failed"
-        }).
+        },
+    ).

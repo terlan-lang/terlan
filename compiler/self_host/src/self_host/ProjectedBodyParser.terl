@@ -1,4 +1,6 @@
-/** Extracts and parses callable bodies from contextual projected tokens. */
+/**
+ * Extracts and parses callable bodies from contextual projected tokens.
+ */
 module self_host.ProjectedBodyParser.
 
 import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
@@ -6,19 +8,21 @@ import self_host.ProjectedExpressionSyntax.{ProjectedExpressionResult}.
 import self_host.ProjectedParserSyntax.{ProjectedSurfaceDeclaration}.
 import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
 import self_host.Syntax.{ConstFunctionDeclaration, FunctionDeclaration, MethodDeclaration}.
-
+import self_host.{Parser, StructuredExpressionParser}.
 import std.collections.List.
 import std.core.Option.{None}.
 import std.core.String.
-import self_host.Parser.
-import self_host.StructuredExpressionParser.
 
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
-    case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
+reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
 
 @pure
 is_callable(value: ProjectedSurfaceDeclaration): Bool ->
@@ -58,7 +62,10 @@ has_tagged_body_arrow(values: List[ProjectedCanonicalToken]): Bool ->
     }.
 
 @pure
-after_body_arrow_at(values: List[ProjectedCanonicalToken], tagged: Bool): List[ProjectedCanonicalToken] ->
+after_body_arrow_at(
+    values: List[ProjectedCanonicalToken],
+    tagged: Bool,
+): List[ProjectedCanonicalToken] ->
     case values {
         [] -> List[ProjectedCanonicalToken]();
         [value | rest] where tagged and value.terminal == "function-body-arrow" -> rest;
@@ -81,13 +88,15 @@ after_top_level_body_arrow_at(
 ): List[ProjectedCanonicalToken] ->
     case values {
         [] -> List[ProjectedCanonicalToken]();
-        [value | rest] where value.text == "->" and parens == 0 and brackets == 0 and braces == 0 -> rest;
-        [value | rest] -> after_top_level_body_arrow_at(
-            rest,
-            depth_after(value.text, "(", ")", parens),
-            depth_after(value.text, "[", "]", brackets),
-            depth_after(value.text, "{", "}", braces),
-        )
+        [value | rest] where value.text == "->" and parens == 0 and brackets == 0 and braces == 0 ->
+            rest;
+        [value | rest] ->
+            after_top_level_body_arrow_at(
+                rest,
+                depth_after(value.text, "(", ")", parens),
+                depth_after(value.text, "[", "]", brackets),
+                depth_after(value.text, "{", "}", braces),
+            )
     }.
 
 @pure
@@ -120,13 +129,15 @@ has_top_level_arrow_at(
 ): Bool ->
     case values {
         [] -> false;
-        [value | _] where value.text == "->" and parens == 0 and brackets == 0 and braces == 0 -> true;
-        [value | rest] -> has_top_level_arrow_at(
-            rest,
-            depth_after(value.text, "(", ")", parens),
-            depth_after(value.text, "[", "]", brackets),
-            depth_after(value.text, "{", "}", braces),
-        )
+        [value | _] where value.text == "->" and parens == 0 and brackets == 0 and braces == 0 ->
+            true;
+        [value | rest] ->
+            has_top_level_arrow_at(
+                rest,
+                depth_after(value.text, "(", ")", parens),
+                depth_after(value.text, "[", "]", brackets),
+                depth_after(value.text, "{", "}", braces),
+            )
     }.
 
 @pure
@@ -134,7 +145,10 @@ has_top_level_arrow(values: List[ProjectedCanonicalToken]): Bool ->
     has_top_level_arrow_at(values, 0, 0, 0).
 
 @pure
-before_clause_separator_head(value: ProjectedCanonicalToken, rest: List[ProjectedCanonicalToken]): List[ProjectedCanonicalToken] ->
+before_clause_separator_head(
+    value: ProjectedCanonicalToken,
+    rest: List[ProjectedCanonicalToken],
+): List[ProjectedCanonicalToken] ->
     if {
         value.text == ";" -> List[ProjectedCanonicalToken]();
         true -> [value | before_clause_separator(rest)]
@@ -163,12 +177,7 @@ declaration_only_body(declaration: ProjectedSurfaceDeclaration): ProjectedBody -
     ProjectedBody(
         Parser.declaration_head(declaration.text),
         declaration.span,
-        ProjectedExpressionResult(
-            true,
-            None,
-            List[ProjectedCanonicalToken](),
-            "",
-        ),
+        ProjectedExpressionResult(true, None, List[ProjectedCanonicalToken](), ""),
     ).
 
 @pure
@@ -178,14 +187,13 @@ body(
 ): ProjectedBody ->
     let selected = declaration_tokens(tokens, declaration);
     if {
-        not has_top_level_arrow(selected) and declaration_only_native(declaration) ->
-            declaration_only_body(declaration);
+        not has_top_level_arrow(selected) and declaration_only_native(declaration) -> declaration_only_body(declaration);
         true -> ProjectedBody(
             Parser.declaration_head(declaration.text),
             declaration.span,
-            StructuredExpressionParser.parse(before_clause_separator(before_terminal_dot(
-                after_body_arrow(selected),
-            ))),
+            StructuredExpressionParser.parse(
+                before_clause_separator(before_terminal_dot(after_body_arrow(selected))),
+            ),
         )
     }.
 
@@ -205,9 +213,14 @@ bodies_at(
 
 @pure
 all_valid(values: List[ProjectedBody]): Bool ->
-    case values { [] -> true; [value | rest] -> value.expression.valid and all_valid(rest) }.
+    case values {
+        [] -> true;
+        [value | rest] -> value.expression.valid and all_valid(rest)
+    }.
 
-/** Parses all callable bodies selected by contextual declaration arrows. */
+/**
+ * Parses all callable bodies selected by contextual declaration arrows.
+ */
 @pure
 pub parse(
     tokens: List[ProjectedCanonicalToken],

@@ -1,18 +1,14 @@
-/** Self-hosted lowering for explicit export identities. */
+/**
+ * Self-hosted lowering for explicit export identities.
+ */
 module self_host.ExportLowering.
 
-import std.core.String.
-
-
-import std.core.Option.{None, Option, Some}.
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
 import self_host.ExportSyntax.{ExportItemSyntax, ExportSyntax}.
 import self_host.Syntax.{ExportDeclaration}.
-
+import self_host.{DeclarationSyntax, Delimited}.
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, Int, String}.
-import self_host.Delimited.
-
 
 @pure
 parse_arity(value: String, slash: Int): Option[Int] ->
@@ -25,7 +21,12 @@ parse_arity(value: String, slash: Int): Option[Int] ->
 item_with_arity(value: String, slash: Int, count: Int): ExportItemSyntax ->
     if {
         count >= 0 -> ExportItemSyntax(true, String.trim(value.utf8_slice(0, slash)), count, "");
-        true -> ExportItemSyntax(false, String.trim(value.utf8_slice(0, slash)), count, "export arity must be non-negative")
+        true -> ExportItemSyntax(
+            false,
+            String.trim(value.utf8_slice(0, slash)),
+            count,
+            "export arity must be non-negative",
+        )
     }.
 
 @pure
@@ -40,19 +41,36 @@ item(source: String): ExportItemSyntax ->
 
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
-    case values { [] -> List[String](); [""] -> List[String](); [value | rest] -> [value | drop_terminal_empty(rest)] }.
+    case values {
+        [] -> List[String]();
+        [""] -> List[String]();
+        [value | rest] -> [value | drop_terminal_empty(rest)]
+    }.
 
 @pure
 items_at(values: List[String]): List[ExportItemSyntax] ->
-    case values { [] -> List[ExportItemSyntax](); [value | rest] -> [item(value) | items_at(rest)] }.
+    case values {
+        [] -> List[ExportItemSyntax]();
+        [value | rest] -> [item(value) | items_at(rest)]
+    }.
 
 @pure
 all_valid(values: List[ExportItemSyntax]): Bool ->
-    case values { [] -> true; [value | rest] -> value.valid and all_valid(rest) }.
+    case values {
+        [] -> true;
+        [value | rest] -> value.valid and all_valid(rest)
+    }.
 
 @pure
 first_error(values: List[ExportItemSyntax]): String ->
-    case values { [] -> ""; [value | rest] -> if { value.valid -> first_error(rest); true -> value.message } }.
+    case values {
+        [] -> "";
+        [value | rest] ->
+            if {
+                value.valid -> first_error(rest);
+                true -> value.message
+            }
+    }.
 
 @pure
 export_body(text: String, open: Int, body_valid: Bool): String ->
@@ -89,7 +107,9 @@ export_message(supported: Bool, body_valid: Bool, items: List[ExportItemSyntax])
         true -> export_message_after_supported(body_valid, items)
     }.
 
-/** Lowers one canonical `export {name/arity, ...}.` declaration. */
+/**
+ * Lowers one canonical `export {name/arity, ...}.` declaration.
+ */
 @pure
 pub lower(source: DeclarationSyntax): ExportSyntax ->
     let text = String.trim(source.body);
@@ -98,4 +118,9 @@ pub lower(source: DeclarationSyntax): ExportSyntax ->
     let body = export_body(text, open, body_valid);
     let items = export_items(body, body_valid);
     let supported = source.class == ExportDeclaration;
-    ExportSyntax(supported and body_valid and all_valid(items), items, source.span, export_message(supported, body_valid, items)).
+    ExportSyntax(
+        supported and body_valid and all_valid(items),
+        items,
+        source.span,
+        export_message(supported, body_valid, items),
+    ).

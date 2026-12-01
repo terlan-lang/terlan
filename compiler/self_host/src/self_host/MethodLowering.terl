@@ -1,23 +1,14 @@
-/** Self-hosted lowering for receiver-first method declarations. */
+/**
+ * Self-hosted lowering for receiver-first method declarations.
+ */
 module self_host.MethodLowering.
 
-import std.core.String.
-
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
 import self_host.ExpressionSyntax.{ExpressionParse}.
-import self_host.MethodSyntax.{MethodSyntax}.
-import self_host.ParameterSyntax.{ParameterSyntax}.
 import self_host.Syntax.{MethodDeclaration}.
 import self_host.TypeSyntax.{TypeParse}.
-
+import self_host.{CallableConstraintParser, DeclarationSyntax, Delimited, ExpressionParser, MethodSyntax, ParameterParser, ParameterSyntax, TypeParser}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-import self_host.CallableConstraintParser.
-import self_host.Delimited.
-import self_host.ExpressionParser.
-import self_host.ParameterParser.
-import self_host.TypeParser.
-
 
 @pure
 matching_after_close(source: String, index: Int, depth: Int, current: Int): Int ->
@@ -51,11 +42,26 @@ matching_parenthesis(source: String, index: Int, depth: Int): Int ->
 @pure
 strip_terminal_dot(source: String): String ->
     let value = String.trim(source);
-    if { String.ends_with(value, ".") -> String.trim(value.utf8_slice(0, value.byte_size() - 1)); true -> value }.
+    if {
+        String.ends_with(value, ".") -> String.trim(value.utf8_slice(0, value.byte_size() - 1));
+        true -> value
+    }.
 
 @pure
 failure(source: DeclarationSyntax, message: String): MethodSyntax ->
-    MethodSyntax(false, "", ParameterParser.parse(""), ParameterParser.parse_all(""), List[self_host.TypeSyntax.TypeParse](), TypeParser.parse(""), false, ExpressionParser.parse(""), source.is_public, source.span, message).
+    MethodSyntax(
+        false,
+        "",
+        ParameterParser.parse(""),
+        ParameterParser.parse_all(""),
+        List[self_host.TypeSyntax.TypeParse](),
+        TypeParser.parse(""),
+        false,
+        ExpressionParser.parse(""),
+        source.is_public,
+        source.span,
+        message,
+    ).
 
 @pure
 method_public_offset(value: String): Int ->
@@ -73,7 +79,12 @@ method_receiver_close(value: String, receiver_open: Int): Int ->
     }.
 
 @pure
-method_parameters(callable: String, open: Int, close: Int, parameters_closed: Bool): List[ParameterSyntax] ->
+method_parameters(
+    callable: String,
+    open: Int,
+    close: Int,
+    parameters_closed: Bool,
+): List[ParameterSyntax] ->
     if {
         parameters_closed -> ParameterParser.parse_all(callable.utf8_slice(open + 1, close - open - 1));
         true -> ParameterParser.parse_all("")
@@ -97,7 +108,9 @@ method_return_type(callable: String, colon: Int, return_end: Int): TypeParse ->
 method_body(callable: String, arrow: Int): ExpressionParse ->
     if {
         arrow < 0 -> ExpressionParser.parse("");
-        true -> ExpressionParser.parse(String.trim(callable.utf8_slice(arrow + 2, callable.byte_size() - arrow - 2)))
+        true -> ExpressionParser.parse(
+            String.trim(callable.utf8_slice(arrow + 2, callable.byte_size() - arrow - 2)),
+        )
     }.
 
 @pure
@@ -118,7 +131,15 @@ method_message_after_return(arrow: Int, body_valid: Bool, body_message: String):
     }.
 
 @pure
-method_message_after_parameters(constraints_valid: Bool, constraints_message: String, return_valid: Bool, return_message: String, arrow: Int, body_valid: Bool, body_message: String): String ->
+method_message_after_parameters(
+    constraints_valid: Bool,
+    constraints_message: String,
+    return_valid: Bool,
+    return_message: String,
+    arrow: Int,
+    body_valid: Bool,
+    body_message: String,
+): String ->
     if {
         not constraints_valid -> constraints_message;
         not return_valid -> return_message;
@@ -126,27 +147,87 @@ method_message_after_parameters(constraints_valid: Bool, constraints_message: St
     }.
 
 @pure
-method_message_after_closed(parameters: List[ParameterSyntax], constraints_valid: Bool, constraints_message: String, return_valid: Bool, return_message: String, arrow: Int, body_valid: Bool, body_message: String): String ->
+method_message_after_closed(
+    parameters: List[ParameterSyntax],
+    constraints_valid: Bool,
+    constraints_message: String,
+    return_valid: Bool,
+    return_message: String,
+    arrow: Int,
+    body_valid: Bool,
+    body_message: String,
+): String ->
     if {
         not ParameterParser.all_valid(parameters) -> ParameterParser.first_error(parameters);
-        true -> method_message_after_parameters(constraints_valid, constraints_message, return_valid, return_message, arrow, body_valid, body_message)
+        true -> method_message_after_parameters(
+            constraints_valid,
+            constraints_message,
+            return_valid,
+            return_message,
+            arrow,
+            body_valid,
+            body_message,
+        )
     }.
 
 @pure
-method_message_after_receiver(parameters_closed: Bool, parameters: List[ParameterSyntax], constraints_valid: Bool, constraints_message: String, return_valid: Bool, return_message: String, arrow: Int, body_valid: Bool, body_message: String): String ->
+method_message_after_receiver(
+    parameters_closed: Bool,
+    parameters: List[ParameterSyntax],
+    constraints_valid: Bool,
+    constraints_message: String,
+    return_valid: Bool,
+    return_message: String,
+    arrow: Int,
+    body_valid: Bool,
+    body_message: String,
+): String ->
     if {
         not parameters_closed -> "method parameter list is incomplete";
-        true -> method_message_after_closed(parameters, constraints_valid, constraints_message, return_valid, return_message, arrow, body_valid, body_message)
+        true -> method_message_after_closed(
+            parameters,
+            constraints_valid,
+            constraints_message,
+            return_valid,
+            return_message,
+            arrow,
+            body_valid,
+            body_message,
+        )
     }.
 
 @pure
-method_message(receiver_valid: Bool, receiver_message: String, parameters_closed: Bool, parameters: List[ParameterSyntax], constraints_valid: Bool, constraints_message: String, return_valid: Bool, return_message: String, arrow: Int, body_valid: Bool, body_message: String): String ->
+method_message(
+    receiver_valid: Bool,
+    receiver_message: String,
+    parameters_closed: Bool,
+    parameters: List[ParameterSyntax],
+    constraints_valid: Bool,
+    constraints_message: String,
+    return_valid: Bool,
+    return_message: String,
+    arrow: Int,
+    body_valid: Bool,
+    body_message: String,
+): String ->
     if {
         not receiver_valid -> receiver_message;
-        true -> method_message_after_receiver(parameters_closed, parameters, constraints_valid, constraints_message, return_valid, return_message, arrow, body_valid, body_message)
+        true -> method_message_after_receiver(
+            parameters_closed,
+            parameters,
+            constraints_valid,
+            constraints_message,
+            return_valid,
+            return_message,
+            arrow,
+            body_valid,
+            body_message,
+        )
     }.
 
-/** Lowers one canonical `(receiver: Type) method(...): Return` declaration. */
+/**
+ * Lowers one canonical `(receiver: Type) method(...): Return` declaration.
+ */
 @pure
 pub lower(source: DeclarationSyntax): MethodSyntax ->
     let value = strip_terminal_dot(source.body);
@@ -156,46 +237,65 @@ pub lower(source: DeclarationSyntax): MethodSyntax ->
     if {
         source.class != MethodDeclaration -> failure(source, "declaration is not a method");
         receiver_close < 0 -> failure(source, "method receiver is incomplete");
-        true ->
-            let receiver_text = value.utf8_slice(receiver_open + 1, receiver_close - receiver_open - 1);
-            let receiver = ParameterParser.parse(receiver_text);
-            let callable = String.trim(value.utf8_slice(receiver_close + 1, value.byte_size() - receiver_close - 1));
-            let open = Delimited.top_level_byte(callable, 40);
-            let close = if { open < 0 -> -1; true -> matching_parenthesis(callable, open + 1, 1) };
-            let colon = Delimited.top_level_byte(callable, 58);
-            let arrow = Delimited.top_level_pair(callable, 45, 62);
-            let parameters_closed = if {
+        true -> let receiver_text = value.utf8_slice(receiver_open + 1, receiver_close - receiver_open - 1);
+        let receiver = ParameterParser.parse(receiver_text);
+        let callable =
+            String.trim(
+                value.utf8_slice(receiver_close + 1, value.byte_size() - receiver_close - 1),
+            );
+        let open = Delimited.top_level_byte(callable, 40);
+        let close =
+            if {
+                open < 0 -> -1;
+                true -> matching_parenthesis(callable, open + 1, 1)
+            };
+        let colon = Delimited.top_level_byte(callable, 58);
+        let arrow = Delimited.top_level_pair(callable, 45, 62);
+        let parameters_closed =
+            if {
                 open <= 0 -> false;
                 colon <= open -> false;
                 true -> close > open and close < colon
             };
-            let parameters = method_parameters(callable, open, close, parameters_closed);
-            let constraints = if {
-                parameters_closed -> CallableConstraintParser.parse(
-                    callable.utf8_slice(close + 1, colon - close - 1),
-                );
+        let parameters = method_parameters(callable, open, close, parameters_closed);
+        let constraints =
+            if {
+                parameters_closed -> CallableConstraintParser.parse(callable.utf8_slice(close + 1, colon - close - 1));
                 true -> CallableConstraintParser.parse("")
             };
-            let return_end = method_return_end(callable, arrow);
-            let return_type = method_return_type(callable, colon, return_end);
-            let body = method_body(callable, arrow);
-            let valid = receiver.valid
+        let return_end = method_return_end(callable, arrow);
+        let return_type = method_return_type(callable, colon, return_end);
+        let body = method_body(callable, arrow);
+        let valid =
+            receiver.valid
                 and parameters_closed
                 and ParameterParser.all_valid(parameters)
                 and constraints.valid
                 and return_type.valid
                 and (arrow < 0 or body.valid);
-            MethodSyntax(
-                valid,
-                method_name(callable, open),
-                receiver,
+        MethodSyntax(
+            valid,
+            method_name(callable, open),
+            receiver,
+            parameters,
+            constraints.values,
+            return_type,
+            arrow >= 0,
+            body,
+            source.is_public,
+            source.span,
+            method_message(
+                receiver.valid,
+                receiver.message,
+                parameters_closed,
                 parameters,
-                constraints.values,
-                return_type,
-                arrow >= 0,
-                body,
-                source.is_public,
-                source.span,
-                method_message(receiver.valid, receiver.message, parameters_closed, parameters, constraints.valid, constraints.message, return_type.valid, return_type.message, arrow, body.valid, body.message),
-            )
+                constraints.valid,
+                constraints.message,
+                return_type.valid,
+                return_type.message,
+                arrow,
+                body.valid,
+                body.message,
+            ),
+        )
     }.

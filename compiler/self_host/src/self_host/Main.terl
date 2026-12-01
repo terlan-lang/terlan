@@ -3,11 +3,9 @@
  */
 module self_host.Main.
 
-import self_host.SelfHostPackageBuild.
-
 import self_host.SelfHostParallelBackendDriver.{BackendWorkerJob}.
 import self_host.SelfHostParallelInterfaceDriver.{InterfaceWorkerJob}.
-import self_host.{CanonicalLexer, ConcreteSyntaxEvidence, Evidence, ParserErrorEvidence, ProductionEvidencePipeline, ProjectedActorInterfaceCatalog, ProjectedBackendEvidence, ProjectedBodyEvidence, ProjectedFragmentEvidence, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedParityEvidence, ProjectedParserEvidence, ProjectedSemanticEvidence, ProjectedSignatureEvidence, ProjectedStageEvidence, ProjectedTokenEvidence, SelfHostActorProfileCatalog, SelfHostBootstrapTool, SelfHostCompilerTraceTool, SelfHostConvergenceMaterialize, SelfHostCoreOptimizeEvidenceTool, SelfHostDocumentationTool, SelfHostFormatterTool, SelfHostLintAuthorityPipeline, SelfHostLintAuthorityTool, SelfHostLintParityTool, SelfHostLintTool, SelfHostParallelBackendDriver, SelfHostParallelBackendProcessDriver, SelfHostParallelInterfaceDriver, SelfHostPath, SelfHostSeedStage, SelfHostSourceClosure, TokenEvidence}.
+import self_host.{CanonicalLexer, ConcreteSyntaxEvidence, Evidence, ParserErrorEvidence, ProductionEvidencePipeline, ProjectedActorInterfaceCatalog, ProjectedBackendEvidence, ProjectedBodyEvidence, ProjectedFragmentEvidence, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedParityEvidence, ProjectedParserEvidence, ProjectedSemanticEvidence, ProjectedSignatureEvidence, ProjectedStageEvidence, ProjectedTokenEvidence, SelfHostActorProfileCatalog, SelfHostBootstrapTool, SelfHostCompilerTraceTool, SelfHostConvergenceMaterialize, SelfHostCoreOptimizeEvidenceTool, SelfHostDocumentationTool, SelfHostFormatterTool, SelfHostLintAuthorityPipeline, SelfHostLintAuthorityTool, SelfHostLintParityTool, SelfHostLintTool, SelfHostPackageBuild, SelfHostParallelBackendDriver, SelfHostParallelBackendProcessDriver, SelfHostParallelInterfaceDriver, SelfHostPath, SelfHostSeedStage, SelfHostSourceClosure, TokenEvidence}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -735,21 +733,22 @@ main_package_build_workers(
 ): Unit ->
     case Arguments.get(6) {
         None -> report_unit("package-build requires a positive worker limit");
-        Some(text) -> case Int.from_string(text) {
-            Some(worker_limit) where worker_limit > 0 ->
-            if {
-                SelfHostPackageBuild.run(
-                    worker,
-                    compiler_identity,
-                    sources,
-                    output,
-                    cache,
-                    worker_limit,
-                ) -> Unit;
-                true -> report_unit("self-hosted package build failed")
-            };
-            _ -> report_unit("package-build worker limit must be a positive integer")
-        }
+        Some(text) ->
+            case Int.from_string(text) {
+                Some(worker_limit) where worker_limit > 0 ->
+                    if {
+                        SelfHostPackageBuild.run(
+                            worker,
+                            compiler_identity,
+                            sources,
+                            output,
+                            cache,
+                            worker_limit,
+                        ) -> Unit;
+                        true -> report_unit("self-hosted package build failed")
+                    };
+                _ -> report_unit("package-build worker limit must be a positive integer")
+            }
     }.
 
 main_package_build_cache(
@@ -760,20 +759,11 @@ main_package_build_cache(
 ): Unit ->
     case Arguments.get(5) {
         None -> report_unit("package-build requires a cache directory");
-        Some(cache) -> main_package_build_workers(
-            worker,
-            compiler_identity,
-            sources,
-            output,
-            cache,
-        )
+        Some(cache) ->
+            main_package_build_workers(worker, compiler_identity, sources, output, cache)
     }.
 
-main_package_build_output(
-    worker: String,
-    compiler_identity: String,
-    sources: String,
-): Unit ->
+main_package_build_output(worker: String, compiler_identity: String, sources: String): Unit ->
     case Arguments.get(4) {
         None -> report_unit("package-build requires an output directory");
         Some(output) -> main_package_build_cache(worker, compiler_identity, sources, output)
@@ -793,9 +783,10 @@ main_package_build_identity(worker: String): Unit ->
 
 main_package_build(): Unit ->
     case Arguments.get(1) {
-        None -> report_unit(
-            "usage: terlan-self-host package-build <worker-program> <compiler-identity> <sources.manifest> <output> <cache> <workers>",
-        );
+        None ->
+            report_unit(
+                "usage: terlan-self-host package-build <worker-program> <compiler-identity> <sources.manifest> <output> <cache> <workers>",
+            );
         Some(worker) -> main_package_build_identity(worker)
     }.
 

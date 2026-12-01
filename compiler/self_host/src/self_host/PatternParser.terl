@@ -1,14 +1,12 @@
-/** Grammar-aligned classifier and validator for complete Terlan patterns. */
+/**
+ * Grammar-aligned classifier and validator for complete Terlan patterns.
+ */
 module self_host.PatternParser.
 
-import std.core.String.
-
+import self_host.Delimited.
 import self_host.PatternSyntax.{BinaryLayoutPattern, ConstructorPattern, FloatPattern, GroupedPattern, IntegerPattern, InvalidPattern, ListConsPattern, ListPattern, MapPattern, NamePattern, NominalKeyedPattern, PatternClass, PatternParse, PatternSyntax, QualifiedNamePattern, StringPattern, TuplePattern, TypedStringPattern, WildcardPattern}.
-
 import std.collections.List.
 import std.core.{Int, String}.
-import self_host.Delimited.
-
 
 @pure
 all_nonempty(values: List[String]): Bool ->
@@ -40,7 +38,8 @@ inner(source: String): String ->
 starts_digit(source: String): Bool ->
     if {
         source == "" -> false;
-        true -> let byte = source.utf8_byte_at(0); byte >= 48 and byte <= 57
+        true -> let byte = source.utf8_byte_at(0);
+        byte >= 48 and byte <= 57
     }.
 
 @pure
@@ -53,8 +52,7 @@ parts_after_collection(source: String, class: PatternClass): List[String] ->
 @pure
 parts_for(source: String, class: PatternClass): List[String] ->
     if {
-        class == TuplePattern or class == MapPattern or class == ListPattern ->
-            drop_terminal_empty(Delimited.split_top_level(inner(source), 44));
+        class == TuplePattern or class == MapPattern or class == ListPattern -> drop_terminal_empty(Delimited.split_top_level(inner(source), 44));
         true -> parts_after_collection(source, class)
     }.
 
@@ -172,48 +170,80 @@ has_invalid_map_fields(class: PatternClass, parts: List[String]): Bool ->
     }.
 
 @pure
-parse_after_map_fields(source: String, normalized: String, class: PatternClass, parts: List[String]): PatternParse ->
+parse_after_map_fields(
+    source: String,
+    normalized: String,
+    class: PatternClass,
+    parts: List[String],
+): PatternParse ->
     if {
         class == ListConsPattern and List.length(parts) != 2 -> invalid(source, "list-cons pattern requires one head and one tail");
         true -> PatternParse(true, PatternSyntax(class, normalized, parts), "")
     }.
 
 @pure
-parse_after_tuple(source: String, normalized: String, class: PatternClass, parts: List[String]): PatternParse ->
+parse_after_tuple(
+    source: String,
+    normalized: String,
+    class: PatternClass,
+    parts: List[String],
+): PatternParse ->
     if {
         has_invalid_map_fields(class, parts) -> invalid(source, "map pattern requires keyed fields");
         true -> parse_after_map_fields(source, normalized, class, parts)
     }.
 
 @pure
-parse_after_parts(source: String, normalized: String, class: PatternClass, parts: List[String]): PatternParse ->
+parse_after_parts(
+    source: String,
+    normalized: String,
+    class: PatternClass,
+    parts: List[String],
+): PatternParse ->
     if {
         class == TuplePattern and List.length(parts) < 2 -> invalid(source, "tuple pattern requires at least two items");
         true -> parse_after_tuple(source, normalized, class, parts)
     }.
 
 @pure
-parse_after_class(source: String, normalized: String, class: PatternClass, parts: List[String]): PatternParse ->
+parse_after_class(
+    source: String,
+    normalized: String,
+    class: PatternClass,
+    parts: List[String],
+): PatternParse ->
     if {
         not all_nonempty(parts) -> invalid(source, "pattern contains an empty component");
         true -> parse_after_parts(source, normalized, class, parts)
     }.
 
 @pure
-parse_after_balance(source: String, normalized: String, class: PatternClass, parts: List[String]): PatternParse ->
+parse_after_balance(
+    source: String,
+    normalized: String,
+    class: PatternClass,
+    parts: List[String],
+): PatternParse ->
     if {
         class == InvalidPattern -> invalid(source, "braced pattern must be a tuple or keyed map");
         true -> parse_after_class(source, normalized, class, parts)
     }.
 
 @pure
-parse_after_empty(source: String, normalized: String, class: PatternClass, parts: List[String]): PatternParse ->
+parse_after_empty(
+    source: String,
+    normalized: String,
+    class: PatternClass,
+    parts: List[String],
+): PatternParse ->
     if {
         not Delimited.balanced(normalized) -> invalid(source, "pattern has unbalanced delimiters");
         true -> parse_after_balance(source, normalized, class, parts)
     }.
 
-/** Parses one complete pattern according to canonical surface categories. */
+/**
+ * Parses one complete pattern according to canonical surface categories.
+ */
 @pure
 pub parse(source: String): PatternParse ->
     let normalized = String.trim(source);
