@@ -114,7 +114,14 @@ fn format_ordinary_let(bindings: &[LetBinding], body: Option<&Expr>, indent: usi
         })
         .collect::<Vec<_>>();
     if let Some(body) = body {
-        parts.push(format_assignment_child(body, indent));
+        parts.push(match body {
+            // `when` owns its fallback and continuation delimiters, so it is
+            // unambiguous after an ordinary binding even inside a case clause.
+            // Parenthesizing it produces a different canonical form from the
+            // previous compiler and makes formatters disagree across releases.
+            Expr::Let { .. } => super::format_expr(body, indent),
+            _ => format_assignment_child(body, indent),
+        });
     }
     if indent > 0 || parts.iter().any(|part| part.contains('\n')) {
         format_statement_parts(parts, indent)

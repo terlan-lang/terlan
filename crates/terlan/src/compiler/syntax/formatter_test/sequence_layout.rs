@@ -68,3 +68,34 @@ fn formatter_preserves_grouped_sequence_in_branch_let_continuations() {
         assert!(formatted.contains("(noop(); noop(); valid)"), "{formatted}");
     }
 }
+
+/// A grouped refutable continuation owns its delimiters and stays ungrouped.
+#[test]
+fn formatter_flattens_grouped_when_after_branch_let() {
+    let source = r#"
+module branch_when_sequence.
+
+next(value: Int): Result[Int, String] -> Ok(value + 1).
+
+pub value(input: Result[Int, String]): Result[Int, String] ->
+    case input {
+        Err(reason) -> Err(reason);
+        Ok(value) ->
+            let current = value;
+            when {
+                Ok(updated) <- next(current)
+            } else {
+                Err(reason) -> Err(reason)
+            };
+            Ok(updated)
+    }.
+"#;
+    let formatted = format_source_module(source).expect("format branch grouped continuation");
+    let second = format_source_module(&formatted).expect("reformat branch grouped continuation");
+    assert_eq!(
+        formatted, second,
+        "branch grouped continuation must be stable"
+    );
+    assert!(formatted.contains("let current = value;\n            when {"));
+    assert!(!formatted.contains("(when {"), "{formatted}");
+}
