@@ -502,7 +502,7 @@
   "main": "./src/extension.js",
   "name": "terlan-vscode",
   "overrides": {
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.10"
   },
   "publisher": "terlan-lang",
   "repository": {
