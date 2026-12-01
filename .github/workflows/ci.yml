@@ -138,6 +138,7 @@ jobs:
         uses: ./.github/actions/setup-terlan-script-runner
         with:
           allow-compatible-fallback: "true"
+          classifier-required: "true"
       - name: Resolve last compiler-validated main revision
         id: validated-main
         if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
