@@ -3,73 +3,52 @@
  */
 module self_host.ProjectedBackendCompile.
 
+import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
+import self_host.ProjectedExpressionTypecheckSyntax.{ProjectedExpressionTypeDiagnostic}.
+import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
+import self_host.ProjectedSemanticSyntax.{ProjectedSemanticModule}.
+import self_host.ProjectedTypeConstraintSyntax.TypeConstraintDiagnostic.
+import self_host.ProjectedTypeResolutionSyntax.ProjectedTypeDiagnostic.
+import self_host.SelfHostActorBackendCompile.{ActorBackendCompilation, ActorBackendRequest, ActorFunctionCompileEvidence}.
+import self_host.SelfHostActorCallFacts.{ActorSuspensionProfile}.
+import self_host.SelfHostSemanticIrSyntax.{BackendCompilation}.
+import self_host.Syntax.{OpaqueTypeDeclaration, StructDeclaration, TraitDeclaration, TypeDeclaration}.
+import self_host.{ModuleInterfaceSyntax, ProjectedCanonicalIrPlan, ProjectedCoreBackendCompile, ProjectedDeclarationLowering, ProjectedFrontendSyntax, ProjectedLocalSemantic, ProjectedSemanticAnalysis, ProjectedSemanticIrCapability, ProjectedSemanticIrCoverage, ProjectedSemanticIrPlan, ProjectedTypedOperandPlan, SelfHostActorBackendCompile, SelfHostBackendCompile, SelfHostSemanticIrSyntax, TypedModuleLowering}.
 import std.collections.List.
 import std.core.Option.{None}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
-import std.core.Int.
-import self_host.ModuleInterfaceSyntax.
-import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
-import self_host.ProjectedFrontendSyntax.
-import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
-import self_host.ProjectedLocalSemantic.
-import self_host.ProjectedSemanticAnalysis.
-import self_host.ProjectedCanonicalIrPlan.
-import self_host.ProjectedCoreBackendCompile.
-import self_host.ProjectedTypedOperandPlan.
-import self_host.ProjectedExpressionTypecheckSyntax.{ProjectedExpressionTypeDiagnostic}.
-import self_host.ProjectedSemanticIrCoverage.
-import self_host.ProjectedSemanticIrCapability.
-import self_host.ProjectedSemanticSyntax.{ProjectedSemanticModule}.
-import self_host.ProjectedSemanticIrPlan.
-import self_host.SelfHostBackendCompile.
-import self_host.SelfHostActorBackendCompile.
-import self_host.SelfHostActorBackendCompile.{ActorBackendCompilation, ActorBackendRequest, ActorFunctionCompileEvidence}.
-import self_host.SelfHostActorCallFacts.{ActorSuspensionProfile}.
-import self_host.SelfHostSemanticIrSyntax.
-import self_host.ProjectedDeclarationLowering.
-import self_host.TypedModuleLowering.
-import self_host.Syntax.{OpaqueTypeDeclaration, StructDeclaration, TraitDeclaration, TypeDeclaration}.
-
-import self_host.SelfHostSemanticIrSyntax.{BackendCompilation}.
-import self_host.ProjectedTypeResolutionSyntax.ProjectedTypeDiagnostic.
-import self_host.ProjectedTypeConstraintSyntax.TypeConstraintDiagnostic.
+import std.core.{Int, String}.
 
 resolution_diagnostic_messages(values: List[ProjectedTypeDiagnostic]): List[String] ->
     case values {
         [] -> [];
-        [value | rest] -> [String.concat([value.type_name, ": ", value.message])
-            | resolution_diagnostic_messages(rest)]
+        [value | rest] ->
+            [String.concat([value.type_name, ": ", value.message]) | resolution_diagnostic_messages(rest)]
     }.
 
 type_diagnostic_messages(values: List[TypeConstraintDiagnostic]): List[String] ->
     case values {
         [] -> [];
-        [value | rest] -> [String.concat([
-            value.code,
-            "@",
-            Int.to_string(value.byte_offset),
-            ": ",
-            value.message,
-        ])
-            | type_diagnostic_messages(rest)]
+        [value | rest] ->
+            [String.concat([value.code, "@", Int.to_string(value.byte_offset), ": ", value.message]) | type_diagnostic_messages(rest)]
     }.
 
-expression_diagnostic_messages(
-    values: List[ProjectedExpressionTypeDiagnostic],
-): List[String] ->
+expression_diagnostic_messages(values: List[ProjectedExpressionTypeDiagnostic]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> [String.concat([
-            value.declaration_head,
-            ": ",
-            value.message,
-            " [expected=",
-            value.expected,
-            ", actual=",
-            value.actual,
-            "]",
-        ]) | expression_diagnostic_messages(rest)]
+        [value | rest] ->
+            [String.concat(
+    [
+        value.declaration_head,
+        ": ",
+        value.message,
+        " [expected=",
+        value.expected,
+        ", actual=",
+        value.actual,
+        "]",
+    ],
+) | expression_diagnostic_messages(rest)]
     }.
 
 type_symbol(value: ExportedSymbol): Bool ->
@@ -79,28 +58,23 @@ type_symbol(value: ExportedSymbol): Bool ->
         or value.class == TraitDeclaration.
 
 append[T](left: List[T], right: List[T]): List[T] ->
-    case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
 
 interface_types(value: ModuleInterface, symbols: List[ExportedSymbol]): List[String] ->
     case symbols {
         [] -> List[String]();
-        [symbol | rest] where type_symbol(symbol) -> [
-            symbol.name
-            | [
-                String.concat([value.module_name, ".", symbol.name])
-                | interface_types(value, rest)
-            ]
-        ];
+        [symbol | rest] where type_symbol(symbol) ->
+            [symbol.name | [String.concat([value.module_name, ".", symbol.name]) | interface_types(value, rest)]];
         [_symbol | rest] -> interface_types(value, rest)
     }.
 
 external_types(values: List[ModuleInterface]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> append(
-            interface_types(value, value.symbols),
-            external_types(rest),
-        )
+        [value | rest] -> append(interface_types(value, value.symbols), external_types(rest))
     }.
 
 semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
@@ -128,11 +102,7 @@ semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
     ).
 
 semantic_failure(semantics: ProjectedSemanticModule): BackendCompilation ->
-    BackendCompilation(
-        envelope = None,
-        json = None,
-        diagnostics = semantic_messages(semantics),
-    ).
+    BackendCompilation(envelope = None, json = None, diagnostics = semantic_messages(semantics)).
 
 backend_failure(diagnostics: List[String]): BackendCompilation ->
     BackendCompilation(envelope = None, json = None, diagnostics = diagnostics).
@@ -147,7 +117,9 @@ pub compile(
 ): BackendCompilation ->
     ProjectedCoreBackendCompile.compile(frontend, imported_interfaces, target).
 
-/** Runs the same projected authority pipeline and emits Core, variant, and actor IR. */
+/**
+ * Runs the same projected authority pipeline and emits Core, variant, and actor IR.
+ */
 pub compile_actor_with_evidence(
     frontend: ProjectedFrontendModule,
     imported_interfaces: List[ModuleInterface],
@@ -155,49 +127,52 @@ pub compile_actor_with_evidence(
     function_evidence: List[ActorFunctionCompileEvidence],
     target: String,
 ): ActorBackendCompilation ->
-    let checked = ProjectedSemanticAnalysis.analyze_with_interfaces(
-        frontend,
-        external_types(imported_interfaces),
-        imported_interfaces,
-    );
+    let checked =
+        ProjectedSemanticAnalysis.analyze_with_interfaces(
+            frontend,
+            external_types(imported_interfaces),
+            imported_interfaces,
+        );
     if {
         not checked.valid -> actor_failure(semantic_messages(checked));
-        true ->
-            let semantics = ProjectedLocalSemantic.analyze_frontend(frontend, imported_interfaces);
-            if {
-                semantics.types.diagnostics != [] ->
-                    actor_failure(type_diagnostic_messages(semantics.types.diagnostics));
-                true ->
-                    let plan = ProjectedSemanticIrPlan.lower(frontend, semantics);
-                    case ProjectedCanonicalIrPlan.canonicalize(plan, checked.type_resolution) {
-                        Err(message) -> actor_failure([message]);
-                        Ok(canonical_plan) ->
-                            let typed_plan = ProjectedTypedOperandPlan.annotate(canonical_plan);
-                            let coverage = ProjectedSemanticIrCoverage.check(
-                                frontend.backend.module_name,
-                                frontend.backend.declarations,
-                                frontend.bodies.values,
+        true -> let semantics = ProjectedLocalSemantic.analyze_frontend(frontend, imported_interfaces);
+        if {
+            semantics.types.diagnostics != [] -> actor_failure(type_diagnostic_messages(semantics.types.diagnostics));
+            true -> let plan = ProjectedSemanticIrPlan.lower(frontend, semantics);
+            case ProjectedCanonicalIrPlan.canonicalize(plan, checked.type_resolution) {
+                Err(message) -> actor_failure([message]);
+                Ok(canonical_plan) ->
+                    let typed_plan = ProjectedTypedOperandPlan.annotate(canonical_plan);
+                    let coverage =
+                        ProjectedSemanticIrCoverage.check(
+                            frontend.backend.module_name,
+                            frontend.backend.declarations,
+                            frontend.bodies.values,
+                            typed_plan,
+                        );
+                    let capabilities = ProjectedSemanticIrCapability.check(typed_plan);
+                    if {
+                        coverage != [] -> actor_failure(coverage);
+                        capabilities != [] -> actor_failure(capabilities);
+                        true -> SelfHostActorBackendCompile.compile(
+                            ActorBackendRequest(
+                                TypedModuleLowering.lower(
+                                    ProjectedDeclarationLowering.lower(frontend.surface),
+                                ),
                                 typed_plan,
-                            );
-                            let capabilities = ProjectedSemanticIrCapability.check(typed_plan);
-                            if {
-                                coverage != [] -> actor_failure(coverage);
-                                capabilities != [] -> actor_failure(capabilities);
-                                true -> SelfHostActorBackendCompile.compile(ActorBackendRequest(
-                                    TypedModuleLowering.lower(
-                                        ProjectedDeclarationLowering.lower(frontend.surface),
-                                    ),
-                                    typed_plan,
-                                    target,
-                                    imported_profiles,
-                                    function_evidence,
-                                ))
-                            }
+                                target,
+                                imported_profiles,
+                                function_evidence,
+                            ),
+                        )
                     }
             }
+        }
     }.
 
-/** Compatibility entry point for modules whose dynamic calls are fully inferred. */
+/**
+ * Compatibility entry point for modules whose dynamic calls are fully inferred.
+ */
 pub compile_actor(
     frontend: ProjectedFrontendModule,
     imported_interfaces: List[ModuleInterface],

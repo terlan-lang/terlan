@@ -1,13 +1,13 @@
-/** Typed nested payloads for canonical declaration families. */
+/**
+ * Typed nested payloads for canonical declaration families.
+ */
 module self_host.DeclarationPayloadSyntax.
 
 import self_host.ExpressionSyntax.{ExpressionParse}.
 import self_host.Syntax.{SyntaxSpan}.
 import self_host.TypeSyntax.{TypeParse}.
-
 import std.collections.List.
 import std.core.String.
-
 
 pub struct ConstantSyntax {
     valid: Bool,
@@ -31,7 +31,6 @@ pub constructor ConstantSyntax {
             message: message,
         }
 }.
-
 
 pub struct TypeDeclarationSyntax {
     valid: Bool,
@@ -58,6 +57,7 @@ pub constructor TypeDeclarationSyntax {
             span: span,
             message: message,
         };
+
     (valid: Bool, name: String, type_parameters: List[String], has_representation: Bool, representation: TypeParse, is_opaque: Bool, is_public: Bool, span: SyntaxSpan, message: String): TypeDeclarationSyntax ->
         TypeDeclarationSyntax {
             valid: valid,
@@ -71,7 +71,6 @@ pub constructor TypeDeclarationSyntax {
             message: message,
         }
 }.
-
 
 pub struct StructFieldSyntax {
     valid: Bool,
@@ -96,7 +95,6 @@ pub constructor StructFieldSyntax {
         }
 }.
 
-
 pub struct StructSyntax {
     valid: Bool,
     name: String,
@@ -117,5 +115,3 @@ pub constructor StructSyntax {
             message: message,
         }
 }.
-
-

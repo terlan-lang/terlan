@@ -3,12 +3,11 @@
  */
 module self_host.ProjectedBindingTypeMerge.
 
-import std.collections.Map.{ToMap}.
-
 import self_host.ProjectedBindingSyntax.{BindingReference, BindingResolution}.
 import self_host.ProjectedSemanticEventSyntax.{BindingTypeLink}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
 import self_host.{ProjectedBindingSyntax, ProjectedSemanticEventSyntax, ProjectedTypeConstraintSyntax}.
+import std.collections.Map.{ToMap}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 
@@ -57,7 +56,7 @@ reference_entries(values: List[BindingReference]): List[{Int, Option[Int]}] ->
     }.
 
 index_references(values: List[BindingReference]): Map[Int, Option[Int]] ->
-    (reference_entries(reverse(values))).to_map().
+    reference_entries(reverse(values)).to_map().
 
 link_entries(values: List[BindingTypeLink]): List[{Int, Int}] ->
     case values {
@@ -66,7 +65,7 @@ link_entries(values: List[BindingTypeLink]): List[{Int, Int}] ->
     }.
 
 index_links(values: List[BindingTypeLink]): Map[Int, Int] ->
-    (link_entries(reverse(values))).to_map().
+    link_entries(reverse(values)).to_map().
 
 fact_entries(values: List[InferredTypeFact]): List[{Int, Option[String]}] ->
     case values {
@@ -75,7 +74,7 @@ fact_entries(values: List[InferredTypeFact]): List[{Int, Option[String]}] ->
     }.
 
 index_facts(values: List[InferredTypeFact]): Map[Int, Option[String]] ->
-    (fact_entries(values)).to_map().
+    fact_entries(values).to_map().
 
 resolve_link(
     value: Option[Int],

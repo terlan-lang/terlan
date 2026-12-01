@@ -598,11 +598,7 @@ pub lex(source: String): CanonicalLexOutput ->
     let scanned =
         scan_all(
             source,
-            Scan(
-                index = 0,
-                tokens = List[CanonicalToken](),
-                errors = List[CanonicalLexError](),
-            ),
+            Scan(index = 0, tokens = List[CanonicalToken](), errors = List[CanonicalLexError]()),
         );
     let eof = CanonicalToken(EndToken, "eof", "", source.byte_size(), source.byte_size());
     CanonicalLexOutput(

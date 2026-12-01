@@ -1,20 +1,21 @@
-/** Self-hosted lowering for annotation schema entries and option blocks. */
+/**
+ * Self-hosted lowering for annotation schema entries and option blocks.
+ */
 module self_host.AnnotationSchemaLowering.
 
-import std.core.String.
-
 import self_host.AnnotationSchemaSyntax.{AnnotationSchemaEntrySyntax, AnnotationSchemaSyntax}.
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
 import self_host.Syntax.{AnnotationSchemaDeclaration}.
-
+import self_host.{DeclarationSyntax, Delimited}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-import self_host.Delimited.
-
 
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
-    case values { [] -> List[String](); [""] -> List[String](); [value | rest] -> [value | drop_terminal_empty(rest)] }.
+    case values {
+        [] -> List[String]();
+        [""] -> List[String]();
+        [value | rest] -> [value | drop_terminal_empty(rest)]
+    }.
 
 @pure
 entry_right(text: String, colon: Int): String ->
@@ -92,15 +93,28 @@ entry(source: String): AnnotationSchemaEntrySyntax ->
 
 @pure
 entries_at(values: List[String]): List[AnnotationSchemaEntrySyntax] ->
-    case values { [] -> List[AnnotationSchemaEntrySyntax](); [value | rest] -> [entry(value) | entries_at(rest)] }.
+    case values {
+        [] -> List[AnnotationSchemaEntrySyntax]();
+        [value | rest] -> [entry(value) | entries_at(rest)]
+    }.
 
 @pure
 all_valid(values: List[AnnotationSchemaEntrySyntax]): Bool ->
-    case values { [] -> true; [value | rest] -> value.valid and all_valid(rest) }.
+    case values {
+        [] -> true;
+        [value | rest] -> value.valid and all_valid(rest)
+    }.
 
 @pure
 first_error(values: List[AnnotationSchemaEntrySyntax]): String ->
-    case values { [] -> ""; [value | rest] -> if { value.valid -> first_error(rest); true -> value.message } }.
+    case values {
+        [] -> "";
+        [value | rest] ->
+            if {
+                value.valid -> first_error(rest);
+                true -> value.message
+            }
+    }.
 
 @pure
 schema_public_text(text: String): String ->
@@ -152,20 +166,31 @@ schema_message_after_path(body_valid: Bool, entries: List[AnnotationSchemaEntryS
     }.
 
 @pure
-schema_message_after_supported(path: String, body_valid: Bool, entries: List[AnnotationSchemaEntrySyntax]): String ->
+schema_message_after_supported(
+    path: String,
+    body_valid: Bool,
+    entries: List[AnnotationSchemaEntrySyntax],
+): String ->
     if {
         path == "" -> "annotation schema path is empty";
         true -> schema_message_after_path(body_valid, entries)
     }.
 
 @pure
-schema_message(supported: Bool, path: String, body_valid: Bool, entries: List[AnnotationSchemaEntrySyntax]): String ->
+schema_message(
+    supported: Bool,
+    path: String,
+    body_valid: Bool,
+    entries: List[AnnotationSchemaEntrySyntax],
+): String ->
     if {
         not supported -> "declaration is not an annotation schema";
         true -> schema_message_after_supported(path, body_valid, entries)
     }.
 
-/** Lowers one canonical `annotation path { ... }.` schema declaration. */
+/**
+ * Lowers one canonical `annotation path { ... }.` schema declaration.
+ */
 @pure
 pub lower(source: DeclarationSyntax): AnnotationSchemaSyntax ->
     let text = String.trim(source.body);

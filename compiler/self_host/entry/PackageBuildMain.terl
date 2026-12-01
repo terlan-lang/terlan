@@ -6,10 +6,7 @@
  */
 module self_host.Main.
 
-import self_host.ProjectedBackendCatalog.
-import self_host.ProjectedInterfaceCatalog.
-import self_host.SelfHostPackageBuild.
-import self_host.SelfHostPath.
+import self_host.{ProjectedBackendCatalog, ProjectedInterfaceCatalog, SelfHostPackageBuild, SelfHostPath}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
@@ -72,14 +69,8 @@ main_package_build(): Unit ->
         Arguments.get(5),
         Arguments.get(6),
     } {
-        {
-            Some(worker),
-            Some(compiler_identity),
-            Some(sources),
-            Some(output),
-            Some(cache),
-            Some(workers),
-        } -> run_package_build(worker, compiler_identity, sources, output, cache, workers);
+        {Some(worker), Some(compiler_identity), Some(sources), Some(output), Some(cache), Some(workers)} ->
+            run_package_build(worker, compiler_identity, sources, output, cache, workers);
         _ -> package_usage()
     }.
 
@@ -98,9 +89,7 @@ run_interface_units(index: Int): Bool ->
 main_interface_units(): Unit ->
     if {
         run_interface_units(1) -> Unit;
-        true -> report_unit(
-            "usage: terlan-self-host interface-units [<source.terl> <interface>]...",
-        )
+        true -> report_unit("usage: terlan-self-host interface-units [<source.terl> <interface>]...")
     }.
 
 run_backend_units(
@@ -112,12 +101,7 @@ run_backend_units(
             let completed =
                 ensure_directory(SelfHostPath.parent(output))
                     and ensure_directory(SelfHostPath.parent(diagnostics))
-                    and ProjectedBackendCatalog.write_backend_catalog(
-                        input,
-                        catalog,
-                        output,
-                        diagnostics,
-                    );
+                    and ProjectedBackendCatalog.write_backend_catalog(input, catalog, output, diagnostics);
             let remaining = run_backend_units(index + 3, catalog);
             completed and remaining;
         {None, None, None} -> true;
@@ -134,9 +118,10 @@ main_backend_units(): Unit ->
                     "usage: terlan-self-host backend-units <interfaces.manifest> [<source.terl> <output> <diagnostics>]...",
                 )
             };
-        None -> report_unit(
-            "usage: terlan-self-host backend-units <interfaces.manifest> [<source.terl> <output> <diagnostics>]...",
-        )
+        None ->
+            report_unit(
+                "usage: terlan-self-host backend-units <interfaces.manifest> [<source.terl> <output> <diagnostics>]...",
+            )
     }.
 
 pub main(): Unit ->
@@ -144,7 +129,8 @@ pub main(): Unit ->
         Some("package-build") -> main_package_build();
         Some("interface-units") -> main_interface_units();
         Some("backend-units") -> main_backend_units();
-        _ -> report_unit(
-            "usage: terlan-self-host package-build ... | interface-units ... | backend-units ...",
-        )
+        _ ->
+            report_unit(
+                "usage: terlan-self-host package-build ... | interface-units ... | backend-units ...",
+            )
     }.
