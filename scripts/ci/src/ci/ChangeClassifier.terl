@@ -241,8 +241,7 @@ unique_nonempty(paths: List[String], seen: List[String]): List[String] ->
             }
     }.
 
-pub classify(paths: List[String], force_full: Bool): Classification ->
-    let normalized = unique_nonempty(paths, []);
+classification(normalized: List[String], force_full: Bool): Classification ->
     Classification(
         source = force_full or any_product(normalized),
         compiler = force_full or any_compiler(normalized),
@@ -264,6 +263,16 @@ pub classify(paths: List[String], force_full: Bool): Classification ->
         workflow = force_full or any_matching(normalized, "workflow"),
         changed_count = List.length(normalized),
     ).
+
+pub classify(paths: List[String], force_full: Bool): Classification ->
+    classification(unique_nonempty(paths, []), force_full).
+
+/**
+ * Classifies Git's already-distinct, nonempty `diff --name-only` output without
+ * the quadratic defensive de-duplication required by the general API.
+ */
+pub classify_distinct(paths: List[String], force_full: Bool): Classification ->
+    classification(paths, force_full).
 
 hex_characters(characters: List[String]): Bool ->
     case characters {

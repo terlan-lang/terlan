@@ -24,7 +24,11 @@ changed_paths(base: String, head: String): Option[List[String]] ->
     } else {
         _ -> None
     };
-    Some(String.split(String.trim(output.stdout), "\n")).
+    (let trimmed = String.trim(output.stdout);
+if {
+    trimmed == "" -> Some(List[String]());
+    true -> Some(String.split(trimmed, "\n"))
+}).
 
 entry(): Bool ->
     when {
@@ -36,7 +40,7 @@ entry(): Bool ->
         _ -> false
     };
     (let force_full = ChangeClassifier.indeterminate_base(base);
-(when {
+when {
     Some(paths) <-
         if {
             force_full -> Some(List[String]());
@@ -45,12 +49,12 @@ entry(): Bool ->
     Ok(_) <-
         File.append_text(
             output_path,
-            ChangeClassifier.render_outputs(ChangeClassifier.classify(paths, force_full)),
+            ChangeClassifier.render_outputs(ChangeClassifier.classify_distinct(paths, force_full)),
         )
 } else {
     _ -> false
 };
-(let _printed = println(ChangeClassifier.render_outputs(ChangeClassifier.classify(paths, force_full))); true))).
+(let _printed = println(ChangeClassifier.render_outputs(ChangeClassifier.classify_distinct(paths, force_full))); true)).
 
 assert(entry());
 Unit.

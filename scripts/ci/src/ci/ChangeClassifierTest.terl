@@ -131,6 +131,11 @@ pub classification_ignores_duplicate_and_empty_paths(): Bool ->
         and result.changed_count == 2.
 
 @test
+pub distinct_git_paths_skip_defensive_deduplication(): Bool ->
+    let result = ChangeClassifier.classify_distinct(["Makefile", "editors/vscode/package.json"], false);
+    result.source and result.release_tooling and result.editor and result.changed_count == 2.
+
+@test
 pub root_and_prefix_contracts_are_explicit(): Bool ->
     ChangeClassifier.is_product_file("Cargo.lock")
         and ChangeClassifier.is_compiler_file("Cargo.lock")
