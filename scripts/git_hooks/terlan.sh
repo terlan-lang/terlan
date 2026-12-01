@@ -13,6 +13,10 @@ terlan_cache_dir=${TERLAN_HOOK_TERLAN_CACHE_DIR:-}
 receipt_dir=${TERLAN_HOOK_VALIDATION_RECEIPT_DIR:-}
 receipt_schema=terlan-hook-validation-v3
 compiler_identity=${TERLAN_HOOK_COMPILER_INPUT_KEY:-}
+test_batch_size=${TERLAN_HOOK_TEST_BATCH_SIZE:-6}
+case "$test_batch_size" in
+  ''|*[!0-9]*|0) echo 'TERLAN_HOOK_TEST_BATCH_SIZE must be positive' >&2; exit 2 ;;
+esac
 if [[ -n "$compiler_identity" \
   && ! "$compiler_identity" =~ ^[0-9a-f]{40,64}$ ]]; then
   echo 'Invalid staged compiler input identity' >&2
@@ -21,20 +25,12 @@ fi
 if [[ -z "$compiler_identity" ]]; then
   compiler_identity=$(git hash-object "$terlc")
 fi
+hook_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$hook_dir/terlan_validation_cache.sh"
 coverage_sources_supported=false
 if "$terlc" test --help 2>&1 | grep -Fq -- '--coverage-source'; then
   coverage_sources_supported=true
 fi
-hash_stream() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | awk '{ print $1 }'
-  elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 | awk '{ print $1 }'
-  else
-    echo 'Terlan validation receipts require sha256sum or shasum' >&2
-    return 1
-  fi
-}
 project_root() {
   local path=$1 directory
   directory=$(dirname "$path")
@@ -50,76 +46,6 @@ project_root() {
     std/*/*) printf '%s/%s\n' "${path%%/*}" "$(cut -d/ -f2 <<< "$path")" ;;
     *) dirname "$path" ;;
   esac
-}
-dependency_input_roots() {
-  local root=$1 manifest="$1/terlan.toml" dependency resolved
-  if [[ -f "$manifest" ]]; then
-    while IFS= read -r dependency; do
-      resolved=$(cd "$root" && cd "$dependency" 2>/dev/null && pwd -P) || continue
-      case "$resolved/" in
-        "$PWD"/*) printf '%s\n' "${resolved#"$PWD"/}" ;;
-      esac
-    done < <(sed -n 's/.*path[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest")
-  fi
-}
-production_input_blobs() {
-  local root=$1
-  git ls-files -s -z -- "$root" \
-    ":(exclude,glob)$root/**/*Test.terl" \
-    ":(exclude,glob)$root/**/tests/**"
-  if [[ $root == std ]]; then
-    # `std.test.Test` is the assertion library, not a test module.
-    git ls-files -s -z -- std/test/Test.terl
-  fi
-}
-unit_input_blobs() {
-  local root=$1 dependency
-  git ls-files -s -z -- "$root"
-  if [[ $root != . && $root != std ]]; then
-    production_input_blobs std
-  fi
-  while IFS= read -r dependency; do
-    [[ $dependency == "$root" ]] || production_input_blobs "$dependency"
-  done < <(dependency_input_roots "$root")
-}
-unit_key() {
-  local kind=$1 root=$2; shift 2
-  {
-    printf '%s\n' "$receipt_schema" "$kind" "$root" "$compiler_identity"
-    printf 'argument:%s\n' "$@"
-    # The staged validation checkout has a clean index. Each unit owns its
-    # tests, while shared stdlib and path dependencies contribute production
-    # sources only. An unrelated test module cannot invalidate every project.
-    unit_input_blobs "$root" | sort -zu
-  } | hash_stream
-}
-run_cached_unit() {
-  local kind=$1 root=$2 runner=$3; shift 3
-  local key receipt temporary unit_cache= unit_cache_key
-  if [[ -z "$receipt_dir" ]]; then
-    "$runner" "$root" "$@"
-    return
-  fi
-  test ! -L "$receipt_dir"
-  mkdir -p "$receipt_dir"
-  key=$(unit_key "$kind" "$root" "$runner" "$@")
-  if [[ -n "$terlan_cache_dir" ]]; then
-    unit_cache_key="$(printf '%s\n' terlan-project-cache-v1 "$compiler_identity" "$root" | hash_stream)"
-    unit_cache="$terlan_cache_dir/$unit_cache_key"
-  fi
-  receipt="$receipt_dir/$key.passed"
-  if [[ ${TERLAN_TEST_FORCE_RERUN:-0} != 1 \
-    && -f "$receipt" \
-    && $(wc -l < "$receipt") == 2 \
-    && $(sed -n '1p' "$receipt") == "$receipt_schema" \
-    && $(sed -n '2p' "$receipt") == "$key" ]]; then
-    echo "pre-commit: reuse $kind validation for $root ($key)"
-    return 0
-  fi
-  TERLAN_ACTIVE_UNIT_CACHE_DIR="$unit_cache" "$runner" "$root" "$@"
-  temporary=$(mktemp "$receipt_dir/.terlan-validation.XXXXXX")
-  printf '%s\n%s\n' "$receipt_schema" "$key" > "$temporary"
-  mv "$temporary" "$receipt"
 }
 run_terlc_unit() {
   local _root=$1; shift
@@ -220,6 +146,7 @@ run_terlan_test() {
     if [[ "$previous" == "$1" ]]; then return 0; fi
   done
   if [[ -f "$specialized_tests" ]] && grep -Fqx -- "$1" "$specialized_tests"; then
+    queue_check "$1"
     tested_terlan+=("$1")
     echo "pre-commit: specialized owner will execute: $1"
     return 0
@@ -263,24 +190,44 @@ run_queued_terlan_tests() {
     done
   done
 }
-run_queued_test_root() {
-  local root=$1 index previous source
-  local command=(test) sources=()
-  for index in "${!queued_terlan[@]}"; do
-    if [[ ${queued_test_roots[$index]} == "$root" ]]; then
-      command+=("${queued_terlan[$index]}")
-      source=${coverage_sources[$index]}
-      for previous in "${sources[@]}"; do [[ "$previous" == "$source" ]] && continue 2; done
-      sources+=("$source")
-    fi
+run_queued_test_batch() {
+  local root=$1; shift
+  local command=(test) sources=() source previous
+  while [[ $# -gt 0 && $1 != -- ]]; do command+=("$1"); shift; done
+  shift
+  while [[ $# -gt 0 ]]; do
+    source=$1; shift
+    for previous in "${sources[@]}"; do [[ "$previous" == "$source" ]] && continue 2; done
+    sources+=("$source")
   done
   command+=(--coverage)
   if [[ "$coverage_sources_supported" == true ]]; then
     for source in "${sources[@]}"; do command+=(--coverage-source "$source"); done
   fi
   command+=(--coverage-threshold 100)
-  echo "pre-commit: project-scoped affected Terlan tests: $root"
+  echo "pre-commit: affected Terlan test batch (${#sources[@]} source(s)): $root"
   run_cached_unit test "$root" run_terlc_unit "${command[@]}"
+}
+run_queued_test_root() {
+  local root=$1 index source batch=0
+  local tests=() sources=()
+  for index in "${!queued_terlan[@]}"; do
+    if [[ ${queued_test_roots[$index]} == "$root" ]]; then
+      tests+=("${queued_terlan[$index]}")
+      source=${coverage_sources[$index]}
+      sources+=("$source")
+      if (( ${#tests[@]} == test_batch_size )); then
+        ((batch+=1))
+        run_queued_test_batch "$root" "${tests[@]}" -- "${sources[@]}"
+        tests=(); sources=()
+      fi
+    fi
+  done
+  if (( ${#tests[@]} > 0 )); then
+    ((batch+=1))
+    run_queued_test_batch "$root" "${tests[@]}" -- "${sources[@]}"
+  fi
+  echo "pre-commit: completed $batch affected Terlan test batch(es): $root"
 }
 check_terlan_source() {
   if [[ "$1" == *terlan.toml ]]; then
@@ -302,6 +249,11 @@ while IFS= read -r path; do
   if [[ "$path" == *.terl || "$path" == *.terls || "$path" == *.terli || "$path" == *terlan.toml ]]; then
     if [[ -f "$prechecked" ]] && grep -Fqx -- "$path" "$prechecked"; then
       echo "pre-commit: reused earlier Terlan validation: $path"
+      continue
+    fi
+    if bash "$hook_dir/mechanical_receiver_migration_only.sh" "$base" "$path" "$terlc"; then
+      queue_check "$path"
+      echo "pre-commit: source-check exact receiver migration: $path"
       continue
     fi
     if bash scripts/git_hooks/formatting_only.sh "$base" "$path" "$terlc"; then

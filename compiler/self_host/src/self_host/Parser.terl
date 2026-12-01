@@ -47,7 +47,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 span(start_byte: Int, end_byte: Int): SyntaxSpan ->
@@ -59,7 +59,7 @@ error(class: self_host.Syntax.ParseErrorClass, message: String, at: SyntaxSpan):
 
 @pure
 initial_state(): ParseState ->
-    ParseState(saw_module = false, module_name = "", current_text = "", current_start = 0, offset = 0, declarations = List.new[SurfaceDeclaration](), errors = List.new[ParseError]()).
+    ParseState(saw_module = false, module_name = "", current_text = "", current_start = 0, offset = 0, declarations = List[SurfaceDeclaration](), errors = List[ParseError]()).
 
 @pure
 is_trivia(line: String): Bool ->

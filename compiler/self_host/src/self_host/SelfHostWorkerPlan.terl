@@ -20,7 +20,7 @@ pub constructor WorkerBatch {
 @pure
 rebuild_modules(values: List[IncrementalDecision]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] where value.rebuild -> [value.module_name | rebuild_modules(rest)];
         [_value | rest] -> rebuild_modules(rest)
     }.
@@ -28,9 +28,9 @@ rebuild_modules(values: List[IncrementalDecision]): List[String] ->
 @pure
 take(values: List[String], remaining: Int): List[String] ->
     if {
-        remaining <= 0 -> List.new[String]();
+        remaining <= 0 -> List[String]();
         true -> case values {
-            [] -> List.new[String]();
+            [] -> List[String]();
             [value | rest] -> [value | take(rest, remaining - 1)]
         }
     }.
@@ -40,7 +40,7 @@ drop(values: List[String], remaining: Int): List[String] ->
     if {
         remaining <= 0 -> values;
         true -> case values {
-            [] -> List.new[String]();
+            [] -> List[String]();
             [_value | rest] -> drop(rest, remaining - 1)
         }
     }.
@@ -48,7 +48,7 @@ drop(values: List[String], remaining: Int): List[String] ->
 @pure
 batches(values: List[String], width: Int, index: Int): List[WorkerBatch] ->
     case values {
-        [] -> List.new[WorkerBatch]();
+        [] -> List[WorkerBatch]();
         [_value | _rest] -> [WorkerBatch(index, take(values, width))
             | batches(drop(values, width), width, index + 1)]
     }.
@@ -92,14 +92,14 @@ all_units_exist(values: List[String], units: List[IncrementalUnit]): Bool ->
 @pure
 unit_names(values: List[IncrementalUnit]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.module_name | unit_names(rest)]
     }.
 
 @pure
 dependencies(module_name: String, values: List[IncrementalUnit]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> if {
             value.module_name == module_name -> value.dependencies;
             true -> dependencies(module_name, rest)
@@ -116,7 +116,7 @@ depends_on_pending(values: List[String], pending: List[String]): Bool ->
 @pure
 ready_modules(pending: List[String], units: List[IncrementalUnit]): List[String] ->
     case pending {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> if {
             depends_on_pending(dependencies(value, units), pending) -> ready_modules(rest, units);
             true -> [value | ready_modules(rest, units)]
@@ -126,7 +126,7 @@ ready_modules(pending: List[String], units: List[IncrementalUnit]): List[String]
 @pure
 remove_modules(values: List[String], removed: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> if {
             contains(value, removed) -> remove_modules(rest, removed);
             true -> [value | remove_modules(rest, removed)]
@@ -155,7 +155,7 @@ dependency_batches(
     index: Int,
 ): Result[List[WorkerBatch], String] ->
     case pending {
-        [] -> Ok(List.new[WorkerBatch]());
+        [] -> Ok(List[WorkerBatch]());
         [_ | _] -> let ready = ready_modules(pending, units);
         if {
             ready == [] -> Err("rebuild dependency graph contains a cycle");

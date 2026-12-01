@@ -17,7 +17,7 @@ resolution(): ProjectedTypeResolution -> ProjectedTypeResolution(
         TypeIdentityBinding("Point", "sample.Geometry.Point"),
         TypeIdentityBinding("Row", "sample.Data.Row"),
     ],
-    List.new[ProjectedTypeDiagnostic](),
+    List[ProjectedTypeDiagnostic](),
 ).
 
 @test
@@ -31,7 +31,7 @@ pub semantic_plan_struct_fields_are_canonical_before_abi_lowering(): Bool ->
                 IrStructField("metadata", "Option[Row]"),
             ],
         )],
-        List.new[self_host.SelfHostSemanticIrSyntax.SemanticFunctionPlan](),
+        List[self_host.SelfHostSemanticIrSyntax.SemanticFunctionPlan](),
     );
     case canonicalize(plan, resolution()) {
         Err(_message) -> false;

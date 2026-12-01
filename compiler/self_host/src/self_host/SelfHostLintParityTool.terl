@@ -71,7 +71,7 @@ pub evidence(
 
 read_all(paths: List[String]): Result[List[String], String] ->
     case paths {
-        [] -> Ok(List.new[String]());
+        [] -> Ok(List[String]());
         [path | rest] -> case File.read_text(path) {
             Err(_) -> Err("cannot read lint parity artifact: " + path);
             Ok(value) -> case read_all(rest) {

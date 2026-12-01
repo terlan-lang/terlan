@@ -34,7 +34,7 @@ prepend_reversed[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->
-    prepend_reversed(reverse_at(left, List.new[T]()), right).
+    prepend_reversed(reverse_at(left, List[T]()), right).
 
 @pure
 callable_arity(value: TypedDeclaration): Int ->
@@ -122,7 +122,7 @@ parameter_type(value: ParameterSyntax): Option[String] ->
 @pure
 parameter_types(values: List[ParameterSyntax]): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] -> [parameter_type(value) | parameter_types(rest)]
     }.
 
@@ -132,7 +132,7 @@ constructor_parameter_types(
     values: List[ConstructorClauseSyntax],
 ): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] ->
             if {
                 value.parameters.length() == arity -> parameter_types(value.parameters);
@@ -148,7 +148,7 @@ payload_parameter_types(value: TypedDeclarationPayload, arity: Int): List[Option
             [parameter_type(method.receiver) | parameter_types(method.parameters)];
         ConstructorPayload(constructor_payload) ->
             constructor_parameter_types(arity, constructor_payload.clauses);
-        _ -> List.new[Option[String]]()
+        _ -> List[Option[String]]()
     }.
 
 @pure
@@ -159,7 +159,7 @@ declaration_parameter_types(
     values: List[TypedDeclaration],
 ): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> payload_parameter_types(value.payload, arity);
@@ -192,7 +192,7 @@ declaration_receiver_mutable(
 @pure
 trimmed_strings(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [String.trim(value) | trimmed_strings(rest)]
     }.
 
@@ -207,7 +207,7 @@ generic_tail(value: String): String ->
 symbol_type_parameters(value: String): List[String] ->
     case String.split(value, "[") {
         [_head, tail] -> trimmed_strings(String.split(generic_tail(tail), ","));
-        _ -> List.new[String]()
+        _ -> List[String]()
     }.
 
 @pure
@@ -323,7 +323,7 @@ declaration_type_parameters(
     values: List[TypedDeclaration],
 ): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> payload_type_parameters(value.payload, value.symbol_name);
@@ -344,7 +344,7 @@ exported_struct_fields(
     values: List[self_host.DeclarationPayloadSyntax.StructFieldSyntax],
 ): List[self_host.ModuleInterfaceSyntax.ExportedStructField] ->
     case values {
-        [] -> List.new[self_host.ModuleInterfaceSyntax.ExportedStructField]();
+        [] -> List[self_host.ModuleInterfaceSyntax.ExportedStructField]();
         [value | rest] ->
             if {
                 value.is_private -> exported_struct_fields(rest);
@@ -363,7 +363,7 @@ type_record_field(value: String): List[ExportedStructField] ->
     let text = String.trim(value);
     let colon = Delimited.top_level_byte(text, 58);
     if {
-        colon < 0 -> List.new[ExportedStructField]();
+        colon < 0 -> List[ExportedStructField]();
         true -> [
             ExportedStructField(
                 String.trim(text.utf8_slice(0, colon)),
@@ -375,17 +375,17 @@ type_record_field(value: String): List[ExportedStructField] ->
 @pure
 type_record_fields_at(values: List[String]): List[ExportedStructField] ->
     case values {
-        [] -> List.new[ExportedStructField]();
+        [] -> List[ExportedStructField]();
         [value | rest] -> append(type_record_field(value), type_record_fields_at(rest))
     }.
 
 @pure
 type_record_fields(value: TypeDeclarationSyntax): List[ExportedStructField] ->
     if {
-        not value.has_representation or not value.representation.valid -> List.new[ExportedStructField]();
+        not value.has_representation or not value.representation.valid -> List[ExportedStructField]();
         true -> let text = String.trim(value.representation.syntax.text);
         if {
-            not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List.new[ExportedStructField]();
+            not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[ExportedStructField]();
             true -> type_record_fields_at(
                 Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44),
             )
@@ -399,7 +399,7 @@ declaration_record_fields(
     values: List[TypedDeclaration],
 ): List[self_host.ModuleInterfaceSyntax.ExportedStructField] ->
     case values {
-        [] -> List.new[self_host.ModuleInterfaceSyntax.ExportedStructField]();
+        [] -> List[self_host.ModuleInterfaceSyntax.ExportedStructField]();
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> case value.payload {
@@ -417,7 +417,7 @@ exported(
     declarations: List[TypedDeclaration],
 ): List[ExportedSymbol] ->
     case values {
-        [] -> List.new[ExportedSymbol]();
+        [] -> List[ExportedSymbol]();
         [value | rest] where value.is_public ->
             [ExportedSymbol(
     value.name,
@@ -448,7 +448,7 @@ exported(
 @pure
 exported_interface_declarations(values: List[SemanticSymbol]): List[ExportedSymbol] ->
     case values {
-        [] -> List.new[ExportedSymbol]();
+        [] -> List[ExportedSymbol]();
         [value | rest] where value.is_public and value.class != FunctionDeclaration and value.class != MethodDeclaration ->
             [ExportedSymbol(
     value.name,
@@ -456,8 +456,8 @@ exported_interface_declarations(values: List[SemanticSymbol]): List[ExportedSymb
     value.class,
     None,
     false,
-    List.new[String](),
-    List.new[Option[String]](),
+    List[String](),
+    List[Option[String]](),
     None,
     value.span,
 ) | exported_interface_declarations(rest)];
@@ -474,8 +474,8 @@ exported_reference(value: TypedDeclaration, rest: List[TypedDeclaration]): List[
     value.class,
     None,
     false,
-    List.new[String](),
-    List.new[Option[String]](),
+    List[String](),
+    List[Option[String]](),
     None,
     value.span,
 ) | interface_exports(rest)];
@@ -485,7 +485,7 @@ exported_reference(value: TypedDeclaration, rest: List[TypedDeclaration]): List[
 @pure
 interface_exports(values: List[TypedDeclaration]): List[ExportedSymbol] ->
     case values {
-        [] -> List.new[ExportedSymbol]();
+        [] -> List[ExportedSymbol]();
         [value | rest] where value.class == ExportDeclaration -> exported_reference(value, rest);
         [_value | rest] -> interface_exports(rest)
     }.
@@ -498,7 +498,7 @@ trait_constant_symbols(
     span: SyntaxSpan,
 ): List[ExportedSymbol] ->
     case values {
-        [] -> List.new[ExportedSymbol]();
+        [] -> List[ExportedSymbol]();
         [value | rest] ->
             [ExportedSymbol(
     value.name,
@@ -507,7 +507,7 @@ trait_constant_symbols(
     Some(owner),
     value.has_default,
     type_parameters,
-    List.new[Option[String]](),
+    List[Option[String]](),
     selected_return_type(value.annotation.valid, value.annotation.syntax.text),
     span,
 ) | trait_constant_symbols(owner, type_parameters, rest, span)]
@@ -521,7 +521,7 @@ trait_method_symbols(
     span: SyntaxSpan,
 ): List[ExportedSymbol] ->
     case values {
-        [] -> List.new[ExportedSymbol]();
+        [] -> List[ExportedSymbol]();
         [value | rest] ->
             [ExportedSymbol(
     value.name,
@@ -539,7 +539,7 @@ trait_method_symbols(
 @pure
 trait_symbols(value: TraitSyntax, type_parameters: List[String]): List[ExportedSymbol] ->
     if {
-        not value.is_public -> List.new[ExportedSymbol]();
+        not value.is_public -> List[ExportedSymbol]();
         true -> append(
             trait_constant_symbols(value.name, type_parameters, value.constants, value.span),
             trait_method_symbols(value.name, type_parameters, value.methods, value.span),
@@ -549,7 +549,7 @@ trait_symbols(value: TraitSyntax, type_parameters: List[String]): List[ExportedS
 @pure
 exported_trait_members(values: List[TypedDeclaration]): List[ExportedSymbol] ->
     case values {
-        [] -> List.new[ExportedSymbol]();
+        [] -> List[ExportedSymbol]();
         [value | rest] ->
             case value.payload {
                 TraitPayload(contract) ->
@@ -576,10 +576,10 @@ type_base(value: String): String ->
 @pure
 union_member_names(value: TypeDeclarationSyntax): List[String] ->
     if {
-        not value.has_representation or not value.representation.valid -> List.new[String]();
+        not value.has_representation or not value.representation.valid -> List[String]();
         true -> let parts = Delimited.split_top_level(value.representation.syntax.text, 124);
         if {
-            parts.length() < 2 -> List.new[String]();
+            parts.length() < 2 -> List[String]();
             true -> union_member_bases(parts)
         }
     }.
@@ -587,17 +587,17 @@ union_member_names(value: TypeDeclarationSyntax): List[String] ->
 @pure
 union_member_bases(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [type_base(value) | union_member_bases(rest)]
     }.
 
 @pure
 payload_parts(value: TypeDeclarationSyntax): List[String] ->
     if {
-        not value.has_representation or not value.representation.valid -> List.new[String]();
+        not value.has_representation or not value.representation.valid -> List[String]();
         true -> let text = String.trim(value.representation.syntax.text);
         if {
-            not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List.new[String]();
+            not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[String]();
             true -> Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44)
         }
     }.
@@ -617,7 +617,7 @@ payload_part_type(value: String): Option[String] ->
 @pure
 payload_types(values: List[String]): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] ->
             case payload_part_type(value) {
                 None -> payload_types(rest);
@@ -658,8 +658,8 @@ sum_member_symbol(
                 Some(owner),
                 false,
                 false,
-                List.new[String](),
-                List.new[Option[String]](),
+                List[String](),
+                List[Option[String]](),
                 Some(owner),
                 fallback_span,
             )
@@ -686,7 +686,7 @@ sum_member_symbols(
     span: SyntaxSpan,
 ): List[ExportedSymbol] ->
     case members {
-        [] -> List.new[ExportedSymbol]();
+        [] -> List[ExportedSymbol]();
         [member | rest] ->
             [sum_member_symbol(owner, member, declarations, span) | sum_member_symbols(owner, rest, declarations, span)]
     }.
@@ -697,7 +697,7 @@ exported_sum_members_at(
     declarations: List[TypedDeclaration],
 ): List[ExportedSymbol] ->
     case values {
-        [] -> List.new[ExportedSymbol]();
+        [] -> List[ExportedSymbol]();
         [value | rest] ->
             case value.payload {
                 TypePayload(declaration) where declaration.valid and declaration.is_public ->
@@ -741,7 +741,7 @@ pub lower(source: SemanticModule): ModuleInterface ->
 @pure
 typed_symbols(values: List[TypedDeclaration]): List[SemanticSymbol] ->
     case values {
-        [] -> List.new[SemanticSymbol]();
+        [] -> List[SemanticSymbol]();
         [value | rest] where value.symbol_name == "" -> typed_symbols(rest);
         [value | rest] ->
             [SemanticSymbol(value.symbol_name, value.class, value.semantic_identity, value.is_public, value.span) | typed_symbols(rest)]

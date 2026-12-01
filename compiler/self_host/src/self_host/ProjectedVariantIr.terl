@@ -21,7 +21,7 @@ lower_layout(value: VariantLayout): IrVariantLayout ->
 @pure
 lower_layouts(values: List[VariantLayout]): List[IrVariantLayout] ->
     case values {
-        [] -> List.new[IrVariantLayout]();
+        [] -> List[IrVariantLayout]();
         [value | rest] -> [lower_layout(value) | lower_layouts(rest)]
     }.
 

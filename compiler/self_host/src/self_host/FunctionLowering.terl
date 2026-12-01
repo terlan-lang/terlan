@@ -27,7 +27,7 @@ without_terminal_dot(source: String): String ->
 
 @pure
 failure(source: DeclarationSyntax, message: String): FunctionSyntax ->
-    FunctionSyntax(false, source.name, "", ParameterParser.parse_all(""), List.new[self_host.TypeSyntax.TypeParse](), TypeParser.parse(""), false, ExpressionParser.parse(""), source.is_public, source.class == ConstFunctionDeclaration, source.span, message).
+    FunctionSyntax(false, source.name, "", ParameterParser.parse_all(""), List[self_host.TypeSyntax.TypeParse](), TypeParser.parse(""), false, ExpressionParser.parse(""), source.is_public, source.class == ConstFunctionDeclaration, source.span, message).
 
 @pure
 matching_parenthesis(source: String, index: Int, depth: Int): Int ->

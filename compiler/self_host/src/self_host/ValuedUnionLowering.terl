@@ -67,7 +67,7 @@ lower_arm(source: String): ValuedUnionArmSyntax ->
 @pure
 lower_arms(values: List[String]): List[ValuedUnionArmSyntax] ->
     case values {
-        [] -> List.new[ValuedUnionArmSyntax]();
+        [] -> List[ValuedUnionArmSyntax]();
         [value | rest] -> [lower_arm(value) | lower_arms(rest)]
     }.
 
@@ -104,7 +104,7 @@ union_arm_text(source: DeclarationSyntax, assignment: Int, supported: Bool): Str
 union_arms(arm_text: String, supported: Bool): List[ValuedUnionArmSyntax] ->
     if {
         supported -> lower_arms(Delimited.split_top_level(arm_text, 124));
-        true -> List.new[ValuedUnionArmSyntax]()
+        true -> List[ValuedUnionArmSyntax]()
     }.
 
 @pure

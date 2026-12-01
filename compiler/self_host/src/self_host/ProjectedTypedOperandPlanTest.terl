@@ -18,7 +18,7 @@ pub operand_types_are_derived_from_parameters_ssa_results_and_literals(): Bool -
     let second = SemanticInstructionPlan("put-tuple", Some("pair"), ["sum", "name"], Some("(Int, String)"));
     let plan = SemanticModulePlan(
         "sample.Typed",
-        List.new[self_host.SelfHostIrSyntax.IrStructLayout](),
+        List[self_host.SelfHostIrSyntax.IrStructLayout](),
         [SemanticFunctionPlan(
             "sample.Typed",
             "pair",
@@ -28,7 +28,7 @@ pub operand_types_are_derived_from_parameters_ssa_results_and_literals(): Bool -
             [SemanticBlockPlan(
                 "entry",
                 [first, second],
-                SemanticTerminatorPlan("return", ["pair"], List.new[String]()),
+                SemanticTerminatorPlan("return", ["pair"], List[String]()),
             )],
             None,
         )],

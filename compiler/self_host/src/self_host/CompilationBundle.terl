@@ -35,7 +35,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List.new[T]()).
+reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
 
 @pure
 contains_module(values: List[BackendModule], name: String): Bool ->
@@ -79,5 +79,5 @@ compile_at(values: List[String], state: BundleState): BundleState ->
 /** Compiles all sources and rejects duplicate module identities deterministically. */
 @pure
 pub compile(values: List[String]): CompilationBundle ->
-    let state = compile_at(values, BundleState(valid = true, modules = List.new[BackendModule](), interfaces = List.new[ModuleInterface](), diagnostics = List.new[BundleDiagnostic]()));
+    let state = compile_at(values, BundleState(valid = true, modules = List[BackendModule](), interfaces = List[ModuleInterface](), diagnostics = List[BundleDiagnostic]()));
     CompilationBundle(state.valid, reverse(state.modules), reverse(state.interfaces), reverse(state.diagnostics)).

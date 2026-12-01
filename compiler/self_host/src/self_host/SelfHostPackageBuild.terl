@@ -1,0 +1,460 @@
+/** Terlan-owned package interface and backend orchestration. */
+module self_host.SelfHostPackageBuild.
+
+import self_host.ProjectedInterfaceCatalog.
+import self_host.SelfHostPackageCache.
+import self_host.SelfHostPackageDependencies.
+import self_host.SelfHostPackageDependencies.{DependencyInterface}.
+import self_host.SelfHostParallelBackendDriver.{BackendWorkerJob}.
+import self_host.SelfHostParallelBackendProcessDriver.
+import self_host.SelfHostParallelInterfaceDriver.
+import self_host.SelfHostParallelInterfaceDriver.{InterfaceWorkerJob}.
+import std.collections.List.
+import std.core.Result.{Err, Ok}.
+import std.core.{Bool, Int, String, Unit}.
+import std.io.{Directory, File}.
+
+struct PackageBuildUnit {
+    identity: String,
+    source: String,
+    interface_output: String,
+    backend_output: String,
+    diagnostic_output: String,
+    source_identity: String,
+    interface_identity: String,
+}.
+
+constructor PackageBuildUnit {
+    (
+        identity: String,
+        source: String,
+        interface_output: String,
+        backend_output: String,
+        diagnostic_output: String,
+        source_identity: String,
+        interface_identity: String,
+    ): PackageBuildUnit -> PackageBuildUnit {
+        identity: identity,
+        source: source,
+        interface_output: interface_output,
+        backend_output: backend_output,
+        diagnostic_output: diagnostic_output,
+        source_identity: source_identity,
+        interface_identity: interface_identity,
+    }
+}.
+
+struct BackendBuildUnit {
+    unit: PackageBuildUnit,
+    dependency_identity: String,
+}.
+
+constructor BackendBuildUnit {
+    (unit: PackageBuildUnit, dependency_identity: String): BackendBuildUnit ->
+        BackendBuildUnit {unit: unit, dependency_identity: dependency_identity}
+}.
+
+@pure
+source_paths(lines: List[String]): List[String] ->
+    case lines {
+        [] -> List[String]();
+        [line | rest] ->
+            let source = String.trim(line);
+            if {
+                source == "" -> source_paths(rest);
+                true -> [source | source_paths(rest)]
+            }
+    }.
+
+units_at(
+    paths: List[String],
+    output: String,
+    compiler_identity: String,
+    index: Int,
+): List[PackageBuildUnit] ->
+    case paths {
+        [] -> List[PackageBuildUnit]();
+        [source | rest] ->
+            let identity = Int.to_string(index);
+            let source_identity = SelfHostPackageCache.source_identity(source);
+            [PackageBuildUnit(
+                identity,
+                source,
+                String.concat([output, "/interfaces/", identity, ".interface"]),
+                String.concat([output, "/modules/", identity, ".abi1.json"]),
+                String.concat([output, "/diagnostics/", identity, ".txt"]),
+                source_identity,
+                SelfHostPackageCache.interface_key(compiler_identity, source_identity),
+            ) | units_at(rest, output, compiler_identity, index + 1)]
+    }.
+
+valid_units(values: List[PackageBuildUnit]): Bool ->
+    case values {
+        [] -> true;
+        [value | rest] ->
+            value.source_identity != ""
+                and value.interface_identity != ""
+                and valid_units(rest)
+    }.
+
+prepare_interfaces(values: List[PackageBuildUnit], cache: String): Unit ->
+    case values {
+        [] -> Unit;
+        [value | rest] ->
+            let _removed = if {
+                File.exists(value.interface_output) -> File.delete(value.interface_output);
+                true -> Ok(Unit)
+            };
+            let _restored = SelfHostPackageCache.restore_interface(
+                cache,
+                value.interface_identity,
+                value.interface_output,
+            );
+            prepare_interfaces(rest, cache)
+    }.
+
+interface_jobs(values: List[PackageBuildUnit]): List[InterfaceWorkerJob] ->
+    case values {
+        [] -> List[InterfaceWorkerJob]();
+        [value | rest] -> if {
+            File.exists(value.interface_output) -> interface_jobs(rest);
+            true -> [InterfaceWorkerJob(value.identity, value.source, value.interface_output)
+                | interface_jobs(rest)]
+        }
+    }.
+
+publish_interfaces(values: List[PackageBuildUnit], cache: String): Bool ->
+    case values {
+        [] -> true;
+        [value | rest] ->
+            SelfHostPackageCache.publish_interface(
+                cache,
+                value.interface_identity,
+                value.interface_output,
+            ) and publish_interfaces(rest, cache)
+    }.
+
+@pure
+interface_paths(values: List[PackageBuildUnit]): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] -> [value.interface_output | interface_paths(rest)]
+    }.
+
+backend_units(
+    values: List[PackageBuildUnit],
+    interfaces: List[DependencyInterface],
+): List[BackendBuildUnit] ->
+    case values {
+        [] -> List[BackendBuildUnit]();
+        [value | rest] ->
+            [BackendBuildUnit(value, SelfHostPackageDependencies.identity(
+                value.source,
+                interfaces,
+            )) | backend_units(rest, interfaces)]
+    }.
+
+valid_backend_units(values: List[BackendBuildUnit]): Bool ->
+    case values {
+        [] -> true;
+        [value | rest] -> value.dependency_identity != "" and valid_backend_units(rest)
+    }.
+
+backend_succeeded(value: BackendBuildUnit): Bool ->
+    if {
+        not File.exists(value.unit.backend_output) -> false;
+        true -> case File.read_text(value.unit.diagnostic_output) {
+            Err(_reason) -> false;
+            Ok(diagnostics) -> diagnostics == ""
+        }
+    }.
+
+prepare_backends(
+    values: List[BackendBuildUnit],
+    compiler_identity: String,
+    cache: String,
+): Unit ->
+    case values {
+        [] -> Unit;
+        [value | rest] ->
+            let key = if {
+                value.dependency_identity == "" -> "";
+                true -> SelfHostPackageCache.backend_key(
+                    compiler_identity,
+                    value.unit.source_identity,
+                    value.dependency_identity,
+                )
+            };
+            let _artifact = if {
+                File.exists(value.unit.backend_output) -> File.delete(value.unit.backend_output);
+                true -> Ok(Unit)
+            };
+            let _diagnostic = if {
+                File.exists(value.unit.diagnostic_output) -> File.delete(value.unit.diagnostic_output);
+                true -> Ok(Unit)
+            };
+            let restored = SelfHostPackageCache.restore_backend(
+                cache,
+                key,
+                value.unit.backend_output,
+            );
+            let _empty_diagnostics = if {
+                restored -> File.write_text(value.unit.diagnostic_output, "");
+                true -> Ok(Unit)
+            };
+            prepare_backends(rest, compiler_identity, cache)
+    }.
+
+backend_jobs(values: List[BackendBuildUnit]): List[BackendWorkerJob] ->
+    case values {
+        [] -> List[BackendWorkerJob]();
+        [value | rest] -> if {
+            File.exists(value.unit.backend_output) -> backend_jobs(rest);
+            true -> [BackendWorkerJob(
+                value.unit.identity,
+                value.unit.source,
+                value.unit.backend_output,
+                value.unit.diagnostic_output,
+            ) | backend_jobs(rest)]
+        }
+    }.
+
+backend_pending_units(values: List[BackendBuildUnit]): List[BackendBuildUnit] ->
+    case values {
+        [] -> List[BackendBuildUnit]();
+        [value | rest] -> if {
+            File.exists(value.unit.backend_output) -> backend_pending_units(rest);
+            true -> [value | backend_pending_units(rest)]
+        }
+    }.
+
+@pure
+take_backend_units(
+    values: List[BackendBuildUnit],
+    count: Int,
+): List[BackendBuildUnit] ->
+    if {
+        count <= 0 -> List[BackendBuildUnit]();
+        true -> case values {
+            [] -> List[BackendBuildUnit]();
+            [value | rest] -> [value | take_backend_units(rest, count - 1)]
+        }
+    }.
+
+@pure
+drop_backend_units(
+    values: List[BackendBuildUnit],
+    count: Int,
+): List[BackendBuildUnit] ->
+    if {
+        count <= 0 -> values;
+        true -> case values {
+            [] -> List[BackendBuildUnit]();
+            [_ | rest] -> drop_backend_units(rest, count - 1)
+        }
+    }.
+
+publish_backends(
+    values: List[BackendBuildUnit],
+    compiler_identity: String,
+    cache: String,
+): Bool ->
+    case values {
+        [] -> true;
+        [value | rest] ->
+            let key = if {
+                value.dependency_identity == "" -> "";
+                true -> SelfHostPackageCache.backend_key(
+                    compiler_identity,
+                    value.unit.source_identity,
+                    value.dependency_identity,
+                )
+            };
+            let current = if {
+                backend_succeeded(value) ->
+                    SelfHostPackageCache.publish_backend(cache, key, value.unit.backend_output);
+                true -> false
+            };
+            let remaining = publish_backends(rest, compiler_identity, cache);
+            current and remaining
+    }.
+
+backends_succeeded(values: List[BackendBuildUnit]): Bool ->
+    case values {
+        [] -> true;
+        [value | rest] -> backend_succeeded(value) and backends_succeeded(rest)
+    }.
+
+run_backend_waves(
+    worker_program: String,
+    interface_manifest: String,
+    values: List[BackendBuildUnit],
+    catalog: ProjectedInterfaceCatalog.InterfaceCatalog,
+    worker_limit: Int,
+    compiler_identity: String,
+    cache: String,
+): Bool ->
+    case values {
+        [] -> true;
+        _ ->
+            let wave = take_backend_units(values, worker_limit);
+            let remaining = drop_backend_units(values, worker_limit);
+            let jobs = backend_jobs(wave);
+            if {
+                not SelfHostParallelBackendProcessDriver.run(
+                    worker_program,
+                    interface_manifest,
+                    jobs,
+                    catalog,
+                    worker_limit,
+                ) -> false;
+                not publish_backends(wave, compiler_identity, cache) -> false;
+                true -> run_backend_waves(
+                    worker_program,
+                    interface_manifest,
+                    remaining,
+                    catalog,
+                    worker_limit,
+                    compiler_identity,
+                    cache,
+                )
+            }
+    }.
+
+@pure
+interface_manifest(values: List[PackageBuildUnit]): String ->
+    case values {
+        [] -> "";
+        [value | rest] ->
+            String.concat([value.interface_output, "\n", interface_manifest(rest)])
+    }.
+
+@pure
+unit_manifest(values: List[PackageBuildUnit]): String ->
+    case values {
+        [] -> "";
+        [value | rest] ->
+            String.concat([
+                value.identity,
+                "\t",
+                value.source,
+                "\n",
+                unit_manifest(rest),
+            ])
+    }.
+
+write(path: String, value: String): Bool ->
+    case File.write_text(path, value) {
+        Err(_reason) -> false;
+        Ok(_unit) -> true
+    }.
+
+initialize(output: String, values: List[PackageBuildUnit]): Bool ->
+    let _root = Directory.create_all(output);
+    let _interfaces = Directory.create_all(String.concat([output, "/interfaces"]));
+    let _modules = Directory.create_all(String.concat([output, "/modules"]));
+    let _diagnostics = Directory.create_all(String.concat([output, "/diagnostics"]));
+    let _stale = File.delete(String.concat([output, "/complete.marker"]));
+    write(String.concat([output, "/units.tsv"]), unit_manifest(values))
+        and write(
+            String.concat([output, "/interfaces.manifest"]),
+            interface_manifest(values),
+        ).
+
+run_backend(
+    worker_program: String,
+    output: String,
+    values: List[PackageBuildUnit],
+    worker_limit: Int,
+    compiler_identity: String,
+    cache: String,
+    interface_job_count: Int,
+): Bool ->
+    let manifest = String.concat([output, "/interfaces.manifest"]);
+    let catalog = ProjectedInterfaceCatalog.load(manifest);
+    let paths = interface_paths(values);
+    case SelfHostPackageDependencies.load(paths) {
+        Err(_reason) -> false;
+        Ok(dependencies) ->
+            let backend_values = backend_units(values, dependencies);
+            let _prepared = prepare_backends(backend_values, compiler_identity, cache);
+            let pending = backend_pending_units(backend_values);
+            let jobs = backend_jobs(pending);
+            let backend_job_count = List.length(jobs);
+            let compiled = if {
+                List.is_empty(jobs) -> true;
+                true -> run_backend_waves(
+                    worker_program,
+                    manifest,
+                    pending,
+                    catalog,
+                    worker_limit,
+                    compiler_identity,
+                    cache,
+                )
+            };
+            let published = catalog.valid
+                and valid_backend_units(backend_values)
+                and compiled
+                and backends_succeeded(backend_values);
+            if {
+                not published -> false;
+                true -> write(
+            String.concat([output, "/incremental.tsv"]),
+            String.concat([
+                "schema\tterlan.self-host.incremental-build/v1\n",
+                "interface-jobs\t",
+                Int.to_string(interface_job_count),
+                "\nbackend-jobs\t",
+                Int.to_string(backend_job_count),
+                "\n",
+            ]),
+                )
+            }
+    }.
+
+/** Builds one explicit source closure and commits completion last. */
+pub run(
+    worker_program: String,
+    compiler_identity: String,
+    sources_manifest: String,
+    output: String,
+    cache: String,
+    worker_limit: Int,
+): Bool ->
+    case File.read_text(sources_manifest) {
+        Err(_reason) -> false;
+        Ok(source) ->
+            let values = units_at(
+                source_paths(String.split(source, "\n")),
+                output,
+                compiler_identity,
+                0,
+            );
+            if {
+                List.is_empty(values) or not valid_units(values) -> false;
+                not initialize(output, values) -> false;
+                true ->
+                    let _prepared = prepare_interfaces(values, cache);
+                    let jobs = interface_jobs(values);
+                    if {
+                        not List.is_empty(jobs) and not SelfHostParallelInterfaceDriver.run(
+                            worker_program, jobs, worker_limit,
+                        ) -> false;
+                        not publish_interfaces(values, cache) -> false;
+                        not run_backend(
+                            worker_program,
+                            output,
+                            values,
+                            worker_limit,
+                            compiler_identity,
+                            cache,
+                            List.length(jobs),
+                        ) -> false;
+                        true -> write(
+                            String.concat([output, "/complete.marker"]),
+                            "complete\n",
+                        )
+                    }
+            }
+    }.

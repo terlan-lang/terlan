@@ -231,7 +231,7 @@ embedded_if_two_blocks(
             SemanticBlockPlan(
                 first_body_label,
                 first_body_plan.instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 second_condition_label,
@@ -245,12 +245,12 @@ embedded_if_two_blocks(
             SemanticBlockPlan(
                 second_body_label,
                 second_body_plan.instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 unreachable_label,
-                List.new[SemanticInstructionPlan](),
-                SemanticTerminatorPlan("unreachable", List.new[String](), List.new[String]()),
+                List[SemanticInstructionPlan](),
+                SemanticTerminatorPlan("unreachable", List[String](), List[String]()),
             ),
             SemanticBlockPlan(
                 join_label,
@@ -267,7 +267,7 @@ embedded_if_two_blocks(
                         result_type,
                     ),
                 ],
-                SemanticTerminatorPlan("jump", List.new[String](), [join_target]),
+                SemanticTerminatorPlan("jump", List[String](), [join_target]),
             ),
         ],
         result,
@@ -521,7 +521,7 @@ embedded_if_three_blocks(
             SemanticBlockPlan(
                 first_body_label,
                 first_body_plan.instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 second_condition_label,
@@ -535,7 +535,7 @@ embedded_if_three_blocks(
             SemanticBlockPlan(
                 second_body_label,
                 second_body_plan.instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 third_condition_label,
@@ -549,12 +549,12 @@ embedded_if_three_blocks(
             SemanticBlockPlan(
                 third_body_label,
                 third_body_plan.instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 unreachable_label,
-                List.new[SemanticInstructionPlan](),
-                SemanticTerminatorPlan("unreachable", List.new[String](), List.new[String]()),
+                List[SemanticInstructionPlan](),
+                SemanticTerminatorPlan("unreachable", List[String](), List[String]()),
             ),
             SemanticBlockPlan(
                 join_label,
@@ -573,7 +573,7 @@ embedded_if_three_blocks(
                         result_type,
                     ),
                 ],
-                SemanticTerminatorPlan("jump", List.new[String](), [join_target]),
+                SemanticTerminatorPlan("jump", List[String](), [join_target]),
             ),
         ],
         result,
@@ -884,7 +884,7 @@ embedded_if_four_blocks(
             SemanticBlockPlan(
                 first_body_label,
                 first_body_plan.instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 second_condition_label,
@@ -898,7 +898,7 @@ embedded_if_four_blocks(
             SemanticBlockPlan(
                 second_body_label,
                 second_body_plan.instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 third_condition_label,
@@ -912,7 +912,7 @@ embedded_if_four_blocks(
             SemanticBlockPlan(
                 third_body_label,
                 third_body_plan.instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 fourth_condition_label,
@@ -926,12 +926,12 @@ embedded_if_four_blocks(
             SemanticBlockPlan(
                 fourth_body_label,
                 fourth_body_plan.instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 unreachable_label,
-                List.new[SemanticInstructionPlan](),
-                SemanticTerminatorPlan("unreachable", List.new[String](), List.new[String]()),
+                List[SemanticInstructionPlan](),
+                SemanticTerminatorPlan("unreachable", List[String](), List[String]()),
             ),
             SemanticBlockPlan(
                 join_label,
@@ -952,7 +952,7 @@ embedded_if_four_blocks(
                         result_type,
                     ),
                 ],
-                SemanticTerminatorPlan("jump", List.new[String](), [join_target]),
+                SemanticTerminatorPlan("jump", List[String](), [join_target]),
             ),
         ],
         result,
@@ -1178,7 +1178,7 @@ pub root_embedded_if_blocks(
         0,
         "entry",
         "root_if_",
-        List.new[SemanticInstructionPlan](),
+        List[SemanticInstructionPlan](),
         "root_return",
         facts,
         parameters,
@@ -1190,8 +1190,8 @@ pub root_embedded_if_blocks(
                     [
                         SemanticBlockPlan(
                             "root_return",
-                            List.new[SemanticInstructionPlan](),
-                            SemanticTerminatorPlan("return", [embedded.result], List.new[String]()),
+                            List[SemanticInstructionPlan](),
+                            SemanticTerminatorPlan("return", [embedded.result], List[String]()),
                         ),
                     ],
                 ),
@@ -1495,7 +1495,7 @@ embedded_case_two_blocks(
             SemanticBlockPlan(
                 entry_label,
                 concat_instructions(entry_instructions, subject_plan.instructions),
-                SemanticTerminatorPlan("jump", List.new[String](), [first_pattern_label]),
+                SemanticTerminatorPlan("jump", List[String](), [first_pattern_label]),
             ),
             SemanticBlockPlan(
                 first_pattern_label,
@@ -1517,7 +1517,7 @@ embedded_case_two_blocks(
             SemanticBlockPlan(
                 first_body_label,
                 concat_instructions(first_bindings, first_body_plan.instructions),
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 second_pattern_label,
@@ -1539,12 +1539,12 @@ embedded_case_two_blocks(
             SemanticBlockPlan(
                 second_body_label,
                 concat_instructions(second_bindings, second_body_plan.instructions),
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
             SemanticBlockPlan(
                 unreachable_label,
-                List.new[SemanticInstructionPlan](),
-                SemanticTerminatorPlan("unreachable", List.new[String](), List.new[String]()),
+                List[SemanticInstructionPlan](),
+                SemanticTerminatorPlan("unreachable", List[String](), List[String]()),
             ),
             SemanticBlockPlan(
                 join_label,
@@ -1561,7 +1561,7 @@ embedded_case_two_blocks(
                         result_type,
                     ),
                 ],
-                SemanticTerminatorPlan("jump", List.new[String](), [join_target]),
+                SemanticTerminatorPlan("jump", List[String](), [join_target]),
             ),
         ],
         result,
@@ -1805,7 +1805,7 @@ general_case_clause_plans(
     parameters: List[IrParameter],
 ): Option[List[GeneralCaseClausePlan]] ->
     case values {
-        [] -> Some(List.new[GeneralCaseClausePlan]());
+        [] -> Some(List[GeneralCaseClausePlan]());
         [clause | rest] -> case clause.children {
             [pattern, body] -> general_case_clause_supported(
                 shallow_pattern_supported(pattern),
@@ -1920,7 +1920,7 @@ general_case_clause_bound(
         parameters,
     );
     let body_bindings = case guard_plan {
-        Some(_) -> List.new[SemanticInstructionPlan]();
+        Some(_) -> List[SemanticInstructionPlan]();
         None -> bindings
     };
     let embedded = general_embedded_control_at(
@@ -1975,7 +1975,7 @@ general_case_body_blocks(
             SemanticBlockPlan(
                 general_case_label(label_prefix, "body_", value.index),
                 body_instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
         ]
     }.
@@ -2010,7 +2010,7 @@ general_case_guard_blocks(
                 ),
             ),
         ];
-        None -> List.new[SemanticBlockPlan]()
+        None -> List[SemanticBlockPlan]()
     }.
 
 general_case_clause_blocks(
@@ -2021,7 +2021,7 @@ general_case_clause_blocks(
     unreachable_label: String,
 ): List[SemanticBlockPlan] ->
     case values {
-        [] -> List.new[SemanticBlockPlan]();
+        [] -> List[SemanticBlockPlan]();
         [value | rest] ->
             let environment = general_case_environment(label_prefix, value.index);
             let matched = general_case_match(label_prefix, value.index);
@@ -2071,7 +2071,7 @@ general_case_clause_blocks(
 
 general_case_phi_operands(values: List[GeneralCaseClausePlan], label_prefix: String): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> general_case_phi_value(
             value,
             general_case_phi_operands(rest, label_prefix),
@@ -2118,7 +2118,7 @@ general_case_blocks(
                         concat_instructions(entry_instructions, subject.instructions),
                         SemanticTerminatorPlan(
                             "jump",
-                            List.new[String](),
+                            List[String](),
                             [general_case_label(label_prefix, "pattern_", 0)],
                         ),
                     ),
@@ -2134,8 +2134,8 @@ general_case_blocks(
                     [
                         SemanticBlockPlan(
                             unreachable_label,
-                            List.new[SemanticInstructionPlan](),
-                            SemanticTerminatorPlan("unreachable", List.new[String](), List.new[String]()),
+                            List[SemanticInstructionPlan](),
+                            SemanticTerminatorPlan("unreachable", List[String](), List[String]()),
                         ),
                         SemanticBlockPlan(
                             join_label,
@@ -2147,7 +2147,7 @@ general_case_blocks(
                                     resolved_or_dynamic(expression_type(node, facts, parameters)),
                                 ),
                             ],
-                            SemanticTerminatorPlan("jump", List.new[String](), [join_target]),
+                            SemanticTerminatorPlan("jump", List[String](), [join_target]),
                         ),
                     ],
                 ),
@@ -2278,7 +2278,7 @@ pub root_embedded_case_blocks(
         0,
         "entry",
         "root_case_",
-        List.new[SemanticInstructionPlan](),
+        List[SemanticInstructionPlan](),
         "root_case_return",
         facts,
         parameters,
@@ -2288,8 +2288,8 @@ pub root_embedded_case_blocks(
             [
                 SemanticBlockPlan(
                     "root_case_return",
-                    List.new[SemanticInstructionPlan](),
-                    SemanticTerminatorPlan("return", [embedded.result], List.new[String]()),
+                    List[SemanticInstructionPlan](),
+                    SemanticTerminatorPlan("return", [embedded.result], List[String]()),
                 ),
             ],
         ));
@@ -2328,7 +2328,7 @@ general_if_clause_plans(
     parameters: List[IrParameter],
 ): Option[List[GeneralIfClausePlan]] ->
     case values {
-        [] -> Some(List.new[GeneralIfClausePlan]());
+        [] -> Some(List[GeneralIfClausePlan]());
         [clause | rest] -> general_if_clause_pair(
             expression_node_pair(clause.children),
             clause,
@@ -2389,7 +2389,7 @@ general_if_clause_bound(
         body_id,
         body_label,
         embedded_label(body_label, "_"),
-        List.new[SemanticInstructionPlan](),
+        List[SemanticInstructionPlan](),
         join_label,
         facts,
         parameters,
@@ -2431,7 +2431,7 @@ general_if_body_blocks(
             SemanticBlockPlan(
                 general_case_label(label_prefix, "body_", value.index),
                 value.body.instructions,
-                SemanticTerminatorPlan("jump", List.new[String](), [join_label]),
+                SemanticTerminatorPlan("jump", List[String](), [join_label]),
             ),
         ]
     }.
@@ -2443,7 +2443,7 @@ general_if_clause_blocks(
     unreachable_label: String,
 ): List[SemanticBlockPlan] ->
     case values {
-        [] -> List.new[SemanticBlockPlan]();
+        [] -> List[SemanticBlockPlan]();
         [value | rest] ->
             let body_label = general_case_label(label_prefix, "body_", value.index);
             concat_blocks(
@@ -2467,7 +2467,7 @@ general_if_clause_blocks(
 
 general_if_phi_operands(values: List[GeneralIfClausePlan], label_prefix: String): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> general_if_phi_value(
             value,
             general_if_phi_operands(rest, label_prefix),
@@ -2510,7 +2510,7 @@ general_if_blocks(
                     entry_instructions,
                     SemanticTerminatorPlan(
                         "jump",
-                        List.new[String](),
+                        List[String](),
                         [general_case_label(label_prefix, "condition_", 0)],
                     ),
                 ),
@@ -2520,8 +2520,8 @@ general_if_blocks(
                 [
                     SemanticBlockPlan(
                         unreachable_label,
-                        List.new[SemanticInstructionPlan](),
-                        SemanticTerminatorPlan("unreachable", List.new[String](), List.new[String]()),
+                        List[SemanticInstructionPlan](),
+                        SemanticTerminatorPlan("unreachable", List[String](), List[String]()),
                     ),
                     SemanticBlockPlan(
                         join_label,
@@ -2533,7 +2533,7 @@ general_if_blocks(
                                 resolved_or_dynamic(expression_type(node, facts, parameters)),
                             ),
                         ],
-                        SemanticTerminatorPlan("jump", List.new[String](), [join_target]),
+                        SemanticTerminatorPlan("jump", List[String](), [join_target]),
                     ),
                 ],
             ),
@@ -2608,7 +2608,7 @@ general_if_continuation_or_linear(
                     SemanticBlockPlan(
                         entry_label,
                         concat_instructions(entry_instructions, plan.instructions),
-                        SemanticTerminatorPlan("jump", List.new[String](), [join_target]),
+                        SemanticTerminatorPlan("jump", List[String](), [join_target]),
                     ),
                 ],
                 plan.result,
@@ -2820,7 +2820,7 @@ refutable_let_tail(
 ): Option[RefutableLetParts] ->
     case valid {
         true -> Some(RefutableLetParts(
-            List.new[ProjectedExpressionNode](),
+            List[ProjectedExpressionNode](),
             fallback,
             continuation,
             fallback_id,
@@ -3136,8 +3136,8 @@ refutable_root_blocks(plan: Option[EmbeddedBranchPlan]): Option[List[SemanticBlo
             [
                 SemanticBlockPlan(
                     "root_refutable_return",
-                    List.new[SemanticInstructionPlan](),
-                    SemanticTerminatorPlan("return", [value.result], List.new[String]()),
+                    List[SemanticInstructionPlan](),
+                    SemanticTerminatorPlan("return", [value.result], List[String]()),
                 ),
             ],
         ));
@@ -3155,7 +3155,7 @@ pub root_refutable_let_blocks(
         0,
         "entry",
         "root_refutable_",
-        List.new[SemanticInstructionPlan](),
+        List[SemanticInstructionPlan](),
         "root_refutable_return",
         facts,
         parameters,

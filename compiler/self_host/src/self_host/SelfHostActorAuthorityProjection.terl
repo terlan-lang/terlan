@@ -108,7 +108,7 @@ direct_entries_at(values: List[ActorCalleeEntry], suspension: ActorSuspendingCal
 direct_entries(values: List[ActorCalleeEntry], suspension: ActorSuspendingCallFact): Result[List[ActorCalleeEntry], String] ->
     case values {
         [] -> Err("static actor call has no callee entry");
-        [_ | _] -> case direct_entries_at(values, suspension, List.new[ActorCalleeEntry]()) {
+        [_ | _] -> case direct_entries_at(values, suspension, List[ActorCalleeEntry]()) {
             Err(reason) -> Err(reason);
             Ok(valid) -> if {
                 not same_size(valid, suspension.profile.entries) -> Err("static actor call does not cover its complete suspension profile");

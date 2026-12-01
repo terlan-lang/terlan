@@ -57,7 +57,7 @@ qualified_types(
     alias: String,
 ): List[String] ->
     case symbols {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] where is_type_symbol(value) -> append([
             String.concat([module_name, ".", value.name]),
             String.concat([alias, ".", value.name]),
@@ -73,7 +73,7 @@ imported_interface_types(value: ResolvedImport, interfaces: List[ModuleInterface
             value.source_module,
             module_alias(value.source_module),
         );
-        None -> List.new[String]()
+        None -> List[String]()
     }.
 
 @pure
@@ -123,11 +123,11 @@ import_types(
     owner: String,
 ): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> import_head(value, rest, interfaces, owner)
     }.
 
 /** Returns unique type identities visible to one resolved module. */
 @pure
 pub for_module(source: ResolvedCompilationBundle, owner: String): List[String] ->
-    unique(import_types(source.imports, source.interfaces, owner), List.new[String]()).
+    unique(import_types(source.imports, source.interfaces, owner), List[String]()).

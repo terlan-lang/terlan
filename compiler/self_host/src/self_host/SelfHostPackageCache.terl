@@ -1,0 +1,82 @@
+/** Content-addressed cache for self-hosted package interface and backend units. */
+module self_host.SelfHostPackageCache.
+
+import std.collections.List.
+import std.core.Result.{Err, Ok}.
+import std.core.{String, Unit}.
+import std.crypto.Hash.
+import std.io.{Directory, File}.
+
+@pure
+pub interface_key(authority_identity: String, source_identity: String): String ->
+    Hash.sha256_domain_framed(
+        "terlan.self-host.interface-cache/v2",
+        [authority_identity, source_identity],
+    ).
+
+@pure
+pub backend_key(
+    authority_identity: String,
+    source_identity: String,
+    catalog_identity: String,
+): String ->
+    Hash.sha256_domain_framed(
+        "terlan.self-host.backend-cache/v1",
+        [authority_identity, source_identity, catalog_identity, "terlan-vm"],
+    ).
+
+pub source_identity(path: String): String ->
+    case Hash.sha256_file(path) {
+        Err(_reason) -> "";
+        Ok(identity) -> identity
+    }.
+
+@pure
+cache_path(root: String, category: String, key: String, suffix: String): String ->
+    String.concat([root, "/", category, "/", key, suffix]).
+
+same_file(left: String, right: String): Bool ->
+    when {
+        Ok(left_identity) <- Hash.sha256_file(left);
+        Ok(right_identity) <- Hash.sha256_file(right)
+    } else {
+        _ -> false
+    };
+    left_identity == right_identity.
+
+restore(root: String, category: String, key: String, suffix: String, output: String): Bool ->
+    let cached = cache_path(root, category, key, suffix);
+    if {
+        key == "" or not File.exists(cached) -> false;
+        true ->
+            let _removed = if { File.exists(output) -> File.delete(output); true -> Ok(Unit) };
+            case File.copy(cached, output) {
+                Err(_reason) -> false;
+                Ok(_unit) -> true
+            }
+    }.
+
+publish(root: String, category: String, key: String, suffix: String, input: String): Bool ->
+    let directory = String.concat([root, "/", category]);
+    let cached = cache_path(root, category, key, suffix);
+    let _created = Directory.create_all(directory);
+    if {
+        key == "" or not File.exists(input) -> false;
+        File.exists(cached) -> same_file(input, cached);
+        true -> case File.copy(input, cached) {
+            Ok(_unit) -> true;
+            Err(_reason) -> File.exists(cached) and same_file(input, cached)
+        }
+    }.
+
+pub restore_interface(root: String, key: String, output: String): Bool ->
+    restore(root, "interfaces", key, ".interface", output).
+
+pub publish_interface(root: String, key: String, input: String): Bool ->
+    publish(root, "interfaces", key, ".interface", input).
+
+pub restore_backend(root: String, key: String, output: String): Bool ->
+    restore(root, "backend", key, ".abi1.json", output).
+
+pub publish_backend(root: String, key: String, input: String): Bool ->
+    publish(root, "backend", key, ".abi1.json", input).

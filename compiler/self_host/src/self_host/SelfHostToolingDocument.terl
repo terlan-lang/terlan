@@ -84,7 +84,7 @@ tooling_tokens(
     previous_end: Int,
 ): List[ToolingToken] ->
     case values {
-        [] -> List.new[ToolingToken]();
+        [] -> List[ToolingToken]();
         [value | rest] -> [ToolingToken(
             value.category,
             value.terminal,

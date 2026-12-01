@@ -49,7 +49,7 @@ is_trivia(value: CanonicalToken): Bool ->
 @pure
 import_tokens(values: List[CanonicalToken], found: Bool): List[CanonicalToken] ->
     case values {
-        [] -> List.new[CanonicalToken]();
+        [] -> List[CanonicalToken]();
         [value | rest] -> if {
             found -> [value | import_tokens(rest, true)];
             value.terminal == "import" -> [value | import_tokens(rest, true)];
@@ -88,9 +88,9 @@ reverse(values: List[String], output: List[String]): List[String] ->
 @pure
 selected_values(values: List[CanonicalToken], current: String, output: List[String]): List[String] ->
     case values {
-        [] -> reverse(prepend_if_present(current, output), List.new[String]());
+        [] -> reverse(prepend_if_present(current, output), List[String]());
         [value | rest] -> if {
-            value.terminal == "}" -> reverse(prepend_if_present(current, output), List.new[String]());
+            value.terminal == "}" -> reverse(prepend_if_present(current, output), List[String]());
             value.terminal == "," -> selected_values(rest, "", prepend_if_present(current, output));
             is_trivia(value) -> selected_values(rest, current, output);
             true -> selected_values(rest, String.concat([current, value.text]), output)
@@ -100,7 +100,7 @@ selected_values(values: List[CanonicalToken], current: String, output: List[Stri
 @pure
 selected_after_open(values: List[CanonicalToken]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> if {
             value.terminal == "{" or value.terminal == "nominal-keyed-{" -> selected_values(rest, "", []);
             true -> selected_after_open(rest)
@@ -123,7 +123,7 @@ entry(value: TokenSegment): Option[ImportEntry] ->
 @pure
 entries(values: List[TokenSegment]): List[ImportEntry] ->
     case values {
-        [] -> List.new[ImportEntry]();
+        [] -> List[ImportEntry]();
         [value | rest] -> case entry(value) {
             None -> entries(rest);
             Some(import_entry) -> [import_entry | entries(rest)]
@@ -171,7 +171,7 @@ contains(value: String, values: List[String]): Bool ->
 @pure
 duplicate_imports(values: List[ImportEntry], seen: List[String], path: String, source: String): List[LintDiagnostic] ->
     case values {
-        [] -> List.new[LintDiagnostic]();
+        [] -> List[LintDiagnostic]();
         [value | rest] -> if {
             contains(value.key, seen) -> [diagnostic(
                 path,
@@ -195,7 +195,7 @@ has_duplicate(values: List[String]): Bool ->
 @pure
 duplicate_selected(values: List[ImportEntry], path: String, source: String): List[LintDiagnostic] ->
     case values {
-        [] -> List.new[LintDiagnostic]();
+        [] -> List[LintDiagnostic]();
         [value | rest] -> if {
             has_duplicate(value.selected) -> [diagnostic(
                 path,
@@ -225,7 +225,7 @@ string_less(left: String, right: String): Bool -> string_less_at(left, right, 0)
 @pure
 import_sort(values: List[ImportEntry], previous: Option[String], path: String, source: String): List[LintDiagnostic] ->
     case values {
-        [] -> List.new[LintDiagnostic]();
+        [] -> List[LintDiagnostic]();
         [value | rest] -> case previous {
             Some(previous_key) where string_less(value.key, previous_key) -> [diagnostic(
                 path,
@@ -250,7 +250,7 @@ selected_unsorted(values: List[String]): Bool ->
 @pure
 selected_sort(values: List[ImportEntry], path: String, source: String): List[LintDiagnostic] ->
     case values {
-        [] -> List.new[LintDiagnostic]();
+        [] -> List[LintDiagnostic]();
         [value | rest] -> if {
             selected_unsorted(value.selected) -> [diagnostic(
                 path,

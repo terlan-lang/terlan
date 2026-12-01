@@ -152,11 +152,11 @@ effects(
     functions: List[IrFunction],
 ): List[ActorCallableEffect] ->
     case seeds {
-        [] -> List.new[ActorCallableEffect]();
+        [] -> List[ActorCallableEffect]();
         [seed | rest] -> let calls = callees(
             seed.identity,
             edges,
-            List.new[ActorCallableIdentity](),
+            List[ActorCallableIdentity](),
         );
         [ActorCallableEffect(
             seed.identity,

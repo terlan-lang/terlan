@@ -136,12 +136,12 @@ member_at(source: String, segment: TokenSegment, rest: List[TokenSegment], state
 @pure
 members_at(source: String, segments: List[TokenSegment], state: Members): Members ->
     case segments {
-        [] -> Members(valid = state.valid, constants = reverse_at(state.constants, List.new[ImplConstantSyntax]()), methods = reverse_at(state.methods, List.new[FunctionSyntax]()), message = state.message);
+        [] -> Members(valid = state.valid, constants = reverse_at(state.constants, List[ImplConstantSyntax]()), methods = reverse_at(state.methods, List[FunctionSyntax]()), message = state.message);
         [segment | rest] -> member_at(source, segment, rest, state)
     }.
 
 @pure
-empty_members(): Members -> Members(valid = true, constants = List.new[ImplConstantSyntax](), methods = List.new[FunctionSyntax](), message = "").
+empty_members(): Members -> Members(valid = true, constants = List[ImplConstantSyntax](), methods = List[FunctionSyntax](), message = "").
 
 @pure
 without_public(text: String): String ->

@@ -13,7 +13,7 @@ import self_host.TypeParser.
 @pure
 parse_values(values: List[String]): List[TypeParse] ->
     case values {
-        [] -> List.new[TypeParse]();
+        [] -> List[TypeParse]();
         [value | rest] -> [TypeParser.parse(String.trim(value)) | parse_values(rest)]
     }.
 
@@ -33,13 +33,13 @@ first_error(values: List[TypeParse]): String ->
 pub parse(source: String): CallableConstraints ->
     let value = String.trim(source);
     if {
-        value == "" -> CallableConstraints(true, List.new[TypeParse](), "");
+        value == "" -> CallableConstraints(true, List[TypeParse](), "");
         not String.starts_with(value, "[") or not String.ends_with(value, "]") ->
-            CallableConstraints(false, List.new[TypeParse](), "callable constraints must use `[Type, ...]`");
+            CallableConstraints(false, List[TypeParse](), "callable constraints must use `[Type, ...]`");
         true ->
             let body = String.trim(value.utf8_slice(1, value.byte_size() - 2));
             let constraints = if {
-                body == "" -> List.new[TypeParse]();
+                body == "" -> List[TypeParse]();
                 true -> parse_values(Delimited.split_top_level(body, 44))
             };
             if {

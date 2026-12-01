@@ -65,4 +65,4 @@ derive_at(
 /** Returns one stable, source-ordered profile per outward-suspending callable. */
 @pure
 pub derive(value: ActorIrPlan): List[ActorSuspensionProfile] ->
-    derive_at(value.continuations, List.new[ActorSuspensionProfile]()).
+    derive_at(value.continuations, List[ActorSuspensionProfile]()).

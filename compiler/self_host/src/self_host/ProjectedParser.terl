@@ -60,7 +60,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List.new[T]()).
+reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
 
 @pure
 is_end(token: ProjectedCanonicalToken): Bool ->
@@ -182,7 +182,7 @@ scan(values: List[ProjectedCanonicalToken], state: SegmentState): SegmentState -
         [] -> scan_complete(state);
         [value | rest] ->
             if {
-                is_end(value) -> scan(List.new[ProjectedCanonicalToken](), state);
+                is_end(value) -> scan(List[ProjectedCanonicalToken](), state);
                 true -> scan_value(value, rest, state)
             }
     }.
@@ -190,7 +190,7 @@ scan(values: List[ProjectedCanonicalToken], state: SegmentState): SegmentState -
 /** Splits projected tokens only at ordinary depth-zero declaration dots. */
 @pure
 pub segments(values: List[ProjectedCanonicalToken]): List[ProjectedSegment] ->
-    reverse(scan(values, SegmentState(parens = 0, brackets = 0, braces = 0, start_byte = 0, has_start = false, has_significant = false, last_end = 0, segments = List.new[ProjectedSegment]())).segments).
+    reverse(scan(values, SegmentState(parens = 0, brackets = 0, braces = 0, start_byte = 0, has_start = false, has_significant = false, last_end = 0, segments = List[ProjectedSegment]())).segments).
 
 @pure
 module_name(head: String): String ->
@@ -273,5 +273,5 @@ parse_message(concrete_valid: Bool, concrete_message: String, saw_module: Bool, 
 @pure
 pub parse(source: String, values: List[ProjectedCanonicalToken]): ProjectedSurfaceModule ->
     let concrete = ConcreteSyntaxParser.parse(values);
-    let state = lower_segments(source, segments(values), ModuleState(saw_module = false, valid = true, name = "", declarations = List.new[ProjectedSurfaceDeclaration](), message = ""));
+    let state = lower_segments(source, segments(values), ModuleState(saw_module = false, valid = true, name = "", declarations = List[ProjectedSurfaceDeclaration](), message = ""));
     ProjectedSurfaceModule(state.valid and state.saw_module and concrete.valid, state.name, reverse(state.declarations), parse_message(concrete.valid, concrete.message, state.saw_module, state.message)).

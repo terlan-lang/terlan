@@ -84,7 +84,7 @@ declared_in_scope(name: String, depth: Int, values: List[BindingDeclaration]): B
 @pure
 drop_scope(depth: Int, values: List[BindingDeclaration]): List[BindingDeclaration] ->
     case values {
-        [] -> List.new[BindingDeclaration]();
+        [] -> List[BindingDeclaration]();
         [value | rest] ->
             if {
                 value.scope_depth == depth -> drop_scope(depth, rest);
@@ -231,10 +231,10 @@ pub resolve(events: List[BindingEvent]): BindingResolution ->
         walk(
             events,
             BindingState(
-                active = List.new[BindingDeclaration](),
-                declarations = List.new[BindingDeclaration](),
-                references = List.new[BindingReference](),
-                diagnostics = List.new[BindingDiagnostic](),
+                active = List[BindingDeclaration](),
+                declarations = List[BindingDeclaration](),
+                references = List[BindingReference](),
+                diagnostics = List[BindingDiagnostic](),
                 depth = 0,
             ),
         );
@@ -248,7 +248,7 @@ pub resolve(events: List[BindingEvent]): BindingResolution ->
 ) | state.diagnostics]
         };
     BindingResolution(
-        declarations = reverse_declarations(state.declarations, List.new[BindingDeclaration]()),
-        references = reverse_references(state.references, List.new[BindingReference]()),
-        diagnostics = reverse_diagnostics(diagnostics, List.new[BindingDiagnostic]()),
+        declarations = reverse_declarations(state.declarations, List[BindingDeclaration]()),
+        references = reverse_references(state.references, List[BindingReference]()),
+        diagnostics = reverse_diagnostics(diagnostics, List[BindingDiagnostic]()),
     ).

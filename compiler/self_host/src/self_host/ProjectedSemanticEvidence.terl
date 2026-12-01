@@ -39,7 +39,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 callable_rows_at(values: List[CallableDeclaration], output: List[String]): List[String] ->
@@ -66,7 +66,7 @@ callable_rows_at(values: List[CallableDeclaration], output: List[String]): List[
 
 @pure
 callable_rows(values: List[CallableDeclaration]): List[String] ->
-    callable_rows_at(values, List.new[String]()).
+    callable_rows_at(values, List[String]()).
 
 @pure
 declaration_rows_at(values: List[BindingDeclaration], output: List[String]): List[String] ->
@@ -81,7 +81,7 @@ declaration_rows_at(values: List[BindingDeclaration], output: List[String]): Lis
 
 @pure
 declaration_rows(values: List[BindingDeclaration]): List[String] ->
-    declaration_rows_at(values, List.new[String]()).
+    declaration_rows_at(values, List[String]()).
 
 @pure
 reference_rows_at(values: List[BindingReference], output: List[String]): List[String] ->
@@ -106,7 +106,7 @@ reference_rows_at(values: List[BindingReference], output: List[String]): List[St
 
 @pure
 reference_rows(values: List[BindingReference]): List[String] ->
-    reference_rows_at(values, List.new[String]()).
+    reference_rows_at(values, List[String]()).
 
 @pure
 binding_diagnostic_rows_at(values: List[BindingDiagnostic], output: List[String]): List[String] ->
@@ -121,7 +121,7 @@ binding_diagnostic_rows_at(values: List[BindingDiagnostic], output: List[String]
 
 @pure
 binding_diagnostic_rows(values: List[BindingDiagnostic]): List[String] ->
-    binding_diagnostic_rows_at(values, List.new[String]()).
+    binding_diagnostic_rows_at(values, List[String]()).
 
 @pure
 fact_rows_at(values: List[InferredTypeFact], output: List[String]): List[String] ->
@@ -146,7 +146,7 @@ fact_rows_at(values: List[InferredTypeFact], output: List[String]): List[String]
 
 @pure
 fact_rows(values: List[InferredTypeFact]): List[String] ->
-    fact_rows_at(values, List.new[String]()).
+    fact_rows_at(values, List[String]()).
 
 @pure
 type_diagnostic_rows_at(
@@ -164,7 +164,7 @@ type_diagnostic_rows_at(
 
 @pure
 type_diagnostic_rows(values: List[TypeConstraintDiagnostic]): List[String] ->
-    type_diagnostic_rows_at(values, List.new[String]()).
+    type_diagnostic_rows_at(values, List[String]()).
 
 @pure
 append_strings(left: List[String], right: List[String]): List[String] ->
@@ -201,7 +201,7 @@ signature_parameter_type(value: ProjectedParameterTree): Option[String] ->
 @pure
 signature_parameter_types(values: List[ProjectedParameterTree]): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] -> [signature_parameter_type(value) | signature_parameter_types(rest)]
     }.
 
@@ -211,7 +211,7 @@ signature_callables(
     signatures: List[ProjectedCallableSignature],
 ): List[CallableDeclaration] ->
     case values {
-        [] -> List.new[CallableDeclaration]();
+        [] -> List[CallableDeclaration]();
         [value | rest] ->
             [signature_callable(value, signatures) | signature_callables(rest, signatures)]
     }.
@@ -282,7 +282,7 @@ supplemental_rows(semantics: LocalSemanticResult): String ->
  * Emits byte-comparable callable and immutable-binding semantic evidence.
  */
 pub common(frontend: ProjectedFrontendModule): String ->
-    let interfaces = List.new[ModuleInterface]();
+    let interfaces = List[ModuleInterface]();
     let callables = frontend_callables(frontend, interfaces);
     let semantics = ProjectedLocalSemantic.analyze_bodies(frontend.bodies, frontend.signatures, callables);
     common_rows(semantics, callables).
@@ -291,7 +291,7 @@ pub common(frontend: ProjectedFrontendModule): String ->
  * Emits projected inferred-type facts that must remain present through bootstrap.
  */
 pub supplemental(frontend: ProjectedFrontendModule): String ->
-    let interfaces = List.new[ModuleInterface]();
+    let interfaces = List[ModuleInterface]();
     let semantics =
         ProjectedLocalSemantic.analyze_bodies(
             frontend.bodies,
@@ -304,7 +304,7 @@ pub supplemental(frontend: ProjectedFrontendModule): String ->
  * Emits separate common and supplemental documents from one semantic analysis.
  */
 pub common_and_supplemental(frontend: ProjectedFrontendModule): List[String] ->
-    let interfaces = List.new[ModuleInterface]();
+    let interfaces = List[ModuleInterface]();
     let callables = frontend_callables(frontend, interfaces);
     let semantics = ProjectedLocalSemantic.analyze_bodies(frontend.bodies, frontend.signatures, callables);
     [common_rows(semantics, callables), supplemental_rows(semantics)].
@@ -313,7 +313,7 @@ pub common_and_supplemental(frontend: ProjectedFrontendModule): List[String] ->
  * Emits both semantic evidence sections from one catalog and analysis pass.
  */
 pub document(frontend: ProjectedFrontendModule): String ->
-    let interfaces = List.new[ModuleInterface]();
+    let interfaces = List[ModuleInterface]();
     let callables = frontend_callables(frontend, interfaces);
     let semantics = ProjectedLocalSemantic.analyze_bodies(frontend.bodies, frontend.signatures, callables);
     String.concat([common_rows(semantics, callables), supplemental_rows(semantics)]).

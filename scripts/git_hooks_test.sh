@@ -1306,7 +1306,7 @@ git -C "$temporary/terlan-lane" add .
       changes.txt unused "$PWD/terlc" false prechecked.txt specialized.txt \
     > "$temporary/terlan-lane.log" 2>&1
 )
-grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} check src/Legacy.terl src/LegacyTest.terl$" "$temporary/terlan-lane.calls"
+grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} check src/Legacy.terl src/LegacyTest.terl src/SpecializedTest.terl$" "$temporary/terlan-lane.calls"
 grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} test src/DeclaredTest.terl src/SecondTest.terl --coverage --coverage-source src/Declared.terl --coverage-source src/Second.terl --coverage-threshold 100$" "$temporary/terlan-lane.calls"
 if grep -Eq -- ' build ' "$temporary/terlan-lane.calls"; then
   echo 'Hook linked a native image during source validation' >&2; exit 1
@@ -1317,8 +1317,8 @@ fi
 grep -Fq 'compiled legacy self-test module: src/LegacyTest.terl' "$temporary/terlan-lane.log"
 grep -Fq 'reused earlier Terlan validation: src/Prechecked.terls' "$temporary/terlan-lane.log"
 grep -Fq 'specialized owner will execute: src/SpecializedTest.terl' "$temporary/terlan-lane.log"
-if grep -Fq 'src/SpecializedTest.terl' "$temporary/terlan-lane.calls"; then
-  echo 'Hook validated a specialized integration contract without its owner' >&2; exit 1
+if grep -Fq 'test src/SpecializedTest.terl' "$temporary/terlan-lane.calls"; then
+  echo 'Hook executed a specialized integration contract without its owner' >&2; exit 1
 fi
 if grep -Fq 'src/Prechecked.terls' "$temporary/terlan-lane.calls"; then
   echo 'Hook repeated a prechecked Terlan entry build' >&2; exit 1

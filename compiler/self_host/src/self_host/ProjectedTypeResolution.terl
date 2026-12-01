@@ -24,7 +24,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 append_bindings(
@@ -146,7 +146,7 @@ resolve_constructor_arity(
 @pure
 local_types(values: List[BackendDeclaration]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] where value.class == TypeDeclaration
     or value.class == OpaqueTypeDeclaration
     or value.class == StructDeclaration
@@ -162,7 +162,7 @@ missing_signature_types(
     known: List[String],
 ): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             if {
                 contains(known, value.name) -> missing_signature_types(rest, known);
@@ -173,7 +173,7 @@ missing_signature_types(
 @pure
 local_type_bindings(module_name: String, values: List[String]): List[TypeIdentityBinding] ->
     case values {
-        [] -> List.new[TypeIdentityBinding]();
+        [] -> List[TypeIdentityBinding]();
         [value | rest] ->
             [TypeIdentityBinding(value, String.concat([module_name, ".", value])) | [TypeIdentityBinding(
     String.concat([module_name, ".", value]),
@@ -184,7 +184,7 @@ local_type_bindings(module_name: String, values: List[String]): List[TypeIdentit
 @pure
 identity_bindings(values: List[String]): List[TypeIdentityBinding] ->
     case values {
-        [] -> List.new[TypeIdentityBinding]();
+        [] -> List[TypeIdentityBinding]();
         [value | rest] -> [TypeIdentityBinding(value, value) | identity_bindings(rest)]
     }.
 
@@ -251,7 +251,7 @@ external_symbol_arities(
     visible: List[String],
 ): List[ProjectedTypeConstructorArity] ->
     case values {
-        [] -> List.new[ProjectedTypeConstructorArity]();
+        [] -> List[ProjectedTypeConstructorArity]();
         [value | rest] ->
             if {
                 is_type_constructor_class(value.class)
@@ -279,7 +279,7 @@ external_constructor_arities(
     visible: List[String],
 ): List[ProjectedTypeConstructorArity] ->
     case values {
-        [] -> List.new[ProjectedTypeConstructorArity]();
+        [] -> List[ProjectedTypeConstructorArity]();
         [value | rest] ->
             append_arities(
                 external_symbol_arities(value.module_name, value.symbols, visible),
@@ -448,7 +448,7 @@ callable_type_parameters(value: ProjectedCallableSignature): List[String] ->
         value.type_parameters,
         implicit_optional_type_parameters(
             value.return_type,
-            implicit_parameter_type_parameters(value.parameters, List.new[String]()),
+            implicit_parameter_type_parameters(value.parameters, List[String]()),
         ),
     ).
 
@@ -464,7 +464,7 @@ resolve_callables(
         [] -> output;
         [value | rest] ->
             let parameters = callable_type_parameters(value);
-            let scoped = duplicate_parameter_diagnostics(value.type_parameters, List.new[String](), output);
+            let scoped = duplicate_parameter_diagnostics(value.type_parameters, List[String](), output);
             let resolved_parameters =
                 resolve_parameters(
                     value.parameters,
@@ -501,7 +501,7 @@ resolve_declarations(
     case values {
         [] -> output;
         [value | rest] ->
-            let scoped = duplicate_parameter_diagnostics(value.type_parameters, List.new[String](), output);
+            let scoped = duplicate_parameter_diagnostics(value.type_parameters, List[String](), output);
             resolve_declarations(
                 rest,
                 local,
@@ -530,11 +530,11 @@ pub resolve_scoped_type(
     reverse(
         resolve_node(
             value,
-            List.new[String](),
-            List.new[String](),
+            List[String](),
+            List[String](),
             parameters,
             declarations,
-            List.new[ProjectedTypeDiagnostic](),
+            List[ProjectedTypeDiagnostic](),
         ),
     ).
 
@@ -546,8 +546,8 @@ pub validate_generic_parameters(parameters: List[String]): List[ProjectedTypeDia
     reverse(
         duplicate_parameter_diagnostics(
             parameters,
-            List.new[String](),
-            List.new[ProjectedTypeDiagnostic](),
+            List[String](),
+            List[ProjectedTypeDiagnostic](),
         ),
     ).
 
@@ -556,7 +556,7 @@ pub validate_generic_parameters(parameters: List[String]): List[ProjectedTypeDia
  */
 @pure
 pub resolve(source: ProjectedFrontendModule, external_types: List[String]): ProjectedTypeResolution ->
-    resolve_with_interfaces(source, external_types, List.new[ModuleInterface]()).
+    resolve_with_interfaces(source, external_types, List[ModuleInterface]()).
 
 /**
  * Resolves signatures with imported constructor arity contracts.
@@ -592,7 +592,7 @@ pub resolve_with_interfaces(
             local,
             resolved_external,
             constructor_arities,
-            binding_diagnostics_at(imported_bindings, List.new[ProjectedTypeDiagnostic]()),
+            binding_diagnostics_at(imported_bindings, List[ProjectedTypeDiagnostic]()),
         );
     let diagnostics =
         reverse(

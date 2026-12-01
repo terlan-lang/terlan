@@ -38,7 +38,7 @@ nested_if_cfg(
         SemanticBlockPlan(
             "nested_if_body_0",
             first_body.instructions,
-            SemanticTerminatorPlan("jump", List.new[String](), ["nested_if_join"]),
+            SemanticTerminatorPlan("jump", List[String](), ["nested_if_join"]),
         ),
         SemanticBlockPlan(
             "nested_if_condition_1",
@@ -52,12 +52,12 @@ nested_if_cfg(
         SemanticBlockPlan(
             "nested_if_body_1",
             second_body.instructions,
-            SemanticTerminatorPlan("jump", List.new[String](), ["nested_if_join"]),
+            SemanticTerminatorPlan("jump", List[String](), ["nested_if_join"]),
         ),
         SemanticBlockPlan(
             "nested_if_unreachable",
-            List.new[SemanticInstructionPlan](),
-            SemanticTerminatorPlan("unreachable", List.new[String](), List.new[String]()),
+            List[SemanticInstructionPlan](),
+            SemanticTerminatorPlan("unreachable", List[String](), List[String]()),
         ),
         SemanticBlockPlan(
             "nested_if_join",
@@ -83,7 +83,7 @@ nested_if_cfg(
                 ],
                 continuation.instructions,
             ),
-            SemanticTerminatorPlan("return", [continuation.result], List.new[String]()),
+            SemanticTerminatorPlan("return", [continuation.result], List[String]()),
         ),
     ].
 
@@ -151,7 +151,7 @@ pub linear_binding(
                 resolved_or_dynamic(source.result_type),
             ),
         ];
-        true -> List.new[SemanticInstructionPlan]()
+        true -> List[SemanticInstructionPlan]()
     }.
 
 nested_let_if_at(
@@ -463,4 +463,4 @@ pub nested_let_if_blocks(
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): Option[List[SemanticBlockPlan]] ->
-    nested_let_if_at(node, 0, List.new[SemanticInstructionPlan](), facts, parameters).
+    nested_let_if_at(node, 0, List[SemanticInstructionPlan](), facts, parameters).

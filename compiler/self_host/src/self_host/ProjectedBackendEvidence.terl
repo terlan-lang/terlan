@@ -14,7 +14,7 @@ import std.core.String.
 pub document(frontend: ProjectedFrontendModule, target: String): Option[String] ->
     ProjectedBackendCompile.compile(
         frontend,
-        List.new[ModuleInterface](),
+        List[ModuleInterface](),
         target,
     ).json.
 
@@ -22,6 +22,6 @@ pub document(frontend: ProjectedFrontendModule, target: String): Option[String] 
 pub diagnostics(frontend: ProjectedFrontendModule, target: String): String ->
     String.join(ProjectedBackendCompile.compile(
             frontend,
-            List.new[ModuleInterface](),
+            List[ModuleInterface](),
             target,
         ).diagnostics, "\n").

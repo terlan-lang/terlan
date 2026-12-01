@@ -106,10 +106,10 @@ pub compare(reference: BootstrapArtifact, candidate: BootstrapArtifact): Bootstr
                     add_difference(token_equal, "token artifact differs", add_difference(
                         module_equal,
                         "module identity differs",
-                        List.new[String](),
+                        List[String](),
                     )),
                 ),
             ),
         ),
     );
-    BootstrapParity(module_equal, token_equal, syntax_equal, semantic_equal, actor_equal, backend_equal, module_equal and token_equal and syntax_equal and semantic_equal and actor_equal and backend_equal, reverse(differences, List.new[String]())).
+    BootstrapParity(module_equal, token_equal, syntax_equal, semantic_equal, actor_equal, backend_equal, module_equal and token_equal and syntax_equal and semantic_equal and actor_equal and backend_equal, reverse(differences, List[String]())).

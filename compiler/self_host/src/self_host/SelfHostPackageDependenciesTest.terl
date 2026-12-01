@@ -1,0 +1,25 @@
+/** Contracts for source import extraction used by incremental cache identities. */
+module self_host.SelfHostPackageDependenciesTest.
+
+import self_host.SelfHostPackageDependencies.
+
+@test
+extracts_namespace_and_selected_module_candidates(): Bool ->
+    SelfHostPackageDependencies.imports(
+        "module probe.\nimport self_host.{Foo, Bar as Renamed}.\n",
+    ) == ["self_host", "self_host.Foo", "self_host.Bar"].
+
+@test
+extracts_multiline_selective_imports(): Bool ->
+    SelfHostPackageDependencies.imports(
+        "module probe.\nimport self_host.ProjectedParser.{\n    ProjectedSegment,\n}.\n",
+    ) == [
+        "self_host.ProjectedParser",
+        "self_host.ProjectedParser.ProjectedSegment",
+    ].
+
+@test
+extracts_type_and_aliased_module_imports(): Bool ->
+    SelfHostPackageDependencies.imports(
+        "module probe.\nimport type std.core.Result.\nimport self_host.Syntax as Syntax.\n",
+    ) == ["std.core.Result", "self_host.Syntax"].

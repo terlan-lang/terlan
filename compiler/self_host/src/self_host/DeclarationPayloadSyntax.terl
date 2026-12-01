@@ -50,7 +50,7 @@ pub constructor TypeDeclarationSyntax {
         TypeDeclarationSyntax {
             valid: valid,
             name: name,
-            type_parameters: List.new[String](),
+            type_parameters: List[String](),
             has_representation: has_representation,
             representation: representation,
             is_opaque: is_opaque,

@@ -55,7 +55,7 @@ strip_terminal_dot(source: String): String ->
 
 @pure
 failure(source: DeclarationSyntax, message: String): MethodSyntax ->
-    MethodSyntax(false, "", ParameterParser.parse(""), ParameterParser.parse_all(""), List.new[self_host.TypeSyntax.TypeParse](), TypeParser.parse(""), false, ExpressionParser.parse(""), source.is_public, source.span, message).
+    MethodSyntax(false, "", ParameterParser.parse(""), ParameterParser.parse_all(""), List[self_host.TypeSyntax.TypeParse](), TypeParser.parse(""), false, ExpressionParser.parse(""), source.is_public, source.span, message).
 
 @pure
 method_public_offset(value: String): Int ->

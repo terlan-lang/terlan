@@ -87,7 +87,7 @@ append[T](left: List[T], right: List[T]): List[T] ->
 @pure
 split_instruction(values: List[IrInstruction], result_name: String): InstructionSplit ->
     case values {
-        [] -> InstructionSplit(false, List.new[IrInstruction](), List.new[IrInstruction]());
+        [] -> InstructionSplit(false, List[IrInstruction](), List[IrInstruction]());
         [value | rest] -> case value.result {
             Some(name) where name == result_name -> InstructionSplit(true, [value], rest);
             _ ->
@@ -103,7 +103,7 @@ split_instruction(values: List[IrInstruction], result_name: String): Instruction
 @pure
 requests_for(label: String, values: List[ActorSplitRequest]): List[ActorSplitRequest] ->
     case values {
-        [] -> List.new[ActorSplitRequest]();
+        [] -> List[ActorSplitRequest]();
         [value | rest] where value.source_block == label -> [value | requests_for(label, rest)];
         [_value | rest] -> requests_for(label, rest)
     }.
@@ -123,16 +123,16 @@ chain(
         [] -> ActorCfgSplit(
             true,
             [IrBlock(label, instructions, terminator)],
-            List.new[ActorSplitAnchor](),
-            List.new[String](),
+            List[ActorSplitAnchor](),
+            List[String](),
         );
         [request | rest] ->
             let selected = split_instruction(instructions, request.result_name);
             if {
                 not selected.found -> ActorCfgSplit(
                     false,
-                    List.new[IrBlock](),
-                    List.new[ActorSplitAnchor](),
+                    List[IrBlock](),
+                    List[ActorSplitAnchor](),
                     [String.concat([
                         "suspending result `",
                         request.result_name,
@@ -153,7 +153,7 @@ chain(
                         [IrBlock(
                             label,
                             selected.prefix,
-                            IrTerminator("unreachable", List.new[String](), List.new[String]()),
+                            IrTerminator("unreachable", List[String](), List[String]()),
                         ) | remaining.blocks],
                         [ActorSplitAnchor(
                             request.result_name,
@@ -175,9 +175,9 @@ blocks_at(
     case values {
         [] -> ActorCfgSplit(
             true,
-            List.new[IrBlock](),
-            List.new[ActorSplitAnchor](),
-            List.new[String](),
+            List[IrBlock](),
+            List[ActorSplitAnchor](),
+            List[String](),
         );
         [value | rest] ->
             let own_requests = requests_for(value.label, requests);

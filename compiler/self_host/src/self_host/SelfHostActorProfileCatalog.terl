@@ -144,9 +144,9 @@ entries(value: Json): Result[List[ActorCalleeEntry], String] ->
     case value.length() {
         Err(_) -> Err("actor profile entries field is not an array");
         Ok(length) ->
-            case entries_at(value, 0, length, List.new[ActorCalleeEntry]()) {
+            case entries_at(value, 0, length, List[ActorCalleeEntry]()) {
                 Err(reason) -> Err(reason);
-                Ok(reversed) -> Ok(reverse_entries(reversed, List.new[ActorCalleeEntry]()))
+                Ok(reversed) -> Ok(reverse_entries(reversed, List[ActorCalleeEntry]()))
             }
     }.
 
@@ -299,7 +299,7 @@ outward_at(
 outward_entries(value: Json): Result[List[ActorOutwardEntry], String] ->
     case value.length() {
         Err(_) -> Err("actor continuations field is not an array");
-        Ok(length) -> outward_at(value, 0, length, List.new[ActorOutwardEntry]())
+        Ok(length) -> outward_at(value, 0, length, List[ActorOutwardEntry]())
     }.
 
 @pure
@@ -395,10 +395,10 @@ decode_document(value: Json): Result[List[ActorSuspensionProfile], String] ->
         case profiles_value.length() {
             Err(_) -> Err("actor profiles field is not an array");
             Ok(length) ->
-                case profiles_at(profiles_value, 0, length, List.new[ActorSuspensionProfile]()) {
+                case profiles_at(profiles_value, 0, length, List[ActorSuspensionProfile]()) {
                     Err(reason) -> Err(reason);
                     Ok(reversed) ->
-                        let profiles = reverse_profiles(reversed, List.new[ActorSuspensionProfile]());
+                        let profiles = reverse_profiles(reversed, List[ActorSuspensionProfile]());
                         when {
                             Ok(continuations) <- field(value, "continuations")
                         } else {
@@ -471,7 +471,7 @@ pub merge(
  */
 pub read_all(paths: List[String]): Result[List[ActorSuspensionProfile], String] ->
     case paths {
-        [] -> Ok(List.new[ActorSuspensionProfile]());
+        [] -> Ok(List[ActorSuspensionProfile]());
         [path | rest] ->
             case read(path) {
                 Err(reason) -> Err(reason);

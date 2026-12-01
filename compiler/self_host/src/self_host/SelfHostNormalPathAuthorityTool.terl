@@ -13,7 +13,7 @@ import self_host.SelfHostNormalPathAuthority.
 
 read_sources(values: List[NormalPathEntry]): Option[List[NormalPathSource]] ->
     case values {
-        [] -> Some(List.new[NormalPathSource]());
+        [] -> Some(List[NormalPathSource]());
         [value | rest] -> case File.read_text(value.path) {
             Err(_) -> None;
             Ok(source) -> case read_sources(rest) {

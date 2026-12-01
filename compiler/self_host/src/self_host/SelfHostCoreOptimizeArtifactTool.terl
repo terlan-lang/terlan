@@ -113,7 +113,7 @@ pub write_failure(root: String, message: String): Bool ->
     let _removed = File.delete(path(root, "artifacts.complete"));
     case Directory.create_all(root) {
         Err(_) -> false;
-        Ok(_) -> write_invalid(root, [message], List.new[String]())
+        Ok(_) -> write_invalid(root, [message], List[String]())
     }.
 
 write_cross_target_marker(root: String, complete: Bool): Bool ->

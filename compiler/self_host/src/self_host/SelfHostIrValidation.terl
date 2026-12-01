@@ -21,7 +21,7 @@ reverse_diagnostics_at(
 
 @pure
 reverse_diagnostics(values: List[IrDiagnostic]): List[IrDiagnostic] ->
-    reverse_diagnostics_at(values, List.new[IrDiagnostic]()).
+    reverse_diagnostics_at(values, List[IrDiagnostic]()).
 
 @pure
 prepend_reversed_diagnostics(
@@ -85,7 +85,7 @@ duplicate_labels_at(
 
 @pure
 duplicate_labels(values: List[IrBlock], function_name: String): List[IrDiagnostic] ->
-    duplicate_labels_at(values, function_name, List.new[IrDiagnostic]()).
+    duplicate_labels_at(values, function_name, List[IrDiagnostic]()).
 
 @pure
 target_exists(target: String, blocks: List[IrBlock]): Bool ->
@@ -98,7 +98,7 @@ missing_targets(
     function_name: String,
     block_label: String,
 ): List[IrDiagnostic] ->
-    missing_targets_at(targets, blocks, function_name, block_label, List.new[IrDiagnostic]()).
+    missing_targets_at(targets, blocks, function_name, block_label, List[IrDiagnostic]()).
 
 @pure
 missing_targets_at(
@@ -158,7 +158,7 @@ terminator_operand_count_valid(block: IrBlock): Bool ->
 @pure
 terminator_shape_diagnostics(block: IrBlock, function_name: String): List[IrDiagnostic] ->
     if {
-        not terminator_supported(block.terminator.opcode) -> List.new[IrDiagnostic]();
+        not terminator_supported(block.terminator.opcode) -> List[IrDiagnostic]();
         not terminator_target_count_valid(block) -> [
             IrDiagnostic(
                 code = "invalid-terminator-target-count",
@@ -175,7 +175,7 @@ terminator_shape_diagnostics(block: IrBlock, function_name: String): List[IrDiag
                 block_label = block.label,
             ),
         ];
-        true -> List.new[IrDiagnostic]()
+        true -> List[IrDiagnostic]()
     }.
 
 @pure
@@ -185,7 +185,7 @@ instruction_diagnostics(
     block_label: String,
 ): List[IrDiagnostic] ->
     case values {
-        [] -> List.new[IrDiagnostic]();
+        [] -> List[IrDiagnostic]();
         [value | rest] ->
             let shape =
                 if {
@@ -207,7 +207,7 @@ instruction_diagnostics(
                                     block_label = block_label,
                                 ),
                             ];
-                        _ -> List.new[IrDiagnostic]()
+                        _ -> List[IrDiagnostic]()
                     }
                 };
             let structured = instruction_try_region_diagnostics(value, function_name, block_label);
@@ -265,7 +265,7 @@ region_base_diagnostics(
                     block_label,
                 ),
             ];
-            true -> List.new[IrDiagnostic]()
+            true -> List[IrDiagnostic]()
         };
     let entry =
         case value.blocks {
@@ -280,7 +280,7 @@ region_base_diagnostics(
                 ];
             [first | _] ->
                 if {
-                    first.label == "entry" -> List.new[IrDiagnostic]();
+                    first.label == "entry" -> List[IrDiagnostic]();
                     true -> [
                         IrDiagnostic(
                             "invalid-region-entry",
@@ -311,7 +311,7 @@ region_base_diagnostics(
 @pure
 region_labels(values: List[IrRegion]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.label | region_labels(rest)]
     }.
 
@@ -322,7 +322,7 @@ duplicate_region_label_diagnostics(
     block_label: String,
 ): List[IrDiagnostic] ->
     case values {
-        [] -> List.new[IrDiagnostic]();
+        [] -> List[IrDiagnostic]();
         [value | rest] ->
             if {
                 contains_string(value, rest) -> [IrDiagnostic(
@@ -346,7 +346,7 @@ regions_diagnostics(
     block_label: String,
 ): List[IrDiagnostic] ->
     case values {
-        [] -> List.new[IrDiagnostic]();
+        [] -> List[IrDiagnostic]();
         [value | rest] ->
             concat_diagnostics(
                 region_base_diagnostics(value, function_name, block_label),
@@ -423,7 +423,7 @@ try_contract_diagnostics(
                     block_label,
                 ),
             ];
-            true -> List.new[IrDiagnostic]()
+            true -> List[IrDiagnostic]()
         };
     concat_diagnostics(
         roles,
@@ -450,7 +450,7 @@ instruction_try_region_diagnostics(
                         block_label,
                     ),
                 ];
-                true -> List.new[IrDiagnostic]()
+                true -> List[IrDiagnostic]()
             };
         Some(region_value) ->
             if {
@@ -477,7 +477,7 @@ instruction_try_region_diagnostics(
 @pure
 unsupported_terminator(block: IrBlock, function_name: String): List[IrDiagnostic] ->
     if {
-        terminator_supported(block.terminator.opcode) -> List.new[IrDiagnostic]();
+        terminator_supported(block.terminator.opcode) -> List[IrDiagnostic]();
         true -> [
             IrDiagnostic(
                 code = "unsupported-terminator",
@@ -494,7 +494,7 @@ validate_blocks(
     all: List[IrBlock],
     function_name: String,
 ): List[IrDiagnostic] ->
-    validate_blocks_at(pending, all, function_name, List.new[IrDiagnostic]()).
+    validate_blocks_at(pending, all, function_name, List[IrDiagnostic]()).
 
 @pure
 validate_blocks_at(
@@ -526,7 +526,7 @@ validate_blocks_at(
 @pure
 arity_diagnostics(function: IrFunction): List[IrDiagnostic] ->
     if {
-        count_parameters(function.parameters) == function.arity -> List.new[IrDiagnostic]();
+        count_parameters(function.parameters) == function.arity -> List[IrDiagnostic]();
         true -> [
             IrDiagnostic(
                 code = "arity-parameter-mismatch",
@@ -556,13 +556,13 @@ capture_contract_diagnostics(function: IrFunction): List[IrDiagnostic] ->
                 block_label = "",
             ),
         ];
-        true -> List.new[IrDiagnostic]()
+        true -> List[IrDiagnostic]()
     }.
 
 @pure
 parameter_type_diagnostics(values: List[IrParameter], function_name: String): List[IrDiagnostic] ->
     case values {
-        [] -> List.new[IrDiagnostic]();
+        [] -> List[IrDiagnostic]();
         [value | rest] ->
             if {
                 value.name == "" -> [IrDiagnostic(
@@ -594,7 +594,7 @@ duplicate_parameter_diagnostics(
     function_name: String,
 ): List[IrDiagnostic] ->
     case values {
-        [] -> List.new[IrDiagnostic]();
+        [] -> List[IrDiagnostic]();
         [value | rest] ->
             if {
                 contains_parameter_name(value.name, rest) -> [IrDiagnostic(
@@ -610,7 +610,7 @@ duplicate_parameter_diagnostics(
 @pure
 instruction_results(values: List[IrInstruction]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             case value.result {
                 None -> instruction_results(rest);
@@ -621,7 +621,7 @@ instruction_results(values: List[IrInstruction]): List[String] ->
 @pure
 block_results(values: List[IrBlock]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             append_strings(instruction_results(value.instructions), block_results(rest))
     }.
@@ -647,7 +647,7 @@ result_identity_diagnostics(
     function_name: String,
 ): List[IrDiagnostic] ->
     case values {
-        [] -> List.new[IrDiagnostic]();
+        [] -> List[IrDiagnostic]();
         [value | rest] ->
             if {
                 contains_string(value, rest) -> [IrDiagnostic(
@@ -672,7 +672,7 @@ block_result_identity_diagnostics(
     function_name: String,
 ): List[IrDiagnostic] ->
     case values {
-        [] -> List.new[IrDiagnostic]();
+        [] -> List[IrDiagnostic]();
         [value | rest] ->
             concat_diagnostics(
                 result_identity_diagnostics(
@@ -687,7 +687,7 @@ block_result_identity_diagnostics(
 @pure
 return_type_diagnostics(function: IrFunction): List[IrDiagnostic] ->
     if {
-        function.return_type != "" -> List.new[IrDiagnostic]();
+        function.return_type != "" -> List[IrDiagnostic]();
         true -> [
             IrDiagnostic(
                 code = "unresolved-return-type",
@@ -720,7 +720,7 @@ receiver_contract_diagnostics(function: IrFunction): List[IrDiagnostic] ->
         function.receiver_command -> case function.parameters {
             [receiver | _] ->
                 if {
-                    receiver.type_name == function.return_type -> List.new[IrDiagnostic]();
+                    receiver.type_name == function.return_type -> List[IrDiagnostic]();
                     true -> [
                         IrDiagnostic(
                             code = "receiver-command-return-mismatch",
@@ -730,15 +730,15 @@ receiver_contract_diagnostics(function: IrFunction): List[IrDiagnostic] ->
                         ),
                     ]
                 };
-            [] -> List.new[IrDiagnostic]()
+            [] -> List[IrDiagnostic]()
         };
-        true -> List.new[IrDiagnostic]()
+        true -> List[IrDiagnostic]()
     }.
 
 @pure
 entry_label_diagnostics(first: IrBlock, function_name: String): List[IrDiagnostic] ->
     if {
-        first.label == "entry" -> List.new[IrDiagnostic]();
+        first.label == "entry" -> List[IrDiagnostic]();
         true -> [
             IrDiagnostic(
                 code = "invalid-entry-block",
@@ -770,12 +770,12 @@ validate_function(function: IrFunction): List[IrDiagnostic] ->
     let native = function.native_symbol != None;
     let entry =
         if {
-            native -> List.new[IrDiagnostic]();
+            native -> List[IrDiagnostic]();
             true -> entry_diagnostics(function)
         };
     let body =
         if {
-            native -> List.new[IrDiagnostic]();
+            native -> List[IrDiagnostic]();
             true -> concat_diagnostics(
                 duplicate_labels(function.blocks, function.name),
                 validate_blocks(function.blocks, function.blocks, function.name),
@@ -831,12 +831,12 @@ duplicate_function_diagnostics(function: IrFunction, rest: List[IrFunction]): Li
                 block_label = "",
             ),
         ];
-        true -> List.new[IrDiagnostic]()
+        true -> List[IrDiagnostic]()
     }.
 
 @pure
 validate_functions(values: List[IrFunction]): List[IrDiagnostic] ->
-    validate_functions_at(values, List.new[IrDiagnostic]()).
+    validate_functions_at(values, List[IrDiagnostic]()).
 
 @pure
 validate_functions_at(values: List[IrFunction], output: List[IrDiagnostic]): List[IrDiagnostic] ->
@@ -858,7 +858,7 @@ contains_string(value: String, values: List[String]): Bool ->
 @pure
 layout_field_diagnostics(fields: List[IrStructField], struct_name: String): List[IrDiagnostic] ->
     case fields {
-        [] -> List.new[IrDiagnostic]();
+        [] -> List[IrDiagnostic]();
         [field | rest] ->
             if {
                 field.name == "" -> [IrDiagnostic(
@@ -900,7 +900,7 @@ contains_layout_name(name: String, values: List[IrStructLayout]): Bool ->
 @pure
 layout_diagnostics(values: List[IrStructLayout]): List[IrDiagnostic] ->
     case values {
-        [] -> List.new[IrDiagnostic]();
+        [] -> List[IrDiagnostic]();
         [value | rest] ->
             let identity =
                 if {
@@ -922,7 +922,7 @@ layout_diagnostics(values: List[IrStructLayout]): List[IrDiagnostic] ->
                             block_label = "",
                         ),
                     ];
-                    true -> List.new[IrDiagnostic]()
+                    true -> List[IrDiagnostic]()
                 };
             concat_diagnostics(
                 identity,
@@ -940,4 +940,4 @@ pub validate(ir_module: IrModule): IrValidation ->
             layout_diagnostics(ir_module.structs),
             validate_functions(ir_module.functions),
         );
-    IrValidation(valid = diagnostics == List.new[IrDiagnostic](), diagnostics = diagnostics).
+    IrValidation(valid = diagnostics == List[IrDiagnostic](), diagnostics = diagnostics).

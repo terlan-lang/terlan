@@ -25,7 +25,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List.new[T]()).
+reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
 
 @pure
 source_manifest_entries_at(paths: List[String], output: List[String]): List[String] ->
@@ -42,7 +42,7 @@ source_manifest_entries_at(paths: List[String], output: List[String]): List[Stri
 /** Returns normalized source paths in their declared manifest order. */
 @pure
 pub source_manifest_entries(paths: String): List[String] ->
-    source_manifest_entries_at(String.split(paths, "\n"), List.new[String]()).
+    source_manifest_entries_at(String.split(paths, "\n"), List[String]()).
 
 
 read_source_file(normalized: String, rest: List[String], output: List[String]): Option[List[String]] ->
@@ -82,11 +82,11 @@ package_bundle(package: ProjectedPackageCompilation): Option[String] ->
     }.
 
 render_paths(paths: String): Option[String] ->
-    case read_sources(source_manifest_entries(paths), List.new[String]()) {
+    case read_sources(source_manifest_entries(paths), List[String]()) {
         None -> None;
         Some(sources) -> package_bundle(ProjectedPackageCompile.compile(
             sources,
-            List.new[ModuleInterface](),
+            List[ModuleInterface](),
             "terlan-vm",
         ))
     }.

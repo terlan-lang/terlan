@@ -32,13 +32,13 @@ reverse_at(values: List[String], output: List[String]): List[String] ->
 @pure
 rows_at(values: List[ProjectedCanonicalToken], output: List[String]): List[String] ->
     case values {
-        [] -> reverse_at(output, List.new[String]());
+        [] -> reverse_at(output, List[String]());
         [value | rest] -> rows_at(rest, [row(value) | output])
     }.
 
 @pure
 rows(values: List[ProjectedCanonicalToken]): List[String] ->
-    rows_at(values, List.new[String]()).
+    rows_at(values, List[String]()).
 
 /** Serializes the projected stream for differential comparison. */
 @pure

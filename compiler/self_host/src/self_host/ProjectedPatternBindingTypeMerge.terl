@@ -121,7 +121,7 @@ keyed_field_seeds(
     catalog: PatternAuthorityCatalog,
 ): List[PatternTypeSeed] ->
     case values {
-        [] -> List.new[PatternTypeSeed]();
+        [] -> List[PatternTypeSeed]();
         [field | rest] ->
             append(
                 case {field.children, record_field_type(field.text, record.fields)} {
@@ -136,7 +136,7 @@ keyed_field_seeds(
                             ),
                             catalog,
                         );
-                    _ -> List.new[PatternTypeSeed]()
+                    _ -> List[PatternTypeSeed]()
                 },
                 keyed_field_seeds(rest, node_id + node_size(field), source_type, record, catalog),
             )
@@ -202,7 +202,7 @@ pattern_seeds(
                 )
         };
         pattern.kind == "keyed-container-pattern" -> case find_record(source_type, catalog.records) {
-            None -> List.new[PatternTypeSeed]();
+            None -> List[PatternTypeSeed]();
             Some(record) ->
                 keyed_field_seeds(pattern.children, node_id + 1, source_type, record, catalog)
         };
@@ -371,7 +371,7 @@ missing_seed_facts(
     facts: List[InferredTypeFact],
 ): List[InferredTypeFact] ->
     case values {
-        [] -> List.new[InferredTypeFact]();
+        [] -> List[InferredTypeFact]();
         [value | rest] ->
             if {
                 fact_exists(value.node_id, value.byte_offset, facts) -> missing_seed_facts(rest, facts);

@@ -18,7 +18,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List.new[T]()).
+reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
 
 @pure
 is_callable(value: ProjectedSurfaceDeclaration): Bool ->
@@ -43,7 +43,7 @@ declaration_tokens(
     declaration: ProjectedSurfaceDeclaration,
 ): List[ProjectedCanonicalToken] ->
     case values {
-        [] -> List.new[ProjectedCanonicalToken]();
+        [] -> List[ProjectedCanonicalToken]();
         [value | rest] where in_span(value, declaration) and not is_trivia(value) ->
             [value | declaration_tokens(rest, declaration)];
         [_value | rest] -> declaration_tokens(rest, declaration)
@@ -60,7 +60,7 @@ has_tagged_body_arrow(values: List[ProjectedCanonicalToken]): Bool ->
 @pure
 after_body_arrow_at(values: List[ProjectedCanonicalToken], tagged: Bool): List[ProjectedCanonicalToken] ->
     case values {
-        [] -> List.new[ProjectedCanonicalToken]();
+        [] -> List[ProjectedCanonicalToken]();
         [value | rest] where tagged and value.terminal == "function-body-arrow" -> rest;
         [_value | rest] -> after_body_arrow_at(rest, tagged)
     }.
@@ -80,7 +80,7 @@ after_top_level_body_arrow_at(
     braces: Int,
 ): List[ProjectedCanonicalToken] ->
     case values {
-        [] -> List.new[ProjectedCanonicalToken]();
+        [] -> List[ProjectedCanonicalToken]();
         [value | rest] where value.text == "->" and parens == 0 and brackets == 0 and braces == 0 -> rest;
         [value | rest] -> after_top_level_body_arrow_at(
             rest,
@@ -136,14 +136,14 @@ has_top_level_arrow(values: List[ProjectedCanonicalToken]): Bool ->
 @pure
 before_clause_separator_head(value: ProjectedCanonicalToken, rest: List[ProjectedCanonicalToken]): List[ProjectedCanonicalToken] ->
     if {
-        value.text == ";" -> List.new[ProjectedCanonicalToken]();
+        value.text == ";" -> List[ProjectedCanonicalToken]();
         true -> [value | before_clause_separator(rest)]
     }.
 
 @pure
 before_clause_separator_at(values: List[ProjectedCanonicalToken]): List[ProjectedCanonicalToken] ->
     case values {
-        [] -> List.new[ProjectedCanonicalToken]();
+        [] -> List[ProjectedCanonicalToken]();
         [value | rest] -> before_clause_separator_head(value, rest)
     }.
 
@@ -166,7 +166,7 @@ declaration_only_body(declaration: ProjectedSurfaceDeclaration): ProjectedBody -
         ProjectedExpressionResult(
             true,
             None,
-            List.new[ProjectedCanonicalToken](),
+            List[ProjectedCanonicalToken](),
             "",
         ),
     ).
@@ -213,5 +213,5 @@ pub parse(
     tokens: List[ProjectedCanonicalToken],
     declarations: List[ProjectedSurfaceDeclaration],
 ): ProjectedBodies ->
-    let values = bodies_at(tokens, declarations, List.new[ProjectedBody]());
+    let values = bodies_at(tokens, declarations, List[ProjectedBody]());
     ProjectedBodies(all_valid(values), values).

@@ -88,7 +88,7 @@ decode_lines(
     output: List[RegressionCorpusEntry],
 ): Option[List[RegressionCorpusEntry]] ->
     case lines {
-        [] -> Some(reverse_at(output, List.new[RegressionCorpusEntry]()));
+        [] -> Some(reverse_at(output, List[RegressionCorpusEntry]()));
         [line | rest] -> let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") ->
@@ -102,7 +102,7 @@ decode_lines(
 
 @pure
 pub decode(manifest: String): Option[List[RegressionCorpusEntry]] ->
-    decode_lines(String.split(manifest, "\n"), List.new[RegressionCorpusEntry]()).
+    decode_lines(String.split(manifest, "\n"), List[RegressionCorpusEntry]()).
 
 @pure
 has(values: List[RegressionCorpusEntry], stage: String, expectation: String): Bool ->

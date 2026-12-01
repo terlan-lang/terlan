@@ -45,7 +45,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 is_trivia(value: ProjectedCanonicalToken): Bool ->
@@ -64,7 +64,7 @@ declaration_tokens(
     declaration: ProjectedSurfaceDeclaration,
 ): List[ProjectedCanonicalToken] ->
     case values {
-        [] -> List.new[ProjectedCanonicalToken]();
+        [] -> List[ProjectedCanonicalToken]();
         [value | rest] where in_span(value, declaration) and not is_trivia(value) ->
             [value | declaration_tokens(rest, declaration)];
         [_value | rest] -> declaration_tokens(rest, declaration)
@@ -146,7 +146,7 @@ split_at(
                 found = false,
                 left = reverse(output),
                 separator = None,
-                right = List.new[ProjectedCanonicalToken](),
+                right = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.text == delimiter and parens == 0 and brackets == 0 and braces == 0 ->
             TokenSplit(found = true, left = reverse(output), separator = Some(value), right = rest);
@@ -155,7 +155,7 @@ split_at(
 
 @pure
 split(values: List[ProjectedCanonicalToken], delimiter: String): TokenSplit ->
-    split_at(values, delimiter, 0, 0, 0, List.new[ProjectedCanonicalToken]()).
+    split_at(values, delimiter, 0, 0, 0, List[ProjectedCanonicalToken]()).
 
 @pure
 close_group_depth(text: String, depth: Int): Int ->
@@ -194,7 +194,7 @@ group_at(
                 valid = false,
                 inner = reverse(output),
                 close = None,
-                rest = List.new[ProjectedCanonicalToken](),
+                rest = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.text == close_text and depth == 1 ->
             GroupSlice(valid = true, inner = reverse(output), close = Some(value), rest = rest);
@@ -217,7 +217,7 @@ group_close(text: String): String ->
 
 @pure
 group(opening: ProjectedCanonicalToken, values: List[ProjectedCanonicalToken]): GroupSlice ->
-    group_at(values, group_close(opening.text), 1, List.new[ProjectedCanonicalToken]()).
+    group_at(values, group_close(opening.text), 1, List[ProjectedCanonicalToken]()).
 
 @pure
 token_text(values: List[ProjectedCanonicalToken]): String ->
@@ -250,9 +250,9 @@ before_body_arrow_at(
     braces: Int,
 ): List[ProjectedCanonicalToken] ->
     case values {
-        [] -> List.new[ProjectedCanonicalToken]();
+        [] -> List[ProjectedCanonicalToken]();
         [value | _] where parens == 0 and brackets == 0 and braces == 0 and body_arrow(value, tagged) ->
-            List.new[ProjectedCanonicalToken]();
+            List[ProjectedCanonicalToken]();
         [value | rest] ->
             [value | before_body_arrow_at(
     rest,
@@ -501,7 +501,7 @@ function_signature(
                 declaration,
                 opening_split.left,
                 generic_parameter_names(split(opening_split.left, "[")),
-                parameters_at(params.inner, List.new[ProjectedParameterTree]()),
+                parameters_at(params.inner, List[ProjectedParameterTree]()),
                 params.rest,
             );
         None ->
@@ -510,8 +510,8 @@ function_signature(
                 Parser.declaration_head(declaration.text),
                 "",
                 declaration.span.start_byte,
-                List.new[String](),
-                List.new[ProjectedParameterTree](),
+                List[String](),
+                List[ProjectedParameterTree](),
                 None,
                 None,
                 declaration.span,
@@ -533,11 +533,11 @@ method_signature(
             case ordinary_open.separator {
                 Some(parameters_open) ->
                     let ordinary = group(parameters_open, ordinary_open.right);
-                    let receiver_parameters = parameters_at(receiver.inner, List.new[ProjectedParameterTree]());
+                    let receiver_parameters = parameters_at(receiver.inner, List[ProjectedParameterTree]());
                     let parameters =
                         append_parameters(
                             receiver_parameters,
-                            parameters_at(ordinary.inner, List.new[ProjectedParameterTree]()),
+                            parameters_at(ordinary.inner, List[ProjectedParameterTree]()),
                         );
                     callable_with_name(
                         declaration,
@@ -552,8 +552,8 @@ method_signature(
                         Parser.declaration_head(declaration.text),
                         "",
                         declaration.span.start_byte,
-                        List.new[String](),
-                        List.new[ProjectedParameterTree](),
+                        List[String](),
+                        List[ProjectedParameterTree](),
                         None,
                         None,
                         declaration.span,
@@ -566,8 +566,8 @@ method_signature(
                 Parser.declaration_head(declaration.text),
                 "",
                 declaration.span.start_byte,
-                List.new[String](),
-                List.new[ProjectedParameterTree](),
+                List[String](),
+                List[ProjectedParameterTree](),
                 None,
                 None,
                 declaration.span,
@@ -600,7 +600,7 @@ representation_tokens(
 assignment_tokens(assignment: TokenSplit): List[ProjectedCanonicalToken] ->
     if {
         assignment.found -> assignment.right;
-        true -> List.new[ProjectedCanonicalToken]()
+        true -> List[ProjectedCanonicalToken]()
     }.
 
 @pure
@@ -693,8 +693,8 @@ generic_parameter_names(generic_head: TokenSplit): List[String] ->
     case generic_head.separator {
         Some(opening) ->
             let parameters = group(opening, generic_head.right);
-            generic_parameter_names_at(parameters.inner, List.new[String]());
-        None -> List.new[String]()
+            generic_parameter_names_at(parameters.inner, List[String]());
+        None -> List[String]()
     }.
 
 @pure
@@ -762,7 +762,7 @@ callables_at(
     declarations: List[ProjectedSurfaceDeclaration],
 ): List[ProjectedCallableSignature] ->
     case declarations {
-        [] -> List.new[ProjectedCallableSignature]();
+        [] -> List[ProjectedCallableSignature]();
         [value | rest] -> callable_declaration(tokens, value, rest)
     }.
 
@@ -772,7 +772,7 @@ types_at(
     declarations: List[ProjectedSurfaceDeclaration],
 ): List[ProjectedTypeDeclarationTree] ->
     case declarations {
-        [] -> List.new[ProjectedTypeDeclarationTree]();
+        [] -> List[ProjectedTypeDeclarationTree]();
         [value | rest] where value.class == TypeDeclaration or value.class == OpaqueTypeDeclaration ->
             [type_declaration(tokens, value) | types_at(tokens, rest)];
         [_value | rest] -> types_at(tokens, rest)
@@ -830,7 +830,7 @@ type_constructors_at(
     declarations: List[ProjectedSurfaceDeclaration],
 ): List[ProjectedTypeConstructorArity] ->
     case declarations {
-        [] -> List.new[ProjectedTypeConstructorArity]();
+        [] -> List[ProjectedTypeConstructorArity]();
         [value | rest] where is_type_constructor_declaration(value) ->
             [type_constructor_entry(tokens, value) | type_constructors_at(tokens, rest)];
         [_value | rest] -> type_constructors_at(tokens, rest)

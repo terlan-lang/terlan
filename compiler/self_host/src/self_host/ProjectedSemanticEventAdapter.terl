@@ -81,7 +81,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 concat[T](left: List[T], right: List[T]): List[T] ->
@@ -108,7 +108,7 @@ scope_task(kind: String, node: ProjectedExpressionNode): ProjectedExpressionNode
         "",
         node.start_byte,
         node.end_byte,
-        List.new[ProjectedExpressionNode](),
+        List[ProjectedExpressionNode](),
     ).
 
 @pure
@@ -193,7 +193,7 @@ record_access_binding_events(
 @pure
 generator_patterns(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] where value.kind == "generator" ->
             case value.children {
                 [pattern | _] -> [pattern | generator_patterns(rest)];
@@ -205,7 +205,7 @@ generator_patterns(values: List[ProjectedExpressionNode]): List[ProjectedExpress
 @pure
 generator_sources(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] where value.kind == "generator" ->
             case value.children {
                 [_pattern, source] -> [source | generator_sources(rest)];
@@ -217,7 +217,7 @@ generator_sources(values: List[ProjectedExpressionNode]): List[ProjectedExpressi
 @pure
 non_generator_nodes(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] where value.kind == "generator" -> non_generator_nodes(rest);
         [value | rest] -> [value | non_generator_nodes(rest)]
     }.
@@ -259,7 +259,7 @@ list_comprehension_binding_events(
 @pure
 if_clauses(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] ->
             [ProjectedExpressionNode("if-clause", value.text, value.start_byte, value.end_byte, value.children) | if_clauses(rest)]
     }.
@@ -282,7 +282,7 @@ refutable_binding_tasks(value: ProjectedExpressionNode): List[ProjectedExpressio
 @pure
 refutable_tasks(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] where value.kind == "binding" and value.text == "<-" ->
             concat_nodes(refutable_binding_tasks(value), refutable_tasks(rest));
         [value | rest] -> [value | refutable_tasks(rest)]
@@ -632,7 +632,7 @@ binding_events_at(
 
 @pure
 binding_events(node: ProjectedExpressionNode): List[BindingEvent] ->
-    binding_events_at([node], List.new[BindingEvent]()).
+    binding_events_at([node], List[BindingEvent]()).
 
 @pure
 fixed_binding_offsets_at(
@@ -657,7 +657,7 @@ fixed_binding_offsets_at(
 
 @pure
 fixed_binding_offsets(values: List[BindingEvent], byte_offset: Int): List[BindingEvent] ->
-    fixed_binding_offsets_at(values, byte_offset, List.new[BindingEvent]()).
+    fixed_binding_offsets_at(values, byte_offset, List[BindingEvent]()).
 
 @pure
 parameter_pattern_output(
@@ -742,7 +742,7 @@ callable_binding_events(
             ),
         ],
         concat(
-            parameter_events_at(parameters, byte_offset, List.new[BindingEvent]()),
+            parameter_events_at(parameters, byte_offset, List[BindingEvent]()),
             concat(
                 guard_binding_events(guard, byte_offset),
                 concat(
@@ -766,14 +766,14 @@ guard_binding_events(
     byte_offset: Int,
 ): List[BindingEvent] ->
     case value {
-        None -> List.new[BindingEvent]();
+        None -> List[BindingEvent]();
         Some(node) -> binding_events(node)
     }.
 
 @pure
 head_parameters(values: List[ProjectedCallableSignature]): List[ProjectedParameterTree] ->
     case values {
-        [] -> List.new[ProjectedParameterTree]();
+        [] -> List[ProjectedParameterTree]();
         [value | _] -> value.parameters
     }.
 
@@ -787,7 +787,7 @@ head_guard(values: List[ProjectedCallableSignature]): Option[ProjectedExpression
 @pure
 remaining_signatures(values: List[ProjectedCallableSignature]): List[ProjectedCallableSignature] ->
     case values {
-        [] -> List.new[ProjectedCallableSignature]();
+        [] -> List[ProjectedCallableSignature]();
         [_ | rest] -> rest
     }.
 
@@ -915,7 +915,7 @@ argument_nodes(values: List[ProjectedExpressionNode]): List[ProjectedExpressionN
 @pure
 argument_offsets(values: List[ProjectedExpressionNode]): List[Int] ->
     case values {
-        [] -> List.new[Int]();
+        [] -> List[Int]();
         [value | rest] -> [value.start_byte | argument_offsets(rest)]
     }.
 
@@ -973,7 +973,7 @@ call_uses_at(work: List[ProjectedExpressionNode], output: List[CallableUse]): Li
 
 @pure
 call_uses(node: ProjectedExpressionNode): List[CallableUse] ->
-    call_uses_at([node], List.new[CallableUse]()).
+    call_uses_at([node], List[CallableUse]()).
 
 @pure
 numbered_children(value: NumberedExpressionNode): List[NumberedExpressionNode] ->
@@ -1004,7 +1004,7 @@ numbered_argument_id(value: NumberedExpressionNode): Int ->
 @pure
 numbered_ids(values: List[NumberedExpressionNode]): List[Int] ->
     case values {
-        [] -> List.new[Int]();
+        [] -> List[Int]();
         [value | rest] -> [numbered_argument_id(value) | numbered_ids(rest)]
     }.
 
@@ -1077,7 +1077,7 @@ numbered_call_uses_at(
 
 @pure
 call_uses_numbered(value: NumberedExpressionNode): List[CallableUse] ->
-    numbered_call_uses_at([value], List.new[CallableUse]()).
+    numbered_call_uses_at([value], List[CallableUse]()).
 
 @pure
 binding_type_link_output(
@@ -1168,7 +1168,7 @@ binding_type_links_at(
 
 @pure
 binding_type_links(node: ProjectedExpressionNode): List[BindingTypeLink] ->
-    binding_type_links_at([node], List.new[BindingTypeLink]()).
+    binding_type_links_at([node], List[BindingTypeLink]()).
 
 @pure
 child_id(values: List[Int], index: Int): Int ->
@@ -1451,7 +1451,7 @@ remaining_branch_constraints(
     child_ids: List[Int],
 ): List[TypeConstraintEvent] ->
     case child_ids {
-        [] -> List.new[TypeConstraintEvent]();
+        [] -> List[TypeConstraintEvent]();
         [child | rest] ->
             [same_children_constraint(node, node_id, node_id, child) | remaining_branch_constraints(node, node_id, rest)]
     }.
@@ -1483,7 +1483,7 @@ branch_constraints(
 @pure
 case_clause_ids(child_ids: List[Int]): List[Int] ->
     case child_ids {
-        [] -> List.new[Int]();
+        [] -> List[Int]();
         [_subject | clauses] -> clauses
     }.
 
@@ -1529,8 +1529,8 @@ number_node(node: ProjectedExpressionNode, node_id: Int): NumberedWalk ->
         number_children(
             node.children,
             node_id + 1,
-            List.new[NumberedExpressionNode](),
-            List.new[Int](),
+            List[NumberedExpressionNode](),
+            List[Int](),
         );
     NumberedWalk(
         next_id = children.next_id,
@@ -1569,7 +1569,7 @@ walk_type(node: ProjectedExpressionNode, node_id: Int): TypeWalk ->
         next_id = numbered.next_id,
         node_id = node_id,
         child_ids = numbered.value.child_ids,
-        events = prepend_numbered_events(numbered.value, List.new[TypeConstraintEvent]()),
+        events = prepend_numbered_events(numbered.value, List[TypeConstraintEvent]()),
     ).
 
 @pure
@@ -1710,7 +1710,7 @@ pub adapt_binding_events(
     bodies: ProjectedBodies,
     signatures: ProjectedSignatureDocument,
 ): List[BindingEvent] ->
-    binding_body_events_at(bodies.values, signatures.callables, List.new[BindingEvent]()).
+    binding_body_events_at(bodies.values, signatures.callables, List[BindingEvent]()).
 
 @pure
 callable_body_events_at(
@@ -1735,7 +1735,7 @@ callable_body_events_at(
 
 @pure
 pub adapt_callable_uses(bodies: ProjectedBodies): List[CallableUse] ->
-    callable_body_events_at(bodies.values, 0, List.new[CallableUse]()).
+    callable_body_events_at(bodies.values, 0, List[CallableUse]()).
 
 @pure
 type_body_events_at(
@@ -1756,7 +1756,7 @@ type_body_events_at(
 
 @pure
 pub adapt_type_constraints(bodies: ProjectedBodies): List[TypeConstraintEvent] ->
-    type_body_events_at(bodies.values, 0, List.new[TypeConstraintEvent]()).
+    type_body_events_at(bodies.values, 0, List[TypeConstraintEvent]()).
 
 @pure
 binding_type_link_body_events_at(
@@ -1778,7 +1778,7 @@ binding_type_link_body_events_at(
 
 @pure
 pub adapt_binding_type_links(bodies: ProjectedBodies): List[BindingTypeLink] ->
-    binding_type_link_body_events_at(bodies.values, List.new[BindingTypeLink]()).
+    binding_type_link_body_events_at(bodies.values, List[BindingTypeLink]()).
 
 @pure
 parameter_type_fact(
@@ -1829,7 +1829,7 @@ pub seed_parameter_types(
     TypeConstraintResolution(
         concat(
             types.facts,
-            callable_parameter_type_facts_at(signatures.callables, List.new[InferredTypeFact]()),
+            callable_parameter_type_facts_at(signatures.callables, List[InferredTypeFact]()),
         ),
         types.diagnostics,
     ).
@@ -1878,5 +1878,5 @@ pub adapt_binding_type_links_with_signatures(
 ): List[BindingTypeLink] ->
     concat(
         adapt_binding_type_links(bodies),
-        callable_parameter_type_links_at(signatures.callables, List.new[BindingTypeLink]()),
+        callable_parameter_type_links_at(signatures.callables, List[BindingTypeLink]()),
     ).

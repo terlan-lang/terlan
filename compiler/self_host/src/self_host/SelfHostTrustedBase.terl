@@ -102,7 +102,7 @@ decode_lines(
     output: List[TrustedBaseEntry],
 ): Option[List[TrustedBaseEntry]] ->
     case lines {
-        [] -> Some(reverse_at(output, List.new[TrustedBaseEntry]()));
+        [] -> Some(reverse_at(output, List[TrustedBaseEntry]()));
         [line | rest] -> let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") ->
@@ -116,7 +116,7 @@ decode_lines(
 
 @pure
 pub decode(manifest: String): Option[List[TrustedBaseEntry]] ->
-    decode_lines(String.split(manifest, "\n"), List.new[TrustedBaseEntry]()).
+    decode_lines(String.split(manifest, "\n"), List[TrustedBaseEntry]()).
 
 @pure
 canonical_components(values: List[TrustedBaseEntry], names: List[String]): Bool ->

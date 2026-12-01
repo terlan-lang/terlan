@@ -8,22 +8,22 @@ import std.collections.List.
 
 @pure
 named(name: String): ProjectedTypeNode ->
-    ProjectedTypeNode("named-type", name, 0, name.byte_size(), List.new[ProjectedTypeNode]()).
+    ProjectedTypeNode("named-type", name, 0, name.byte_size(), List[ProjectedTypeNode]()).
 
 @pure
 declared_multichar_parameter_is_known(): Bool ->
     ProjectedTypeResolution.resolve_scoped_type(
         named("Value"),
         ["Value"],
-        List.new[ProjectedTypeConstructorArity](),
+        List[ProjectedTypeConstructorArity](),
     ) == [].
 
 @pure
 undeclared_single_character_name_is_unknown(): Bool ->
     ProjectedTypeResolution.resolve_scoped_type(
         named("T"),
-        List.new[String](),
-        List.new[ProjectedTypeConstructorArity](),
+        List[String](),
+        List[ProjectedTypeConstructorArity](),
     ).length() == 1.
 
 @pure
@@ -31,8 +31,8 @@ primitive_cannot_take_type_arguments(): Bool ->
     let value = ProjectedTypeNode("generic-type", "Int", 0, 11, [named("String")]);
     ProjectedTypeResolution.resolve_scoped_type(
         value,
-        List.new[String](),
-        List.new[ProjectedTypeConstructorArity](),
+        List[String](),
+        List[ProjectedTypeConstructorArity](),
     ).length() == 1.
 
 @pure

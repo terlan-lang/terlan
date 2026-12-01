@@ -99,7 +99,7 @@ untyped_matching(
     declarations: List[CallableDeclaration],
 ): List[CallableDeclaration] ->
     case declarations {
-        [] -> List.new[CallableDeclaration]();
+        [] -> List[CallableDeclaration]();
         [declaration | rest] ->
             if {
                 declaration.name == use_site.name
@@ -117,7 +117,7 @@ receiver_filtered(
     facts: List[InferredTypeFact],
 ): List[CallableDeclaration] ->
     case values {
-        [] -> List.new[CallableDeclaration]();
+        [] -> List[CallableDeclaration]();
         [value | rest] ->
             if {
                 typed_receiver_matches(use_site, value, facts) -> [value | receiver_filtered(use_site, rest, facts)];
@@ -273,8 +273,8 @@ walk(
     case uses {
         [] ->
             CallableResolution(
-                uses = reverse_uses(resolved, List.new[ResolvedCallableUse]()),
-                diagnostics = reverse_diagnostics(diagnostics, List.new[CallableDiagnostic]()),
+                uses = reverse_uses(resolved, List[ResolvedCallableUse]()),
+                diagnostics = reverse_diagnostics(diagnostics, List[CallableDiagnostic]()),
             );
         [use_site | rest] ->
             walk_matches(
@@ -293,9 +293,9 @@ pub resolve(uses: List[CallableUse], declarations: List[CallableDeclaration]): C
     walk(
         uses,
         declarations,
-        List.new[InferredTypeFact](),
-        List.new[ResolvedCallableUse](),
-        List.new[CallableDiagnostic](),
+        List[InferredTypeFact](),
+        List[ResolvedCallableUse](),
+        List[CallableDiagnostic](),
     ).
 
 @pure
@@ -331,7 +331,7 @@ unresolved_diagnostic(
     use_site: CallableUse,
     declarations: List[CallableDeclaration],
 ): CallableDiagnostic ->
-    let candidates = preferred_matches(matching(use_site, declarations, List.new[InferredTypeFact]()), use_site);
+    let candidates = preferred_matches(matching(use_site, declarations, List[InferredTypeFact]()), use_site);
     if {
         candidates == [] -> CallableDiagnostic(
             "unresolved-callable",
@@ -365,8 +365,8 @@ refine_walk(
     case values {
         [] ->
             CallableResolution(
-                reverse_uses(uses, List.new[ResolvedCallableUse]()),
-                reverse_diagnostics(diagnostics, List.new[CallableDiagnostic]()),
+                reverse_uses(uses, List[ResolvedCallableUse]()),
+                reverse_diagnostics(diagnostics, List[CallableDiagnostic]()),
             );
         [value | rest] ->
             let refined = refined_use(value, declarations, facts);
@@ -396,6 +396,6 @@ pub refine_with_types(
         initial.uses,
         declarations,
         facts,
-        List.new[ResolvedCallableUse](),
-        List.new[CallableDiagnostic](),
+        List[ResolvedCallableUse](),
+        List[CallableDiagnostic](),
     ).

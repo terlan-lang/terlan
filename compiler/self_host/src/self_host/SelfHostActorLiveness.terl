@@ -60,7 +60,7 @@ contains(value: String, values: List[String]): Bool ->
 @pure
 unique(values: List[String], seen: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] where contains(value, seen) -> unique(rest, seen);
         [value | rest] -> [value | unique(rest, [value | seen])]
     }.
@@ -79,7 +79,7 @@ reachable_targets(
     path: List[String],
 ): List[String] ->
     case targets {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(
             reachable(value, blocks, path),
             reachable_targets(rest, blocks, path),
@@ -89,9 +89,9 @@ reachable_targets(
 @pure
 reachable(label: String, blocks: List[IrBlock], path: List[String]): List[String] ->
     if {
-        contains(label, path) -> List.new[String]();
+        contains(label, path) -> List[String]();
         true -> case block_named(label, blocks) {
-            None -> List.new[String]();
+            None -> List[String]();
             Some(block) -> [label | reachable_targets(
                 block.terminator.targets,
                 blocks,
@@ -103,14 +103,14 @@ reachable(label: String, blocks: List[IrBlock], path: List[String]): List[String
 @pure
 parameter_values(values: List[IrParameter]): List[ActorVisibleValue] ->
     case values {
-        [] -> List.new[ActorVisibleValue]();
+        [] -> List[ActorVisibleValue]();
         [value | rest] -> [ActorVisibleValue(value.name, value.type_name) | parameter_values(rest)]
     }.
 
 @pure
 instruction_values(values: List[IrInstruction]): List[ActorVisibleValue] ->
     case values {
-        [] -> List.new[ActorVisibleValue]();
+        [] -> List[ActorVisibleValue]();
         [value | rest] -> case value.result {
             Some(name) -> [ActorVisibleValue(name, value.type_name) | instruction_values(rest)];
             None -> instruction_values(rest)
@@ -120,18 +120,18 @@ instruction_values(values: List[IrInstruction]): List[ActorVisibleValue] ->
 @pure
 block_values(values: List[IrBlock]): List[ActorVisibleValue] ->
     case values {
-        [] -> List.new[ActorVisibleValue]();
+        [] -> List[ActorVisibleValue]();
         [value | rest] -> append(instruction_values(value.instructions), block_values(rest))
     }.
 
 @pure
 value_names(values: List[ActorVisibleValue]): List[String] ->
-    case values { [] -> List.new[String](); [value | rest] -> [value.name | value_names(rest)] }.
+    case values { [] -> List[String](); [value | rest] -> [value.name | value_names(rest)] }.
 
 @pure
 known_operands(values: List[String], known: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] where contains(value, known) -> [value | known_operands(rest, known)];
         [_value | rest] -> known_operands(rest, known)
     }.
@@ -139,7 +139,7 @@ known_operands(values: List[String], known: List[String]): List[String] ->
 @pure
 instruction_uses(values: List[IrInstruction], known: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(
             known_operands(value.operands, known),
             instruction_uses(rest, known),
@@ -149,7 +149,7 @@ instruction_uses(values: List[IrInstruction], known: List[String]): List[String]
 @pure
 instruction_definitions(values: List[IrInstruction]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> case value.result {
             Some(name) -> [name | instruction_definitions(rest)];
             None -> instruction_definitions(rest)
@@ -159,7 +159,7 @@ instruction_definitions(values: List[IrInstruction]): List[String] ->
 @pure
 reachable_uses(labels: List[String], blocks: List[IrBlock], known: List[String]): List[String] ->
     case labels {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [label | rest] -> case block_named(label, blocks) {
             None -> reachable_uses(rest, blocks, known);
             Some(block) -> append(
@@ -175,7 +175,7 @@ reachable_uses(labels: List[String], blocks: List[IrBlock], known: List[String])
 @pure
 reachable_definitions(labels: List[String], blocks: List[IrBlock]): List[String] ->
     case labels {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [label | rest] -> case block_named(label, blocks) {
             None -> reachable_definitions(rest, blocks);
             Some(block) -> append(
@@ -188,7 +188,7 @@ reachable_definitions(labels: List[String], blocks: List[IrBlock]): List[String]
 @pure
 free_uses(uses: List[String], definitions: List[String], output: List[String]): List[String] ->
     case uses {
-        [] -> unique(output, List.new[String]());
+        [] -> unique(output, List[String]());
         [value | rest] where contains(value, definitions) -> free_uses(rest, definitions, output);
         [value | rest] -> free_uses(rest, definitions, append(output, [value]))
     }.
@@ -234,8 +234,8 @@ observation(
         None -> None;
         Some(call) ->
             let labels = unique(
-                reachable(anchor.continuation_block, function.blocks, List.new[String]()),
-                List.new[String](),
+                reachable(anchor.continuation_block, function.blocks, List[String]()),
+                List[String](),
             );
             let known = value_names(visible);
             let uses = reachable_uses(labels, function.blocks, known);
@@ -252,7 +252,7 @@ observation(
                 callee.function_name,
                 callee.arity,
                 visible,
-                free_uses(uses, definitions, List.new[String]()),
+                free_uses(uses, definitions, List[String]()),
                 call.type_name,
                 function.return_type,
                 anchor.continuation_block,
@@ -268,7 +268,7 @@ observations_at(
     visible: List[ActorVisibleValue],
 ): ActorObservationPlan ->
     case anchors {
-        [] -> ActorObservationPlan(true, List.new[ActorCallObservation](), List.new[String]());
+        [] -> ActorObservationPlan(true, List[ActorCallObservation](), List[String]());
         [anchor | rest] ->
             let remaining = observations_at(function, rest, callees, visible);
             case callee_for(anchor.result_name, callees) {

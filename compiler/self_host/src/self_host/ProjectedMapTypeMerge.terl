@@ -86,7 +86,7 @@ remove_deferred_map_diagnostics(
     byte_offset: Int,
 ): List[TypeConstraintDiagnostic] ->
     case values {
-        [] -> List.new[TypeConstraintDiagnostic]();
+        [] -> List[TypeConstraintDiagnostic]();
         [value | rest] -> if {
             deferred_map_diagnostic(value, byte_offset) ->
                 remove_deferred_map_diagnostics(rest, byte_offset);

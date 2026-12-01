@@ -30,7 +30,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List.new[T]()).
+reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
 
 @pure
 before(value: String, separator: String): String ->
@@ -79,5 +79,5 @@ scan(lines: List[String], state: MetadataState): MetadataState ->
 /** Returns structured metadata and a declaration body ready for typed lowering. */
 @pure
 pub prepare(source: DeclarationSyntax): PreparedDeclaration ->
-    let state = scan(String.split(source.body, "\n"), MetadataState(annotations = List.new[AnnotationUse](), docs = List.new[String](), body = "", leading = true));
+    let state = scan(String.split(source.body, "\n"), MetadataState(annotations = List[AnnotationUse](), docs = List[String](), body = "", leading = true));
     PreparedDeclaration(DeclarationSyntax(source.class, source.name, source.header, state.body, source.is_public, source.span), DeclarationMetadata(reverse(state.annotations), reverse(state.docs))).

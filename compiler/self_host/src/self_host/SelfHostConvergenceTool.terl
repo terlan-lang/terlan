@@ -52,7 +52,7 @@ string_field(document: Json, name: String): Option[String] ->
 
 fields(document: Json, names: List[String]): Option[List[String]] ->
     case names {
-        [] -> Some(List.new[String]());
+        [] -> Some(List[String]());
         [name | rest] -> case string_field(document, name) {
             None -> None;
             Some(value) -> case fields(document, rest) {

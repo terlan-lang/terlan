@@ -44,7 +44,7 @@ prepend_reversed[T](values: List[T], output: List[T]): List[T] ->
     }.
 
 concat[T](left: List[T], right: List[T]): List[T] ->
-    prepend_reversed(reverse_at(left, List.new[T]()), right).
+    prepend_reversed(reverse_at(left, List[T]()), right).
 
 pub concat_instructions(
     left: List[SemanticInstructionPlan],
@@ -82,7 +82,7 @@ pub append_ir_parameters(left: List[IrParameter], right: List[IrParameter]): Lis
 
 pub parameter_names(values: List[IrParameter]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.name | parameter_names(rest)]
     }.
 
@@ -103,14 +103,14 @@ lambda_parameter(pattern: ProjectedExpressionNode): IrParameter ->
 
 lambda_parameter_nodes(values: List[ProjectedExpressionNode]): List[IrParameter] ->
     case values {
-        [] -> List.new[IrParameter]();
+        [] -> List[IrParameter]();
         [value | rest] -> [lambda_parameter(value) | lambda_parameter_nodes(rest)]
     }.
 
 pub lambda_parameters(node: ProjectedExpressionNode): List[IrParameter] ->
     case node.children {
         [patterns, _body] -> lambda_parameter_nodes(patterns.children);
-        _ -> List.new[IrParameter]()
+        _ -> List[IrParameter]()
     }.
 
 lambda_parameter_with_facts(
@@ -122,7 +122,7 @@ lambda_parameter_with_facts(
         lambda_pattern_name(pattern),
         if {
             declared != "" -> declared;
-            true -> case expression_type(pattern, facts, List.new[IrParameter]()) {
+            true -> case expression_type(pattern, facts, List[IrParameter]()) {
                 Some(type_name) -> type_name;
                 None -> "Dynamic"
             }
@@ -134,7 +134,7 @@ lambda_parameter_nodes_with_facts(
     facts: List[InferredTypeFact],
 ): List[IrParameter] ->
     case values {
-        [] -> List.new[IrParameter]();
+        [] -> List[IrParameter]();
         [value | rest] ->
             [lambda_parameter_with_facts(value, facts) | lambda_parameter_nodes_with_facts(rest, facts)]
     }.
@@ -148,7 +148,7 @@ pub lambda_parameters_with_facts(
 ): List[IrParameter] ->
     case node.children {
         [patterns, _body] -> lambda_parameter_nodes_with_facts(patterns.children, facts);
-        _ -> List.new[IrParameter]()
+        _ -> List[IrParameter]()
     }.
 
 pub lambda_body(node: ProjectedExpressionNode): Option[ProjectedExpressionNode] ->
@@ -188,7 +188,7 @@ lambda_capture_parameters(
     outer: List[IrParameter],
 ): List[IrParameter] ->
     case outer {
-        [] -> List.new[IrParameter]();
+        [] -> List[IrParameter]();
         [value | rest] ->
             if {
                 not parameter_named(value.name, local) and node_references(value.name, body) -> [value | lambda_capture_parameters(body, local, rest)];
@@ -199,12 +199,12 @@ lambda_capture_parameters(
 pub lambda_captures(node: ProjectedExpressionNode, outer: List[IrParameter]): List[IrParameter] ->
     case lambda_body(node) {
         Some(body) -> lambda_capture_parameters(body, lambda_parameters(node), outer);
-        None -> List.new[IrParameter]()
+        None -> List[IrParameter]()
     }.
 
 pub ir_parameters(values: List[ParameterSyntax]): List[IrParameter] ->
     case values {
-        [] -> List.new[IrParameter]();
+        [] -> List[IrParameter]();
         [value | rest] -> [parameter(value) | ir_parameters(rest)]
     }.
 
@@ -355,7 +355,7 @@ pattern_operands(pattern: ProjectedExpressionNode): List[String] ->
 
 pattern_children_operands(values: List[ProjectedExpressionNode]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> concat(pattern_operands(value), pattern_children_operands(rest))
     }.
 
@@ -390,7 +390,7 @@ shallow_pattern_operand_pair(
             second.text,
             "0",
         ];
-        true -> List.new[String]()
+        true -> List[String]()
     }.
 
 shallow_binding(
@@ -408,7 +408,7 @@ shallow_binding(
                 pattern_binding_type(value, facts, parameters),
             ),
         ];
-        true -> List.new[SemanticInstructionPlan]()
+        true -> List[SemanticInstructionPlan]()
     }.
 
 struct IndexedPatternBindings {
@@ -442,7 +442,7 @@ indexed_binding(
             ],
             index + 1,
         );
-        true -> IndexedPatternBindings(List.new[SemanticInstructionPlan](), index)
+        true -> IndexedPatternBindings(List[SemanticInstructionPlan](), index)
     }.
 
 indexed_pattern_bindings(
@@ -493,7 +493,7 @@ indexed_pattern_children(
     pattern_metadata: List[String],
 ): IndexedPatternBindings ->
     case values {
-        [] -> IndexedPatternBindings(List.new[SemanticInstructionPlan](), index);
+        [] -> IndexedPatternBindings(List[SemanticInstructionPlan](), index);
         [value | rest] ->
             let first =
                 indexed_pattern_bindings(
@@ -571,7 +571,7 @@ pattern_parameters_at(
     if {
         binding_pattern(pattern) -> case resolved_pattern_binding_type(pattern, source_type, facts, parameters) {
             Some(type_name) -> [IrParameter(pattern_binding_name(pattern), type_name)];
-            None -> List.new[IrParameter]()
+            None -> List[IrParameter]()
         };
         true -> pattern_child_parameters(pattern.children, pattern.kind, 0, source_type, facts, parameters)
     }.
@@ -585,7 +585,7 @@ pattern_child_parameters(
     parameters: List[IrParameter],
 ): List[IrParameter] ->
     case values {
-        [] -> List.new[IrParameter]();
+        [] -> List[IrParameter]();
         [value | rest] ->
             append_ir_parameters(
                 pattern_parameters_at(
@@ -628,7 +628,7 @@ pattern_children_bindings(
     parameters: List[IrParameter],
 ): List[SemanticInstructionPlan] ->
     case values {
-        [] -> List.new[SemanticInstructionPlan]();
+        [] -> List[SemanticInstructionPlan]();
         [value | rest] ->
             concat_instructions(
                 shallow_pattern_bindings(value, environment, facts, parameters),
@@ -662,7 +662,7 @@ shallow_pattern_binding_pair(
                 shallow_binding(second, environment),
             ),
         );
-        true -> List.new[SemanticInstructionPlan]()
+        true -> List[SemanticInstructionPlan]()
     }.
 
 pub node_size(node: ProjectedExpressionNode): Int ->
@@ -1221,7 +1221,7 @@ identifier_operands(node: ProjectedExpressionNode): List[String] ->
 field_operands(node: ProjectedExpressionNode): List[String] ->
     if {
         node.kind == "field" -> [node.text];
-        true -> List.new[String]()
+        true -> List[String]()
     }.
 
 pub parameter(value: ParameterSyntax): IrParameter ->

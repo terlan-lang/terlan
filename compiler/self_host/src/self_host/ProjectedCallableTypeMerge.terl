@@ -82,7 +82,7 @@ generic_arguments(value: String): List[String] ->
     let text = String.trim(value);
     let opening = generic_open_at(text, 0);
     if {
-        opening < 0 or not String.ends_with(text, "]") -> List.new[String]();
+        opening < 0 or not String.ends_with(text, "]") -> List[String]();
         true -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
     }.
 
@@ -149,7 +149,7 @@ next_node_id(values: List[Int]): Int ->
 remaining_node_ids(values: List[Int]): List[Int] ->
     case values {
         [_value | rest] -> rest;
-        [] -> List.new[Int]()
+        [] -> List[Int]()
     }.
 
 @pure
@@ -192,7 +192,7 @@ join(values: List[String]): String ->
 @pure
 substitute_arguments(values: List[String], bindings: List[GenericBinding]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [substitute(value, bindings) | substitute_arguments(rest, bindings)]
     }.
 
@@ -271,7 +271,7 @@ instantiate_parameters(
     bindings: List[GenericBinding],
 ): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] ->
             [instantiate_optional_parameter(value, bindings) | instantiate_parameters(rest, bindings)]
     }.
@@ -285,7 +285,7 @@ pub instantiated_parameter_types(
     facts: List[InferredTypeFact],
 ): List[Option[String]] ->
     case value.declaration {
-        None -> List.new[Option[String]]();
+        None -> List[Option[String]]();
         Some(declaration) ->
             instantiate_parameters(
                 declaration.parameter_types,
@@ -295,7 +295,7 @@ pub instantiated_parameter_types(
                     value.source.argument_node_ids,
                     declaration.type_parameters,
                     facts,
-                    List.new[GenericBinding](),
+                    List[GenericBinding](),
                 ),
             )
     }.
@@ -317,7 +317,7 @@ instantiated_return_type(
                         value.source.argument_node_ids,
                         declaration.type_parameters,
                         facts,
-                        List.new[GenericBinding](),
+                        List[GenericBinding](),
                     );
                 if {
                     bindings == [] -> None;
@@ -402,7 +402,7 @@ merge_facts(
     facts: List[InferredTypeFact],
 ): List[InferredTypeFact] ->
     case values {
-        [] -> List.new[InferredTypeFact]();
+        [] -> List[InferredTypeFact]();
         [value | rest] ->
             [InferredTypeFact(
     node_id = value.node_id,
@@ -429,7 +429,7 @@ missing_facts(
     facts: List[InferredTypeFact],
 ): List[InferredTypeFact] ->
     case values {
-        [] -> List.new[InferredTypeFact]();
+        [] -> List[InferredTypeFact]();
         [value | rest] ->
             case instantiated_return_type(value, facts) {
                 None ->

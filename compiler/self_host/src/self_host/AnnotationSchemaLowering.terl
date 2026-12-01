@@ -14,7 +14,7 @@ import self_host.Delimited.
 
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
-    case values { [] -> List.new[String](); [""] -> List.new[String](); [value | rest] -> [value | drop_terminal_empty(rest)] }.
+    case values { [] -> List[String](); [""] -> List[String](); [value | rest] -> [value | drop_terminal_empty(rest)] }.
 
 @pure
 entry_right(text: String, colon: Int): String ->
@@ -41,7 +41,7 @@ entry_options_text(right: String, options_open: Int, options_valid: Bool): Strin
 entry_options(options_text: String, options_open: Int, options_valid: Bool): List[String] ->
     if {
         options_open >= 0 and options_valid -> drop_terminal_empty(Delimited.split_top_level(options_text, 59));
-        true -> List.new[String]()
+        true -> List[String]()
     }.
 
 @pure
@@ -92,7 +92,7 @@ entry(source: String): AnnotationSchemaEntrySyntax ->
 
 @pure
 entries_at(values: List[String]): List[AnnotationSchemaEntrySyntax] ->
-    case values { [] -> List.new[AnnotationSchemaEntrySyntax](); [value | rest] -> [entry(value) | entries_at(rest)] }.
+    case values { [] -> List[AnnotationSchemaEntrySyntax](); [value | rest] -> [entry(value) | entries_at(rest)] }.
 
 @pure
 all_valid(values: List[AnnotationSchemaEntrySyntax]): Bool ->
@@ -134,7 +134,7 @@ schema_body(annotation_text: String, open: Int, body_valid: Bool): String ->
 schema_entries(body: String, body_valid: Bool): List[AnnotationSchemaEntrySyntax] ->
     if {
         body_valid -> entries_at(drop_terminal_empty(Delimited.split_top_level(body, 59)));
-        true -> List.new[AnnotationSchemaEntrySyntax]()
+        true -> List[AnnotationSchemaEntrySyntax]()
     }.
 
 @pure

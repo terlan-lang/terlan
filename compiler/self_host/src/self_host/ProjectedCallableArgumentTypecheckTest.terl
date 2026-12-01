@@ -22,14 +22,14 @@ facts(left: String, right: String): TypeConstraintResolution ->
 
 @pure
 identified_resolution(): CallableResolution ->
-    let declaration = CallableDeclaration("test", "call", 2, "function", List.new[String](), [Some("String"), Some("Int")], Some("Unit"), 0);
+    let declaration = CallableDeclaration("test", "call", 2, "function", List[String](), [Some("String"), Some("Int")], Some("Unit"), 0);
     let use_site = CallableUse(None, "call", 2, [10, 10], 5, 9, [2, 3]);
     CallableResolution([ResolvedCallableUse(use_site, Some(declaration))], []).
 
 @pure
 concrete_mismatch_is_rejected(): Bool ->
     ProjectedCallableArgumentTypecheck.check(
-        resolution(List.new[String](), [Some("String"), Some("Bool")]),
+        resolution(List[String](), [Some("String"), Some("Bool")]),
         facts("String", "Int"),
     ).diagnostics.length() == 1.
 
@@ -43,14 +43,14 @@ repeated_generic_must_unify(): Bool ->
 @pure
 matching_arguments_pass(): Bool ->
     ProjectedCallableArgumentTypecheck.check(
-        resolution(List.new[String](), [Some("String"), Some("Int")]),
+        resolution(List[String](), [Some("String"), Some("Int")]),
         facts("String", "Int"),
     ).diagnostics == [].
 
 @pure
 outer_expression_fact_wins_shared_byte_offset(): Bool ->
     ProjectedCallableArgumentTypecheck.check(
-        resolution(List.new[String](), [Some("String"), Some("Int")]),
+        resolution(List[String](), [Some("String"), Some("Int")]),
         TypeConstraintResolution([
             InferredTypeFact(1, Some("String"), 10),
             InferredTypeFact(2, Some("Int"), 10),

@@ -31,7 +31,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 is_open(text: String): Bool ->
@@ -102,7 +102,7 @@ group_at(
             GroupSlice(
                 valid = false,
                 inner = reverse(output),
-                rest = List.new[ProjectedCanonicalToken](),
+                rest = List[ProjectedCanonicalToken](),
                 close = None,
             );
         [value | rest] where value.text == close_text and depth == 1 ->
@@ -113,7 +113,7 @@ group_at(
 
 @pure
 group(opening: ProjectedCanonicalToken, values: List[ProjectedCanonicalToken]): GroupSlice ->
-    group_at(values, expected_close(opening.text), 1, List.new[ProjectedCanonicalToken]()).
+    group_at(values, expected_close(opening.text), 1, List[ProjectedCanonicalToken]()).
 
 @pure
 precedence(text: String): Int ->
@@ -167,7 +167,7 @@ leaf(token: ProjectedCanonicalToken): ProjectedExpressionNode ->
         token.text,
         token.start_byte,
         token.end_byte,
-        List.new[ProjectedExpressionNode](),
+        List[ProjectedExpressionNode](),
     ).
 
 @pure
@@ -230,7 +230,7 @@ leaf_atom_kind(token: ProjectedCanonicalToken): String ->
 optional_children(value: Option[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
     case value {
         Some(node_value) -> [node_value];
-        None -> List.new[ProjectedExpressionNode]()
+        None -> List[ProjectedExpressionNode]()
     }.
 
 @pure
@@ -289,7 +289,7 @@ partition_at(
             TokenPartition(
                 found = false,
                 left = reverse(output),
-                right = List.new[ProjectedCanonicalToken](),
+                right = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.text == separator
     and value.terminal != "string"
@@ -311,7 +311,7 @@ partition_at(
 
 @pure
 partition(values: List[ProjectedCanonicalToken], separator: String): TokenPartition ->
-    partition_at(values, separator, 0, 0, 0, List.new[ProjectedCanonicalToken]()).
+    partition_at(values, separator, 0, 0, 0, List[ProjectedCanonicalToken]()).
 
 @pure
 partition_terminal_at(
@@ -327,7 +327,7 @@ partition_terminal_at(
             TokenPartition(
                 found = false,
                 left = reverse(output),
-                right = List.new[ProjectedCanonicalToken](),
+                right = List[ProjectedCanonicalToken](),
             );
         [value | rest] where value.terminal == separator and round == 0 and square == 0 and brace == 0 ->
             TokenPartition(found = true, left = reverse(output), right = rest);
@@ -344,7 +344,7 @@ partition_terminal_at(
 
 @pure
 partition_terminal(values: List[ProjectedCanonicalToken], separator: String): TokenPartition ->
-    partition_terminal_at(values, separator, 0, 0, 0, List.new[ProjectedCanonicalToken]()).
+    partition_terminal_at(values, separator, 0, 0, 0, List[ProjectedCanonicalToken]()).
 
 @pure
 has_top_level(values: List[ProjectedCanonicalToken], separator: String): Bool ->
@@ -471,7 +471,7 @@ parse_if_block(
     rest: List[ProjectedCanonicalToken],
 ): ProjectedExpressionResult ->
     let slice = group(opening, rest);
-    let clauses = if_clauses_at(slice.inner, List.new[ProjectedExpressionNode]());
+    let clauses = if_clauses_at(slice.inner, List[ProjectedExpressionNode]());
     case slice.close {
         Some(close) ->
             ProjectedExpressionResult(
@@ -724,7 +724,7 @@ parse_case_primary_at(
             ProjectedExpressionResult(
                 false,
                 None,
-                List.new[ProjectedCanonicalToken](),
+                List[ProjectedCanonicalToken](),
                 "nested case is missing its clause block",
             );
         [opening | rest] where opening.text == "{"
@@ -755,7 +755,7 @@ parse_case_primary_block(
 ): ProjectedExpressionResult ->
     let subject = parse(reverse(subject_tokens));
     let slice = group(opening, rest);
-    let clauses = case_clauses_at(slice.inner, List.new[ProjectedExpressionNode]());
+    let clauses = case_clauses_at(slice.inner, List[ProjectedExpressionNode]());
     case subject.node {
         Some(subject_node) -> finish_case_primary(keyword, subject, subject_node, slice, clauses);
         None ->
@@ -795,14 +795,14 @@ parse_case_primary(
     keyword: ProjectedCanonicalToken,
     values: List[ProjectedCanonicalToken],
 ): ProjectedExpressionResult ->
-    parse_case_primary_at(keyword, values, 0, 0, 0, List.new[ProjectedCanonicalToken]()).
+    parse_case_primary_at(keyword, values, 0, 0, 0, List[ProjectedCanonicalToken]()).
 
 @pure
 field_nodes(value: ProjectedExpressionResult): List[ProjectedExpressionNode] ->
     case value.node {
         Some(node_value) where node_value.kind == "keyed-fields" -> node_value.children;
         Some(node_value) -> [node_value];
-        None -> List.new[ProjectedExpressionNode]()
+        None -> List[ProjectedExpressionNode]()
     }.
 
 @pure
@@ -814,8 +814,8 @@ parse_fields(
         [] ->
             ProjectedExpressionResult(
                 true,
-                Some(node("keyed-fields", assignment, 0, 0, List.new[ProjectedExpressionNode]())),
-                List.new[ProjectedCanonicalToken](),
+                Some(node("keyed-fields", assignment, 0, 0, List[ProjectedExpressionNode]())),
+                List[ProjectedCanonicalToken](),
                 "",
             );
         [first | rest] -> parse_field_item([first | rest], assignment)
@@ -857,8 +857,8 @@ following_fields(item: TokenPartition, assignment: String): ProjectedExpressionR
         item.found -> parse_fields(item.right, assignment);
         true -> ProjectedExpressionResult(
             true,
-            Some(node("keyed-fields", assignment, 0, 0, List.new[ProjectedExpressionNode]())),
-            List.new[ProjectedCanonicalToken](),
+            Some(node("keyed-fields", assignment, 0, 0, List[ProjectedExpressionNode]())),
+            List[ProjectedCanonicalToken](),
             "",
         )
     }.
@@ -911,7 +911,7 @@ argument_nodes(value: ProjectedExpressionResult): List[ProjectedExpressionNode] 
     case value.node {
         Some(node_value) where node_value.kind == "call-arguments" -> node_value.children;
         Some(node_value) -> [node_value];
-        None -> List.new[ProjectedExpressionNode]()
+        None -> List[ProjectedExpressionNode]()
     }.
 
 @pure
@@ -920,8 +920,8 @@ parse_arguments(values: List[ProjectedCanonicalToken]): ProjectedExpressionResul
         [] ->
             ProjectedExpressionResult(
                 true,
-                Some(node("call-arguments", "", 0, 0, List.new[ProjectedExpressionNode]())),
-                List.new[ProjectedCanonicalToken](),
+                Some(node("call-arguments", "", 0, 0, List[ProjectedExpressionNode]())),
+                List[ProjectedCanonicalToken](),
                 "",
             );
         [first | rest] -> parse_argument_item([first | rest])
@@ -982,8 +982,8 @@ following_arguments(item: TokenPartition): ProjectedExpressionResult ->
         item.found -> parse_arguments(item.right);
         true -> ProjectedExpressionResult(
             true,
-            Some(node("call-arguments", "", 0, 0, List.new[ProjectedExpressionNode]())),
-            List.new[ProjectedCanonicalToken](),
+            Some(node("call-arguments", "", 0, 0, List[ProjectedExpressionNode]())),
+            List[ProjectedCanonicalToken](),
             "",
         )
     }.
@@ -1076,7 +1076,7 @@ trailing_message(rest: List[ProjectedCanonicalToken]): String ->
 @pure
 parse_elements(values: List[ProjectedCanonicalToken]): ProjectedExpressionResult ->
     case values {
-        [] -> ProjectedExpressionResult(true, None, List.new[ProjectedCanonicalToken](), "");
+        [] -> ProjectedExpressionResult(true, None, List[ProjectedCanonicalToken](), "");
         [first | rest] -> parse_element_item([first | rest])
     }.
 
@@ -1146,7 +1146,7 @@ parse_following_element(
 @pure
 parse_sequence_elements(values: List[ProjectedCanonicalToken]): ProjectedExpressionResult ->
     case values {
-        [] -> ProjectedExpressionResult(true, None, List.new[ProjectedCanonicalToken](), "");
+        [] -> ProjectedExpressionResult(true, None, List[ProjectedCanonicalToken](), "");
         [first | rest] -> parse_sequence_item([first | rest])
     }.
 
@@ -1302,7 +1302,7 @@ invalid_list_cons(slice: GroupSlice): ProjectedExpressionResult ->
 
 @pure
 lambda_parameters(values: List[ProjectedCanonicalToken]): NodeListParse ->
-    lambda_parameters_at(values, List.new[ProjectedExpressionNode]()).
+    lambda_parameters_at(values, List[ProjectedExpressionNode]()).
 
 @pure
 lambda_parameters_at(
@@ -1641,7 +1641,7 @@ build_empty_group(
                 opening.text,
                 opening.start_byte,
                 close.end_byte,
-                List.new[ProjectedExpressionNode](),
+                List[ProjectedExpressionNode](),
             ),
         ),
         slice.rest,
@@ -1990,7 +1990,7 @@ parse_private_postfix_field(
             ProjectedExpressionResult(
                 false,
                 Some(base),
-                List.new[ProjectedCanonicalToken](),
+                List[ProjectedCanonicalToken](),
                 "private field marker is missing its field name",
             )
     }.
@@ -2228,7 +2228,7 @@ parse_unary_operand(
 @pure
 type_tokens(values: List[ProjectedCanonicalToken]): List[ProjectedExpressionNode] ->
     case values {
-        [] -> List.new[ProjectedExpressionNode]();
+        [] -> List[ProjectedExpressionNode]();
         [value | rest] -> [leaf(value) | type_tokens(rest)]
     }.
 

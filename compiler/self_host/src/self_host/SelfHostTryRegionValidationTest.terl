@@ -41,7 +41,7 @@ module_with_success_parameters(parameters: List[IrParameter]): IrModule ->
     );
     IrModule(
         "demo.Try",
-        List.new[IrStructLayout](),
+        List[IrStructLayout](),
         [IrFunction(
             "demo.Try",
             "run",

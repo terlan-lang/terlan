@@ -24,7 +24,7 @@ pub constructor SemanticInstructionPlan {
             opcode: opcode,
             result: result,
             operands: operands,
-            operand_types: List.new[Option[String]](),
+            operand_types: List[Option[String]](),
             resolved_type: resolved_type,
             continuation_ordinal: None,
             try_region: None,

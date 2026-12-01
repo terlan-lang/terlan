@@ -157,7 +157,7 @@ parameter_shape(value: ParameterSyntax): String ->
 @pure
 parameter_shapes(values: List[ParameterSyntax]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [parameter_shape(value) | parameter_shapes(rest)]
     }.
 
@@ -478,7 +478,7 @@ payload_status_unsupported(value: TypedDeclarationPayload): PayloadStatus ->
 @pure
 declarations_at(values: List[DeclarationSyntax]): List[TypedDeclaration] ->
     case values {
-        [] -> List.new[TypedDeclaration]();
+        [] -> List[TypedDeclaration]();
         [value | rest] ->
             let prepared = DeclarationMetadataLowering.prepare(value);
             let lowered = payload(prepared.declaration);

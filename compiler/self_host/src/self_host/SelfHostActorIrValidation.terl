@@ -40,7 +40,7 @@ contains_id(id: String, values: List[ActorContinuation]): Bool ->
 @pure
 duplicate_ids(values: List[ActorContinuation]): List[ActorIrDiagnostic] ->
     case values {
-        [] -> List.new[ActorIrDiagnostic]();
+        [] -> List[ActorIrDiagnostic]();
         [value | rest] -> append(
             if {
                 contains_id(value.id, rest) -> [ActorIrDiagnostic(
@@ -49,7 +49,7 @@ duplicate_ids(values: List[ActorContinuation]): List[ActorIrDiagnostic] ->
                     value.entry_block,
                     "continuation identifiers must be unique within a module",
                 )];
-                true -> List.new[ActorIrDiagnostic]()
+                true -> List[ActorIrDiagnostic]()
             },
             duplicate_ids(rest),
         )
@@ -82,13 +82,13 @@ continuation_diagnostics(value: ActorContinuation): List[ActorIrDiagnostic] ->
         value.return_type == "" -> [ActorIrDiagnostic("missing-continuation-return-type", value.source_function, value.entry_block, "continuation return type must be explicit")];
         value.capture_names.length() != value.capture_types.length() -> [ActorIrDiagnostic("continuation-capture-layout-mismatch", value.source_function, value.entry_block, "capture names and capture types must have equal lengths")];
         value.parameter_names.length() != value.parameter_types.length() -> [ActorIrDiagnostic("continuation-parameter-layout-mismatch", value.source_function, value.entry_block, "continuation parameter names and types must have equal lengths")];
-        true -> List.new[ActorIrDiagnostic]()
+        true -> List[ActorIrDiagnostic]()
     }.
 
 @pure
 continuations_diagnostics(values: List[ActorContinuation]): List[ActorIrDiagnostic] ->
     case values {
-        [] -> List.new[ActorIrDiagnostic]();
+        [] -> List[ActorIrDiagnostic]();
         [value | rest] -> append(continuation_diagnostics(value), continuations_diagnostics(rest))
     }.
 
@@ -103,7 +103,7 @@ edge_diagnostics(
         value.callee_capture_count < 0 or value.caller_value_start < 0 -> [ActorIrDiagnostic("negative-resume-offset", site.source_function, site.block_label, "resume capture counts and offsets must be non-negative")];
         value.caller_value_start > site.value_names.length() -> [ActorIrDiagnostic("resume-offset-out-of-bounds", site.source_function, site.block_label, "caller value start exceeds the suspension value vector")];
         not contains_id(value.continuation_id, continuations) -> [ActorIrDiagnostic("unknown-resume-continuation", site.source_function, site.block_label, "resume edge references a continuation outside this module")];
-        true -> List.new[ActorIrDiagnostic]()
+        true -> List[ActorIrDiagnostic]()
     }.
 
 @pure
@@ -113,7 +113,7 @@ edges_diagnostics(
     continuations: List[ActorContinuation],
 ): List[ActorIrDiagnostic] ->
     case values {
-        [] -> List.new[ActorIrDiagnostic]();
+        [] -> List[ActorIrDiagnostic]();
         [value | rest] -> append(
             edge_diagnostics(value, site, continuations),
             edges_diagnostics(rest, site, continuations),
@@ -133,7 +133,7 @@ site_diagnostics(
         value.callee_arity < 0 -> [ActorIrDiagnostic("negative-callee-arity", value.source_function, value.block_label, "suspending callee arity must be non-negative")];
         value.completion_continuation_id == "" -> [ActorIrDiagnostic("missing-completion-continuation", value.source_function, value.block_label, "suspension site must name its completion continuation")];
         not contains_id(value.completion_continuation_id, continuations) -> [ActorIrDiagnostic("unknown-completion-continuation", value.source_function, value.block_label, "suspension site references an unknown completion continuation")];
-        true -> List.new[ActorIrDiagnostic]()
+        true -> List[ActorIrDiagnostic]()
     };
     append(own, edges_diagnostics(value.resumes, value, continuations)).
 
@@ -143,7 +143,7 @@ sites_diagnostics(
     continuations: List[ActorContinuation],
 ): List[ActorIrDiagnostic] ->
     case values {
-        [] -> List.new[ActorIrDiagnostic]();
+        [] -> List[ActorIrDiagnostic]();
         [value | rest] -> append(
             site_diagnostics(value, continuations),
             sites_diagnostics(rest, continuations),

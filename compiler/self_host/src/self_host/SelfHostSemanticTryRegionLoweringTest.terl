@@ -18,7 +18,7 @@ region(
     result: String,
     type_name: String,
 ): SemanticRegionPlan ->
-    SemanticRegionPlan(label, parameters, List.new[SemanticBlockPlan](), result, Some(type_name)).
+    SemanticRegionPlan(label, parameters, List[SemanticBlockPlan](), result, Some(type_name)).
 
 /** Structured regions survive semantic lowering and both canonical JSON paths. */
 pub structured_try_region_reaches_abi_1_6_json(): Bool ->

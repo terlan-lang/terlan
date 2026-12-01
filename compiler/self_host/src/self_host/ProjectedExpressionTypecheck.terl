@@ -531,7 +531,7 @@ resolved_infer(
     facts: List[InferredTypeFact],
     parameters: List[ProjectedParameterTree],
 ): InferredProjectedType ->
-    resolved_infer_at(value, facts, parameters, List.new[LocalTypeBinding]()).
+    resolved_infer_at(value, facts, parameters, List[LocalTypeBinding]()).
 
 @pure
 inferred_node(value: Option[ProjectedExpressionNode]): InferredProjectedType ->
@@ -679,7 +679,7 @@ check_bodies(
         [] ->
             check_at(
                 signature_rest,
-                List.new[ProjectedBody](),
+                List[ProjectedBody](),
                 facts,
                 require_resolved,
                 next_node_id,
@@ -760,7 +760,7 @@ constraint_diagnostics(
     bodies: List[ProjectedBody],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedExpressionTypeDiagnostic]();
+        [] -> List[ProjectedExpressionTypeDiagnostic]();
         [value | rest] ->
             [ProjectedExpressionTypeDiagnostic(
     declaration_head_at(value.byte_offset, bodies),
@@ -776,7 +776,7 @@ binding_diagnostics(
     bodies: List[ProjectedBody],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedExpressionTypeDiagnostic]();
+        [] -> List[ProjectedExpressionTypeDiagnostic]();
         [value | rest] ->
             [ProjectedExpressionTypeDiagnostic(
     declaration_head_at(value.byte_offset, bodies),
@@ -792,7 +792,7 @@ callable_diagnostics(
     bodies: List[ProjectedBody],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedExpressionTypeDiagnostic]();
+        [] -> List[ProjectedExpressionTypeDiagnostic]();
         [value | rest] ->
             [ProjectedExpressionTypeDiagnostic(
     declaration_head_at(value.byte_offset, bodies),
@@ -839,7 +839,7 @@ check_with_policy(
                     imported_trait_diagnostics,
                 ),
             ),
-            List.new[ProjectedExpressionTypeDiagnostic](),
+            List[ProjectedExpressionTypeDiagnostic](),
         );
     ProjectedExpressionTypecheck(source.valid and diagnostics == [], local.types.facts, diagnostics).
 
@@ -856,4 +856,4 @@ pub check_with_interfaces(
  * Compatibility entry point for callers without imported interfaces.
  */
 pub check(source: ProjectedFrontendModule): ProjectedExpressionTypecheck ->
-    check_with_policy(source, List.new[ModuleInterface](), false).
+    check_with_policy(source, List[ModuleInterface](), false).

@@ -20,7 +20,7 @@ import self_host.TypedModuleLowering.
 @pure
 canonical_tokens(values: List[CanonicalToken]): List[ProjectedCanonicalToken] ->
     case values {
-        [] -> List.new[ProjectedCanonicalToken]();
+        [] -> List[ProjectedCanonicalToken]();
         [value | rest] -> [
             ProjectedCanonicalToken(
                 value.terminal,

@@ -30,7 +30,7 @@ segment_text(source: String, segment: TokenSegment): String ->
 @pure
 declarations(source: String, segments: List[TokenSegment]): List[SurfaceDeclaration] ->
     case segments {
-        [] -> List.new[SurfaceDeclaration]();
+        [] -> List[SurfaceDeclaration]();
         [segment | rest] ->
             let text = segment_text(source, segment);
             let head = Parser.declaration_head(text);
@@ -40,14 +40,14 @@ declarations(source: String, segments: List[TokenSegment]): List[SurfaceDeclarat
 @pure
 lexical_errors(values: List[CanonicalLexError]): List[ParseError] ->
     case values {
-        [] -> List.new[ParseError]();
+        [] -> List[ParseError]();
         [value | rest] -> [ParseError(LexicalParseError, value.message, span(value.start_byte, value.end_byte)) | lexical_errors(rest)]
     }.
 
 @pure
 boundary_errors(valid: Bool, start_byte: Int, end_byte: Int): List[ParseError] ->
     if {
-        valid -> List.new[ParseError]();
+        valid -> List[ParseError]();
         true -> [ParseError(UnterminatedDeclaration, "top-level declaration must end with a dot", span(start_byte, end_byte))]
     }.
 
@@ -63,7 +63,7 @@ pub parse(source: String): SurfaceModule ->
             let boundary_failures = boundary_errors(segmented.valid, segmented.unterminated_start_byte, source.byte_size());
             let canonical_errors = append_errors(lexical_failures, boundary_failures);
             let errors = append_errors(fallback.errors, canonical_errors);
-            SurfaceModule(false, fallback.name, List.new[SurfaceDeclaration](), errors, span(0, source.byte_size()));
+            SurfaceModule(false, fallback.name, List[SurfaceDeclaration](), errors, span(0, source.byte_size()));
         [header | rest] ->
             let parsed_header = Parser.parse_surface(segment_text(source, header));
             let lexical_failures = lexical_errors(lexical.errors);

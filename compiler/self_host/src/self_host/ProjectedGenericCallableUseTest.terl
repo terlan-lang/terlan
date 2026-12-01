@@ -12,9 +12,9 @@ import std.core.String.
 uses(): List[CallableUse] ->
     let source = String.concat([
         "module demo.GenericCalls.\n",
-        "single(): List[String] -> List.new[String]().\n",
-        "multiple(): Map[String, Int] -> Map.new[String, Int]().\n",
-        "structural(): List[{Int, String}] -> List.new[{Int, String}]().\n",
+        "single(): List[String] -> List[String]().\n",
+        "multiple(): Map[String, Int] -> Map[String, Int]().\n",
+        "structural(): List[{Int, String}] -> List[{Int, String}]().\n",
         "runtime(values: List[(Int) -> Int], index: Int): Int -> values[index](1).\n",
     ]);
     let lexed = CanonicalLexer.lex(source);

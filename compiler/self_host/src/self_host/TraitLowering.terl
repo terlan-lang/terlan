@@ -230,18 +230,18 @@ member_at(source: String, segment: TokenSegment, rest: List[TokenSegment], state
 @pure
 members_at(source: String, segments: List[TokenSegment], state: Members): Members ->
     case segments {
-        [] -> Members(valid = state.valid, constants = reverse_at(state.constants, List.new[TraitConstantSyntax]()), methods = reverse_at(state.methods, List.new[TraitMethodSyntax]()), message = state.message);
+        [] -> Members(valid = state.valid, constants = reverse_at(state.constants, List[TraitConstantSyntax]()), methods = reverse_at(state.methods, List[TraitMethodSyntax]()), message = state.message);
         [segment | rest] -> member_at(source, segment, rest, state)
     }.
 
 @pure
 empty_members(): Members ->
-    Members(valid = true, constants = List.new[TraitConstantSyntax](), methods = List.new[TraitMethodSyntax](), message = "").
+    Members(valid = true, constants = List[TraitConstantSyntax](), methods = List[TraitMethodSyntax](), message = "").
 
 @pure
 trimmed_strings(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [String.trim(value) | trimmed_strings(rest)]
     }.
 
@@ -255,7 +255,7 @@ trait_parameter_name(value: String): String ->
 @pure
 trait_parameter_names(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [trait_parameter_name(value) | trait_parameter_names(rest)]
     }.
 
@@ -291,7 +291,7 @@ trait_declaration_head(header: String): String ->
 @pure
 trait_type_parameters(source: DeclarationSyntax, open: Int): List[String] ->
     if {
-        open < 0 -> List.new[String]();
+        open < 0 -> List[String]();
         true -> let head = trait_declaration_head(trait_header(source, open));
             let generic_open = generic_open_at(head, 0);
             let generic_close = if {
@@ -299,7 +299,7 @@ trait_type_parameters(source: DeclarationSyntax, open: Int): List[String] ->
                 true -> generic_close_at(head, generic_open + 1, 1)
             };
             if {
-                generic_open < 0 or generic_close < 0 -> List.new[String]();
+                generic_open < 0 or generic_close < 0 -> List[String]();
                 true -> trait_parameter_names(Delimited.split_top_level(
                     head.utf8_slice(
                         generic_open + 1,
@@ -314,7 +314,7 @@ trait_type_parameters(source: DeclarationSyntax, open: Int): List[String] ->
 trait_parents(source: DeclarationSyntax, open: Int): List[String] ->
     case String.split(trait_header(source, open), " extends ") {
         [_head, parents] -> trimmed_strings(Delimited.split_top_level(parents, 44));
-        _ -> List.new[String]()
+        _ -> List[String]()
     }.
 
 @pure

@@ -51,11 +51,11 @@ item(source: String): ImportItemSyntax ->
 
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
-    case values { [] -> List.new[String](); [""] -> List.new[String](); [value | rest] -> [value | drop_terminal_empty(rest)] }.
+    case values { [] -> List[String](); [""] -> List[String](); [value | rest] -> [value | drop_terminal_empty(rest)] }.
 
 @pure
 items(values: List[String]): List[ImportItemSyntax] ->
-    case values { [] -> List.new[ImportItemSyntax](); [value | rest] -> [item(value) | items(rest)] }.
+    case values { [] -> List[ImportItemSyntax](); [value | rest] -> [item(value) | items(rest)] }.
 
 @pure
 asset_kind(source: String): ImportKind ->
@@ -94,7 +94,7 @@ lower_asset(source: DeclarationSyntax, body: String): ImportSyntax ->
     let payload = drop_prefix(body, asset_prefix(kind));
     let alias_at = Delimited.top_level_text(payload, " as ");
     let valid = alias_at > 0;
-    ImportSyntax(valid, kind, "", asset_source_path(payload, alias_at, valid), asset_alias(payload, alias_at, valid), valid, false, false, List.new[ImportItemSyntax](), source.span, asset_message(valid)).
+    ImportSyntax(valid, kind, "", asset_source_path(payload, alias_at, valid), asset_alias(payload, alias_at, valid), valid, false, false, List[ImportItemSyntax](), source.span, asset_message(valid)).
 
 @pure
 module_body(original: String, is_type: Bool): String ->
@@ -126,7 +126,7 @@ module_selected_text(body: String, selector_at: Int): String ->
 module_selected_items(selected_text: String, selector_at: Int): List[ImportItemSyntax] ->
     if {
         selector_at >= 0 -> items(drop_terminal_empty(Delimited.split_top_level(selected_text, 44)));
-        true -> List.new[ImportItemSyntax]()
+        true -> List[ImportItemSyntax]()
     }.
 
 @pure
@@ -169,6 +169,6 @@ pub lower(source: DeclarationSyntax): ImportSyntax ->
     let supported = source.class == ImportDeclaration;
     let body = import_body(source, supported);
     if {
-        not supported -> ImportSyntax(false, ModuleImport, "", "", "", false, false, false, List.new[ImportItemSyntax](), source.span, "declaration is not an import");
+        not supported -> ImportSyntax(false, ModuleImport, "", "", "", false, false, false, List[ImportItemSyntax](), source.span, "declaration is not an import");
         true -> lower_supported(source, body)
     }.

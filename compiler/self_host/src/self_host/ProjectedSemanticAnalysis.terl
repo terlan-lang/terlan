@@ -47,5 +47,5 @@ pub analyze(
     analyze_with_interfaces(
         source,
         external_types,
-        List.new[self_host.ModuleInterfaceSyntax.ModuleInterface](),
+        List[self_host.ModuleInterfaceSyntax.ModuleInterface](),
     ).

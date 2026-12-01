@@ -13,7 +13,7 @@ import self_host.ProjectedVariantLayout.
 union_order_is_the_runtime_discriminant(): Bool ->
     let plan = ProjectedVariantLayout.from_catalog(PatternAuthorityCatalog(
         [
-            PatternConstructorContract("None", 0, List.new[String](), List.new[Option[String]]()),
+            PatternConstructorContract("None", 0, List[String](), List[Option[String]]()),
             PatternConstructorContract("Some", 1, ["T"], [Some("T")]),
         ],
         [FiniteSumContract("Option", ["None", "Some"])],
@@ -37,7 +37,7 @@ union_order_is_the_runtime_discriminant(): Bool ->
 @test
 missing_constructor_schema_fails_closed(): Bool ->
     let plan = ProjectedVariantLayout.from_catalog(PatternAuthorityCatalog(
-        List.new[PatternConstructorContract](),
+        List[PatternConstructorContract](),
         [FiniteSumContract("Option", ["None"])],
     ));
     assert(not plan.valid and plan.layouts == [] and plan.diagnostics != []).

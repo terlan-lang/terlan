@@ -19,7 +19,7 @@ compile(source: String): self_host.SelfHostSemanticIrSyntax.BackendCompilation -
     let lexed = CanonicalLexer.lex(source);
     ProjectedBackendCompile.compile(
         ProjectedFrontend.compile(source, lexed.tokens),
-        List.new[ModuleInterface](),
+        List[ModuleInterface](),
         "terlan-vm",
     ).
 

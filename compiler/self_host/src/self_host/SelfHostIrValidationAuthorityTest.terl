@@ -26,7 +26,7 @@ valid_function(instructions: List[IrInstruction], terminator: IrTerminator): IrF
 typed_core_accepts_resolved_instruction(): Bool ->
     let function = valid_function(
         [IrInstruction("copy", Some("result"), ["value"], "Int")],
-        IrTerminator("return", ["result"], List.new[String]()),
+        IrTerminator("return", ["result"], List[String]()),
     );
     let result = SelfHostIrValidation.validate(IrModule(
         "sample",
@@ -40,27 +40,27 @@ typed_core_accepts_resolved_instruction(): Bool ->
 typed_core_rejects_empty_instruction_type(): Bool ->
     let function = valid_function(
         [IrInstruction("copy", Some("result"), ["value"], "")],
-        IrTerminator("return", ["result"], List.new[String]()),
+        IrTerminator("return", ["result"], List[String]()),
     );
-    let result = SelfHostIrValidation.validate(IrModule("sample", List.new[IrStructLayout](), [function]));
+    let result = SelfHostIrValidation.validate(IrModule("sample", List[IrStructLayout](), [function]));
     assert(not result.valid).
 
 
 @test
 typed_core_rejects_invalid_branch_shape(): Bool ->
     let function = valid_function(
-        List.new[IrInstruction](),
-        IrTerminator("branch", List.new[String](), ["entry"]),
+        List[IrInstruction](),
+        IrTerminator("branch", List[String](), ["entry"]),
     );
-    let result = SelfHostIrValidation.validate(IrModule("sample", List.new[IrStructLayout](), [function]));
+    let result = SelfHostIrValidation.validate(IrModule("sample", List[IrStructLayout](), [function]));
     assert(not result.valid).
 
 
 @test
 typed_core_rejects_ambiguous_layout(): Bool ->
     let function = valid_function(
-        List.new[IrInstruction](),
-        IrTerminator("return", ["value"], List.new[String]()),
+        List[IrInstruction](),
+        IrTerminator("return", ["value"], List[String]()),
     );
     let result = SelfHostIrValidation.validate(IrModule(
         "sample",
@@ -77,7 +77,7 @@ typed_core_rejects_multiple_value_producers(): Bool ->
             IrInstruction("copy", Some("result"), ["value"], "Int"),
             IrInstruction("copy", Some("result"), ["value"], "Int"),
         ],
-        IrTerminator("return", ["result"], List.new[String]()),
+        IrTerminator("return", ["result"], List[String]()),
     );
-    let result = SelfHostIrValidation.validate(IrModule("sample", List.new[IrStructLayout](), [function]));
+    let result = SelfHostIrValidation.validate(IrModule("sample", List[IrStructLayout](), [function]));
     assert(not result.valid).

@@ -11,7 +11,7 @@ import self_host.Parser.
 @pure
 declaration_classes(values: List[self_host.Syntax.SurfaceDeclaration]): List[self_host.Syntax.DeclarationClass] ->
     case values {
-        [] -> List.new[self_host.Syntax.DeclarationClass]();
+        [] -> List[self_host.Syntax.DeclarationClass]();
         [value | rest] -> [value.class | declaration_classes(rest)]
     }.
 

@@ -62,7 +62,7 @@ depth_after(depth: Int, token: CanonicalToken): Int ->
 
 @pure
 initial(): SegmentState ->
-    SegmentState(depth = 0, start_byte = 0, has_tokens = false, has_significant = false, current = List.new[CanonicalToken](), output = List.new[TokenSegment]()).
+    SegmentState(depth = 0, start_byte = 0, has_tokens = false, has_significant = false, current = List[CanonicalToken](), output = List[TokenSegment]()).
 
 @pure
 start_byte_after_append(state: SegmentState, token: CanonicalToken): Int ->
@@ -77,8 +77,8 @@ append_token(state: SegmentState, token: CanonicalToken): SegmentState ->
 
 @pure
 finish(state: SegmentState, end_byte: Int): SegmentState ->
-    let segment = TokenSegment(state.start_byte, end_byte, reverse_at(state.current, List.new[CanonicalToken]()));
-    SegmentState(depth = 0, start_byte = end_byte, has_tokens = false, has_significant = false, current = List.new[CanonicalToken](), output = [segment | state.output]).
+    let segment = TokenSegment(state.start_byte, end_byte, reverse_at(state.current, List[CanonicalToken]()));
+    SegmentState(depth = 0, start_byte = end_byte, has_tokens = false, has_significant = false, current = List[CanonicalToken](), output = [segment | state.output]).
 
 @pure
 unfinished_start_byte(state: SegmentState): Int ->
@@ -97,7 +97,7 @@ state_after_token(state: SegmentState, token: CanonicalToken, appended: SegmentS
 @pure
 split_at(tokens: List[CanonicalToken], state: SegmentState): TokenSegments ->
     case tokens {
-        [] -> TokenSegments(not state.has_significant, reverse_at(state.output, List.new[TokenSegment]()), unfinished_start_byte(state));
+        [] -> TokenSegments(not state.has_significant, reverse_at(state.output, List[TokenSegment]()), unfinished_start_byte(state));
         [token | rest] -> if {
             token.category == EndToken -> split_at(rest, state);
             true ->

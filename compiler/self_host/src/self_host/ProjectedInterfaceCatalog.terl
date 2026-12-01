@@ -59,7 +59,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 
 @pure
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 @pure
 class_entries(): List[ClassEntry] ->
@@ -211,21 +211,21 @@ parsed_return_type(value: String): Option[String] ->
 @pure
 parsed_parameter_types_at(values: List[String]): List[Option[String]] ->
     case values {
-        [] -> List.new[Option[String]]();
+        [] -> List[Option[String]]();
         [value | rest] -> [parsed_return_type(value) | parsed_parameter_types_at(rest)]
     }.
 
 @pure
 parsed_parameter_types(value: String): List[Option[String]] ->
     if {
-        value == "" -> List.new[Option[String]]();
+        value == "" -> List[Option[String]]();
         true -> parsed_parameter_types_at(String.split(value, ";"))
     }.
 
 @pure
 parsed_type_parameters(value: String): List[String] ->
     if {
-        value == "" -> List.new[String]();
+        value == "" -> List[String]();
         true -> String.split(value, ",")
     }.
 
@@ -281,7 +281,7 @@ pub render(value: ModuleInterface): String ->
 
 @pure
 invalid_interface(message: String): InterfaceParse ->
-    InterfaceParse(false, ModuleInterface("", "", List.new[ExportedSymbol]()), message).
+    InterfaceParse(false, ModuleInterface("", "", List[ExportedSymbol]()), message).
 
 @pure
 interface_message(module_name: String): String ->
@@ -881,7 +881,7 @@ parse_symbols(
 
 @pure
 parse(source: String): InterfaceParse ->
-    parse_symbols(String.split(source, "\n"), "", List.new[ExportedSymbol]()).
+    parse_symbols(String.split(source, "\n"), "", List[ExportedSymbol]()).
 
 /**
  * Decodes an in-memory v5 catalog, retaining explicit v3/v4 compatibility.
@@ -930,7 +930,7 @@ pub write_interface(source_path: String, output: String): Bool ->
 @pure
 semantic_diagnostics(values: List[SemanticDiagnostic]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             [String.concat(
     [
@@ -971,7 +971,7 @@ read_interface_source(
     if {
         not parsed.valid -> InterfaceCatalog(
             false,
-            List.new[ModuleInterface](),
+            List[ModuleInterface](),
             String.concat([String.trim(path), ": ", parsed.message]),
         );
         true -> read_interfaces(rest, [parsed.interface | interfaces])
@@ -986,7 +986,7 @@ read_interface_file(
         Err(_error) ->
             InterfaceCatalog(
                 false,
-                List.new[ModuleInterface](),
+                List[ModuleInterface](),
                 String.concat(["cannot read interface artifact: ", String.trim(path)]),
             );
         Ok(source) -> read_interface_source(path, source, rest, interfaces)
@@ -1014,8 +1014,8 @@ read_interfaces(paths: List[String], interfaces: List[ModuleInterface]): Interfa
 pub load(manifest: String): InterfaceCatalog ->
     case File.read_text(manifest) {
         Err(_error) ->
-            InterfaceCatalog(false, List.new[ModuleInterface](), "cannot read interface manifest");
-        Ok(paths) -> read_interfaces(String.split(paths, "\n"), List.new[ModuleInterface]())
+            InterfaceCatalog(false, List[ModuleInterface](), "cannot read interface manifest");
+        Ok(paths) -> read_interfaces(String.split(paths, "\n"), List[ModuleInterface]())
     }.
 
 @pure

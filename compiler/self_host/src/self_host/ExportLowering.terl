@@ -40,11 +40,11 @@ item(source: String): ExportItemSyntax ->
 
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
-    case values { [] -> List.new[String](); [""] -> List.new[String](); [value | rest] -> [value | drop_terminal_empty(rest)] }.
+    case values { [] -> List[String](); [""] -> List[String](); [value | rest] -> [value | drop_terminal_empty(rest)] }.
 
 @pure
 items_at(values: List[String]): List[ExportItemSyntax] ->
-    case values { [] -> List.new[ExportItemSyntax](); [value | rest] -> [item(value) | items_at(rest)] }.
+    case values { [] -> List[ExportItemSyntax](); [value | rest] -> [item(value) | items_at(rest)] }.
 
 @pure
 all_valid(values: List[ExportItemSyntax]): Bool ->
@@ -65,7 +65,7 @@ export_body(text: String, open: Int, body_valid: Bool): String ->
 export_items(body: String, body_valid: Bool): List[ExportItemSyntax] ->
     if {
         body_valid -> items_at(drop_terminal_empty(Delimited.split_top_level(body, 44)));
-        true -> List.new[ExportItemSyntax]()
+        true -> List[ExportItemSyntax]()
     }.
 
 @pure

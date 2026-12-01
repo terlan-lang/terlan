@@ -160,7 +160,7 @@ lower_declaration(source: SurfaceDeclaration): DeclarationSyntax ->
 @pure
 lower_declarations(values: List[SurfaceDeclaration]): List[DeclarationSyntax] ->
     case values {
-        [] -> List.new[DeclarationSyntax]();
+        [] -> List[DeclarationSyntax]();
         [value | rest] -> [lower_declaration(value) | lower_declarations(rest)]
     }.
 

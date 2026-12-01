@@ -23,7 +23,7 @@ v4_preserves_mutable_receiver_identity(): Bool ->
             None,
             false,
             true,
-            List.new[String](),
+            List[String](),
             [Some("Map[String, Int]"), Some("Int")],
             Some("Unit"),
             SyntaxSpan(10, 20),

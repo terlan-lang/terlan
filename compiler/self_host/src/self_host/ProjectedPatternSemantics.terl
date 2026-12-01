@@ -174,7 +174,7 @@ coverage_state(values: List[ProjectedPatternClause], index: Int, state: Coverage
 @pure
 missing(values: List[String], covered: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> if {
             contains(covered, value) -> missing(rest, covered);
             true -> [value | missing(rest, covered)]
@@ -208,7 +208,7 @@ pub binding_names(value: ProjectedExpressionNode): List[String] ->
 @pure
 child_binding_names(values: List[ProjectedExpressionNode]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> append(binding_names(value), child_binding_names(rest))
     }.
 
@@ -227,7 +227,7 @@ first_clause_duplicate(values: List[ProjectedPatternClause]): String ->
     case values {
         [] -> "";
         [value | rest] ->
-            let duplicate = first_duplicate(binding_names(value.pattern), List.new[String]());
+            let duplicate = first_duplicate(binding_names(value.pattern), List[String]());
             if { duplicate == "" -> first_clause_duplicate(rest); true -> duplicate }
     }.
 
@@ -240,10 +240,10 @@ pub analyze(
     let state = coverage_state(
         clauses,
         0,
-        CoverageState(false, List.new[String](), -1),
+        CoverageState(false, List[String](), -1),
     );
     let missing_constructors = if {
-        state.catch_all -> List.new[String]();
+        state.catch_all -> List[String]();
         true -> missing(constructors, state.covered)
     };
     ProjectedPatternCoverage(
@@ -256,9 +256,9 @@ pub analyze(
 @pure
 collect_clause(value: ProjectedExpressionNode, rest: List[ProjectedExpressionNode]): ClauseCollection ->
     if {
-        value.kind != "clause" -> ClauseCollection(false, List.new[ProjectedPatternClause](), "case child is not a clause");
+        value.kind != "clause" -> ClauseCollection(false, List[ProjectedPatternClause](), "case child is not a clause");
         true -> case value.children {
-            [] -> ClauseCollection(false, List.new[ProjectedPatternClause](), "case clause has no pattern");
+            [] -> ClauseCollection(false, List[ProjectedPatternClause](), "case clause has no pattern");
             [pattern | _children] ->
                 let remaining = collect_clauses(rest);
                 ClauseCollection(
@@ -272,7 +272,7 @@ collect_clause(value: ProjectedExpressionNode, rest: List[ProjectedExpressionNod
 @pure
 collect_clauses(values: List[ProjectedExpressionNode]): ClauseCollection ->
     case values {
-        [] -> ClauseCollection(true, List.new[ProjectedPatternClause](), "");
+        [] -> ClauseCollection(true, List[ProjectedPatternClause](), "");
         [value | rest] -> collect_clause(value, rest)
     }.
 
@@ -280,7 +280,7 @@ collect_clauses(values: List[ProjectedExpressionNode]): ClauseCollection ->
 invalid_case(message: String): ProjectedCaseSemantics ->
     ProjectedCaseSemantics(
         false,
-        ProjectedPatternCoverage(false, -1, List.new[String](), ""),
+        ProjectedPatternCoverage(false, -1, List[String](), ""),
         message,
     ).
 

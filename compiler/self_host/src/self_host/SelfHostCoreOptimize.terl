@@ -84,8 +84,8 @@ phi_inputs_at(
     case operands {
         [] -> case operand_types {
             [] -> Some(PhiInputs(
-                reverse_strings(output_operands, List.new[String]()),
-                reverse_types(output_types, List.new[Option[String]]()),
+                reverse_strings(output_operands, List[String]()),
+                reverse_types(output_types, List[Option[String]]()),
             ));
             _ -> None
         };
@@ -122,8 +122,8 @@ rewrite_instruction(value: IrInstruction, labels: List[String]): IrInstruction -
             value.operands,
             value.operand_types,
             labels,
-            List.new[String](),
-            List.new[Option[String]](),
+            List[String](),
+            List[Option[String]](),
         ) {
             None -> IrInstruction(
                 value.opcode,
@@ -171,7 +171,7 @@ rewrite_instruction(value: IrInstruction, labels: List[String]): IrInstruction -
 @pure
 rewrite_instructions(values: List[IrInstruction], labels: List[String]): List[IrInstruction] ->
     case values {
-        [] -> List.new[IrInstruction]();
+        [] -> List[IrInstruction]();
         [value | rest] -> [rewrite_instruction(value, labels) | rewrite_instructions(rest, labels)]
     }.
 
@@ -182,7 +182,7 @@ predecessor_labels(
     reachable_labels: List[String],
 ): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> if {
             contains(value.label, reachable_labels)
                 and contains(target, value.terminator.targets) -> [
@@ -216,12 +216,12 @@ simplify_terminator(value: IrBlock): IrBlock ->
                     Some(true) -> IrBlock(
                         value.label,
                         value.instructions,
-                        IrTerminator("jump", List.new[String](), [selected]),
+                        IrTerminator("jump", List[String](), [selected]),
                     );
                     Some(false) -> IrBlock(
                         value.label,
                         value.instructions,
-                        IrTerminator("jump", List.new[String](), [fallback]),
+                        IrTerminator("jump", List[String](), [fallback]),
                     );
                     None -> value
                 };
@@ -233,7 +233,7 @@ simplify_terminator(value: IrBlock): IrBlock ->
 
 simplify_terminators(values: List[IrBlock]): List[IrBlock] ->
     case values {
-        [] -> List.new[IrBlock]();
+        [] -> List[IrBlock]();
         [value | rest] -> [simplify_terminator(value) | simplify_terminators(rest)]
     }.
 
@@ -243,7 +243,7 @@ filter_blocks(
     labels: List[String],
 ): List[IrBlock] ->
     case values {
-        [] -> List.new[IrBlock]();
+        [] -> List[IrBlock]();
         [value | rest] -> if {
             contains(value.label, labels) -> [IrBlock(
                 value.label,
@@ -261,7 +261,7 @@ filter_blocks(
 blocks(values: List[IrBlock]): List[IrBlock] ->
     let simplified = simplify_terminators(values);
     case simplified {
-        [] -> List.new[IrBlock]();
+        [] -> List[IrBlock]();
         [entry | _] ->
             let labels = reachable(simplified, [entry.label]);
             filter_blocks(simplified, simplified, labels)
@@ -280,7 +280,7 @@ optimize_region(value: IrRegion): IrRegion ->
 @pure
 optimize_regions(values: List[IrRegion]): List[IrRegion] ->
     case values {
-        [] -> List.new[IrRegion]();
+        [] -> List[IrRegion]();
         [value | rest] -> [optimize_region(value) | optimize_regions(rest)]
     }.
 
@@ -314,7 +314,7 @@ function(value: IrFunction): IrFunction ->
 @pure
 functions(values: List[IrFunction]): List[IrFunction] ->
     case values {
-        [] -> List.new[IrFunction]();
+        [] -> List[IrFunction]();
         [value | rest] -> [function(value) | functions(rest)]
     }.
 

@@ -172,7 +172,7 @@ items(
     declarations: List[DeclarationSyntax],
 ): Result[List[DocumentationItem], String] ->
     case { segments, declarations } {
-        {[], []} -> Ok(List.new[DocumentationItem]());
+        {[], []} -> Ok(List[DocumentationItem]());
         {[segment | segment_rest], [declaration | declaration_rest]} -> case items(
             source,
             segment_rest,

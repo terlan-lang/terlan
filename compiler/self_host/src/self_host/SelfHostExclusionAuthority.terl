@@ -114,7 +114,7 @@ decode_lines(
     output: List[ExclusionEntry],
 ): Option[List[ExclusionEntry]] ->
     case lines {
-        [] -> Some(reverse_at(output, List.new[ExclusionEntry]()));
+        [] -> Some(reverse_at(output, List[ExclusionEntry]()));
         [line | rest] -> let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") ->
@@ -128,7 +128,7 @@ decode_lines(
 
 @pure
 pub decode(manifest: String): Option[List[ExclusionEntry]] ->
-    decode_lines(String.split(manifest, "\n"), List.new[ExclusionEntry]()).
+    decode_lines(String.split(manifest, "\n"), List[ExclusionEntry]()).
 
 @pure
 comment_line(line: String): Bool ->

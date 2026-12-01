@@ -72,7 +72,7 @@ append[T](left: List[T], right: List[T]): List[T] ->
 
 @pure
 empty_actors(): ActorIrPlan ->
-    ActorIrPlan(List.new[ActorContinuation](), List.new[ActorSuspensionSite]()).
+    ActorIrPlan(List[ActorContinuation](), List[ActorSuspensionSite]()).
 
 @pure
 with_blocks(value: IrFunction, blocks: List[self_host.SelfHostIrSyntax.IrBlock]): IrFunction ->
@@ -118,7 +118,7 @@ pub function(value: ActorFunctionRequest): ActorFunctionProjection ->
                     true,
                     projected,
                     SelfHostActorCallExtraction.plan(observations.observations),
-                    List.new[String](),
+                    List[String](),
                 )
             }
     }.
@@ -128,9 +128,9 @@ functions(values: List[ActorFunctionRequest]): ActorModuleProjection ->
     case values {
         [] -> ActorModuleProjection(
             true,
-            List.new[IrFunction](),
+            List[IrFunction](),
             empty_actors(),
-            List.new[String](),
+            List[String](),
         );
         [value | rest] ->
             let current = function(value);

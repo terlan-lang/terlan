@@ -177,15 +177,15 @@ pub parse(source: String): ParameterSyntax ->
 @pure
 drop_terminal_empty(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
-        [""] -> List.new[String]();
+        [] -> List[String]();
+        [""] -> List[String]();
         [value | rest] -> [value | drop_terminal_empty(rest)]
     }.
 
 @pure
 parse_all_at(values: List[String]): List[ParameterSyntax] ->
     case values {
-        [] -> List.new[ParameterSyntax]();
+        [] -> List[ParameterSyntax]();
         [value | rest] -> [parse(value) | parse_all_at(rest)]
     }.
 

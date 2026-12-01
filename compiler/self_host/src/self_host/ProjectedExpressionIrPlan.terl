@@ -91,7 +91,7 @@ prepend_reversed[T](values: List[T], output: List[T]): List[T] ->
     }.
 
 concat[T](left: List[T], right: List[T]): List[T] ->
-    prepend_reversed(reverse_at(left, List.new[T]()), right).
+    prepend_reversed(reverse_at(left, List[T]()), right).
 
 lower_children(
     values: List[ProjectedExpressionNode],
@@ -103,8 +103,8 @@ lower_children(
         [] ->
             ChildrenPlan(
                 next_id = next_id,
-                results = List.new[String](),
-                instructions = List.new[SemanticInstructionPlan](),
+                results = List[String](),
+                instructions = List[SemanticInstructionPlan](),
             );
         [value | rest] ->
             let lowered = lower_expression(value, next_id, facts, parameters);
@@ -147,8 +147,8 @@ lower_flattened_children(
         [] ->
             ChildrenPlan(
                 next_id = next_id,
-                results = List.new[String](),
-                instructions = List.new[SemanticInstructionPlan](),
+                results = List[String](),
+                instructions = List[SemanticInstructionPlan](),
             );
         [value | rest] ->
             let lowered = lower_flattened_child(value, next_id, facts, parameters);
@@ -324,7 +324,7 @@ lower_method_receiver(
         [receiver | _] ->
             let lowered = lower_expression(receiver, node_id + 2, facts, parameters);
             ChildrenPlan(lowered.next_id, [lowered.result], lowered.instructions);
-        [] -> ChildrenPlan(node_id + 1, List.new[String](), List.new[SemanticInstructionPlan]())
+        [] -> ChildrenPlan(node_id + 1, List[String](), List[SemanticInstructionPlan]())
     }.
 
 lower_call_arguments(
@@ -353,8 +353,8 @@ lower_call(
                     resolved_method(callee) -> lower_method_receiver(callee, node_id, facts, parameters);
                     true -> ChildrenPlan(
                         argument_start,
-                        List.new[String](),
-                        List.new[SemanticInstructionPlan](),
+                        List[String](),
+                        List[SemanticInstructionPlan](),
                     )
                 };
             let lowered = lower_call_arguments(arguments, argument_start, facts, parameters);
@@ -398,7 +398,7 @@ lower_call(
                     SemanticInstructionPlan(
                         opcode = "unsupported-call",
                         result = instruction_result,
-                        operands = List.new[String](),
+                        operands = List[String](),
                         resolved_type = None,
                     ),
                 ],
@@ -531,7 +531,7 @@ lower_let_binding(
                 resolved_type = resolved_or_dynamic(source.result_type),
             ),
         ];
-        true -> List.new[SemanticInstructionPlan]()
+        true -> List[SemanticInstructionPlan]()
     }.
 
 empty_let_plan(node: ProjectedExpressionNode, node_id: Int): ExpressionPlan ->
@@ -539,7 +539,7 @@ empty_let_plan(node: ProjectedExpressionNode, node_id: Int): ExpressionPlan ->
         next_id = node_id + node_size(node),
         result = register(node_id),
         result_type = None,
-        instructions = List.new[SemanticInstructionPlan](),
+        instructions = List[SemanticInstructionPlan](),
     ).
 
 leaf_selection_value(node: ProjectedExpressionNode): Bool ->
@@ -792,7 +792,7 @@ unsupported_leaf_if_plan(node: ProjectedExpressionNode, node_id: Int): Expressio
         node_id + node_size(node),
         register(node_id),
         None,
-        List.new[SemanticInstructionPlan](),
+        List[SemanticInstructionPlan](),
     ).
 
 lower_leaf_if_three(
@@ -1005,7 +1005,7 @@ lower_leaf_if_clause_chain(
                 clause_id,
                 register(clause_id),
                 None,
-                List.new[SemanticInstructionPlan](),
+                List[SemanticInstructionPlan](),
             );
         [clause | rest] ->
             lower_leaf_if_clause_chain_bound(
@@ -1624,7 +1624,7 @@ lower_atom_literal(node: ProjectedExpressionNode, node_id: Int): ExpressionPlan 
                 next_id = node_id + node_size(node),
                 result = register(node_id),
                 result_type = none_string(),
-                instructions = List.new[SemanticInstructionPlan](),
+                instructions = List[SemanticInstructionPlan](),
             )
     }.
 
@@ -1721,7 +1721,7 @@ map_key_instruction(field: ProjectedExpressionNode, result: String): SemanticIns
         "load-literal",
         Some(result),
         [field.text],
-        List.new[Option[String]](),
+        List[Option[String]](),
         Some("String"),
         None,
     ).
@@ -1736,9 +1736,9 @@ map_entries(
         [] ->
             MapEntriesPlan(
                 field_id,
-                List.new[String](),
-                List.new[Option[String]](),
-                List.new[SemanticInstructionPlan](),
+                List[String](),
+                List[Option[String]](),
+                List[SemanticInstructionPlan](),
             );
         [field | rest] ->
             case field.children {
@@ -1773,9 +1773,9 @@ map_literal_entries(
         _ ->
             MapEntriesPlan(
                 node_id + node_size(node),
-                List.new[String](),
-                List.new[Option[String]](),
-                List.new[SemanticInstructionPlan](),
+                List[String](),
+                List[Option[String]](),
+                List[SemanticInstructionPlan](),
             )
     }.
 

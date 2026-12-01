@@ -600,13 +600,13 @@ pub lex(source: String): CanonicalLexOutput ->
             source,
             Scan(
                 index = 0,
-                tokens = List.new[CanonicalToken](),
-                errors = List.new[CanonicalLexError](),
+                tokens = List[CanonicalToken](),
+                errors = List[CanonicalLexError](),
             ),
         );
     let eof = CanonicalToken(EndToken, "eof", "", source.byte_size(), source.byte_size());
     CanonicalLexOutput(
         List.is_empty(scanned.errors),
-        reverse_at([eof | scanned.tokens], List.new[CanonicalToken]()),
-        reverse_at(scanned.errors, List.new[CanonicalLexError]()),
+        reverse_at([eof | scanned.tokens], List[CanonicalToken]()),
+        reverse_at(scanned.errors, List[CanonicalLexError]()),
     ).

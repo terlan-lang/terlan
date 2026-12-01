@@ -531,14 +531,14 @@ pub resolve(events: List[TypeConstraintEvent]): TypeConstraintResolution ->
         walk(
             events,
             ConstraintState(
-                facts = List.new[InferredTypeFact](),
-                diagnostics = List.new[TypeConstraintDiagnostic](),
-                index = Map.new[Int, Option[String]](),
+                facts = List[InferredTypeFact](),
+                diagnostics = List[TypeConstraintDiagnostic](),
+                index = Map[Int, Option[String]](),
             ),
         );
     TypeConstraintResolution(
-        facts = reverse_facts(state.facts, List.new[InferredTypeFact]()),
-        diagnostics = reverse_diagnostics(state.diagnostics, List.new[TypeConstraintDiagnostic]()),
+        facts = reverse_facts(state.facts, List[InferredTypeFact]()),
+        diagnostics = reverse_diagnostics(state.diagnostics, List[TypeConstraintDiagnostic]()),
     ).
 
 /**
@@ -552,12 +552,12 @@ pub refine(
         walk(
             events,
             ConstraintState(
-                facts = List.new[InferredTypeFact](),
-                diagnostics = List.new[TypeConstraintDiagnostic](),
-                index = seed_index(seed.facts, Map.new[Int, Option[String]]()),
+                facts = List[InferredTypeFact](),
+                diagnostics = List[TypeConstraintDiagnostic](),
+                index = seed_index(seed.facts, Map[Int, Option[String]]()),
             ),
         );
     TypeConstraintResolution(
-        facts = reverse_facts(state.facts, List.new[InferredTypeFact]()),
-        diagnostics = reverse_diagnostics(state.diagnostics, List.new[TypeConstraintDiagnostic]()),
+        facts = reverse_facts(state.facts, List[InferredTypeFact]()),
+        diagnostics = reverse_diagnostics(state.diagnostics, List[TypeConstraintDiagnostic]()),
     ).

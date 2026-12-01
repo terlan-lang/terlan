@@ -20,7 +20,7 @@ contains_code(values: List[IrDiagnostic], expected: String): Bool ->
 module_with_parameter_type(type_name: String): IrModule ->
     IrModule(
         "demo.Core",
-        List.new[IrStructLayout](),
+        List[IrStructLayout](),
         [IrFunction(
             "demo.Core",
             "identity",
@@ -29,8 +29,8 @@ module_with_parameter_type(type_name: String): IrModule ->
             "Int",
             [IrBlock(
                 "entry",
-                List.new[self_host.SelfHostIrSyntax.IrInstruction](),
-                IrTerminator("return", ["value"], List.new[String]()),
+                List[self_host.SelfHostIrSyntax.IrInstruction](),
+                IrTerminator("return", ["value"], List[String]()),
             )],
             None,
         )],

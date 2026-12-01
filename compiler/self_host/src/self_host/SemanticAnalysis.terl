@@ -44,7 +44,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values { [] -> output; [value | rest] -> reverse_at(rest, [value | output]) }.
 
 @pure
-reverse[T](values: List[T]): List[T] -> reverse_at(values, List.new[T]()).
+reverse[T](values: List[T]): List[T] -> reverse_at(values, List[T]()).
 
 @pure
 is_type_class(class: self_host.Syntax.DeclarationClass): Bool ->
@@ -637,7 +637,7 @@ methods_conformance_message(
     type_arguments: List[String],
     all: List[TypedDeclaration],
 ): String ->
-    let duplicate = first_duplicate_method(provided, List.new[String]());
+    let duplicate = first_duplicate_method(provided, List[String]());
     let undeclared = first_undeclared_method(required, provided);
     if {
         duplicate != "" -> String.concat(["duplicate method `", duplicate, "` in trait implementation"]);
@@ -757,7 +757,7 @@ constants_conformance_message(
     type_parameters: List[String],
     type_arguments: List[String],
 ): String ->
-    let duplicate = first_duplicate_constant(provided, List.new[String]());
+    let duplicate = first_duplicate_constant(provided, List[String]());
     let undeclared = first_undeclared_constant(required, provided);
     if {
         duplicate != "" -> String.concat(["duplicate constant `", duplicate, "` in trait implementation"]);
@@ -798,7 +798,7 @@ inherited_trait_methods(
     seen: List[String],
 ): List[TraitMethodSyntax] ->
     case parents {
-        [] -> List.new[TraitMethodSyntax]();
+        [] -> List[TraitMethodSyntax]();
         [parent | rest] -> case find_local_trait(all, trait_reference_base(parent)) {
             None -> inherited_trait_methods(rest, all, seen);
             Some(contract) -> append_trait_methods(
@@ -815,7 +815,7 @@ trait_methods_closure(
     seen: List[String],
 ): List[TraitMethodSyntax] ->
     if {
-        name_seen(seen, contract.name) -> List.new[TraitMethodSyntax]();
+        name_seen(seen, contract.name) -> List[TraitMethodSyntax]();
         true -> append_trait_methods(
             contract.methods,
             inherited_trait_methods(contract.parents, all, [contract.name | seen]),
@@ -829,7 +829,7 @@ inherited_trait_constants(
     seen: List[String],
 ): List[TraitConstantSyntax] ->
     case parents {
-        [] -> List.new[TraitConstantSyntax]();
+        [] -> List[TraitConstantSyntax]();
         [parent | rest] -> case find_local_trait(all, trait_reference_base(parent)) {
             None -> inherited_trait_constants(rest, all, seen);
             Some(contract) -> append_trait_constants(
@@ -846,7 +846,7 @@ trait_constants_closure(
     seen: List[String],
 ): List[TraitConstantSyntax] ->
     if {
-        name_seen(seen, contract.name) -> List.new[TraitConstantSyntax]();
+        name_seen(seen, contract.name) -> List[TraitConstantSyntax]();
         true -> append_trait_constants(
             contract.constants,
             inherited_trait_constants(contract.parents, all, [contract.name | seen]),
@@ -861,7 +861,7 @@ trait_conformance_message(
 ): String ->
     let arguments = trait_type_arguments(implementation.trait_type.syntax.text);
     let constants = constants_conformance_message(
-        trait_constants_closure(contract, all, List.new[String]()),
+        trait_constants_closure(contract, all, List[String]()),
         implementation.constants,
         contract.type_parameters,
         arguments,
@@ -871,7 +871,7 @@ trait_conformance_message(
             "trait implementation generic argument count mismatch";
         constants != "" -> constants;
         true -> let methods = methods_conformance_message(
-                trait_methods_closure(contract, all, List.new[String]()),
+                trait_methods_closure(contract, all, List[String]()),
                 implementation.methods,
                 contract.type_parameters,
                 arguments,
@@ -896,7 +896,7 @@ trait_conformance_message(
 @pure
 trimmed_type_arguments(values: List[String]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [String.trim(value) | trimmed_type_arguments(rest)]
     }.
 
@@ -904,7 +904,7 @@ trimmed_type_arguments(values: List[String]): List[String] ->
 trait_type_arguments(value: String): List[String] ->
     let open = Delimited.top_level_byte(value, 91);
     if {
-        open < 0 or not String.ends_with(value, "]") -> List.new[String]();
+        open < 0 or not String.ends_with(value, "]") -> List[String]();
         true -> trimmed_type_arguments(Delimited.split_top_level(
             value.utf8_slice(open + 1, value.byte_size() - open - 2),
             44,
@@ -1000,7 +1000,7 @@ validate_trait_implementations(
 /** Checks declaration validity and module-scope symbols for one source kind. */
 @pure
 pub analyze_as(source: TypedModule, source_kind: SemanticSourceKind): SemanticModule ->
-    let declarations_state = analyze_at(source.declarations, source_kind, AnalysisState(valid = source.valid, symbols = List.new[SemanticSymbol](), diagnostics = List.new[SemanticDiagnostic]()));
+    let declarations_state = analyze_at(source.declarations, source_kind, AnalysisState(valid = source.valid, symbols = List[SemanticSymbol](), diagnostics = List[SemanticDiagnostic]()));
     let state = if {
         source_kind == InterfaceSource -> validate_interface_exports(
             source.declarations,

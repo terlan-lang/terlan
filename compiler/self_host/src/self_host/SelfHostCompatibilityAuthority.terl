@@ -90,7 +90,7 @@ decode_lines(
     output: List[CompatibilityBoundary],
 ): Option[List[CompatibilityBoundary]] ->
     case lines {
-        [] -> Some(reverse_at(output, List.new[CompatibilityBoundary]()));
+        [] -> Some(reverse_at(output, List[CompatibilityBoundary]()));
         [line | rest] -> let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") ->
@@ -104,7 +104,7 @@ decode_lines(
 
 @pure
 pub decode(manifest: String): Option[List[CompatibilityBoundary]] ->
-    decode_lines(String.split(manifest, "\n"), List.new[CompatibilityBoundary]()).
+    decode_lines(String.split(manifest, "\n"), List[CompatibilityBoundary]()).
 
 @pure
 classified(values: List[CompatibilityBoundary], path: String): Bool ->

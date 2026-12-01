@@ -22,7 +22,7 @@ reverse_diagnostics_at(
 
 @pure
 reverse_diagnostics(values: List[IrLoweringDiagnostic]): List[IrLoweringDiagnostic] ->
-    reverse_diagnostics_at(values, List.new[IrLoweringDiagnostic]()).
+    reverse_diagnostics_at(values, List[IrLoweringDiagnostic]()).
 
 @pure
 prepend_reversed_diagnostics(
@@ -116,7 +116,7 @@ cleanup_region_diagnostics(
     block_label: String,
 ): List[IrLoweringDiagnostic] ->
     case values {
-        [] -> List.new[IrLoweringDiagnostic]();
+        [] -> List[IrLoweringDiagnostic]();
         [value | rest] ->
             concat_diagnostics(
                 region_diagnostics(value, function_name, block_label),
@@ -149,7 +149,7 @@ optional_try_region_diagnostics(
 ): List[IrLoweringDiagnostic] ->
     case value {
         Some(region) -> try_region_diagnostics(region, function_name, block_label);
-        None -> List.new[IrLoweringDiagnostic]()
+        None -> List[IrLoweringDiagnostic]()
     }.
 
 @pure
@@ -171,7 +171,7 @@ instruction_diagnostics(
     function_name: String,
     block_label: String,
 ): List[IrLoweringDiagnostic] ->
-    instruction_diagnostics_at(values, function_name, block_label, List.new[IrLoweringDiagnostic]()).
+    instruction_diagnostics_at(values, function_name, block_label, List[IrLoweringDiagnostic]()).
 
 @pure
 block_diagnostics_at(
@@ -191,13 +191,13 @@ block_diagnostics(
     values: List[SemanticBlockPlan],
     function_name: String,
 ): List[IrLoweringDiagnostic] ->
-    block_diagnostics_at(values, function_name, List.new[IrLoweringDiagnostic]()).
+    block_diagnostics_at(values, function_name, List[IrLoweringDiagnostic]()).
 
 @pure
 function_diagnostics(value: SemanticFunctionPlan): List[IrLoweringDiagnostic] ->
     let body_diagnostics =
         case value.native_symbol {
-            Some(_) -> List.new[IrLoweringDiagnostic]();
+            Some(_) -> List[IrLoweringDiagnostic]();
             None -> block_diagnostics(value.blocks, value.name)
         };
     case value.resolved_return_type {
@@ -213,7 +213,7 @@ function_diagnostics(value: SemanticFunctionPlan): List[IrLoweringDiagnostic] ->
 
 @pure
 module_diagnostics(values: List[SemanticFunctionPlan]): List[IrLoweringDiagnostic] ->
-    module_diagnostics_at(values, List.new[IrLoweringDiagnostic]()).
+    module_diagnostics_at(values, List[IrLoweringDiagnostic]()).
 
 @pure
 module_diagnostics_at(
@@ -247,7 +247,7 @@ lower_region(value: SemanticRegionPlan): IrRegion ->
 @pure
 lower_regions(values: List[SemanticRegionPlan]): List[IrRegion] ->
     case values {
-        [] -> List.new[IrRegion]();
+        [] -> List[IrRegion]();
         [value | rest] -> [lower_region(value) | lower_regions(rest)]
     }.
 
@@ -281,7 +281,7 @@ lower_instruction(value: SemanticInstructionPlan): IrInstruction ->
 
 @pure
 lower_instructions(values: List[SemanticInstructionPlan]): List[IrInstruction] ->
-    lower_instructions_at(values, List.new[IrInstruction]()).
+    lower_instructions_at(values, List[IrInstruction]()).
 
 @pure
 lower_instructions_at(
@@ -289,7 +289,7 @@ lower_instructions_at(
     output: List[IrInstruction],
 ): List[IrInstruction] ->
     case values {
-        [] -> reverse_instructions_at(output, List.new[IrInstruction]());
+        [] -> reverse_instructions_at(output, List[IrInstruction]());
         [value | rest] -> lower_instructions_at(rest, [lower_instruction(value) | output])
     }.
 
@@ -307,12 +307,12 @@ lower_block(value: SemanticBlockPlan): IrBlock ->
 
 @pure
 lower_blocks(values: List[SemanticBlockPlan]): List[IrBlock] ->
-    lower_blocks_at(values, List.new[IrBlock]()).
+    lower_blocks_at(values, List[IrBlock]()).
 
 @pure
 lower_blocks_at(values: List[SemanticBlockPlan], output: List[IrBlock]): List[IrBlock] ->
     case values {
-        [] -> reverse_blocks_at(output, List.new[IrBlock]());
+        [] -> reverse_blocks_at(output, List[IrBlock]());
         [value | rest] -> lower_blocks_at(rest, [lower_block(value) | output])
     }.
 
@@ -333,7 +333,7 @@ lower_function(value: SemanticFunctionPlan): IrFunction ->
 
 @pure
 lower_functions(values: List[SemanticFunctionPlan]): List[IrFunction] ->
-    lower_functions_at(values, List.new[IrFunction]()).
+    lower_functions_at(values, List[IrFunction]()).
 
 @pure
 lower_functions_at(
@@ -341,7 +341,7 @@ lower_functions_at(
     output: List[IrFunction],
 ): List[IrFunction] ->
     case values {
-        [] -> reverse_functions_at(output, List.new[IrFunction]());
+        [] -> reverse_functions_at(output, List[IrFunction]());
         [value | rest] -> lower_functions_at(rest, [lower_function(value) | output])
     }.
 
@@ -349,7 +349,7 @@ lower_functions_at(
 pub lower(plan: SemanticModulePlan): IrLoweringResult ->
     let diagnostics = module_diagnostics(plan.functions);
     if {
-        diagnostics == List.new[IrLoweringDiagnostic]() -> IrLoweringResult(
+        diagnostics == List[IrLoweringDiagnostic]() -> IrLoweringResult(
             ir_module = Some(
                 IrModule(
                     name = plan.name,

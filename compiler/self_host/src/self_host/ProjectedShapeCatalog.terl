@@ -45,24 +45,24 @@ constructor DefinitionResult {
 
 @pure
 empty_node(): ProjectedExpressionNode ->
-    ProjectedExpressionNode("invalid", "", 0, 0, List.new[ProjectedExpressionNode]()).
+    ProjectedExpressionNode("invalid", "", 0, 0, List[ProjectedExpressionNode]()).
 
 @pure
 empty_definition(): ProjectedShapeDefinition ->
-    ProjectedShapeDefinition("", List.new[String](), empty_node(), false, empty_node()).
+    ProjectedShapeDefinition("", List[String](), empty_node(), false, empty_node()).
 
 @pure
 project(source: String): List[self_host.ProjectionSyntax.ProjectedCanonicalToken] ->
     let lexed = CanonicalLexer.lex(source);
     if {
         lexed.valid -> ProjectionAdapter.rewrite(source, lexed.tokens);
-        true -> List.new[self_host.ProjectionSyntax.ProjectedCanonicalToken]()
+        true -> List[self_host.ProjectionSyntax.ProjectedCanonicalToken]()
     }.
 
 @pure
 parameter_names(values: List[PatternParse]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] -> [value.syntax.text | parameter_names(rest)]
     }.
 
@@ -159,4 +159,4 @@ build_at(
 /** Builds the local compile-time shape catalog used by projected expansion. */
 @pure
 pub build(values: List[ShapeSyntax]): ProjectedShapeCatalogResult ->
-    build_at(values, List.new[ProjectedShapeDefinition]()).
+    build_at(values, List[ProjectedShapeDefinition]()).

@@ -158,12 +158,12 @@ payload_children_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case patterns {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [pattern | pattern_rest] -> case expected {
-            [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+            [] -> List[ProjectedPatternSemanticDiagnostic]();
             [expected_type | expected_rest] -> append(
                 case expected_type {
-                    None -> List.new[ProjectedPatternSemanticDiagnostic]();
+                    None -> List[ProjectedPatternSemanticDiagnostic]();
                     Some(type_name) -> pattern_type_diagnostics(
                         unwrapped_pattern(pattern),
                         type_name,
@@ -193,7 +193,7 @@ constructor_payload_diagnostics(
             diagnostic(head, pattern, expected_type)
         ];
         _ -> case find_constructor(pattern.text, catalog.constructors) {
-            None -> List.new[ProjectedPatternSemanticDiagnostic]();
+            None -> List[ProjectedPatternSemanticDiagnostic]();
             Some(contract) -> payload_children_diagnostics(
                 pattern.children,
                 ProjectedPatternPayloadTypes.instantiate(contract, expected_type),
@@ -220,10 +220,10 @@ pattern_type_diagnostics(
         pattern.kind == "literal-pattern" ->
             let actual = literal_type(pattern.text);
             if {
-                type_base(expected_type) == actual -> List.new[ProjectedPatternSemanticDiagnostic]();
+                type_base(expected_type) == actual -> List[ProjectedPatternSemanticDiagnostic]();
                 true -> [payload_diagnostic(head, pattern, expected_type, actual)]
             };
-        true -> List.new[ProjectedPatternSemanticDiagnostic]()
+        true -> List[ProjectedPatternSemanticDiagnostic]()
     }.
 
 @pure
@@ -235,13 +235,13 @@ sum_clause_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] -> case clause_pattern(value) {
             Some(pattern) where pattern.kind == "constructor-pattern" -> if {
                 contains(contract.members, type_base(pattern.text)) ->
                     append(
                         case find_constructor(pattern.text, catalog.constructors) {
-                            None -> List.new[ProjectedPatternSemanticDiagnostic]();
+                            None -> List[ProjectedPatternSemanticDiagnostic]();
                             Some(constructor_contract) -> payload_children_diagnostics(
                                 pattern.children,
                                 ProjectedPatternPayloadTypes.instantiate(
@@ -268,7 +268,7 @@ primitive_clause_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] -> case clause_pattern(value) {
             Some(pattern) where pattern.kind == "constructor-pattern" -> [
                 diagnostic(head, pattern, subject_type)
@@ -286,9 +286,9 @@ case_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case value.children {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [subject | clauses] -> case fact_type_at(facts, subject.start_byte, None) {
-            None -> List.new[ProjectedPatternSemanticDiagnostic]();
+            None -> List[ProjectedPatternSemanticDiagnostic]();
             Some(subject_type) -> case find_sum(subject_type, catalog.sums) {
                 None -> if {
                     primitive_subject(subject_type) -> primitive_clause_diagnostics(
@@ -296,7 +296,7 @@ case_diagnostics(
                         subject_type,
                         head,
                     );
-                    true -> List.new[ProjectedPatternSemanticDiagnostic]()
+                    true -> List[ProjectedPatternSemanticDiagnostic]()
                 };
                 Some(contract) -> sum_clause_diagnostics(
                     clauses,
@@ -317,7 +317,7 @@ children_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] -> append(
             expression_diagnostics(value, facts, catalog, head),
             children_diagnostics(rest, facts, catalog, head),
@@ -334,7 +334,7 @@ expression_diagnostics(
     append(
         if {
             value.kind == "case" -> case_diagnostics(value, facts, catalog, head);
-            true -> List.new[ProjectedPatternSemanticDiagnostic]()
+            true -> List[ProjectedPatternSemanticDiagnostic]()
         },
         children_diagnostics(value.children, facts, catalog, head),
     ).
@@ -357,10 +357,10 @@ pub check_bodies(
     catalog: PatternAuthorityCatalog,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     case values {
-        [] -> List.new[ProjectedPatternSemanticDiagnostic]();
+        [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] -> append(
             case value.expression.node {
-                None -> List.new[ProjectedPatternSemanticDiagnostic]();
+                None -> List[ProjectedPatternSemanticDiagnostic]();
                 Some(expression) -> check_expression(
                     value.declaration_head,
                     expression,

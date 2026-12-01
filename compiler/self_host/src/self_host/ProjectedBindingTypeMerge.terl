@@ -3,6 +3,8 @@
  */
 module self_host.ProjectedBindingTypeMerge.
 
+import std.collections.Map.{ToMap}.
+
 import self_host.ProjectedBindingSyntax.{BindingReference, BindingResolution}.
 import self_host.ProjectedSemanticEventSyntax.{BindingTypeLink}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
@@ -37,7 +39,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
     }.
 
 reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List.new[T]()).
+    reverse_at(values, List[T]()).
 
 reference_offset(key: Int, index: Map[Int, Option[Int]]): Option[Int] ->
     case Map.get(index, key) {
@@ -50,30 +52,30 @@ link_offset(key: Int, index: Map[Int, Int]): Option[Int] ->
 
 reference_entries(values: List[BindingReference]): List[{Int, Option[Int]}] ->
     case values {
-        [] -> List.new[{Int, Option[Int]}]();
+        [] -> List[{Int, Option[Int]}]();
         [value | rest] -> [{value.byte_offset, value.declaration_offset} | reference_entries(rest)]
     }.
 
 index_references(values: List[BindingReference]): Map[Int, Option[Int]] ->
-    Map.from_entries(reference_entries(reverse(values))).
+    (reference_entries(reverse(values))).to_map().
 
 link_entries(values: List[BindingTypeLink]): List[{Int, Int}] ->
     case values {
-        [] -> List.new[{Int, Int}]();
+        [] -> List[{Int, Int}]();
         [value | rest] -> [{value.declaration_offset, value.source_offset} | link_entries(rest)]
     }.
 
 index_links(values: List[BindingTypeLink]): Map[Int, Int] ->
-    Map.from_entries(link_entries(reverse(values))).
+    (link_entries(reverse(values))).to_map().
 
 fact_entries(values: List[InferredTypeFact]): List[{Int, Option[String]}] ->
     case values {
-        [] -> List.new[{Int, Option[String]}]();
+        [] -> List[{Int, Option[String]}]();
         [value | rest] -> [{value.byte_offset, value.type_name} | fact_entries(rest)]
     }.
 
 index_facts(values: List[InferredTypeFact]): Map[Int, Option[String]] ->
-    Map.from_entries(fact_entries(values)).
+    (fact_entries(values)).to_map().
 
 resolve_link(
     value: Option[Int],
@@ -170,7 +172,7 @@ source_link_facts(
     links: Map[Int, Int],
 ): List[InferredTypeFact] ->
     case values {
-        [] -> List.new[InferredTypeFact]();
+        [] -> List[InferredTypeFact]();
         [value | rest] ->
             [source_link_fact(value, all, references, links) | source_link_facts(rest, all, references, links)]
     }.
@@ -269,7 +271,7 @@ merge_facts(
     output: List[InferredTypeFact],
 ): List[InferredTypeFact] ->
     case values {
-        [] -> reverse_facts(output, List.new[InferredTypeFact]());
+        [] -> reverse_facts(output, List[InferredTypeFact]());
         [value | rest] ->
             let type_name = merged_type(value, all_facts, all, depth, references, links);
             merge_facts(
@@ -299,7 +301,7 @@ pub merge(
             types.facts.length(),
             references,
             links_by_declaration,
-            List.new[InferredTypeFact](),
+            List[InferredTypeFact](),
         ),
         diagnostics = types.diagnostics,
     ).
