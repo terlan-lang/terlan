@@ -27,13 +27,13 @@ impl ProjectDeploymentBuilder {
             return Ok(None);
         }
         let environment = self.environment.unwrap_or_default();
-        let secrets = self.secrets.unwrap_or_default();
+        let secret_names = self.secrets.unwrap_or_default();
         validate_names("environment", &environment, path)?;
-        validate_names("secrets", &secrets, path)?;
-        for secret in &secrets {
-            if !environment.contains(secret) {
+        validate_secret_names(&secret_names, path)?;
+        for secret_name in &secret_names {
+            if !environment.contains(secret_name) {
                 return Err(format!(
-                    "{}: project manifest [deploy] secret `{secret}` must also appear in environment",
+                    "{}: every project manifest [deploy] secret name must also appear in environment",
                     path.display()
                 ));
             }
@@ -44,7 +44,7 @@ impl ProjectDeploymentBuilder {
         validate_outbound_network(&outbound_network, path)?;
         Ok(Some(ProjectDeployment {
             environment,
-            secrets,
+            secrets: secret_names,
             migrations,
             outbound_network,
             rollback: self
@@ -173,6 +173,31 @@ fn validate_names(label: &str, names: &[String], path: &Path) -> Result<(), Stri
         if !seen.insert(name) {
             return Err(format!(
                 "{}: project manifest [deploy] {label} contains duplicate `{name}`",
+                path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Validates secret environment names without reflecting them into diagnostics.
+fn validate_secret_names(names: &[String], path: &Path) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    for name in names {
+        let mut chars = name.chars();
+        if !chars
+            .next()
+            .is_some_and(|first| first.is_ascii_uppercase() || first == '_')
+            || chars.any(|ch| !(ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_'))
+        {
+            return Err(format!(
+                "{}: project manifest [deploy] secret names must use POSIX environment-name syntax",
+                path.display()
+            ));
+        }
+        if !seen.insert(name) {
+            return Err(format!(
+                "{}: project manifest [deploy] contains a duplicate secret name",
                 path.display()
             ));
         }

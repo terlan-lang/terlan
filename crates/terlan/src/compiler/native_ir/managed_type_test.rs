@@ -251,6 +251,39 @@ fn managed_core_types_map_to_closed_pointer_width_native_kinds() {
         Some(NativeType::ManagedRef(option_expected))
     );
 
+    let structural_nominal_option = CoreType::Union(vec![
+        CoreType::AtomLiteral("none".to_string()),
+        CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".to_string())),
+            CoreTupleTypeElem::Field {
+                name: "value".to_string(),
+                ty: CoreType::Struct {
+                    name: "app.Quantity".to_string(),
+                    fields: vec![crate::terlan_typeck::CoreStructTypeField {
+                        name: "units".to_string(),
+                        ty: CoreType::Int,
+                        is_private: false,
+                    }],
+                },
+            },
+        ]),
+    ]);
+    let nominal_option_expected = SemanticTypeId::from_canonical(
+        &CoreType::Apply {
+            constructor: "Option".to_string(),
+            args: vec![CoreType::Named("app.Quantity".to_string())],
+        }
+        .contract_text(),
+    )
+    .expect("Option[Quantity] semantic type");
+    assert_eq!(
+        super::super::native_type(
+            Some(&structural_nominal_option),
+            &structural_nominal_option.contract_text(),
+        ),
+        Some(NativeType::ManagedRef(nominal_option_expected))
+    );
+
     let structural_middleware_result = CoreType::Union(vec![
         CoreType::AtomLiteral("continue".to_string()),
         CoreType::Tuple(vec![

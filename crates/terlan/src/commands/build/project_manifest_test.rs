@@ -1165,8 +1165,9 @@ processes = 2
 
 #[test]
 fn project_manifest_rejects_secret_values_and_undeclared_secret_names() {
-    for source in [
-        r#"[package]
+    for (source, sensitive) in [
+        (
+            r#"[package]
 name = "demo"
 version = "0.0.1"
 
@@ -1174,7 +1175,10 @@ version = "0.0.1"
 environment = ["DATABASE_URL"]
 secrets = ["postgres://secret@localhost/db"]
 "#,
-        r#"[package]
+            "postgres://secret@localhost/db",
+        ),
+        (
+            r#"[package]
 name = "demo"
 version = "0.0.1"
 
@@ -1182,6 +1186,8 @@ version = "0.0.1"
 environment = ["PORT"]
 secrets = ["DATABASE_URL"]
 "#,
+            "DATABASE_URL",
+        ),
     ] {
         let error = parse_project_manifest(source, &manifest_path())
             .expect_err("manifest should reject secret values or undeclared references");
@@ -1190,7 +1196,32 @@ secrets = ["DATABASE_URL"]
                 || error.contains("must also appear in environment"),
             "{error}"
         );
+        assert!(
+            !error.contains(sensitive),
+            "diagnostic reflected secret text: {error}"
+        );
     }
+}
+
+#[test]
+fn project_manifest_rejects_duplicate_secret_names_without_echoing_them() {
+    let error = parse_project_manifest(
+        r#"[package]
+name = "demo"
+version = "0.0.1"
+
+[deploy]
+environment = ["PRIVATE_TOKEN"]
+secrets = ["PRIVATE_TOKEN", "PRIVATE_TOKEN"]
+"#,
+        &manifest_path(),
+    )
+    .expect_err("manifest should reject duplicate secret names");
+    assert!(error.contains("duplicate secret name"), "{error}");
+    assert!(
+        !error.contains("PRIVATE_TOKEN"),
+        "diagnostic reflected secret text: {error}"
+    );
 }
 
 #[test]
