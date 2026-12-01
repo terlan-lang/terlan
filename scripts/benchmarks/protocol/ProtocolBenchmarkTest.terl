@@ -626,14 +626,14 @@ pub validate_anchor(anchor: String, manifest: Json): Bool ->
         and if {
     anchor == "binary_protocol_benchmark" -> let path = baseline_json_path();
     let report_result = read_json(path);
-    (when {
-    Some(report) <- report_result;
-    Some(values) <- array_member(report, "rows");
-    Some(rows) <- parse_rows(values)
-} else {
-    _ -> false
-};
-row_classes_hold(rows));
+    when {
+        Some(report) <- report_result;
+        Some(values) <- array_member(report, "rows");
+        Some(rows) <- parse_rows(values)
+    } else {
+        _ -> false
+    };
+    row_classes_hold(rows);
     anchor == "binary_protocol_concurrency_benchmark" -> let path = legacy_http_path();
     let report_result = read_json(path);
     case report_result {
@@ -917,33 +917,33 @@ normalize_raw_report(raw: Json): Option[List[BenchmarkRow]] ->
     if {
         not int_array_equals(scale_points, scales()) -> None;
         true -> let meta = metadata(raw);
-        (when {
-    Some(source_rows) <-
-        normalize_group(
-            scenarios,
-            meta,
-            "cold_end_to_end_us",
-            "warm_end_to_end_samples_us",
-            0,
-            List[BenchmarkRow](),
-        );
-    Some(reversed) <-
-        normalize_group(
-            transport,
-            meta,
-            "cold_measurement_us",
-            "warm_measurement_samples_us",
-            0,
-            source_rows,
-        )
-} else {
-    _ -> None
-};
-(let rows = reverse_rows(reversed, List[BenchmarkRow]());
+        when {
+            Some(source_rows) <-
+                normalize_group(
+                    scenarios,
+                    meta,
+                    "cold_end_to_end_us",
+                    "warm_end_to_end_samples_us",
+                    0,
+                    List[BenchmarkRow](),
+                );
+            Some(reversed) <-
+                normalize_group(
+                    transport,
+                    meta,
+                    "cold_measurement_us",
+                    "warm_measurement_samples_us",
+                    0,
+                    source_rows,
+                )
+        } else {
+            _ -> None
+        };
+        (let rows = reverse_rows(reversed, List[BenchmarkRow]());
 if {
     scale_coverage_holds(rows) -> Some(rows);
     true -> None
-}))
+})
     }.
 
 same_key(left: BenchmarkRow, right: BenchmarkRow): Bool ->
@@ -1223,13 +1223,13 @@ baseline_rows_for(blessing: Bool): Option[List[BenchmarkRow]] ->
         blessing -> Some(List[BenchmarkRow]());
         true -> let path = baseline_json_path();
         let report_result = read_json(path);
-        (when {
-    Some(report) <- report_result;
-    Some(values) <- array_member(report, "rows")
-} else {
-    _ -> None
-};
-parse_rows(values))
+        when {
+            Some(report) <- report_result;
+            Some(values) <- array_member(report, "rows")
+        } else {
+            _ -> None
+        };
+        parse_rows(values)
     }.
 
 publish(raw: Json, manifest: Json, rows: List[BenchmarkRow], blessing: Bool): Bool ->

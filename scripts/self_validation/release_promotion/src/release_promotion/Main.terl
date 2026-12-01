@@ -41,7 +41,10 @@ child(parent: String, relative: String): String ->
     }.
 
 repository_root(): String ->
-    Environment.get("TERLAN_RELEASE_ROOT").with_default_else(() -> Environment.current_directory()).
+    case Environment.get("TERLAN_RELEASE_ROOT") {
+        Some(value) -> value;
+        None -> Environment.current_directory()
+    }.
 
 document_failure(message: String): DocumentResult ->
     DocumentResult(valid = false, document = Json.null(), message = message).
@@ -237,8 +240,10 @@ seal(root: String, version: String): Bool ->
         if {
             not sealed.valid -> fail(sealed.message);
             true -> let path =
-                Environment.get("TERLAN_RELEASE_CANDIDATE_OUTPUT")
-                    .with_default(child(root, "dist/release-candidate.json"));
+                case Environment.get("TERLAN_RELEASE_CANDIDATE_OUTPUT") {
+                    Some(path) -> path;
+                    None -> child(root, "dist/release-candidate.json")
+                };
             if {
                 write_json(path, sealed.document) -> let _printed = println("sealed release candidate: dist/release-candidate.json");
                 true;
@@ -547,7 +552,10 @@ fail(message: String): Bool ->
     false.
 
 argument(index: Int): String ->
-    Arguments.get(index).with_default("").
+    case Arguments.get(index) {
+        Some(value) -> value;
+        None -> ""
+    }.
 
 attest_existing(root: String, version: String): Bool ->
     let candidate = verify(root, version);
@@ -561,8 +569,10 @@ attest_existing(root: String, version: String): Bool ->
 pub entry(): Bool ->
     let root = repository_root();
     let command = argument(0);
-    PreparationCommands.run(root, command, argument(1), argument(2), argument(3))
-        .with_default_else(() -> publication_entry(root, command)).
+    case PreparationCommands.run(root, command, argument(1), argument(2), argument(3)) {
+        Some(result) -> result;
+        None -> publication_entry(root, command)
+    }.
 
 publication_entry(root: String, command: String): Bool ->
     let version =

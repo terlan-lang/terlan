@@ -243,7 +243,7 @@ summary generation batches the independent CSS property modules separately.
 | Compiler syntax, grammar, shared syntax corpus | Syntax suite, phase-contract goldens, Tree-sitter checks |
 | Other compiler source | Compiler suite and phase-contract goldens |
 | Phase-contract fixtures alone | Exact phase-contract golden test |
-| Compiler command Rust source | Owning command-module tests (with a `commands::` fallback); artifact size only when its inputs changed; repository-wide Rust documentation is release validation |
+| Compiler command Rust source | Owning command-module tests (with a `commands::` fallback); artifact size and Rust documentation only when their inputs changed |
 | Rust boundary-audit source | Boundary-audit crate tests and report validation |
 | Other Rust source | Workspace tests, including binary and integration targets |
 | Cargo manifests/lockfile, Rust toolchain/config | Compile every workspace target without rerunning unchanged tests or unrelated native-binding suites |
@@ -373,12 +373,11 @@ now preserve `CARGO_TARGET_DIR`, `CARGO_INCREMENTAL`, `CARGO_BUILD_JOBS`,
 `CARGO_PROFILE_DEV_DEBUG`, and `CARGO_PROFILE_TEST_DEBUG` when supplied, and bind
 the admitted values to their existing environment fingerprint. Unset controls
 retain Cargo defaults inside preparation owners. The staged Git hook itself
-defaults `CARGO_INCREMENTAL` and `CARGO_PROFILE_DEV_DEBUG` to `0`: its shared
-ordinary artifacts remain reusable, while checkout-specific incremental caches
-and disposable compiler-test debuginfo cannot consume tens of gigabytes before
-the workspace lane. Explicit diagnostic overrides remain supported. Regressions
-verify both hook defaults and the actual isolated child controls before the
-proof baseline runs.
+defaults `CARGO_INCREMENTAL` to `0`: its shared ordinary artifacts remain
+reusable, while checkout-specific incremental caches cannot consume tens of
+gigabytes before the workspace lane. Explicit diagnostic overrides remain
+supported. Regressions verify both the hook default and the actual isolated
+child controls before the proof baseline runs.
 
 Browser preparation saves every consumer compilation result and rejects failed
 or terminated compilations before starting Playwright. Previously a shared

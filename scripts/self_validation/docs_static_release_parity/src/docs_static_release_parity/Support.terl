@@ -14,6 +14,7 @@ import std.io.{Directory, Path}.
 import std.regex.Regex.
 import std.system.{Environment, Platform, Process}.
 
+import type std.collections.List.
 import type std.core.Option.
 import type std.data.Json.{Json, NestedStringFieldRow, StringFieldRow}.
 

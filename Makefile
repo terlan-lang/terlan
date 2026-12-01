@@ -11,10 +11,9 @@ TERLAN_BOOTSTRAP_VM := target/debug/terlan-vm
 TERLAN_RUST_SUITE_TERLC ?= $(CURDIR)/target/debug/terlc
 TERLAN_RUST_SUITE_VM ?= $(CURDIR)/target/debug/terlan-vm
 TERLAN_RUST_SUITE_NATIVE_WORKER ?= $(CURDIR)/target/debug/terlan-native-worker
-TERLAN_RUST_SUITE_HARNESS ?=
 TERLAN_VALIDATION_VM := target/release/terlan-vm
-TERLAN_SELF_HOST_IMAGE ?= target/quality/self-host-bootstrap-current-40/bin/terlan-self-host
-TERLAN_SELF_HOST_PHASE2_EVIDENCE ?= target/quality/self-host-phase2-current
+TERLAN_SELF_HOST_IMAGE ?= target/quality/self-host/bin/terlan-self-host
+TERLAN_SELF_HOST_PHASE2_EVIDENCE ?= target/quality/self-host/evidence/phase2
 TERLAN_BUILD_CACHE := target/debug/terlan-build-cache
 TERLAN_SERVE_RUNTIME_PROFILE := serve-runtime
 TERLAN_SERVE_RUNTIME_BIN := $(CURDIR)/target/$(TERLAN_SERVE_RUNTIME_PROFILE)/terlan-serve-runtime
@@ -23,31 +22,7 @@ TERLAN_SERVE_RUNTIME_BUILD := $(CARGO) build --profile $(TERLAN_SERVE_RUNTIME_PR
 # Validation always needs the quality-tool feature superset later in the same
 # graph. Build the compiler with that superset once so Cargo does not compile
 # the large `terlan` crate again under a second feature identity.
-TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality --features terlan/validation-union
-TERLAN_RELEASE_VALIDATION_FEATURES := terlan/validation-union,terlan/hook-test-partitioned,terlan/hook-test-quality,terlan/hook-test-root
-TERLAN_RELEASE_VALIDATION_TARGET_ARGS := \
-	-p terlan \
-	-p terlan-rust-boundary-audit \
-	--bin terlc \
-	--bin terlan-vm \
-	--bin terlan-native-worker \
-	--bin terlan-quality \
-	--bin terlan-native-target-feasibility \
-	--bin terlan-accelerator-value-contract \
-	--bin terlan-accelerator-target-admission \
-	--bin terlan-accelerator-ir \
-	--bin terlan-accelerator-aot-backend \
-	--bin terlan-accelerator-placement \
-	--bin terlan-accelerator-vm-integration \
-	--bin terlan-accelerator-specialized-artifact \
-	--bin terlan-rust-boundary-audit \
-	--features $(TERLAN_RELEASE_VALIDATION_FEATURES)
-TERLAN_RELEASE_VALIDATION_HARNESS_ARGS := \
-	--profile dev \
-	-p terlan \
-	--lib \
-	--features $(TERLAN_RELEASE_VALIDATION_FEATURES)
-TERLAN_RELEASE_VALIDATION_BUILD_ARGS := $(TERLAN_RELEASE_VALIDATION_TARGET_ARGS)
+TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --features terlan/validation-union
 TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS ?= 3600
 TERLAN_CHECK_GRAPH_TIMEOUT_SECONDS ?= 3600
 TERLAN_BOOTSTRAP_LOCK_WAIT_SECONDS ?= 120
@@ -524,7 +499,7 @@ endif
 # and aggregate targets whose parent owns this prerequisite set
 # `TERLAN_VALIDATION_BOOTSTRAPPED=1`; nested Make processes therefore trust the
 # already-verified boundary instead of repeating fingerprints and file probes.
-.PHONY: terlan-compiler-bootstrap terlan-release-rust-bootstrap terlan-quality-tools-bootstrap terlan-quality-bootstrap terlan-benchmark-release-bootstrap terlan-native-worker-bootstrap terlan-typed-validator-fingerprint terlan-artifact-measurement-bootstrap terlan-make-recipe-bootstrap terlan-self-validation-bootstrap terlan-ebnf-validator-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-tvm-package-consumer-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-release-platform-validator-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap
+.PHONY: terlan-compiler-bootstrap terlan-quality-tools-bootstrap terlan-quality-bootstrap terlan-benchmark-release-bootstrap terlan-native-worker-bootstrap terlan-typed-validator-fingerprint terlan-artifact-measurement-bootstrap terlan-make-recipe-bootstrap terlan-self-validation-bootstrap terlan-ebnf-validator-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-tvm-package-consumer-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap
 # Build the small process owner before the compiler. Linux admits disk/cache
 # resources through that same support build; no second Cargo bootstrap is added.
 # Prebuilt consumers and read-only publication never request this prerequisite.
@@ -543,7 +518,6 @@ ifeq ($(TERLAN_BUILD_ARTIFACTS_PREBUILT),1)
 	test -x $(TERLAN_BOOTSTRAP_COMPILER)
 	test -x $(TERLAN_BOOTSTRAP_VM)
 	test -x target/debug/terlan-native-worker
-	test -x target/debug/terlan-quality
 	test -x $(TERLAN_RUST_ORCHESTRATOR)
 else
 	@if test "$(shell uname -s)" = Linux; then \
@@ -568,7 +542,6 @@ else
 				--output "$(TERLAN_BOOTSTRAP_COMPILER)" \
 				--output "$(TERLAN_BOOTSTRAP_VM)" \
 				--output "target/debug/terlan-native-worker" \
-				--output "target/debug/terlan-quality" \
 				--output "$(patsubst $(CURDIR)/%,%,$(TERLAN_RUST_ORCHESTRATOR))" \
 				-- /bin/sh -c "$$build_command"; \
 		else \
@@ -584,42 +557,6 @@ endif
 	printf '%s\n' validation-union > "$$temporary"; \
 	mv "$$temporary" "$$stamp"
 endif
-
-# Builds the exact Rust library harness before materializing the normal release
-# validation binaries from its already-compiled dependencies. Harness-first
-# ordering prevents the later suite from rebuilding the library harness and
-# its dependency graph under Cargo's test target identity.
-terlan-release-rust-bootstrap: | terlan-build-owner-bootstrap rust-build-resource-admission
-ifneq ($(TERLAN_RELEASE_HARNESS_PREBUILT),1)
-	$(TERLAN_BOOTSTRAP_LOCK) \
-		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
-		$(CARGO) test $(TERLAN_RELEASE_VALIDATION_HARNESS_ARGS) --no-run
-endif
-ifneq ($(TERLAN_RELEASE_BINARIES_PREBUILT),1)
-	$(TERLAN_BOOTSTRAP_LOCK) \
-		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- \
-		$(CARGO) build $(TERLAN_RELEASE_VALIDATION_BUILD_ARGS)
-endif
-	@for binary in \
-		terlc \
-		terlan-vm \
-		terlan-native-worker \
-		terlan-quality \
-		terlan-native-target-feasibility \
-		terlan-accelerator-value-contract \
-		terlan-accelerator-target-admission \
-		terlan-accelerator-ir \
-		terlan-accelerator-aot-backend \
-		terlan-accelerator-placement \
-		terlan-accelerator-vm-integration \
-		terlan-accelerator-specialized-artifact \
-		terlan-rust-boundary-audit; do \
-		test -x "target/debug/$$binary"; \
-	done
-	@stamp=target/debug/.terlan-prebuilt-terlc.profile; \
-	temporary="$$stamp.tmp"; \
-	printf '%s\n' validation-union > "$$temporary"; \
-	mv "$$temporary" "$$stamp"
 
 # Seal the quality and structural-analysis CLIs in one Cargo invocation. The
 # release aggregate orders this after the canonical suite, while a focused
@@ -861,18 +798,6 @@ ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
 		--target terlan-vm --out-dir $(TERLAN_TVM_PLATFORM_MATRIX_DIR)
 	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
 endif
-
-# Builds current validators with the exact downloaded candidate. A published
-# compiler cannot be assumed to understand the candidate standard library.
-terlan-release-platform-validator-bootstrap:
-	$(TERLAN_BOOTSTRAP_COMPILER) build \
-		scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls \
-		--target terlan-vm --out-dir $(TERLAN_TVM_PLATFORM_MATRIX_DIR)
-	test -s $(TERLAN_TVM_PLATFORM_MATRIX_IMAGE)
-	$(TERLAN_BOOTSTRAP_COMPILER) build \
-		scripts/self_validation/TvmPackageInstallConsumer.terls \
-		--target terlan-vm --out-dir $(TERLAN_TVM_PACKAGE_CONSUMER_DIR)
-	test -s $(TERLAN_TVM_PACKAGE_CONSUMER_IMAGE)
 
 .PHONY: terlan-validation-vm-bootstrap
 # Builds the release terlan-vm binary (unless prebuilt/bootstrapped) and verifies it exists.
@@ -1156,16 +1081,12 @@ endif
 .PHONY: terlan-build-owner-bootstrap rust-build-cache-bootstrap rust-build-resource-admission rust-incremental-cache-audit rust-incremental-cache-prune
 # Builds the Rust test orchestrator and installs its build-owner snapshot
 terlan-build-owner-bootstrap:
-ifeq ($(TERLAN_RELEASE_HARNESS_PREBUILT),1)
-	test -x $(TERLAN_RUST_ORCHESTRATOR)
-else
 ifeq ($(shell uname -s),Linux)
 	$(MAKE) --no-print-directory -f mk/hermetic-support.mk hermetic-support-root
 else
 	CARGO_BUILD_JOBS=1 $(CARGO) build -p terlan-test-orchestrator
 endif
 	target/debug/terlan-test-orchestrator --install-snapshot $(TERLAN_RUST_ORCHESTRATOR)
-endif
 
 # Bootstraps validation tooling, then runs the covered evidence gates (dry-run aware)
 publish-evidence-refresh: release-version-metadata-check terlan-self-validation-bootstrap terlan-release-closeout-image-bootstrap terlan-quality-tools-bootstrap terlan-native-worker-bootstrap terlan-benchmark-release-bootstrap publish-preparation-admission

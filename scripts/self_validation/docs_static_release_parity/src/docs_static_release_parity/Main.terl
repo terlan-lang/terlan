@@ -53,8 +53,10 @@ pub editor_release_parity_artifact_size_entry(): Unit ->
     EditorReleaseParity.artifact_size_entry().
 
 repository_root(): String ->
-    Environment.get("TERLAN_REPOSITORY_ROOT")
-        .with_default_else(() -> Environment.current_directory()).
+    case Environment.get("TERLAN_REPOSITORY_ROOT") {
+        Some(path) -> path;
+        None -> Environment.current_directory()
+    }.
 
 report_path(repository: String): String ->
     Support.child(repository, "target/quality/docs-static-release-parity-report.json").
@@ -574,7 +576,10 @@ write_summary(path: String, summary: SiteSummary): Bool ->
     Support.write_json(path, Support.site_summary_json(summary)).
 
 read_summary(path: String): Option[SiteSummary] ->
-    read_json(path).and_then((value) -> Support.site_summary_from_json(value)).
+    case read_json(path) {
+        Some(value) -> Support.site_summary_from_json(value);
+        None -> None
+    }.
 
 /**
  * Extracts the release once and generates the first deterministic site.

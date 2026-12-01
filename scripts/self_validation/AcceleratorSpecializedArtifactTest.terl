@@ -3,29 +3,28 @@
  */
 module scripts.self_validation.AcceleratorSpecializedArtifactTest.
 
-import std.core.Result.{Ok}.
+import std.core.Result.{Ok, with_default}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
 
-import type std.core.Option.
 import type std.data.Json.
 
 string_field(value: Json, field: String): String ->
     case value.get(field) {
-        Ok(found) -> found.as_string().with_default("");
+        Ok(found) -> with_default(found.as_string(), "");
         _ -> ""
     }.
 
 bool_field(value: Json, field: String): Bool ->
     case value.get(field) {
-        Ok(found) -> found.as_bool().with_default(false);
+        Ok(found) -> with_default(found.as_bool(), false);
         _ -> false
     }.
 
 array_length(value: Json, field: String): Int ->
     case value.get(field) {
-        Ok(found) -> found.length().with_default(-1);
+        Ok(found) -> with_default(found.length(), -1);
         _ -> -1
     }.
 

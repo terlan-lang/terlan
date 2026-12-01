@@ -3,12 +3,11 @@
  */
 module scripts.self_validation.AcceleratorAotBackend.
 
-import std.core.Result.{Ok}.
+import std.core.Result.{Ok, with_default}.
 import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
 
-import type std.core.Option.
 import type std.data.Json.
 
 /**
@@ -107,7 +106,7 @@ array_contains(values: Json, index: Int, count: Int, expected: String): Bool ->
         index == count -> false;
         true -> case values.at(index) {
             Ok(value) ->
-                value.as_string().with_default("") == expected
+                with_default(value.as_string(), "") == expected
                     or array_contains(values, index + 1, count, expected);
             _ -> false
         }
@@ -115,24 +114,24 @@ array_contains(values: Json, index: Int, count: Int, expected: String): Bool ->
 
 string_field(value: Json, name: String): String ->
     case value.get(name) {
-        Ok(field) -> field.as_string().with_default("");
+        Ok(field) -> with_default(field.as_string(), "");
         _ -> ""
     }.
 
 bool_field(value: Json, name: String): Bool ->
     case value.get(name) {
-        Ok(field) -> field.as_bool().with_default(false);
+        Ok(field) -> with_default(field.as_bool(), false);
         _ -> false
     }.
 
 int_field(value: Json, name: String): Int ->
     case value.get(name) {
-        Ok(field) -> field.as_int().with_default(-1);
+        Ok(field) -> with_default(field.as_int(), -1);
         _ -> -1
     }.
 
 array_length(value: Json): Int ->
-    value.length().with_default(-1).
+    with_default(value.length(), -1).
 
 is_lowercase_sha256(value: String): Bool ->
     String.byte_size(value) == 64 and strip_hex_digits(value) == "".

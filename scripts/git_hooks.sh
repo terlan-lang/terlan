@@ -70,10 +70,6 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 validation_schema=terlan-staged-tree-validation-v1
 validation_receipt_dir="$cache/validation-results/staged-trees"
-if [[ -z ${CARGO_HOME:-} && -L "$cache/cargo-home" ]]; then
-  echo "Invalid default Cargo cache path: $cache/cargo-home" >&2
-  exit 1
-fi
 test ! -L "$cache/validation-results"
 test ! -L "$validation_receipt_dir"
 mkdir -p "$validation_receipt_dir"
@@ -158,14 +154,6 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
   case "$CARGO_TARGET_DIR" in /*) ;; *) export CARGO_TARGET_DIR="$root/$CARGO_TARGET_DIR" ;; esac
   export TERLAN_HOOK_VALIDATION_RECEIPT_DIR="$cache/validation-results/terlan"
-  compiler_bundle_is_complete() {
-    local compiler=$1 directory
-    directory=$(dirname "$compiler")
-    [[ -x "$compiler" && ! -L "$compiler" \
-      && -x "$directory/terlan-vm" && ! -L "$directory/terlan-vm" \
-      && -x "$directory/terlan-native-worker" \
-      && ! -L "$directory/terlan-native-worker" ]]
-  }
   # Commit admission intentionally uses the newest locally built scripting
   # compiler. Candidate validation separately proves the staged compiler.
   if [[ -n ${TERLAN_HOOK_LATEST_TERLC:-} ]]; then
@@ -178,22 +166,10 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
       echo "TERLAN_HOOK_LATEST_TERLC is not an executable regular file: $TERLAN_HOOK_LATEST_TERLC" >&2
       exit 2
     }
+  elif [[ -x "$root/target/debug/terlc" && ! -L "$root/target/debug/terlc" ]]; then
+    export TERLAN_HOOK_LATEST_TERLC="$root/target/debug/terlc"
   else
-    checkout_terlc="$root/target/debug/terlc"
-    hook_terlc="$CARGO_TARGET_DIR/debug/terlc"
-    latest_terlc=
-    if compiler_bundle_is_complete "$checkout_terlc"; then
-      latest_terlc="$checkout_terlc"
-    fi
-    if compiler_bundle_is_complete "$hook_terlc" \
-      && [[ -z "$latest_terlc" || "$hook_terlc" -nt "$latest_terlc" ]]; then
-      latest_terlc="$hook_terlc"
-    fi
-    if [[ -n "$latest_terlc" ]]; then
-      export TERLAN_HOOK_LATEST_TERLC="$latest_terlc"
-    else
-      unset TERLAN_HOOK_LATEST_TERLC
-    fi
+    unset TERLAN_HOOK_LATEST_TERLC
   fi
   # Repository-level Terlan tests use the conventional target/debug paths.
   # Share only the hook-owned binaries; keep generated evidence inside this

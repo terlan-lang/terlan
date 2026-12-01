@@ -16,6 +16,7 @@ import std.io.Directory.{copy_tree_excluding, create_all, create_temporary, file
 import std.io.File.{copy, delete, exists, read_text, write_text}.
 import std.system.{Arguments, Environment, Platform, Process}.
 
+import type std.collections.List.
 import type std.core.Option.
 import type std.data.Json.
 import type std.system.Process.Output.
@@ -840,13 +841,6 @@ run_check(): Bool ->
     let vm = vm_path(root);
     check_compiler_exists(root, compiler, vm).
 
-run_explicit_check(): Bool ->
-    let root = repository_root();
-    case {Arguments.get(1), Arguments.get(2), Arguments.get(3)} {
-        {Some(compiler), Some(vm), None} -> check_compiler_exists(root, compiler, vm);
-        _ -> failure("arguments", "check-binaries requires exactly compiler and VM paths")
-    }.
-
 self_test(): Bool ->
     let abi = host_abi();
     let sample =
@@ -880,7 +874,6 @@ pub run(): Bool ->
     case Arguments.get(0) {
         Some("self-test") -> self_test();
         Some("check") -> run_check();
-        Some("check-binaries") -> run_explicit_check();
         Some(value) -> failure("arguments", String.append("unsupported argument: ", value));
         None -> failure("arguments", "expected check or self-test")
     }.

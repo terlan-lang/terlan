@@ -4,11 +4,6 @@ set -euo pipefail
 trap 'status=$?; line=$LINENO; trap - ERR; echo "Git hook regression failed at line $line (status $status)" >&2; exit "$status"' ERR
 unset TERLAN_HOOK_SHARED_TARGET TERLAN_HOOK_TERLAN_CACHE_DIR
 unset TERLAN_HOOK_VALIDATION_RECEIPT_DIR TERLAN_TEST_FORCE_RERUN
-unset TERLAN_HOOK_LATEST_TERLC TERLAN_HOOK_LATEST_IS_EXACT
-unset CARGO_PROFILE_DEV_DEBUG
-# The parent hook owns a shared Cargo target, while these regressions create
-# isolated targets and assert which compiler each nested hook selects.
-unset CARGO_TARGET_DIR
 export TERLAN_HOOK_TIMINGS=0
 export TERLAN_HOOK_MODE=full
 driver="$(cd "$(dirname "$0")" && pwd)/git_hooks.sh"
@@ -18,30 +13,6 @@ mkdir -p target
 temporary=$(mktemp -d "$(pwd)/target/git-hooks-test.XXXXXX")
 trap 'result=$?; if (( result != 0 )); then cat "$temporary"/*.log >&2; fi; rm -rf "$temporary"' EXIT
 while IFS= read -r variable; do unset "$variable"; done < <(git rev-parse --local-env-vars)
-
-# Exact Cargo lanes inherit the runtime paired with their selected compiler.
-# Rust test harnesses live below target/debug/deps and cannot infer it safely.
-mkdir -p "$temporary/exact-companion/bin" "$temporary/exact-companion/compiler"
-touch "$temporary/exact-companion/compiler/terlc"
-cat > "$temporary/exact-companion/compiler/terlan-vm" <<'VM'
-#!/usr/bin/env bash
-exit 0
-VM
-cat > "$temporary/exact-companion/bin/cargo" <<'CARGO'
-#!/usr/bin/env bash
-test "$TERLAN_VM_RUNNER" = "$EXPECTED_VM"
-printf 'running 1 test\n'
-CARGO
-chmod +x "$temporary/exact-companion/compiler/terlc" \
-  "$temporary/exact-companion/compiler/terlan-vm" \
-  "$temporary/exact-companion/bin/cargo"
-(
-  expected="$temporary/exact-companion/compiler/terlan-vm"
-  PATH="$temporary/exact-companion/bin:$PATH" \
-    TERLC="$temporary/exact-companion/compiler/terlc" EXPECTED_VM="$expected" \
-    "$exact_cargo_test" --locked -p fixture
-)
-
 git init --quiet --initial-branch=main "$temporary/unborn"
 (
   cd "$temporary/unborn"
@@ -79,9 +50,6 @@ fi
 test "$CARGO_INCREMENTAL" = "${EXPECTED_HOOK_CARGO_INCREMENTAL:-0}"
 if test -n "${EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG:-}"; then
   test "${CARGO_PROFILE_DEV_DEBUG:-unset}" = "$EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG"
-fi
-if test -n "${EXPECTED_LATEST_TERLC:-}"; then
-  test "$TERLAN_HOOK_LATEST_TERLC" = "$EXPECTED_LATEST_TERLC"
 fi
 for descriptor in /proc/$$/fd/*; do
   target=$(readlink "$descriptor" 2>/dev/null || true)
@@ -211,9 +179,7 @@ test "$(git config --get core.hooksPath)" = /dev/null
 # Grammar and generated binding drift must stop documentation-only commits
 # before the optimized build, using the real checker with bounded stand-ins.
 mkdir -p "$temporary/early-bindings/bin" "$temporary/early-bindings/cache/debug" \
-  "$temporary/early-bindings/scripts/git_hooks"
-cp "$(dirname "$driver")/git_hooks/lint_changed_lines.sh" \
-  "$temporary/early-bindings/scripts/git_hooks/"
+  "$temporary/early-bindings/scripts"
 
 # Default commit admission executes only bounded checks and emits the complete
 # candidate plan without launching its expensive lanes.
@@ -242,7 +208,6 @@ printf 'README.md\n' > "$temporary/early-bindings/changes.txt"
   test "$(grep -Ec '^$' changes.candidate-plan)" = 0
   grep -q 'candidate validation deferred' "$temporary/fast-admission.log"
 )
-export TERLAN_HOOK_LATEST_TERLC="$temporary/early-bindings/cache/debug/terlc"
 
 cat > "$temporary/early-bindings/bin/cargo" <<'CARGO'
 #!/usr/bin/env bash
@@ -401,15 +366,19 @@ for contract in negative-api io-negative-api; do
     test "$status" = 38
   )
 done
-# A selected Rust lane failure must propagate without executing later gates.
-# Candidate-bound negative API contracts have their own earlier fixture above.
+# A selected Rust lane must fail before broad preflight gates, and its failure
+# must propagate without executing the later gate.
 cp "$exact_cargo_test" "$temporary/early-bindings/scripts/run_exact_cargo_test.sh"
 cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
 #!/usr/bin/env bash
 set -eu
 case "$*" in
   'run scripts/git_hooks/scripts/Plan.terls -- changes.txt')
-    printf 'commands-doctor\nshell\n'
+    printf 'preflight:negative-api\ncommands-doctor\nshell\n'
+    ;;
+  'run scripts/self_validation/StdlibValidationMain.terl -- negative-api')
+    printf 'late-negative-api\n' >> "$HOOK_ORDER_CALLS"
+    exit 43
     ;;
   *) exit 98 ;;
 esac
@@ -432,7 +401,7 @@ chmod +x "$temporary/early-bindings/cache/debug/terlc" \
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/early-rust-order.log" 2>&1 || status=$?
   test "$status" = 42
-  grep -Fq 'cargo:test --profile dev --features validation-union,hook-test-partitioned --locked -p terlan --lib commands::doctor::doctor_test' "$calls"
+  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib commands::doctor::doctor_test' "$calls"
   test "$(wc -l < "$calls")" = 1
   grep -Fq 'early affected Rust lane failed: commands-doctor' \
     "$temporary/early-rust-order.log"
@@ -452,34 +421,6 @@ chmod +x "$temporary/early-bindings/cache/debug/terlc" \
   test "$(wc -l < "$calls")" = 1
   grep -Fq 'early affected Rust lane failed: commands-doctor' \
     "$temporary/early-rust-status-two.log"
-)
-# A successful follow-up command must never hide a failed exact test. This
-# protects every multi-command lane from Bash's disabled-errexit function
-# context when the lane itself is evaluated by an `if`.
-cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
-#!/usr/bin/env bash
-set -eu
-case "$*" in
-  'run scripts/git_hooks/scripts/Plan.terls -- changes.txt')
-    printf 'commands-emit-js\nshell\n'
-    ;;
-  *) exit 98 ;;
-esac
-TERLC
-chmod +x "$temporary/early-bindings/cache/debug/terlc"
-(
-  cd "$temporary/early-bindings"
-  calls="$temporary/early-rust-follow-up.calls"
-  : > "$calls"
-  status=0
-  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" \
-    HOOK_ORDER_CALLS="$calls" HOOK_CARGO_STATUS=42 \
-    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
-    > "$temporary/early-rust-follow-up.log" 2>&1 || status=$?
-  test "$status" = 42
-  test "$(wc -l < "$calls")" = 1
-  grep -Fq 'early affected Rust lane failed: commands-emit-js' \
-    "$temporary/early-rust-follow-up.log"
 )
 # Successful affected Rust lanes are sealed by their admitted inputs. A retry
 # reuses that result, while an explicit forced run executes it again.
@@ -550,8 +491,8 @@ chmod +x "$temporary/early-bindings/cache/debug/terlc" \
     RUST_TEST_THREADS=2 TERLAN_BUILD_JOBS=3 TERLAN_TEST_FORCE_RERUN=1 \
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/compiler-heavy-rust.log" 2>&1
-  grep -Fq 'cargo:test --profile dev --features validation-union,hook-test-partitioned --locked -p terlan --lib commands::build::vm_artifact:::tests=2:builds=3' "$calls"
-  grep -Fq 'cargo:test --profile dev --features validation-union,hook-test-partitioned --locked -p terlan --lib commands::build::build_test::tests::artifact_test::vm_artifacts:::tests=2:builds=3' "$calls"
+  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib commands::build::vm_artifact:::tests=2:builds=3' "$calls"
+  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib commands::build::build_test::tests::artifact_test::vm_artifacts:::tests=2:builds=3' "$calls"
   grep -Fq 'compiler-heavy Rust shape: tests=2 builds=3' \
     "$temporary/compiler-heavy-rust.log"
 )
@@ -601,12 +542,11 @@ for scenario in failure success unrelated; do
     fi
   )
 done
-unset TERLAN_HOOK_LATEST_TERLC
 
-# Release-facing source changes execute the Terlan-owned repository contract
-# before broader compiler work. Commit admission must not compile the
-# monolithic Rust quality binary merely to inspect unchanged repository text.
-release_install_line=$(grep -n -F 'build-release-source-contract || return' \
+# Release-facing source changes must execute the concrete installer validator
+# before the broader repository contract. This would have caught stale getter
+# spellings during the struct-field migration rather than at publication time.
+release_install_line=$(grep -n -F 'make --no-print-directory vm-release-install-validation-check' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 test -n "$release_install_line"
 release_contract_body=$(sed -n '/^run_release_contract_lane() {/,/^}/p' \
@@ -616,23 +556,19 @@ bootstrap_body=$(sed -n '/^    bootstrap)/,/^      ;;/p' \
 publication_test_pattern='cargo '
 publication_test_pattern+='test --profile dev --locked -p terlan-test-orchestrator --test publish_preflight'
 grep -Fq "$publication_test_pattern" <<< "$bootstrap_body"
-grep -Fq 'RepositoryValidation.terls' <<< "$release_contract_body"
-if grep -Eq 'ensure_quality_tools|vm-release-install-validation-check|TERLAN_QUALITY' \
-  <<< "$release_contract_body"; then
-  echo 'Release contract still compiles or invokes the Rust quality tool' >&2
-  exit 1
-fi
-if grep -Fq '"$quality_path" rust-docs' \
-  "$(dirname "$driver")/git_hooks/check.sh"; then
-  echo 'Pre-commit still runs repository-wide Rust documentation' >&2; exit 1
-fi
-grep -Fq 'rustdoc-check:' "$(dirname "$driver")/../Makefile"
+grep -Fq 'ensure_quality_tools' <<< "$release_contract_body"
+grep -Fq 'reuse latest validation quality tool' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq '"$quality_path" rust-docs' \
+  "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'link the exact staged test orchestrator' \
   "$(dirname "$driver")/git_hooks/check.sh"
 if grep -Fq 'ensure_optimized_compiler' <<< "$release_contract_body" \
   || grep -Fq 'ensure_release_tools' <<< "$release_contract_body"; then
   echo 'Release contract rebuilt optimized compiler tools unnecessarily' >&2; exit 1
 fi
+grep -Fq 'TERLAN_VALIDATION_BOOTSTRAPPED=1' <<< "$release_contract_body"
+grep -Fq 'TERLAN_QUALITY=$quality_path' <<< "$release_contract_body"
 if grep -Eq 'repository-build-release-contract-check|build_typed_validator|ensure_orchestrator' \
   <<< "$release_contract_body"; then
   echo 'Release contract still executes broad inventory validation' >&2
@@ -673,9 +609,6 @@ grep -Fq 'reuse compiler; no compiler inputs changed' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'reuse latest compiler; staged changes are not compiler inputs' \
   "$(dirname "$driver")/git_hooks/check.sh"
-compiler_bundle_body=$(sed -n '/^  compiler_bundle_is_complete() {/,/^  }/p' "$driver")
-grep -Fq 'terlan-vm' <<< "$compiler_bundle_body"
-grep -Fq 'terlan-native-worker' <<< "$compiler_bundle_body"
 grep -Fq 'git ls-files -s -z -- "std/summaries/$module.typi"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq "! grep -Fxq 'preflight:compiler-build'" \
@@ -701,37 +634,29 @@ grep -Fq 'TERLAN_HOOK_MODE="${TERLAN_HOOK_MODE:-full}" bash "$driver" check' \
   "$(dirname "$driver")/../.githooks/pre-commit"
 grep -Fq 'candidate compiler produced an empty validation plan' \
   "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'export TMPDIR="$validation_tmp"' \
-  "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'validation_tmp="/tmp/terlan-validation-attempt.$$"' \
-  "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'early affected Rust lane passed' \
   "$(dirname "$driver")/git_hooks/check.sh"
 focused_rust_crate=$(sed -n '/^run_focused_rust_crate()/,/^}/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
-grep -Fq 'cargo clippy --locked -p "$package" --lib --bins -- -D warnings' \
+grep -Fq 'cargo clippy --locked -p "$package" --all-targets -- -D warnings' \
   <<< "$focused_rust_crate"
-grep -Fq 'cargo clippy --locked -p "$package" --lib --bins -- -D warnings || return $?' \
+grep -Fq 'cargo clippy --locked -p "$package" --all-targets -- -D warnings || return $?' \
   <<< "$focused_rust_crate"
-grep -Fq 'cargo test --profile dev --locked -p "$package" --lib' \
+grep -Fq 'cargo test --profile dev --locked -p "$package"' \
   <<< "$focused_rust_crate"
-focused_rust_binary=$(sed -n '/^run_focused_rust_binary()/,/^}/p' \
-  "$(dirname "$driver")/git_hooks/check.sh")
-grep -Fq 'cargo clippy --locked -p "$package" --bin "$package" -- -D warnings' \
-  <<< "$focused_rust_binary"
-grep -Fq 'cargo test --profile dev --locked -p "$package" --bin "$package"' \
-  <<< "$focused_rust_binary"
+if grep -Fq -- '--lib' <<< "$focused_rust_crate"; then
+  echo 'Focused Rust lane still assumes every package has a library target' >&2
+  exit 1
+fi
 grep -Fq 'canonical Rust suite failed with status' \
   "$(dirname "$driver")/git_hooks/check.sh"
 if grep -Eq '^export TERLAN_CUDA_DIR$$' "$(dirname "$driver")/../Makefile"; then
   echo 'CUDA package routing leaked into every validation recipe' >&2
   exit 1
 fi
+grep -Fq 'stopping after canonical Rust suite failure' \
+  "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'duplicate affected Rust lane remained scheduled' \
-  "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq "':(exclude)scripts/git_hooks/**'" \
-  "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq "':(exclude)scripts/git_hooks_test.sh'" \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'check tests/language/RepeatedLetSyntaxTest.terl' \
   "$(dirname "$driver")/git_hooks/check.sh"
@@ -741,21 +666,6 @@ grep -Fq 'compiler/self_host/corpus/*' \
   "$(dirname "$driver")/git_hooks/terlan.sh"
 grep -Fq 'terlc="$target_terlc"' \
   "$(dirname "$driver")/git_hooks/check.sh"
-exact_snapshot_reuse_block=$(sed -n \
-  '/if \[\[ "$compiler_build" == true \\/,/^fi$/p' \
-  "$(dirname "$driver")/git_hooks/check.sh" | head -40)
-grep -Fq 'run_plan "$candidate_snapshot_terlc"' \
-  <<< "$exact_snapshot_reuse_block"
-grep -Fq 'terlc="$candidate_snapshot_terlc"' \
-  <<< "$exact_snapshot_reuse_block"
-grep -Fq 'export TERLAN_NATIVE_WORKER="$candidate_snapshot_worker"' \
-  <<< "$exact_snapshot_reuse_block"
-grep -Fq 'native_test_companions_ready=true' \
-  <<< "$exact_snapshot_reuse_block"
-if grep -Fq 'run_plan "$target_terlc"' <<< "$exact_snapshot_reuse_block"; then
-  echo 'Exact snapshot reuse falls back to the mutable target compiler' >&2
-  exit 1
-fi
 if grep -Fq 'cargo fmt --all' "$(dirname "$driver")/git_hooks/check.sh"; then
   echo 'Hook redundantly formats unchanged Rust sources' >&2; exit 1
 fi
@@ -795,63 +705,15 @@ proof_pr_line=$(grep -n -F '"$quality" lean-proof-pr' "$proof_evidence_driver" |
 proof_runtime_line=$(grep -n -F '"$quality" lean-proof-runtime' "$proof_evidence_driver" | cut -d: -f1)
 test "$proof_pr_line" -lt "$proof_runtime_line"
 check_driver="$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'defer Clippy to release validation' "$check_driver"
-if grep -Fq 'rust-clippy-compiler-precommit-check' "$check_driver"; then
-  echo 'Pre-commit still compiles a distinct compiler Clippy artifact' >&2
-  exit 1
-fi
-if grep -Fq 'rust-clippy-precommit-check' "$check_driver"; then
-  echo 'Pre-commit still compiles a distinct workspace Clippy artifact' >&2
-  exit 1
-fi
+grep -Fq 'make --no-print-directory rust-clippy-compiler-precommit-check' "$check_driver"
+test "$(grep -Fc 'make --no-print-directory rust-clippy-compiler-precommit-check' "$check_driver")" -eq 1
+test "$(grep -Fc 'make --no-print-directory rust-clippy-precommit-check' "$check_driver")" -eq 1
+grep -Fq 'if ! lane_has workspace; then' "$check_driver"
+grep -Fq 'early affected Rust lane passed: clippy' "$check_driver"
+grep -Fq 'early affected Rust lane failed: clippy' "$check_driver"
+early_clippy_line=$(grep -n -F 'if run_cached_affected_rust_lane clippy; then' "$check_driver" | cut -d: -f1)
 affected_lane_loop_line=$(grep -n -F 'while IFS= read -r lane; do' "$check_driver" | tail -1 | cut -d: -f1)
-candidate_activation_block=$(sed -n \
-  '/^activate_staged_candidate_compiler()/,/^}/p' "$check_driver")
-grep -Fq "echo 'pre-commit: build and activate exact staged compiler'" \
-  <<< "$candidate_activation_block"
-grep -Fq "echo 'pre-commit: activate exact hosted compiler'" \
-  <<< "$candidate_activation_block"
-grep -Fq 'latest_compiler_is_exact' <<< "$candidate_activation_block"
-grep -Fq -- '--bin terlc --bin terlan-vm --bin terlan-native-worker' \
-  <<< "$candidate_activation_block"
-grep -Fq -- '--bin terlan-quality' <<< "$candidate_activation_block"
-grep -Fq -- '--features "$hook_test_features"' <<< "$candidate_activation_block"
-canonical_test_block=$(sed -n '/^run_exact_terlan_test()/,/^}/p' "$check_driver")
-grep -Fq 'run_exact_cargo_test.sh --features "$hook_test_features"' \
-  <<< "$canonical_test_block"
-grep -Fq 'hook_test_features=validation-union,hook-test-partitioned' \
-  "$check_driver"
-grep -Fq 'hook_test_features+=,hook-test-quality' "$check_driver"
-grep -Fq 'hook_test_features+=,hook-test-root' "$check_driver"
-grep -Fq 'feature = "hook-test-quality"' \
-  "$(dirname "$driver")/../crates/terlan/src/lib.rs"
-grep -Fq 'feature = "hook-test-root"' \
-  "$(dirname "$driver")/../crates/terlan/src/lib.rs"
-emit_js_lane=$(sed -n '/^    commands-emit-js)/,/^      ;;/p' "$check_driver")
-grep -Fq 'crates/terl-docs/scripts/check-search-policy.sh' <<< "$emit_js_lane"
-grep -Fq 'clippy -p terlan --lib --features validation-union' \
-  "$(dirname "$driver")/../mk/code-quality.mk"
-test "$(grep -Fc '$(EXACT_CARGO_TEST) --features validation-union' \
-  "$(dirname "$driver")/../mk/accelerator-checks.mk")" = 6
-grep -Fq 'mv "$temporary_receipt" "$compiler_input_receipt"' \
-  <<< "$candidate_activation_block"
-grep -Fq 'terlc="$candidate_snapshot_terlc"' <<< "$candidate_activation_block"
-grep -Fq 'install -m 755 "$source" "$temporary"' \
-  <<< "$candidate_activation_block"
-grep -Fq 'export TERLAN_NATIVE_WORKER="$candidate_snapshot_worker"' \
-  <<< "$candidate_activation_block"
-grep -Fq 'compiler_validation_identity=$compiler_input_key' \
-  <<< "$candidate_activation_block"
-candidate_activation_line=$(grep -n -F 'activate_staged_candidate_compiler' \
-  "$check_driver" | tail -1 | cut -d: -f1)
-test "$candidate_activation_line" -lt "$early_terlan_line"
-test "$candidate_activation_line" -lt "$affected_lane_loop_line"
-negative_api_line=$(grep -n -F 'run_negative_api_contracts' "$check_driver" \
-  | tail -1 | cut -d: -f1)
-test "$candidate_activation_line" -lt "$negative_api_line"
-test "$negative_api_line" -lt "$affected_lane_loop_line"
-test "$(grep -Fc 'run_negative_api_contracts' "$check_driver")" -eq 2
-grep -Fq 'stop after negative API contract failure' "$check_driver"
+test "$early_clippy_line" -lt "$affected_lane_loop_line"
 if grep -Fq 'make --no-print-directory rust-clippy-check' "$check_driver"; then
   echo 'Pre-commit still invokes the duplicate all-features Clippy owner' >&2
   exit 1
@@ -870,11 +732,6 @@ test "$(sed -n '/^\[profile.test.package.terlan\]$/,/^$/p' "$profile_manifest" \
   | grep -Fc 'codegen-units = 256')" -eq 1
 grep -Fq "echo 'pre-commit: prepare candidate compiler validation'" \
   "$check_driver"
-if grep -Eq 'exact_local_candidate|TERLAN_HOOK_LATEST_IS_EXACT|exact_local_target' \
-  "$driver"; then
-  echo 'Pre-commit still builds a duplicate real-checkout compiler' >&2
-  exit 1
-fi
 test "$(grep -Fc 'TERLC="$TERLAN_RUST_SUITE_TERLC" \' \
   "$(dirname "$driver")/git_hooks/check.sh")" -eq 2
 if grep -Fq 'ensure_release_tools' <<< "$proof_evidence_block"; then
@@ -934,28 +791,23 @@ grep -Fq '.terlan-native-worker-input' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'build --locked -p terlan --bin terlan-native-worker --features validation-union' \
   "$(dirname "$driver")/git_hooks/check.sh"
-test "$(grep -Fc 'build --locked -p terlan \' \
-  "$(dirname "$driver")/git_hooks/check.sh")" -ge 1
-test "$(grep -Fc 'activate_staged_candidate_compiler' \
-  "$(dirname "$driver")/git_hooks/check.sh")" -eq 2
+compiler_bootstrap=$(grep -F 'make --no-print-directory rust-clippy-compiler-precommit-check' \
+  "$(dirname "$driver")/git_hooks/check.sh" | head -1)
+test -n "$compiler_bootstrap"
+[[ "$compiler_bootstrap" != *'--features validation-union'* ]]
+! grep -Fq 'build --locked -p terlan --bin terlc --bin terlan-vm' \
+  "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'export TERLAN_NATIVE_WORKER="$CARGO_TARGET_DIR/debug/terlan-native-worker"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'reuse affected Rust lane' \
   "$(dirname "$driver")/git_hooks/check.sh"
 phase_lane=$(sed -n '/^    phase)/,/^      ;;/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
-grep -Fq 'run_exact_terlan_test' <<< "$phase_lane"
+grep -Fq -- '--features validation-union' <<< "$phase_lane"
 native_ir_lane=$(sed -n '/^    native-ir)/,/^      ;;/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq 'if lane_has phase; then' <<< "$native_ir_lane"
-grep -Fq 'run_exact_terlan_test --locked -p terlan --lib compiler::native_ir::' \
-  <<< "$native_ir_lane"
-compiler_lane=$(sed -n '/^    syntax|compiler)/,/^      ;;/p' \
-  "$(dirname "$driver")/git_hooks/check.sh")
-grep -Fq 'if lane_has phase; then' <<< "$compiler_lane"
-grep -Fq 'run_exact_terlan_test --locked -p terlan --lib "$filter"' \
-  <<< "$compiler_lane"
-! grep -Fq 'local_features' <<< "$compiler_lane"
+grep -Fq -- '--features validation-union compiler::native_ir::' <<< "$native_ir_lane"
 grep -Fq 'TERLAN_HOOK_COMPILER_INPUT_KEY="$compiler_validation_identity"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 if grep -Fq 'generated Rust reports regenerated; return them for staging' \
@@ -1017,11 +869,11 @@ if grep -Fq 'make --no-print-directory rust-test-suite' <<< "$workspace_suite"; 
 fi
 grep -Fq 'canonical Rust suite failed with status' <<< "$workspace_suite"
 grep -Fq 'bash scripts/git_hooks/proofs.sh' <<< "$proof_checks"
-grep -Fq 'TERLC="${TERLAN_RUST_SUITE_TERLC:-$terlc}" bash scripts/git_hooks/proofs.sh' \
+grep -Fq 'TERLC="$TERLAN_RUST_SUITE_TERLC" bash scripts/git_hooks/proofs.sh' \
   <<< "$proof_checks"
 grep -Fq 'workspace_lane_selected=true' \
   "$(dirname "$driver")/git_hooks/check.sh"
-proof_evidence_line=$(grep -n "defer proof admission to release validation" \
+proof_evidence_line=$(grep -n "proof evidence and checks follow canonical Rust suite" \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 workspace_loop_line=$(grep -n 'run_cached_affected_rust_lane "$lane"' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
@@ -1034,27 +886,21 @@ early_proof_checks_block=$(sed -n \
   '/^if \[\[ "$workspace_lane_selected" == true \]\] && lane_has proofs;/,/^fi$/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq 'proof evidence and checks follow canonical Rust suite' \
-  <<< "$early_proof_checks_block" && {
-    echo 'Compiler-wide hooks still run proof admission redundantly' >&2
-    exit 1
-  }
-grep -Fq 'defer proof admission to release validation' \
   <<< "$early_proof_checks_block"
-! grep -Fq 'run_proof_evidence' <<< "$early_proof_checks_block"
-! grep -Fq 'run_proof_checks' <<< "$early_proof_checks_block"
+grep -Fq 'run_proof_evidence' <<< "$early_proof_checks_block"
+grep -Fq 'run_proof_checks' <<< "$early_proof_checks_block"
 grep -Fq "grep -Fvx 'proofs'" <<< "$early_proof_checks_block"
 early_proof_checks_line=$(grep -n \
-  'defer proof admission to release validation' \
+  'proof evidence and checks follow canonical Rust suite' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 test "$workspace_loop_line" -lt "$early_proof_checks_line"
 proof_lane=$(sed -n '/^    proofs)/,/^      ;;/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
+grep -Fq 'if [[ "$workspace_lane_selected" == false ]]' <<< "$proof_lane"
+grep -Fq 'run_workspace_suite' <<< "$proof_lane"
+grep -Fq 'stopping after canonical Rust suite failure' <<< "$proof_lane"
 grep -Fq 'run_proof_evidence' <<< "$proof_lane"
 grep -Fq 'run_proof_checks' <<< "$proof_lane"
-if grep -Fq 'run_workspace_suite' <<< "$proof_lane"; then
-  echo 'Proof admission still injects the canonical Rust suite' >&2
-  exit 1
-fi
 grep -Fq 'make --no-print-directory' \
   "$(dirname "$driver")/git_hooks/proofs.sh"
 if grep -Fq -- '--with-cargo-coverage' \
@@ -1145,14 +991,13 @@ git -C "$temporary/report-handoff" add .
   : > "$temporary/report-handoff.calls"
   status=0
   PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" \
-    TERLAN_HOOK_LATEST_TERLC="$PWD/cache/debug/terlc" \
     REPORT_HANDOFF_CALLS="$temporary/report-handoff.calls" \
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/report-handoff.log" 2>&1 || status=$?
   test "$status" = 44
   grep -Fq 'defer full Rust inventories to release validation' \
     "$temporary/report-handoff.log"
-  grep -Fq 'cargo:test --profile dev --features validation-union,hook-test-partitioned --locked -p terlan --lib commands::doctor::doctor_test' \
+  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib commands::doctor::doctor_test' \
     "$temporary/report-handoff.calls"
 )
 
@@ -1875,4 +1720,3 @@ if PATH="$temporary/exact-cargo/bin:$PATH" \
 fi
 
 echo 'Git hook regression tests passed.'
-bash "$(dirname "$driver")/git_hooks/lint_changed_lines_test.sh"

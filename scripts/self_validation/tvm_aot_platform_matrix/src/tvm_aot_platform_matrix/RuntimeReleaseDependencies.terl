@@ -4,7 +4,7 @@
  */
 module tvm_aot_platform_matrix.RuntimeReleaseDependencies.
 
-import std.collections.List.{List, concat, length}.
+import std.collections.List.{concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
@@ -12,6 +12,7 @@ import std.io.Console.{eprintln, println}.
 import std.io.File.{read_text}.
 import tvm_aot_platform_matrix.ReleasePayload.{child}.
 
+import type std.collections.List.
 import type std.core.Option.
 
 struct Requirement {

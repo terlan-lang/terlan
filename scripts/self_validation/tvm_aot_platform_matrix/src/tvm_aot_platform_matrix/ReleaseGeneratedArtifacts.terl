@@ -3,7 +3,7 @@
  */
 module tvm_aot_platform_matrix.ReleaseGeneratedArtifacts.
 
-import std.collections.List.{List, concat, length}.
+import std.collections.List.{concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
@@ -14,6 +14,7 @@ import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import tvm_aot_platform_matrix.ReleasePayload.{child}.
 
+import type std.collections.List.
 import type std.core.Option.
 import type std.crypto.Hash.LabeledFilePattern.
 import type std.data.Json.
@@ -309,7 +310,10 @@ current_snapshot(root: String): Option[{String, List[Artifact], Snapshot}] ->
     };
     if {
         not artifacts_valid(artifacts) or not gates_exist(artifacts, targets) -> None;
-        true -> snapshot(root, artifacts, source).map((value) -> {source, artifacts, value})
+        true -> case snapshot(root, artifacts, source) {
+            Some(value) -> Some({source, artifacts, value});
+            None -> None
+        }
     }.
 
 write_json(path: String, value: Json): Bool ->
@@ -469,21 +473,21 @@ self_test_snapshots(root: String, fixture: String, inventory: String): Bool ->
         _ -> failure("cannot establish generated-artifact comparison fixture")
     };
     (let rejects_output_change = not finalize(root);
-(when {
+when {
     Ok(Unit) <- File.write_text(fixture, "portable generated artifact\n");
     Ok(Unit) <- File.write_text(inventory, String.append(fixture_inventory(), "\n"))
 } else {
     _ -> failure("cannot establish changed-inventory fixture")
 };
 (let rejects_inventory_change = not finalize(root);
-(when {
+when {
     Ok(Unit) <- File.write_text(inventory, fixture_inventory());
     true <- record(root);
     true <- finalize(root)
 } else {
     _ -> failure("cannot recover generated-artifact comparison fixture")
 };
-rejects_output_change and rejects_inventory_change)))).
+rejects_output_change and rejects_inventory_change)).
 
 self_test_in(root: String): Bool ->
     let fixture = child(root, "fixture.txt");

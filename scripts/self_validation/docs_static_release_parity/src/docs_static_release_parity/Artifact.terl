@@ -39,7 +39,10 @@ pub struct ReleasePlatform {
 }.
 
 environment_or_host(name: String, fallback: String): String ->
-    Environment.get(name).with_default(fallback).
+    case Environment.get(name) {
+        Some(value) -> value;
+        None -> fallback
+    }.
 
 normalize_os(raw: String): Option[String] ->
     let value = String.lowercase(String.trim(raw));

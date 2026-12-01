@@ -35,7 +35,10 @@ child(root: String, relative: String): String ->
     }.
 
 environment_or(name: String, fallback: String): String ->
-    Environment.get(name).with_default(fallback).
+    case Environment.get(name) {
+        Some(value) -> value;
+        None -> fallback
+    }.
 
 argument_value(name: String): Option[String] ->
     argument_value_at(name, 0, Arguments.count()).

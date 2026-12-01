@@ -675,7 +675,7 @@ tvm-aot-c-abi-boundary-check: native-binding-consistency-check
 		exit 1; \
 	fi
 
-.PHONY: tvm-aot-platform-matrix-contract-check tvm-aot-platform-target-check tvm-aot-platform-release-build tvm-aot-platform-release-target-check tvm-aot-platform-aggregate-check tvm-aot-platform-matrix-check
+.PHONY: tvm-aot-platform-matrix-contract-check tvm-aot-platform-target-check tvm-aot-platform-aggregate-check tvm-aot-platform-matrix-check
 # Validates the cross-platform release-matrix contract: checksums, packaging, cleanup
 tvm-aot-platform-matrix-contract-check: | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
 	$(TERLAN_TVM_CONTRACT_CHECK) self-test
@@ -688,29 +688,6 @@ tvm-aot-platform-matrix-contract-check: | $(TERLAN_TVM_CONTRACT_BOOTSTRAP)
 # Runs the platform release matrix for the current target
 tvm-aot-platform-target-check: tvm-aot-platform-matrix-contract-check
 	$(TERLAN_TVM_PLATFORM_MATRIX) target
-
-
-# Builds the exact native binaries once. Cargo must create the compiler before
-# any candidate Terlan release script can run, so this is the one intentional
-# non-Terlan release operation.
-TERLAN_RELEASE_BUILD_TARGET_ARGS := $(if $(strip $(TERLAN_RELEASE_BUILD_TARGET)),--target $(TERLAN_RELEASE_BUILD_TARGET),)
-TERLAN_RELEASE_BUILD_DIRECTORY := $(if $(strip $(TERLAN_RELEASE_BUILD_TARGET)),target/$(TERLAN_RELEASE_BUILD_TARGET)/release,target/release)
-TERLAN_RELEASE_BUILD_SUFFIX := $(if $(filter windows-%,$(TERLAN_MATRIX_TARGET)),.exe,)
-
-tvm-aot-platform-release-build:
-	$(CARGO) build --no-default-features --release -p terlan \
-		--features native-codegen,editor-lsp \
-		--bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-lsp \
-		$(TERLAN_RELEASE_BUILD_TARGET_ARGS)
-	test -s $(TERLAN_RELEASE_BUILD_DIRECTORY)/terlc$(TERLAN_RELEASE_BUILD_SUFFIX)
-	test -s $(TERLAN_RELEASE_BUILD_DIRECTORY)/terlan-vm$(TERLAN_RELEASE_BUILD_SUFFIX)
-	test -s $(TERLAN_RELEASE_BUILD_DIRECTORY)/terlan-native-worker$(TERLAN_RELEASE_BUILD_SUFFIX)
-	test -s $(TERLAN_RELEASE_BUILD_DIRECTORY)/terlan-lsp$(TERLAN_RELEASE_BUILD_SUFFIX)
-
-
-# Produces one hosted release artifact from prebuilt exact-revision binaries.
-tvm-aot-platform-release-target-check: terlan-release-platform-validator-bootstrap
-	$(TERLAN_TVM_PLATFORM_MATRIX) target-prebuilt
 
 
 # Aggregates platform release-matrix results into the shared report root

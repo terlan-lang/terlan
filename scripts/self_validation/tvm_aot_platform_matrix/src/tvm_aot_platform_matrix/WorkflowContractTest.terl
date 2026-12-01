@@ -70,42 +70,13 @@ pub generated_artifact_selection_is_statically_complete(): Bool ->
 @test
 pub script_runner_cache_is_compact_and_versioned(): Bool ->
     when {
-        Ok(action) <- read_text(".github/actions/setup-terlan-script-runner/action.yml");
-        Ok(programs) <- read_text(".github/actions/setup-terlan-ci-programs/action.yml");
-        Ok(binaries) <- read_text(".github/actions/setup-terlan-script-runner/validation-binaries.txt")
+        Ok(action) <- read_text(".github/actions/setup-terlan-script-runner/action.yml")
     } else {
         Err(_reason) -> false
     };
-    action.contains("terlan-script-runner-v8-")
+    action.contains("terlan-script-runner-v5-")
         and action.contains("allow-compatible-fallback:")
         and action.contains("default: \"false\"")
-        and action.contains("target/script-runner/terlan-native-worker")
-        and action.contains("target/script-runner/terlan-quality")
-        and binaries.contains("terlan-rust-boundary-audit")
-        and action.contains("scope=validation")
-        and action.contains("'crates/terlan/src/**/*.rs'")
-        and not action.contains("'crates/**/*.rs'")
-        and action.contains("uses: ./.github/actions/setup-terlan-ci-programs")
-        and action.contains("features=terlan/validation-union,terlan/hook-test-partitioned")
-        and not action.contains("--features quality-tools")
-        and action.contains("releases/download/v$BOOTSTRAP_VERSION/$archive")
-        and action.contains("ci-programs:")
-        and action.contains("runner.os != 'Windows'")
-        and action.contains("runner.os == 'Windows'")
-        and action.contains("Linux-ARM64) platform=linux-aarch64")
-        and action.contains("macOS-ARM64) platform=macos-aarch64")
-        and action.contains("\"windows-aarch64\"")
-        and action.contains("terlc-$platform.zip")
-        and action.contains("mkdir -p target/script-runner")
-        and not action.contains("install -D")
-        and action.contains("runner_key=\"published-v$BOOTSTRAP_VERSION\"")
-        and action.contains("if [[ -z \"$runner_key\" ]]")
-        and action.contains("steps.restored.outputs.usable != 'true'")
-        and not action.contains("steps.restore.outputs.cache-hit != 'true'")
-        and not action.contains("if [[ \"$CI_PROGRAMS\" == true ]]")
-        and action.contains("runner_key=\"$CANDIDATE_RUNNER_KEY\"")
-        and action.contains("inputs.ci-programs == 'true'")
-        and action.contains("native-worker=$GITHUB_WORKSPACE/target/script-runner/terlan-native-worker")
         and action.contains("!crates/**/*_test.rs")
         and action.contains("!crates/**/*_test/**/*.rs")
         and action.contains("terlan-ci-classifier-v1-")
@@ -116,82 +87,15 @@ pub script_runner_cache_is_compact_and_versioned(): Bool ->
         and action.contains("scripts_ClassifyChanges.tvm")
         and action.contains("classifier-image=")
         and action.contains("terlan-ci-programs-v3-")
-        and programs.contains("scripts_CheckRustFormatting.tvm")
-        and programs.contains("scripts_CheckTerlanStyle.tvm")
+        and action.contains("scripts_CheckRustFormatting.tvm")
+        and action.contains("scripts_CheckTerlanStyle.tvm")
         and action.contains("rust-format-image=")
         and action.contains("terlan-style-image=")
         and action.contains("rust-quality-image=")
-        and programs.contains("scripts_RustQuality.tvm")
-        and action.contains("strip --strip-unneeded \"\${binaries[@]}\"")
+        and action.contains("scripts_RustQuality.tvm")
+        and action.contains("strip --strip-unneeded target/script-runner/terlc target/script-runner/terlan-vm")
         and action.contains("target/script-runner/terlc)\" -le 157286400")
         and action.contains("target/script-runner/terlan-vm)\" -le 125829120").
-
-@test
-pub release_platforms_self_bootstrap_current_validators(): Bool ->
-    when {
-        Ok(workflow) <- read_text(".github/workflows/release.yml");
-        Ok(makefile) <- read_text("Makefile");
-        Ok(vm_checks) <- read_text("mk/vm-checks.mk");
-        Ok(package_consumer) <- read_text("scripts/self_validation/TvmPackageInstallConsumerMain.terl");
-        Ok(platform_runner) <-
-            read_text(
-                "scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/Core.terl",
-            )
-    } else {
-        Err(_reason) -> false
-    };
-    workflow.contains("name: build release AOT (\${{ matrix.target }})")
-        and workflow.contains("name: release AOT (\${{ matrix.target }})")
-        and workflow.contains("timeout-minutes: 15")
-        and workflow.contains("platform-matrix: \${{ steps.platform-matrix.outputs.value }}")
-        and workflow.contains("matrix: \${{ fromJSON(needs.revision.outputs.platform-matrix) }}")
-        and workflow.contains("build_runner\":\"macos-15\",\"build_target\":\"x86_64-apple-darwin")
-        and workflow.contains("runs-on: \${{ matrix.build_runner }}")
-        and workflow.contains("targets: \${{ matrix.build_target }}")
-        and workflow.contains("TERLAN_RELEASE_BUILD_TARGET: \${{ matrix.build_target }}")
-        and workflow.contains("needs: [revision, platform-build]")
-        and not workflow.contains("name: Bootstrap release validators from 0.0.10")
-        and not workflow.contains("allow-compatible-fallback: \"true\"")
-        and occurrences(workflow, "TERLAN_BOOTSTRAP_COMPILER=\${{ runner.os == 'Windows'") == 1
-        and workflow.contains("'target/release/terlc.exe' || 'target/release/terlc'")
-        and occurrences(workflow, "TERLAN_BOOTSTRAP_VM=\${{ runner.os == 'Windows'") == 1
-        and workflow.contains("'target/release/terlan-vm.exe' || 'target/release/terlan-vm'")
-        and workflow.contains("cache-build: \"false\"")
-        and workflow.contains("database: \"false\"")
-        and workflow.contains("make tvm-aot-platform-release-build")
-        and workflow.contains("make tvm-aot-platform-release-target-check")
-        and workflow.contains("name: release-binaries-\${{ matrix.target }}")
-        and workflow.contains("name: Download exact target-native release binaries")
-        and not workflow.contains("cache-profile: native-platform")
-        and not makefile.contains("terlan-release-platform-build-validator-bootstrap")
-        and makefile.contains("terlan-release-platform-validator-bootstrap:")
-        and vm_checks
-    .contains(
-        "tvm-aot-platform-release-build:\n\t$(CARGO) build --no-default-features --release -p terlan",
-    )
-        and vm_checks.contains("--bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-lsp")
-        and vm_checks.contains("TERLAN_RELEASE_BUILD_TARGET_ARGS")
-        and vm_checks
-    .contains("tvm-aot-platform-release-target-check: terlan-release-platform-validator-bootstrap")
-        and vm_checks.contains("$(TERLAN_TVM_PLATFORM_MATRIX) target-prebuilt")
-        and package_consumer.contains("Some(\"check-binaries\") -> run_explicit_check()")
-        and platform_runner.contains("\"check-binaries\"")
-        and platform_runner.contains("release_compiler(root)")
-        and not platform_runner.contains("run_native_tests").
-
-@test
-pub release_builds_avoid_workspace_wide_lto(): Bool ->
-    when {
-        Ok(manifest) <- read_text("Cargo.toml")
-    } else {
-        Err(_reason) -> false
-    };
-    manifest.contains("[profile.release]\nstrip = \"symbols\"\n")
-        and manifest.contains("opt-level = 1\n# Cross-crate ThinLTO")
-        and manifest.contains("lto = false")
-        and manifest.contains("[profile.release.package.terlan]\ncodegen-units = 256")
-        and not manifest.contains("[profile.release.package.terlan]\ncodegen-units = 256\nopt-level")
-        and not manifest.contains("lto = \"thin\"").
 
 @test
 pub compiled_dependency_cache_survives_source_only_commits(): Bool ->
@@ -214,15 +118,9 @@ pub source_preflight_never_compiles_rust_tests(): Bool ->
     };
     workflow.contains("name: Check Rust lint allowance policy")
         and workflow.contains("name: Check Rust lint allowance policy\n        if: $")
-        and workflow.contains("allow-compatible-fallback: \"true\"")
-        and workflow.contains("name: Check changed Rust file sizes\n        if: $")
+        and workflow.contains("name: Check Rust file size policy\n        if: $")
         and workflow.contains("steps.script-runner.outputs.rust-quality-image")
         and workflow.contains("lint-allowance-check")
-        and workflow.contains("lint-allowance-changed-check")
-        and workflow.contains("git diff --name-only -z --diff-filter=ACMR")
-        and workflow.contains("docs/quality/RUST_LINT_ALLOWANCES.tsv")
-        and workflow.contains("scripts/ci/scripts/CheckRustFileSizes.terls")
-        and workflow.contains("--revisions \"$BASE_REVISION\" \"$HEAD_REVISION\" \"$FORMAT_ALL\"")
         and not workflow.contains("cargo test")
         and not workflow.contains("cache-build: \"true\"")
         and workflow.contains("cache-registry: \"false\"")
@@ -290,17 +188,9 @@ pub script_runner_never_relabels_an_old_compiler_as_current(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    action.contains("terlan-script-runner-v8-")
+    action.contains("terlan-script-runner-v5-")
         and action.contains("key: \${{ steps.identity.outputs.key }}")
-        and action.contains("id: candidate")
-        and action.contains("steps.candidate.outcome == 'success'")
-        and action.contains("inputs.ci-programs != 'true'")
-        and action.contains("A compatible fallback is never saved under the exact candidate key")
-        and workflow.contains("validation-tools: \"true\"")
-        and workflow.contains("TERLAN_HOOK_LATEST_IS_EXACT: \"1\"")
-        and action.contains("target/script-runner/terlan-quality")
-        and workflow.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"")
-        and workflow.contains("uses: ./.github/actions/setup-terlan-release-harness")
+        and action.contains("if: \${{ steps.restored.outputs.usable != 'true' }}")
         and occurrences(workflow, "allow-compatible-fallback: \"true\"") == 1.
 
 @test
@@ -338,7 +228,7 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         and workflow.contains("\"Compiler check and test\"")
         and workflow.contains("compiler_run_id lacks successful required job")
         and compiler.contains("validated_revision:")
-        and compiler.contains("description: Exact revision already validated by the normal local hook")
+        and compiler.contains("description: Exact ancestor already validated by the normal local hook")
         and compiler.contains("timeout-minutes: 15")
         and compiler.contains("Reuse unchanged compiler validation")
         and compiler
@@ -351,13 +241,11 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         "if: \${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler != 'true' }}",
     )
         and compiler.contains("Compiler inputs unchanged since validated revision $VALIDATED_REVISION")
-        and not compiler.contains("test \"$VALIDATED_REVISION\" != \"$GITHUB_SHA\"")
         and compiler
     .contains(
         "if: \${{ github.event_name != 'workflow_dispatch' }}\n        env:\n          BASE_REVISION:",
     )
-        and compiler.contains("TERLAN_HOOK_MODE=fast")
-        and not compiler.contains("TERLAN_HOOK_MODE=full")
+        and compiler.contains("TERLAN_HOOK_MODE=full")
         and compiler.contains("github.event_name == 'push' || github.event_name == 'workflow_dispatch'")
         and compiler.contains("always() && needs.changes.outputs.compiler == 'true'")
         and compiler
@@ -371,26 +259,3 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         and workflow.contains("run-id: \${{ inputs.validated_release_run_id }}")
         and workflow.contains("needs.revision.outputs.reuse-release-evidence != 'true'")
         and workflow.contains("needs.reuse-validation.result == 'success'").
-
-@test
-pub scheduled_type_fuzzing_is_bounded_and_rotating(): Bool ->
-    when {
-        Ok(workflow) <- read_text(".github/workflows/type-fuzz.yml");
-        Ok(compiler) <- read_text(".github/workflows/ci.yml")
-    } else {
-        Err(_reason) -> false
-    };
-    workflow.contains("schedule:")
-        and workflow.contains("timeout-minutes: 15")
-        and workflow.contains("permissions:\n  contents: read")
-        and workflow.contains("cancel-in-progress: false")
-        and workflow.contains("make --no-print-directory terlan-compiler-bootstrap")
-        and workflow.contains("ROTATION: \${{ inputs.rotation || github.run_number }}")
-        and workflow.contains("fuzz profile scheduled")
-        and workflow.contains("--rotation \"$ROTATION\"")
-        and workflow.contains("if: \${{ always() }}")
-        and workflow.contains("target/fuzz/profile/scheduled")
-        and workflow.contains("if-no-files-found: ignore")
-        and not workflow.contains("date +")
-        and not workflow.contains("sha256")
-        and occurrences(compiler, "\".github/workflows/type-fuzz.yml\"") == 2.

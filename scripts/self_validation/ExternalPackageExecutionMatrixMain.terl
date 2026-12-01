@@ -14,6 +14,7 @@ import std.io.Directory.{create_all, create_temporary, remove_all}.
 import std.io.File.{exists, read_text, write_text}.
 import std.system.{Arguments, Environment}.
 
+import type std.collections.List.
 import type std.core.Option.
 import type std.data.Json.
 

@@ -13,6 +13,7 @@ import std.io.File.{NotFound}.
 import std.io.{Directory, File, Path}.
 
 import type release_promotion.OwnerNative.Snapshot.
+import type std.collections.List.
 import type std.core.Result.
 import type std.data.Json.
 

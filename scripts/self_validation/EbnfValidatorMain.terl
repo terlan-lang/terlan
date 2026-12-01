@@ -32,10 +32,16 @@ struct ReportSummary {
 }.
 
 root(): String ->
-    Environment.get("TERLAN_EBNF_ROOT").with_default_else(() -> Environment.current_directory()).
+    case Environment.get("TERLAN_EBNF_ROOT") {
+        Some(value) -> value;
+        None -> Environment.current_directory()
+    }.
 
 compiler(repository: String): String ->
-    Environment.get("TERLAN_EBNF_COMPILER").with_default(join(repository, "target/debug/terlc")).
+    case Environment.get("TERLAN_EBNF_COMPILER") {
+        Some(value) -> value;
+        None -> join(repository, "target/debug/terlc")
+    }.
 
 join(parent: String, child: String): String ->
     if {

@@ -13,6 +13,7 @@ import std.io.Console.{eprintln, println}.
 import std.io.File.
 import tvm_aot_platform_matrix.ReleasePayload.{child}.
 
+import type std.collections.List.
 import type std.core.Option.
 import type std.data.Json.
 
