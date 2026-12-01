@@ -76,6 +76,8 @@ pub script_runner_cache_is_compact_and_versioned(): Bool ->
     };
     action.contains("terlan-script-runner-v5-")
         and action.contains("allow-compatible-fallback:")
+        and action.contains("classifier-required:")
+        and action.contains("quality-programs-required:")
         and action.contains("default: \"false\"")
         and action.contains("!crates/**/*_test.rs")
         and action.contains("!crates/**/*_test/**/*.rs")
@@ -84,9 +86,11 @@ pub script_runner_cache_is_compact_and_versioned(): Bool ->
         and action.contains("steps.restore.outputs.cache-matched-key")
         and action.contains("CANDIDATE_RUNNER_KEY")
         and action.contains("Compile current change classifier")
+        and action.contains("inputs.classifier-required == 'true'")
         and action.contains("scripts_ClassifyChanges.tvm")
         and action.contains("classifier-image=")
         and action.contains("terlan-ci-programs-v3-")
+        and action.contains("inputs.quality-programs-required == 'true'")
         and action.contains("scripts_CheckRustFormatting.tvm")
         and action.contains("scripts_CheckTerlanStyle.tvm")
         and action.contains("rust-format-image=")
@@ -117,6 +121,7 @@ pub source_preflight_never_compiles_rust_tests(): Bool ->
         Err(_reason) -> false
     };
     workflow.contains("name: Check Rust lint allowance policy")
+        and workflow.contains("quality-programs-required: \${{ inputs.rust_format || inputs.terlan_style }}")
         and workflow.contains("name: Check Rust lint allowance policy\n        if: $")
         and workflow.contains("name: Check Rust file size policy\n        if: $")
         and workflow.contains("steps.script-runner.outputs.rust-quality-image")

@@ -26,6 +26,14 @@ inputs:
     description: Permit bootstrap-only callers to use an older compatible runner
     required: false
     default: "false"
+  classifier-required:
+    description: Restore or compile the change-classification program
+    required: false
+    default: "false"
+  quality-programs-required:
+    description: Restore or compile formatting and Rust-quality programs
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -99,13 +107,14 @@ runs:
 
     - name: Restore compiled change classifier
       id: classifier
+      if: ${{ inputs.classifier-required == 'true' }}
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/ci-classifier
         key: ${{ steps.program-identity.outputs.classifier-key }}
 
     - name: Compile current change classifier
-      if: ${{ steps.classifier.outputs.cache-hit != 'true' }}
+      if: ${{ inputs.classifier-required == 'true' && steps.classifier.outputs.cache-hit != 'true' }}
       shell: bash
       run: |
         target/script-runner/terlc build \
@@ -115,6 +124,7 @@ runs:
         test -s target/ci-classifier/vm/scripts_ClassifyChanges.tvm
 
     - name: Validate compiled change classifier
+      if: ${{ inputs.classifier-required == 'true' }}
       shell: bash
       run: |
         output=$(mktemp)
@@ -143,7 +153,7 @@ runs:
         key: ${{ steps.identity.outputs.key }}
 
     - name: Save compiled change classifier
-      if: ${{ steps.classifier.outputs.cache-hit != 'true' }}
+      if: ${{ inputs.classifier-required == 'true' && steps.classifier.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/ci-classifier
@@ -151,13 +161,14 @@ runs:
 
     - name: Restore compiled CI programs
       id: ci-programs
+      if: ${{ inputs.quality-programs-required == 'true' }}
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/ci-programs
         key: ${{ steps.program-identity.outputs.program-key }}
 
     - name: Compile current CI programs
-      if: ${{ steps.ci-programs.outputs.cache-hit != 'true' }}
+      if: ${{ inputs.quality-programs-required == 'true' && steps.ci-programs.outputs.cache-hit != 'true' }}
       shell: bash
       run: |
         target/script-runner/terlc build \
@@ -174,6 +185,7 @@ runs:
           --out-dir target/ci-programs/rust-quality
 
     - name: Validate compiled CI programs
+      if: ${{ inputs.quality-programs-required == 'true' }}
       shell: bash
       run: |
         test -s target/ci-programs/rust-format/vm/scripts_CheckRustFormatting.tvm
@@ -181,7 +193,7 @@ runs:
         test -s target/ci-programs/rust-quality/vm/scripts_RustQuality.tvm
 
     - name: Save compiled CI programs
-      if: ${{ steps.ci-programs.outputs.cache-hit != 'true' }}
+      if: ${{ inputs.quality-programs-required == 'true' && steps.ci-programs.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/ci-programs
@@ -190,10 +202,20 @@ runs:
     - name: Validate script runner
       id: paths
       shell: bash
+      env:
+        CLASSIFIER_REQUIRED: ${{ inputs.classifier-required }}
+        QUALITY_PROGRAMS_REQUIRED: ${{ inputs.quality-programs-required }}
       run: |
         test -x target/script-runner/terlc
         test -x target/script-runner/terlan-vm
-        test -s target/ci-classifier/vm/scripts_ClassifyChanges.tvm
+        if [[ "$CLASSIFIER_REQUIRED" == true ]]; then
+          test -s target/ci-classifier/vm/scripts_ClassifyChanges.tvm
+        fi
+        if [[ "$QUALITY_PROGRAMS_REQUIRED" == true ]]; then
+          test -s target/ci-programs/rust-format/vm/scripts_CheckRustFormatting.tvm
+          test -s target/ci-programs/terlan-style/vm/scripts_CheckTerlanStyle.tvm
+          test -s target/ci-programs/rust-quality/vm/scripts_RustQuality.tvm
+        fi
         echo "terlc=$GITHUB_WORKSPACE/target/script-runner/terlc" >> "$GITHUB_OUTPUT"
         echo "vm=$GITHUB_WORKSPACE/target/script-runner/terlan-vm" >> "$GITHUB_OUTPUT"
         echo "classifier-image=$GITHUB_WORKSPACE/target/ci-classifier/vm/scripts_ClassifyChanges.tvm" >> "$GITHUB_OUTPUT"
