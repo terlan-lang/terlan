@@ -96,6 +96,7 @@ jobs:
           PREFLIGHT_MODE: ${{ inputs.mode }}
         run: '[[ "$PREFLIGHT_MODE" == full || "$PREFLIGHT_MODE" == contracts ]]'
       - name: Setup Terlan script runner
+        if: ${{ inputs.generated || inputs.ci_contracts || inputs.editor || inputs.rust_format || inputs.release_tooling || inputs.terlan_style || inputs.hooks }}
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
         with:
