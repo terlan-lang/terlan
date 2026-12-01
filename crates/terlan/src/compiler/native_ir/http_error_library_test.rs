@@ -7,11 +7,11 @@ fn http_error_library_uses_inherited_source_fields() {
     check_sources(&[
         r#"
 module http_error_fields.
-import std.http.Error.
-import type std.http.Error.{HttpError}.
+import std.http.Error.{HttpError}.
+import std.http.Error.{HttpError as Make}.
 pub type InvalidBody.
 pub check(): Bool ->
-    let value = HttpError(InvalidBody, "", 400);
+    let value = Make(InvalidBody, "", 400);
     let other = HttpError(InvalidBody, "invalid body", 503);
     value.code == InvalidBody and value.message == ""
         and value.status == 400
@@ -37,15 +37,14 @@ pub (error: HttpError) status(): Int -> error.status + 2.
 "#;
     let caller = r#"
 module http_error_authority.
-import std.http.Error.
-import std.http.Error.{status as read_status}.
-import type std.http.Error.{HttpError}.
+import std.http.Error.{HttpError}.
+import std.http.Error.{HttpError as Make, status as read_status}.
 pub type InvalidBody.
 pub check(): Bool ->
     let value = HttpError(InvalidBody, "bad", 400);
     value.code == InvalidBody and value.message() == "source:bad!"
         and read_status(value) == 403 and value.status() == 403
-        and value.status == 401 and HttpError(InvalidBody, "", 0).message() == "source:!".
+        and value.status == 401 and Make(InvalidBody, "", 0).message() == "source:!".
 "#;
     check_sources(&[caller, provider]);
     check_sources(&[
@@ -62,7 +61,7 @@ fn http_error_calls_reject_wrong_arity_and_field_types() {
         "HttpError(InvalidBody, \"bad\", true)",
     ] {
         let source = format!(
-            "module invalid_http_error. import type std.http.Error. pub type InvalidBody. \
+            "module invalid_http_error. import std.http.Error. pub type InvalidBody. \
              pub check(): Bool -> let value = {expression}; value.status == 400."
         );
         assert!(

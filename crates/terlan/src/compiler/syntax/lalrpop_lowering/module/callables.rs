@@ -65,7 +65,7 @@ pub(super) fn lower_function(
     let generic_params = text_list(context, children.get(..generic_count).unwrap_or_default());
     let mut params = children
         .get(params_start..constraints_start)
-        .ok_or_else(|| context.error(node, "function parameter metadata is malformed"))?
+        .ok_or_else(|| context.error(node, "this function parameter is incomplete or malformed"))?
         .iter()
         .map(|parameter| lower_parameter(context, parameter))
         .collect::<LalrpopLoweringResult<Vec<_>>>()?;
@@ -99,7 +99,7 @@ pub(super) fn lower_function(
         .then(|| {
             children
                 .get(return_index + 1)
-                .ok_or_else(|| context.error(node, "function body metadata is malformed"))
+                .ok_or_else(|| context.error(node, "expected a function body after `->`"))
                 .and_then(|body| context.expression(body))
         })
         .transpose()?;

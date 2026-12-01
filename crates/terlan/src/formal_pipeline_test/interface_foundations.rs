@@ -764,19 +764,15 @@ fn embedded_std_interfaces_include_js_std_contracts() {
     let string = interfaces
         .get("std.js.String")
         .expect("embedded JS String interface");
-    assert!(string.public_types.contains("JsString"));
-    assert!(string.functions.contains_key(&("from_core".to_string(), 1)));
-    let to_core = string
-        .functions
-        .get(&("to_core".to_string(), 1))
-        .expect("JsString.to_core receiver method");
-    assert!(to_core.receiver_method);
+    assert_eq!(string.type_bodies["JsString"], ["String"]);
+    assert!(string.functions.is_empty());
+    assert!(string.function_overloads.is_empty());
 
     let array = interfaces
         .get("std.js.Array")
         .expect("embedded JS Array interface");
     assert!(array.opaque_types.contains("Array"));
-    assert!(array.constructors.contains_key("Array"));
+    assert!(!array.functions.contains_key(&("from_list".to_string(), 1)));
     assert!(array.traits.contains_key("ToArray"));
     let length = array
         .functions
@@ -839,14 +835,19 @@ fn embedded_std_interfaces_include_js_std_contracts() {
 ///   compiler binary carries the generated JS std summary.
 #[test]
 fn compile_syntax_module_with_js_profile_resolves_js_string_summary() {
-    let source = "\
-module js_summary_accept.
+    let source = r#"module js_summary_accept.
 
 import type std.js.String.JsString.
 
-pub accepts(value: JsString): JsString ->
+pub accepts(value: String): JsString ->
   value.
-";
+
+pub ordinary(): String ->
+  accepts("$scope").
+
+pub dependency_names(): List[JsString] ->
+  [ordinary(), "$injector"].
+"#;
 
     let result = compile_syntax_module_through_phases_with_diagnostics_for_profile(
         "src/js_summary_accept.terl",

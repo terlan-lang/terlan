@@ -107,6 +107,7 @@ fn unavailable_callback_retains_its_export_identity() {
             callee_continuation_id: 42,
             callee_capture_count: 0,
             continuation_id: 7,
+            caller_value_start: 0,
         }],
         completion_continuation_id: 7,
         completion_function: None,

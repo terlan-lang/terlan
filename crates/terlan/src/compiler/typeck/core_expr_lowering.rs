@@ -58,16 +58,18 @@ pub(crate) fn core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr>
         SyntaxExprKind::TemplateInstantiate => core_template_instantiate_expr_from_syntax(expr),
         SyntaxExprKind::ConstructorChain => core_constructor_chain_expr_from_syntax(expr),
         SyntaxExprKind::RemoteFunRef => core_remote_fun_ref_expr_from_syntax(expr),
-        SyntaxExprKind::Cast => core_cast_expr_from_syntax(expr),
-        SyntaxExprKind::UnaryOp => core_unary_op_expr_from_syntax(expr),
-        SyntaxExprKind::Call if expr.remote.is_some() => core_intrinsic_call_expr_from_syntax(expr)
-            .or_else(|| core_remote_call_expr_from_syntax(expr)),
-        SyntaxExprKind::Call if expr.remote.is_none() => {
-            core_syntax_mutable_receiver_call_expr_from_syntax(expr)
-                .or_else(|| core_intrinsic_call_expr_from_syntax(expr))
-                .or_else(|| core_syntax_receiver_call_expr_from_syntax(expr))
-                .or_else(|| core_named_call_expr_from_syntax(expr))
+        SyntaxExprKind::Cast => {
+            core_host_array_argument(expr).or_else(|| core_cast_expr_from_syntax(expr))
         }
+        SyntaxExprKind::UnaryOp => core_unary_op_expr_from_syntax(expr),
+        SyntaxExprKind::Call if expr.remote.is_some() => core_checked_receiver_call(expr)
+            .or_else(|| core_intrinsic_call_expr_from_syntax(expr))
+            .or_else(|| core_remote_call_expr_from_syntax(expr)),
+        SyntaxExprKind::Call if expr.remote.is_none() => core_checked_receiver_call(expr)
+            .or_else(|| core_syntax_mutable_receiver_call_expr_from_syntax(expr))
+            .or_else(|| core_intrinsic_call_expr_from_syntax(expr))
+            .or_else(|| core_syntax_receiver_call_expr_from_syntax(expr))
+            .or_else(|| core_named_call_expr_from_syntax(expr)),
         SyntaxExprKind::FunctionCall => core_function_call_expr_from_syntax(expr),
         SyntaxExprKind::Case if expr.children.len() == 1 => {
             let scrutinee = Box::new(core_expr_from_syntax(&expr.children[0])?);
@@ -130,6 +132,61 @@ pub(crate) fn core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr>
         | SyntaxExprKind::Quote
         | SyntaxExprKind::Unquote => None,
     }
+}
+
+fn core_host_array_argument(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
+    use super::checked_receiver_calls::HostArrayConversion;
+
+    let id = expr
+        .raw
+        .as_deref()?
+        .strip_prefix("$js_array_argument:")?
+        .parse()
+        .ok()?;
+    let adaptation = super::checked_receiver_calls::lowered_host_array(id)?;
+    let mut value = core_expr_from_syntax(expr.children.first()?)?;
+    if let Some(conversion) = adaptation.conversion {
+        let (operation, parameter_types, args, return_type) = match conversion {
+            HostArrayConversion::FromList { input, output } => (
+                "std.js.Array.from_list".into(),
+                vec![input],
+                vec![value],
+                output,
+            ),
+            HostArrayConversion::TuplePack {
+                operation,
+                parameters,
+                output,
+            } => {
+                let CoreExpr::List(mut items) = value else {
+                    return None;
+                };
+                let tail = items.pop()?;
+                (
+                    operation,
+                    parameters,
+                    vec![CoreExpr::List(items), tail],
+                    output,
+                )
+            }
+        };
+        value = CoreExpr::Intrinsic(CoreIntrinsicCall {
+            id: CoreIntrinsicId::NativeOperation {
+                operation,
+                parameter_types,
+            },
+            args,
+            return_type,
+            effects: CoreEffectSet {
+                effects: vec!["js-host".into()],
+            },
+            span: expr.span.into(),
+        });
+    }
+    for _ in 0..adaptation.option_layers {
+        value = CoreExpr::Tuple(vec![CoreExpr::Atom("some".into()), value]);
+    }
+    Some(value)
 }
 
 /// Lowers one associative logical chain into a balanced CoreIR tree.
@@ -220,6 +277,128 @@ fn core_sequence_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
     })
 }
 
+fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
+    use super::checked_receiver_calls::{selected, CapturedReceiverCall};
+    let (callee, arguments) = expr.children.split_first()?;
+    let captured = selected(expr)?;
+    let (checked, argument_order) = match captured {
+        CapturedReceiverCall::Adapter(checked) => (checked, Vec::new()),
+        CapturedReceiverCall::Overload(checked, order) => (checked, order),
+        CapturedReceiverCall::Indexed(mut call) => {
+            let (receiver, key) = if callee.kind == SyntaxExprKind::FieldAccess {
+                let [key] = arguments else {
+                    return None;
+                };
+                (callee.children.first()?, key)
+            } else {
+                let [receiver, key] = arguments else {
+                    return None;
+                };
+                (receiver, key)
+            };
+            call.args = vec![
+                core_expr_from_syntax(receiver)?,
+                core_expr_from_syntax(key)?,
+            ];
+            return Some(CoreExpr::Intrinsic(call));
+        }
+    };
+    let receiver = core_expr_from_syntax(callee.children.first()?)?;
+    let consumed = checked
+        .fixed_keys
+        .map_or(0, |operation| operation.consumed());
+    let (keys, arguments) = arguments.split_at_checked(consumed)?;
+    let mut args = vec![receiver];
+    args.extend(
+        arguments
+            .iter()
+            .map(core_expr_from_syntax)
+            .collect::<Option<Vec<_>>>()?,
+    );
+    for (index, target_type) in checked.argument_casts {
+        let argument = args.get_mut(index + 1)?;
+        let value = std::mem::replace(argument, CoreExpr::Atom("unit".into()));
+        *argument = CoreExpr::Cast {
+            expr: Box::new(value),
+            target_type,
+        };
+    }
+    for (index, expected) in checked.callback_parameters {
+        let Some(CoreExpr::Lam {
+            params,
+            parameter_types,
+            ..
+        }) = args.get_mut(index + 1)
+        else {
+            continue;
+        };
+        if params.len() == expected.len() {
+            parameter_types.resize_with(params.len(), || None);
+            for (annotation, ty) in parameter_types.iter_mut().zip(expected) {
+                if annotation.is_none() {
+                    *annotation = ty;
+                }
+            }
+        }
+    }
+    let mut bindings = keys
+        .iter()
+        .enumerate()
+        .filter(|(_, key)| key.kind != SyntaxExprKind::Binary)
+        .map(|(index, key)| {
+            Some(CoreLetBinding {
+                pattern: CorePattern::Var(format!("$receiver_key_{}_{index}", expr.span.start)),
+                value: core_expr_from_syntax(key)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    if !bindings.is_empty() {
+        // Evaluate the receiver before evaluating the proved singleton keys.
+        let name = format!("$receiver_{}", expr.span.start);
+        let value = std::mem::replace(&mut args[0], CoreExpr::Var(name.clone()));
+        bindings.insert(
+            0,
+            CoreLetBinding {
+                pattern: CorePattern::Var(name),
+                value,
+            },
+        );
+    }
+    if !argument_order.is_empty() && argument_order.iter().copied().ne(0..args.len()) {
+        // A named call still evaluates its receiver and arguments in source order.
+        let names = args
+            .into_iter()
+            .enumerate()
+            .map(|(index, value)| {
+                let name = format!("$receiver_argument_{}_{index}", expr.span.start);
+                bindings.push(CoreLetBinding {
+                    pattern: CorePattern::Var(name.clone()),
+                    value,
+                });
+                name
+            })
+            .collect::<Vec<_>>();
+        args = argument_order
+            .into_iter()
+            .map(|index| names.get(index).cloned().map(CoreExpr::Var))
+            .collect::<Option<Vec<_>>>()?;
+    }
+    let call = CoreExpr::RemoteCall {
+        type_args: checked.type_arguments,
+        module: checked.module,
+        function: checked.function,
+        args,
+    };
+    Some(if bindings.is_empty() {
+        call
+    } else {
+        CoreExpr::Let {
+            bindings,
+            body: Box::new(call),
+        }
+    })
+}
+
 /// Converts known collection mutator receiver calls into CoreIR mutation calls.
 fn core_syntax_mutable_receiver_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
     if !matches!(expr.kind, SyntaxExprKind::Call) || expr.remote.is_some() {
@@ -230,7 +409,7 @@ fn core_syntax_mutable_receiver_call_expr_from_syntax(expr: &SyntaxExprOutput) -
         return None;
     }
     let method = callee.text.as_deref()?;
-    if !core_syntax_mutable_receiver_method(method) {
+    if !core_syntax_mutable_receiver_method(method) || !expr.type_args.is_empty() {
         return None;
     }
     let receiver = callee.children.first()?;
@@ -255,7 +434,7 @@ fn core_syntax_receiver_call_expr_from_syntax(expr: &SyntaxExprOutput) -> Option
         return None;
     }
     let method = callee.text.as_deref()?;
-    if core_syntax_mutable_receiver_method(method) {
+    if core_syntax_mutable_receiver_method(method) && expr.type_args.is_empty() {
         return None;
     }
     let receiver = callee.children.first()?;

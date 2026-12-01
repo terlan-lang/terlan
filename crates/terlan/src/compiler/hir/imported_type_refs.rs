@@ -138,7 +138,10 @@ pub(crate) fn qualify_syntax_type_text(
     let mut qualified_heads = imported_type_refs
         .iter()
         .filter(|(visible, target)| {
-            visible.contains('.') && !visible.ends_with('.') && *visible != *target
+            visible.contains('.')
+                && !visible.ends_with('.')
+                && *visible != *target
+                && visible.starts_with(char::is_uppercase)
         })
         .collect::<Vec<_>>();
     qualified_heads.sort_by(|(left, _), (right, _)| {
@@ -171,19 +174,24 @@ pub(crate) fn qualify_syntax_type_text(
             continue;
         }
         if ch == '_' || ch.is_ascii_alphabetic() {
-            if let Some((visible, target)) = qualified_heads.iter().find(|(visible, _)| {
-                let remaining = &text[index..];
-                if !remaining.starts_with(visible.as_str()) {
-                    return false;
+            let token_preceded_by_dot = text[..index].trim_end().ends_with('.');
+            if !token_preceded_by_dot {
+                if let Some((visible, target)) = qualified_heads.iter().find(|(visible, _)| {
+                    let remaining = &text[index..];
+                    if !remaining.starts_with(visible.as_str()) {
+                        return false;
+                    }
+                    remaining[visible.len()..]
+                        .chars()
+                        .next()
+                        .is_none_or(|next| {
+                            next != '.' && next != '_' && !next.is_ascii_alphanumeric()
+                        })
+                }) {
+                    qualified.push_str(target);
+                    index += visible.len();
+                    continue;
                 }
-                remaining[visible.len()..]
-                    .chars()
-                    .next()
-                    .is_none_or(|next| next != '.' && next != '_' && !next.is_ascii_alphanumeric())
-            }) {
-                qualified.push_str(target);
-                index += visible.len();
-                continue;
             }
             let start = index;
             index += ch.len_utf8();
@@ -196,8 +204,18 @@ pub(crate) fn qualify_syntax_type_text(
                 }
             }
             let name = &text[start..index];
-            let preceded_by_dot = text[..start].ends_with('.');
-            let followed_by_dot = text[index..].starts_with('.');
+            // Syntax type text may be rendered with whitespace around module
+            // separators (for example `provider . Type`). Treat that exactly
+            // like `provider.Type`; otherwise the member token is mistaken
+            // for an unqualified import and receives its provider twice.
+            let preceded_by_dot = text[..start].trim_end().ends_with('.');
+            let followed_by_dot = text[index..].trim_start().starts_with('.');
+            if !preceded_by_dot && followed_by_dot && name.starts_with(char::is_lowercase) {
+                // A lower-case leading segment is already a canonical module
+                // path, never a local type/module alias to expand again.
+                qualified.push_str(name);
+                continue;
+            }
             if !preceded_by_dot && followed_by_dot {
                 let member_start = index + 1;
                 let mut member_end = member_start;

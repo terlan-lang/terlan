@@ -38,9 +38,8 @@ pub(super) fn trace_native_aot(started: Instant, phase: &str, detail: impl std::
     let profile = std::env::var_os("TERLAN_NATIVE_AOT_PROFILE_TRACE").is_some();
     if verbose || (profile && phase != "profile-gap-uncomposed") {
         eprintln!(
-            "terlc native-aot: {phase}: elapsed={}ms {detail} {}",
-            started.elapsed().as_millis(),
-            crate::compiler_timings::memory_fields()
+            "terlc native-aot: {phase}: elapsed={}ms {detail}",
+            started.elapsed().as_millis()
         );
     }
 }

@@ -414,6 +414,7 @@ pub(super) fn lower_prepared_call(
                     callee_continuation_id: callee.id,
                     callee_capture_count: callee.params.len(),
                     continuation_id: completion_id,
+                    caller_value_start: 0,
                 });
             } else {
                 direct_resumes.push(super::super::NativeCallResume {

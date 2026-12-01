@@ -490,7 +490,7 @@ pub impl not JsonEncode[SecretKey].\n",
     );
 }
 
-/// Each argument of an imported generic conformance shares one variable namespace.
+/// Each argument of an imported generic conformance shares the same variable namespace.
 #[test]
 fn imported_conversion_traits_keep_key_and_value_parameters_distinct() {
     let diagnostics = check_syntax_output_with_interface(
@@ -507,5 +507,28 @@ pub trait ToTable[Source, K, V] {
 pub impl ToTable[List[{K, V}], K, V] for List[{K, V}] {}.
 "#,
     );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+/// Imported constructor results and imported index implementations denote the same nominal type.
+#[test]
+fn imported_constructors_keep_index_trait_identity() {
+    let syntax = crate::terlan_syntax::parse_module_as_syntax_output(
+        r#"module constructors.IndexIdentity.
+import std.collections.Index.{IndexGet, IndexSet}.
+import std.native.collections.Vector.
+pub update(): Int ->
+    let values = Vector(1, 2);
+    values[0] = 42;
+    values[0].
+pub view(values: std.native.collections.Vector.Vector[Int]): Vector[Int] -> values.
+"#,
+    )
+    .expect("constructor index source");
+    let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&syntax);
+    let resolved =
+        crate::terlan_hir::resolve_syntax_module_output_with_interfaces(&syntax, &interfaces)
+            .module;
+    let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }

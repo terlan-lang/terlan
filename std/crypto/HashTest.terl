@@ -47,7 +47,7 @@ pub nul_separated_sha256_preserves_release_identity_bytes(): Bool ->
 pub sha256_file_streams_the_complete_file(): Bool ->
     case create_temporary("terlan-hash-test.") {
         Ok(root) ->
-            let path = String.append(root, "/value.txt");
+            let path = root.append("/value.txt");
             let result =
                 (when {
     Ok(_) <- write_text(path, "abc");
@@ -66,8 +66,8 @@ pub labeled_file_hash_preserves_ordered_path_digest_rows(): Bool ->
     case create_temporary("terlan-hash-labeled-test.") {
         Err(_reason) -> false;
         Ok(root) ->
-            let first = String.append(root, "/a.txt");
-            let second = String.append(root, "/b.txt");
+            let first = root.append("/a.txt");
+            let second = root.append("/b.txt");
             let result =
                 (when {
     Ok(_first) <- write_text(first, "a");
@@ -89,7 +89,7 @@ pub labeled_file_hash_rejects_parent_traversal_labels(): Bool ->
     case create_temporary("terlan-hash-labeled-path-test.") {
         Err(_reason) -> false;
         Ok(root) ->
-            let path = String.append(root, "/value.txt");
+            let path = root.append("/value.txt");
             let result =
                 (when {
     Ok(_written) <- write_text(path, "value");
@@ -106,13 +106,13 @@ true);
 pub sha256_manifest_verification_is_bulk_and_path_contained(): Bool ->
     case create_temporary("terlan-hash-manifest-test.") {
         Ok(root) ->
-            let payload = String.append(root, "/value.txt");
-            let manifest = String.append(root, "/SHA256SUMS");
+            let payload = root.append("/value.txt");
+            let manifest = root.append("/SHA256SUMS");
             let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
             let valid =
                 (when {
     Ok(_) <- write_text(payload, "abc");
-    Ok(_) <- write_text(manifest, String.append(digest, "  value.txt\n"));
+    Ok(_) <- write_text(manifest, digest.append("  value.txt\n"));
     Ok(verified) <- verify_sha256_manifest(root, manifest)
 } else {
     _ -> false
@@ -120,7 +120,7 @@ pub sha256_manifest_verification_is_bulk_and_path_contained(): Bool ->
 verified);
             let mismatch =
                 (when {
-    Ok(_) <- write_text(manifest, String.append(digest, "  ../value.txt\n"));
+    Ok(_) <- write_text(manifest, digest.append("  ../value.txt\n"));
     Ok(verified) <- verify_sha256_manifest(root, manifest)
 } else {
     _ -> false
@@ -135,29 +135,29 @@ not verified);
 pub sha256_tree_matches_ordered_relative_path_framing(): Bool ->
     case create_temporary("terlan-hash-tree-test.") {
         Ok(root) ->
-            let first = String.append(root, "/a.txt");
-            let second = String.append(root, "/b.txt");
-            (when {
-    Ok(_) <- write_text(first, "a");
-    Ok(_) <- write_text(second, "b");
-    Ok(actual) <- sha256_tree(root)
-} else {
-    _ ->
-        case remove_all(root) {
-            Ok(_) -> false;
-            Err(_cleanup) -> false
-        }
-};
-if {
-    actual == sha256_framed(["a.txt", sha256("a"), "b.txt", sha256("b")]) -> case remove_all(root) {
-        Ok(_) -> true;
-        Err(_reason) -> false
-    };
-    true -> case remove_all(root) {
-        Ok(_) -> false;
-        Err(_reason) -> false
-    }
-});
+            let first = root.append("/a.txt");
+            let second = root.append("/b.txt");
+            when {
+                Ok(_) <- write_text(first, "a");
+                Ok(_) <- write_text(second, "b");
+                Ok(actual) <- sha256_tree(root)
+            } else {
+                _ ->
+                    case remove_all(root) {
+                        Ok(_) -> false;
+                        Err(_cleanup) -> false
+                    }
+            };
+            if {
+                actual == sha256_framed(["a.txt", sha256("a"), "b.txt", sha256("b")]) -> case remove_all(root) {
+                    Ok(_) -> true;
+                    Err(_reason) -> false
+                };
+                true -> case remove_all(root) {
+                    Ok(_) -> false;
+                    Err(_reason) -> false
+                }
+            };
         Err(_reason) -> false
     }.
 
@@ -165,16 +165,16 @@ if {
 pub selected_file_hash_streams_path_nul_content_newline_frames(): Bool ->
     case create_temporary("terlan-hash-selected-test.") {
         Ok(root) ->
-            let first = String.append(root, "/a.txt");
-            let second = String.append(root, "/b.txt");
-            (when {
-    Ok(_first) <- write_text(first, "a");
-    Ok(_second) <- write_text(second, "b");
-    Ok(actual) <- sha256_selected_files(root, ["a.txt", "b.txt"])
-} else {
-    _ -> false
-};
-(let _removed = remove_all(root); actual == "71d40351bccb0eba3ca4fdbb0dfdf03b024d221805e140c74c5c7395fdf7c33b"));
+            let first = root.append("/a.txt");
+            let second = root.append("/b.txt");
+            when {
+                Ok(_first) <- write_text(first, "a");
+                Ok(_second) <- write_text(second, "b");
+                Ok(actual) <- sha256_selected_files(root, ["a.txt", "b.txt"])
+            } else {
+                _ -> false
+            };
+            (let _removed = remove_all(root); actual == "71d40351bccb0eba3ca4fdbb0dfdf03b024d221805e140c74c5c7395fdf7c33b");
         Err(_reason) -> false
     }.
 
@@ -183,8 +183,8 @@ pub labeled_file_content_hash_preserves_binary_length_framing(): Bool ->
     case create_temporary("terlan-hash-content-test.") {
         Err(_reason) -> false;
         Ok(root) ->
-            let first = String.append(root, "/a.txt");
-            let second = String.append(root, "/b.txt");
+            let first = root.append("/a.txt");
+            let second = root.append("/b.txt");
             let result =
                 (when {
     Ok(_) <- write_text(first, "a");
@@ -203,7 +203,7 @@ pub labeled_file_audit_reports_digest_count_and_forbidden_contents(): Bool ->
     case create_temporary("terlan-hash-audit-test.") {
         Err(_reason) -> false;
         Ok(root) ->
-            let path = String.append(root, "/a.txt");
+            let path = root.append("/a.txt");
             let files = [labeled_file(path, "a.txt")];
             let fragments = [];
             let result =
@@ -230,8 +230,8 @@ pub labeled_pattern_audit_expands_paths_and_rejects_empty_matches(): Bool ->
     case create_temporary("terlan-hash-pattern-test.") {
         Err(_reason) -> false;
         Ok(root) ->
-            let directory = String.append(root, "/inputs");
-            let path = String.append(directory, "/a.txt");
+            let directory = root.append("/inputs");
+            let path = directory.append("/a.txt");
             let result =
                 (when {
     Ok(_) <- create_all(directory);

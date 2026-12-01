@@ -2,14 +2,16 @@ use super::*;
 
 mod alias_bounds;
 mod explicit_type_args;
+mod foreign_method_bounds;
 mod trait_bounds;
 
 pub(super) use alias_bounds::check_type_alias_implication_bounds;
-use explicit_type_args::{bind_explicit_call_type_args, parse_explicit_call_type_arg};
+pub(crate) use explicit_type_args::bind_explicit_call_type_args;
+pub(super) use explicit_type_args::parse_explicit_call_type_arg;
 pub(crate) use trait_bounds::{
     alias_name_for_type, canonicalize_trait_lookup_types, check_function_bounds,
     check_function_call_bounds, collect_trait_bound_impl_type_args,
-    infer_trait_method_call_from_current_bounds, refine_by_syntax_guard,
+    infer_trait_method_call_from_current_bounds, is_key_argument, refine_by_syntax_guard,
     refine_call_local_trait_bounds, structural_implication_field_type,
     trait_has_bound_implementation, TraitLookupCache,
 };
@@ -63,16 +65,7 @@ pub(crate) fn infer_function_with_explicit_type_args(
     ctx: &ExprInferContext<'_>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<Type, String> {
-    let explicit_type_var_floor = type_args
-        .iter()
-        .filter_map(|type_arg| parse_explicit_call_type_arg(type_arg, ctx).ok())
-        .filter_map(|ty| max_type_var(&ty))
-        .max()
-        .map(|id| id + 1)
-        .unwrap_or(0);
-    let first_var = next_function_type_var(args, subst)
-        .max(explicit_type_var_floor)
-        .max(ctx.fresh_type_var_floor);
+    let first_var = call_type_var_floor(args, type_args, ctx, subst);
     let instantiated = ctx.instantiate_function(scheme, first_var);
     bind_explicit_call_type_args(&instantiated, function_name, type_args, ctx, subst)?;
     infer_instantiated_function_with_bounds_from(
@@ -83,6 +76,101 @@ pub(crate) fn infer_function_with_explicit_type_args(
         subst,
         Some(first_var),
     )
+}
+
+fn call_type_var_floor(
+    args: &[Type],
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> TypeVarId {
+    let explicit_type_var_floor = type_args
+        .iter()
+        .filter_map(|type_arg| parse_explicit_call_type_arg(type_arg, ctx).ok())
+        .filter_map(|ty| max_type_var(&ty))
+        .max()
+        .map(|id| id + 1)
+        .unwrap_or(0);
+    next_function_type_var(args, subst)
+        .max(explicit_type_var_floor)
+        .max(ctx.fresh_type_var_floor)
+}
+
+/// Resolve callback parameter types from arguments whose types are already known.
+pub(super) fn contextual_call_parameters(
+    scheme: &FunctionScheme,
+    args: &[Type],
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Option<Vec<Vec<Type>>> {
+    Some(
+        contextual_argument_types(scheme, args, type_args, ctx, subst)?
+            .into_iter()
+            .map(|ty| match ty {
+                Type::Function { params, .. } => params,
+                _ => Vec::new(),
+            })
+            .collect(),
+    )
+}
+
+pub(super) fn contextual_argument_types(
+    scheme: &FunctionScheme,
+    args: &[Type],
+    type_args: &[SyntaxTypeOutput],
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+) -> Option<Vec<Type>> {
+    let floor = call_type_var_floor(args, type_args, ctx, subst).max(ctx.next_inference_var.get());
+    let scheme = ctx.instantiate_function(scheme, floor);
+    let mut trial = subst.clone();
+    bind_explicit_call_type_args(&scheme, None, type_args, ctx, &mut trial).ok()?;
+    for (index, (expected, actual)) in scheme.params.iter().zip(args).enumerate() {
+        if actual != &Type::Dynamic && !defer_call_argument(&scheme, index, ctx) {
+            check_argument(expected, actual, ctx, &mut trial).ok()?;
+        }
+    }
+    trait_bounds::refine_record_field_types(&scheme, ctx, &mut trial, floor);
+
+    Some(
+        scheme
+            .params
+            .iter()
+            .map(|ty| {
+                let ty = expand_type_aliases(&apply_subst(ty, &trial), ctx.aliases);
+                match ty {
+                    Type::Function { params, ret } => Type::Function {
+                        params: params
+                            .into_iter()
+                            .map(|param| {
+                                if max_type_var(&param).is_some_and(|id| id >= floor) {
+                                    Type::Dynamic
+                                } else {
+                                    param
+                                }
+                            })
+                            .collect(),
+                        ret,
+                    },
+                    _ => ty,
+                }
+            })
+            .collect(),
+    )
+}
+
+fn defer_call_argument(scheme: &FunctionScheme, index: usize, ctx: &ExprInferContext<'_>) -> bool {
+    scheme.skip_inference.get(index).copied().unwrap_or(false)
+        || trait_bounds::is_projected_argument(scheme, index, ctx, false)
+}
+
+pub(super) fn is_projected_call_argument(
+    scheme: &FunctionScheme,
+    index: usize,
+    ctx: &ExprInferContext<'_>,
+) -> bool {
+    trait_bounds::is_projected_argument(scheme, index, ctx, true)
 }
 
 /// Infers an instantiated callable while permitting its own fresh variables
@@ -106,7 +194,11 @@ pub(crate) fn infer_instantiated_function_with_bounds_from(
     // A singleton argument must not fix a shared generic before a later
     // argument supplies its complete domain (for example Lt and Comparison).
     // Explicit type arguments are already bound and remain authoritative.
-    for expected in &scheme.params {
+    let deferred = |index: usize| defer_call_argument(scheme, index, ctx);
+    for (index, expected) in scheme.params.iter().enumerate() {
+        if deferred(index) {
+            continue;
+        }
         let Type::Var(id) = expected else { continue };
         if subst.contains_key(id) {
             continue;
@@ -115,8 +207,9 @@ pub(crate) fn infer_instantiated_function_with_bounds_from(
             .params
             .iter()
             .zip(args)
-            .filter_map(|(parameter, argument)| {
-                if parameter != expected {
+            .enumerate()
+            .filter_map(|(index, (parameter, argument))| {
+                if deferred(index) || parameter != expected {
                     return None;
                 }
                 let argument = apply_subst(argument, subst);
@@ -135,28 +228,112 @@ pub(crate) fn infer_instantiated_function_with_bounds_from(
         }
     }
 
-    for (expected, actual) in scheme.params.iter().zip(args.iter()) {
-        let expected_substituted = apply_subst(expected, subst);
-        let actual_substituted = apply_subst(actual, subst);
-        if is_subtype_with_aliases(&actual_substituted, &expected_substituted, ctx.aliases) {
-            continue;
+    for (index, (expected, actual)) in scheme.params.iter().zip(args).enumerate() {
+        if !deferred(index) {
+            if let Some(narrowed) =
+                trait_bounds::narrow_record_bound_union(expected, actual, scheme, ctx, subst)
+            {
+                let mut trial = subst.clone();
+                if check_argument(&narrowed, actual, ctx, &mut trial).is_ok() {
+                    *subst = trial;
+                    continue;
+                }
+            }
+            check_argument(expected, actual, ctx, subst)?;
         }
-        if let Err(original_message) = unify(expected, actual, subst) {
-            let expected_expanded = expand_type_aliases(&expected_substituted, ctx.aliases);
-            let actual_expanded = expand_type_aliases(&actual_substituted, ctx.aliases);
-            if is_subtype_with_aliases(&actual_expanded, &expected_expanded, ctx.aliases) {
+    }
+    if let Some(call_local_var_floor) = call_local_var_floor {
+        // An indexed value argument is checked against the field type learned
+        // from the receiver. The argument cannot choose that field type.
+        trait_bounds::refine_record_field_types(scheme, ctx, subst, call_local_var_floor);
+    }
+    for (index, (expected, actual)) in scheme.params.iter().zip(args).enumerate() {
+        if deferred(index) {
+            let expected = apply_subst(expected, subst);
+            if trait_bounds::accepts_conditional_unknown_argument(
+                scheme, index, &expected, actual, ctx, subst,
+            ) {
                 continue;
             }
-            if unify(&expected_expanded, &actual_expanded, subst).is_err() {
-                return Err(original_message);
+            let mut trial = subst.clone();
+            check_argument(&expected, actual, ctx, &mut trial)?;
+            if expected != apply_subst(&expected, &trial) {
+                return Err("a NoInfer argument cannot determine the expected type".into());
             }
+            *subst = trial;
         }
     }
 
+    trait_bounds::retain_callable_result_evidence(scheme, function_name, args, ctx, subst)?;
     if let Some(call_local_var_floor) = call_local_var_floor {
         refine_call_local_trait_bounds(scheme, ctx, subst, call_local_var_floor);
+        foreign_method_bounds::refine(scheme, ctx, subst, call_local_var_floor);
     }
     check_function_call_bounds(scheme, function_name, args, ctx, subst)?;
 
     Ok(instantiate_type(&scheme.ret, subst))
+}
+
+fn check_argument(
+    expected: &Type,
+    actual: &Type,
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<(), String> {
+    let expected_substituted = apply_subst(expected, subst);
+    let actual_substituted = apply_subst(actual, subst);
+    if is_subtype_with_aliases(&actual_substituted, &expected_substituted, ctx.aliases) {
+        return Ok(());
+    }
+    if let Err(message) = unify(expected, actual, subst) {
+        let expected_expanded = expand_type_aliases(&expected_substituted, ctx.aliases);
+        let actual_expanded = expand_type_aliases(&actual_substituted, ctx.aliases);
+        if !is_subtype_with_aliases(&actual_expanded, &expected_expanded, ctx.aliases)
+            && unify(&expected_expanded, &actual_expanded, subst).is_err()
+            && !infer_intersection_argument(&expected_expanded, &actual_expanded, ctx, subst)?
+        {
+            return Err(message);
+        }
+    }
+    Ok(())
+}
+
+fn infer_intersection_argument(
+    expected: &Type,
+    actual: &Type,
+    ctx: &ExprInferContext<'_>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<bool, String> {
+    let Some(operands) = intersection_operands(actual) else {
+        return Ok(false);
+    };
+    if intersection_operands(expected).is_some() {
+        return Ok(false);
+    }
+    let mut pending = operands.iter().collect::<Vec<_>>();
+    let mut matched = None;
+    while let Some(operand) = pending.pop() {
+        if let Some(nested) = intersection_operands(operand) {
+            pending.extend(nested);
+            continue;
+        }
+        let mut trial = subst.clone();
+        if is_subtype_with_aliases(operand, expected, ctx.aliases)
+            || unify(expected, operand, &mut trial).is_ok()
+        {
+            if matched.as_ref().is_some_and(|previous| previous != &trial) {
+                return Err(format!(
+                    "intersection operands infer different type arguments for {}",
+                    pretty_type(expected),
+                ));
+            }
+            matched = Some(trial);
+        }
+    }
+    if let Some(matched) = matched {
+        *subst = matched;
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }

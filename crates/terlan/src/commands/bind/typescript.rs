@@ -146,6 +146,7 @@ fn declaration_manifest(
             oxc_parser: true,
         },
         target_profile: "js.browser".into(),
+        emit_interfaces: None,
         source_package: TsSourcePackage {
             name: namespace.into(),
             version: "local".into(),
@@ -157,6 +158,8 @@ fn declaration_manifest(
             kind: "typescript-declaration".into(),
             namespace: namespace.into(),
         }],
+        module_exports: Vec::new(),
+        computed_aliases: Vec::new(),
     })
 }
 

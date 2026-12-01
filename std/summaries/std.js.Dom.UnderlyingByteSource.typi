@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind summary
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -19,4 +19,4 @@ pub (receiver: UnderlyingByteSource) auto_allocate_chunk_size(): std.core.Option
 
 pub (receiver: UnderlyingByteSource) cancel(): std.core.Option[std.js.Dom.UnderlyingSourceCancelCallback].
 
-pub (receiver: UnderlyingByteSource) pull(): std.core.Option[(std.js.Dom.ReadableByteStreamController) -> std.js.PromiseLike[std.core.Unit] | std.core.Unit].
+pub (receiver: UnderlyingByteSource) pull(): std.core.Option[(std.js.Dom.ReadableByteStreamController) -> (std.js.PromiseLike[std.core.Unit] | std.core.Unit)].

@@ -1,13 +1,16 @@
-//! Shared concrete trait dispatch for source backends.
+//! Checked receiver and generic call dispatch for source backends.
 
 use super::super::{
     generic_specialization, specialization_budget::SpecializationBudget, NativeIrResult,
 };
 use crate::terlan_typeck::CoreModule;
 
-/// Resolves checked trait implementations after generic arguments become concrete.
+/// Resolves receiver and trait calls while their source types remain available.
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-pub(crate) fn resolve_typed_generic_calls(cores: &mut [CoreModule]) -> NativeIrResult<()> {
+pub(crate) fn resolve_typed_source_calls(cores: &mut [CoreModule]) -> NativeIrResult<()> {
+    super::source_constructors::lower_for_source(cores)?;
+    generic_specialization::materialize_nominal_parameters(cores);
+    super::mutable_receivers::resolve_typed_mutable_receiver_calls(cores)?;
     super::normalize_application_remote_calls(cores, false);
     let deferred = super::overloads::resolve_typed_overloads(cores)?;
     super::transparent_aliases::expand_transparent_aliases(cores);

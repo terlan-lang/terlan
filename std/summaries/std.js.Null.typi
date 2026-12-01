@@ -1,0 +1,9 @@
+module std.js.Null.
+
+/// The JavaScript `null` value.
+
+pub opaque type Null.
+
+/// Returns the JavaScript `null` value.
+
+pub value(): Null.

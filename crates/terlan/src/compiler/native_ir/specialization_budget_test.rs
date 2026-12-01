@@ -40,7 +40,7 @@ fn specialization_passes_share_one_exact_application_budget() {
         budget
             .reserve(SpecializationKind::Generic, "app.Overflow", 1)
             .expect_err("reject expansion above application ceiling"),
-        "error[native_ir.application_specialization_budget]: application specialization requested 513 expansions at `app.Overflow` during generic; maximum is 512"
+        "error[native_ir.application_specialization_budget]: application specialization requested 4097 expansions at `app.Overflow` during generic; maximum is 4096"
     );
     assert_eq!(budget.consumed(), MAX_APPLICATION_SPECIALIZATIONS);
 }

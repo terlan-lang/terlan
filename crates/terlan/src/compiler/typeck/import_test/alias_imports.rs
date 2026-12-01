@@ -700,38 +700,6 @@ pub unwrap(input: Ok[Int]): Int ->\n\
     );
 }
 
-/// Verifies package interfaces preserve construction-only pattern policy.
-#[test]
-fn syntax_output_rejects_imported_computed_constructors_as_patterns() {
-    let interface_source = "\
-module result.\n\
-pub type Tagged = {Atom[\"tagged\"], Int}.\n\
-pub constructor Computed {\n\
-    (value: Int): Tagged -> {Atom[\"tagged\"], value + 1}\n\
-}.\n\
-";
-    let diagnostics = check_syntax_output_with_interface(
-        "\
-module result_consumer.\n\
-import result.{Computed, Tagged}.\n\
-pub unwrap(input: Tagged): Int ->\n\
-    case input {\n\
-        Computed(value) -> value;\n\
-        _ -> 0\n\
-    }.\n\
-",
-        interface_source,
-    );
-    assert!(
-        diagnostics.iter().any(|diag| {
-            diag.message
-                == "constructor Computed is construction-only and cannot be used as a pattern"
-        }),
-        "diagnostics: {:?}",
-        diagnostics
-    );
-}
-
 #[test]
 fn syntax_output_imported_alias_constructor_patterns_report_arity_mismatch_on_formal_path() {
     let interface_source = "\

@@ -84,10 +84,10 @@ pub(super) fn record_alias(
         return;
     }
     let scheme = FunctionScheme {
+        skip_inference: Vec::new(),
         params: Vec::new(),
         ret: alias.body.clone(),
         generic_params: generic_params.to_vec(),
-        generic_vars: alias.params.clone(),
         bounds: alias.bounds.clone(),
     };
     record_kind("type", module, name, 0, span, &scheme);

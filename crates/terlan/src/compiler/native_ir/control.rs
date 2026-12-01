@@ -113,7 +113,25 @@ pub(super) fn lower_owned_expr_with_yields(
             },
         )
     };
-    if let CoreExpr::Call { function, args, .. } = expr {
+    let tail_call = match expr {
+        CoreExpr::Call { function, args, .. } => Some((function, args.as_slice())),
+        CoreExpr::Cast { expr, target_type } => match expr.as_ref() {
+            CoreExpr::Call { function, args, .. }
+                if super::native_type_with_constructors(
+                    Some(target_type),
+                    &target_type.contract_text(),
+                    constructors,
+                ) == Some(return_type)
+                    && function_types.get(&(function.clone(), args.len())).copied()
+                        == Some(return_type) =>
+            {
+                Some((function, args.as_slice()))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some((function, args)) = tail_call {
         let identity = (function.clone(), args.len());
         if suspending_functions.contains(&identity)
             && completion.is_none()
@@ -753,7 +771,9 @@ pub(super) fn lower_owned_expr_with_yields(
         || super::contains_process_yield(expr)
     {
         return Err(format!(
-            "error[native_ir.unlowered_suspension_context]: suspension-aware lowering has no evaluation context for {expr:#?}"
+            "error[native_ir.unlowered_suspension_context]: suspension-aware lowering has no evaluation context (suspending-calls={}, process-yield={})",
+            super::call_composition::suspending_call_count(expr, suspending_functions),
+            super::contains_process_yield(expr),
         ));
     }
 

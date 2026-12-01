@@ -9,6 +9,7 @@ fn envelope(abi_minor: u32, field: IrStructField) -> BackendEnvelope {
             name: "example.layout".into(),
             structs: vec![IrStructLayout {
                 name: "example.layout.Point".into(),
+                type_parameters: Vec::new(),
                 fields: vec![field],
             }],
             functions: Vec::new(),

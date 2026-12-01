@@ -16,13 +16,21 @@ use crate::terlan_typeck::{MapFieldType, Type, TypeAlias, TypeVarId};
 ///   generic arity, and recursively expands nested arguments and structural
 ///   type members.
 pub(crate) fn expand_type_aliases(ty: &Type, aliases: &HashMap<String, TypeAlias>) -> Type {
+    expand_type_aliases_with_lookup(ty, &|name| aliases.get(name))
+}
+
+/// Expands aliases through an immutable lookup without copying its environment.
+pub(super) fn expand_type_aliases_with_lookup<'a>(
+    ty: &Type,
+    aliases: &dyn Fn(&str) -> Option<&'a TypeAlias>,
+) -> Type {
     expand_type_aliases_inner(ty, aliases, &mut HashSet::new())
 }
 
 /// Expands aliases while preserving references that close a recursive cycle.
-fn expand_type_aliases_inner(
+fn expand_type_aliases_inner<'a>(
     ty: &Type,
-    aliases: &HashMap<String, TypeAlias>,
+    aliases: &dyn Fn(&str) -> Option<&'a TypeAlias>,
     active_aliases: &mut HashSet<String>,
 ) -> Type {
     match ty {
@@ -31,7 +39,7 @@ fn expand_type_aliases_inner(
             name,
             args,
         } => {
-            if let Some(alias) = aliases.get(name) {
+            if let Some(alias) = aliases(name) {
                 if alias.is_opaque {
                     return Type::Named {
                         module: None,
@@ -85,10 +93,44 @@ fn expand_type_aliases_inner(
             args,
         } => {
             let qualified_name = format!("{}.{}", module, name);
+            use crate::support::js_binding_registry::{
+                CONSTRUCTOR_ARGUMENTS, CONSTRUCTOR_RESULT, FROM_CONSTRUCTOR,
+                MAP_CONSTRUCTOR_INSTANCE, RECORD_INDEX, RECORD_INFER_REQUIRED, RECORD_KEY_OF,
+                RECORD_PROPERTY_AT, RECORD_READ_INDEX, RECORD_WRITE_INDEX, TYPESCRIPT_EVALUATE,
+            };
+            type TypeProjection = fn(&[Type]) -> Option<Type>;
+            let projection: Option<TypeProjection> = match qualified_name.as_str() {
+                RECORD_PROPERTY_AT => Some(super::record_property_at::project),
+                RECORD_INDEX => Some(super::record_property_at::index),
+                RECORD_READ_INDEX => Some(super::record_property_at::read_index),
+                RECORD_WRITE_INDEX => Some(super::record_property_at::write_index),
+                RECORD_INFER_REQUIRED => Some(super::record_property_at::infer_required),
+                RECORD_KEY_OF => Some(super::record_property_at::key_of),
+                FROM_CONSTRUCTOR => Some(super::constructor_projection::factory),
+                MAP_CONSTRUCTOR_INSTANCE => Some(super::constructor_projection::map_instance),
+                CONSTRUCTOR_ARGUMENTS => Some(super::constructor_projection::arguments),
+                CONSTRUCTOR_RESULT => Some(super::constructor_projection::result),
+                TYPESCRIPT_EVALUATE => Some(|args| {
+                    let value = crate::commands::bind::type_projection::evaluate(args)?;
+                    super::record_property_at::declared_type(&value)
+                }),
+                _ => None,
+            };
+            if let Some(project) = projection {
+                let args = args
+                    .iter()
+                    .map(|arg| expand_type_aliases_inner(arg, aliases, active_aliases))
+                    .collect::<Vec<_>>();
+                return project(&args).unwrap_or_else(|| Type::Named {
+                    module: Some(module.clone()),
+                    name: name.clone(),
+                    args,
+                });
+            }
             let default_type_name = format!("{}.{}", qualified_name, name);
-            if let Some((qualified_name, alias)) = aliases
-                .get_key_value(&qualified_name)
-                .or_else(|| aliases.get_key_value(&default_type_name))
+            if let Some((qualified_name, alias)) = aliases(&qualified_name)
+                .map(|alias| (&qualified_name, alias))
+                .or_else(|| aliases(&default_type_name).map(|alias| (&default_type_name, alias)))
             {
                 if alias.is_opaque {
                     let (canonical_module, canonical_name) = qualified_name
@@ -166,6 +208,7 @@ fn expand_type_aliases_inner(
                     key: field.key.clone(),
                     value: expand_type_aliases_inner(&field.value, aliases, active_aliases),
                     required: field.required,
+                    readonly: field.readonly,
                 })
                 .collect(),
         ),
@@ -235,6 +278,7 @@ pub(crate) fn substitute_type_vars(ty: &Type, mapping: &HashMap<TypeVarId, Type>
                     key: field.key.clone(),
                     value: substitute_type_vars(&field.value, mapping),
                     required: field.required,
+                    readonly: field.readonly,
                 })
                 .collect(),
         ),
@@ -392,6 +436,7 @@ fn rename_type_vars(ty: &Type, mapping: &HashMap<TypeVarId, TypeVarId>) -> Type 
                     key: field.key.clone(),
                     value: rename_type_vars(&field.value, mapping),
                     required: field.required,
+                    readonly: field.readonly,
                 })
                 .collect(),
         ),

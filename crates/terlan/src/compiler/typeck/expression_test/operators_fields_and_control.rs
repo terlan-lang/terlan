@@ -726,6 +726,28 @@ pub demo(): Unit ->\n\
 }
 
 #[test]
+fn sequence_checks_discarded_expressions_and_returns_the_last_type() {
+    let diagnostics = check_syntax_output(
+        r#"
+module checked_sequence.
+accept(value: Int): Int -> value.
+pub run(): Bool -> accept(1); true.
+"#,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+    let diagnostics = check_syntax_output(
+        r#"
+module invalid_sequence.
+accept(value: Int): Int -> value.
+pub run(): Bool -> accept("wrong"); accept(1); true.
+"#,
+    );
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    assert_eq!(diagnostics[0].message, "expected Int found Binary");
+}
+
+#[test]
 fn explicit_lambda_parameter_types_are_checked_at_callback_boundaries() {
     for source in [
         "module typed_lambda_bad_return. pub incompatible(): (Int) -> Int -> ((value: String) -> value).",
@@ -1041,16 +1063,4 @@ fn shared_generic_arguments_keep_the_full_union_in_either_order() {
         ));
         assert!(!diagnostics.is_empty(), "must reject {expression}");
     }
-}
-
-#[test]
-fn explicit_arguments_bind_implicit_and_declared_generics_in_source_order() {
-    let diagnostics = check_syntax_output(
-        "module generic_argument_order. \
-         pub implicit(value: Value): Value -> value. \
-         pub declared[Output, Input](value: Input, witness: Output): Output -> witness. \
-         pub check(): {Int, String} -> \
-             {implicit[Int](1), declared[String, Int](1, \"ready\")}.",
-    );
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }

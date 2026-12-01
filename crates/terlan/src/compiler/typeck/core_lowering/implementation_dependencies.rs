@@ -50,6 +50,35 @@ pub(super) fn retain(core: &mut CoreModule, resolved: &ResolvedModule) {
         }
     }
     if !receivers.is_empty() {
+        let local_traits = resolved
+            .interface
+            .traits
+            .iter()
+            .map(|(name, signature)| (resolved.name.as_str(), name.as_str(), signature));
+        let imported_traits = resolved.imported_traits.values().filter_map(|import| {
+            let provider = resolved.interface_map.get(&import.source_module)?;
+            Some((
+                import.source_module.as_str(),
+                import.source_name.as_str(),
+                provider.traits.get(&import.source_name)?,
+            ))
+        });
+        let visible_traits = local_traits
+            .chain(imported_traits)
+            .filter(|(_, _, signature)| {
+                signature
+                    .methods
+                    .iter()
+                    .any(|(name, method)| receivers.contains(&(name.clone(), method.params.len())))
+            })
+            .map(|(owner, name, _)| {
+                (
+                    owner,
+                    name,
+                    crate::terlan_hir::public_type_path(owner, name),
+                )
+            })
+            .collect::<Vec<_>>();
         for interface in resolved.interface_map.values() {
             // Declared receiver methods follow the same import scope as
             // receiver dispatch. Unrelated visible interfaces are not runtime
@@ -70,16 +99,10 @@ pub(super) fn retain(core: &mut CoreModule, resolved: &ResolvedModule) {
                 .iter()
                 .filter(|conformance| conformance.public && !conformance.is_negative)
                 .filter_map(|conformance| parse_trait_instance_from_text(&conformance.trait_ref))
-                .filter_map(|instance| {
-                    let (owner, name) = instance
-                        .name
-                        .rsplit_once('.')
-                        .unwrap_or((&interface.module, &instance.name));
-                    resolved.interface_map.get(owner)?.traits.get(name)
-                })
-                .any(|signature| {
-                    signature.methods.iter().any(|(name, method)| {
-                        receivers.contains(&(name.clone(), method.params.len()))
+                .any(|instance| {
+                    visible_traits.iter().any(|(owner, name, canonical)| {
+                        (interface.module == *owner && instance.name == *name)
+                            || instance.name == *canonical
                     })
                 });
             if declared_method || trait_method {

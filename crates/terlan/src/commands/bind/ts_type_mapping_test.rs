@@ -249,13 +249,17 @@ fn maps_generic_reference_with_source_constructor() {
 fn maps_record_shape_to_named_tuple_type() {
     let mapped = map_ts_type_to_terlan(&TsTypeRef::Record(vec![
         TsRecordField {
+            private_symbol: false,
             name: "id".to_string(),
             optional: false,
+            readonly: false,
             ty: TsTypeRef::Primitive(TsPrimitiveType::String),
         },
         TsRecordField {
+            private_symbol: false,
             name: "count".to_string(),
             optional: true,
+            readonly: false,
             ty: TsTypeRef::Primitive(TsPrimitiveType::Number),
         },
     ]));
@@ -272,8 +276,10 @@ fn maps_record_shape_to_named_tuple_type() {
 #[test]
 fn maps_symbolic_record_field_to_legal_terlan_identifier() {
     let mapped = map_ts_type_to_terlan(&TsTypeRef::Record(vec![TsRecordField {
+        private_symbol: false,
         name: "$id".to_string(),
         optional: false,
+        readonly: false,
         ty: TsTypeRef::Primitive(TsPrimitiveType::Number),
     }]));
 
@@ -308,30 +314,43 @@ fn maps_callback_shape_to_function_type() {
     assert!(mapped.skipped.is_empty());
 }
 
-/// Verifies standalone nullish types are skipped.
-///
-/// Inputs:
-/// - A union containing only `null` and `undefined`.
-///
-/// Output:
-/// - Test passes when the mapper reports `ts_bindgen.nullish_without_value_type`.
-///
-/// Transformation:
-/// - Prevents standalone nullish TypeScript values from becoming an invented
-///   Terlan `Option[Unit]` before that rule is explicitly designed.
 #[test]
-fn skips_standalone_nullish_type() {
-    let mapped = map_ts_type_to_terlan(&TsTypeRef::Union(vec![
+fn preserves_nullish_only_types_and_optional_record_fields() {
+    let nullish = TsTypeRef::Union(vec![
         TsTypeRef::Null,
         TsTypeRef::Undefined,
-    ]));
-
-    assert!(mapped.terlan_type.is_none());
-    assert_eq!(mapped.skipped.len(), 1);
-    assert_eq!(
-        mapped.skipped[0].reason,
-        "ts_bindgen.nullish_without_value_type"
-    );
+        TsTypeRef::Never,
+    ]);
+    for (ty, expected) in [
+        (TsTypeRef::Null, "std.js.Null"),
+        (TsTypeRef::Undefined, "std.js.Undefined"),
+        (nullish.clone(), "std.js.Null | std.js.Undefined"),
+        (
+            TsTypeRef::Union(vec![
+                TsTypeRef::Array(Box::new(nullish.clone())),
+                TsTypeRef::Array(Box::new(TsTypeRef::Primitive(TsPrimitiveType::Boolean))),
+            ]),
+            "std.js.Array[Bool] | std.js.Array[std.js.Null | std.js.Undefined]",
+        ),
+        (
+            TsTypeRef::Union(vec![TsTypeRef::Undefined, TsTypeRef::Undefined]),
+            "std.js.Undefined",
+        ),
+        (
+            TsTypeRef::Record(vec![TsRecordField {
+                name: "optionalValue".into(),
+                private_symbol: false,
+                optional: true,
+                readonly: false,
+                ty: nullish,
+            }]),
+            "{optional_value: Option[std.js.Null | std.js.Undefined]}",
+        ),
+    ] {
+        let mapped = map_ts_type_to_terlan(&ty);
+        assert_eq!(mapped.terlan_type.as_deref(), Some(expected));
+        assert!(mapped.skipped.is_empty());
+    }
 }
 
 /// Verifies unresolved overload sets are skipped.

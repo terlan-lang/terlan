@@ -80,7 +80,17 @@ fn tagged_union_by_constructor_name(
     variants: &[CoreType],
 ) -> Option<(u32, u32, Vec<CoreType>)> {
     let expected = crate::terlan_syntax::type_name_to_atom_payload(name);
-    tagged_union_by_atom(&expected, variants)
+    if let Some(exact) = tagged_union_by_atom(&expected, variants) {
+        return Some(exact);
+    }
+    let mut prefixed = variants.iter().enumerate().filter_map(|(index, variant)| {
+        let (atom, fields) = tagged_union_variant(variant)?;
+        atom.strip_suffix(&expected)
+            .is_some_and(|prefix| prefix.ends_with('_'))
+            .then(|| tagged_union_match(index, variants.len(), fields))?
+    });
+    let selected = prefixed.next()?;
+    prefixed.next().is_none().then_some(selected)
 }
 
 /// Finds a tuple-headed union variant by its structural atom identity.
@@ -89,25 +99,84 @@ pub(super) fn tagged_union_by_atom(
     variants: &[CoreType],
 ) -> Option<(u32, u32, Vec<CoreType>)> {
     variants.iter().enumerate().find_map(|(index, variant)| {
-        let CoreType::Tuple(elements) = variant else {
-            return None;
-        };
-        let (first, fields) = elements.split_first()?;
-        let atom = match first {
-            CoreTupleTypeElem::Type(CoreType::AtomLiteral(atom))
-            | CoreTupleTypeElem::Field {
-                ty: CoreType::AtomLiteral(atom),
-                ..
-            } => atom,
-            _ => return None,
-        };
+        let (atom, fields) = tagged_union_variant(variant)?;
         if atom != expected {
             return None;
         }
-        Some((
-            u32::try_from(index).ok()?,
-            u32::try_from(variants.len()).ok()?,
-            fields.iter().map(tuple_element_type).cloned().collect(),
-        ))
+        tagged_union_match(index, variants.len(), fields)
     })
+}
+
+fn tagged_union_variant(variant: &CoreType) -> Option<(&str, &[CoreTupleTypeElem])> {
+    let CoreType::Tuple(elements) = variant else {
+        return None;
+    };
+    let (first, fields) = elements.split_first()?;
+    let atom = match first {
+        CoreTupleTypeElem::Type(CoreType::AtomLiteral(atom))
+        | CoreTupleTypeElem::Field {
+            ty: CoreType::AtomLiteral(atom),
+            ..
+        } => atom,
+        _ => return None,
+    };
+    Some((atom, fields))
+}
+
+fn tagged_union_match(
+    index: usize,
+    variant_count: usize,
+    fields: &[CoreTupleTypeElem],
+) -> Option<(u32, u32, Vec<CoreType>)> {
+    Some((
+        u32::try_from(index).ok()?,
+        u32::try_from(variant_count).ok()?,
+        fields.iter().map(tuple_element_type).cloned().collect(),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn variant(tag: &str, payload: CoreType) -> CoreType {
+        CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag.to_string())),
+            CoreTupleTypeElem::Type(payload),
+        ])
+    }
+
+    #[test]
+    fn constructor_name_prefers_exact_tag() {
+        let variants = vec![
+            variant("provider_failed", CoreType::String),
+            variant("failed", CoreType::Int),
+        ];
+
+        let (_, _, fields) = tagged_union_by_constructor_name("Failed", &variants).unwrap();
+
+        assert_eq!(fields, vec![CoreType::Int]);
+    }
+
+    #[test]
+    fn constructor_name_accepts_unique_provider_prefix() {
+        let variants = vec![
+            variant("provider_failed", CoreType::String),
+            variant("provider_ready", CoreType::Int),
+        ];
+
+        let (_, _, fields) = tagged_union_by_constructor_name("Failed", &variants).unwrap();
+
+        assert_eq!(fields, vec![CoreType::String]);
+    }
+
+    #[test]
+    fn constructor_name_rejects_ambiguous_provider_prefixes() {
+        let variants = vec![
+            variant("left_failed", CoreType::String),
+            variant("right_failed", CoreType::Int),
+        ];
+
+        assert!(tagged_union_by_constructor_name("Failed", &variants).is_none());
+    }
 }

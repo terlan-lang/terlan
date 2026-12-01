@@ -43,10 +43,10 @@ mod source_constructors;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 mod typed_calls;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-pub(crate) use typed_calls::resolve_typed_generic_calls;
+pub(crate) use typed_calls::resolve_typed_source_calls;
 mod struct_instances;
 mod structural_patterns;
-mod transparent_aliases;
+pub(super) mod transparent_aliases;
 
 use admission_diagnostics::candidate_admission_summary;
 use analysis::*;
@@ -84,10 +84,9 @@ impl ApplicationLoweringTimings {
         if self.enabled {
             let now = Instant::now();
             eprintln!(
-                "terlc native-aot: application.{phase}: +{}ms total={}ms {}",
+                "terlc native-aot: application.{phase}: +{}ms total={}ms",
                 now.duration_since(self.previous).as_millis(),
                 now.duration_since(self.started).as_millis(),
-                crate::compiler_timings::memory_fields(),
             );
             self.previous = now;
         }
@@ -208,9 +207,6 @@ impl NativeModule {
         // Resolve source receiver names before overloads rename their declarations.
         // Otherwise a method sharing a name with a free function loses its target.
         normalize_application_remote_calls(&mut normalized_cores, true);
-        super::collection_intrinsic_specialization::specialize_fresh_collection_mutations(
-            &mut normalized_cores,
-        );
         mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
         let deferred_overloads = overloads::resolve_typed_overloads(&mut normalized_cores)?;
         timings.mark("early-calls-receivers-and-overloads");
@@ -240,7 +236,7 @@ impl NativeModule {
         // Generated deferred collectors introduce checked Effect applications.
         // Resolve those new witnesses before result-only generic inference;
         // otherwise a no-argument producer can be specialized with an open T.
-        transparent_aliases::expand_generated_transparent_aliases(&mut normalized_cores);
+        transparent_aliases::expand_pre_specialization_transparent_aliases(&mut normalized_cores);
         timings.mark("generated-alias-expansion");
         normalize_application_calls(&mut normalized_cores, RemoteCallPhase::BeforeSpecialization);
         timings.mark("pre-specialization");
@@ -330,13 +326,6 @@ impl NativeModule {
         }
         normalize_application_remote_calls(&mut normalized_cores, false);
         mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
-        // The final mutable-receiver pass can expose a concrete collection
-        // result beneath the checked receiver's open Map[K, V], List[T], or
-        // Set[T] type. Re-close those idempotent collection results here so
-        // native admission observes the concrete receiver specialization.
-        super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(
-            &mut normalized_cores,
-        );
         super::callee_scalar_replacement::specialize_projection_callees_with_budget(
             &mut normalized_cores,
             &mut specialization_budget,

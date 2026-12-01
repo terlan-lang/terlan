@@ -16,6 +16,7 @@ use super::parser::is_type_constructor_atom;
 pub(crate) fn builtin_call(name: &str, arity: usize) -> Option<FunctionScheme> {
     match (name, arity) {
         ("type_of", 1) => Some(FunctionScheme {
+            skip_inference: Vec::new(),
             params: vec![Type::Dynamic],
             ret: Type::Named {
                 module: None,
@@ -23,10 +24,10 @@ pub(crate) fn builtin_call(name: &str, arity: usize) -> Option<FunctionScheme> {
                 args: Vec::new(),
             },
             generic_params: Vec::new(),
-            generic_vars: Vec::new(),
             bounds: Vec::new(),
         }),
         ("is_type", 2) => Some(FunctionScheme {
+            skip_inference: Vec::new(),
             params: vec![
                 Type::Dynamic,
                 Type::Named {
@@ -37,7 +38,6 @@ pub(crate) fn builtin_call(name: &str, arity: usize) -> Option<FunctionScheme> {
             ],
             ret: Type::Bool,
             generic_params: Vec::new(),
-            generic_vars: Vec::new(),
             bounds: Vec::new(),
         }),
         _ => None,

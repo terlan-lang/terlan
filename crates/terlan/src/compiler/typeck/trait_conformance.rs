@@ -267,9 +267,21 @@ pub(super) fn check_syntax_struct_includes(
 pub(super) fn check_syntax_declared_implements(
     module: &SyntaxModuleOutput,
     trait_map: &HashMap<String, ParsedTraitSignature>,
+    imported_type_names: &HashMap<String, QualifiedTypeName>,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    let receiver_methods = collect_syntax_receiver_method_signatures(module);
+    let imported_type_refs = conformance_type_text_refs(module, imported_type_names);
+    let mut receiver_methods = collect_syntax_receiver_method_signatures(module);
+    for signature in receiver_methods.values_mut() {
+        signature.params.iter_mut().for_each(|parameter| {
+            *parameter =
+                crate::terlan_hir::qualify_syntax_type_text(parameter, &imported_type_refs);
+        });
+        signature.return_type = crate::terlan_hir::qualify_syntax_type_text(
+            &signature.return_type,
+            &imported_type_refs,
+        );
+    }
     let mut inheritance_cache: HashMap<String, Option<HashMap<String, TraitMethodSignature>>> =
         HashMap::new();
 
@@ -282,7 +294,8 @@ pub(super) fn check_syntax_declared_implements(
 
         let mut seen = HashSet::new();
         for trait_ref in implements {
-            let Some(implemented_trait) = parse_trait_instance_from_text(&trait_ref.text) else {
+            let Some(mut implemented_trait) = parse_trait_instance_from_text(&trait_ref.text)
+            else {
                 diagnostics.push(Diagnostic {
                     span: trait_ref.span.into(),
                     message: format!(
@@ -293,6 +306,13 @@ pub(super) fn check_syntax_declared_implements(
                 });
                 continue;
             };
+            implemented_trait.type_args = implemented_trait
+                .type_args
+                .iter()
+                .map(|argument| {
+                    crate::terlan_hir::qualify_syntax_type_text(argument, &imported_type_refs)
+                })
+                .collect();
 
             let implement_key =
                 trait_instance_key(&implemented_trait).unwrap_or_else(|| trait_ref.text.clone());
@@ -352,6 +372,7 @@ pub(super) fn check_syntax_declared_implements(
                         expected_method: &expected_method,
                         receiver_method: receiver_methods
                             .get(&(implemented_type.clone(), method_name.clone())),
+                        imported_type_refs: &imported_type_refs,
                         fallback_span: trait_ref.span.into(),
                     },
                     &mut diagnostics,
@@ -384,7 +405,7 @@ pub(super) fn check_syntax_trait_impl_coherence(
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let mut seen: HashMap<String, Span> = HashMap::new();
-    let imported_type_refs = imported_type_text_refs(imported_type_names);
+    let imported_type_refs = conformance_type_text_refs(module, imported_type_names);
 
     for (key, span) in collect_syntax_positive_trait_impl_keys(module, &imported_type_refs) {
         if let Some(previous) = seen.get(&key) {
@@ -485,7 +506,7 @@ pub(super) fn check_syntax_trait_impl_signatures(
     let mut diagnostics = Vec::new();
     let mut inheritance_cache: HashMap<String, Option<HashMap<String, TraitMethodSignature>>> =
         HashMap::new();
-    let imported_type_refs = imported_type_text_refs(imported_type_names);
+    let imported_type_refs = conformance_type_text_refs(module, imported_type_names);
 
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::TraitImpl {
@@ -511,6 +532,7 @@ pub(super) fn check_syntax_trait_impl_signatures(
                 trait_map,
                 alias_names,
                 aliases,
+                type_refs: &imported_type_refs,
                 require_implementation: module.source_kind
                     != crate::terlan_syntax::SyntaxSourceKind::Interface,
             },
@@ -559,6 +581,26 @@ pub(super) fn imported_type_text_refs(
             )
         })
         .collect()
+}
+
+/// Builds the canonical type-name surface used by source conformance checks.
+///
+/// Imported and locally declared types must use the same provider-qualified
+/// identity. Otherwise a trait method that spells its result as
+/// `module.Type[T]` rejects an implementation returning the equivalent local
+/// `Type[T]`.
+fn conformance_type_text_refs(
+    module: &SyntaxModuleOutput,
+    imported_type_names: &HashMap<String, QualifiedTypeName>,
+) -> HashMap<String, String> {
+    let mut refs = imported_type_text_refs(imported_type_names);
+    for name in collect_syntax_type_names(module) {
+        refs.insert(
+            name.clone(),
+            crate::terlan_hir::public_type_path(&module.module_name, &name),
+        );
+    }
+    refs
 }
 
 /// Returns a declaration's type name and `implements` list when present.

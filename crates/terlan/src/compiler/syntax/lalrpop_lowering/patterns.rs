@@ -150,10 +150,7 @@ pub(super) fn lower_pattern(
             binary_layout::validate(context, node, &endian, &fields)?;
             Ok(Pattern::BinaryLayout { endian, fields })
         }
-        _ => Err(context.error(
-            node,
-            format!("generated node {:?} is not a pattern", node.kind),
-        )),
+        _ => Err(context.error(node, "this syntax cannot be used as a pattern".to_string())),
     }
 }
 
@@ -362,9 +359,10 @@ fn lower_fields(
     nodes
         .iter()
         .map(|field| {
-            let value = field.children.first().ok_or_else(|| {
-                context.error(field, "generated pattern field is missing its value")
-            })?;
+            let value = field
+                .children
+                .first()
+                .ok_or_else(|| context.error(field, "expected a value for this pattern field"))?;
             let raw_key = field.text.clone().unwrap_or_default();
             Ok(MapField {
                 key: unquote(&raw_key).unwrap_or(raw_key),
@@ -383,14 +381,7 @@ fn require_children(
     if node.children.len() == expected {
         Ok(())
     } else {
-        Err(context.error(
-            node,
-            format!(
-                "generated {:?} node has {} children; expected {expected}",
-                node.kind,
-                node.children.len()
-            ),
-        ))
+        Err(context.error(node, "this pattern is incomplete or malformed".to_string()))
     }
 }
 

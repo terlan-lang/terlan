@@ -36,7 +36,7 @@ pub(super) fn run_discovered_terlan_vm_tests(
     )?
     .spawn_shard()?;
     for test in tests {
-        let qualified_name = format!("{module_name}.{}", test.name);
+        let qualified_name = test_entry(&native, module_name, &test.name);
         if !native.has_export(&qualified_name, 0) {
             return Err(format!(
                 "error[test.aot_export_missing]: native image does not contain `{qualified_name}/0`; runtime CoreIR interpretation has been removed"
@@ -58,7 +58,7 @@ pub(super) fn run_discovered_terlan_vm_tests(
         if capture_case_entries {
             native.start_callable_coverage();
         }
-        let qualified_name = format!("{module_name}.{}", test.name);
+        let qualified_name = test_entry(&native, module_name, &test.name);
         if let Some((warmup, samples)) = benchmark {
             let result = run_benchmark_case(
                 &mut native,
@@ -176,6 +176,18 @@ struct BenchmarkMeasurement {
     p95_nanoseconds: u128,
 }
 
+fn test_entry(native: &PureNativeExecutionShard, module: &str, name: &str) -> String {
+    let diagnostic = format!(
+        "{module}.{}",
+        crate::compiler::native_ir::test_assertion_entry(name)
+    );
+    if native.has_export(&diagnostic, 0) {
+        diagnostic
+    } else {
+        format!("{module}.{name}")
+    }
+}
+
 fn execute_boolean_case(
     native: &mut PureNativeExecutionShard,
     package_helpers: &mut VmPackageNativeHelpers,
@@ -184,6 +196,22 @@ fn execute_boolean_case(
     match execute_call(native, package_helpers, qualified_name, &[]) {
         Ok(ReplValue::Bool(true)) => Ok(()),
         Ok(ReplValue::Bool(false)) => Err("assertion returned false".to_string()),
+        Ok(ReplValue::Tuple(values)) if values.len() == 3 => match &values[0] {
+            ReplValue::Atom(kind) if kind == "test_assert_equal" => Err(format!(
+                "assertion failed\n  expected: {}\n     found: {}",
+                values[1].render(),
+                values[2].render(),
+            )),
+            ReplValue::Atom(kind) if kind == "test_assert_not_equal" => Err(format!(
+                "assertion failed\n  expected: a value different from {}\n     found: {}",
+                values[1].render(),
+                values[2].render(),
+            )),
+            _ => Err(format!(
+                "unexpected test result: {}",
+                ReplValue::Tuple(values).render()
+            )),
+        },
         Ok(value) => Err(format!("unexpected test result: {}", value.render())),
         Err(message) => Err(message.to_string()),
     }

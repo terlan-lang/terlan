@@ -3,9 +3,8 @@ use super::*;
 /// Infers a local named call.
 ///
 /// Inputs:
-/// - `expr`: call expression without an explicit remote qualifier.
-/// - `arg_types`: inferred argument types.
-/// - `type_args`: explicit call-site type arguments.
+/// - `function_name`: call target without a remote qualifier.
+/// - `arguments`: argument types, syntax, names, and explicit type arguments.
 /// - `ctx`, `subst`, and `errors`: active inference state.
 ///
 /// Output:
@@ -16,13 +15,17 @@ use super::*;
 ///   receiver forms, and intrinsics in source-call priority order.
 pub(super) fn infer_syntax_local_call(
     function_name: &str,
-    arg_types: &[Type],
-    type_args: &[SyntaxTypeOutput],
-    arg_names: &[Option<String>],
+    arguments: SyntaxCallArguments<'_>,
     ctx: &ExprInferContext,
     subst: &mut HashMap<TypeVarId, Type>,
     errors: &mut Vec<String>,
 ) -> Type {
+    let SyntaxCallArguments {
+        types: arg_types,
+        type_args,
+        names: arg_names,
+        ..
+    } = arguments;
     if let Some(scheme) = builtin_call(function_name, arg_types.len()) {
         if let Err(message) =
             infer_function_with_bounds(&scheme, Some(function_name), arg_types, ctx, subst)
@@ -32,15 +35,9 @@ pub(super) fn infer_syntax_local_call(
         return scheme.ret;
     }
 
-    if let Some(ty) = infer_syntax_imported_function_call(
-        function_name,
-        arg_types,
-        type_args,
-        arg_names,
-        ctx,
-        subst,
-        errors,
-    ) {
+    if let Some(ty) =
+        infer_syntax_imported_function_call(function_name, arguments, ctx, subst, errors)
+    {
         return ty;
     }
 

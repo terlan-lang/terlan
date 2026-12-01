@@ -111,6 +111,33 @@ pub(in crate::compiler::native_ir) fn bind_pattern_types(
     }
 }
 
+pub(in crate::compiler::native_ir) fn bind_pattern_types_with_templates(
+    pattern: &CorePattern,
+    ty: &CoreType,
+    variables: &mut HashMap<String, CoreType>,
+    templates: &super::CallableTemplates,
+    module: &str,
+) {
+    let nominal = templates.nominal_inferred_type(ty.clone(), module);
+    if nominal != *ty {
+        bind_pattern_types(pattern, &nominal, variables);
+        return;
+    }
+    if matches!(
+        ty,
+        CoreType::Apply { constructor, .. }
+            if matches!(constructor.rsplit('.').next(), Some("Option" | "Result"))
+    ) {
+        // Keep the checked generic payload application intact. Expanding a
+        // Result/Option payload before binding its constructor pattern erases
+        // nominal arguments needed by the next receiver or trait dispatch.
+        bind_pattern_types(pattern, ty, variables);
+        return;
+    }
+    let structural = templates.pattern_type(ty, module);
+    bind_pattern_types(pattern, &structural, variables);
+}
+
 pub(in crate::compiler::native_ir) fn structural_tuple_variant(
     patterns: &[CorePattern],
     ty: &CoreType,
@@ -230,12 +257,20 @@ fn constructor_argument_types<'a>(ty: &'a CoreType, name: &str) -> Option<Vec<&'
         CoreType::Union(variants) => variants.as_slice(),
         other => std::slice::from_ref(other),
     };
-    variants.iter().find_map(|variant| {
+    let arguments = |variant: &'a CoreType, expected: &str, allow_prefix: bool| {
         let CoreType::Tuple(elements) = variant else {
             return None;
         };
         let tag = tuple_element_type(elements.first()?)?;
-        if !matches!(tag, CoreType::AtomLiteral(actual) if actual == &expected_tag) {
+        let CoreType::AtomLiteral(actual) = tag else {
+            return None;
+        };
+        if actual != expected
+            && !(allow_prefix
+                && actual
+                    .strip_suffix(expected)
+                    .is_some_and(|prefix| prefix.ends_with('_')))
+        {
             return None;
         }
         elements
@@ -243,7 +278,18 @@ fn constructor_argument_types<'a>(ty: &'a CoreType, name: &str) -> Option<Vec<&'
             .skip(1)
             .map(tuple_element_type)
             .collect::<Option<Vec<_>>>()
-    })
+    };
+    if let Some(exact) = variants
+        .iter()
+        .find_map(|variant| arguments(variant, &expected_tag, false))
+    {
+        return Some(exact);
+    }
+    let mut prefixed = variants
+        .iter()
+        .filter_map(|variant| arguments(variant, &expected_tag, true));
+    let selected = prefixed.next()?;
+    prefixed.next().is_none().then_some(selected)
 }
 
 fn constructor_tag(name: &str) -> String {

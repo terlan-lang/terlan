@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::compiler::native_ir::free_clause_variables;
 use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreModule};
 
 /// Computes the function set that direct JavaScript emission must include.
@@ -10,13 +11,11 @@ use crate::terlan_typeck::{CoreExpr, CoreFunction, CoreModule};
 ///
 /// Output:
 /// - Set of function names reachable from public functions through local CoreIR
-///   calls.
+///   calls and function values.
 ///
 /// Transformation:
 /// - Builds a name index, seeds traversal from public functions, recursively
-///   follows `CoreExpr::Call` edges that target functions in the same module,
-///   and ignores unused private functions so unsupported dead helpers do not
-///   force the direct backend to fall back.
+///   follows calls and lexically free function references in the same module.
 pub(super) fn reachable_direct_function_names(module: &CoreModule) -> BTreeSet<String> {
     let functions_by_name = module
         .functions
@@ -39,8 +38,17 @@ pub(super) fn reachable_direct_function_names(module: &CoreModule) -> BTreeSet<S
             continue;
         };
         for clause in &function.clauses {
-            if let Some(expr) = clause.body.core_expr.as_ref() {
+            let guard = clause
+                .guard
+                .as_ref()
+                .and_then(|guard| guard.core_expr.as_ref());
+            for expr in guard.into_iter().chain(clause.body.core_expr.as_ref()) {
                 collect_core_expr_local_calls(expr, &functions_by_name, &mut pending);
+                pending.extend(
+                    free_clause_variables(function, clause, expr)
+                        .into_iter()
+                        .filter(|name| functions_by_name.contains_key(name.as_str())),
+                );
             }
         }
     }

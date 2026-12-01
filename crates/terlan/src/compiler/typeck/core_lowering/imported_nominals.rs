@@ -3,6 +3,35 @@
 use super::*;
 
 pub(super) fn qualify(core: &mut CoreModule, resolved: &ResolvedModule) {
+    use crate::support::js_binding_registry::{
+        METHOD_APPLICATION_BOUND, RECORD_CONDITIONAL_FIELD_TYPE_BOUND, RECORD_FIELD_TYPE_BOUND,
+        RECORD_KEY_DEPENDENT_FIELD_BOUND, RECORD_PROPERTY_TYPE_BOUND,
+        RECORD_RECORD_PROPERTY_TYPE_BOUND, RECORD_STRING_KEY_BOUND, RECORD_WRITABLE_KEY_BOUND,
+    };
+    let binding_proof_traits = resolved
+        .imported_traits
+        .iter()
+        .filter_map(|(local, item)| {
+            [
+                METHOD_APPLICATION_BOUND,
+                RECORD_CONDITIONAL_FIELD_TYPE_BOUND,
+                RECORD_FIELD_TYPE_BOUND,
+                RECORD_KEY_DEPENDENT_FIELD_BOUND,
+                RECORD_PROPERTY_TYPE_BOUND,
+                RECORD_RECORD_PROPERTY_TYPE_BOUND,
+                RECORD_STRING_KEY_BOUND,
+                RECORD_WRITABLE_KEY_BOUND,
+            ]
+            .into_iter()
+            .find(|bound| {
+                bound
+                    .strip_prefix(&item.source_module)
+                    .and_then(|name| name.strip_prefix('.'))
+                    == Some(item.source_name.as_str())
+            })
+            .map(|bound| (local, bound))
+        })
+        .collect::<HashMap<_, _>>();
     let singletons = singleton_types(resolved);
     let imported_aliases = imported_type_aliases(resolved);
     let mut names = resolved
@@ -12,6 +41,8 @@ pub(super) fn qualify(core: &mut CoreModule, resolved: &ResolvedModule) {
             let provider = resolved.interface_map.get(&imported.source_module)?;
             (provider.struct_fields.contains_key(&imported.source_name)
                 || provider.opaque_types.contains(&imported.source_name)
+                || (imported.source_module == "std.js.String"
+                    && imported.source_name == "JsString")
                 || (local != &imported.source_name
                     && imported_aliases
                         .get(local)
@@ -41,7 +72,7 @@ pub(super) fn qualify(core: &mut CoreModule, resolved: &ResolvedModule) {
             );
         }
     }
-    if names.is_empty() && singletons.is_empty() {
+    if names.is_empty() && singletons.is_empty() && binding_proof_traits.is_empty() {
         return;
     }
     for declaration in &mut core.types {
@@ -51,6 +82,11 @@ pub(super) fn qualify(core: &mut CoreModule, resolved: &ResolvedModule) {
     }
     for function in &mut core.functions {
         for bound in &mut function.generic_bounds {
+            if let CoreType::Apply { constructor, .. } = bound {
+                if let Some(bound) = binding_proof_traits.get(constructor) {
+                    *constructor = (*bound).to_owned();
+                }
+            }
             qualify_type(bound, &names, &singletons, &function.generic_params);
         }
         for ty in function

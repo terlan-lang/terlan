@@ -172,6 +172,15 @@ pub struct CoreTypeDecl {
     pub core_body: Option<CoreType>,
 }
 
+impl CoreTypeDecl {
+    pub(crate) fn parameter_names(&self) -> Vec<String> {
+        self.params
+            .iter()
+            .map(|parameter| super::variance::normalize_type_param_name(parameter))
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 /// Core visibility for declarations.
 ///
@@ -226,6 +235,15 @@ pub struct CoreTraitMethodIdentity {
     /// Checked implementation arguments, distinct from method-generic arguments.
     pub type_args: Vec<CoreType>,
     pub method: String,
+}
+
+impl CoreFunction {
+    pub(crate) fn generic_parameter_names(&self) -> Vec<String> {
+        self.generic_params
+            .iter()
+            .map(|parameter| super::variance::normalize_type_param_name(parameter))
+            .collect()
+    }
 }
 
 impl CoreTraitMethodIdentity {

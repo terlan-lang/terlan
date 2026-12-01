@@ -3,6 +3,7 @@
  *
  * JavaScript signatures can use `JsString` to document their host type.
  * Terlan code passes and receives ordinary `String` values.
+ * Use the core string receiver methods directly; no interop conversion is needed.
  */
 module std.js.String.
 
@@ -15,21 +16,3 @@ pub type JsString = String.
  * A JavaScript string with the exact spelling identified by `Value`.
  */
 pub opaque type Literal[Value].
-
-/**
- * Returns the string unchanged. Existing callers can keep this spelling.
- */
-pub from_core(value: String): JsString ->
-    native.
-
-/**
- * Returns the string unchanged. Existing callers can keep this spelling.
- */
-pub (value: JsString) to_core(): String ->
-    native.
-
-/**
- * Returns the string unchanged.
- */
-pub (value: JsString) to_string(): String ->
-    value.to_core().

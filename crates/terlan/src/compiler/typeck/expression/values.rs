@@ -98,7 +98,7 @@ fn infer_unique_imported_function_value(
     if scheme
         .bounds
         .iter()
-        .any(|bound| is_js_callable_bound(&bound.trait_name))
+        .any(|bound| requires_js_specialization(&bound.trait_name, ctx))
     {
         errors.push(format!(
             "function value `{name}` requires a checked callable specialization"
@@ -222,7 +222,7 @@ fn infer_unique_local_function_value(
     if first
         .bounds
         .iter()
-        .any(|bound| is_js_callable_bound(&bound.trait_name))
+        .any(|bound| requires_js_specialization(&bound.trait_name, ctx))
     {
         errors.push(format!(
             "function value `{name}` requires a checked callable specialization"

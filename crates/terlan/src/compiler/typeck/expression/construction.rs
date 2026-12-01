@@ -279,6 +279,60 @@ pub(super) fn infer_syntax_field_access(
             Type::Dynamic
         });
     }
+    infer_field_on_type(receiver, field, ctx, errors)
+}
+
+/// Looks up a public, required field of a concrete record passed to a host API.
+pub(super) fn public_record_field(
+    record: Type,
+    field: &str,
+    ctx: &ExprInferContext,
+) -> Option<Type> {
+    match record {
+        Type::Map(fields) => fields
+            .into_iter()
+            .find(|entry| {
+                entry.required
+                    && crate::support::js_binding_registry::record_key_matches(&entry.key, field)
+            })
+            .map(|entry| entry.value),
+        Type::Named {
+            ref module,
+            ref name,
+            ref args,
+        } if !field.starts_with('#') => {
+            let mut errors = Vec::new();
+            let result = if let Some(module) = module
+                .as_deref()
+                .filter(|owner| *owner != ctx.current_module)
+            {
+                infer_qualified_interface_struct_field(
+                    module,
+                    name,
+                    args,
+                    field,
+                    false,
+                    ctx,
+                    &mut errors,
+                )?
+            } else {
+                if !ctx.struct_schemes.contains_key(name) && !ctx.struct_fields.contains_key(name) {
+                    return None;
+                }
+                infer_field_on_type(record, field, ctx, &mut errors)
+            };
+            errors.is_empty().then_some(result)
+        }
+        _ => None,
+    }
+}
+
+fn infer_field_on_type(
+    receiver: Type,
+    field: &str,
+    ctx: &ExprInferContext,
+    errors: &mut Vec<String>,
+) -> Type {
     match receiver {
         Type::Named { name, .. } if name == "Markdown" => match field {
             "raw" => Type::Binary,
@@ -553,7 +607,7 @@ fn infer_imported_module_member_function_value(
     if scheme
         .bounds
         .iter()
-        .any(|bound| is_js_callable_bound(&bound.trait_name))
+        .any(|bound| requires_js_specialization(&bound.trait_name, ctx))
     {
         errors.push(format!(
             "module-member function value `{module_alias}.{member}` requires a checked callable specialization"
@@ -655,7 +709,7 @@ pub(super) fn infer_imported_module_member_function_value_with_expected(
         let callable_bound = scheme
             .bounds
             .iter()
-            .any(|bound| is_js_callable_bound(&bound.trait_name));
+            .any(|bound| requires_js_specialization(&bound.trait_name, ctx));
         if matches_expected
             && (!callable_bound
                 || check_function_call_bounds(

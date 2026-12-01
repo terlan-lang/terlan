@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use crate::runtime::native_image::managed::{
-    managed_binary_semantic_id, managed_bytes_semantic_id, managed_string_semantic_id, ActorHeap,
+    decode_field_word, managed_binary_semantic_id, managed_bytes_semantic_id,
+    managed_erased_value_semantic_id, managed_string_semantic_id, ActorHeap,
     ManagedAggregateDescriptor, ManagedClosureDescriptor, ManagedCollectionKind, ManagedFieldType,
     ManagedFieldValue, SemanticTypeId, TvmRef,
 };
@@ -15,6 +16,7 @@ use super::{
 };
 
 pub(super) enum Shape<'a> {
+    Erased,
     Aggregate(&'a ManagedAggregateDescriptor),
     Closure(Arc<ManagedClosureDescriptor>),
     List,
@@ -165,6 +167,10 @@ fn traverse<'a>(
 
 fn finish(shape: Shape<'_>, fields: Vec<ReplValue>) -> VmRuntimeResult<ReplValue> {
     Ok(match shape {
+        Shape::Erased => fields
+            .into_iter()
+            .next()
+            .ok_or("boxed value has no payload")?,
         Shape::Aggregate(descriptor) => public_aggregate(descriptor, fields),
         Shape::Closure(descriptor) => ReplValue::Closure(Arc::new(NativeClosureValue {
             descriptor,
@@ -192,6 +198,35 @@ fn read_children<'a>(
     semantic: SemanticTypeId,
     reference: TvmRef<()>,
 ) -> VmRuntimeResult<Children<'a>> {
+    if semantic == managed_erased_value_semantic_id().map_err(|error| error.to_string())? {
+        use crate::runtime::native_image::TvmBoundaryType;
+        let (ty, word) = heap
+            .erased_value(reference.cast())
+            .map_err(|error| error.to_string())?;
+        let ty = match ty {
+            TvmBoundaryType::Unit => ManagedFieldType::Unit,
+            TvmBoundaryType::Bool => ManagedFieldType::Bool,
+            TvmBoundaryType::Int => ManagedFieldType::Int,
+            TvmBoundaryType::Float => ManagedFieldType::Float,
+            TvmBoundaryType::Atom => ManagedFieldType::Atom,
+            TvmBoundaryType::String => ManagedFieldType::Reference(managed_string_semantic_id()),
+            TvmBoundaryType::Bytes => ManagedFieldType::Reference(managed_bytes_semantic_id()),
+            TvmBoundaryType::Binary => ManagedFieldType::Reference(managed_binary_semantic_id()),
+            TvmBoundaryType::Managed(identity) => {
+                ManagedFieldType::Reference(SemanticTypeId::from_bytes(identity))
+            }
+            TvmBoundaryType::Json | TvmBoundaryType::NativeResource(_) => {
+                return Err("cannot display this boxed value".into())
+            }
+        };
+        return Ok(Children {
+            shape: Shape::Erased,
+            fields: vec![(
+                ty,
+                decode_field_word(ty, word).map_err(|error| error.to_string())?,
+            )],
+        });
+    }
     if metadata.is_closure(semantic) {
         return closures::read(heap, metadata, semantic, reference);
     }

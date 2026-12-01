@@ -1,0 +1,387 @@
+//! Carries checked foreign receiver projections into Core lowering.
+
+use super::observation_guard::ObservationGuard;
+use super::types::ArraySize;
+use super::*;
+use crate::support::js_binding_registry::FixedKeyOperation;
+
+#[derive(Eq, Hash, PartialEq)]
+struct CallSite {
+    start: usize,
+    end: usize,
+    method: String,
+    arity: usize,
+    qualifier: Option<String>,
+    receiver_syntax: bool,
+}
+
+impl CallSite {
+    fn new(expr: &SyntaxExprOutput) -> Option<Self> {
+        let callee = expr.children.first()?;
+        let receiver_syntax = expr.remote.is_none() && callee.kind == SyntaxExprKind::FieldAccess;
+        if expr.kind != SyntaxExprKind::Call
+            || expr.span.start >= expr.span.end
+            || (!receiver_syntax
+                && !matches!(callee.kind, SyntaxExprKind::Atom | SyntaxExprKind::Var))
+        {
+            return None;
+        }
+        Some(Self {
+            start: expr.span.start,
+            end: expr.span.end,
+            method: callee.text.clone()?,
+            arity: expr.children.len() - 1,
+            qualifier: expr.remote.clone(),
+            receiver_syntax,
+        })
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct ReceiverCalls {
+    sites: HashMap<CallSite, Option<CapturedReceiverCall>>,
+    host_arrays: HashMap<CallSite, Vec<(SyntaxExprOutput, Option<HostArrayArguments>)>>,
+    lowered_host_arrays: Vec<HostArrayArgument>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct HostArrayArgument {
+    pub(super) conversion: Option<HostArrayConversion>,
+    pub(super) option_layers: usize,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum HostArrayConversion {
+    FromList {
+        input: CoreType,
+        output: CoreType,
+    },
+    TuplePack {
+        operation: String,
+        parameters: Vec<CoreType>,
+        output: CoreType,
+    },
+}
+
+pub(super) type HostArrayArguments = Vec<(usize, HostArrayArgument)>;
+
+pub(super) fn record_host_array_arguments(expr: &SyntaxExprOutput, arguments: HostArrayArguments) {
+    if arguments.is_empty() {
+        return;
+    }
+    ACTIVE.with(|active| {
+        let mut active = active.borrow_mut();
+        let (Some(calls), Some(site)) = (active.as_mut(), CallSite::new(expr)) else {
+            return;
+        };
+        let entries = calls.host_arrays.entry(site).or_default();
+        if let Some((_, previous)) = entries.iter_mut().find(|(source, _)| source == expr) {
+            if previous.as_ref() != Some(&arguments) {
+                *previous = None;
+            }
+        } else {
+            entries.push((expr.clone(), Some(arguments)));
+        }
+    });
+}
+
+pub(super) fn host_array_arguments(expr: &SyntaxExprOutput) -> Option<HostArrayArguments> {
+    ACTIVE.with(|active| {
+        let active = active.borrow();
+        let calls = active.as_ref()?;
+        if calls.host_arrays.is_empty() {
+            return None;
+        }
+        let entries = calls.host_arrays.get(&CallSite::new(expr)?)?;
+        entries.iter().find(|(source, _)| source == expr)?.1.clone()
+    })
+}
+
+pub(super) fn has_host_array_arguments() -> bool {
+    ACTIVE.with(|active| {
+        active
+            .borrow()
+            .as_ref()
+            .is_some_and(|calls| !calls.host_arrays.is_empty())
+    })
+}
+
+pub(super) fn insert_lowered_host_array(argument: HostArrayArgument) -> Option<usize> {
+    ACTIVE.with(|active| {
+        let mut active = active.borrow_mut();
+        let calls = active.as_mut()?;
+        let index = calls.lowered_host_arrays.len();
+        calls.lowered_host_arrays.push(argument);
+        Some(index)
+    })
+}
+
+pub(super) fn lowered_host_array(index: usize) -> Option<HostArrayArgument> {
+    ACTIVE.with(|active| {
+        active
+            .borrow()
+            .as_ref()?
+            .lowered_host_arrays
+            .get(index)
+            .cloned()
+    })
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum CapturedReceiverCall {
+    Adapter(ReceiverCall),
+    Overload(ReceiverCall, Vec<usize>),
+    Indexed(CoreIntrinsicCall),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct ReceiverCall {
+    pub(super) module: String,
+    pub(super) function: String,
+    pub(super) fixed_keys: Option<&'static FixedKeyOperation>,
+    pub(super) type_arguments: Vec<CoreType>,
+    pub(super) argument_casts: Vec<(usize, CoreType)>,
+    pub(super) callback_parameters: Vec<(usize, Vec<Option<CoreType>>)>,
+}
+
+impl ReceiverCall {
+    pub(super) fn new(
+        module: &str,
+        function: &str,
+        fixed_keys: Option<&'static FixedKeyOperation>,
+        type_arguments: Vec<CoreType>,
+        arguments: impl Iterator<Item = (usize, Type)>,
+    ) -> Self {
+        let callback_parameters = arguments
+            .filter_map(|(index, ty)| {
+                let Type::Function { params, .. } = ty else {
+                    return None;
+                };
+                let parameters = params.iter().map(checked_parameter_type).collect();
+                Some((index, parameters))
+            })
+            .collect();
+        Self {
+            module: module.into(),
+            function: function.into(),
+            fixed_keys,
+            type_arguments,
+            argument_casts: Vec::new(),
+            callback_parameters,
+        }
+    }
+}
+
+thread_local! {
+    static ACTIVE: RefCell<Option<ReceiverCalls>> = const { RefCell::new(None) };
+}
+
+fn activate(calls: ReceiverCalls) -> ObservationGuard {
+    let previous = ACTIVE.with(|active| active.replace(Some(calls)));
+    ObservationGuard::new(move || {
+        ACTIVE.with(|active| active.replace(previous));
+    })
+}
+
+pub(crate) fn capture<T>(action: impl FnOnce() -> T) -> (T, ReceiverCalls) {
+    let _restore = activate(ReceiverCalls::default());
+    let result = action();
+    let calls = ACTIVE.with(|active| active.take().unwrap_or_default());
+    (result, calls)
+}
+
+impl ReceiverCalls {
+    pub(crate) fn lower<T>(self, action: impl FnOnce() -> T) -> T {
+        let _restore = activate(self);
+        action()
+    }
+}
+
+pub(super) fn record(expr: &SyntaxExprOutput, call: Option<ReceiverCall>) {
+    if expr.arg_names.iter().any(Option::is_some)
+        || (!expr.type_args.is_empty()
+            && expr.remote.is_none()
+            && expr
+                .children
+                .first()
+                .is_some_and(|callee| callee.kind == SyntaxExprKind::FieldAccess))
+    {
+        return;
+    }
+    record_capture(expr, call.map(CapturedReceiverCall::Adapter));
+}
+
+pub(super) fn record_overload(expr: &SyntaxExprOutput, call: Option<(ReceiverCall, Vec<usize>)>) {
+    record_capture(
+        expr,
+        call.map(|(call, order)| CapturedReceiverCall::Overload(call, order)),
+    );
+}
+
+pub(super) fn record_indexed(
+    expr: &SyntaxExprOutput,
+    operation: String,
+    receiver: &Type,
+    result: &Type,
+    type_parameters: &HashMap<TypeVarId, &str>,
+) -> bool {
+    if expr.arg_names.iter().any(Option::is_some) {
+        return false;
+    }
+    let call = checked_type(receiver, type_parameters)
+        .zip(checked_type(result, type_parameters))
+        .map(|(receiver, return_type)| {
+            CapturedReceiverCall::Indexed(CoreIntrinsicCall {
+                id: CoreIntrinsicId::NativeOperation {
+                    operation,
+                    parameter_types: vec![receiver, CoreType::String],
+                },
+                args: Vec::new(),
+                return_type,
+                effects: CoreEffectSet {
+                    effects: vec!["js-host".into()],
+                },
+                span: expr.span.into(),
+            })
+        });
+    let checked = call.is_some();
+    record_capture(expr, call);
+    checked
+}
+
+fn record_capture(expr: &SyntaxExprOutput, call: Option<CapturedReceiverCall>) {
+    ACTIVE.with(|active| {
+        let mut active = active.borrow_mut();
+        let (Some(calls), Some(site)) = (active.as_mut(), CallSite::new(expr)) else {
+            return;
+        };
+        calls
+            .sites
+            .entry(site)
+            .and_modify(|previous| {
+                // Macro expansion and speculative inference can revisit a span.
+                if *previous != call {
+                    *previous = None;
+                }
+            })
+            .or_insert(call);
+    });
+}
+
+pub(super) fn selected(expr: &SyntaxExprOutput) -> Option<CapturedReceiverCall> {
+    ACTIVE.with(|active| {
+        let active = active.borrow();
+        let call = active
+            .as_ref()?
+            .sites
+            .get(&CallSite::new(expr)?)?
+            .as_ref()?;
+        match call {
+            CapturedReceiverCall::Indexed(_) | CapturedReceiverCall::Overload(_, _) => {
+                Some(call.clone())
+            }
+            CapturedReceiverCall::Adapter(adapter) => adapter
+                .fixed_keys
+                .is_none_or(|operation| {
+                    operation.agrees_with_source_literals(expr.children.iter().skip(1).map(
+                        |argument| {
+                            (argument.kind == SyntaxExprKind::Binary)
+                                .then_some(argument.text.as_deref())
+                                .flatten()
+                        },
+                    ))
+                })
+                .then(|| call.clone()),
+        }
+    })
+}
+
+pub(super) fn has_indexed_call(expr: &SyntaxExprOutput) -> bool {
+    ACTIVE.with(|active| {
+        let active = active.borrow();
+        let Some((calls, site)) = active.as_ref().zip(CallSite::new(expr)) else {
+            return false;
+        };
+        matches!(
+            calls.sites.get(&site),
+            Some(Some(CapturedReceiverCall::Indexed(_)))
+        )
+    })
+}
+
+pub(super) fn checked_parameter_type(ty: &Type) -> Option<CoreType> {
+    checked_type(ty, &HashMap::new())
+}
+
+pub(super) fn checked_type(
+    ty: &Type,
+    type_parameters: &HashMap<TypeVarId, &str>,
+) -> Option<CoreType> {
+    let items = |types: &[Type]| {
+        types
+            .iter()
+            .map(|ty| checked_type(ty, type_parameters))
+            .collect::<Option<Vec<_>>>()
+    };
+    Some(match ty {
+        Type::Var(id) => CoreType::Named(normalize_type_param_name(type_parameters.get(id)?)),
+        Type::Placeholder | Type::Apply { .. } | Type::Existential { .. } => {
+            return None;
+        }
+        Type::Array {
+            size: ArraySize::Param(_),
+            ..
+        } => return None,
+        Type::LiteralAtom(atom) => CoreType::AtomLiteral(atom.clone()),
+        Type::Named { module, name, args } => {
+            let name = module.as_ref().map_or_else(
+                || name.clone(),
+                |module| crate::terlan_hir::public_type_path(module, name),
+            );
+            if args.is_empty() {
+                CoreType::Named(name)
+            } else {
+                CoreType::Apply {
+                    constructor: name,
+                    args: items(args)?,
+                }
+            }
+        }
+        Type::Array {
+            size: ArraySize::Known(size),
+            elem,
+        } => CoreType::Apply {
+            constructor: "Array".into(),
+            args: vec![
+                CoreType::Named(size.to_string()),
+                checked_type(elem, type_parameters)?,
+            ],
+        },
+        Type::List(item) => CoreType::List(Box::new(checked_type(item, type_parameters)?)),
+        Type::Tuple(tuple) => CoreType::Tuple(
+            items(tuple)?
+                .into_iter()
+                .map(CoreTupleTypeElem::Type)
+                .collect(),
+        ),
+        Type::Union(arms) => CoreType::Union(items(arms)?),
+        Type::Map(fields) => CoreType::Map(
+            fields
+                .iter()
+                .map(|field| {
+                    Some(CoreMapTypeField {
+                        key: field.key.clone(),
+                        operator: if field.required { ":" } else { "?:" }.into(),
+                        readonly: field.readonly,
+                        value: checked_type(&field.value, type_parameters)?,
+                    })
+                })
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        Type::Function { params, ret } => CoreType::Arrow {
+            params: items(params)?,
+            return_type: Box::new(checked_type(ret, type_parameters)?),
+        },
+        scalar => core_type_from_text(&pretty_type(scalar))?,
+    })
+}

@@ -134,6 +134,7 @@ fn late_callback_entries_close_nested_calls_idempotently() {
                     callee_continuation_id: 30,
                     callee_capture_count: 2,
                     continuation_id: 90,
+                    caller_value_start: 0,
                 }]
             );
         }
@@ -176,6 +177,7 @@ fn existing_callback_resume_routes_are_preserved() {
         callee_continuation_id: 30,
         callee_capture_count: 2,
         continuation_id: 30,
+        caller_value_start: 0,
     });
     let original = body.clone();
     close_call_contracts(&mut body, &HashMap::new(), &profile());

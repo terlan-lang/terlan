@@ -88,7 +88,7 @@ fn lower_declaration(
         Kind::RawMacro | Kind::ConfigDeclaration => data::lower_raw(context, node, docs),
         _ => Err(context.error(
             node,
-            format!("generated declaration {:?} has no lowering", node.kind),
+            "this declaration is not supported by the compiler".to_string(),
         )),
     }
 }

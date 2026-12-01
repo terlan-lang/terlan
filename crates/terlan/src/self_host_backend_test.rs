@@ -31,6 +31,7 @@ fn envelope(blocks: Vec<IrBlock>) -> BackendEnvelope {
                 capture_count: 0,
                 receiver_mutable: false,
                 receiver_command: false,
+                type_parameters: Vec::new(),
                 parameters: Vec::new(),
                 return_type: "Int".to_owned(),
                 blocks,

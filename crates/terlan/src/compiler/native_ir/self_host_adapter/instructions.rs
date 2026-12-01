@@ -52,15 +52,42 @@ pub(super) fn instruction_expression(
         return make_closure(instruction, module_name, values, functions);
     }
     let result_type = native_type(&instruction.type_name)?;
+    if instruction.opcode == "load-literal"
+        && matches!(result_type, NativeType::ManagedRef(_))
+        && instruction.operands.len() == 1
+    {
+        if let Some(variants) = functions.variants.as_ref() {
+            let mut constructor = instruction.clone();
+            constructor.opcode = "put-variant".to_owned();
+            constructor.operand_types = vec![None];
+            let expression =
+                super::super::self_host_managed_layouts::managed_instruction_expr_with_variants(
+                    &constructor,
+                    Vec::new(),
+                    Some(variants),
+                )?
+                .ok_or_else(|| {
+                    adapter_error(
+                        "literal",
+                        "managed nullary constructor has no variant lowering",
+                    )
+                })?;
+            return Ok((expression, result_type));
+        }
+    }
     if instruction.opcode == "get-map-elements" {
-        let source_name = instruction
+        let field_name = instruction
             .operands
             .first()
+            .ok_or_else(|| adapter_error("map_field", "get-map-elements has no field identity"))?;
+        let source_name = instruction
+            .operands
+            .get(1)
             .ok_or_else(|| adapter_error("map_field", "get-map-elements has no source operand"))?;
         let (source, source_type) = value_operand(source_name, values)?;
         let declared_source = instruction
             .operand_types
-            .first()
+            .get(1)
             .and_then(Option::as_deref)
             .ok_or_else(|| adapter_error("struct_field", "field source has no type evidence"))?;
         let constructor = declared_source
@@ -68,9 +95,6 @@ pub(super) fn instruction_expression(
             .map_or(declared_source, |(name, _)| name)
             .trim();
         if let Some(fields) = functions.structs.get(constructor) {
-            let field_name = instruction.operands.get(1).ok_or_else(|| {
-                adapter_error("struct_field", "field projection has no field identity")
-            })?;
             let field = fields.get(field_name).ok_or_else(|| {
                 adapter_error(
                     "struct_field",
@@ -150,16 +174,6 @@ pub(super) fn instruction_expression(
             .split_once('[')
             .map_or(instruction.type_name.as_str(), |(name, _)| name)
             .trim();
-        if constructor
-            .strip_prefix(module_name)
-            .and_then(|suffix| suffix.strip_prefix('.'))
-            .is_none()
-        {
-            return Err(adapter_error(
-                "struct_construct_visibility",
-                format!("cannot raw-construct non-local struct `{constructor}`"),
-            ));
-        }
         let declared = functions.structs.get(constructor).ok_or_else(|| {
             adapter_error(
                 "struct_construct",
@@ -304,14 +318,15 @@ pub(super) fn instruction_expression(
             NativeExpr::Not(Box::new(value))
         }
         "call-local" => local_call(instruction, module_name, result_type, values, functions)?,
-        "call-import" => imported_call(instruction, result_type, values, functions)?,
+        "call-import" => imported_call(instruction, module_name, result_type, values, functions)?,
         "call-local-mut-receiver" => {
             local_mutable_call(instruction, module_name, result_type, values, functions)?
         }
         "call-import-mut-receiver" => {
-            imported_mutable_call(instruction, result_type, values, functions)?
+            imported_mutable_call(instruction, module_name, result_type, values, functions)?
         }
         "call-value" => call_value(instruction, result_type, values)?,
+        "select" => select_expression(instruction, result_type, values)?,
         opcode => match binary_operator(opcode) {
             Some(operator) => binary_expression(instruction, operator, result_type, values)?,
             None => {

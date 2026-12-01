@@ -28,6 +28,16 @@ mod string_capture;
 use binary_layout::check_binary_layout_pattern;
 use string_capture::check_string_capture_pattern;
 
+fn binding_type<'a>(declared: &'a Type, expanded: &'a Type) -> &'a Type {
+    if declared != expanded && super::type_system::record_property_at::is_indexed_receiver(expanded)
+    {
+        // Indexed host calls use the declaration metadata for their record
+        // arguments, including keys and optional fields erased by alias expansion.
+        return declared;
+    }
+    expanded
+}
+
 /// Checks record-pattern field visibility against expression context metadata.
 /// Inputs:
 /// - `struct_name`: expected struct type name for the record pattern.
@@ -282,6 +292,7 @@ fn syntax_pattern_shape_type(pattern: &SyntaxPatternOutput) -> Type {
                     key: field.key.clone(),
                     value: syntax_pattern_shape_type(&field.value),
                     required: true,
+                    readonly: false,
                 })
                 .collect(),
         ),
@@ -322,6 +333,7 @@ pub(super) fn check_syntax_pattern(
     locals: &mut HashMap<String, Type>,
     subst: &mut HashMap<TypeVarId, Type>,
 ) -> Result<(), String> {
+    let declared = expected;
     let expected = apply_subst(&expand_type_aliases(expected, aliases), subst);
     if let Some(union) = pattern
         .text
@@ -345,14 +357,14 @@ pub(super) fn check_syntax_pattern(
         SyntaxPatternKind::Var => {
             locals.insert(
                 pattern.text.clone().unwrap_or_default(),
-                apply_subst(&expected, subst),
+                apply_subst(binding_type(declared, &expected), subst),
             );
             Ok(())
         }
         SyntaxPatternKind::Alias => {
             locals.insert(
                 pattern.text.clone().unwrap_or_default(),
-                apply_subst(&expected, subst),
+                apply_subst(binding_type(declared, &expected), subst),
             );
             let child = pattern
                 .children

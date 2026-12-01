@@ -239,6 +239,57 @@ fn substitute_type(value: &str, bindings: &BTreeMap<String, String>) -> String {
     format!("{base}[{arguments}]")
 }
 
+fn runtime_type_name(value: &str) -> bool {
+    matches!(
+        value,
+        "Atom"
+            | "Binary"
+            | "Bool"
+            | "Bytes"
+            | "Dynamic"
+            | "Float"
+            | "Int"
+            | "List"
+            | "Map"
+            | "Never"
+            | "Option"
+            | "Result"
+            | "String"
+            | "Unit"
+    )
+}
+
+fn qualify_interface_type(
+    value: &str,
+    type_parameters: &[String],
+    nominal_owners: &BTreeMap<String, Vec<String>>,
+) -> Result<String, String> {
+    let value = value.trim();
+    if type_parameters.iter().any(|parameter| parameter == value)
+        || runtime_type_name(value)
+        || value.contains('.')
+    {
+        return Ok(value.to_owned());
+    }
+    if let Some((base, arguments)) = generic_application(value) {
+        let qualified_base = qualify_interface_type(base, type_parameters, nominal_owners)?;
+        let qualified_arguments = arguments
+            .into_iter()
+            .map(|argument| qualify_interface_type(argument, type_parameters, nominal_owners))
+            .collect::<Result<Vec<_>, _>>()?
+            .join(", ");
+        return Ok(format!("{qualified_base}[{qualified_arguments}]"));
+    }
+    match nominal_owners.get(value).map(Vec::as_slice) {
+        None | Some([]) => Ok(value.to_owned()),
+        Some([canonical]) => Ok(canonical.clone()),
+        Some(candidates) => Err(format!(
+            "unqualified interface type `{value}` is ambiguous between {}",
+            candidates.join(", ")
+        )),
+    }
+}
+
 impl VariantCatalog {
     /// Validates a sidecar and indexes its layouts, returning any admission errors.
     pub fn from_document(document: VariantLayoutDocument) -> Result<Self, Vec<String>> {
@@ -280,6 +331,28 @@ impl VariantCatalog {
         }
     }
 
+    /// Returns unique short names for application-defined finite-sum owners.
+    pub fn canonical_owners(&self) -> BTreeMap<String, String> {
+        let mut canonical = BTreeMap::new();
+        let mut ambiguous = BTreeSet::new();
+        for owner in self.layouts.values().map(|layout| &layout.owner) {
+            let short = unqualified(owner);
+            match canonical.get(short) {
+                Some(previous) if previous != owner => {
+                    ambiguous.insert(short.to_owned());
+                }
+                None => {
+                    canonical.insert(short.to_owned(), owner.clone());
+                }
+                Some(_) => {}
+            }
+        }
+        for short in ambiguous {
+            canonical.remove(&short);
+        }
+        canonical
+    }
+
     /// Resolves a constructor against a subject type and substitutes generic payloads.
     /// Rejects unknown constructors, owner mismatches, and invalid type-argument counts.
     pub fn resolve(
@@ -288,10 +361,26 @@ impl VariantCatalog {
         constructor: &str,
         subject_type: &str,
     ) -> Result<ResolvedVariantLayout, VariantResolutionError> {
-        let layout = self
+        let layout = if let Some(layout) = self
             .layouts
             .get(&(owner.to_owned(), constructor.to_owned()))
-            .ok_or_else(|| format!("unknown variant constructor `{owner}.{constructor}`"))?;
+        {
+            layout
+        } else {
+            let mut candidates = self.layouts.values().filter(|layout| {
+                unqualified(&layout.owner) == unqualified(owner) && layout.name == constructor
+            });
+            let first = candidates
+                .next()
+                .ok_or_else(|| format!("unknown variant constructor `{owner}.{constructor}`"))?;
+            if candidates.next().is_some() {
+                return Err(format!(
+                    "variant constructor `{owner}.{constructor}` has an ambiguous owner"
+                )
+                .into());
+            }
+            first
+        };
         let subject_type = subject_type.trim();
         let (subject_base, subject_arguments) =
             generic_application(subject_type).unwrap_or((subject_type, Vec::new()));
@@ -352,6 +441,137 @@ impl VariantCatalog {
 /// Decodes a sidecar directly into backend-ready variant lookup authority.
 pub fn decode_catalog(source: &str) -> Result<VariantCatalog, Vec<String>> {
     decode(source).and_then(VariantCatalog::from_document)
+}
+
+/// Builds finite-sum authority from resolved v7 module interfaces.
+pub fn catalog_from_interfaces<'a>(
+    interfaces: impl IntoIterator<Item = &'a str>,
+) -> Result<VariantCatalog, Vec<String>> {
+    let mut grouped = BTreeMap::<String, Vec<VariantLayout>>::new();
+    let mut diagnostics = Vec::new();
+    let mut documents = Vec::new();
+    for source in interfaces {
+        let Some(header) = source.lines().next() else {
+            diagnostics.push("empty interface document".to_owned());
+            continue;
+        };
+        if !header.starts_with("interface\tterlan.self-host.interface-catalog/v7\t") {
+            diagnostics.push("unsupported interface catalog schema".to_owned());
+            continue;
+        }
+        let module_name = header.split('\t').nth(2).unwrap_or_default().trim();
+        documents.push((module_name, source));
+    }
+
+    let mut nominal_owners = BTreeMap::<String, Vec<String>>::new();
+    for (module_name, source) in &documents {
+        for line in source.lines().skip(1) {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            if fields.len() < 4
+                || fields[0] != "symbol"
+                || fields[2] != "-1"
+                || !matches!(fields[3], "struct" | "type")
+            {
+                continue;
+            }
+            let name = fields[1].trim();
+            if name.is_empty() || name.contains('.') {
+                continue;
+            }
+            nominal_owners
+                .entry(name.to_owned())
+                .or_default()
+                .push(format!("{module_name}.{name}"));
+        }
+    }
+    for owners in nominal_owners.values_mut() {
+        owners.sort();
+        owners.dedup();
+    }
+
+    for (module_name, source) in documents {
+        for line in source.lines().skip(1) {
+            let fields = line.split('\t').collect::<Vec<_>>();
+            if fields.len() < 8 || fields[0] != "symbol" || fields[3] != "type" {
+                continue;
+            }
+            let Ok(arity) = fields[2].parse::<i64>() else {
+                diagnostics.push(format!(
+                    "interface symbol `{}` has invalid arity `{}`",
+                    fields[1], fields[2]
+                ));
+                continue;
+            };
+            let owner = fields[4].trim();
+            if arity < 0 || owner.is_empty() || owner == "_" || fields[7].trim() != owner {
+                continue;
+            }
+            let canonical_owner = if matches!(owner, "Option" | "Result") || owner.contains('.') {
+                owner.to_owned()
+            } else {
+                format!("{module_name}.{owner}")
+            };
+            let variants = grouped.entry(canonical_owner.clone()).or_default();
+            let discriminant = match u32::try_from(variants.len()) {
+                Ok(value) => value,
+                Err(_) => {
+                    diagnostics.push(format!(
+                        "variant owner `{canonical_owner}` has too many constructors"
+                    ));
+                    continue;
+                }
+            };
+            let type_parameters = fields[5]
+                .split(',')
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            let mut payload_types = Vec::new();
+            let mut invalid_payload = false;
+            for name in fields[6]
+                .split(';')
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                match qualify_interface_type(name, &type_parameters, &nominal_owners) {
+                    Ok(name) => payload_types.push(OptionalType { known: true, name }),
+                    Err(error) => {
+                        diagnostics.push(format!(
+                            "variant `{canonical_owner}.{}` has invalid payload type `{name}`: {error}",
+                            fields[1]
+                        ));
+                        invalid_payload = true;
+                    }
+                }
+            }
+            if invalid_payload {
+                continue;
+            }
+            if payload_types.len() != arity as usize {
+                diagnostics.push(format!(
+                    "variant `{canonical_owner}.{}` declares arity {arity} but {} payload types",
+                    fields[1],
+                    payload_types.len()
+                ));
+                continue;
+            }
+            variants.push(VariantLayout {
+                owner: canonical_owner,
+                name: fields[1].to_owned(),
+                discriminant,
+                type_parameters,
+                payload_types,
+            });
+        }
+    }
+    if !diagnostics.is_empty() {
+        return Err(diagnostics);
+    }
+    VariantCatalog::from_document(VariantLayoutDocument {
+        schema: VARIANT_LAYOUT_SCHEMA.to_owned(),
+        variants: grouped.into_values().flatten().collect(),
+    })
 }
 
 #[cfg(test)]

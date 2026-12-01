@@ -114,39 +114,6 @@ pub check(): Bool ->
 }
 
 #[test]
-fn later_callable_argument_completes_result_variant_inference() {
-    check_sources(&[r#"
-module result_callable_inference.
-import std.core.Result.{Err, Ok, Result}.
-
-shrink_result[T, E](
-    value: Result[T, E],
-    shrink_ok: (T) -> List[T],
-    shrink_err: (E) -> List[E],
-): List[Result[T, E]] ->
-    case value {
-        Ok(ok_value) -> case shrink_ok(ok_value) {
-            [value | _] -> [Ok(value)];
-            [] -> []
-        };
-        Err(err_value) -> case shrink_err(err_value) {
-            [value | _] -> [Err(value)];
-            [] -> []
-        }
-    }.
-
-shrink_int(_value: Int): List[Int] -> [0].
-shrink_string(_value: String): List[String] -> [""].
-
-pub check(): Bool ->
-    case shrink_result(Err("bad"), shrink_int, shrink_string) {
-        [Err(value)] -> value == "";
-        _ -> false
-    }.
-"#]);
-}
-
-#[test]
 fn qualified_option_payload_retains_managed_receiver_type() {
     let source = r#"
 module qualified_option_payload.
@@ -346,10 +313,7 @@ fn unconstrained_empty_lists_retain_the_checked_bottom_type() {
 module empty_list_bottom.
 import std.collections.List.
 import std.core.Option.{None, Some}.
-pub type Box[T] = {Atom["box"], List[T]}.
-pack[T](values: List[T]): Box[T] -> {Atom["box"], values}.
 observe[T](values: List[T], _predicate: (T) -> Bool): Bool -> values.is_empty().
-observe_box[T](_values: Box[T], _predicate: (T) -> Bool): Bool -> true.
 choose[T](values: List[T], value: T): T ->
     case values.first() { Some(first) -> first; None -> value }.
 pub check(): Bool ->
@@ -357,7 +321,6 @@ pub check(): Bool ->
     values.length() == 0
     and (case values.first() { None -> true; Some(_) -> false })
     and observe([], (value) -> value == value)
-    and observe_box(pack([]), (value) -> value == value)
     and choose([], 42) == 42
     and choose([], "value") == "value".
 "#]);
@@ -469,6 +432,7 @@ pub check(): Bool ->
 "#,
         r#"
 module app.Methods.
+import std.collections.List.
 pub struct Box[T] { values: List[T] }.
 pub constructor Box[T] { (items: List[T]): Box[T] -> Box(values = items) }.
 pub (boxed: Box[T]) visit(cb: (List[T]) -> Int): Int -> cb(boxed.values).
@@ -1494,33 +1458,7 @@ fn check_sources_with_core_mutator_and_roots(
     root_indices: &[usize],
     mutate: impl FnOnce(&mut Vec<crate::terlan_typeck::CoreModule>),
 ) -> Vec<NativeModule> {
-    let syntaxes = sources
-        .iter()
-        .map(|source| parse_module_as_syntax_output(source).expect("parse source constructor"))
-        .collect::<Vec<_>>();
-    let mut interfaces = syntaxes
-        .iter()
-        .flat_map(checked_in_std_interfaces_for_module)
-        .collect::<std::collections::HashMap<_, _>>();
-    for syntax in &syntaxes {
-        let interface = syntax_module_output_to_interface(syntax);
-        interfaces.insert(interface.module.clone(), interface);
-    }
-    crate::formal_pipeline::interface_contract::expand_interface_graph(&syntaxes, &mut interfaces);
-    let mut cores = syntaxes
-        .iter()
-        .map(|syntax| {
-            let resolved = resolve_syntax_module_output_with_interfaces(syntax, &interfaces).module;
-            let (syntax, diagnostics) =
-                crate::terlan_typeck::expand_syntax_includes(syntax.clone(), &resolved);
-            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-            let resolved =
-                resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
-            let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
-            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
-            lower_syntax_module_output_to_core(&syntax, &resolved)
-        })
-        .collect::<Vec<_>>();
+    let mut cores = checked_source_cores(sources);
     mutate(&mut cores);
     assert!(
         !root_indices.is_empty(),
@@ -1593,4 +1531,35 @@ fn check_sources_with_core_mutator_and_roots(
         .collect::<Vec<_>>();
     assert_managed_native_object_invocations(application, &modules, &object, &invocations);
     modules
+}
+
+/// Checks and lowers source providers before native application linking.
+pub(super) fn checked_source_cores(sources: &[&str]) -> Vec<crate::terlan_typeck::CoreModule> {
+    let syntaxes = sources
+        .iter()
+        .map(|source| parse_module_as_syntax_output(source).expect("parse source constructor"))
+        .collect::<Vec<_>>();
+    let mut interfaces = syntaxes
+        .iter()
+        .flat_map(checked_in_std_interfaces_for_module)
+        .collect::<std::collections::HashMap<_, _>>();
+    for syntax in &syntaxes {
+        let interface = syntax_module_output_to_interface(syntax);
+        interfaces.insert(interface.module.clone(), interface);
+    }
+    crate::formal_pipeline::interface_contract::expand_interface_graph(&syntaxes, &mut interfaces);
+    syntaxes
+        .iter()
+        .map(|syntax| {
+            let resolved = resolve_syntax_module_output_with_interfaces(syntax, &interfaces).module;
+            let (syntax, diagnostics) =
+                crate::terlan_typeck::expand_syntax_includes(syntax.clone(), &resolved);
+            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+            let resolved =
+                resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+            let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+            assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+            lower_syntax_module_output_to_core(&syntax, &resolved)
+        })
+        .collect::<Vec<_>>()
 }

@@ -24,8 +24,28 @@ pub(super) struct TsInputManifest {
     pub(super) schema: String,
     pub(super) generator: TsInputGenerator,
     pub(super) target_profile: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) emit_interfaces: Option<bool>,
     pub(super) source_package: TsSourcePackage,
     pub(super) inputs: Vec<TsInputFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) module_exports: Vec<TsModuleExport>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) computed_aliases: Vec<TsComputedAlias>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub(super) struct TsComputedAlias {
+    pub(super) source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) module: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub(super) struct TsModuleExport {
+    pub(super) path: String,
+    pub(super) module: String,
+    pub(super) specifier: String,
 }
 
 /// Generator metadata recorded in a TypeScript input manifest.
@@ -144,6 +164,43 @@ pub(super) fn validate_ts_input_manifest(
     for input in &manifest.inputs {
         validate_input_file(repo_root, input)?;
     }
+    let mut modules = std::collections::BTreeSet::new();
+    for entry in &manifest.module_exports {
+        safe_repo_relative_path(&entry.path)?;
+        if manifest.generator.profile != "typescript-declarations"
+            || !entry.path.ends_with(".d.ts")
+            || !is_valid_terlan_namespace(&entry.module)
+            || !entry
+                .module
+                .rsplit_once('.')
+                .is_some_and(|(_, name)| name.starts_with(|first: char| first.is_ascii_uppercase()))
+            || !crate::support::js_binding_registry::valid_module_specifier(&entry.specifier)
+            || !modules.insert(entry.module.as_str())
+        {
+            return Err(format!(
+                "ts_bindgen.input_manifest_module_export: invalid or duplicate entry for {}",
+                entry.module
+            ));
+        }
+    }
+    let mut aliases = std::collections::BTreeSet::new();
+    for entry in &manifest.computed_aliases {
+        let module = entry.module.as_deref().unwrap_or(&entry.source);
+        if manifest.generator.profile != "typescript-declarations"
+            || ![entry.source.as_str(), module].into_iter().all(|path| {
+                is_valid_terlan_namespace(path)
+                    && path.rsplit_once('.').is_some_and(|(_, name)| {
+                        name.starts_with(|first: char| first.is_ascii_uppercase())
+                    })
+            })
+            || !aliases.insert(entry.source.as_str())
+            || !modules.insert(module)
+        {
+            return Err(format!(
+                "ts_bindgen.input_manifest_computed_alias: invalid or duplicate entry for {module}"
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -157,10 +214,9 @@ pub(super) fn validate_ts_input_manifest(
 /// - `Err(String)` when a required value is missing or not owned by `terlc`.
 ///
 /// Transformation:
-/// - Enforces the committed generator identity and records the generator
-///   version as provenance without coupling it to the consuming compiler.
-///   This lets a published bootstrap validate artifacts for the next release.
-pub(super) fn validate_generator_metadata(generator: &TsInputGenerator) -> Result<(), String> {
+/// - Enforces the committed generator identity and records that Oxc parser
+///   ownership is part of the input contract before parser ingestion begins.
+fn validate_generator_metadata(generator: &TsInputGenerator) -> Result<(), String> {
     if generator.name != "terlc" {
         return Err(format!(
             "ts_bindgen.input_manifest_generator: expected `terlc`, found `{}`",
@@ -169,6 +225,13 @@ pub(super) fn validate_generator_metadata(generator: &TsInputGenerator) -> Resul
     }
     if generator.version.trim().is_empty() {
         return Err("ts_bindgen.input_manifest_generator_version_empty".to_string());
+    }
+    if generator.version != env!("CARGO_PKG_VERSION") {
+        return Err(format!(
+            "ts_bindgen.input_manifest_generator_version_stale: expected `{}`, found `{}`",
+            env!("CARGO_PKG_VERSION"),
+            generator.version
+        ));
     }
     if generator.profile.trim().is_empty() {
         return Err("ts_bindgen.input_manifest_generator_profile_empty".to_string());

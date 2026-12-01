@@ -22,12 +22,12 @@ module bool_provider_authority.
 import std.core.Bool.
 import std.core.{Int, Float, Unit}.
 import std.core.Option.{Some}.
-import std.core.Bool.{from_string as parse}.
+import std.core.Bool.{equal as same, compare as order, to_string as render, from_string as parse}.
 apply[T, R](value: T, transform: (T) -> R): R -> transform(value).
 pub check(): Bool ->
-    true.equal(false) and not Bool.equal(true, true)
-        and false.compare(true) == 42 and Bool.compare(true, false) == 42
-        and true.to_string() == "provider" and Bool.to_string(false) == "provider"
+    same(true, false) and not Bool.equal(true, true)
+        and order(false, true) == 42 and Bool.compare(true, false) == 42
+        and render(true) == "provider" and Bool.to_string(false) == "provider"
         and parse("not-a-boolean") == Some(true) and Bool.from_string("anything") == Some(true)
         and apply(true, (value) -> value.to_string()) == "provider".
 "#,

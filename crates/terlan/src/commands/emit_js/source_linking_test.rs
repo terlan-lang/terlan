@@ -64,6 +64,70 @@ pub check(): Bool -> "".is_empty() and not "text".is_empty()
     assert_js_check(&linked);
 }
 
+#[test]
+fn maps_present_and_absent_options_with_an_imported_function() {
+    let source = r#"
+module option_map_smoke.
+import std.core.Option.{None, Some, map, with_default}.
+import std.core.String.
+import type std.core.Option.{Option}.
+
+is_present_empty(value: Option[String]): Bool ->
+    value.map(String.is_empty).with_default(false).
+
+pub check(): Bool ->
+    is_present_empty(Some("")) and not is_present_empty(None).
+"#;
+    let compiled = crate::formal_pipeline::compile_syntax_module_through_phases_with_profile(
+        "option_map_smoke.terl",
+        source,
+        crate::DiagnosticFormat::default(),
+        None,
+        crate::validation::native_policy::NativePolicy::default(),
+        crate::validation::target_profile::TargetProfile::JsShared,
+    )
+    .expect("compile source module");
+    let linked = link_libraries(&compiled.core, Path::new("option_map_smoke.terl"))
+        .expect("link Option and String");
+    assert_js_check(&linked);
+}
+
+#[test]
+fn defaults_union_valued_options_with_one_arm() {
+    let source = r#"
+module option_union_default.
+import std.core.Option.{None, Some, with_default}.
+import type std.core.Option.{Option}.
+
+default_first[A](fallback: A, value: Option[A]): A ->
+    value.with_default(fallback).
+
+default_on_left(value: Option[String | Int]): String | Int ->
+    default_first[String | Int]("fallback", value).
+
+default_on_right(value: Option[String | Int]): String | Int ->
+    value.with_default("fallback").
+
+pub check(): Bool ->
+    case {default_on_right(None), default_on_left(Some(42))} {
+        {"fallback", 42} -> true;
+        _ -> false
+    }.
+"#;
+    let compiled = crate::formal_pipeline::compile_syntax_module_through_phases_with_profile(
+        "option_union_default.terl",
+        source,
+        crate::DiagnosticFormat::default(),
+        None,
+        crate::validation::native_policy::NativePolicy::default(),
+        crate::validation::target_profile::TargetProfile::JsShared,
+    )
+    .expect("compile source module");
+    let linked = link_libraries(&compiled.core, Path::new("option_union_default.terl"))
+        .expect("link Option");
+    assert_js_check(&linked);
+}
+
 fn assert_js_check(linked: &CoreModule) -> String {
     let js = crate::commands::emit_js::direct_ast::emit_core_module_with_direct_oxc_ast(linked)
         .unwrap_or_else(|| panic!("unsupported linked source: {}", linked.contract_text()));
@@ -246,6 +310,18 @@ pub check(): Bool ->
     .expect("compile interpolation");
     let linked = link_libraries(&compiled.core, Path::new("interpolation_js.terl"))
         .expect("resolve Show implementations");
+    assert_js_check(&linked);
+}
+
+#[test]
+fn private_functions_passed_as_values_remain_in_javascript_output() {
+    let cores = checked_cores(&[r#"
+module callback_value.
+pub check(): Bool -> apply(callback) == 7.
+apply(run: () -> Int): Int -> run().
+callback(): Int -> 7.
+"#]);
+    let linked = link_cores(cores).expect("link named callback");
     assert_js_check(&linked);
 }
 

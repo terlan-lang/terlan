@@ -30,7 +30,8 @@
   `Int.checked_mul_div` operations.
 - Resolve local TypeScript declaration imports, re-exports, class members, and
   inheritance when generating bindings. Public aliases retain typed members
-  instead of becoming `Dynamic`.
+  instead of becoming `Dynamic`. Generated manifests pin transitive inputs and
+  report incomplete coverage for unsupported declarations.
 
 ### Before upgrading
 

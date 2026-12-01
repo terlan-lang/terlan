@@ -628,7 +628,7 @@ fn lexical_pattern(
         Kind::Special { text } if text.trim() == STRING_PREDICATE => {
             r#"(?:\\[\s\S]|[^"\\])"#.into()
         }
-        _ => return Err(format!("unsupported lexical expression {:?}", expr.kind)),
+        _ => return Err("this lexical grammar expression is not supported".to_string()),
     })
 }
 

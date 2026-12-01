@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind test
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -16,7 +16,7 @@ import type std.core.{Option}.
 import type std.js.Dom.{IDBIndex, IDBKeyRange, IDBObjectStore, IDBRequest, IDBValidKey}.
 import type std.js.Number.{JsNumber}.
 import type std.js.String.{JsString}.
-import type std.js.{Array}.
+import type std.js.{Array, Undefined}.
 
 pub auto_increment_typechecks(receiver: IDBObjectStore): Bool ->
     receiver.auto_increment().
@@ -33,6 +33,9 @@ pub name_typechecks(receiver: IDBObjectStore): JsString ->
 pub transaction_typechecks(receiver: IDBObjectStore): std.js.Dom.IDBTransaction ->
     receiver.transaction().
 
+pub clear_typechecks(receiver: IDBObjectStore): IDBRequest[Undefined] ->
+    receiver.clear().
+
 pub count_typechecks(
     receiver: IDBObjectStore,
     query: Option[IDBKeyRange | IDBValidKey],
@@ -46,6 +49,12 @@ pub create_index_typechecks(
     options: Option[std.js.Dom.IDBIndexParameters],
 ): IDBIndex ->
     receiver.create_index(name, key_path, options).
+
+pub delete_typechecks(
+    receiver: IDBObjectStore,
+    query: IDBKeyRange | IDBValidKey,
+): IDBRequest[Undefined] ->
+    receiver.delete(query).
 
 pub delete_index_typechecks(receiver: IDBObjectStore, name: JsString): std.core.Unit ->
     receiver.delete_index(name).

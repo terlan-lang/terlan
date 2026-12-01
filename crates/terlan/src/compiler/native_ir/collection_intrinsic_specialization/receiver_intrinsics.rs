@@ -92,11 +92,6 @@ pub(super) fn list_receiver_intrinsic(
     method: &str,
     arity: usize,
 ) -> Option<CorePrimitiveIntrinsic> {
-    match (method, arity) {
-        ("to_map" | "to_object", 1) => return Some(CorePrimitiveIntrinsic::MapFromEntries),
-        ("to_set", 1) => return Some(CorePrimitiveIntrinsic::SetFromList),
-        _ => {}
-    }
     crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic(
         "std.collections.List",
         method,
@@ -203,16 +198,6 @@ pub(crate) fn list_intrinsic_return_type(
         },
         CorePrimitiveIntrinsic::ListIterator => CoreType::Apply {
             constructor: "Iterator".to_string(),
-            args: vec![element.clone()],
-        },
-        CorePrimitiveIntrinsic::MapFromEntries => tuple_elements(element)
-            .map(|(key, value)| CoreType::Apply {
-                constructor: "Map".to_string(),
-                args: vec![key.clone(), value.clone()],
-            })
-            .unwrap_or(CoreType::Dynamic),
-        CorePrimitiveIntrinsic::SetFromList => CoreType::Apply {
-            constructor: "Set".to_string(),
             args: vec![element.clone()],
         },
         _ => CoreType::List(Box::new(element.clone())),

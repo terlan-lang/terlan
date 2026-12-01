@@ -50,6 +50,7 @@ mod union_values;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use callable_descriptors::native_callable_descriptors;
 mod atom_alias_values;
+pub(crate) use atom_alias_values::lower_atom_alias_values;
 mod atom_inventory;
 #[cfg(test)]
 #[path = "native_ir/atom_inventory_test.rs"]
@@ -144,6 +145,7 @@ mod escape;
 #[cfg(test)]
 mod escape_test;
 mod expression;
+pub(crate) use expression::{free_clause_variables, pattern_bound_names};
 #[cfg(test)]
 #[path = "native_ir/field_projection_test.rs"]
 #[cfg(test)]
@@ -318,7 +320,7 @@ mod self_host_managed_layouts;
 mod self_host_pattern_ir;
 pub(crate) use self_host_adapter::{
     lower_self_hosted_actor_envelope, lower_self_hosted_application, lower_self_hosted_envelope,
-    lower_self_hosted_typed_actor_application,
+    lower_self_hosted_typed_actor_application, lower_self_hosted_typed_application,
 };
 #[cfg(test)]
 #[path = "native_ir/scalar_replacement_index_test.rs"]
@@ -395,7 +397,7 @@ pub(crate) use aggregate_projection::install_native_aggregate_projection_exports
 pub(crate) use aggregate_projection::native_aggregate_projections;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use application::{
-    resolve_selected_imports, resolve_typed_generic_calls, resolve_typed_mutable_receiver_calls,
+    resolve_selected_imports, resolve_typed_mutable_receiver_calls, resolve_typed_source_calls,
 };
 use application_calls::expr_calls_suspending;
 #[cfg(test)]
@@ -412,7 +414,7 @@ use constructors::NativeConstructorLayouts;
 pub(crate) use cranelift::emit_native_application_object;
 #[cfg(feature = "native-codegen")]
 pub(crate) use cranelift::{
-    emit_native_application_dispatch_object_with_policy,
+    emit_native_application_dispatch_object_with_policy, emit_native_application_object_for_isa,
     emit_native_application_object_with_policy, emit_native_module_object_with_policy,
     native_application_abi_fingerprint,
 };
@@ -443,17 +445,51 @@ pub(crate) use model::{
 
 /// Emits a development-policy Cranelift object directly from self-hosted ABI-1.
 #[cfg(feature = "native-codegen")]
+fn emit_self_hosted_targeted_application(
+    application: &str,
+    modules: &[NativeModule],
+    envelopes: &[crate::self_host_ir::BackendEnvelope],
+) -> Result<Vec<u8>, String> {
+    let target = envelopes
+        .first()
+        .map(|envelope| envelope.target.as_str())
+        .ok_or_else(|| "error[self-host.target]: application has no target envelope".to_string())?;
+    if envelopes
+        .iter()
+        .any(|envelope| envelope.target.as_str() != target)
+    {
+        return Err("error[self-host.target]: application envelopes use mixed targets".to_string());
+    }
+    if target == "terlan-vm" {
+        return emit_native_application_object_with_policy(
+            application,
+            modules,
+            NativeCodegenPolicy::Development,
+        )
+        .map_err(|error| error.to_string());
+    }
+    let triple = target.parse::<target_lexicon::Triple>().map_err(|error| {
+        format!("error[self-host.target]: invalid target triple `{target}`: {error}")
+    })?;
+    let isa = cranelift_codegen::isa::lookup(triple).map_err(|error| {
+        format!("error[self-host.target]: unsupported target `{target}`: {error}")
+    })?;
+    emit_native_application_object_for_isa(
+        application,
+        modules,
+        NativeCodegenPolicy::Development,
+        isa,
+    )
+    .map_err(|error| error.to_string())
+}
+
+#[cfg(feature = "native-codegen")]
 pub(crate) fn emit_self_hosted_envelope_object(
     envelope: &crate::self_host_ir::BackendEnvelope,
 ) -> Result<Vec<u8>, String> {
     let module = lower_self_hosted_envelope(envelope)?;
     let application = module.name.clone();
-    emit_native_application_object_with_policy(
-        &application,
-        &[module],
-        NativeCodegenPolicy::Development,
-    )
-    .map_err(|error| error.to_string())
+    emit_self_hosted_targeted_application(&application, &[module], std::slice::from_ref(envelope))
 }
 
 /// Emits one actor-aware object from admitted Core IR and scheduler metadata.
@@ -464,12 +500,7 @@ pub(crate) fn emit_self_hosted_actor_envelope_object(
 ) -> Result<Vec<u8>, String> {
     let module = lower_self_hosted_actor_envelope(envelope, plan)?;
     let application = module.name.clone();
-    emit_native_application_object_with_policy(
-        &application,
-        &[module],
-        NativeCodegenPolicy::Development,
-    )
-    .map_err(|error| error.to_string())
+    emit_self_hosted_targeted_application(&application, &[module], std::slice::from_ref(envelope))
 }
 
 /// Emits one actor-aware object with authoritative finite-sum layouts.
@@ -482,12 +513,7 @@ pub(crate) fn emit_self_hosted_typed_actor_envelope_object(
     let module =
         self_host_adapter::lower_self_hosted_typed_actor_envelope(envelope, plan, variants)?;
     let application = module.name.clone();
-    emit_native_application_object_with_policy(
-        &application,
-        &[module],
-        NativeCodegenPolicy::Development,
-    )
-    .map_err(|error| error.to_string())
+    emit_self_hosted_targeted_application(&application, &[module], std::slice::from_ref(envelope))
 }
 
 /// Emits one complete application object from an ordered self-hosted ABI closure.
@@ -501,12 +527,7 @@ pub(crate) fn emit_self_hosted_application_object(
         .map(|module| module.name.as_str())
         .collect::<Vec<_>>()
         .join("+");
-    emit_native_application_object_with_policy(
-        &application,
-        &modules,
-        NativeCodegenPolicy::Development,
-    )
-    .map_err(|error| error.to_string())
+    emit_self_hosted_targeted_application(&application, &modules, envelopes)
 }
 
 /// Emits one typed actor-aware application object from an ordered module closure.
@@ -522,12 +543,7 @@ pub(crate) fn emit_self_hosted_typed_actor_application_object(
         .map(|module| module.name.as_str())
         .collect::<Vec<_>>()
         .join("+");
-    emit_native_application_object_with_policy(
-        &application,
-        &modules,
-        NativeCodegenPolicy::Development,
-    )
-    .map_err(|error| error.to_string())
+    emit_self_hosted_targeted_application(&application, &modules, envelopes)
 }
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use nominal_identity::qualify_application_nominal_types;
@@ -537,6 +553,9 @@ pub(crate) use open_std_pruning::{
     ApplicationReachabilityGraph,
 };
 use transitions::is_process_transition;
+
+mod test_assertions;
+pub(crate) use test_assertions::{instrument_test_assertions, test_assertion_entry};
 
 /// Typed internal failure for NativeIR analysis and lowering passes.
 #[derive(Debug)]

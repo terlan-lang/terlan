@@ -1,0 +1,11 @@
+module std.js.TypeScript.
+
+/**
+ * Evaluates a type alias from a generated TypeScript declaration program.
+ */
+pub opaque type Evaluate[Alias, Arguments].
+
+/**
+ * Checks a type argument against the generated declaration's bound.
+ */
+pub opaque type Argument[Alias, Parameter, Arguments].

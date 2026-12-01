@@ -9,7 +9,11 @@ pub(super) fn mark_recursive_aliases(aliases: &mut HashMap<String, Alias>) {
                 &alias.body,
                 &alias.module,
                 &alias.imports,
-                aliases,
+                &AliasScope {
+                    inventory: aliases,
+                    parameters: &alias.params,
+                    defer_inferred_constructors: false,
+                },
                 &mut references,
             );
             (key.clone(), references)
@@ -43,7 +47,7 @@ pub(super) fn collect_alias_references(
     ty: &CoreType,
     module: &str,
     imports: &[String],
-    aliases: &HashMap<String, Alias>,
+    aliases: &AliasScope<'_>,
     references: &mut HashSet<String>,
 ) {
     match ty {
@@ -184,8 +188,12 @@ pub(super) fn find_alias<'a>(
     name: &str,
     module: &str,
     imports: &[String],
-    aliases: &'a HashMap<String, Alias>,
+    scope: &AliasScope<'a>,
 ) -> Option<(String, &'a Alias)> {
+    if scope.parameters.iter().any(|parameter| parameter == name) {
+        return None;
+    }
+    let aliases = scope.inventory;
     if let Some(alias) = aliases.get(name) {
         return Some((name.to_string(), alias));
     }
@@ -217,6 +225,217 @@ pub(super) fn find_alias<'a>(
         .map(|(key, alias)| (key.clone(), alias));
     let first = matches.next()?;
     matches.next().is_none().then_some(first)
+}
+
+/// Reports whether an alias is a named arm of another transparent union.
+/// Variant aliases such as `Some[T]` must keep their existing contextual-union
+/// lowering instead of being deferred as standalone generic constructors.
+pub(super) fn alias_is_union_variant(identity: &str, scope: &AliasScope<'_>) -> bool {
+    scope.inventory.values().any(|owner| {
+        let CoreType::Union(variants) = &owner.body else {
+            return false;
+        };
+        let owner_scope = AliasScope {
+            inventory: scope.inventory,
+            parameters: &owner.params,
+            defer_inferred_constructors: false,
+        };
+        variants.iter().any(|variant| {
+            let name = match variant {
+                CoreType::Named(name) => name,
+                CoreType::Apply { constructor, .. } => constructor,
+                _ => return false,
+            };
+            find_alias(name, &owner.module, &owner.imports, &owner_scope)
+                .is_some_and(|(candidate, _)| candidate == identity)
+        })
+    })
+}
+
+/// Reports whether an inferred constructor needs its declared result as a
+/// contextual witness because a direct transparent payload can narrow a union
+/// or erase a generic field's checked identity. Nominal applications are
+/// boundaries: a `Process[Command[T]]` field does not make the enclosing
+/// `Task[T]` constructor contextual merely because `Command[T]` is generic.
+pub(super) fn alias_constructor_needs_context(identity: &str, scope: &AliasScope<'_>) -> bool {
+    let Some(alias) = scope.inventory.get(identity) else {
+        return false;
+    };
+    let CoreType::Tuple(elements) = &alias.body else {
+        return false;
+    };
+    let mut active = HashSet::from([identity.to_string()]);
+    let evidence = elements.iter().skip(1).fold(
+        ConstructorContextEvidence::default(),
+        |evidence, element| {
+            let ty = match element {
+                CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
+            };
+            evidence.merged(constructor_context_evidence(
+                ty,
+                &alias.module,
+                &alias.imports,
+                &alias.params,
+                scope,
+                &mut active,
+            ))
+        },
+    );
+    evidence.union || (evidence.generic && !evidence.nominal_boundary)
+}
+
+#[derive(Clone, Copy, Default)]
+struct ConstructorContextEvidence {
+    union: bool,
+    generic: bool,
+    nominal_boundary: bool,
+}
+
+impl ConstructorContextEvidence {
+    fn merged(self, other: Self) -> Self {
+        Self {
+            union: self.union || other.union,
+            generic: self.generic || other.generic,
+            nominal_boundary: self.nominal_boundary || other.nominal_boundary,
+        }
+    }
+}
+
+fn constructor_context_evidence(
+    ty: &CoreType,
+    module: &str,
+    imports: &[String],
+    generic_parameters: &[String],
+    scope: &AliasScope<'_>,
+    active: &mut HashSet<String>,
+) -> ConstructorContextEvidence {
+    match ty {
+        CoreType::Union(_) => ConstructorContextEvidence {
+            union: true,
+            ..ConstructorContextEvidence::default()
+        },
+        CoreType::Named(name) if generic_parameters.iter().any(|parameter| parameter == name) => {
+            ConstructorContextEvidence {
+                generic: true,
+                ..ConstructorContextEvidence::default()
+            }
+        }
+        CoreType::Named(name) => {
+            let Some((identity, alias)) = find_alias(name, module, imports, scope) else {
+                return ConstructorContextEvidence {
+                    nominal_boundary: true,
+                    ..ConstructorContextEvidence::default()
+                };
+            };
+            if !active.insert(identity.clone()) {
+                return ConstructorContextEvidence::default();
+            }
+            let result = constructor_context_evidence(
+                &alias.body,
+                &alias.module,
+                &alias.imports,
+                generic_parameters,
+                scope,
+                active,
+            );
+            active.remove(&identity);
+            result
+        }
+        CoreType::Apply { constructor, args } => {
+            let Some((identity, alias)) = find_alias(constructor, module, imports, scope) else {
+                return ConstructorContextEvidence {
+                    nominal_boundary: true,
+                    ..ConstructorContextEvidence::default()
+                };
+            };
+            if alias.params.len() != args.len() || !active.insert(identity.clone()) {
+                return ConstructorContextEvidence::default();
+            }
+            let values = alias
+                .params
+                .iter()
+                .cloned()
+                .zip(args.iter().cloned())
+                .collect::<HashMap<_, _>>();
+            let body = substitute(&alias.body, &values);
+            let result = constructor_context_evidence(
+                &body,
+                &alias.module,
+                &alias.imports,
+                generic_parameters,
+                scope,
+                active,
+            );
+            active.remove(&identity);
+            result
+        }
+        CoreType::List(element) => constructor_context_evidence(
+            element,
+            module,
+            imports,
+            generic_parameters,
+            scope,
+            active,
+        ),
+        CoreType::Tuple(elements) => elements.iter().fold(
+            ConstructorContextEvidence::default(),
+            |evidence, element| {
+                evidence.merged(constructor_context_evidence(
+                    match element {
+                        CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
+                    },
+                    module,
+                    imports,
+                    generic_parameters,
+                    scope,
+                    active,
+                ))
+            },
+        ),
+        CoreType::Struct { fields, .. } => {
+            fields
+                .iter()
+                .fold(ConstructorContextEvidence::default(), |evidence, field| {
+                    evidence.merged(constructor_context_evidence(
+                        &field.ty,
+                        module,
+                        imports,
+                        generic_parameters,
+                        scope,
+                        active,
+                    ))
+                })
+        }
+        CoreType::Map(fields) => {
+            fields
+                .iter()
+                .fold(ConstructorContextEvidence::default(), |evidence, field| {
+                    evidence.merged(constructor_context_evidence(
+                        &field.value,
+                        module,
+                        imports,
+                        generic_parameters,
+                        scope,
+                        active,
+                    ))
+                })
+        }
+        CoreType::Arrow { .. } => ConstructorContextEvidence {
+            nominal_boundary: true,
+            ..ConstructorContextEvidence::default()
+        },
+        CoreType::Int
+        | CoreType::Float
+        | CoreType::Number
+        | CoreType::String
+        | CoreType::Binary
+        | CoreType::Atom
+        | CoreType::Bool
+        | CoreType::Term
+        | CoreType::Dynamic
+        | CoreType::Never
+        | CoreType::AtomLiteral(_) => ConstructorContextEvidence::default(),
+    }
 }
 
 pub(super) fn substitute(ty: &CoreType, values: &HashMap<String, CoreType>) -> CoreType {

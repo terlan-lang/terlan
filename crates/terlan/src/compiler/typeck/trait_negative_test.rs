@@ -170,7 +170,7 @@ fn syntax_output_rejects_std_equal_for_secret_with_canonical_trait_name() {
 
     assert!(
         diagnostics.iter().any(|diagnostic| diagnostic.message
-            == "at `equal` call site: expected trait bound `Equal[std.core.Secret]`"),
+            == "at `equal` call site: trait bound `Equal[std.core.Secret]` is explicitly denied"),
         "diagnostics: {:?}",
         diagnostics
     );
@@ -186,7 +186,7 @@ fn syntax_output_rejects_std_ordering_for_secret_with_canonical_trait_name() {
 
     assert!(
         diagnostics.iter().any(|diagnostic| diagnostic.message
-            == "at `compare` call site: expected trait bound `Ordering[std.core.Secret]`"),
+            == "at `compare` call site: trait bound `Ordering[std.core.Secret]` is explicitly denied"),
         "diagnostics: {:?}",
         diagnostics
     );
@@ -229,6 +229,28 @@ pub start_local(resource: LocalResource): Dynamic -> NativeBridge.start(resource
             .any(|diagnostic| diagnostic.message == expected),
         "diagnostics: {:?}",
         diagnostics
+    );
+}
+
+/// A renamed import still denies calls carrying the provider's trait identity.
+#[test]
+fn syntax_output_rejects_native_bridge_with_aliased_denied_transfer() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        r#"
+module denied_aliased_native_bridge.
+import std.core.{Error, Result}.
+import std.vm.NativeBridge.
+import std.vm.NativeBridge.{NativeTransfer as TransferPolicy}.
+pub struct LocalResource { value: Int }.
+pub impl not TransferPolicy[LocalResource].
+pub start_local(resource: LocalResource): Result[NativeBridge[LocalResource], Error] -> NativeBridge.start(resource).
+"#,
+        "std/vm/NativeBridge.terl",
+    );
+    assert!(
+        diagnostics.iter().any(|diagnostic| diagnostic.message
+            == "at `std.vm.NativeBridge.start` call site: trait bound `TransferPolicy[LocalResource]` is explicitly denied"),
+        "diagnostics: {diagnostics:?}",
     );
 }
 
@@ -320,7 +342,8 @@ pub snapshot(actor: ActorId, schema: SchemaId, state: String): SnapshotPlan ->\n
 fn syntax_output_rejects_actor_message_with_denied_delivery() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         "module denied_actor_message.\n\
-import std.vm.{Message, Process}.\n\
+import std.vm.Message.\n\
+import std.vm.Process.\n\
 import std.vm.Process.{ActorMessage}.\n\
 import type std.vm.Process.{Process as ProcessHandle}.\n\
 pub struct LocalOnlyMessage { value: Int }.\n\

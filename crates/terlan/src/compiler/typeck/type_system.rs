@@ -1,17 +1,21 @@
 use std::collections::HashMap;
 
-use crate::terlan_hir::{ConstructorSignature, FunctionSignature, FunctionSymbol, ModuleInterface};
+use crate::terlan_hir::{
+    public_type_path, ConstructorSignature, FunctionSignature, FunctionSymbol, ModuleInterface,
+};
 
 mod alias_subtyping;
-pub(super) use alias_subtyping::is_subtype_with_aliases;
+pub(super) use alias_subtyping::{intersection_operands, is_subtype_with_aliases};
 
 mod application;
 use application::apply_type_constructor_subst;
 mod builtins;
+pub(super) mod constructor_projection;
 mod interface;
 mod map_fields;
 mod opaque_aliases;
 pub(super) use opaque_aliases::reveal_opaque_aliases;
+pub(super) mod record_property_at;
 mod return_type;
 pub(super) use return_type::unify_return_type;
 pub(crate) mod parser;
@@ -28,10 +32,10 @@ pub(super) use builtins::{
     widen_list_literal_element_type, widen_type_var_binding,
 };
 pub(super) use interface::{
-    expand_interface_global_aliases, interface_qualified_type_names, interface_type_aliases,
-    interface_type_names, parse_interface_constructor_schemes, parse_interface_signature,
-    parse_symbol_scheme, qualify_type_names, unique_global_alias_short_names,
-    InterfaceSignatureContext,
+    expand_interface_global_aliases, interface_default_constructor_name,
+    interface_qualified_type_names, interface_type_aliases, interface_type_names,
+    parse_interface_constructor_schemes, parse_interface_signature, parse_symbol_scheme,
+    qualify_type_names, unique_global_alias_short_names, InterfaceSignatureContext,
 };
 pub(super) use map_fields::{map_fields_is_subtype, unify_map_fields};
 pub(super) use parser::{
@@ -113,8 +117,8 @@ pub(super) fn normalize_union(mut types: Vec<Type>) -> Type {
 /// - `true` when `lhs` is assignable to `rhs` without conversion.
 ///
 /// Transformation:
-/// - Applies primitive widening, literal widening, Unit equivalence, array
-///   compatibility, and structural map-field compatibility.
+/// - Applies primitive widening, literal widening, Unit equivalence, DOM
+///   inheritance, array compatibility, and structural map-field compatibility.
 pub(super) fn is_subtype(lhs: &Type, rhs: &Type) -> bool {
     if lhs == rhs {
         return true;
@@ -136,6 +140,37 @@ pub(super) fn is_subtype(lhs: &Type, rhs: &Type) -> bool {
         (Type::LiteralInt(_), Type::Int) => true,
         (Type::LiteralInt(_), Type::Number) => true,
         (Type::LiteralAtom(_), Type::Atom) => true,
+        (literal, Type::Binary) if js_string_literal(literal).is_some() => true,
+        (
+            Type::Named {
+                module: Some(actual_module),
+                name: actual,
+                args: actual_args,
+            },
+            Type::Named {
+                module: Some(expected_module),
+                name: expected,
+                args: expected_args,
+            },
+        ) if actual_module.starts_with("std.js.Dom")
+            && expected_module.starts_with("std.js.Dom")
+            && actual_args.is_empty()
+            && expected_args.is_empty() =>
+        {
+            crate::support::js_dom_heritage::extends(
+                &public_type_path(actual_module, actual),
+                &public_type_path(expected_module, expected),
+            )
+        }
+        // Structural records already emit as JavaScript objects.
+        (
+            Type::Map(_),
+            Type::Named {
+                module: Some(module),
+                name,
+                args,
+            },
+        ) if module == "std.js.Object" && name == "Object" && args.is_empty() => true,
         (
             Type::Array {
                 size: lhs_size,
@@ -183,6 +218,9 @@ pub(super) fn unify(
     if let (Some(left), Some(right)) = (portable_list_element(&left), portable_list_element(&right))
     {
         return unify(left, right, subst);
+    }
+    if let Some((expected, actual)) = js_variadic_result_for_restricted_arguments(&left, &right) {
+        return unify(expected, actual, subst);
     }
 
     match (&left, &right) {
@@ -268,6 +306,7 @@ pub(super) fn unify(
         (Type::LiteralInt(left_int), Type::LiteralInt(right_int)) if left_int == right_int => {
             Ok(())
         }
+        (Type::Binary, literal) if js_string_literal(literal).is_some() => Ok(()),
         (Type::Int, Type::Int)
         | (Type::Float, Type::Float)
         | (Type::Number, Type::Number)
@@ -306,7 +345,15 @@ pub(super) fn unify(
                 args: args2,
             },
         ) => {
-            if m1 == m2 && n1 == n2 && args1.len() == args2.len() {
+            let same_identity = (m1 == m2 && n1 == n2)
+                || match (m1, m2) {
+                    (Some(left), Some(right)) => {
+                        crate::terlan_hir::public_type_path(left, n1)
+                            == crate::terlan_hir::public_type_path(right, n2)
+                    }
+                    _ => false,
+                };
+            if same_identity && args1.len() == args2.len() {
                 for (a, b) in args1.iter().zip(args2.iter()) {
                     unify(a, b, subst)?;
                 }
@@ -423,6 +470,49 @@ pub(super) fn unify(
             pretty_type(&right)
         )),
     }
+}
+
+/// A callable accepting arbitrary JavaScript arguments satisfies a signature
+/// whose rest domain admits no supplied arguments.
+pub(crate) fn js_variadic_accepts_never_arguments(expected: &str, actual: &str) -> bool {
+    expected == "NeverArguments" && matches!(actual, "AnyArguments" | "UnknownArguments")
+}
+
+fn js_variadic_result_for_restricted_arguments<'a>(
+    expected: &'a Type,
+    actual: &'a Type,
+) -> Option<(&'a Type, &'a Type)> {
+    let (expected_domain, expected_result) = js_variadic_signature(expected)?;
+    if let Type::Function { ret, .. } = actual {
+        return matches!(expected_domain, "NeverArguments" | "AnyArguments")
+            .then_some((expected_result, ret.as_ref()));
+    }
+    let (actual_domain, actual_result) = js_variadic_signature(actual)?;
+    js_variadic_accepts_never_arguments(expected_domain, actual_domain)
+        .then_some((expected_result, actual_result))
+}
+
+fn js_variadic_signature(ty: &Type) -> Option<(&str, &Type)> {
+    let Type::Named {
+        module: Some(module),
+        name,
+        args,
+    } = ty
+    else {
+        return None;
+    };
+    if module != "std.js.Callable" || name != "VariadicFunction" {
+        return None;
+    }
+    let [Type::Named {
+        module: Some(domain_module),
+        name: domain,
+        args,
+    }, result] = args.as_slice()
+    else {
+        return None;
+    };
+    (domain_module == "std.js.Callable" && args.is_empty()).then_some((domain, result))
 }
 
 #[cfg(test)]
@@ -634,6 +724,7 @@ pub(super) fn apply_subst(ty: &Type, subst: &HashMap<TypeVarId, Type>) -> Type {
                     key: field.key.clone(),
                     value: apply_subst(&field.value, subst),
                     required: field.required,
+                    readonly: field.readonly,
                 })
                 .collect(),
         ),
@@ -655,4 +746,20 @@ pub(super) fn apply_subst(ty: &Type, subst: &HashMap<TypeVarId, Type>) -> Type {
         },
         other => other.clone(),
     }
+}
+pub(crate) fn js_string_literal(ty: &Type) -> Option<&str> {
+    let Type::Named {
+        module: Some(module),
+        name,
+        args,
+    } = ty
+    else {
+        return None;
+    };
+    let [Type::LiteralAtom(value)] = args.as_slice() else {
+        return None;
+    };
+    (crate::terlan_hir::public_type_path(module, name)
+        == crate::support::js_binding_registry::STRING_LITERAL)
+        .then_some(value.as_str())
 }

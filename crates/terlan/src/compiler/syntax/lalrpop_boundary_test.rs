@@ -59,6 +59,39 @@ mod tests {
     }
 
     #[test]
+    fn readable_parse_errors_explain_missing_declaration_periods() {
+        let source = "module app.Main.\npub fib(n: Int): Int -> if { n <= 1 -> n; _ -> fib(n-1) + fib(n-2) }";
+        let error = parse_lalrpop_module_syntax(source).expect_err("missing declaration period");
+        assert_eq!(error.message, "expected `.` after this declaration");
+        assert_eq!(error.span, Span::new(source.len(), source.len()));
+    }
+
+    #[test]
+    fn readable_parse_errors_do_not_expose_generated_parser_names() {
+        for source in [
+            "module app.Main.\npub value(): Int ->",
+            "module app.Main.\npub value(): Int -> if { true -> 1;",
+            "module app.Main.\npub value(): Int -> 1 + .",
+        ] {
+            let error = parse_lalrpop_module_syntax(source).expect_err("malformed source");
+            let rendered = format!("{error:?}");
+            for internal in [
+                "tight-dot",
+                "generic-call-[",
+                "lambda-(",
+                "refutable-binding-prefix",
+                "Span {",
+                "Parse(",
+            ] {
+                assert!(
+                    !rendered.contains(internal),
+                    "leaked {internal}: {rendered}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn generated_expression_owns_precedence_and_spans() {
         let source = "C or D and E == F + G * H";
         let output = parse_lalrpop_expression(source).expect("parse generated expression");
@@ -125,6 +158,7 @@ mod tests {
             ("3.5", LalrpopSyntaxNodeKind::Float),
             ("\"ready\"", LalrpopSyntaxNodeKind::String),
             ("Atom[\"ready\"]", LalrpopSyntaxNodeKind::AtomLiteral),
+            ("{only,}", LalrpopSyntaxNodeKind::Tuple),
             ("{first, second, third}", LalrpopSyntaxNodeKind::Tuple),
             ("[first, second]", LalrpopSyntaxNodeKind::List),
             ("[head | tail]", LalrpopSyntaxNodeKind::ListCons),

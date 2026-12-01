@@ -3,6 +3,148 @@
 use super::*;
 
 #[test]
+fn structural_record_is_assignable_to_the_javascript_object_type() {
+    let record = Type::Map(vec![MapFieldType {
+        key: "title".into(),
+        value: Type::Binary,
+        required: true,
+        readonly: false,
+    }]);
+    let object = |module: &str| Type::Named {
+        module: Some(module.into()),
+        name: "Object".into(),
+        args: vec![],
+    };
+    let js_object = object("std.js.Object");
+    assert!(is_subtype(&record, &js_object));
+    assert!(!is_subtype(&js_object, &record));
+    assert!(!is_subtype(&Type::Binary, &js_object));
+    assert!(!is_subtype(&record, &object("fixture.Object")));
+}
+
+#[test]
+fn browser_handles_follow_the_declared_dom_inheritance() {
+    let named = |module: &str, name: &str| Type::Named {
+        module: Some(module.into()),
+        name: name.into(),
+        args: vec![],
+    };
+    let span = named("std.js.Dom.HTMLSpanElement", "HTMLSpanElement");
+    let html = named("std.js.Dom", "HTMLElement");
+    let node = named("std.js.Dom.Node", "Node");
+    let svg = named("std.js.Dom", "SVGCircleElement");
+    assert!(is_subtype(&span, &html));
+    assert!(is_subtype(&span, &node));
+    assert!(is_subtype(&svg, &node));
+    assert!(!is_subtype(&svg, &html));
+    assert!(!is_subtype(&node, &span));
+    assert!(!is_subtype(
+        &named("fixture.HTMLSpanElement", "HTMLSpanElement"),
+        &node
+    ));
+}
+
+#[test]
+fn javascript_variadic_function_compatibility_preserves_the_result_type() {
+    let named = |name: &str, args| Type::Named {
+        module: Some("std.js.Callable".into()),
+        name: name.into(),
+        args,
+    };
+    let factory = Type::Function {
+        params: vec![Type::Binary],
+        ret: Box::new(Type::Int),
+    };
+    let aliases = HashMap::new();
+    for domain in ["AnyArguments", "NeverArguments"] {
+        let signature = |result| named("VariadicFunction", vec![named(domain, vec![]), result]);
+        assert!(is_subtype_with_aliases(
+            &factory,
+            &signature(Type::Int),
+            &aliases
+        ));
+        assert!(!is_subtype_with_aliases(
+            &factory,
+            &signature(Type::Bool),
+            &aliases
+        ));
+        assert!(!is_subtype_with_aliases(
+            &signature(Type::Int),
+            &factory,
+            &aliases
+        ));
+        let mut subst = HashMap::new();
+        unify(&signature(Type::Var(0)), &factory, &mut subst).unwrap();
+        assert_eq!(subst.get(&0), Some(&Type::Int));
+    }
+}
+
+#[test]
+fn open_javascript_callable_accepts_a_restricted_rest_domain() {
+    let named = |name: &str, args| Type::Named {
+        module: Some("std.js.Callable".into()),
+        name: name.into(),
+        args,
+    };
+    let function =
+        |domain: &str, result| named("VariadicFunction", vec![named(domain, vec![]), result]);
+    let aliases = HashMap::new();
+    for domain in ["AnyArguments", "UnknownArguments"] {
+        let open = function(domain, Type::Int);
+        let restricted = function("NeverArguments", Type::Int);
+        assert!(is_subtype_with_aliases(&open, &restricted, &aliases));
+        assert!(!is_subtype_with_aliases(&restricted, &open, &aliases));
+        assert!(!is_subtype_with_aliases(
+            &open,
+            &function("NeverArguments", Type::Bool),
+            &aliases
+        ));
+        let mut subst = HashMap::new();
+        unify(&function("NeverArguments", Type::Var(0)), &open, &mut subst).unwrap();
+        assert_eq!(subst.get(&0), Some(&Type::Int));
+    }
+}
+
+#[test]
+fn javascript_intersection_requires_both_declared_types() {
+    let intersection = |left, right| Type::Named {
+        module: Some("std.js.Intersection".into()),
+        name: "Intersection".into(),
+        args: vec![left, right],
+    };
+    let unknown = Type::Named {
+        module: Some("std.js.Unknown".into()),
+        name: "Unknown".into(),
+        args: Vec::new(),
+    };
+    let aliases = HashMap::new();
+    assert!(is_subtype_with_aliases(
+        &Type::Int,
+        &intersection(Type::Int, Type::Number),
+        &aliases
+    ));
+    assert!(!is_subtype_with_aliases(
+        &Type::Number,
+        &intersection(Type::Int, Type::Number),
+        &aliases
+    ));
+    assert!(is_subtype_with_aliases(
+        &Type::Bool,
+        &intersection(unknown.clone(), Type::Bool),
+        &aliases
+    ));
+    assert!(!is_subtype_with_aliases(
+        &Type::Int,
+        &intersection(unknown, Type::Bool),
+        &aliases
+    ));
+    let both = intersection(Type::Binary, Type::Bool);
+    assert!(is_subtype_with_aliases(&both, &Type::Binary, &aliases));
+    assert!(is_subtype_with_aliases(&both, &Type::Bool, &aliases));
+    assert!(!is_subtype_with_aliases(&both, &Type::Int, &aliases));
+}
+
+#[test]
 fn collapsed_default_type_path_expands_through_canonical_alias_key() {
     let payload = Type::Union(vec![
         Type::LiteralAtom("none".to_string()),

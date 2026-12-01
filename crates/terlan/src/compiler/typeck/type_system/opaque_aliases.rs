@@ -122,6 +122,7 @@ fn reveal_opaque_aliases_inner(
                         active,
                     ),
                     required: field.required,
+                    readonly: field.readonly,
                 })
                 .collect(),
         ),

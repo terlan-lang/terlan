@@ -2,12 +2,6 @@
 
 use std::collections::HashMap;
 
-use crate::terlan_hir::{
-    checked_in_std_interfaces_for_module, resolve_syntax_module_output_with_interfaces,
-};
-use crate::terlan_syntax::parse_module_as_syntax_output;
-use crate::terlan_typeck::{lower_syntax_module_output_to_core, type_check_syntax_module_output};
-
 use super::native_object_test_support::{
     assert_managed_native_object_invocations, NativeObjectInvocation,
 };
@@ -18,11 +12,11 @@ fn native_set_module() -> (Vec<NativeModule>, HashMap<String, u64>) {
         "\
 module set_suite_native.\n\
 \n\
-import std.collections.{List, Set}.\n\
+import std.collections.{List, Set}. import std.collections.Set.{ToSet}.\n\
 import std.collections.Iterator.{next}.\n\
 import std.core.Option.{None, Some}.\n\
 \n\
-pub values(): Set[Int] -> Set(1, 1, 2).\n\
+pub values(): Set[Int] -> ([1, 1, 2]).to_set().\n\
 pub empty(): Set[Int] -> Set[Int]().\n\
 \n\
 pub size_contract(): Bool -> values().size() == 2.\n\
@@ -55,13 +49,26 @@ pub positional_constructor_contract(): Bool ->\n\
 }
 
 fn lower_source(source: &str) -> (Vec<NativeModule>, HashMap<String, u64>) {
-    let syntax = parse_module_as_syntax_output(source).expect("parse set-suite native source");
-    let interfaces = checked_in_std_interfaces_for_module(&syntax);
-    let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
-    let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
-    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
-    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
-    let modules = NativeModule::lower_application(&[&core]).expect("lower set application");
+    let mut cores = super::source_constructor_test::checked_source_cores(&[
+        source,
+        include_str!("../../../../../std/collections/Set.terl"),
+    ]);
+    let retained = cores[0]
+        .functions
+        .iter()
+        .filter(|function| function.public)
+        .map(|function| {
+            (
+                cores[0].module.clone(),
+                function.name.clone(),
+                function.arity,
+            )
+        })
+        .collect::<Vec<_>>();
+    super::prune_application_to_function_roots(&mut cores, &retained)
+        .expect("retain collection source providers");
+    let modules = NativeModule::lower_application(&cores.iter().collect::<Vec<_>>())
+        .expect("lower collection application");
     let exports = modules
         .iter()
         .flat_map(|module| &module.functions)

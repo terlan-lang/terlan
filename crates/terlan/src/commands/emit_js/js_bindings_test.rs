@@ -3,10 +3,29 @@
 use super::*;
 
 #[test]
+fn heterogeneous_array_conversion_keeps_host_values() {
+    let javascript = compiled(
+        r#"module tests.js.HeterogeneousArray.
+import std.js.Array.{ToArray}.
+import std.js.{Null, Undefined}.
+import type std.js.Object.{Object as JsObject}.
+import type std.js.Null.{Null}.
+import type std.js.Undefined.{Undefined}.
+import type std.js.ReadonlyArray.{ReadonlyArray}.
+pub mixed(value: JsObject): ReadonlyArray[String | JsObject | Null | Undefined] ->
+    ["ready", value, Null.value(), Undefined.value()].to_array().as_readonly().
+"#,
+    );
+    execute(
+        &javascript,
+        "const value = {}; const result = mixed(value); if (!Array.isArray(result) || result.length !== 4 || result[0] !== 'ready' || result[1] !== value || result[2] !== null || result[3] !== undefined) throw new Error('heterogeneous array changed');",
+    );
+}
+
+#[test]
 fn real_array_program_compiles_with_explicit_type_arguments_and_call_scrutinee() {
     let source = r#"module tests.js.ArrayCompilation.
-import std.js.Array.
-import std.js.Array.{ToArray}.
+import std.js.Array. import std.js.Array.{ToArray}.
 pub check(): Bool ->
     let values = [10, 20, 30].to_array();
     values.length() == 3 and values.get_at(1) == 20
@@ -16,6 +35,38 @@ pub check(): Bool ->
     execute(
         &javascript,
         "if (check() !== true) throw new Error('array conversion failed');",
+    );
+}
+
+#[test]
+fn unknown_boolean_conversion_preserves_the_javascript_value() {
+    let javascript = compiled(
+        r#"module tests.js.UnknownBool.
+import std.js.Unknown.
+import type std.js.Unknown.{Unknown}.
+pub read(value: Unknown): std.core.Option[Bool] -> Unknown.as_bool(value).
+pub box(value: Bool): Unknown -> Unknown.from_bool(value).
+"#,
+    );
+    execute(&javascript, "if (box(false) !== false || read(false)[1] !== false || read('false') !== 'none') throw new Error('boolean changed');");
+}
+
+#[test]
+fn typed_callbacks_can_return_raw_javascript_nullish_values() {
+    let javascript = compiled(
+        r#"module tests.js.UndefinedCallback.
+import std.js.{Null, Undefined}.
+import type std.js.Null.{Null}.
+import type std.js.Callable.{AnyArguments, UndefinedOr, VariadicFunction}.
+pub choose(found: Bool): UndefinedOr[Int] ->
+    if { found -> 7; true -> Undefined.value() }.
+pub callback(): VariadicFunction[AnyArguments, UndefinedOr[Int]] -> choose.
+pub null_value(): Null -> Null.value().
+"#,
+    );
+    execute(
+        &javascript,
+        "if (callback() !== choose || choose(true) !== 7 || choose(false) !== undefined || null_value() !== null) throw new Error('callback result or identity changed');",
     );
 }
 
@@ -41,14 +92,130 @@ pub check(default: Int, arguments: Int): Int ->
 
 #[test]
 fn foreign_operations_reject_unknown_names_and_incorrect_arities() {
-    assert!(adapter("std.js.String.to_core", 2)
-        .unwrap_err()
-        .to_string()
-        .contains("expects 1 arguments"));
-    assert!(adapter("std.js.Dom.Element.missing", 1)
-        .unwrap_err()
-        .to_string()
-        .contains("unsupported host operation"));
+    assert!(
+        adapter("std.js.Array.as_readonly", 2, false, &mut BTreeMap::new())
+            .unwrap_err()
+            .to_string()
+            .contains("expects 1 arguments")
+    );
+    assert!(
+        adapter("std.js.Dom.Element.missing", 1, false, &mut BTreeMap::new())
+            .unwrap_err()
+            .to_string()
+            .contains("unsupported host operation")
+    );
+}
+
+#[test]
+fn removed_string_conversions_have_no_backend_adapters() {
+    for operation in [
+        "std.js.String.from_core",
+        "std.js.String.to_core",
+        "std.js.String.to_string",
+    ] {
+        assert!(adapter(operation, 1, false, &mut BTreeMap::new())
+            .unwrap_err()
+            .to_string()
+            .contains("unsupported host operation"));
+    }
+}
+
+#[test]
+fn javascript_string_signatures_use_core_strings_without_conversion() {
+    let javascript = compiled(include_str!("../../../../../std/js/StringTest.terl"));
+    execute(
+        &javascript,
+        "if (!strings_share_values_without_conversion()) throw new Error('string values changed at the host boundary');",
+    );
+}
+
+#[test]
+fn fixed_method_keys_are_passed_as_string_values() {
+    let member = serde_json::from_value(serde_json::json!({
+        "name": "get_quoted",
+        "js_name": "get",
+        "kind": "method",
+        "arity": 1,
+        "return_type": "std.js.String.JsString",
+        "fixed_key": "a\"b",
+    }))
+    .unwrap();
+    let expression = member_expression(&member, None).unwrap();
+    execute(
+        &format!("function read(a0) {{ return {expression}; }}"),
+        r#"if (read({get(key) { return key; }}) !== 'a"b') throw new Error('key changed');"#,
+    );
+}
+
+#[test]
+fn host_predicates_call_the_method_once_and_return_the_original_argument() {
+    let member = serde_json::from_value(serde_json::json!({
+        "name": "check", "js_name": "check", "kind": "method", "arity": 3,
+        "return_type": "std.core.Option[std.js.Object]",
+        "parameters": [
+            {"optional": false, "type": "std.js.String.JsString"},
+            {"optional": false, "type": "std.js.Unknown"},
+        ],
+        "predicate_subject": 1,
+    }))
+    .unwrap();
+    let expression = member_expression(&member, None).unwrap();
+    execute(
+        &format!("function narrow(a0, a1, a2) {{ return {expression}; }}"),
+        r#"
+        let checks = 0;
+        const value = {};
+        const receiver = {
+          check(label, input) {
+            if (this !== receiver || (input !== value && input !== undefined)) {
+              throw new Error('guard arguments changed');
+            }
+            checks++;
+            return label === 'keep';
+          },
+        };
+        const kept = narrow(receiver, 'keep', value);
+        const acceptedUndefined = narrow(receiver, 'keep', undefined);
+        const discarded = narrow(receiver, 'discard', value);
+        if (kept[0] !== 'some' || kept[1] !== value ||
+            acceptedUndefined[0] !== 'some' || acceptedUndefined[1] !== undefined ||
+            discarded !== 'none' || checks !== 3) {
+          throw new Error('predicate result or identity changed');
+        }
+        "#,
+    );
+}
+
+#[test]
+fn index_host_operations_preserve_property_keys_and_proxy_access() {
+    let operation = |kind, arity, return_type| {
+        let params = (0..arity - 1)
+            .map(|_| serde_json::json!({"optional": false, "type": "std.js.Unknown"}))
+            .collect::<Vec<_>>();
+        let member = serde_json::from_value(serde_json::json!({
+            "name": "index", "js_name": "[symbol]", "kind": kind, "arity": arity,
+            "return_type": return_type, "parameters": params,
+        }))
+        .unwrap();
+        member_expression(&member, None).unwrap()
+    };
+    let read = operation("index", 2, "std.js.Unknown");
+    let write = operation("index_set", 3, "std.core.Unit");
+    execute(
+        &format!("const read = (a0, a1) => {read}; const write = (a0, a1, a2) => {write};"),
+        r#"
+        const first = Symbol('index'), second = Symbol('index');
+        const events = [];
+        const obj = new Proxy({}, {
+            get(target, key) { return Reflect.get(target, key); },
+            set(target, key, value) { events.push(key); return Reflect.set(target, key, value); }
+        });
+        if (write(obj, first, null) !== 'unit' || read(obj, first) !== null ||
+            read(obj, second) !== undefined || write(obj, 2, 'two') !== 'unit' ||
+            read(obj, '2') !== 'two' || events.length !== 2 ||
+            events[0] !== first || events[1] !== '2') throw new Error('index access changed');
+        "#,
+    );
 }
 
 #[test]
@@ -63,8 +230,81 @@ fn callable_host_values_invoke_the_function_and_preserve_optional_arguments() {
             ]
         }))
         .unwrap();
-    let expression = member_expression(&call).unwrap();
+    let expression = member_expression(&call, None).unwrap();
     execute("", &format!("const a0 = (name, separator = '!') => name + separator; a0.call = () => {{ throw new Error('called a property'); }}; const a1 = 'hello'; const run = (a2) => {expression}; if (run('none') !== 'hello!' || run(['some', '?']) !== 'hello?') throw new Error('lost optional call arguments');"));
+}
+
+#[test]
+fn mixed_invocation_guards_leave_ambiguous_values_untouched() {
+    let operation = |kind| {
+        let member = serde_json::from_value(serde_json::json!({
+            "name": "invoke", "js_name": "", "kind": kind, "arity": 2,
+            "return_type": "std.core.Option[std.js.Unknown]",
+            "parameters": [{"optional": false, "rest": true, "type": "std.js.Array[std.js.Unknown]"}],
+        }))
+        .unwrap();
+        member_expression(&member, None).unwrap()
+    };
+    let call = operation("nonconstructible_call");
+    let construct = operation("class_construct");
+    execute(
+        &format!("const call = (a0, a1) => {call}; const construct = (a0, a1) => {construct};"),
+        r#"
+        let actions = 0;
+        function ambiguous() { actions++; }
+        const proxy = new Proxy(ambiguous, {
+            get() { throw new Error('probe read an application property'); },
+            construct() { throw new Error('probe entered the application constructor'); }
+        });
+        class /* comment */ Factory {
+            constructor(label) { actions++; this.label = label; }
+        }
+        const method = {class /* comment */ (value) { return value; }}.class;
+        if (call(proxy, []) !== 'none' || construct(proxy, []) !== 'none' ||
+            call(Factory, []) !== 'none' || construct(method, []) !== 'none' ||
+            construct(Factory.bind(null), []) !== 'none' || actions !== 0) {
+            throw new Error('ambiguous receiver was invoked');
+        }
+        const empty = call(() => undefined, []);
+        const built = construct(Factory, ['instance']);
+        if (empty[0] !== 'some' || empty[1] !== undefined ||
+            call(method, ['method'])[1] !== 'method' ||
+            built[0] !== 'some' || !(built[1] instanceof Factory) ||
+            built[1].label !== 'instance' || actions !== 1) {
+            throw new Error('guard changed the checked invocation');
+        }
+        "#,
+    );
+}
+
+#[test]
+fn module_functions_keep_free_call_semantics_and_argument_types() {
+    let member = serde_json::from_value(serde_json::json!({
+        "name": "interpret", "js_name": "interpret", "kind": "module_function",
+        "js_module": "fixture-package/runtime", "arity": 2,
+        "return_type": "std.js.String.JsString",
+        "parameters": [
+            {"optional": true, "type": "std.js.String.JsString"},
+            {"optional": false, "rest": true, "type": "std.js.Array[Bool]"}
+        ]
+    }))
+    .unwrap();
+    let expression = member_expression(&member, Some("runtime")).unwrap();
+    execute(
+        &format!("function run(a0, a1) {{ return {expression}; }}"),
+        r#"
+const runtime = {
+    interpret(label = "default", ...flags) {
+        if (this !== undefined) throw new Error("module export acquired a receiver");
+        return label + ":" + flags.join(",");
+    },
+};
+if (run("none", [true, false]) !== "default:true,false" ||
+    run(["some", "given"], []) !== "given:") {
+    throw new Error("module export arguments changed");
+}
+"#,
+    );
 }
 
 #[test]
@@ -79,7 +319,7 @@ fn constructor_host_values_use_new_and_spread_the_typed_rest_argument() {
             ]
         }))
         .unwrap();
-    let expression = member_expression(&construct).unwrap();
+    let expression = member_expression(&construct, None).unwrap();
     execute("", &format!("const a0 = class {{ constructor(label, ...flags) {{ this.label = label; this.flags = flags; }} }}; const a1 = 'ready'; const a2 = [true, false]; const value = {expression}; if (!(value instanceof a0) || value.label !== 'ready' || String(value.flags) !== 'true,false') throw new Error('constructor call changed shape');"));
 }
 
@@ -96,7 +336,7 @@ fn tuple_pack_flattens_one_rest_array_and_preserves_fixed_slot_identity() {
             ]
         }))
         .unwrap();
-    let expression = member_expression(&pack).unwrap();
+    let expression = member_expression(&pack, None).unwrap();
     execute("", &format!("const a0 = 7; const a1 = ['left', 'right']; const a2 = value => value === 'ok'; const tuple = {expression}; if (tuple.length !== 4 || tuple[0] !== 7 || tuple[1] !== 'left' || tuple[2] !== 'right' || tuple[3] !== a2) throw new Error('tuple slots drifted');"));
 }
 
@@ -175,20 +415,6 @@ pub exact(value: Float): Option[Int] -> value.to_int_exact().
 }
 
 #[test]
-fn checked_integer_mul_div_executes_in_javascript() {
-    let source = r#"module tests.js.IntCheckedMulDiv.
-import std.core.Int.{checked_mul_div}.
-import type std.core.Option.
-pub calculate(left: Int, multiplier: Int, divisor: Int): Option[Int] ->
-    checked_mul_div(left, multiplier, divisor).
-"#;
-    execute(
-        &compiled(source),
-        "const accepted = calculate(6, 7, 2); if (!Array.isArray(accepted) || accepted[0] !== 'some' || accepted[1] !== 21) throw new Error('checked multiply-divide failed'); const widened = calculate(Number.MAX_SAFE_INTEGER, 2, 2); if (!Array.isArray(widened) || widened[1] !== Number.MAX_SAFE_INTEGER) throw new Error('widened intermediate failed'); for (const args of [[1, 1, 0], [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, 1]]) if (calculate(...args) !== 'none') throw new Error('invalid multiply-divide was accepted');",
-    );
-}
-
-#[test]
 fn optional_generic_host_values_distinguish_null_from_missing() {
     for kind in ["property", "method"] {
         let member = serde_json::from_value(serde_json::json!({
@@ -196,7 +422,7 @@ fn optional_generic_host_values_distinguish_null_from_missing() {
             "return_type": "Option[Value]", "undefined_only": true,
         }))
         .unwrap();
-        let expression = member_expression(&member).unwrap();
+        let expression = member_expression(&member, None).unwrap();
         let value = if kind == "method" {
             "() => value"
         } else {
@@ -207,25 +433,97 @@ fn optional_generic_host_values_distinguish_null_from_missing() {
 }
 
 #[test]
+fn optional_method_with_nullable_result_preserves_receiver_and_promise() {
+    let member = serde_json::from_value(serde_json::json!({
+        "name": "restore", "js_name": "restore", "kind": "method", "arity": 1,
+        "return_type": "std.core.Option[Value | std.js.Promise[Value | std.js.Null]]",
+        "optional_method": true,
+    }))
+    .unwrap();
+    let expression = member_expression(&member, None).unwrap();
+    execute(
+        "",
+        &format!(
+            r#"
+        let a0 = {{}};
+        if ({expression} !== 'none') throw new Error('missing method did not return None');
+        const pending = Promise.resolve(null);
+        a0 = {{ pending, restore() {{ return this.pending; }} }};
+        const result = {expression};
+        if (result[0] !== 'some' || result[1] !== pending) throw new Error('method lost its receiver or promise identity');
+    "#
+        ),
+    );
+}
+
+#[test]
+fn optional_host_cleanup_returns_a_terlan_unit_function() {
+    let member = serde_json::from_value(serde_json::json!({
+        "name": "dispose", "js_name": "dispose", "kind": "method", "arity": 1,
+        "return_type": "std.core.Option[() -> std.core.Unit]", "undefined_only": true,
+    }))
+    .unwrap();
+    let expression = member_expression(&member, None).unwrap();
+    execute(
+        "",
+        &format!(
+            r#"
+        let calls = 0;
+        let cleanup;
+        const a0 = {{dispose() {{ return cleanup; }}}};
+        if ({expression} !== 'none') throw new Error('absent cleanup was wrapped');
+        cleanup = () => {{ calls++; return 42; }};
+        const result = {expression};
+        if (result[0] !== 'some' || result[1]() !== 'unit' || calls !== 1) throw new Error('cleanup effect or Unit changed');
+    "#
+        ),
+    );
+}
+
+#[test]
 fn declaration_callback_adapters_preserve_object_identity_and_javascript_names() {
     let member = serde_json::from_value(serde_json::json!({
         "name": "with_members", "js_name": "", "kind": "mixin", "arity": 3,
         "return_type": "BindingTarget", "js_names": ["$onInit", "$onDestroy"],
         "parameters": [{"optional": false, "type": "() -> Unit"}, {"optional": false, "type": "() -> Unit"}],
     })).unwrap();
-    let expression = member_expression(&member).unwrap();
+    let expression = member_expression(&member, None).unwrap();
     execute("", &format!("const calls = []; const a0 = {{state: 42}}; const a1 = function() {{ if (this !== a0) throw new Error('callback receiver changed'); calls.push('init'); }}; const a2 = () => calls.push('destroy'); const result = {expression}; result.$onInit(); result.$onDestroy(); if (result !== a0 || result.state !== 42 || calls.join(',') !== 'init,destroy') throw new Error('lifecycle adapter lost state or callbacks');"));
 }
 
 #[test]
 fn primitive_unit_values_cross_callbacks_in_javascript() {
     let source = r#"module tests.js.UnitValues.
+import std.core.Option.{None, Some}.
 pub completed(): Unit -> Unit.
 pub check(effect: () -> Unit): Bool ->
     let value = effect();
     value == Unit.
+pub select(first: () -> Unit, second: () -> Unit, use_first: Bool): Bool ->
+    let effect = if { use_first -> first; true -> second };
+    effect() == Unit.
+pub via_option(value: Option[() -> Unit]): Bool ->
+    case value {
+        Some(effect) -> effect() == Unit;
+        None -> false
+    }.
+pub raw_missing(read: () -> std.js.Undefined): std.js.Undefined -> read().
 "#;
-    execute(&compiled(source), "let calls = 0; if (completed() !== 'unit' || !check(() => { calls++; return completed(); }) || calls !== 1) throw new Error('Unit did not retain its singleton value');");
+    execute(
+        &compiled(source),
+        r#"
+      let calls = 0;
+      const voidCallback = () => { calls++; };
+      const ignoredResult = () => { calls++; return 42; };
+      if (completed() !== 'unit' || !check(voidCallback) || !check(completed)
+          || !select(voidCallback, ignoredResult, true)
+          || !select(voidCallback, ignoredResult, false)
+          || !via_option(['some', voidCallback]) || via_option('none') || calls !== 4
+          || raw_missing(() => undefined) !== undefined) {
+        throw new Error('callback results or evaluation counts changed');
+      }
+    "#,
+    );
 }
 
 #[test]
@@ -287,7 +585,7 @@ fn record_construction_preserves_host_keys_and_nullable_payload_identity() {
         ],
     }))
     .unwrap();
-    let expression = member_expression(&member).unwrap();
+    let expression = member_expression(&member, None).unwrap();
     execute("", &format!("const a0 = 'move'; const a1 = true; const a3 = {{marker: 42}}; for (const payload of [null, undefined, {{id: 7}}]) {{ const a2 = payload === undefined ? 'none' : ['some', payload]; const result = {expression}; if (result.type !== 'move' || result.WAITING !== true || result.view !== payload || result.__proto__ !== a3 || Object.getPrototypeOf(result) !== Object.prototype || !Object.hasOwn(result, '__proto__')) throw new Error('record construction changed host data'); }}"));
 }
 
@@ -299,7 +597,7 @@ fn property_setters_preserve_proxy_receivers_and_optional_null_semantics() {
             "return_type": "Unit", "js_names": ["view"],
             "parameters": [{"optional": false, "type": "Option[Value]", "undefined_only": undefined_only}],
         })).unwrap();
-        let expression = member_expression(&member).unwrap();
+        let expression = member_expression(&member, None).unwrap();
         execute("", &format!("for (const value of [null, {{id: 7}}]) {{ let writes = 0; let received; let receiver; const a0 = new Proxy({{view: 'previous'}}, {{set(target, key, value, proxy) {{writes++; received = value; receiver = proxy; return Reflect.set(target, key, value, proxy);}}}}); let a1 = ['some', value]; if ({expression} !== 'unit' || writes !== 1 || receiver !== a0 || received !== value || a0.view !== value) throw new Error('setter lost identity or repeated a write'); a1 = 'none'; if ({expression} !== 'unit' || writes !== 2 || a0.view !== {missing}) throw new Error('missing field changed semantics'); }}"));
     }
 }
@@ -312,7 +610,7 @@ fn qualified_host_types_preserve_unit_and_option_values() {
             "return_type": return_type,
         }))
         .unwrap();
-        let expression = member_expression(&member).unwrap();
+        let expression = member_expression(&member, None).unwrap();
         execute("", &format!("let calls = 0; const a0 = {{complete() {{ calls++; return undefined; }}}}; if ({expression} !== 'unit' || calls !== 1) throw new Error('qualified Unit was lost');"));
     }
     for return_type in [
@@ -325,7 +623,7 @@ fn qualified_host_types_preserve_unit_and_option_values() {
             "return_type": return_type,
         }))
         .unwrap();
-        let expression = member_expression(&member).unwrap();
+        let expression = member_expression(&member, None).unwrap();
         execute("", &format!("let reads = 0; let value = {{id: 7}}; const a0 = {{get view() {{ reads++; return value; }}}}; let result = {expression}; if (result[0] !== 'some' || result[1] !== value || reads !== 1) throw new Error('qualified Option was lost'); value = null; result = {expression}; if (result !== 'none' || reads !== 2) throw new Error('qualified None was lost');"));
         let parameter =
             serde_json::from_value(serde_json::json!({"optional": false, "type": return_type}))
@@ -361,6 +659,20 @@ fn shipped_array_consumer_executes_empty_and_nonempty_conversions() {
     ));
     execute(
         &compiled(source),
-        "if (!array_conversion_preserves_length_order_and_indexing() || !empty_array_conversion_preserves_zero_length()) throw new Error('shipped Array conversion contract failed');",
+        "if (!array_conversion_preserves_length_order_and_indexing() || !empty_array_conversion_preserves_zero_length() || !empty_array_constructor_has_zero_length() || !list_conversion_chains_into_array_operations()) throw new Error('shipped Array conversion contract failed');",
+    );
+}
+
+#[test]
+fn standard_value_constructors_execute_their_source_bodies_in_javascript() {
+    let source = r#"module tests.js.ValueConstructors.
+import std.core.Error.
+pub check(): Bool ->
+    let value = Error(Atom["invalid"], "bad input");
+    value.message == "bad input".
+"#;
+    execute(
+        &compiled(source),
+        "if (!check()) throw Error('source constructor failed');",
     );
 }

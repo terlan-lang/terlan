@@ -1,0 +1,24 @@
+module std.js.ReadonlyRecord.
+
+import type std.js.Record.{StringKey}.
+
+/**
+ * A shallow read-only view of the same JavaScript object.
+ */
+pub opaque type ReadonlyRecord[Shape].
+
+/**
+ * Reads a required field with the type declared by the record's shape.
+ */
+pub (record: ReadonlyRecord[Shape]) get[Key, Value](
+    key: Key,
+)[std.js.Record.FieldType[Shape, Key, Value], StringKey[Shape, Key]]: Value ->
+    native.
+
+/**
+ * Reads a declared property, returning None when its value is undefined.
+ */
+pub (record: ReadonlyRecord[Shape]) get_optional[Key, Value](
+    key: Key,
+)[std.js.Record.PropertyType[Shape, Key, Value], StringKey[Shape, Key]]: std.core.Option[Value] ->
+    native.

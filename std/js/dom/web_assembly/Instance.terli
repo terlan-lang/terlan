@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind interface
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -16,3 +16,8 @@ module std.js.Dom.WebAssembly.Instance.
  * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Instance)
  */
 pub opaque type Instance.
+
+/**
+ * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Instance/exports)
+ */
+pub (receiver: Instance) exports(): std.js.Dom.WebAssembly.Exports.

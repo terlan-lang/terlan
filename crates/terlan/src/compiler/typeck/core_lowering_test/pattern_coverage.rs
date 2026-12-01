@@ -393,6 +393,7 @@ pub(super) fn syntax_output_lowering_to_core_records_compound_core_type_payloads
         Some(CoreType::Map(vec![CoreMapTypeField {
             key: "name".to_string(),
             operator: ":".to_string(),
+            readonly: false,
             value: CoreType::Binary,
         }]))
     );
@@ -402,6 +403,7 @@ pub(super) fn syntax_output_lowering_to_core_records_compound_core_type_payloads
         Some(CoreType::Map(vec![CoreMapTypeField {
             key: "ok".to_string(),
             operator: ":".to_string(),
+            readonly: false,
             value: CoreType::Tuple(vec![
                 CoreTupleTypeElem::Type(CoreType::AtomLiteral("ok".to_string())),
                 CoreTupleTypeElem::Field {
@@ -591,6 +593,7 @@ pub type Props = {name: Binary}.\n",
         Some(CoreType::Map(vec![CoreMapTypeField {
             key: "name".to_string(),
             operator: ":".to_string(),
+            readonly: false,
             value: CoreType::Binary,
         }]))
     );

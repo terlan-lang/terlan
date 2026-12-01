@@ -47,25 +47,25 @@ pub(in crate::compiler::syntax) fn expression_raw_macro_end(
     if name.kind != TokenKind::Atom {
         return None;
     }
-    let significant = tokens[index + 1..]
+    let mut significant = tokens[index + 1..]
         .iter()
         .enumerate()
         .filter(|(_, token)| !is_trivia(&token.kind))
-        .collect::<Vec<_>>();
+        .peekable();
     let opening = if name.text == "sql"
         && significant
-            .first()
+            .peek()
             .is_some_and(|(_, token)| token.kind == TokenKind::LBracket)
     {
         let mut bracket_depth = 0usize;
         let mut close_offset = None;
-        for (offset, token) in &significant {
+        for (offset, token) in significant.by_ref() {
             match token.kind {
                 TokenKind::LBracket => bracket_depth += 1,
                 TokenKind::RBracket => {
                     bracket_depth = bracket_depth.saturating_sub(1);
                     if bracket_depth == 0 {
-                        close_offset = Some(*offset);
+                        close_offset = Some(offset);
                         break;
                     }
                 }
@@ -73,12 +73,10 @@ pub(in crate::compiler::syntax) fn expression_raw_macro_end(
             }
         }
         let close_offset = close_offset?;
-        let (brace_offset, brace) = significant
-            .iter()
-            .find(|(offset, _)| *offset > close_offset)?;
-        (brace.kind == TokenKind::LBrace).then_some(index + 1 + *brace_offset)?
+        let (brace_offset, brace) = significant.find(|(offset, _)| *offset > close_offset)?;
+        (brace.kind == TokenKind::LBrace).then_some(index + 1 + brace_offset)?
     } else {
-        let (offset, brace) = significant.first()?;
+        let (offset, brace) = significant.next()?;
         if brace.kind != TokenKind::LBrace {
             return None;
         }
@@ -86,7 +84,7 @@ pub(in crate::compiler::syntax) fn expression_raw_macro_end(
         if !adjacent && name.text != "html" {
             return None;
         }
-        index + 1 + *offset
+        index + 1 + offset
     };
 
     balanced_brace_close(tokens, opening)

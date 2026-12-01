@@ -58,11 +58,13 @@ fn normalized_option_tuple_binds_structural_payload_fields() {
             CoreMapTypeField {
                 key: "value".into(),
                 operator: ":".into(),
+                readonly: false,
                 value: CoreType::Int,
             },
             CoreMapTypeField {
                 key: "next".into(),
                 operator: ":".into(),
+                readonly: false,
                 value: iterator.clone(),
             },
         ])],

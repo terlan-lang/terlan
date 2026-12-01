@@ -12,8 +12,7 @@ pub(super) fn expr_to_output_text(expr: &Expr) -> String {
     match expr {
         Expr::Int(value) => value.to_string(),
         Expr::Float(value) => format_float_literal(*value),
-        Expr::Atom(name) | Expr::Var(name) => name.clone(),
-        Expr::AtomLiteral(name) => format!("Atom[{}]", quoted_string_literal(name)),
+        Expr::Atom(name) | Expr::AtomLiteral(name) | Expr::Var(name) => name.clone(),
         Expr::Binary(value) => value.clone(),
         Expr::InterpolatedString {
             segments,
@@ -23,6 +22,9 @@ pub(super) fn expr_to_output_text(expr: &Expr) -> String {
             expressions,
             expr_to_output_text,
         ),
+        Expr::Tuple(items) if items.len() == 1 => {
+            format!("{{{},}}", expr_to_output_text(&items[0]))
+        }
         Expr::Tuple(items) => format!(
             "{{{}}}",
             items

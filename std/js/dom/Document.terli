@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind interface
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -16,7 +16,7 @@ import type std.core.{Option, Unit}.
 import type std.js.Dom.{Attr, Element, ElementCreationOptions, EventListenerOrEventListenerObject, HTMLAnchorElement, HTMLCollectionOf, HTMLElement, HTMLEmbedElement, Node, Range}.
 import type std.js.Number.{JsNumber}.
 import type std.js.String.{JsString}.
-import type std.js.{Array, Promise}.
+import type std.js.{Array, Null, Promise}.
 
 /**
  * The **`Document`** interface represents any web page loaded in the browser and serves as an entry point into the web page's content, which is the DOM tree.
@@ -271,6 +271,8 @@ pub (receiver: Document) links(): HTMLCollectionOf[HTMLAnchorElement | std.js.Do
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/location)
  */
 pub (receiver: Document) location(): std.js.Dom.Location.
+
+pub (receiver: Document) owner_document(): Null.
 
 /**
  * The read-only **`pictureInPictureEnabled`** property of the available.
@@ -617,6 +619,11 @@ pub (receiver: Document) write(text: Array[JsString]): Unit.
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/Document/writeln)
  */
 pub (receiver: Document) writeln(text: Array[JsString]): Unit.
+
+/**
+ * [MDN Reference](https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent)
+ */
+pub (receiver: Document) text_content(): Null.
 
 pub (receiver: Document) add_event_listener(
     type_: JsString,

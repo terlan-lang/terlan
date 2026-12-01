@@ -10,6 +10,15 @@ use std::fmt;
 
 pub const ABI_MAJOR: u32 = 1;
 pub const ABI_MINOR: u32 = 6;
+pub const MAX_ENCODED_REQUEST_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_STRUCT_LAYOUTS: usize = 65_536;
+pub const MAX_FUNCTIONS: usize = 65_536;
+pub const MAX_FIELDS_PER_STRUCT: usize = 65_536;
+pub const MAX_PARAMETERS_PER_FUNCTION: usize = 4_096;
+pub const MAX_BLOCKS_PER_REGION: usize = 65_536;
+pub const MAX_INSTRUCTIONS_PER_BLOCK: usize = 1_000_000;
+pub const MAX_OPERANDS_PER_OPERATION: usize = 16_384;
+pub const MAX_TRY_REGION_DEPTH: usize = 64;
 
 /// Named, typed input to a self-hosted IR function.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +96,9 @@ pub struct IrFunction {
     pub receiver_mutable: bool,
     #[serde(default)]
     pub receiver_command: bool,
+    /// Source generic parameters retained until bounded AOT specialization.
+    #[serde(default)]
+    pub type_parameters: Vec<String>,
     pub parameters: Vec<IrParameter>,
     pub return_type: String,
     pub blocks: Vec<IrBlock>,
@@ -108,6 +120,9 @@ pub struct IrModule {
 #[serde(deny_unknown_fields)]
 pub struct IrStructLayout {
     pub name: String,
+    /// Source generic parameters retained for concrete managed-layout expansion.
+    #[serde(default)]
+    pub type_parameters: Vec<String>,
     pub fields: Vec<IrStructField>,
 }
 
@@ -203,6 +218,17 @@ impl std::error::Error for AbiError {
 
 /// Decodes and validates an ABI-1 envelope before backend-specific lowering.
 pub fn decode_and_validate(source: &str) -> Result<BackendEnvelope, AbiError> {
+    if source.len() > MAX_ENCODED_REQUEST_BYTES {
+        return Err(AbiError::Invalid(vec![diagnostic(
+            "resource-request-bytes-limit",
+            format!(
+                "encoded request contains {} bytes; maximum is {MAX_ENCODED_REQUEST_BYTES}",
+                source.len(),
+            ),
+            None,
+            None,
+        )]));
+    }
     let envelope: BackendEnvelope = serde_json::from_str(source).map_err(AbiError::Decode)?;
     if envelope.abi_major != ABI_MAJOR || envelope.abi_minor > ABI_MINOR {
         return Err(AbiError::IncompatibleVersion {
@@ -222,6 +248,10 @@ pub fn decode_and_validate(source: &str) -> Result<BackendEnvelope, AbiError> {
 /// Performs structural checks shared by VM and native backend consumers.
 pub fn validate(envelope: &BackendEnvelope) -> Vec<AbiDiagnostic> {
     let mut diagnostics = Vec::new();
+    validate_resource_bounds(envelope, &mut diagnostics);
+    if !diagnostics.is_empty() {
+        return diagnostics;
+    }
     if envelope.target.is_empty() {
         diagnostics.push(diagnostic(
             "missing-target",
@@ -264,6 +294,172 @@ pub fn validate(envelope: &BackendEnvelope) -> Vec<AbiDiagnostic> {
         );
     }
     diagnostics
+}
+
+fn validate_resource_bounds(envelope: &BackendEnvelope, diagnostics: &mut Vec<AbiDiagnostic>) {
+    if envelope.module.structs.len() > MAX_STRUCT_LAYOUTS {
+        diagnostics.push(diagnostic(
+            "resource-struct-layout-limit",
+            format!(
+                "module contains {} struct layouts; maximum is {MAX_STRUCT_LAYOUTS}",
+                envelope.module.structs.len(),
+            ),
+            None,
+            None,
+        ));
+    }
+    if envelope.module.functions.len() > MAX_FUNCTIONS {
+        diagnostics.push(diagnostic(
+            "resource-function-limit",
+            format!(
+                "module contains {} functions; maximum is {MAX_FUNCTIONS}",
+                envelope.module.functions.len(),
+            ),
+            None,
+            None,
+        ));
+    }
+    if !diagnostics.is_empty() {
+        return;
+    }
+    for layout in &envelope.module.structs {
+        if layout.fields.len() > MAX_FIELDS_PER_STRUCT {
+            diagnostics.push(diagnostic(
+                "resource-struct-field-limit",
+                format!(
+                    "struct layout {:?} contains {} fields; maximum is {MAX_FIELDS_PER_STRUCT}",
+                    layout.name,
+                    layout.fields.len(),
+                ),
+                None,
+                None,
+            ));
+        }
+    }
+    for function in &envelope.module.functions {
+        if function.parameters.len() > MAX_PARAMETERS_PER_FUNCTION {
+            diagnostics.push(diagnostic(
+                "resource-parameter-limit",
+                format!(
+                    "function contains {} parameters; maximum is {MAX_PARAMETERS_PER_FUNCTION}",
+                    function.parameters.len(),
+                ),
+                Some(&function.name),
+                None,
+            ));
+        }
+        validate_blocks_resource_bounds(&function.blocks, &function.name, 0, diagnostics);
+    }
+}
+
+fn validate_blocks_resource_bounds(
+    blocks: &[IrBlock],
+    function_name: &str,
+    depth: usize,
+    diagnostics: &mut Vec<AbiDiagnostic>,
+) {
+    if depth > MAX_TRY_REGION_DEPTH {
+        diagnostics.push(diagnostic(
+            "resource-try-region-depth-limit",
+            format!("try-region depth exceeds maximum {MAX_TRY_REGION_DEPTH}"),
+            Some(function_name),
+            None,
+        ));
+        return;
+    }
+    if blocks.len() > MAX_BLOCKS_PER_REGION {
+        diagnostics.push(diagnostic(
+            "resource-block-limit",
+            format!(
+                "region contains {} blocks; maximum is {MAX_BLOCKS_PER_REGION}",
+                blocks.len(),
+            ),
+            Some(function_name),
+            None,
+        ));
+        return;
+    }
+    for block in blocks {
+        if block.instructions.len() > MAX_INSTRUCTIONS_PER_BLOCK {
+            diagnostics.push(diagnostic(
+                "resource-instruction-limit",
+                format!(
+                    "block contains {} instructions; maximum is {MAX_INSTRUCTIONS_PER_BLOCK}",
+                    block.instructions.len(),
+                ),
+                Some(function_name),
+                Some(&block.label),
+            ));
+            continue;
+        }
+        if block.terminator.operands.len() > MAX_OPERANDS_PER_OPERATION
+            || block.terminator.targets.len() > MAX_OPERANDS_PER_OPERATION
+        {
+            diagnostics.push(diagnostic(
+                "resource-terminator-operand-limit",
+                format!(
+                    "terminator operands or targets exceed maximum {MAX_OPERANDS_PER_OPERATION}",
+                ),
+                Some(function_name),
+                Some(&block.label),
+            ));
+        }
+        for instruction in &block.instructions {
+            if instruction.operands.len() > MAX_OPERANDS_PER_OPERATION
+                || instruction.operand_types.len() > MAX_OPERANDS_PER_OPERATION
+            {
+                diagnostics.push(diagnostic(
+                    "resource-instruction-operand-limit",
+                    format!("instruction operands exceed maximum {MAX_OPERANDS_PER_OPERATION}",),
+                    Some(function_name),
+                    Some(&block.label),
+                ));
+            }
+            if let Some(regions) = &instruction.try_region {
+                validate_region_resource_bounds(
+                    &regions.protected,
+                    function_name,
+                    depth + 1,
+                    diagnostics,
+                );
+                validate_region_resource_bounds(
+                    &regions.success,
+                    function_name,
+                    depth + 1,
+                    diagnostics,
+                );
+                validate_region_resource_bounds(
+                    &regions.failure,
+                    function_name,
+                    depth + 1,
+                    diagnostics,
+                );
+                for region in &regions.cleanup {
+                    validate_region_resource_bounds(region, function_name, depth + 1, diagnostics);
+                }
+            }
+        }
+    }
+}
+
+fn validate_region_resource_bounds(
+    region: &IrRegion,
+    function_name: &str,
+    depth: usize,
+    diagnostics: &mut Vec<AbiDiagnostic>,
+) {
+    if region.parameters.len() > MAX_PARAMETERS_PER_FUNCTION {
+        diagnostics.push(diagnostic(
+            "resource-region-parameter-limit",
+            format!(
+                "region contains {} parameters; maximum is {MAX_PARAMETERS_PER_FUNCTION}",
+                region.parameters.len(),
+            ),
+            Some(function_name),
+            None,
+        ));
+    }
+    validate_blocks_resource_bounds(&region.blocks, function_name, depth, diagnostics);
 }
 
 fn validate_struct_layouts(envelope: &BackendEnvelope, diagnostics: &mut Vec<AbiDiagnostic>) {

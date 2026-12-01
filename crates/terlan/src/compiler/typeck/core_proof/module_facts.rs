@@ -74,13 +74,14 @@ pub(crate) fn core_resolved_imported_modules(resolved: &ResolvedModule) -> Vec<C
     imports
 }
 
-/// Collects exact executable providers represented by grouped module imports.
+/// Collects exact executable providers from grouped imports and qualified calls.
 ///
 /// A formatter-canonical import such as `import std.vm.{Process, Task}.`
 /// names two executable modules even though its syntax prefix is `std.vm`.
 /// Resolution already knows which nested names are real modules, so CoreIR
 /// records those concrete providers for dependency-closure loading and native
-/// call admission.
+/// call admission. Fully qualified references also establish dependencies even
+/// when no import declaration is needed to name their provider.
 pub(crate) fn core_resolved_executable_modules(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
@@ -117,6 +118,18 @@ pub(crate) fn core_resolved_executable_modules(
             kind: CoreImportKind::Module,
         })
         .collect::<Vec<_>>();
+    let mut referenced = std::collections::BTreeSet::new();
+    crate::terlan_syntax::collect_remote_modules(module, &mut referenced);
+    imports.extend(
+        referenced
+            .into_iter()
+            .filter(|provider| provider != &module.module_name)
+            .filter(|provider| resolved.interface_map.contains_key(provider))
+            .map(|module| CoreImport {
+                module,
+                kind: CoreImportKind::Module,
+            }),
+    );
     imports.sort_by(|left, right| left.module.cmp(&right.module));
     imports.dedup_by(|left, right| left.module == right.module && left.kind == right.kind);
     imports

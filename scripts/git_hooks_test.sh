@@ -660,7 +660,9 @@ grep -Fq 'duplicate affected Rust lane remained scheduled' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'check tests/language/RepeatedLetSyntaxTest.terl' \
   "$(dirname "$driver")/git_hooks/check.sh"
-test "$(grep -Fc 'run_plan "$terlc"' "$(dirname "$driver")/git_hooks/check.sh")" = 3
+test "$(grep -Fc 'run_plan "$terlc"' "$(dirname "$driver")/git_hooks/check.sh")" = 4
+grep -Fq 'prior compiler cannot plan candidate; build exact candidate' \
+  "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'run_plan "$reusable_terlc"' "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'compiler/self_host/corpus/*' \
   "$(dirname "$driver")/git_hooks/terlan.sh"
@@ -785,6 +787,8 @@ test "$native_worker_build_line" -lt "$executable_budget_line"
 # their declared companion once and pass its exact path to every test child.
 grep -Fq 'build required native test companion once' \
   "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq 'build exact candidate compiler and companions once' \
+  "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'reuse exact native test companion' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq '.terlan-native-worker-input' \
@@ -795,7 +799,7 @@ compiler_bootstrap=$(grep -F 'make --no-print-directory rust-clippy-compiler-pre
   "$(dirname "$driver")/git_hooks/check.sh" | head -1)
 test -n "$compiler_bootstrap"
 [[ "$compiler_bootstrap" != *'--features validation-union'* ]]
-! grep -Fq 'build --locked -p terlan --bin terlc --bin terlan-vm' \
+grep -Fq -- '--bin terlc --bin terlan-vm --bin terlan-native-worker' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'export TERLAN_NATIVE_WORKER="$CARGO_TARGET_DIR/debug/terlan-native-worker"' \
   "$(dirname "$driver")/git_hooks/check.sh"
@@ -868,6 +872,7 @@ if grep -Fq 'make --no-print-directory rust-test-suite' <<< "$workspace_suite"; 
   exit 1
 fi
 grep -Fq 'canonical Rust suite failed with status' <<< "$workspace_suite"
+grep -Fq 'ensure_test_program_snapshots' <<< "$proof_checks"
 grep -Fq 'bash scripts/git_hooks/proofs.sh' <<< "$proof_checks"
 grep -Fq 'TERLC="$TERLAN_RUST_SUITE_TERLC" bash scripts/git_hooks/proofs.sh' \
   <<< "$proof_checks"

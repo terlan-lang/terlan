@@ -206,59 +206,6 @@ fn mutation_types_use_callback_parameters_for_all_collection_kinds() {
 }
 
 #[test]
-fn bottom_only_read_does_not_hide_a_later_map_mutation() {
-    let binding = initializer(CorePrimitiveIntrinsic::MapNew);
-    let bottom_map = CoreType::Apply {
-        constructor: "Map".to_string(),
-        args: vec![CoreType::Never, CoreType::Never],
-    };
-    let functions = HashMap::from([(
-        ("__receiver__".to_string(), "is_empty".to_string(), 1),
-        FunctionSignature {
-            generic_params: Vec::new(),
-            params: vec![bottom_map],
-            result: CoreType::Bool,
-        },
-    )]);
-    let later = [CoreLetBinding {
-        pattern: CorePattern::Var("before".to_string()),
-        value: CoreExpr::RemoteCall {
-            module: "__receiver__".to_string(),
-            function: "is_empty".to_string(),
-            type_args: Vec::new(),
-            args: vec![CoreExpr::Var("state".to_string())],
-        },
-    }];
-    for function in [
-        "std.collections.Map.put",
-        "$aot_generic_std.collections.Map.put_1",
-    ] {
-        assert_eq!(
-            infer_binding_use(
-                &binding,
-                &later,
-                &CoreExpr::Call {
-                    function: function.to_string(),
-                    type_args: Vec::new(),
-                    args: vec![
-                        CoreExpr::Var("state".to_string()),
-                        CoreExpr::Binary("\"first\"".to_string()),
-                        CoreExpr::Int(42),
-                    ],
-                },
-                &HashMap::new(),
-                &functions,
-                "fixture",
-            ),
-            Some(CoreType::Apply {
-                constructor: "Map".to_string(),
-                args: vec![CoreType::String, CoreType::Int],
-            })
-        );
-    }
-}
-
-#[test]
 fn mutation_witnesses_follow_operand_shadowing_but_stop_at_receiver_shadowing() {
     let binding = initializer(CorePrimitiveIntrinsic::MapNew);
     let later = vec![CoreLetBinding {

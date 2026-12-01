@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind summary
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -16,3 +16,5 @@ module std.js.Dom.PropertyIndexedKeyframes.
 pub opaque type PropertyIndexedKeyframes.
 
 pub (receiver: PropertyIndexedKeyframes) easing(): std.core.Option[std.js.Array[std.js.String.JsString] | std.js.String.JsString].
+
+pub (receiver: PropertyIndexedKeyframes) offset(): std.core.Option[std.js.Array[std.core.Option[std.js.Number.JsNumber]] | std.js.Number.JsNumber].

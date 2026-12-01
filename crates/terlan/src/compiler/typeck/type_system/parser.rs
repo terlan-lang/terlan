@@ -436,11 +436,27 @@ pub(crate) fn parse_map_type_field(
 ) -> Option<MapFieldType> {
     let (raw_key, raw_value, required) = split_map_field(input)?;
     let key = raw_key.trim().to_string();
-    let value = parse_type_expr(raw_value.trim(), aliases, vars, next_var)?;
+    let mut value = parse_type_expr(raw_value.trim(), aliases, vars, next_var)?;
+    let readonly = if let Type::Named {
+        module: Some(module),
+        name,
+        args,
+    } = &mut value
+    {
+        if module == "std.js.Record" && name == "ReadonlyField" && args.len() == 1 {
+            value = args.remove(0);
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
     Some(MapFieldType {
         key,
         value,
         required,
+        readonly,
     })
 }
 

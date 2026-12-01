@@ -17,10 +17,22 @@ use super::{
 };
 
 /// Stable failure produced after generated parsing but before checked syntax.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct LalrpopLoweringError {
     pub(crate) message: String,
     pub(crate) span: Span,
+}
+
+impl std::fmt::Display for LalrpopLoweringError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::fmt::Debug for LalrpopLoweringError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, formatter)
+    }
 }
 
 pub(crate) type LalrpopLoweringResult<T> = Result<T, LalrpopLoweringError>;

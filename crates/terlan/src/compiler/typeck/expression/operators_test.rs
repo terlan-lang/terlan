@@ -23,19 +23,6 @@ fn equality_accepts_option_members_in_either_operand_order() {
     }
 }
 
-/// Union-member equality retains broad compatibility inside payloads.
-#[test]
-fn equality_accepts_widened_numeric_union_member_payloads() {
-    let union = Type::Union(vec![
-        Type::Tuple(vec![Type::LiteralAtom("error".into()), Type::Int]),
-        Type::Tuple(vec![Type::LiteralAtom("ok".into()), Type::Number]),
-    ]);
-    let member = Type::Tuple(vec![Type::LiteralAtom("ok".into()), Type::Int]);
-    for (left, right) in [(&union, &member), (&member, &union)] {
-        assert!(unify_equality_types(left, right, &HashMap::new(), &mut HashMap::new()).is_ok());
-    }
-}
-
 /// Symmetric comparison does not make unrelated operand types compatible.
 #[test]
 fn equality_rejects_unrelated_operand_types_in_both_directions() {

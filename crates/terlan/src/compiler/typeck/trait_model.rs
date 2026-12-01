@@ -241,39 +241,84 @@ fn collect_imported_trait_signatures(
             continue;
         };
 
-        let mut methods = HashMap::new();
-        for (method_name, method_signature) in &imported_signature.methods {
-            methods.insert(
-                method_name.clone(),
-                TraitMethodSignature {
-                    generic_params: method_signature.generic_params.clone(),
-                    params: method_signature
-                        .params
-                        .iter()
-                        .map(|param| TraitMethodParamSignature {
-                            ty: normalize_trait_type_text(&param.annotation),
-                            is_mutable: param.is_mutable,
-                        })
-                        .collect(),
-                    return_type: normalize_trait_type_text(&method_signature.return_type),
-                    generic_bounds: method_signature.generic_bounds.clone(),
-                    has_default: method_signature.has_default,
-                    pure: method_signature.pure,
-                },
-            );
-        }
-
         traits.insert(
             imported.local_name.clone(),
-            ParsedTraitSignature {
-                type_params: imported_signature.type_params.clone(),
-                methods,
-                super_traits: imported_signature.super_traits.clone(),
-            },
+            imported_trait_signature(interface, imported_signature),
         );
     }
 
+    // Bracket syntax owns IndexGet/IndexSet dispatch. Their signatures must be
+    // available whenever an imported collection provider contributes those
+    // conformance facts, even if source code did not explicitly import the
+    // implementation-detail traits themselves.
+    if let Some(interface) = resolved.interface_map.get("std.collections.Index") {
+        for name in ["IndexGet", "IndexSet"] {
+            if let Some(signature) = interface.traits.get(name) {
+                traits
+                    .entry(name.to_string())
+                    .or_insert_with(|| imported_trait_signature(interface, signature));
+            }
+        }
+    }
+
     traits
+}
+
+fn imported_trait_signature(
+    interface: &ModuleInterface,
+    imported_signature: &crate::terlan_hir::TraitSignature,
+) -> ParsedTraitSignature {
+    let mut methods = HashMap::new();
+    for (method_name, method_signature) in &imported_signature.methods {
+        // A selected trait must retain its provider's types even when the
+        // consumer has not imported those types (or declares a namesake).
+        let mut provider_types = interface
+            .public_types
+            .iter()
+            .chain(interface.opaque_types.iter())
+            .map(|name| (name.clone(), format!("{}.{}", interface.module, name)))
+            .collect::<HashMap<_, _>>();
+        for parameter in imported_signature
+            .type_params
+            .iter()
+            .chain(method_signature.generic_params.iter())
+        {
+            provider_types.remove(&normalize_type_param_name(parameter));
+        }
+        methods.insert(
+            method_name.clone(),
+            TraitMethodSignature {
+                generic_params: method_signature.generic_params.clone(),
+                params: method_signature
+                    .params
+                    .iter()
+                    .map(|param| TraitMethodParamSignature {
+                        ty: normalize_trait_type_text(
+                            &crate::terlan_hir::qualify_syntax_type_text(
+                                &param.annotation,
+                                &provider_types,
+                            ),
+                        ),
+                        is_mutable: param.is_mutable,
+                    })
+                    .collect(),
+                return_type: normalize_trait_type_text(
+                    &crate::terlan_hir::qualify_syntax_type_text(
+                        &method_signature.return_type,
+                        &provider_types,
+                    ),
+                ),
+                generic_bounds: method_signature.generic_bounds.clone(),
+                has_default: method_signature.has_default,
+                pure: method_signature.pure,
+            },
+        );
+    }
+    ParsedTraitSignature {
+        type_params: imported_signature.type_params.clone(),
+        methods,
+        super_traits: imported_signature.super_traits.clone(),
+    }
 }
 
 /// Collects all methods required by a trait and its super traits.
@@ -381,8 +426,95 @@ pub(super) fn collect_syntax_trait_method_calls(
         alias_names,
         &mut inheritance_cache,
     );
+    collect_imported_index_trait_method_calls(
+        resolved,
+        &mut methods,
+        trait_signatures,
+        alias_names,
+        &mut inheritance_cache,
+    );
 
     methods
+}
+
+/// Registers the implementation facts required by bracket syntax.
+///
+/// Bracket reads and writes are language syntax, so callers must not need to
+/// import the backing `IndexGet` or `IndexSet` trait explicitly. Loading a
+/// collection provider is sufficient to make its public implementation facts
+/// available, just as loading its ordinary receiver methods is sufficient.
+fn collect_imported_index_trait_method_calls(
+    resolved: &ResolvedModule,
+    methods: &mut HashMap<(String, String), Vec<ResolvedTraitMethod>>,
+    trait_signatures: &HashMap<String, ParsedTraitSignature>,
+    alias_names: &HashSet<String>,
+    inheritance_cache: &mut HashMap<String, Option<HashMap<String, TraitMethodSignature>>>,
+) {
+    for interface in resolved.interface_map.values() {
+        for conformance in &interface.trait_conformances {
+            if !conformance.public || conformance.is_negative {
+                continue;
+            }
+            let Some(mut implemented_trait) =
+                parse_trait_instance_from_text(&conformance.trait_ref)
+            else {
+                continue;
+            };
+            let short_name = implemented_trait
+                .name
+                .rsplit('.')
+                .next()
+                .unwrap_or(&implemented_trait.name)
+                .to_string();
+            if !matches!(short_name.as_str(), "IndexGet" | "IndexSet") {
+                continue;
+            }
+            let trait_name = if trait_signatures.contains_key(&implemented_trait.name) {
+                implemented_trait.name.clone()
+            } else if trait_signatures.contains_key(&short_name) {
+                short_name
+            } else {
+                continue;
+            };
+            implemented_trait.name = trait_name.clone();
+            implemented_trait.type_args = qualify_interface_trait_type_args(
+                &implemented_trait.type_args,
+                interface,
+                &resolved.interface_map,
+            );
+            let for_type = qualify_interface_trait_type_text(
+                &conformance.for_type,
+                interface,
+                &resolved.interface_map,
+            )
+            .unwrap_or_else(|| conformance.for_type.clone());
+            let mut synthesized = HashMap::new();
+            collect_trait_method_candidates(
+                &mut synthesized,
+                &ParsedTraitImpl {
+                    target: implemented_trait,
+                    generic_params: conformance.generic_params.clone(),
+                    for_type: Some(for_type),
+                    methods: Vec::new(),
+                },
+                &trait_name,
+                trait_signatures,
+                alias_names,
+                inheritance_cache,
+            );
+            for (key, candidates) in synthesized {
+                let existing = methods.entry(key).or_default();
+                for candidate in candidates {
+                    if !existing
+                        .iter()
+                        .any(|current| current.impl_type_args == candidate.impl_type_args)
+                    {
+                        existing.push(candidate);
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Registers imported interface conformances as trait dispatch candidates.
@@ -833,8 +965,8 @@ fn collect_trait_method_candidates(
         let mut method_vars = HashMap::new();
         // Implementation arguments and trait signature parameters occupy
         // separate variable namespaces. Reusing zero-based IDs here makes a
-        // blanket impl such as `Convert[List[T], T]` substitute a trait
-        // parameter with itself and loses the relationship at import sites.
+        // blanket impl such as `IndexSet[Vector[T], Int, T]` substitute the
+        // trait parameter with itself and erase the assigned value to Dynamic.
         let mut next_method_var = next_arg_var;
         for name in &trait_signature.type_params {
             method_vars.insert(normalize_type_param_name(name), next_method_var);
@@ -907,21 +1039,14 @@ fn collect_trait_method_candidates(
             alias_names,
         ));
 
-        let mut generic_vars = (0..next_arg_var).collect::<Vec<_>>();
-        generic_vars.extend(
-            method_sig
-                .generic_params
-                .iter()
-                .filter_map(|param| method_vars.get(&normalize_type_param_name(param)).copied()),
-        );
         let specialized = FunctionScheme {
+            skip_inference: Vec::new(),
             params: parsed_params
                 .into_iter()
                 .map(|param| substitute_type_vars(&param, &substitution))
                 .collect(),
             ret: substitute_type_vars(&parsed_return, &substitution),
             generic_params: method_sig.generic_params.clone(),
-            generic_vars,
             bounds: specialized_bounds,
         };
 

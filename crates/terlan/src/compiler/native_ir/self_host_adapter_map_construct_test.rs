@@ -42,3 +42,24 @@ fn map_construct_rejects_odd_operands_with_positive_companion() {
         .expect_err("odd map operands must fail");
     assert!(error.contains("alternating key/value operands"));
 }
+
+#[test]
+fn empty_collection_call_lowers_list_and_map_placeholders() {
+    let values = ValueCatalog::default();
+    for type_name in ["List[Int]", "Map[String, Int]"] {
+        let mut call = instruction(&[], &[]);
+        call.opcode = "call-local".to_owned();
+        call.operands = vec!["[".to_owned()];
+        call.operand_types = vec![None];
+        call.type_name = type_name.to_owned();
+
+        let (expression, result_type) =
+            empty_collection_call(&call, &values).expect("empty collection lowering");
+
+        assert!(matches!(result_type, NativeType::ManagedRef(_)));
+        assert!(matches!(
+            expression,
+            NativeExpr::ManagedOperation { args, .. } if args.is_empty()
+        ));
+    }
+}

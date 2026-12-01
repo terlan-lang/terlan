@@ -17,7 +17,7 @@ struct AliasValue {
     tuple_arity: Option<usize>,
 }
 
-pub(super) fn lower_atom_alias_values(cores: &mut [CoreModule]) {
+pub(crate) fn lower_atom_alias_values(cores: &mut [CoreModule]) {
     let providers = cores
         .iter()
         .map(|core| {

@@ -1,6 +1,6 @@
 use oxc_ast::ast::{PropertyKey, TSLiteral, TSTypeName};
 
-use super::super::super::ts_type_mapping::TsTypeRef;
+use super::super::super::ts_type_mapping::{TsNumberLiteral, TsTypeRef};
 use super::super::declarations::TsParseError;
 
 /// Converts a TypeScript literal type into a neutral type reference.
@@ -10,7 +10,7 @@ use super::super::declarations::TsParseError;
 ///
 /// Output:
 /// - `Ok(TsTypeRef)` for string, number, and boolean literals.
-/// - `Err(TsParseError)` for bigint, template, or unary literals.
+/// - `Err(TsParseError)` for bigint, template, and unsupported unary literals.
 ///
 /// Transformation:
 /// - Keeps literal unions representable without admitting computed literal
@@ -18,13 +18,35 @@ use super::super::declarations::TsParseError;
 pub(super) fn parse_literal_type(literal: &TSLiteral<'_>) -> Result<TsTypeRef, TsParseError> {
     match literal {
         TSLiteral::BooleanLiteral(value) => Ok(TsTypeRef::BooleanLiteral(value.value)),
-        TSLiteral::NumericLiteral(value) => Ok(TsTypeRef::NumberLiteral(
+        TSLiteral::NumericLiteral(value) => Ok(TsTypeRef::NumberLiteral(TsNumberLiteral::new(
+            value.value,
             value
                 .raw
                 .map_or_else(|| value.value.to_string(), |raw| raw.to_string()),
-        )),
-        TSLiteral::StringLiteral(value) => Ok(TsTypeRef::StringLiteral(value.value.to_string())),
+        ))),
+        TSLiteral::UnaryExpression(value)
+            if value.operator == oxc_syntax::operator::UnaryOperator::UnaryNegation =>
+        {
+            if let oxc_ast::ast::Expression::NumericLiteral(argument) = &value.argument {
+                let spelling = argument
+                    .raw
+                    .map_or_else(|| argument.value.to_string(), |raw| raw.to_string());
+                Ok(TsTypeRef::NumberLiteral(TsNumberLiteral::new(
+                    -argument.value,
+                    format!("-{spelling}"),
+                )))
+            } else {
+                Err(unsupported(
+                    "ts_bindgen.unsupported_literal_type",
+                    "unary literal requires a numeric value",
+                ))
+            }
+        }
+        TSLiteral::StringLiteral(value) if !value.lone_surrogates => {
+            Ok(TsTypeRef::StringLiteral(value.value.to_string()))
+        }
         TSLiteral::BigIntLiteral(_)
+        | TSLiteral::StringLiteral(_)
         | TSLiteral::TemplateLiteral(_)
         | TSLiteral::UnaryExpression(_) => Err(unsupported(
             "ts_bindgen.unsupported_literal_type",

@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind summary
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -59,3 +59,8 @@ pub (receiver: CanvasPath) quadratic_curve_to(cpx: std.js.Number.JsNumber, cpy: 
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/rect)
  */
 pub (receiver: CanvasPath) rect(x: std.js.Number.JsNumber, y: std.js.Number.JsNumber, w: std.js.Number.JsNumber, h: std.js.Number.JsNumber): std.core.Unit.
+
+/**
+ * [MDN Reference](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/roundRect)
+ */
+pub (receiver: CanvasPath) round_rect(x: std.js.Number.JsNumber, y: std.js.Number.JsNumber, w: std.js.Number.JsNumber, h: std.js.Number.JsNumber, radii: std.core.Option[std.js.Dom.DOMPointInit | std.js.Array[std.js.Dom.DOMPointInit | std.js.Number.JsNumber] | std.js.Number.JsNumber]): std.core.Unit.

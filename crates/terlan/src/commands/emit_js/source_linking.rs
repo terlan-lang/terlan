@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::Path;
 
 use crate::compiler::native_ir::{
-    prune_application_to_function_roots, resolve_selected_imports,
-    resolve_typed_mutable_receiver_calls,
+    lower_atom_alias_values, prune_application_to_function_roots, resolve_selected_imports,
+    resolve_typed_source_calls,
 };
 use crate::terlan_typeck::{visit_core_expr_mut, CoreExpr, CoreModule};
 
@@ -66,6 +66,16 @@ pub(super) fn link_libraries_with_profile(
                     actual: syntax.module_name,
                 });
             }
+            // Qualified types in a generated summary can reference a host
+            // type alias without importing its defining module explicitly.
+            pending.extend(
+                crate::terlan_syntax::syntax_dependency_modules(&syntax)
+                    .into_iter()
+                    .filter(|dependency| {
+                        dependency.starts_with("std.js.")
+                            || super::js_bindings::is_binding_module(dependency)
+                    }),
+            );
             let resolved = crate::terlan_hir::resolve_syntax_module_output_with_interfaces(
                 &syntax,
                 &std::collections::HashMap::new(),
@@ -158,8 +168,8 @@ fn link_cores(mut cores: Vec<CoreModule>) -> Result<CoreModule, SourceLinkError>
         })
         .collect::<Vec<_>>();
     resolve_selected_imports(&mut cores)?;
-    resolve_typed_mutable_receiver_calls(&mut cores)?;
-    crate::compiler::native_ir::resolve_typed_generic_calls(&mut cores)?;
+    lower_atom_alias_values(&mut cores);
+    resolve_typed_source_calls(&mut cores)?;
     prune_application_to_function_roots(&mut cores, &roots)?;
     let root_name = cores[0].module.clone();
     let symbols = cores.iter().flat_map(|core| {
@@ -224,6 +234,17 @@ fn link_cores(mut cores: Vec<CoreModule>) -> Result<CoreModule, SourceLinkError>
                                     *function = name.clone();
                                 }
                             }
+                            CoreExpr::RemoteFunRef {
+                                module,
+                                function,
+                                arity,
+                            } => {
+                                if let Some(name) =
+                                    names.get(&(format!("{module}.{function}"), *arity))
+                                {
+                                    *expr = CoreExpr::Var(name.clone());
+                                }
+                            }
                             _ => {}
                         });
                     }
@@ -240,7 +261,7 @@ fn link_cores(mut cores: Vec<CoreModule>) -> Result<CoreModule, SourceLinkError>
     for provider in cores {
         linked.functions.extend(provider.functions);
     }
-    super::cast_semantics::erase_linked_identity_casts(&mut linked);
+    super::cast_semantics::prepare_linked_expressions(&mut linked);
     Ok(linked)
 }
 

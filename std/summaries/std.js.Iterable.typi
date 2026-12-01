@@ -1,0 +1,26 @@
+module std.js.Iterable.
+import std.js.Array.{*}.
+import std.js.Map.{*}.
+import std.js.ReadonlyArray.{*}.
+import std.js.Set.{*}.
+import std.js.Unknown.{*}.
+
+/// A JavaScript value that supplies an iterator through Symbol.iterator.
+
+pub opaque type Iterable[+ Item, + TReturn, -TNext].
+
+/// Uses the same JavaScript array through its iterable type.
+
+pub from_array[Item](value: std.js.Array[Item]): Iterable[Item, std.js.Unknown, std.js.Unknown].
+
+/// Uses the same JavaScript map as an iterable of key-value pairs.
+
+pub from_map[Key, Value](value: std.js.Map[Key, Value]): Iterable[{Key, Value}, std.js.Unknown, std.js.Unknown].
+
+/// Uses the same readonly JavaScript array through its iterable type.
+
+pub from_readonly_array[Item](value: std.js.ReadonlyArray[Item]): Iterable[Item, std.js.Unknown, std.js.Unknown].
+
+/// Uses the same JavaScript set through its iterable type.
+
+pub from_set[Item](value: std.js.Set[Item]): Iterable[Item, std.js.Unknown, std.js.Unknown].

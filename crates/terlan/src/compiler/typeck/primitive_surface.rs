@@ -137,10 +137,10 @@ pub(super) fn primitive_receiver_method_scheme(
     if matches!(receiver_type, Type::Int | Type::LiteralInt(_)) {
         return match (method, arg_count) {
             ("to_string", 0) => Some(FunctionScheme {
+                skip_inference: Vec::new(),
                 params: Vec::new(),
                 ret: Type::Binary,
                 generic_params: Vec::new(),
-                generic_vars: Vec::new(),
                 bounds: Vec::new(),
             }),
             _ => None,
@@ -150,10 +150,10 @@ pub(super) fn primitive_receiver_method_scheme(
     if matches!(receiver_type, Type::Float) {
         return match (method, arg_count) {
             ("to_string", 0) => Some(FunctionScheme {
+                skip_inference: Vec::new(),
                 params: Vec::new(),
                 ret: Type::Binary,
                 generic_params: Vec::new(),
-                generic_vars: Vec::new(),
                 bounds: Vec::new(),
             }),
             _ => None,
@@ -167,53 +167,53 @@ pub(super) fn primitive_receiver_method_scheme(
     let binary = Type::Binary;
     match (method, arg_count) {
         ("contains", 1) | ("starts_with", 1) | ("ends_with", 1) => Some(FunctionScheme {
+            skip_inference: Vec::new(),
             params: vec![binary],
             ret: Type::Bool,
             generic_params: Vec::new(),
-            generic_vars: Vec::new(),
             bounds: Vec::new(),
         }),
         ("replace", 2) => Some(FunctionScheme {
+            skip_inference: Vec::new(),
             params: vec![binary.clone(), binary],
             ret: Type::Binary,
             generic_params: Vec::new(),
-            generic_vars: Vec::new(),
             bounds: Vec::new(),
         }),
         ("split", 1) => Some(FunctionScheme {
+            skip_inference: Vec::new(),
             params: vec![binary],
             ret: Type::List(Box::new(Type::Binary)),
             generic_params: Vec::new(),
-            generic_vars: Vec::new(),
             bounds: Vec::new(),
         }),
         ("characters", 0) => Some(FunctionScheme {
+            skip_inference: Vec::new(),
             params: Vec::new(),
             ret: Type::List(Box::new(Type::Binary)),
             generic_params: Vec::new(),
-            generic_vars: Vec::new(),
             bounds: Vec::new(),
         }),
         ("split_once", 1) => Some(FunctionScheme {
+            skip_inference: Vec::new(),
             params: vec![binary],
             ret: structural_option_type(Type::Tuple(vec![Type::Binary, Type::Binary])),
             generic_params: Vec::new(),
-            generic_vars: Vec::new(),
             bounds: Vec::new(),
         }),
         ("length", 0) | ("byte_size", 0) => Some(FunctionScheme {
+            skip_inference: Vec::new(),
             params: Vec::new(),
             ret: Type::Int,
             generic_params: Vec::new(),
-            generic_vars: Vec::new(),
             bounds: Vec::new(),
         }),
         ("lowercase", 0) | ("uppercase", 0) | ("trim", 0) | ("trim_start", 0) | ("trim_end", 0) => {
             Some(FunctionScheme {
+                skip_inference: Vec::new(),
                 params: Vec::new(),
                 ret: Type::Binary,
                 generic_params: Vec::new(),
-                generic_vars: Vec::new(),
                 bounds: Vec::new(),
             })
         }

@@ -311,7 +311,7 @@ pub enum SyntaxContractArtifactCheck {
     InvalidArtifact,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 /// Error returned by syntax contract compilation or validation.
 ///
 /// Inputs: EBNF compile error or validation diagnostics. Output: typed error.
@@ -319,6 +319,29 @@ pub enum SyntaxContractArtifactCheck {
 pub enum SyntaxContractError {
     Compile(EbnfCompileError),
     Validation(Vec<SyntaxContractDiagnostic>),
+}
+
+impl std::fmt::Display for SyntaxContractError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Compile(error) => std::fmt::Display::fmt(error, formatter),
+            Self::Validation(diagnostics) => {
+                for (index, diagnostic) in diagnostics.iter().enumerate() {
+                    if index > 0 {
+                        formatter.write_str("; ")?;
+                    }
+                    formatter.write_str(&diagnostic.message)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+impl std::fmt::Debug for SyntaxContractError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self, formatter)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

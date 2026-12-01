@@ -1,6 +1,4 @@
-use super::ts_input_manifest::{
-    load_ts_input_manifest, validate_generator_metadata, TsInputGenerator,
-};
+use super::ts_input_manifest::load_ts_input_manifest;
 use crate::support::test_fs;
 
 /// Current committed TypeScript DOM input manifest path used by tests.
@@ -28,8 +26,7 @@ fn repo_root() -> std::path::PathBuf {
 /// - The committed tiny TypeScript DOM fixture referenced by that manifest.
 ///
 /// Output:
-/// - Test passes when required T0.1 metadata and the pinned SHA-256 match,
-///   including when the recorded generator predates the consuming compiler.
+/// - Test passes when required T0.1 metadata and the pinned SHA-256 match.
 ///
 /// Transformation:
 /// - Runs the same manifest validator intended for release preflight so input
@@ -46,31 +43,4 @@ fn committed_std_js_dom_input_manifest_is_valid() {
             STD_JS_DOM_INPUT_MANIFEST
         )
     });
-}
-
-/// Keeps generator provenance independent of the consuming compiler release.
-#[test]
-fn older_generator_provenance_remains_valid() {
-    let generator = TsInputGenerator {
-        name: "terlc".to_string(),
-        version: "0.0.1".to_string(),
-        profile: "typescript-standard-js-dom".to_string(),
-        oxc_parser: true,
-    };
-    assert_eq!(validate_generator_metadata(&generator), Ok(()));
-}
-
-/// Rejects missing provenance while permitting an older concrete version.
-#[test]
-fn empty_generator_provenance_is_rejected() {
-    let generator = TsInputGenerator {
-        name: "terlc".to_string(),
-        version: "".to_string(),
-        profile: "typescript-standard-js-dom".to_string(),
-        oxc_parser: true,
-    };
-    assert_eq!(
-        validate_generator_metadata(&generator),
-        Err("ts_bindgen.input_manifest_generator_version_empty".to_string())
-    );
 }

@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind test
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -14,11 +14,15 @@ module std.js.Dom.TransformerTest.
 
 import type std.core.{Option}.
 import type std.js.Dom.Transformer.
+import type std.js.{Undefined}.
 
 pub flush_typechecks[I, O](
     receiver: Transformer[I, O],
 ): Option[std.js.Dom.TransformerFlushCallback[O]] ->
     receiver.flush().
+
+pub readable_type_typechecks[I, O](receiver: Transformer[I, O]): Option[Undefined] ->
+    receiver.readable_type().
 
 pub start_typechecks[I, O](
     receiver: Transformer[I, O],
@@ -29,3 +33,6 @@ pub transform_typechecks[I, O](
     receiver: Transformer[I, O],
 ): Option[std.js.Dom.TransformerTransformCallback[I, O]] ->
     receiver.transform().
+
+pub writable_type_typechecks[I, O](receiver: Transformer[I, O]): Option[Undefined] ->
+    receiver.writable_type().

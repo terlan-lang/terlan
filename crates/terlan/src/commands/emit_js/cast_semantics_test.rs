@@ -1,5 +1,18 @@
 use super::*;
 
+fn linked_nullary(name: &str, result: CoreType) -> LinkedFunctions {
+    HashMap::from([(
+        name.to_owned(),
+        HashMap::from([(
+            0,
+            CoreType::Arrow {
+                params: Vec::new(),
+                return_type: Box::new(result),
+            },
+        )]),
+    )])
+}
+
 #[test]
 fn typed_lambda_js_casts_preserve_parameter_contracts() {
     let lambda = CoreExpr::Lam {
@@ -19,6 +32,92 @@ fn typed_lambda_js_casts_preserve_parameter_contracts() {
         &lambda,
         &arrow(CoreType::String)
     ));
+
+    let nullable_string = CoreType::Union(vec![
+        CoreType::String,
+        CoreType::Named("std.js.Null.Null".into()),
+    ]);
+    let reversed = CoreType::Union(vec![
+        CoreType::Named("std.js.Null.Null".into()),
+        CoreType::String,
+    ]);
+    assert!(core_type_is_js_identity_assignable(
+        &arrow(nullable_string.clone()),
+        &arrow(reversed),
+    ));
+    assert!(!core_type_is_js_identity_assignable(
+        &arrow(CoreType::String),
+        &arrow(nullable_string),
+    ));
+}
+
+#[test]
+fn linked_optional_callbacks_widen_returns_without_wrapping_the_function() {
+    let reader = |params, result| CoreType::Arrow {
+        params,
+        return_type: Box::new(result),
+    };
+    let source = reader(Vec::new(), CoreType::String);
+    let environment = HashMap::from([("read".into(), source)]);
+    for (params, result, erased) in [
+        (Vec::new(), CoreType::String, true),
+        (Vec::new(), CoreType::Int, false),
+        (vec![CoreType::Int], CoreType::String, false),
+    ] {
+        let callback = reader(params, CoreType::Union(vec![CoreType::Bool, result]));
+        let option = CoreType::Union(vec![
+            CoreType::AtomLiteral("none".into()),
+            CoreType::Tuple(vec![
+                CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".into())),
+                CoreTupleTypeElem::Type(CoreType::Union(vec![CoreType::Bool, callback])),
+            ]),
+        ]);
+        let present = CoreExpr::Tuple(vec![
+            CoreExpr::Atom("some".into()),
+            CoreExpr::Var("read".into()),
+        ]);
+        let mut expression = CoreExpr::Cast {
+            expr: Box::new(present.clone()),
+            target_type: option,
+        };
+        prepare_expr(&mut expression, &HashMap::new(), &environment);
+        assert_eq!(expression == present, erased);
+    }
+}
+
+#[test]
+fn optional_void_callbacks_erase_only_canonical_unit_alias_casts() {
+    let callback = |result| CoreType::Arrow {
+        params: vec![CoreType::String],
+        return_type: Box::new(result),
+    };
+    let environment = HashMap::from([("update".into(), callback(CoreType::Named("Unit".into())))]);
+    let present = CoreExpr::Tuple(vec![
+        CoreExpr::Atom("some".into()),
+        CoreExpr::Var("update".into()),
+    ]);
+    for (result, erased) in [
+        (CoreType::Named("std.core.Unit".into()), true),
+        (CoreType::Named("std.core.Unit.Unit".into()), true),
+        (CoreType::AtomLiteral("unit".into()), true),
+        (CoreType::Named("fixture.Unit.Unit".into()), false),
+    ] {
+        let mut expr = CoreExpr::Cast {
+            expr: Box::new(present.clone()),
+            target_type: CoreType::Union(vec![
+                CoreType::AtomLiteral("none".into()),
+                CoreType::Tuple(vec![
+                    CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".into())),
+                    CoreTupleTypeElem::Field {
+                        name: "value".into(),
+                        ty: callback(result),
+                    },
+                ]),
+            ]),
+        };
+        prepare_expr(&mut expr, &HashMap::new(), &environment);
+        assert_eq!(expr == present, erased);
+    }
 }
 
 #[test]
@@ -87,7 +186,7 @@ fn tagged_tuple_widens_to_matching_union_without_a_js_conversion() {
 fn linked_list_casts_recover_let_and_list_pattern_binding_types() {
     let coordinate = CoreType::Named("fixture.Coordinate".into());
     let coordinates = CoreType::List(Box::new(coordinate.clone()));
-    let returns = HashMap::from([(("coordinate".into(), 0), coordinate.clone())]);
+    let functions = linked_nullary("coordinate", coordinate.clone());
     let mut expression = CoreExpr::Let {
         bindings: vec![crate::terlan_typeck::CoreLetBinding {
             pattern: CorePattern::Var("point".into()),
@@ -103,7 +202,7 @@ fn linked_list_casts_recover_let_and_list_pattern_binding_types() {
         }),
     };
     assert_eq!(
-        erase_expr_identity_casts(&mut expression, &returns, &HashMap::new()),
+        prepare_expr(&mut expression, &functions, &HashMap::new()),
         Some(coordinates.clone())
     );
     let CoreExpr::Let { body, .. } = expression else {
@@ -125,6 +224,69 @@ fn linked_list_casts_recover_let_and_list_pattern_binding_types() {
 }
 
 #[test]
+fn linked_list_casts_widen_known_elements_into_a_union() {
+    let name = CoreType::Named("std.js.String.JsString".into());
+    let callback = CoreType::Apply {
+        constructor: "std.js.Callable.VariadicCallable".into(),
+        args: vec![CoreType::Named("std.js.Callable.AnyArguments".into())],
+    };
+    let target_type = CoreType::List(Box::new(CoreType::Union(vec![
+        name.clone(),
+        callback.clone(),
+        CoreType::Int,
+    ])));
+    let functions = linked_nullary("name", name);
+    let environment = HashMap::from([("configure".into(), callback)]);
+    let name = CoreExpr::Call {
+        function: "name".into(),
+        type_args: Vec::new(),
+        args: Vec::new(),
+    };
+    for (second, compatible) in [
+        (CoreExpr::Var("configure".into()), true),
+        (CoreExpr::Atom("true".into()), false),
+        (CoreExpr::Var("unknown".into()), false),
+    ] {
+        let mut expression = CoreExpr::Cast {
+            expr: Box::new(CoreExpr::List(vec![name.clone(), second])),
+            target_type: target_type.clone(),
+        };
+        prepare_expr(&mut expression, &functions, &environment);
+        assert_eq!(matches!(expression, CoreExpr::List(_)), compatible);
+    }
+}
+
+#[test]
+fn linked_lists_keep_named_factories_as_javascript_functions() {
+    let result = CoreType::Arrow {
+        params: vec![CoreType::String],
+        return_type: Box::new(CoreType::Bool),
+    };
+    let functions = linked_nullary("factory", result.clone());
+    for (domain, erased) in [("NeverArguments", true), ("UnknownArguments", false)] {
+        let target = CoreType::List(Box::new(CoreType::Union(vec![
+            CoreType::String,
+            CoreType::Apply {
+                constructor: "std.js.Callable.VariadicFunction".into(),
+                args: vec![
+                    CoreType::Named(format!("std.js.Callable.{domain}")),
+                    result.clone(),
+                ],
+            },
+        ])));
+        let mut value = CoreExpr::Cast {
+            expr: Box::new(CoreExpr::List(vec![
+                CoreExpr::Binary("token".into()),
+                CoreExpr::Var("factory".into()),
+            ])),
+            target_type: target,
+        };
+        prepare_expr(&mut value, &functions, &HashMap::new());
+        assert_eq!(matches!(value, CoreExpr::List(_)), erased);
+    }
+}
+
+#[test]
 fn linked_variable_casts_retain_non_identity_conversions() {
     let mut environment = HashMap::new();
     environment.insert("value".into(), CoreType::Int);
@@ -133,10 +295,94 @@ fn linked_variable_casts_retain_non_identity_conversions() {
         target_type: CoreType::String,
     };
     assert_eq!(
-        erase_expr_identity_casts(&mut expression, &HashMap::new(), &environment),
+        prepare_expr(&mut expression, &HashMap::new(), &environment),
         Some(CoreType::String)
     );
     assert!(matches!(expression, CoreExpr::Cast { .. }));
+}
+
+#[test]
+fn records_widen_into_union_arms_with_matching_required_fields() {
+    let record = |key: &str, operator: &str, value| {
+        CoreType::Map(vec![CoreMapTypeField {
+            key: key.into(),
+            operator: operator.into(),
+            readonly: false,
+            value,
+        }])
+    };
+    let target = CoreType::Union(vec![
+        CoreType::String,
+        record(
+            "value",
+            ":",
+            CoreType::Union(vec![CoreType::String, CoreType::Bool]),
+        ),
+    ]);
+    for (source, widened) in [
+        (record("value", ":", CoreType::Bool), true),
+        (record("value", ":", CoreType::Int), false),
+        (record("value", "=>", CoreType::Bool), false),
+        (record("other", ":", CoreType::Bool), false),
+    ] {
+        assert_eq!(
+            core_type_is_js_identity_assignable(&source, &target),
+            widened
+        );
+    }
+}
+
+#[test]
+fn contextual_constructor_tuple_keeps_ordinary_javascript_strings() {
+    let source = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(CoreType::String),
+        CoreTupleTypeElem::Type(CoreType::Bool),
+    ]);
+    let target = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(CoreType::Named("std.js.String.JsString".into())),
+        CoreTupleTypeElem::Type(CoreType::Bool),
+    ]);
+    assert!(core_type_is_js_identity_assignable(&source, &target));
+    assert!(core_type_is_js_identity_assignable(&target, &source));
+}
+
+#[test]
+fn linked_field_reads_preserve_typed_optional_payloads() {
+    let string = CoreType::Named("std.js.String.JsString".into());
+    let payload = CoreExpr::Tuple(vec![
+        CoreExpr::Atom("some".into()),
+        CoreExpr::FieldAccess {
+            base: Box::new(CoreExpr::Var("state".into())),
+            field: "label".into(),
+        },
+    ]);
+    let target_type = CoreType::Union(vec![
+        CoreType::AtomLiteral("none".into()),
+        CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".into())),
+            CoreTupleTypeElem::Field {
+                name: "value".into(),
+                ty: string.clone(),
+            },
+        ]),
+    ]);
+    for (field_type, erased) in [(string, true), (CoreType::Bool, false)] {
+        let environment = HashMap::from([(
+            "state".into(),
+            CoreType::Map(vec![crate::terlan_typeck::CoreMapTypeField {
+                key: "label".into(),
+                operator: ":".into(),
+                readonly: false,
+                value: field_type,
+            }]),
+        )]);
+        let mut expression = CoreExpr::Cast {
+            expr: Box::new(payload.clone()),
+            target_type: target_type.clone(),
+        };
+        prepare_expr(&mut expression, &HashMap::new(), &environment);
+        assert_eq!(matches!(expression, CoreExpr::Tuple(_)), erased);
+    }
 }
 
 #[test]
@@ -162,7 +408,7 @@ fn linked_tagged_tuple_casts_recover_lexical_payload_types() {
     };
 
     assert!(matches!(
-        erase_expr_identity_casts(&mut expression, &HashMap::new(), &environment),
+        prepare_expr(&mut expression, &HashMap::new(), &environment),
         Some(CoreType::Tuple(_))
     ));
     assert!(matches!(expression, CoreExpr::Tuple(_)));
@@ -193,7 +439,7 @@ fn linked_case_lambda_and_comprehension_scopes_erase_only_identity_casts() {
         }],
     };
     assert_eq!(
-        erase_expr_identity_casts(&mut case, &HashMap::new(), &environment),
+        prepare_expr(&mut case, &HashMap::new(), &environment),
         Some(coordinates.clone())
     );
     let CoreExpr::Case { clauses, .. } = case else {
@@ -208,7 +454,7 @@ fn linked_case_lambda_and_comprehension_scopes_erase_only_identity_casts() {
         body: Box::new(list_cast("point")),
     };
     assert_eq!(
-        erase_expr_identity_casts(&mut lambda, &HashMap::new(), &HashMap::new()),
+        prepare_expr(&mut lambda, &HashMap::new(), &HashMap::new()),
         Some(CoreType::Arrow {
             params: vec![coordinate.clone()],
             return_type: Box::new(coordinates.clone()),
@@ -231,7 +477,7 @@ fn linked_case_lambda_and_comprehension_scopes_erase_only_identity_casts() {
         lift: None,
     };
     assert_eq!(
-        erase_expr_identity_casts(&mut comprehension, &HashMap::new(), &environment,),
+        prepare_expr(&mut comprehension, &HashMap::new(), &environment,),
         Some(coordinates)
     );
 }

@@ -17,6 +17,37 @@ fn empty_array_lowers_without_fabricated_fields() {
 }
 
 #[test]
+fn fixed_arrays_are_closed_native_managed_types() {
+    let empty = native_type("Array[0, Int]")
+        .expect("fixed array type")
+        .expect("native fixed array");
+    let nested = native_type("Array[2, List[Int]]")
+        .expect("nested fixed array type")
+        .expect("native nested fixed array");
+
+    assert!(matches!(empty, NativeType::ManagedRef(_)));
+    assert!(matches!(nested, NativeType::ManagedRef(_)));
+    assert_eq!(
+        native_type("Array[N, Int]").expect("open array syntax"),
+        None
+    );
+}
+
+#[test]
+fn bit_string_uses_a_primitive_canonical_contract() {
+    let ty = parse_type("BitString").expect("bit-string type");
+    assert_eq!(type_contract(&ty, "sample.Module").unwrap(), "BitString");
+}
+
+#[test]
+fn never_retains_its_uninhabited_managed_carrier() {
+    assert!(matches!(
+        native_type("Never").expect("Never type"),
+        Some(NativeType::ManagedRef(_))
+    ));
+}
+
+#[test]
 fn qualified_array_types_keep_nominal_layout_contracts() {
     let ty = parse_type("std.js.Array.Array[Int]").expect("nominal array type");
     assert_eq!(

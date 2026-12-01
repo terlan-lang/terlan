@@ -2,7 +2,7 @@
  * @generated true
  * @do-not-edit true
  * @generator terlc
- * @generator-version 0.0.10
+ * @generator-version 0.0.11
  * @generator-profile typescript-standard-js-dom
  * @artifact-kind source
  * @input-manifest std/js/manifests/std_js_dom_inputs.json
@@ -13,6 +13,7 @@
 module std.js.Object.
 
 import type std.js.String.{JsString}.
+import type std.js.{PropertyKey}.
 
 pub opaque type Object.
 
@@ -41,8 +42,22 @@ pub (receiver: Object) value_of(): Object ->
     native.
 
 /**
+ * Determines whether an object has a property with the specified name.
+ * @param v A property name.
+ */
+pub (receiver: Object) has_own_property(v: PropertyKey): Bool ->
+    native.
+
+/**
  * Determines whether an object exists in another object's prototype chain.
  * @param v Another object whose prototype chain is to be checked.
  */
 pub (receiver: Object) is_prototype_of(v: Object): Bool ->
+    native.
+
+/**
+ * Determines whether a specified property is enumerable.
+ * @param v A property name.
+ */
+pub (receiver: Object) property_is_enumerable(v: PropertyKey): Bool ->
     native.

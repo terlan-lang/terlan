@@ -413,11 +413,11 @@ pub read(value: IndexedBox): String ->\n\
     );
 }
 
-/// Verifies explicit type args on imported static calls constrain results.
+/// Verifies explicit type args on imported generic calls constrain results.
 ///
 /// Inputs:
-/// - A source module importing the `std.vm.Message` type.
-/// - A function returning `Message[String]` from `Message.wrap[Int](1)`.
+/// - A source module importing `std.native.collections.Vector`.
+/// - A function returning `Vector[String]` from `Vector[Int]()`.
 ///
 /// Output:
 /// - Test passes when typechecking reports the explicit `Int` argument as
@@ -428,17 +428,17 @@ pub read(value: IndexedBox): String ->\n\
 ///   participates in generic interface-call inference instead of being parsed
 ///   only as syntax metadata.
 #[test]
-fn syntax_output_static_generic_call_type_args_constrain_return_type() {
+fn syntax_output_remote_generic_call_type_args_constrain_return_type() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         "\
-module vm.MessageGenericTypeArgs.\n\
+module native.VectorGenericTypeArgs.\n\
 \n\
-import type std.vm.Message.\n\
+import std.native.collections.Vector.\n\
 \n\
-pub wrong(): Message[String] ->\n\
-    Message.wrap[Int](1).\n\
+pub wrong(): Vector[String] ->\n\
+    Vector[Int]().\n\
 ",
-        "std/vm/Message.terl",
+        "std/native/collections/Vector.terl",
     );
 
     assert!(

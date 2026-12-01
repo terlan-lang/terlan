@@ -28,6 +28,8 @@ use super::{
 ///   `value.method(args...)` type inference.
 #[derive(Debug, Clone)]
 pub(super) struct ReceiverMethodDispatchSignature {
+    pub(super) imported_from: Option<String>,
+    pub(super) overload: Option<(usize, String)>,
     pub(super) receiver_type: Type,
     pub(super) scheme: FunctionScheme,
     pub(super) param_names: Vec<String>,
@@ -167,7 +169,9 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
     methods: &mut HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
 ) {
     let global_aliases = imported_type_aliases(resolved);
+    let global_alias_names = std::cell::OnceCell::new();
     let mut imported_modules = source_imported_module_names(module, &resolved.interface_map);
+    let source_imports = imported_modules.clone();
     let dependency_modules = imported_modules
         .iter()
         .filter_map(|module| resolved.interface_map.get(module))
@@ -176,24 +180,79 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
         .cloned()
         .collect::<Vec<_>>();
     imported_modules.extend(dependency_modules);
-    let imported = resolved
+    let registry = crate::support::js_binding_registry::registry().ok();
+    if let Some(registry) = &registry {
+        // A generated receiver can return another binding type. Follow the
+        // loaded declarations so that its receiver methods work at any depth.
+        let mut pending = imported_modules
+            .iter()
+            .filter(|module| registry.modules.contains_key(*module))
+            .cloned()
+            .collect::<Vec<_>>();
+        while let Some(module) = pending.pop() {
+            let Some(interface) = resolved.interface_map.get(&module) else {
+                continue;
+            };
+            for dependency in &interface.dependency_modules {
+                if registry.modules.contains_key(dependency)
+                    && imported_modules.insert(dependency.clone())
+                {
+                    pending.push(dependency.clone());
+                }
+            }
+        }
+    }
+    let mut imported = resolved
         .interface_map
         .values()
         .filter(|interface| {
             imported_modules.contains(&interface.module)
                 || interface.module.starts_with("std.core.")
+                || matches!(
+                    interface.module.as_str(),
+                    "std.collections.List" | "std.collections.Map" | "std.collections.Set"
+                )
         })
         .flat_map(|interface| {
             let global_aliases = &global_aliases;
+            let global_alias_names = &global_alias_names;
+            let explicit_binding = registry
+                .as_ref()
+                .filter(|_| source_imports.contains(&interface.module));
             let parser = std::cell::OnceCell::new();
             interface
                 .function_overloads
                 .values()
                 .flatten()
-                .filter(|signature| signature.public && signature.receiver_method)
+                .filter(|signature| signature.public)
                 .filter_map(move |signature| {
+                    let (name, overload) = if signature.receiver_method {
+                        (signature.name.clone(), None)
+                    } else {
+                        let js_name = explicit_binding?.method_query_receiver(
+                            &interface.module,
+                            &signature.name,
+                            signature.params.len(),
+                        )?;
+                        (
+                            crate::terlan_hir::source_name_to_terlan_identifier(js_name),
+                            // Use the declared method and its ordinary overloads first.
+                            Some((usize::MAX - 1, signature.name.clone())),
+                        )
+                    };
                     let scheme = parser
-                        .get_or_init(|| InterfaceSignatureContext::new(interface, global_aliases))
+                        .get_or_init(|| {
+                            InterfaceSignatureContext::with_global_alias_names(
+                                interface,
+                                global_aliases,
+                                global_alias_names
+                                    .get_or_init(|| {
+                                        super::unique_global_alias_short_names(global_aliases)
+                                    })
+                                    .iter()
+                                    .cloned(),
+                            )
+                        })
                         .parse(signature)?;
                     let mut params = scheme.params;
                     if params.is_empty() {
@@ -201,14 +260,16 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                     }
                     let receiver_type = params.remove(0);
                     Some((
-                        (signature.name.clone(), params.len()),
+                        (name, params.len()),
                         ReceiverMethodDispatchSignature {
+                            imported_from: Some(interface.module.clone()),
+                            overload,
                             receiver_type,
                             scheme: FunctionScheme {
+                                skip_inference: scheme.skip_inference.into_iter().skip(1).collect(),
                                 params,
                                 ret: scheme.ret,
                                 generic_params: scheme.generic_params,
-                                generic_vars: scheme.generic_vars,
                                 bounds: scheme.bounds,
                             },
                             param_names: signature
@@ -231,12 +292,36 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
         })
         .collect::<Vec<_>>();
 
+    if let Some(registry) = registry {
+        let aliases = imported
+            .iter()
+            .filter_map(|((name, arity), signature)| {
+                if signature.overload.is_some() {
+                    return None;
+                }
+                let owner = signature.imported_from.as_deref()?;
+                let mut signature = signature.clone();
+                let alias = if let Some((alias, position)) =
+                    registry.receiver_method_overload(owner, name, arity + 1)
+                {
+                    signature.overload = Some((position, name.clone()));
+                    alias
+                } else {
+                    registry.receiver_method_alias(owner, name, arity + 1)?
+                };
+                Some(((alias.to_owned(), *arity), signature))
+            })
+            .collect::<Vec<_>>();
+        imported.extend(aliases);
+    }
+
     for (key, signature) in imported {
         let candidates = methods.entry(key).or_default();
         if candidates.iter().any(|candidate| {
             candidate.receiver_type == signature.receiver_type
                 && candidate.receiver_mutable == signature.receiver_mutable
                 && candidate.scheme.params == signature.scheme.params
+                && candidate.overload == signature.overload
         }) {
             continue;
         }
@@ -415,16 +500,18 @@ fn extend_receiver_method_dispatch_with_imported_struct_includes(
                     Some((
                         (signature.name.clone(), params.len()),
                         ReceiverMethodDispatchSignature {
+                            imported_from: None,
+                            overload: None,
                             receiver_type: Type::Named {
                                 module: None,
                                 name: child.clone(),
                                 args: Vec::new(),
                             },
                             scheme: FunctionScheme {
+                                skip_inference: scheme.skip_inference.into_iter().skip(1).collect(),
                                 params,
                                 ret: scheme.ret,
                                 generic_params: scheme.generic_params,
-                                generic_vars: scheme.generic_vars,
                                 bounds: scheme.bounds,
                             },
                             param_names: signature
@@ -687,15 +774,14 @@ fn receiver_method_dispatch_signature(
         .collect();
 
     Some(ReceiverMethodDispatchSignature {
+        imported_from: None,
+        overload: None,
         receiver_type,
         scheme: FunctionScheme {
+            skip_inference: Vec::new(),
             params,
             ret,
             generic_params: generic_params.to_vec(),
-            generic_vars: generic_params
-                .iter()
-                .filter_map(|param| vars.get(&normalize_type_param_name(param)).copied())
-                .collect(),
             bounds,
         },
         param_names,

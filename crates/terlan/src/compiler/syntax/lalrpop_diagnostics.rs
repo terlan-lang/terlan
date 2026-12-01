@@ -306,7 +306,7 @@ pub(super) fn module_preflight(source: &str) -> Option<LalrpopBoundaryError> {
     }
     if let Some(start) = source.find("=> Dynamic") {
         return Some(diagnostic(
-            "implication target must be a closed structural field shape",
+            "implication target must be a closed field shape or a qualified type",
             start,
             start + "=> Dynamic".len(),
         ));
