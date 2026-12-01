@@ -1,0 +1,22 @@
+/**
+ * Exhaustive branch coverage for bounded self-host process shards.
+ */
+module self_host.SelfHostProcessBatchPlanTest.
+
+import self_host.SelfHostProcessBatchPlan.
+
+@test
+pub invalid_process_batch_inputs_are_rejected(): Bool ->
+    SelfHostProcessBatchPlan.width(0, 4) == 0 and SelfHostProcessBatchPlan.width(4, 0) == 0.
+
+@test
+pub small_process_batches_use_one_job(): Bool ->
+    SelfHostProcessBatchPlan.width(4, 4) == 1.
+
+@test
+pub process_batches_balance_catalog_loads(): Bool ->
+    SelfHostProcessBatchPlan.width(5, 2) == 3.
+
+@test
+pub process_batches_bound_catalog_residency(): Bool ->
+    SelfHostProcessBatchPlan.width(20, 1) == 8.

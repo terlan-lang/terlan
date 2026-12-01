@@ -4,8 +4,8 @@
 module self_host.SelfHostParallelBackendProcessDriver.
 
 import self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
-import self_host.SelfHostParallelBackendDriver.
 import self_host.SelfHostParallelBackendDriver.{BackendWorkerJob}.
+import self_host.{SelfHostParallelBackendDriver, SelfHostProcessBatchPlan}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -16,18 +16,11 @@ import std.system.Process.
 import std.system.Process.{BatchCompletion, Command, Output, ProcessError}.
 
 @pure
-job_count(values: List[BackendWorkerJob]): Int ->
-    case values {
-        [] -> 0;
-        [_ | rest] -> 1 + job_count(rest)
-    }.
-
-@pure
 take_jobs(values: List[BackendWorkerJob], count: Int): List[BackendWorkerJob] ->
     if {
-        count <= 0 -> List.new[BackendWorkerJob]();
+        count <= 0 -> List[BackendWorkerJob]();
         true -> case values {
-            [] -> List.new[BackendWorkerJob]();
+            [] -> List[BackendWorkerJob]();
             [value | rest] -> [value | take_jobs(rest, count - 1)]
         }
     }.
@@ -37,30 +30,42 @@ drop_jobs(values: List[BackendWorkerJob], count: Int): List[BackendWorkerJob] ->
     if {
         count <= 0 -> values;
         true -> case values {
-            [] -> List.new[BackendWorkerJob]();
+            [] -> List[BackendWorkerJob]();
             [_ | rest] -> drop_jobs(rest, count - 1)
         }
     }.
 
 @pure
-batch_width(values: List[BackendWorkerJob], worker_limit: Int): Int ->
-    let count = job_count(values);
-    if {
-        count <= worker_limit -> 1;
-        true -> (count + worker_limit - 1) div worker_limit
+job_batches(values: List[BackendWorkerJob], width: Int): List[List[BackendWorkerJob]] ->
+    case values {
+        [] -> List[List[BackendWorkerJob]]();
+        _ -> [take_jobs(values, width) | job_batches(drop_jobs(values, width), width)]
     }.
 
 @pure
-job_batches(values: List[BackendWorkerJob], width: Int): List[List[BackendWorkerJob]] ->
-    case values {
-        [] -> List.new[List[BackendWorkerJob]]();
-        _ -> [take_jobs(values, width) | job_batches(drop_jobs(values, width), width)]
+take_batches(values: List[List[BackendWorkerJob]], count: Int): List[List[BackendWorkerJob]] ->
+    if {
+        count <= 0 -> List[List[BackendWorkerJob]]();
+        true -> case values {
+            [] -> List[List[BackendWorkerJob]]();
+            [value | rest] -> [value | take_batches(rest, count - 1)]
+        }
+    }.
+
+@pure
+drop_batches(values: List[List[BackendWorkerJob]], count: Int): List[List[BackendWorkerJob]] ->
+    if {
+        count <= 0 -> values;
+        true -> case values {
+            [] -> List[List[BackendWorkerJob]]();
+            [_ | rest] -> drop_batches(rest, count - 1)
+        }
     }.
 
 @pure
 job_arguments(values: List[BackendWorkerJob]): List[String] ->
     case values {
-        [] -> List.new[String]();
+        [] -> List[String]();
         [value | rest] ->
             [value.input | [value.output | [value.diagnostics | job_arguments(rest)]]]
     }.
@@ -72,7 +77,7 @@ commands(
     timeout_ms: Int,
 ): List[Command] ->
     case values {
-        [] -> List.new[Command]();
+        [] -> List[Command]();
         [value | rest] ->
             [Process.command(worker_program)
     .with_arguments(["backend-units" | [interface_manifest | job_arguments(value)]])
@@ -122,10 +127,19 @@ output_succeeded(job: BackendWorkerJob, value: Output): Bool ->
     }.
 
 completion_succeeded(job: BackendWorkerJob, value: BatchCompletion): Bool ->
-    case {value.output, value.error} {
-        {Some(output), None} -> output_succeeded(job, output);
-        {None, Some(reason)} -> report_process_error(reason);
-        _ -> report(String.concat([job.identity, ": invalid process completion envelope"]))
+    case value.output {
+        Some(output) ->
+            case value.error {
+                None -> output_succeeded(job, output);
+                Some(_) ->
+                    report(String.concat([job.identity, ": invalid process completion envelope"]))
+            };
+        None ->
+            case value.error {
+                Some(reason) -> report_process_error(reason);
+                None ->
+                    report(String.concat([job.identity, ": invalid process completion envelope"]))
+            }
     }.
 
 jobs_succeeded(values: List[BackendWorkerJob]): Bool ->
@@ -156,10 +170,17 @@ batch_output_succeeded(jobs: List[BackendWorkerJob], value: Output): Bool ->
     }.
 
 batch_completion_succeeded(jobs: List[BackendWorkerJob], value: BatchCompletion): Bool ->
-    case {value.output, value.error} {
-        {Some(output), None} -> batch_output_succeeded(jobs, output);
-        {None, Some(reason)} -> report_process_error(reason);
-        _ -> report("invalid backend process shard completion envelope")
+    case value.output {
+        Some(output) ->
+            case value.error {
+                None -> batch_output_succeeded(jobs, output);
+                Some(_) -> report("invalid backend process shard completion envelope")
+            };
+        None ->
+            case value.error {
+                Some(reason) -> report_process_error(reason);
+                None -> report("invalid backend process shard completion envelope")
+            }
     }.
 
 completions_succeeded(
@@ -173,6 +194,32 @@ completions_succeeded(
             let remaining = completions_succeeded(job_rest, completion_rest);
             current and remaining;
         _ -> report("backend process batch returned an invalid completion count")
+    }.
+
+run_batch_waves(
+    worker_program: String,
+    interface_manifest: String,
+    batches: List[List[BackendWorkerJob]],
+    worker_limit: Int,
+): Bool ->
+    case batches {
+        [] -> true;
+        _ ->
+            let wave = take_batches(batches, worker_limit);
+            let remaining = drop_batches(batches, worker_limit);
+            case Process.run_many(
+                Process.batch(
+                    commands(worker_program, interface_manifest, wave, 900_000),
+                    worker_limit,
+                ),
+            ) {
+                Err(reason) -> report_process_error(reason);
+                Ok(output) ->
+                    if {
+                        completions_succeeded(wave, output.completions) -> run_batch_waves(worker_program, interface_manifest, remaining, worker_limit);
+                        true -> false
+                    }
+            }
     }.
 
 /**
@@ -190,15 +237,11 @@ pub run(
         true -> case SelfHostParallelBackendDriver.plan(values, worker_limit) {
             Err(reason) -> report(reason);
             Ok(_) ->
-                let batches = job_batches(values, batch_width(values, worker_limit));
-                case Process.run_many(
-                    Process.batch(
-                        commands(worker_program, interface_manifest, batches, 3_600_000),
-                        worker_limit,
-                    ),
-                ) {
-                    Err(reason) -> report_process_error(reason);
-                    Ok(output) -> completions_succeeded(batches, output.completions)
-                }
+                let batches =
+                    job_batches(
+                        values,
+                        SelfHostProcessBatchPlan.width(List.length(values), worker_limit),
+                    );
+                run_batch_waves(worker_program, interface_manifest, batches, worker_limit)
         }
     }.

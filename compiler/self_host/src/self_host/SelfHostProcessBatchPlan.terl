@@ -1,0 +1,23 @@
+/**
+ * Shared bounded OS-process shard sizing for self-hosted compilation.
+ */
+module self_host.SelfHostProcessBatchPlan.
+
+import std.core.Int.
+
+const MAXIMUM_BATCH_WIDTH: Int = 8.
+
+/**
+ * Balances jobs across workers while bounding each process lifetime.
+ */
+@pure
+pub width(job_count: Int, worker_limit: Int): Int ->
+    if {
+        job_count <= 0 or worker_limit <= 0 -> 0;
+        job_count <= worker_limit -> 1;
+        true -> let balanced = (job_count + worker_limit - 1) div worker_limit;
+        if {
+            balanced <= MAXIMUM_BATCH_WIDTH -> balanced;
+            true -> MAXIMUM_BATCH_WIDTH
+        }
+    }.
