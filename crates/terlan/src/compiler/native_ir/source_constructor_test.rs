@@ -802,6 +802,51 @@ pub check(): Bool ->
 }
 
 #[test]
+fn contextual_option_identity_survives_imported_constructor_result_storage() {
+    check_sources(&[
+        r#"
+module contextual_option_constructor.
+import contextual_option_constructor.Quantity.Quantity.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import type contextual_option_constructor.Quantity.{Quantity}.
+import type std.core.Option.{Option}.
+import type std.core.Result.{Result}.
+pub type Failure = Atom["failure"].
+pub struct Projection { required: Option[Quantity] }.
+pub constructor ProjectionAtPosition {
+    (required_units: Int): Result[Projection, Failure] ->
+        let required = if {
+            required_units > 0 -> Some(Quantity(required_units));
+            true -> None
+        };
+        Ok(Projection {required: required})
+}.
+pub check(): Bool ->
+    (case ProjectionAtPosition(7) {
+        Ok(projection) -> case projection.required {
+            Some(quantity) -> quantity.units == 7;
+            None -> false
+        };
+        _ -> false
+    }) and (case ProjectionAtPosition(0) {
+        Ok(projection) -> projection.required == None;
+        _ -> false
+    }).
+"#,
+        r#"
+module contextual_option_constructor.Quantity.
+pub struct Quantity { units: Int }.
+pub constructor Quantity {
+    (units: Int): Quantity -> Quantity {units: units}
+}.
+"#,
+        include_str!("../../../../../std/core/Option.terl"),
+        include_str!("../../../../../std/core/Result.terl"),
+    ]);
+}
+
+#[test]
 fn contextual_option_identity_survives_nested_cases_and_record_storage() {
     check_sources(&[
         r#"

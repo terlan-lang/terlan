@@ -67,10 +67,19 @@ test "$2" = "$(git -C "$(git remote get-url origin)" rev-parse HEAD)"
 test -L target/debug
 test "$(readlink target/debug)" = "$CARGO_TARGET_DIR/debug"
 if test -n "${EXPECTED_HOOK_CARGO_HOME:-}"; then
-  test "$CARGO_HOME" = "$EXPECTED_HOOK_CARGO_HOME"
+  if test "$EXPECTED_HOOK_CARGO_HOME" = unset; then
+    test -z "${CARGO_HOME:-}"
+  else
+    test "$CARGO_HOME" = "$EXPECTED_HOOK_CARGO_HOME"
+  fi
+fi
+if test -n "${EXPECTED_HOOK_TARGET_DIR:-}"; then
+  test "$CARGO_TARGET_DIR" = "$EXPECTED_HOOK_TARGET_DIR"
 fi
 test "$CARGO_INCREMENTAL" = "${EXPECTED_HOOK_CARGO_INCREMENTAL:-0}"
-test "$CARGO_PROFILE_DEV_DEBUG" = "${EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG:-0}"
+if test -n "${EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG:-}"; then
+  test "${CARGO_PROFILE_DEV_DEBUG:-unset}" = "$EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG"
+fi
 if test -n "${EXPECTED_LATEST_TERLC:-}"; then
   test "$TERLAN_HOOK_LATEST_TERLC" = "$EXPECTED_LATEST_TERLC"
 fi
@@ -110,8 +119,9 @@ grep -q 'publication owns main' "$temporary/publication-lock.log"
 flock --unlock 7
 exec 7>&-
 
-# Default Cargo inputs are isolated; explicit relative overrides remain supported.
-env -u CARGO_HOME EXPECTED_HOOK_CARGO_HOME="$PWD/target/git-hooks/cargo-home" \
+# Default Cargo inputs reuse standard caches; explicit relative overrides remain supported.
+env -u CARGO_HOME EXPECTED_HOOK_CARGO_HOME=unset \
+  EXPECTED_HOOK_TARGET_DIR="$PWD/target" \
   bash "$driver" check > "$temporary/cargo-default.log" 2>&1
 CARGO_HOME=custom-cache EXPECTED_HOOK_CARGO_HOME="$PWD/custom-cache" \
   bash "$driver" check > "$temporary/cargo-explicit.log" 2>&1
@@ -119,40 +129,10 @@ env -u CARGO_INCREMENTAL EXPECTED_HOOK_CARGO_INCREMENTAL=0 \
   bash "$driver" check > "$temporary/incremental-default.log" 2>&1
 CARGO_INCREMENTAL=1 EXPECTED_HOOK_CARGO_INCREMENTAL=1 \
   bash "$driver" check > "$temporary/incremental-explicit.log" 2>&1
-env -u CARGO_PROFILE_DEV_DEBUG EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG=0 \
+env -u CARGO_PROFILE_DEV_DEBUG EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG=unset \
   bash "$driver" check > "$temporary/debug-default.log" 2>&1
 CARGO_PROFILE_DEV_DEBUG=1 EXPECTED_HOOK_CARGO_PROFILE_DEV_DEBUG=1 \
   bash "$driver" check > "$temporary/debug-explicit.log" 2>&1
-
-# Bootstrap scripting uses the newest local compiler while candidate proof
-# remains owned by the staged checker.
-mkdir -p target/debug target/git-hooks/build/debug
-printf '#!/usr/bin/env bash\nexit 0\n' > target/debug/terlc
-printf '#!/usr/bin/env bash\nexit 0\n' > target/git-hooks/build/debug/terlc
-for directory in target/debug target/git-hooks/build/debug; do
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$directory/terlan-vm"
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$directory/terlan-native-worker"
-done
-chmod +x target/debug/terlc target/debug/terlan-vm \
-  target/debug/terlan-native-worker target/git-hooks/build/debug/terlc \
-  target/git-hooks/build/debug/terlan-vm \
-  target/git-hooks/build/debug/terlan-native-worker
-touch -t 202001010000 target/debug/terlc
-touch -t 202001010001 target/git-hooks/build/debug/terlc
-TERLAN_TEST_FORCE_RERUN=1 \
-  EXPECTED_LATEST_TERLC="$PWD/target/git-hooks/build/debug/terlc" \
-  bash "$driver" check > "$temporary/latest-hook-compiler.log" 2>&1
-rm target/debug/terlc target/debug/terlan-vm target/debug/terlan-native-worker \
-  target/git-hooks/build/debug/terlc target/git-hooks/build/debug/terlan-vm \
-  target/git-hooks/build/debug/terlan-native-worker
-
-# The default cache cannot redirect validation into an unrelated global cache.
-mkdir "$temporary/unrelated-cargo"
-ln -s "$temporary/unrelated-cargo" target/git-hooks/cargo-home
-if env -u CARGO_HOME bash "$driver" check > "$temporary/cargo-link.log" 2>&1; then
-  echo 'Hook accepted a redirected default Cargo cache' >&2; exit 1
-fi
-rm target/git-hooks/cargo-home
 
 # A good working copy cannot hide a broken staged candidate.
 printf 'bad\n' > tracked.txt

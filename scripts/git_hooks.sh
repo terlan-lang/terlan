@@ -55,11 +55,6 @@ cache="$root/target/git-hooks"
 test ! -L "$root/target"
 test ! -L "$cache"
 mkdir -p "$cache"
-# Hook artifacts are disposable validation executables. Full Rust debuginfo
-# makes the monolithic compiler test harness hundreds of megabytes larger and
-# materially increases peak rustc memory without improving test diagnostics.
-# Keep explicit diagnostic overrides authoritative.
-export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}"
 validation_lock="$cache/validation.lock"
 if [[ -L "$validation_lock" || ( -e "$validation_lock" && ! -f "$validation_lock" ) ]]; then
   echo "Invalid staged validation lock path: $validation_lock" >&2
@@ -138,7 +133,7 @@ if [[ "$rust_report_input" == true ]]; then
   dependency_report_refresh=true
 fi
 
-snapshot="$cache/source"
+snapshot="$root/.terlan/git-hooks/source"
 echo "pre-commit: validating staged tree $tree in $snapshot"
 (
   # The parent hook retains both advisory locks while waiting for this child.
@@ -157,7 +152,10 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
   # Only this hook-owned clone is reset/cleaned. Build caches live beside it.
   git -C "$snapshot" read-tree --reset -u "$tree"
   git -C "$snapshot" clean -ffdqx
-  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$cache/build}"
+  # Reuse the repository build graph. The staged source remains isolated in
+  # the hook-owned clone, while Cargo can reuse unchanged third-party and
+  # workspace artifacts instead of rebuilding the complete graph per commit.
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
   case "$CARGO_TARGET_DIR" in /*) ;; *) export CARGO_TARGET_DIR="$root/$CARGO_TARGET_DIR" ;; esac
   export TERLAN_HOOK_VALIDATION_RECEIPT_DIR="$cache/validation-results/terlan"
   compiler_bundle_is_complete() {
@@ -221,11 +219,9 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
   else
     unset TERLAN_RUST_REPORT_MODE
   fi
-  # Unrelated global Git checkouts must not enter the staged resolver inventory.
-  if [[ -z "${CARGO_HOME:-}" ]]; then
-    test ! -L "$cache/cargo-home"
-    export CARGO_HOME="$cache/cargo-home"
-  else
+  # Use Cargo's standard cache by default. CI already caches this location;
+  # isolating it here caused every commit to download the same locked crates.
+  if [[ -n "${CARGO_HOME:-}" ]]; then
     case "$CARGO_HOME" in /*) ;; *) export CARGO_HOME="$root/$CARGO_HOME" ;; esac
   fi
   unset TERLAN_UPDATE_PHASE_GOLDEN

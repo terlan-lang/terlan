@@ -94,6 +94,7 @@ esac
         "terlc",
         "terlan-vm",
         "terlan-native-worker",
+        "terlan-quality",
         "terlan-test-orchestrator",
     ] {
         executable(

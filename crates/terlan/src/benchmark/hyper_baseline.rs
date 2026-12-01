@@ -6,12 +6,19 @@ use std::convert::Infallible;
 use std::env;
 
 use bytes::Bytes;
-use http_body_util::{BodyExt, Full};
+use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
 use hyper::header::{CACHE_CONTROL, CONTENT_TYPE};
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
+
+#[path = "http_json_payload.rs"]
+mod http_json_payload;
+
+use http_json_payload::{BenchmarkJsonPayload, MAX_BENCHMARK_JSON_BODY_BYTES};
+
+const MAX_BENCHMARK_BODY_BYTES: usize = 1_048_576;
 
 #[cfg(test)]
 #[path = "hyper_baseline_test.rs"]
@@ -73,8 +80,12 @@ async fn handle(request: Request<Incoming>) -> Result<Response<Full<Bytes>>, Inf
     let query = request.uri().query().unwrap_or("").to_string();
     let accept = header(&request, "accept");
     let cookie = header(&request, "cookie");
-    let body = request
-        .into_body()
+    let body_limit = if method == Method::POST && path == "/api/json" {
+        MAX_BENCHMARK_JSON_BODY_BYTES
+    } else {
+        MAX_BENCHMARK_BODY_BYTES
+    };
+    let body = Limited::new(request.into_body(), body_limit)
         .collect()
         .await
         .map(|body| body.to_bytes())
@@ -107,13 +118,13 @@ async fn handle(request: Request<Incoming>) -> Result<Response<Full<Bytes>>, Inf
             output.extend_from_slice(&body);
             text_response(StatusCode::OK, output)
         }
-        (Method::POST, "/api/json") => match serde_json::from_slice::<serde_json::Value>(&body) {
-            Ok(value) => response(
+        (Method::POST, "/api/json") => match BenchmarkJsonPayload::decode(&body) {
+            Some(value) => response(
                 StatusCode::OK,
                 "application/json",
                 serde_json::to_vec(&value).unwrap_or_default(),
             ),
-            Err(_) => text_response(StatusCode::BAD_REQUEST, b"invalid-json".to_vec()),
+            None => text_response(StatusCode::BAD_REQUEST, b"invalid-json".to_vec()),
         },
         (Method::POST, "/api/metadata") => {
             let mut output = format!("POST:{query}:{accept}:{cookie}:").into_bytes();

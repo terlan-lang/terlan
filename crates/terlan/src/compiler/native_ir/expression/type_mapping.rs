@@ -30,10 +30,12 @@ pub(crate) fn native_type(core: Option<&CoreType>, text: &str) -> Option<NativeT
             Some(NativeType::Atom)
         }
         Some(CoreType::String) => Some(NativeType::StringRef),
-        Some(core @ CoreType::Union(_)) if is_structural_string_option(core) => {
+        Some(core @ CoreType::Union(_)) if structural_option_payload(core).is_some() => {
             managed_reference_type(&CoreType::Apply {
                 constructor: "Option".to_string(),
-                args: vec![CoreType::String],
+                args: vec![normalize_recursive_managed_type(structural_option_payload(
+                    core,
+                )?)],
             })
         }
         Some(CoreType::Binary) => Some(NativeType::BinaryRef),
@@ -198,26 +200,32 @@ fn closed_managed_type(core: &CoreType) -> bool {
     }
 }
 
-/// Recognizes the exact transparent representation of `Option[String]` so
-/// imported aliases and compiler-owned HTTP projections share one ABI identity.
-fn is_structural_string_option(ty: &CoreType) -> bool {
+/// Recovers the payload from the transparent representation of `Option[T]`.
+///
+/// Imported interfaces may expand `Option[Nominal]` into its structural union
+/// while a local constructor expression retains the nominal `Apply` spelling.
+/// Both representations must own the same managed ABI identity.
+fn structural_option_payload(ty: &CoreType) -> Option<&CoreType> {
     let CoreType::Union(variants) = ty else {
-        return false;
+        return None;
     };
-    variants.len() == 2
-        && variants
+    if variants.len() != 2
+        || !variants
             .iter()
             .any(|variant| matches!(variant, CoreType::AtomLiteral(tag) if tag == "none"))
-        && variants.iter().any(|variant| {
-            let CoreType::Tuple(elements) = variant else {
-                return false;
-            };
-            let [tag, value] = elements.as_slice() else {
-                return false;
-            };
-            matches!(tuple_element_type(tag), CoreType::AtomLiteral(tag) if tag == "some")
-                && matches!(tuple_element_type(value), CoreType::String)
-        })
+    {
+        return None;
+    }
+    variants.iter().find_map(|variant| {
+        let CoreType::Tuple(elements) = variant else {
+            return None;
+        };
+        let [tag, value] = elements.as_slice() else {
+            return None;
+        };
+        matches!(tuple_element_type(tag), CoreType::AtomLiteral(tag) if tag == "some")
+            .then(|| tuple_element_type(value))
+    })
 }
 
 fn tuple_element_type(element: &CoreTupleTypeElem) -> &CoreType {
@@ -254,9 +262,13 @@ pub(in crate::compiler::native_ir) fn managed_semantic_contract(core: &CoreType)
         // carry their complete application contract as the internal name.
         CoreType::Struct { name, .. } if name.starts_with("Apply(") => name.clone(),
         CoreType::Struct { name, .. } => CoreType::Named(name.clone()).contract_text(),
-        core @ CoreType::Union(_) if is_structural_string_option(core) => {
-            "Apply(Option;String)".to_string()
+        core @ CoreType::Union(_) if structural_option_payload(core).is_some() => CoreType::Apply {
+            constructor: "Option".to_string(),
+            args: vec![normalize_recursive_managed_type(
+                structural_option_payload(core).expect("matched structural Option"),
+            )],
         }
+        .contract_text(),
         _ => normalize_recursive_managed_type(core).contract_text(),
     };
     if canonical.len() <= 4 * 1024 {

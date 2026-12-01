@@ -5,11 +5,16 @@
 use std::env;
 
 use axum::body::Bytes;
-use axum::extract::Path;
+use axum::extract::{rejection::JsonRejection, DefaultBodyLimit, Path};
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
-use axum::Router;
+use axum::{Json, Router};
+
+#[path = "http_json_payload.rs"]
+mod http_json_payload;
+
+use http_json_payload::{BenchmarkJsonPayload, MAX_BENCHMARK_JSON_BODY_BYTES};
 
 fn main() {
     let port = env::args()
@@ -48,7 +53,10 @@ async fn serve(port: u16) {
         });
     let application = Router::new()
         .route("/api/bench", post(echo))
-        .route("/api/json", post(json))
+        .route(
+            "/api/json",
+            post(json).layer(DefaultBodyLimit::max(MAX_BENCHMARK_JSON_BODY_BYTES)),
+        )
         .route("/api/metadata", post(metadata))
         .route("/api/static", get(|| async { "static-benchmark-response" }))
         .route("/api/add/{left}/{right}", get(add))
@@ -69,15 +77,14 @@ async fn echo(body: Bytes) -> impl IntoResponse {
     benchmark_response(response)
 }
 
-async fn json(body: Bytes) -> Response {
-    match serde_json::from_slice::<serde_json::Value>(&body) {
-        Ok(value) => (
-            StatusCode::OK,
-            [("content-type", "application/json")],
-            serde_json::to_vec(&value).unwrap_or_default(),
-        )
-            .into_response(),
-        Err(_) => (StatusCode::BAD_REQUEST, "invalid-json").into_response(),
+async fn json(payload: Result<Json<BenchmarkJsonPayload>, JsonRejection>) -> Response {
+    benchmark_json_response(payload.ok().map(|Json(payload)| payload))
+}
+
+fn benchmark_json_response(payload: Option<BenchmarkJsonPayload>) -> Response {
+    match payload {
+        Some(payload) if payload.is_valid() => Json(payload).into_response(),
+        _ => (StatusCode::BAD_REQUEST, "invalid-json").into_response(),
     }
 }
 
@@ -128,4 +135,48 @@ fn benchmark_response(body: Vec<u8>) -> impl IntoResponse {
         ],
         body,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn bounded_json_response_accepts_only_the_benchmark_contract() {
+        let accepted = benchmark_json_response(Some(BenchmarkJsonPayload {
+            value: "benchmark".to_string(),
+            count: 7,
+        }));
+        assert_eq!(accepted.status(), StatusCode::OK);
+        let accepted_body = axum::body::to_bytes(accepted.into_body(), 1024)
+            .await
+            .expect("accepted body");
+        assert_eq!(
+            accepted_body.as_ref(),
+            br#"{"value":"benchmark","count":7}"#
+        );
+
+        for rejected in [
+            None,
+            Some(BenchmarkJsonPayload {
+                value: String::new(),
+                count: 7,
+            }),
+            Some(BenchmarkJsonPayload {
+                value: "x".repeat(MAX_BENCHMARK_JSON_BODY_BYTES),
+                count: 7,
+            }),
+            Some(BenchmarkJsonPayload {
+                value: "benchmark".to_string(),
+                count: i64::MAX,
+            }),
+        ] {
+            let response = benchmark_json_response(rejected);
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            let rejected_body = axum::body::to_bytes(response.into_body(), 1024)
+                .await
+                .expect("rejected body");
+            assert_eq!(rejected_body.as_ref(), b"invalid-json");
+        }
+    }
 }
