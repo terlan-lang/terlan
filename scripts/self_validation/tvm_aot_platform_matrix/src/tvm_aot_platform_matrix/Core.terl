@@ -717,7 +717,7 @@ pub release_platform_split_valid(workflow: String): Bool ->
         "  platform-build:\n",
         "matrix: &release-platform-matrix",
         "matrix: *release-platform-matrix",
-        "timeout-minutes: 12",
+        "timeout-minutes: 15",
         "continue-on-error: true",
         "name: Preserve incomplete target-native dependency cache",
         "uses: actions/cache/save@",
