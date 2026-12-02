@@ -5,6 +5,7 @@ use super::artifacts::atomic_write;
 use super::{interface_roundtrip, oracle};
 use crate::{GeneratedCase, Oracle};
 
+const ENTRY_SOURCE: &str = "CaseTest.terl";
 const PROJECT_MANIFEST: &str = "terlan.toml";
 const ROUNDTRIP_ARTIFACT: &str = "package-roundtrip.json";
 const CONSUMER_MANIFEST: &str = concat!(
@@ -49,11 +50,10 @@ pub(super) fn run(
         .tempdir_in(directory)
         .map_err(|error| format!("create package round-trip workspace: {error}"))?;
     let consumer = stage(workspace.path(), directory, case)?;
-    let entry = consumer_entry(&consumer, case)?;
     let result = oracle::run(
         compiler,
         case.manifest.oracle,
-        &entry,
+        &consumer.join(ENTRY_SOURCE),
         timeout_ms,
         rss_limit_bytes,
         cpu_limit_ms,
@@ -109,13 +109,11 @@ fn populate(
         PROVIDER_MANIFEST,
         "provider manifest",
     )?;
-    let entry = consumer_entry(consumer, case)?;
-    let parent = entry
-        .parent()
-        .expect("validated consumer entry has a parent");
-    fs::create_dir_all(parent)
-        .map_err(|error| format!("create package round-trip consumer source directory: {error}"))?;
-    copy(&directory.join("CaseTest.terl"), &entry, "consumer entry")?;
+    copy(
+        &directory.join(ENTRY_SOURCE),
+        &consumer.join(ENTRY_SOURCE),
+        "consumer entry",
+    )?;
     for source in &case.support_sources {
         let destination = provider.join(&source.path);
         let parent = destination
@@ -130,35 +128,6 @@ fn populate(
         )?;
     }
     Ok(())
-}
-
-fn consumer_entry(consumer: &Path, case: &GeneratedCase) -> Result<PathBuf, String> {
-    let module = case
-        .source
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("module "))
-        .and_then(|line| line.strip_suffix('.'))
-        .filter(|module| !module.is_empty() && module.split('.').all(valid_module_segment))
-        .ok_or_else(|| {
-            format!(
-                "generated case `{}` has no valid module declaration",
-                case.manifest.case_id
-            )
-        })?;
-    let mut entry = consumer.join("src");
-    for segment in module.split('.') {
-        entry.push(segment);
-    }
-    entry.set_extension("terl");
-    Ok(entry)
-}
-
-fn valid_module_segment(segment: &str) -> bool {
-    let mut characters = segment.chars();
-    characters
-        .next()
-        .is_some_and(|character| character.is_ascii_alphabetic() || character == '_')
-        && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
 fn create_dir(path: &Path, subject: &str) -> Result<(), String> {

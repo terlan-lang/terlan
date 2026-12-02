@@ -167,7 +167,7 @@ if [[ "$compiler_build" == true \
 fi
 
 run_changed_rust_headroom() {
-  local compiler=$1 candidate_commit candidate_tree cache_root
+  local compiler=$1 candidate_commit candidate_tree cache_root runner source_identity
   candidate_tree=$(git write-tree)
   candidate_commit=$(
     printf 'pre-commit changed Rust headroom\n' \
@@ -178,11 +178,24 @@ run_changed_rust_headroom() {
         git commit-tree "$candidate_tree" -p "$base"
   )
   cache_root="$CARGO_TARGET_DIR/terlan-cache/rust-headroom"
+  runner=${TERLAN_VM_RUNNER:-$(dirname "$compiler")/terlan-vm}
+  source_identity=$(
+    git rev-parse \
+      "$candidate_commit:scripts/self_validation/rust_quality" \
+      "$candidate_commit:std" \
+      | sha256sum \
+      | awk '{print $1}'
+  )
   echo 'pre-commit: early changed Rust file headroom'
   TERLAN_RUST_QUALITY_ROOT="$PWD" \
-    "$compiler" run scripts/self_validation/rust_quality/scripts/RustQuality.terls \
-      --out-dir "$cache_root/build" \
-      --cache-dir "$cache_root/compiler" \
+    bash scripts/git_hooks/run_cached_terlan_script.sh \
+      "$compiler" \
+      "$runner" \
+      scripts/self_validation/rust_quality/scripts/RustQuality.terls \
+      "$cache_root/build/vm/scripts_RustQuality.tvm" \
+      "$cache_root/build" \
+      "$cache_root/compiler" \
+      "$source_identity" \
       -- file-headroom-changed-check "$base" "$candidate_commit"
 }
 
