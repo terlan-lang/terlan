@@ -157,7 +157,42 @@ pub(super) fn managed_allocate_inner(
                     format!("{error}; managed operation {family}/{operation}{semantic_context}")
                 })
             } else {
-                heap.allocate_managed_words_abi(layout, fields)
+                let mut localized_fields = None;
+                if layout.starts_with(b"TVMA") {
+                    let descriptor = super::super::decode_aggregate_layout(layout)
+                        .map_err(|error| error.to_string())?;
+                    if let Some(word) = super::super::operation_abi::immediate_variant_word(
+                        layouts,
+                        &descriptor,
+                    )
+                    .map_err(|error| error.to_string())?
+                    {
+                        return Ok(word);
+                    }
+                    let mut values = fields.to_vec();
+                    for (field, value) in descriptor.fields().iter().zip(&mut values) {
+                        let super::super::ManagedFieldType::Reference(semantic) = field.field_type()
+                        else {
+                            continue;
+                        };
+                        if !super::super::operation_abi::is_immediate_union_word(*value) {
+                            continue;
+                        }
+                        let variant = super::super::operation_abi::immediate_variant(
+                            layouts, semantic, *value,
+                        )
+                        .map_err(|error| error.to_string())?;
+                        let reference = heap
+                            .allocate_aggregate_ref(variant, &[])
+                            .map_err(|error| error.to_string())?;
+                        *value = i64::from_ne_bytes(reference.encoded_abi_word().to_ne_bytes());
+                    }
+                    localized_fields = Some(values);
+                }
+                heap.allocate_managed_words_abi(
+                    layout,
+                    localized_fields.as_deref().unwrap_or(fields),
+                )
                     .map_err(|error| {
                         let (heap_owner, heap_token, latest_retired_token) =
                             heap.diagnostic_identity();

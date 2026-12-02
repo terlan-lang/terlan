@@ -34,3 +34,35 @@ pub(crate) fn immediate_variant(
     }
     Ok(candidate)
 }
+
+/// Canonicalizes one admitted zero-field variant to its image-local atom word.
+///
+/// Generated code may reach the generic managed allocator for a nullary union
+/// constructor. Returning an actor-owned allocation from that boundary makes
+/// the same logical value unsafe to capture in another actor's continuation.
+/// Payload-bearing aggregates and non-variant records remain heap allocated.
+pub(crate) fn immediate_variant_word(
+    layouts: &ManagedLayoutRegistry,
+    descriptor: &ManagedAggregateDescriptor,
+) -> Result<Option<u64>, ManagedMemoryError> {
+    let Some(identity) = descriptor.variant_name() else {
+        return Ok(None);
+    };
+    if !descriptor.fields().is_empty() {
+        return Ok(None);
+    }
+    let admitted = layouts
+        .layouts(descriptor.managed().semantic_id())
+        .iter()
+        .any(|candidate| candidate.managed().fingerprint() == descriptor.managed().fingerprint());
+    if !admitted {
+        return Err(ManagedMemoryError::ManagedTypeMismatch);
+    }
+    let Some(atom_identity) = layouts
+        .atom_identities()
+        .find(|candidate| candidate.eq_ignore_ascii_case(identity))
+    else {
+        return Ok(None);
+    };
+    Ok(Some(u64::from(layouts.atom_index(atom_identity)?.get())))
+}

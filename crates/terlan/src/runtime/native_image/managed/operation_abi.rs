@@ -32,7 +32,9 @@ mod immediate_union;
 #[cfg(test)]
 #[path = "operation_abi/http_test.rs"]
 mod retired_http_test;
-pub(crate) use immediate_union::{immediate_variant, is_immediate_union_word};
+pub(crate) use immediate_union::{
+    immediate_variant, immediate_variant_word, is_immediate_union_word,
+};
 #[path = "operation_abi/integer.rs"]
 mod integer;
 #[path = "operation_abi/memory.rs"]
@@ -683,7 +685,7 @@ fn replace_aggregate_field(
         .get(field)
         .ok_or(ManagedMemoryError::InvalidAggregateField)?
         .field_type();
-    values[field] = field_value(replacement, field_type)?;
+    values[field] = field_value(heap, layouts, replacement, field_type)?;
     heap.allocate_aggregate_ref(descriptor, &values)
         .map(TvmRef::erase)
 }
@@ -729,7 +731,7 @@ fn append_pair_to_aggregate_list(
         .fields()
         .iter()
         .zip([first, second])
-        .map(|(descriptor, word)| field_value(word, descriptor.field_type()))
+        .map(|(descriptor, word)| field_value(heap, layouts, word, descriptor.field_type()))
         .collect::<Result<Vec<_>, _>>()?;
     let pair = heap.allocate_aggregate_ref(pair_layout, &pair_values)?;
     let list = heap.list_append(
@@ -765,7 +767,7 @@ fn append_value_to_aggregate_list(
         .collection(list_semantic)
         .and_then(|collection| collection.list_descriptor())
         .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
-    let value = field_value(value, list_descriptor.element_type())?;
+    let value = field_value(heap, layouts, value, list_descriptor.element_type())?;
     let list = heap.list_append(list_descriptor, list, value)?;
     aggregate_values[field] = ManagedFieldValue::Reference(list.erase());
     heap.allocate_aggregate_ref(aggregate_layout, &aggregate_values)
@@ -806,6 +808,8 @@ pub(super) fn unique_layout(
 
 /// Converts one native word into the exact managed field category requested.
 fn field_value(
+    heap: &mut ActorHeap,
+    layouts: &ManagedLayoutRegistry,
     word: i64,
     field_type: super::ManagedFieldType,
 ) -> Result<ManagedFieldValue, ManagedMemoryError> {
@@ -817,7 +821,14 @@ fn field_value(
             1 => Ok(ManagedFieldValue::Bool(true)),
             _ => Err(ManagedMemoryError::InvalidManagedScalar),
         },
-        super::ManagedFieldType::Reference(_) => {
+        super::ManagedFieldType::Reference(semantic) => {
+            if is_immediate_union_word(word) {
+                let variant = immediate_variant(layouts, semantic, word)?;
+                return heap
+                    .allocate_aggregate_ref(variant, &[])
+                    .map(TvmRef::erase)
+                    .map(ManagedFieldValue::Reference);
+            }
             reference_word(word).map(ManagedFieldValue::Reference)
         }
         super::ManagedFieldType::Float => {
