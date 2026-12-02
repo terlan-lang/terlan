@@ -424,6 +424,144 @@ fn continuation_capture_transports_nullary_union_without_an_owner_heap() {
     assert_eq!(runtime.heap_usage(91), None);
 }
 
+/// Generic generated allocations canonicalize nullary variants before actor transfer.
+#[test]
+fn generated_nullary_union_allocation_is_actor_independent() {
+    let none = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Authorization]",
+        "None",
+        0,
+        2,
+        Vec::new(),
+    )
+    .expect("None descriptor");
+    let some = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Authorization]",
+        "Some",
+        1,
+        2,
+        vec![(None, ManagedFieldType::Int)],
+    )
+    .expect("Some descriptor");
+    let semantic = none.managed().semantic_id();
+    let none_layout = encode_aggregate_layout(&none).expect("encode None layout");
+    let layouts = [&none, &some]
+        .into_iter()
+        .map(|descriptor| TvmManagedLayoutDescriptor {
+            semantic_id: semantic.bytes(),
+            encoded_layout: encode_aggregate_layout(descriptor).expect("encode Option layout"),
+        })
+        .collect::<Vec<_>>();
+    let mut runtime = ManagedExecutionRuntime::with_executable_image_metadata(
+        &layouts,
+        &[],
+        &["none".to_string(), "some".to_string()],
+        [18; 32],
+        &[],
+    )
+    .expect("managed runtime");
+
+    let allocated = runtime.with_dispatch(95, |context, allocator, _resolver| {
+        // SAFETY: `with_dispatch` supplies this exact call-scoped callback ABI.
+        let allocator: TestAllocator = unsafe { std::mem::transmute(allocator) };
+        let mut result = u64::MAX;
+        // SAFETY: every pointer references live bounded local storage.
+        let status = unsafe {
+            allocator(
+                context,
+                none_layout.as_ptr(),
+                none_layout.len() as u64,
+                std::ptr::null(),
+                0,
+                &mut result,
+            )
+        };
+        (status, result)
+    });
+    let expected = runtime.encode_atom_value("none").expect("None atom") as u64;
+    assert_eq!(allocated, (0, expected));
+
+    let boundary = [TvmBoundaryType::Managed(semantic.bytes())];
+    let values = [i64::from_ne_bytes(allocated.1.to_ne_bytes())];
+    let (transported, pending) = runtime
+        .park_continuation_captures(99, 103, &boundary, &values)
+        .expect("park None under a different actor");
+    assert_eq!(transported, values);
+    assert!(pending.is_none());
+    assert_eq!(runtime.heap_usage(99), None);
+}
+
+/// Managed records localize compact union fields into their owning actor heap.
+#[test]
+fn generated_record_boxes_nullary_union_field_for_its_owner() {
+    let none = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Authorization]",
+        "None",
+        0,
+        2,
+        Vec::new(),
+    )
+    .expect("None descriptor");
+    let some = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Authorization]",
+        "Some",
+        1,
+        2,
+        vec![(None, ManagedFieldType::Int)],
+    )
+    .expect("Some descriptor");
+    let semantic = none.managed().semantic_id();
+    let holder = ManagedAggregateDescriptor::record(
+        "app.AuthorizationHolder",
+        vec![(
+            "authorization".to_string(),
+            ManagedFieldType::Reference(semantic),
+        )],
+    )
+    .expect("holder descriptor");
+    let holder_layout = encode_aggregate_layout(&holder).expect("encode holder layout");
+    let layouts = [&none, &some, &holder]
+        .into_iter()
+        .map(|descriptor| TvmManagedLayoutDescriptor {
+            semantic_id: descriptor.managed().semantic_id().bytes(),
+            encoded_layout: encode_aggregate_layout(descriptor).expect("encode managed layout"),
+        })
+        .collect::<Vec<_>>();
+    let mut runtime = ManagedExecutionRuntime::with_executable_image_metadata(
+        &layouts,
+        &[],
+        &["none".to_string(), "some".to_string()],
+        [20; 32],
+        &[],
+    )
+    .expect("managed runtime");
+    let none_word = runtime.encode_atom_value("none").expect("None atom");
+
+    let allocated = runtime.with_dispatch(105, |context, allocator, _resolver| {
+        // SAFETY: `with_dispatch` supplies this exact call-scoped callback ABI.
+        let allocator: TestAllocator = unsafe { std::mem::transmute(allocator) };
+        let mut result = 0;
+        // SAFETY: every pointer references live bounded local storage.
+        let status = unsafe {
+            allocator(
+                context,
+                holder_layout.as_ptr(),
+                holder_layout.len() as u64,
+                [none_word].as_ptr(),
+                1,
+                &mut result,
+            )
+        };
+        (status, result)
+    });
+    assert_eq!(allocated.0, 0);
+    assert_ne!(allocated.1, none_word as u64);
+    assert!(runtime.take_allocation_error().is_none());
+    assert!(runtime
+        .heap_usage(105)
+        .is_some_and(|(_, objects)| objects == 2));
+}
+
 /// Compact and heap-backed alternatives retain their original capture order.
 #[test]
 fn continuation_capture_mixes_nullary_union_and_owned_reference() {

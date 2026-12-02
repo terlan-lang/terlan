@@ -324,7 +324,7 @@ pub(super) fn execute_collection_operation(
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let elements = words
                 .iter()
-                .map(|word| field_value(*word, descriptor.element_type()))
+                .map(|word| field_value(heap, layouts, *word, descriptor.element_type()))
                 .collect::<Result<Vec<_>, _>>()?;
             heap.list_from_elements(descriptor, &elements)
                 .map(TvmRef::encoded_abi_word)
@@ -337,12 +337,9 @@ pub(super) fn execute_collection_operation(
                 .list_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let tail = reference_word(*tail)?.cast();
-            heap.list_prepend(
-                descriptor,
-                tail,
-                field_value(*head, descriptor.element_type())?,
-            )
-            .map(TvmRef::encoded_abi_word)
+            let head = field_value(heap, layouts, *head, descriptor.element_type())?;
+            heap.list_prepend(descriptor, tail, head)
+                .map(TvmRef::encoded_abi_word)
         }
         LIST_APPEND => {
             let [list, value] = words else {
@@ -352,12 +349,9 @@ pub(super) fn execute_collection_operation(
                 .list_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let list = reference_word(*list)?.cast();
-            heap.list_append(
-                descriptor,
-                list,
-                field_value(*value, descriptor.element_type())?,
-            )
-            .map(TvmRef::encoded_abi_word)
+            let value = field_value(heap, layouts, *value, descriptor.element_type())?;
+            heap.list_append(descriptor, list, value)
+                .map(TvmRef::encoded_abi_word)
         }
         LIST_CONCAT => {
             let [left, right] = words else {
@@ -418,8 +412,8 @@ pub(super) fn execute_collection_operation(
                 .chunks_exact(2)
                 .map(|pair| {
                     Ok((
-                        field_value(pair[0], descriptor.key_type())?,
-                        field_value(pair[1], descriptor.value_type())?,
+                        field_value(heap, layouts, pair[0], descriptor.key_type())?,
+                        field_value(heap, layouts, pair[1], descriptor.value_type())?,
                     ))
                 })
                 .collect::<Result<Vec<_>, ManagedMemoryError>>()?;
@@ -518,7 +512,7 @@ pub(super) fn execute_collection_operation(
                 .map_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let map = reference_word(*map)?.cast();
-            let key = field_value(*key, descriptor.key_type())?;
+            let key = field_value(heap, layouts, *key, descriptor.key_type())?;
             let value = if descriptor.key_type()
                 == ManagedFieldType::Reference(SemanticTypeId::from_canonical("std.core.String")?)
             {
@@ -567,12 +561,8 @@ pub(super) fn execute_collection_operation(
             let descriptor = collection
                 .map_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
-            let value = map_get(
-                heap,
-                descriptor,
-                reference_word(*map)?.cast(),
-                field_value(*key, descriptor.key_type())?,
-            )?;
+            let key = field_value(heap, layouts, *key, descriptor.key_type())?;
+            let value = map_get(heap, descriptor, reference_word(*map)?.cast(), key)?;
             allocate_option(heap, layouts, semantics[1], value)
         }
         MAP_PUT => {
@@ -583,8 +573,8 @@ pub(super) fn execute_collection_operation(
                 .map_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let map = reference_word(*map)?.cast();
-            let key = field_value(*key, descriptor.key_type())?;
-            let value = field_value(*value, descriptor.value_type())?;
+            let key = field_value(heap, layouts, *key, descriptor.key_type())?;
+            let value = field_value(heap, layouts, *value, descriptor.value_type())?;
             map_put(heap, descriptor, map, key, value).map(TvmRef::encoded_abi_word)
         }
         MAP_REMOVE => {
@@ -595,7 +585,7 @@ pub(super) fn execute_collection_operation(
                 .map_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let map = reference_word(*map)?.cast();
-            let key = field_value(*key, descriptor.key_type())?;
+            let key = field_value(heap, layouts, *key, descriptor.key_type())?;
             map_remove(heap, descriptor, map, key).map(TvmRef::encoded_abi_word)
         }
         MAP_CLEAR => {
@@ -616,7 +606,7 @@ pub(super) fn execute_collection_operation(
                 .map_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let map = reference_word(*map)?.cast();
-            let key = field_value(*key, descriptor.key_type())?;
+            let key = field_value(heap, layouts, *key, descriptor.key_type())?;
             let (value, remainder) = map_take(heap, descriptor, map, key)?;
             let option = allocate_option_ref(heap, layouts, semantics[1], value)?;
             let result = super::unique_layout(layouts, semantics[2], 2)?;
@@ -726,7 +716,7 @@ pub(super) fn execute_collection_operation(
                 .set_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let set = reference_word(*set)?.cast::<ManagedSet>();
-            let element = field_value(*element, descriptor.element_type())?;
+            let element = field_value(heap, layouts, *element, descriptor.element_type())?;
             set_contains(heap, descriptor, set, element).map(u64::from)
         }
         SET_EMPTY => {
@@ -763,7 +753,7 @@ pub(super) fn execute_collection_operation(
                 .set_descriptor()
                 .ok_or(ManagedMemoryError::ManagedTypeMismatch)?;
             let set = reference_word(*set)?.cast::<ManagedSet>();
-            let element = field_value(*element, descriptor.element_type())?;
+            let element = field_value(heap, layouts, *element, descriptor.element_type())?;
             let updated = if operation == SET_ADD {
                 set_add(heap, descriptor, set, element)?
             } else {
