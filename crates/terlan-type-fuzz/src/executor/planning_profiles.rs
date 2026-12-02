@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::metrics;
-use crate::{executor::oracle, RunOptions};
+use crate::{executor::oracle, Oracle, RunOptions};
 
 const BROAD_WALL_TOLERANCE_MS: u64 = 1_000;
 const BROAD_RSS_TOLERANCE_BYTES: u64 = 16 * 1024 * 1024;
@@ -17,8 +17,9 @@ pub(super) fn run_source(
     wall_ms: u64,
     options: &RunOptions,
 ) -> Result<oracle::OracleResult, String> {
-    let result = oracle::run_uncached_native(
+    let result = oracle::run(
         compiler,
+        Oracle::Native,
         source,
         planning_wall_limit(wall_ms),
         planning_rss_limit(options.rss_limit_bytes),
@@ -37,8 +38,9 @@ pub(super) fn run_batch(
     wall_ms: u64,
     options: &RunOptions,
 ) -> Result<oracle::OracleResult, String> {
-    let result = oracle::run_uncached_native_batch(
+    let result = oracle::run_batch(
         compiler,
+        Oracle::Native,
         root,
         sources,
         planning_wall_limit(wall_ms),

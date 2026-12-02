@@ -26,14 +26,8 @@ pub(super) fn run(
         .tempdir_in(directory)
         .map_err(|error| format!("create interface cache transaction: {error}"))?;
     stage(workspace.path(), case)?;
-    let source_root = workspace.path().join("src");
-    let initial = check(
-        compiler,
-        &source_root,
-        timeout_ms,
-        rss_limit_bytes,
-        cpu_limit_ms,
-    );
+    let source = workspace.path().join("CaseTest.terl");
+    let initial = check(compiler, &source, timeout_ms, rss_limit_bytes, cpu_limit_ms);
     require(&initial, "passed", "initial interface build")?;
     let before = interface_state(workspace.path())?;
     if before.is_empty() {
@@ -41,13 +35,7 @@ pub(super) fn run(
     }
 
     mutate(workspace.path(), case)?;
-    let failed = check(
-        compiler,
-        &source_root,
-        timeout_ms,
-        rss_limit_bytes,
-        cpu_limit_ms,
-    );
+    let failed = check(compiler, &source, timeout_ms, rss_limit_bytes, cpu_limit_ms);
     require(&failed, "failed", "invalid interface build")?;
     let after = interface_state(workspace.path())?;
     if after != before {
@@ -55,13 +43,7 @@ pub(super) fn run(
     }
 
     stage_sources(workspace.path(), case)?;
-    let recovered = check(
-        compiler,
-        &source_root,
-        timeout_ms,
-        rss_limit_bytes,
-        cpu_limit_ms,
-    );
+    let recovered = check(compiler, &source, timeout_ms, rss_limit_bytes, cpu_limit_ms);
     require(&recovered, "passed", "post-failure interface recovery")?;
     let evidence = serde_json::json!({
         "schema": "terlan.type-fuzz-interface-cache-transaction.v1",
@@ -150,36 +132,10 @@ fn mutate(workspace: &Path, case: &GeneratedCase) -> Result<(), String> {
 }
 
 fn interface_state(root: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, String> {
-    let mut state = BTreeMap::new();
-    collect_interface_caches(root, root, &mut state)?;
-    Ok(state)
-}
-
-fn collect_interface_caches(
-    root: &Path,
-    directory: &Path,
-    state: &mut BTreeMap<PathBuf, Vec<u8>>,
-) -> Result<(), String> {
-    let entries =
-        fs::read_dir(directory).map_err(|error| format!("read interface cache state: {error}"))?;
-    for entry in entries {
-        let entry = entry.map_err(|error| format!("read interface cache entry: {error}"))?;
-        let path = entry.path();
-        let file_type = entry
-            .file_type()
-            .map_err(|error| format!("read interface cache entry type: {error}"))?;
-        if !file_type.is_dir() {
-            continue;
-        }
-        if entry.file_name() == ".terlan" {
-            let mut cache_entries = fs::read_dir(&path)
-                .map_err(|error| format!("read interface cache state: {error}"))?;
-            state.extend(interface_state_from_entries(root, &mut cache_entries)?);
-        } else {
-            collect_interface_caches(root, &path, state)?;
-        }
-    }
-    Ok(())
+    let cache = root.join(".terlan");
+    let mut entries =
+        fs::read_dir(&cache).map_err(|error| format!("read interface cache state: {error}"))?;
+    interface_state_from_entries(root, &mut entries)
 }
 
 fn interface_state_from_entries(
@@ -257,7 +213,6 @@ mod tests {
     fn compiler(root: &Path, mode: &str) -> PathBuf {
         let script = root.join(format!("compiler-{mode}"));
         let counter = root.join(format!("counter-{mode}"));
-        let arguments = root.join(format!("arguments-{mode}"));
         let second = match mode {
             "unexpected-pass" => "exit 0",
             "corrupt" => "printf corrupt > .terlan/demo.typi; exit 1",
@@ -289,8 +244,7 @@ mod tests {
         fs::write(
             &script,
             format!(
-                "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{arguments}'\ncount=0\ntest ! -f '{counter}' || count=$(cat '{counter}')\ncount=$((count + 1))\nprintf '%s' \"$count\" > '{counter}'\ncase $count in 1) {first} ;; 2) {second} ;; *) {third} ;; esac\n",
-                arguments = arguments.display(),
+                "#!/bin/sh\ncount=0\ntest ! -f '{counter}' || count=$(cat '{counter}')\ncount=$((count + 1))\nprintf '%s' \"$count\" > '{counter}'\ncase $count in 1) {first} ;; 2) {second} ;; *) {third} ;; esac\n",
                 counter = counter.display(),
             ),
         )
@@ -327,11 +281,10 @@ mod tests {
     #[test]
     fn cache_transaction_preserves_and_recovers_the_previous_generation() {
         let root = tempfile::tempdir().expect("transaction root");
-        let compiler = compiler(root.path(), "success");
         run(
             root.path(),
             &cache_case(Oracle::Check),
-            &compiler,
+            &compiler(root.path(), "success"),
             1_000,
             1 << 30,
             1_000,
@@ -341,18 +294,6 @@ mod tests {
         assert!(evidence.contains("\"initial_outcome\":\"passed\""));
         assert!(evidence.contains("\"failed_outcome\":\"failed\""));
         assert!(evidence.contains("\"recovered_outcome\":\"passed\""));
-        let arguments = fs::read_to_string(root.path().join("arguments-success"))
-            .expect("compiler argument log");
-        assert_eq!(
-            arguments
-                .lines()
-                .filter(|argument| *argument == "src")
-                .count(),
-            3
-        );
-        assert!(!arguments
-            .lines()
-            .any(|argument| argument == "CaseTest.terl"));
     }
 
     #[cfg(unix)]
@@ -441,20 +382,6 @@ mod tests {
         assert!(interface_state(root.path())
             .expect("empty cache")
             .is_empty());
-
-        let source_root = tempfile::tempdir().expect("source-root cache");
-        fs::create_dir_all(source_root.path().join("src/.terlan"))
-            .expect("source-root cache directory");
-        fs::write(
-            source_root.path().join("src/.terlan/demo.typi"),
-            "source-root",
-        )
-        .expect("source-root interface");
-        let state = interface_state(source_root.path()).expect("source-root cache state");
-        assert_eq!(
-            state.get(Path::new("src/.terlan/demo.typi")),
-            Some(&b"source-root".to_vec())
-        );
 
         let blocked = tempfile::tempdir().expect("blocked root");
         fs::create_dir(blocked.path().join("terlan.toml")).expect("block manifest");

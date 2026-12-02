@@ -69,7 +69,6 @@ impl ProfileRequest {
 #[serde(rename_all = "snake_case")]
 pub enum Oracle {
     Check,
-    #[serde(rename = "js", alias = "java_script")]
     JavaScript,
     Native,
     None,

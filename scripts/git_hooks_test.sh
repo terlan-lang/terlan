@@ -607,6 +607,8 @@ grep -Fq "echo 'pre-commit: early changed Rust file headroom'" \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq -- '-- file-headroom-changed-check "$base" "$candidate_commit"' \
   "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq 'run_cached_terlan_script.sh' \
+  "$(dirname "$driver")/git_hooks/check.sh"
 headroom_line=$(grep -n -F 'run_changed_rust_headroom "$terlc"' \
   "$(dirname "$driver")/git_hooks/check.sh" | head -1 | cut -d: -f1)
 deferred_headroom_line=$(grep -n -F 'run_changed_rust_headroom "$terlc"' \
@@ -622,6 +624,56 @@ grep -Fq 'reuse hosted changed Rust file headroom' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'defer changed Rust headroom until compiler bootstrap' \
   "$(dirname "$driver")/git_hooks/check.sh"
+
+# Compiled Terlan policy scripts are reused until either their source closure
+# or one of the executing binaries changes. Policy arguments do not invalidate
+# the image because they are runtime inputs.
+mkdir -p "$temporary/cached-script/bin" "$temporary/cached-script/project"
+printf '%s\n' 'module fixture.Policy.' \
+  > "$temporary/cached-script/project/Policy.terls"
+printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'set -eu' \
+  'printf "compiler:%s\n" "$*" >> "$CACHED_SCRIPT_CALLS"' \
+  'mkdir -p "$CACHED_SCRIPT_OUT/vm"' \
+  ': > "$CACHED_SCRIPT_OUT/vm/fixture_Policy.tvm"' \
+  > "$temporary/cached-script/bin/terlc"
+printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'printf "runner:%s\n" "$*" >> "$CACHED_SCRIPT_CALLS"' \
+  > "$temporary/cached-script/bin/terlan-vm"
+chmod +x "$temporary/cached-script/bin/terlc" \
+  "$temporary/cached-script/bin/terlan-vm"
+: > "$temporary/cached-script.calls"
+for argument in first second; do
+  CACHED_SCRIPT_CALLS="$temporary/cached-script.calls" \
+    CACHED_SCRIPT_OUT="$temporary/cached-script/out" \
+    bash "$(dirname "$driver")/git_hooks/run_cached_terlan_script.sh" \
+      "$temporary/cached-script/bin/terlc" \
+      "$temporary/cached-script/bin/terlan-vm" \
+      "$temporary/cached-script/project/Policy.terls" \
+      "$temporary/cached-script/out/vm/fixture_Policy.tvm" \
+      "$temporary/cached-script/out" \
+      "$temporary/cached-script/cache" \
+      source-identity \
+      -- "$argument"
+done
+test "$(grep -c '^compiler:' "$temporary/cached-script.calls")" = 1
+test "$(grep -c '^runner:' "$temporary/cached-script.calls")" = 1
+grep -Fq 'runner:run ' "$temporary/cached-script.calls"
+printf '\n# changed\n' >> "$temporary/cached-script/bin/terlc"
+CACHED_SCRIPT_CALLS="$temporary/cached-script.calls" \
+  CACHED_SCRIPT_OUT="$temporary/cached-script/out" \
+  bash "$(dirname "$driver")/git_hooks/run_cached_terlan_script.sh" \
+    "$temporary/cached-script/bin/terlc" \
+    "$temporary/cached-script/bin/terlan-vm" \
+    "$temporary/cached-script/project/Policy.terls" \
+    "$temporary/cached-script/out/vm/fixture_Policy.tvm" \
+    "$temporary/cached-script/out" \
+    "$temporary/cached-script/cache" \
+    source-identity \
+    -- third
+test "$(grep -c '^compiler:' "$temporary/cached-script.calls")" = 2
 grep -Fq '"$terlc" test scripts/git_hooks/src/git_hooks/PlanTest.terl scripts/ci' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'reuse compiler; no compiler inputs changed' \

@@ -137,58 +137,6 @@ pub(super) fn run_batch(
     )
 }
 
-/// Runs a native planning probe without accepting the outer test-result cache.
-///
-/// The compiler's native-image cache remains enabled. Planning comparisons
-/// need the second invocation to reach that cache so its hit, reachability and
-/// semantic inventory are observable instead of being hidden by a cached test
-/// success marker.
-pub(super) fn run_uncached_native(
-    compiler: &Path,
-    source: &Path,
-    timeout_ms: u64,
-    rss_limit_bytes: u64,
-    cpu_limit_ms: u64,
-) -> OracleResult {
-    let root = source
-        .parent()
-        .expect("generated planning source has a parent directory");
-    let source_name = source
-        .file_name()
-        .expect("generated planning source has a file name");
-    run_uncached_native_batch(
-        compiler,
-        root,
-        &[source_name.into()],
-        timeout_ms,
-        rss_limit_bytes,
-        cpu_limit_ms,
-    )
-}
-
-pub(super) fn run_uncached_native_batch(
-    compiler: &Path,
-    root: &Path,
-    sources: &[PathBuf],
-    timeout_ms: u64,
-    rss_limit_bytes: u64,
-    cpu_limit_ms: u64,
-) -> OracleResult {
-    let environment = [("TERLAN_TEST_FORCE_RERUN".to_string(), PathBuf::from("1"))];
-    run_batch_with_environment(
-        compiler,
-        Oracle::Native,
-        BatchInputs {
-            root,
-            sources,
-            environment: &environment,
-        },
-        timeout_ms,
-        rss_limit_bytes,
-        cpu_limit_ms,
-    )
-}
-
 fn run_batch_with_environment(
     compiler: &Path,
     oracle: Oracle,
@@ -556,41 +504,6 @@ mod tests {
         );
         assert_eq!(result.outcome, "passed");
         assert_eq!(result.exit_code, Some(0));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn native_planning_oracles_force_execution_for_cache_observation() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let root = tempfile::tempdir().expect("planning root");
-        let source = root.path().join("case.terl");
-        std::fs::write(&source, "module case.").expect("source");
-        let compiler = root.path().join("compiler");
-        std::fs::write(
-            &compiler,
-            "#!/bin/sh\n[ \"$TERLAN_TEST_FORCE_RERUN\" = 1 ]\n",
-        )
-        .expect("compiler");
-        std::fs::set_permissions(&compiler, std::fs::Permissions::from_mode(0o700))
-            .expect("permissions");
-
-        assert_eq!(
-            run_uncached_native(&compiler, &source, 1_000, 1 << 30, 1_000).outcome,
-            "passed"
-        );
-        assert_eq!(
-            run_uncached_native_batch(
-                &compiler,
-                root.path(),
-                &[PathBuf::from("case.terl")],
-                1_000,
-                1 << 30,
-                1_000,
-            )
-            .outcome,
-            "passed"
-        );
     }
 
     #[cfg(unix)]

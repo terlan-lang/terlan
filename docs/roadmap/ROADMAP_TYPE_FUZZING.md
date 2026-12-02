@@ -183,8 +183,7 @@ rather than hidden inside the fuzz gate.
   generation derivation.
 
 Acceptance: 10,000 deterministic generated programs pass parse, type-check,
-format-idempotence, and generator-owned semantic oracles with zero unexplained
-skips.
+format-idempotence, and managed-execution oracles with zero unexplained skips.
 
 Generation-scale acceptance is executable: 10,000 cases cover 17 initial
 families in 0.05 seconds and preserve unique identities, checked result types,
@@ -199,8 +198,7 @@ All 17 generated families are byte-canonical under the current formatter.
 ### TF2: Native differential execution
 
 - [x] Compile the TF1 corpus through native lowering and execution.
-- [x] Compare native results and structured failures with generator-owned
-  canonical oracles.
+- [ ] Compare canonical results and structured failures with managed execution.
 - [x] Record native phase timings, monomorphization counts, semantic type IDs,
   generated native units, compiler RSS, and cache disposition.
 - [x] Separate planning, lowering, native compilation, linking, test execution,
@@ -215,7 +213,7 @@ All 17 generated families are byte-canonical under the current formatter.
   and cache-miss reasons in the failure evidence.
 - [x] Provide a bounded deterministic reducer that preserves the oracle outcome
   and first structured diagnostic class.
-- [x] Reduce and check in every discovered failure before closing it.
+- [ ] Reduce and check in every discovered failure before closing it.
 
 Acceptance: the corpus includes permanent regressions for contextual union
 identity, mixed-union aggregate results, recursive managed values, generic
@@ -227,13 +225,6 @@ successful runs retain measured CPU and RSS evidence. Its first three-family
 probe immediately found a direct `Option[record]` return losing contextual
 identity after scalar-case normalization. That minimized compiler regression
 now passes with its neighboring generated families.
-
-Terlan no longer has a maintained interpreter whose result could serve as a
-second authority. The generator therefore fixes the checked type and canonical
-value before rendering source, emits an independent semantic assertion, and
-requires the native and JavaScript backends to execute that assertion. Oracle
-failures retain the structured compiler diagnostic class instead of being
-collapsed into pass/fail text.
 
 The corrected 17-family native batch passes in 1.7 seconds at 106.8 MiB peak
 RSS and 1.2 CPU-seconds. This establishes the narrow-graph baseline; it does
@@ -279,23 +270,13 @@ failure class, and publishes replayable observation and reduction artifacts.
 Passing and infrastructure-only cases are rejected instead of being mislabeled
 as compiler reductions.
 
-Every failure found while implementing TF0--TF6 has a domain-neutral minimized
-regression in the owning compiler boundary: contextual `Option[record]` joins
-live in `source_constructor_test`, recursive managed values in
-`collections_test`, nested generic layouts in `explicit_generic_test`, and
-constructor identities in `nominal_identity_test`. JavaScript structural
-equality, Boolean case scrutinees, and nested constructor bindings live in the
-corresponding `emit_js` regression suites. The checked-in tests are the durable
-corpus; generated observation directories remain disposable and carry no
-proof hashes.
-
 ### TF3: JavaScript differential execution
 
 - [x] Select generated cases from an explicit JavaScript capability matrix.
-- [x] Compare JavaScript results with generator-owned canonical oracles.
-- [x] Exercise lexical and pattern-bound payloads in tuples, options, lists,
+- [ ] Compare canonical JavaScript results with managed results.
+- [ ] Exercise lexical and pattern-bound payloads in tuples, options, lists,
   records, lambdas, and call arguments.
-- [x] Require precise diagnostics for genuinely unsupported target operations.
+- [ ] Require precise diagnostics for genuinely unsupported target operations.
 
 Acceptance: the corpus includes the lexical `Some(value)` identity-cast shape
 that previously blocked `OperationTimeout.terl`, and its type-preserving
@@ -305,18 +286,14 @@ The JavaScript oracle stages generated modules by canonical module identity,
 builds the complete supported batch through `js.shared`, and invokes every
 exported semantic assertion under Node. Formatting, emission, and execution
 share one wall, CPU, RSS, and output budget. The initial explicit matrix covers
-15 scalar, lexical, product, record, list, control-flow, `Option`, and `Result`
+14 scalar, lexical, product, record, list, control-flow, `Option`, and `Result`
 families and completes in 5.97 seconds. Its first executions found two backend
 defects rather than silently excluding the affected families: Terlan structural
 equality had been emitted as JavaScript reference equality, and Boolean case
 scrutinees could be emitted as undefined lexical bindings. Both now have
-domain-neutral regressions. The binding/payload matrix then found and fixed
-nested constructor patterns that direct JavaScript lowering had rejected even
-after type checking proved the binding irrefutable. Precise
-unsupported-operation diagnostics now retain the first rejected reachable
-function and its bounded normalized Core expression under the stable
-`js_emit_unsupported` code. A constructor-call probe reports `make` and the
-exact `ConstructorCall` in 0.16 seconds instead of returning only J0.3.
+domain-neutral regressions. Canonical managed-result comparison, the complete
+binding/payload matrix, and precise unsupported-operation diagnostics remain
+open before TF3 can close.
 
 ### TF4: Modules, interfaces, traits, and packages
 
@@ -443,21 +420,13 @@ missing, malformed, live, zombie, and dead entries. The focused crate passes
 
 ### TF6: Continuous and release integration
 
-- [x] Run the deterministic smoke corpus before expensive release-candidate
-  compilation gates.
-- [x] Run only impacted target families for ordinary changes, using explicit
+- [ ] Run the deterministic smoke corpus before expensive compilation gates.
+- [ ] Run only impacted target families for ordinary changes, using explicit
   source-to-feature ownership rather than filename guesses.
-- [x] Run the bounded cross-backend corpus on every release compiler candidate.
-- [x] Run rotating and mutation-derived seeds on a schedule.
-- [x] Publish aggregate seed, feature-pair, oracle, failure, timing, RSS, cache,
+- [ ] Run the bounded cross-backend corpus on every compiler candidate.
+- [ ] Run rotating and mutation-derived seeds on a schedule.
+- [ ] Publish aggregate seed, feature-pair, oracle, failure, timing, RSS, cache,
   and reduction metrics without content hashes that require manual bumps.
-
-Every profile now publishes deterministic `metrics.json` evidence from its
-actual case, observation, resource, timing, planning, and reduction artifacts.
-The report covers ordered and unordered feature pairs, partial failed runs, and
-cache miss reasons without maintaining a content hash. The focused crate passes
-142 tests with exact 100% coverage across 12,992 regions, 604 functions, and
-8,319 lines.
 
 `terlc fuzz types` now accepts repeatable `--family` selections. Selection is
 validated against the generator-owned family registry, preserves deterministic
@@ -475,22 +444,10 @@ check/native/JavaScript matrix; scheduled seeds rotate and mutate without
 wall-clock input; impacted selection maps changed compiler ownership roots to
 deduplicated family/oracle sets. A successful profile publishes its complete
 plan with the exact compiler revision, and `terlc fuzz result verify` refuses
-failed, malformed, or different-revision results. Full commit validation now
-attaches the impacted profile to its existing compiler, runtime, standard-
-library, dependency, and fuzz lanes before broad validation. The profile
-registry remains the sole owner of family selection. Results are reused only
-for the same automatically derived candidate Git tree and exact compiler
-revision; no manual evidence hash is maintained. A dedicated weekly workflow
-uses its monotonic run number as the explicit rotation, retains generated
-metrics and reductions for seven days, and owns a 15-minute job ceiling without
-waking the broader compiler graph. One profile shares a five-minute wall budget
-across all of its backends rather than granting each backend a fresh allowance.
-Release-candidate validation runs the check corpus first, then native and
-JavaScript, and reuses an existing result only when the compiler itself accepts
-its exact embedded revision. The Make integration fixture proves both first-run
-and reuse paths.
-The focused crate passes 134 tests with exact 100% coverage across 12,035
-regions, 562 functions, and 7,771 lines.
+failed, malformed, or different-revision results. These are executable
+integration primitives; wiring them ahead of expensive repository gates remains
+open. The focused crate passes 133 tests with exact 100% coverage across 11,949
+regions, 555 functions, and 7,704 lines.
 
 Acceptance: a release candidate consumes the already-successful exact-revision
 fuzz result. Publication does not rerun an unchanged fuzz corpus, and a changed
@@ -537,7 +494,7 @@ Type-directed fuzzing is operational when:
 - a clean clone can replay every checked-in corpus failure offline;
 - generated cases are well typed by construction rather than filtered after
   random syntax generation;
-- native, JavaScript, formatter, interface, cache, and package oracles
+- native, managed, JavaScript, formatter, interface, cache, and package oracles
   use one canonical semantic expectation;
 - failures shrink automatically into readable Terlan fixtures;
 - ordinary CI remains bounded and release publication reuses exact-revision

@@ -3,7 +3,6 @@ use serde_json::json;
 use crate::checked::{CheckedType, GeneratedBody};
 use crate::{CaseManifest, GeneratedCase, Oracle, TypedValue, CASE_SCHEMA, VALUE_SCHEMA};
 
-mod binding_cases;
 mod module_cases;
 mod native_provider_cases;
 
@@ -13,7 +12,6 @@ const GENERATOR_V3: &str = "terlan.type-fuzz-generator.v3";
 const GENERATOR_V4: &str = "terlan.type-fuzz-generator.v4";
 const GENERATOR_V5: &str = "terlan.type-fuzz-generator.v5";
 const GENERATOR_V6: &str = "terlan.type-fuzz-generator.v6";
-const GENERATOR_V7: &str = "terlan.type-fuzz-generator.v7";
 
 #[derive(Clone, Copy)]
 enum GeneratorVersion {
@@ -23,7 +21,6 @@ enum GeneratorVersion {
     V4,
     V5,
     V6,
-    V7,
 }
 
 impl GeneratorVersion {
@@ -35,7 +32,6 @@ impl GeneratorVersion {
             GENERATOR_V4 => Ok(Self::V4),
             GENERATOR_V5 => Ok(Self::V5),
             GENERATOR_V6 => Ok(Self::V6),
-            GENERATOR_V7 => Ok(Self::V7),
             _ => Err(format!("unsupported type fuzz generator `{value}`")),
         }
     }
@@ -48,7 +44,6 @@ impl GeneratorVersion {
             Self::V4 => GENERATOR_V4,
             Self::V5 => GENERATOR_V5,
             Self::V6 => GENERATOR_V6,
-            Self::V7 => GENERATOR_V7,
         }
     }
 
@@ -60,7 +55,6 @@ impl GeneratorVersion {
             Self::V4 => "v4",
             Self::V5 => "v5",
             Self::V6 => "v6",
-            Self::V7 => "v7",
         }
     }
 }
@@ -78,7 +72,7 @@ pub struct GenerationConfig<'a> {
 
 /// Generates one deterministic typed program and its replay manifest.
 pub fn generate(index: u32, config: &GenerationConfig<'_>) -> GeneratedCase {
-    generate_version(index, config, GeneratorVersion::V7)
+    generate_version(index, config, GeneratorVersion::V6)
 }
 
 pub(crate) fn generate_selected(
@@ -92,7 +86,7 @@ pub(crate) fn generate_selected(
     generate_family_version(
         index,
         config,
-        GeneratorVersion::V7,
+        GeneratorVersion::V6,
         Family::parse(name).expect("run validation accepts every selected family"),
     )
 }
@@ -122,10 +116,6 @@ pub(crate) fn javascript_family_names() -> Vec<String> {
         .into_iter()
         .map(|family| family.name().to_string())
         .collect()
-}
-
-pub(crate) fn family_features(name: &str) -> Result<&'static [&'static str], String> {
-    Family::parse(name).map(Family::features)
 }
 
 pub(crate) fn regenerate(
@@ -176,16 +166,7 @@ fn generate_family_version(
         config.seed,
         config.max_depth
     );
-    // Native cases execute as focused tests from their own generated project.
-    // Their declaration must therefore match the stable
-    // `type_fuzz/CaseTest.terl` root;
-    // check and JavaScript cases retain globally unique module identities so
-    // they can share bounded compiler batches.
-    let module = if config.oracle == Oracle::Native {
-        "type_fuzz.CaseTest".to_string()
-    } else {
-        format!("type_fuzz.Case{index:06}")
-    };
+    let module = format!("type_fuzz.Case{index:06}");
     let (rendered, support_sources, fixture) = family.render(index, number);
     let expected_type = rendered.checked_type.source_name();
     let source = format!("module {module}.\n\n{}\n", rendered.source());
@@ -262,11 +243,10 @@ enum Family {
     SuspensionCapture,
     NativeProviderTransport,
     InterfaceCacheTransaction,
-    BindingPayloadMatrix,
 }
 
 impl Family {
-    const ALL: [Self; 23] = [
+    const ALL: [Self; 22] = [
         Self::UnitScalar,
         Self::BoolScalar,
         Self::IntScalar,
@@ -289,9 +269,8 @@ impl Family {
         Self::SuspensionCapture,
         Self::NativeProviderTransport,
         Self::InterfaceCacheTransaction,
-        Self::BindingPayloadMatrix,
     ];
-    const JAVASCRIPT: [Self; 15] = [
+    const JAVASCRIPT: [Self; 14] = [
         Self::UnitScalar,
         Self::BoolScalar,
         Self::IntScalar,
@@ -306,7 +285,6 @@ impl Family {
         Self::OptionJoin,
         Self::ResultJoin,
         Self::NestedResultJoin,
-        Self::BindingPayloadMatrix,
     ];
 
     fn parse(name: &str) -> Result<Self, String> {
@@ -318,7 +296,7 @@ impl Family {
 
     fn from_index(index: u32, max_depth: u8, oracle: Oracle, version: GeneratorVersion) -> Self {
         if oracle == Oracle::JavaScript && max_depth > 2 {
-            return Self::from_javascript_index(index, version);
+            return Self::from_javascript_index(index);
         }
         let family_count = match max_depth {
             1 => 6,
@@ -330,7 +308,6 @@ impl Family {
                 GeneratorVersion::V4 => 20,
                 GeneratorVersion::V5 => 21,
                 GeneratorVersion::V6 => 22,
-                GeneratorVersion::V7 => 23,
             },
         };
         match index % family_count {
@@ -355,22 +332,12 @@ impl Family {
             18 => Self::GenericTraitPackage,
             19 => Self::SuspensionCapture,
             20 => Self::NativeProviderTransport,
-            21 => Self::InterfaceCacheTransaction,
-            _ => Self::BindingPayloadMatrix,
+            _ => Self::InterfaceCacheTransaction,
         }
     }
 
-    fn from_javascript_index(index: u32, version: GeneratorVersion) -> Self {
-        let count = match version {
-            GeneratorVersion::V1
-            | GeneratorVersion::V2
-            | GeneratorVersion::V3
-            | GeneratorVersion::V4
-            | GeneratorVersion::V5
-            | GeneratorVersion::V6 => 14,
-            GeneratorVersion::V7 => 15,
-        };
-        match index % count {
+    fn from_javascript_index(index: u32) -> Self {
+        match index % 14 {
             0 => Self::UnitScalar,
             1 => Self::BoolScalar,
             2 => Self::IntScalar,
@@ -384,8 +351,7 @@ impl Family {
             10 => Self::CaseProductJoin,
             11 => Self::OptionJoin,
             12 => Self::ResultJoin,
-            13 => Self::NestedResultJoin,
-            _ => Self::BindingPayloadMatrix,
+            _ => Self::NestedResultJoin,
         }
     }
 
@@ -413,52 +379,6 @@ impl Family {
             Self::SuspensionCapture => "suspension_capture",
             Self::NativeProviderTransport => "native_provider_transport",
             Self::InterfaceCacheTransaction => "interface_cache_transaction",
-            Self::BindingPayloadMatrix => "binding_payload_matrix",
-        }
-    }
-
-    fn features(self) -> &'static [&'static str] {
-        match self {
-            Self::UnitScalar => &["literal", "unit"],
-            Self::BoolScalar => &["literal", "bool"],
-            Self::IntScalar => &["literal", "int"],
-            Self::FloatScalar => &["literal", "float"],
-            Self::StringScalar => &["literal", "string"],
-            Self::AtomScalar => &["literal", "atom", "singleton"],
-            Self::LexicalProduct => &["let", "lexical_binding", "product"],
-            Self::Record => &["nominal_record", "record_construction"],
-            Self::List => &["list", "collection"],
-            Self::IfProductJoin => &["if", "product", "control_join"],
-            Self::CaseProductJoin => &["case", "product", "destructure", "control_join"],
-            Self::OptionJoin => &["option", "if", "nested_control", "union"],
-            Self::NominalOptionJoin => &["option", "nominal_record", "nested_control", "union"],
-            Self::ResultJoin => &["result", "case", "union"],
-            Self::NestedResultJoin => &["result", "case", "nested_control", "union"],
-            Self::ClosedUnion => &["closed_union", "constructor", "payload"],
-            Self::ClosedUnionEmpty => &["closed_union", "constructor", "nullary"],
-            Self::GenericFieldReceiver => {
-                &["generic", "field_projection", "receiver", "multi_module"]
-            }
-            Self::GenericTraitPackage => &["generic", "trait_dispatch", "multi_module", "package"],
-            Self::SuspensionCapture => &["suspension", "continuation", "closed_union"],
-            Self::NativeProviderTransport => &[
-                "native_provider",
-                "multi_provider",
-                "binary_transport",
-                "package",
-            ],
-            Self::InterfaceCacheTransaction => {
-                &["interface", "cache", "transaction", "multi_module"]
-            }
-            Self::BindingPayloadMatrix => &[
-                "lexical_binding",
-                "product",
-                "list_pattern",
-                "option_pattern",
-                "record_pattern",
-                "lambda_capture",
-                "call_argument",
-            ],
         }
     }
 
@@ -602,7 +522,6 @@ impl Family {
                 let (body, support) = module_cases::generic_trait_package(index, value);
                 return (body, support, None);
             }
-            Self::BindingPayloadMatrix => binding_cases::payload_matrix(value),
         };
         (rendered, Vec::new(), None)
     }
