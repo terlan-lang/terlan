@@ -161,8 +161,12 @@ runs:
           macOS)
             strip -x target/script-runner/terlc target/script-runner/terlan-vm
             ;;
-          Linux|Windows)
+          Linux)
             strip --strip-unneeded target/script-runner/terlc target/script-runner/terlan-vm
+            ;;
+          Windows)
+            # Windows keeps debug information in separate PDB files. The MinGW
+            # strip bundled on ARM runners cannot read native ARM64 PE images.
             ;;
           *)
             echo "unsupported script-runner platform: $RUNNER_OS" >&2

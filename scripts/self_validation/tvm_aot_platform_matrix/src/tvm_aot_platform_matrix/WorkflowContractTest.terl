@@ -137,8 +137,11 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
         and action.contains("case \"$RUNNER_OS\" in")
         and action.contains("macOS)")
         and action.contains("strip -x target/script-runner/terlc target/script-runner/terlan-vm")
-        and action.contains("Linux|Windows)")
+        and action.contains("Linux)")
         and action.contains("strip --strip-unneeded target/script-runner/terlc target/script-runner/terlan-vm")
+        and action.contains("Windows)")
+        and action.contains("strip bundled on ARM runners cannot read native ARM64 PE images")
+        and not action.contains("Linux|Windows)")
         and action.contains("test -s target/script-runner/terlc")
         and action.contains("test -s target/script-runner/terlan-vm")
         and not action.contains("wc -c < target/script-runner").
