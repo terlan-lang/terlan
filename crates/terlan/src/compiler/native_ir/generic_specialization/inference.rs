@@ -332,7 +332,26 @@ fn infer_call_type(
     templates: &CallableTemplates,
     module: &str,
 ) -> Option<CoreType> {
-    let candidates = callable_templates(templates, module, function, args.len())?;
+    let fallback_candidates;
+    let candidates = if let Some(candidates) =
+        callable_templates(templates, module, function, args.len())
+    {
+        candidates
+    } else {
+        // Checked generic trait calls retain their qualified trait operation
+        // identity while the callable catalog contains concrete declaration-
+        // site implementations. Preserve the method identity here and let
+        // argument unification select the applicable implementation.
+        let method = function.rsplit('.').next()?;
+        let suffix = format!(".{method}");
+        fallback_candidates = templates
+            .functions
+            .iter()
+            .filter(|((candidate, arity), _)| *arity == args.len() && candidate.ends_with(&suffix))
+            .flat_map(|(_, candidates)| candidates.iter().cloned())
+            .collect::<Vec<_>>();
+        (!fallback_candidates.is_empty()).then_some(fallback_candidates.as_slice())?
+    };
     // Checked calls whose candidates share one concrete result need no
     // argument inference to determine that result. Performing it first walks
     // nested fluent receiver chains once per ancestor and grows exponentially.
@@ -378,6 +397,41 @@ fn infer_call_type(
         matched_return = Some(result);
     }
     matched_return
+}
+
+/// Resolves a checked qualified trait-operation placeholder to its one
+/// declaration-site implementation after generic arguments become concrete.
+pub(super) fn qualified_trait_callable(
+    function: &str,
+    args: &[CoreExpr],
+    type_args: &[CoreType],
+    variables: &HashMap<String, CoreType>,
+    templates: &CallableTemplates,
+    module: &str,
+) -> Option<String> {
+    if callable_templates(templates, module, function, args.len()).is_some()
+        || !function.contains('.')
+    {
+        return None;
+    }
+    let method = function.rsplit('.').next()?;
+    let receiver = infer_type(args.first()?, variables, templates, module)?;
+    if let Some(callable) = templates.receiver_callable(method, args.len(), &receiver, module) {
+        return Some(callable);
+    }
+    let suffix = format!(".{method}");
+    let mut matched = templates
+        .functions
+        .iter()
+        .filter(|((candidate, arity), _)| *arity == args.len() && candidate.ends_with(&suffix))
+        .flat_map(|(_, candidates)| candidates)
+        .filter(|candidate| {
+            infer_generic_argument_types(candidate, args, type_args, variables, templates, module)
+                .is_ok()
+        })
+        .map(|candidate| candidate.name.clone());
+    let candidate = matched.next()?;
+    matched.next().is_none().then_some(candidate)
 }
 
 /// Resolves a checked bare function value from its contextual arrow arity.

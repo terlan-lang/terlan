@@ -1,7 +1,4 @@
-#[cfg(all(
-    test,
-    any(not(feature = "hook-test-partitioned"), feature = "hook-test-root")
-))]
+#[cfg(test)]
 use std::path::Path;
 
 use crate::terlan_typeck::CoreModule;
@@ -94,10 +91,7 @@ pub(crate) fn validate_js_module_with_oxc(source: &str) -> Result<(), String> {
 /// Transformation:
 /// - Delegates to `emit_js_with_oxc_codegen` and ignores the printed output,
 ///   using the same parser/codegen path as production JS emission.
-#[cfg(all(
-    test,
-    any(not(feature = "hook-test-partitioned"), feature = "hook-test-root")
-))]
+#[cfg(test)]
 pub(crate) fn assert_oxc_accepts_js_artifact(path: &Path, source: &str) {
     if let Err(message) = validate_js_module_with_oxc(source) {
         panic!("Oxc rejected emitted JS artifact {path:?}: {message}");

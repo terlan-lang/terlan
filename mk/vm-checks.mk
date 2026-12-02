@@ -691,7 +691,7 @@ tvm-aot-platform-target-check: | terlan-tvm-platform-matrix-bootstrap
 
 
 # Aggregates platform release-matrix results into the shared report root
-tvm-aot-platform-aggregate-check: | terlan-tvm-platform-matrix-bootstrap
+tvm-aot-platform-aggregate-check: tvm-aot-platform-matrix-contract-check | terlan-tvm-platform-matrix-bootstrap
 	$(TERLAN_TVM_PLATFORM_MATRIX) aggregate $(TERLAN_TVM_PLATFORM_REPORT_ROOT)
 
 

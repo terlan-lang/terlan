@@ -227,6 +227,11 @@ fn rewrite_expr(
             function,
             args,
         } => {
+            if let Some(resolved) = inference::qualified_trait_callable(
+                function, args, type_args, variables, templates, module,
+            ) {
+                *function = resolved;
+            }
             let contextual_parameters = callable_templates(templates, module, function, args.len())
                 .and_then(common_concrete_parameter_types);
             if let Some(parameter_types) = contextual_parameters {

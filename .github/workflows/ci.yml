@@ -464,6 +464,21 @@ jobs:
           cache-scope: ubuntu-24.04
           cache-profile: compiler-validation
 
+      - name: Prepare compiler test harness
+        if: ${{ needs.changes.outputs.compiler == 'true' }}
+        run: >-
+          timeout --signal=TERM --kill-after=30s 600s
+          cargo test --profile dev --locked -p terlan --lib
+          --features validation-union
+          --no-run
+
+      - name: Checkpoint compiled compiler harness
+        if: ${{ needs.changes.outputs.compiler == 'true' && steps.rust.outputs.compiled-cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.rust.outputs.compiled-cache-paths }}
+          key: ${{ steps.rust.outputs.compiled-cache-key }}
+
       - name: Validate release candidate
         id: release-candidate
         if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler == 'true' }}

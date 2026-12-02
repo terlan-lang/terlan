@@ -22,15 +22,9 @@ mod template_runtime;
 #[cfg(test)]
 pub(crate) use declarations::emit_core_module_to_typescript_declarations;
 pub(crate) use declarations::emit_core_module_to_typescript_declarations_at;
-#[cfg(all(
-    test,
-    any(not(feature = "hook-test-partitioned"), feature = "hook-test-root")
-))]
+#[cfg(test)]
 pub(crate) use declarations::{split_top_level_args, typer_type_to_typescript};
-#[cfg(all(
-    test,
-    any(not(feature = "hook-test-partitioned"), feature = "hook-test-root")
-))]
+#[cfg(test)]
 pub(crate) use oxc_backend::assert_oxc_accepts_js_artifact;
 pub(crate) use oxc_backend::validate_js_module_with_oxc;
 
