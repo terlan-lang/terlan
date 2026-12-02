@@ -503,8 +503,10 @@ endif
 .PHONY: terlan-compiler-bootstrap terlan-quality-tools-bootstrap terlan-quality-bootstrap terlan-benchmark-release-bootstrap terlan-native-worker-bootstrap terlan-typed-validator-fingerprint terlan-artifact-measurement-bootstrap terlan-make-recipe-bootstrap terlan-self-validation-bootstrap terlan-ebnf-validator-bootstrap terlan-shared-helper-bootstrap terlan-external-package-matrix-bootstrap terlan-tvm-package-consumer-bootstrap terlan-tvm-platform-matrix-bootstrap terlan-rust-quality-bootstrap terlan-docs-static-release-parity-bootstrap terlan-web-manifest-preflight-bootstrap terlan-self-validation-checkout-bootstrap terlan-stdlib-validation-bootstrap terlan-repository-validation-bootstrap
 # Build the small process owner before the compiler. Linux admits disk/cache
 # resources through that same support build; no second Cargo bootstrap is added.
-# Prebuilt consumers and read-only publication never request this prerequisite.
-ifeq ($(filter 1,$(TERLAN_VALIDATION_BOOTSTRAPPED) $(TERLAN_BUILD_ARTIFACTS_PREBUILT) $(TERLAN_SCRIPT_RUNNER_PREBUILT)),)
+# A prebuilt script runner supplies only terlc and terlan-vm. Typed validators
+# still require the process-owner snapshot, so only complete artifact bundles
+# and already-bootstrapped validation may skip this prerequisite.
+ifeq ($(filter 1,$(TERLAN_VALIDATION_BOOTSTRAPPED) $(TERLAN_BUILD_ARTIFACTS_PREBUILT)),)
 # Adds the build-owner lock as a prerequisite unless already bootstrapped or prebuilt.
 terlan-compiler-bootstrap: | terlan-build-owner-bootstrap
 ifeq ($(shell uname -s),Linux)

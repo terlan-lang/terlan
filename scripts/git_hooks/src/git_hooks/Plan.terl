@@ -82,7 +82,8 @@ pub hook_policy(paths: List[String]): Bool ->
         or affected(paths, "scripts/publication_process_preflight_test.sh", "").
 
 pub platform_workflow_contract(paths: List[String]): Bool ->
-    affected(paths, ".github/workflows/", "")
+    affected(paths, "Makefile", "")
+        or affected(paths, ".github/workflows/", "")
         or affected(paths, ".github/actions/", "")
         or affected(paths, "scripts/self_validation/tvm_aot_platform_matrix/", "").
 
