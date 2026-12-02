@@ -199,8 +199,10 @@ pub source_preflight_never_compiles_rust_tests(): Bool ->
         "name: Setup Terlan script runner\n        if: \${{ inputs.generated || inputs.ci_contracts || inputs.editor || inputs.rust_format || inputs.release_tooling || inputs.terlan_style || inputs.hooks }}",
     )
         and workflow.contains("quality-programs-required: \${{ inputs.rust_format || inputs.terlan_style }}")
+        and workflow.contains("allow-compatible-fallback: \"true\"")
         and workflow.contains("name: Check Rust lint allowance policy\n        if: $")
         and workflow.contains("name: Check Rust file size policy\n        if: $")
+        and workflow.contains("file-headroom-changed-check \"$BASE_REVISION\" \"$HEAD_REVISION\"")
         and workflow.contains("steps.script-runner.outputs.rust-quality-image")
         and workflow.contains("lint-allowance-check")
         and not workflow.contains("cargo test")
