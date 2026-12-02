@@ -275,9 +275,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     needs: [revision, dependency-audit]
     if: ${{ needs.revision.outputs.reuse-release-evidence != 'true' }}
-    timeout-minutes: 15
+    # Compilation remains hard-capped below. The job gets a short recovery
+    # window so a timed-out cold build can persist dependency artifacts instead
+    # of repeating the same work on the next attempt.
+    timeout-minutes: 18
     env:
       RUST_MIN_STACK: "33554432"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.codegen-units }}
     strategy:
       fail-fast: false
       matrix: &release-platform-matrix
@@ -287,31 +291,43 @@ jobs:
             archive: terlc-linux-x86_64.tar.gz
             suffix: ""
             native-providers: "true"
+            codegen-units: "16"
+            cache-profile: native-platform
           - target: linux-aarch64
             runner: ubuntu-24.04-arm
             archive: terlc-linux-aarch64.tar.gz
             suffix: ""
             native-providers: "true"
+            codegen-units: "16"
+            cache-profile: native-platform
           - target: macos-x86_64
             runner: macos-15-intel
             archive: terlc-macos-x86_64.tar.gz
             suffix: ""
             native-providers: "false"
+            codegen-units: "256"
+            cache-profile: native-platform-cgu256
           - target: macos-aarch64
             runner: macos-15
             archive: terlc-macos-aarch64.tar.gz
             suffix: ""
             native-providers: "false"
+            codegen-units: "16"
+            cache-profile: native-platform
           - target: windows-x86_64
             runner: windows-2025
             archive: terlc-windows-x86_64.zip
             suffix: ".exe"
             native-providers: "false"
+            codegen-units: "16"
+            cache-profile: native-platform
           - target: windows-aarch64
             runner: windows-11-arm
             archive: terlc-windows-aarch64.zip
             suffix: ".exe"
             native-providers: "false"
+            codegen-units: "16"
+            cache-profile: native-platform
 
     steps:
       - name: Checkout
@@ -326,7 +342,7 @@ jobs:
           components: ""
           cache-build: "true"
           cache-scope: ${{ matrix.runner }}
-          cache-profile: native-platform
+          cache-profile: ${{ matrix.cache-profile }}
 
       - name: Build exact target-native release binaries
         id: build
@@ -338,7 +354,7 @@ jobs:
           --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-lsp
 
       - name: Preserve incomplete target-native dependency cache
-        if: ${{ steps.build.outcome != 'success' && steps.rust.outputs.compiled-cache-hit != 'true' }}
+        if: ${{ always() && steps.build.outcome != 'success' && steps.rust.outputs.compiled-cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.rust.outputs.compiled-cache-paths }}
