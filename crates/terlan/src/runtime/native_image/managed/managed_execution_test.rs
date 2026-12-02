@@ -367,3 +367,119 @@ fn managed_mailbox_self_send_adds_only_a_precise_root() {
     assert_eq!(fragment.receiver_heap_bytes(), 0);
     assert_eq!(runtime.heap_usage(85), before);
 }
+
+/// Payload-free union alternatives are compact values, not actor-heap roots.
+#[test]
+fn continuation_capture_transports_nullary_union_without_an_owner_heap() {
+    let none = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Evidence]",
+        "None",
+        0,
+        2,
+        Vec::new(),
+    )
+    .expect("None descriptor");
+    let some = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Evidence]",
+        "Some",
+        1,
+        2,
+        vec![(None, ManagedFieldType::Int)],
+    )
+    .expect("Some descriptor");
+    let semantic = none.managed().semantic_id();
+    let layouts = [&none, &some]
+        .into_iter()
+        .map(|descriptor| TvmManagedLayoutDescriptor {
+            semantic_id: semantic.bytes(),
+            encoded_layout: encode_aggregate_layout(descriptor).expect("encode Option layout"),
+        })
+        .collect::<Vec<_>>();
+    let runtime = ManagedExecutionRuntime::with_executable_image_metadata(
+        &layouts,
+        &[],
+        &["none".to_string(), "some".to_string()],
+        [17; 32],
+        &[],
+    )
+    .expect("managed runtime");
+    let none_word = runtime.encode_atom_value("none").expect("None atom");
+    let types = [
+        TvmBoundaryType::Managed(semantic.bytes()),
+        TvmBoundaryType::Int,
+    ];
+    let values = [none_word, 41];
+
+    let (transported, pending) = runtime
+        .park_continuation_captures(91, 93, &types, &values)
+        .expect("park compact None");
+    assert_eq!(transported, values);
+    assert!(pending.is_none());
+    assert_eq!(
+        runtime
+            .restore_continuation_captures(91, 93, &types, &transported, pending)
+            .expect("restore compact None"),
+        values
+    );
+    assert_eq!(runtime.heap_usage(91), None);
+}
+
+/// Compact and heap-backed alternatives retain their original capture order.
+#[test]
+fn continuation_capture_mixes_nullary_union_and_owned_reference() {
+    let none = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Evidence]",
+        "None",
+        0,
+        2,
+        Vec::new(),
+    )
+    .expect("None descriptor");
+    let some = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Evidence]",
+        "Some",
+        1,
+        2,
+        vec![(None, ManagedFieldType::Int)],
+    )
+    .expect("Some descriptor");
+    let semantic = none.managed().semantic_id();
+    let layouts = [&none, &some]
+        .into_iter()
+        .map(|descriptor| TvmManagedLayoutDescriptor {
+            semantic_id: semantic.bytes(),
+            encoded_layout: encode_aggregate_layout(descriptor).expect("encode Option layout"),
+        })
+        .collect::<Vec<_>>();
+    let mut runtime = ManagedExecutionRuntime::with_executable_image_metadata(
+        &layouts,
+        &[],
+        &["none".to_string(), "some".to_string()],
+        [19; 32],
+        &[],
+    )
+    .expect("managed runtime");
+    let none_word = runtime.encode_atom_value("none").expect("None atom");
+    let some_reference = runtime
+        .with_public_allocation(97, |heap, _layouts| {
+            heap.allocate_aggregate(Arc::new(some.clone()), &[ManagedFieldValue::Int(43)])
+                .map_err(|error| error.to_string())
+        })
+        .expect("Some value");
+    let some_word = i64::from_ne_bytes(some_reference.encoded_abi_word().to_ne_bytes());
+    let boundary = TvmBoundaryType::Managed(semantic.bytes());
+    let types = [boundary.clone(), boundary, TvmBoundaryType::Bool];
+    let values = [none_word, some_word, 1];
+
+    let (transported, pending) = runtime
+        .park_continuation_captures(97, 101, &types, &values)
+        .expect("park mixed Option alternatives");
+    assert_eq!(transported, [none_word, 1]);
+    assert!(pending.is_some());
+    assert_eq!(
+        runtime
+            .restore_continuation_captures(97, 101, &types, &transported, pending)
+            .expect("restore mixed Option alternatives"),
+        values
+    );
+}

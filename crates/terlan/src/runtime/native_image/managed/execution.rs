@@ -13,6 +13,7 @@ use crate::runtime::native_image::{
 };
 use terlan_runtime_abi::NativeServices;
 
+use super::operation_abi::{immediate_variant, is_immediate_union_word};
 use super::ManagedRoot;
 use super::{
     ActorHeap, ActorId, AtomIndex, HeapLimits, ManagedBinary, ManagedBytes, ManagedClosure,
@@ -674,6 +675,15 @@ impl ManagedExecutionRuntime {
                 transported.push(*value);
                 continue;
             };
+            if is_immediate_union_word(*value) {
+                immediate_variant(&self.layouts, semantic_id, *value).map_err(|error| {
+                    format!(
+                        "error[managed_execution.capture]: continuation {continuation_id} capture {position} has an invalid immediate value for {boundary_type:?}: {error}"
+                    )
+                })?;
+                transported.push(*value);
+                continue;
+            }
             let heap = self.heaps.get(&owner_id).ok_or_else(|| {
                 format!("error[managed_execution.capture]: owner {owner_id} has no managed heap")
             })?;
@@ -765,63 +775,78 @@ impl ManagedExecutionRuntime {
         transported: &[i64],
         pending: Option<&PendingManagedCaptures>,
     ) -> Result<Vec<i64>, String> {
-        let managed_count = types
-            .iter()
-            .filter(|boundary_type| boundary_type.is_managed_reference())
-            .count();
-        if transported.len() != types.len().saturating_sub(managed_count) {
+        let reference_count = pending
+            .map(|pending| pending.positions.len())
+            .unwrap_or_default();
+        if transported.len() != types.len().saturating_sub(reference_count) {
             return Err(format!(
                 "error[managed_execution.capture_arity]: continuation {continuation_id} received {} transport captures, expected {}",
                 transported.len(),
-                types.len().saturating_sub(managed_count)
+                types.len().saturating_sub(reference_count)
             ));
         }
-        if managed_count == 0 {
-            if pending.is_some() {
+        if let Some(pending) = pending {
+            if pending.owner.get() != owner_id
+                || pending.continuation.owner() != pending.owner
+                || pending.continuation.continuation_id() != continuation_id
+                || pending.capture_count != types.len()
+                || pending.positions.len() != pending.continuation.captures().len()
+                || pending
+                    .positions
+                    .iter()
+                    .any(|position| *position >= types.len())
+                || pending
+                    .positions
+                    .windows(2)
+                    .any(|positions| positions[0] >= positions[1])
+            {
                 return Err(format!(
-                    "error[managed_execution.capture_shape]: continuation {continuation_id} retained unexpected managed roots"
+                    "error[managed_execution.capture_identity]: continuation {continuation_id} managed roots do not match owner {owner_id}"
                 ));
             }
-            return Ok(transported.to_vec());
         }
-        let pending = pending.ok_or_else(|| {
-            format!(
-                "error[managed_execution.capture_missing]: continuation {continuation_id} lost its managed roots"
-            )
-        })?;
-        if pending.owner.get() != owner_id
-            || pending.continuation.owner() != pending.owner
-            || pending.continuation.continuation_id() != continuation_id
-            || pending.capture_count != types.len()
-            || pending.positions.len() != managed_count
-        {
-            return Err(format!(
-                "error[managed_execution.capture_identity]: continuation {continuation_id} managed roots do not match owner {owner_id}"
-            ));
-        }
-        let heap = self.heaps.get(&owner_id).ok_or_else(|| {
-            format!("error[managed_execution.capture]: owner {owner_id} has no managed heap")
-        })?;
+        let heap = if reference_count == 0 {
+            None
+        } else {
+            Some(self.heaps.get(&owner_id).ok_or_else(|| {
+                format!("error[managed_execution.capture]: owner {owner_id} has no managed heap")
+            })?)
+        };
         let mut scalar_values = transported.iter().copied();
-        let mut managed_values = pending.continuation.captures().iter();
-        let mut managed_positions = pending.positions.iter().copied();
+        let mut managed_values = pending
+            .into_iter()
+            .flat_map(|pending| pending.continuation.captures().iter());
+        let mut managed_positions = pending
+            .into_iter()
+            .flat_map(|pending| pending.positions.iter().copied())
+            .peekable();
         let mut restored = Vec::with_capacity(types.len());
         for (position, boundary_type) in types.iter().enumerate() {
-            let Some(semantic_id) = managed_semantic_id(boundary_type)? else {
-                restored.push(scalar_values.next().expect("transport arity checked above"));
+            if managed_positions.peek().copied() != Some(position) {
+                let value = scalar_values.next().expect("transport arity checked above");
+                if let Some(semantic_id) = managed_semantic_id(boundary_type)? {
+                    immediate_variant(&self.layouts, semantic_id, value).map_err(|error| {
+                        format!(
+                            "error[managed_execution.capture]: continuation {continuation_id} capture {position} has an invalid immediate value for {boundary_type:?}: {error}"
+                        )
+                    })?;
+                }
+                restored.push(value);
                 continue;
-            };
-            if managed_positions.next() != Some(position) {
-                return Err(format!(
-                    "error[managed_execution.capture_shape]: continuation {continuation_id} managed position map is invalid"
-                ));
             }
+            managed_positions.next();
+            let Some(semantic_id) = managed_semantic_id(boundary_type)? else {
+                return Err(format!(
+                    "error[managed_execution.capture_shape]: continuation {continuation_id} retained a managed root for scalar capture {position}"
+                ));
+            };
             let root = managed_values.next().ok_or_else(|| {
                 format!(
                     "error[managed_execution.capture_shape]: continuation {continuation_id} managed root count is invalid"
                 )
             })?;
-            heap.validate_abi_reference(root.reference().encoded_abi_word(), semantic_id)
+            heap.expect("managed references require an owner heap")
+                .validate_abi_reference(root.reference().encoded_abi_word(), semantic_id)
                 .map_err(|error| format!("error[managed_execution.capture]: {error}"))?;
             restored.push(i64::from_ne_bytes(
                 root.reference().encoded_abi_word().to_ne_bytes(),
