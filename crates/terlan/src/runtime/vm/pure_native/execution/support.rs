@@ -73,6 +73,7 @@ pub(super) fn validate_transition_continuation(
     operation: &TvmTransitionOperation,
     arguments: &[i64],
     values: &[i64],
+    compact_managed: bool,
 ) -> VmRuntimeResult<()> {
     if !matches!(
         operation,
@@ -88,7 +89,12 @@ pub(super) fn validate_transition_continuation(
             | TvmTransitionOperation::Supervision
     ) {
         let _ = result_type;
-        return Ok(validate_continuation_captures(continuation, values)?);
+        if compact_managed {
+            super::super::validate_compact_continuation_captures(continuation, values)?
+        } else {
+            validate_continuation_captures(continuation, values)?
+        }
+        return Ok(());
     }
     let injected_type =
         if matches!(operation, TvmTransitionOperation::Receive) && arguments.len() == 3 {
@@ -109,7 +115,12 @@ pub(super) fn validate_transition_continuation(
     let mut captures = continuation.clone();
     captures.parameters.remove(0);
     let _ = result_type;
-    Ok(validate_continuation_captures(&captures, values)?)
+    if compact_managed {
+        super::super::validate_compact_continuation_captures(&captures, values)?
+    } else {
+        validate_continuation_captures(&captures, values)?
+    }
+    Ok(())
 }
 
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]

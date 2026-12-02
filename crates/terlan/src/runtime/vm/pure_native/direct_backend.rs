@@ -487,6 +487,10 @@ fn transition_capacity(
 }
 
 impl NativeImageBackend for DirectNativeBackend {
+    fn admits_compact_managed_continuation_captures(&self) -> bool {
+        true
+    }
+
     fn closure_frame(
         &mut self,
         context: &mut PureNativeExecutionContext<'_>,

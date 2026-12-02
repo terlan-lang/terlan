@@ -168,6 +168,12 @@ impl<'a> PureNativeExecutionContext<'a> {
 
 /// Runtime-side driver for one admitted native image.
 pub(crate) trait NativeImageBackend: std::fmt::Debug + Send + Sync {
+    /// Reports whether this backend validates managed captures before replacing
+    /// payload-free union references with compact continuation words.
+    fn admits_compact_managed_continuation_captures(&self) -> bool {
+        false
+    }
+
     /// Enters an authenticated, owned function value using the same transition ABI.
     fn closure_frame(
         &mut self,
@@ -623,7 +629,7 @@ fn validate_continuation(
     result_type: &TvmBoundaryType,
     values: &[i64],
 ) -> Result<(), String> {
-    validate_continuation_shape(continuation, Some(result_type), values)
+    validate_continuation_shape(continuation, Some(result_type), values, false)
 }
 
 /// Validates parked captures while allowing an intermediate continuation to
@@ -632,24 +638,44 @@ fn validate_continuation_captures(
     continuation: &TvmContinuationDescriptor,
     values: &[i64],
 ) -> Result<(), String> {
-    validate_continuation_shape(continuation, None, values)
+    validate_continuation_shape(continuation, None, values, false)
+}
+
+/// Validates direct-backend transport after actor-owned managed roots have
+/// been withheld and payload-free managed alternatives have been compacted.
+fn validate_compact_continuation_captures(
+    continuation: &TvmContinuationDescriptor,
+    values: &[i64],
+) -> Result<(), String> {
+    validate_continuation_shape(continuation, None, values, true)
 }
 
 fn validate_continuation_shape(
     continuation: &TvmContinuationDescriptor,
     final_result: Option<&TvmBoundaryType>,
     values: &[i64],
+    compact_managed: bool,
 ) -> Result<(), String> {
     let transport_parameters = continuation
         .parameters
         .iter()
         .filter(|boundary_type| !boundary_type.is_managed_reference())
         .collect::<Vec<_>>();
-    if transport_parameters.len() != values.len() {
+    let arity_valid = if compact_managed {
+        (transport_parameters.len()..=continuation.parameters.len()).contains(&values.len())
+    } else {
+        transport_parameters.len() == values.len()
+    };
+    if !arity_valid {
         return Err(format!(
-            "error[pure_native_continuation_type]: continuation {} expects {} transported values, received {}",
+            "error[pure_native_continuation_type]: continuation {} expects {}{} transported values, received {}",
             continuation.id,
             transport_parameters.len(),
+            if compact_managed {
+                format!(" to {}", continuation.parameters.len())
+            } else {
+                String::new()
+            },
             values.len()
         ));
     }
@@ -665,6 +691,15 @@ fn validate_continuation_shape(
             "error[pure_native_continuation_type]: continuation {} does not match the declared resume signature: parameters={:?}, results={:?}, final_result={final_result:?}",
             continuation.id, continuation.parameters, continuation.results,
         ));
+    }
+    if compact_managed && !compact_transport_values_align(&continuation.parameters, values) {
+        return Err(format!(
+            "error[pure_native_continuation_type]: continuation {} compact managed captures do not align with parameters {:?}",
+            continuation.id, continuation.parameters
+        ));
+    }
+    if compact_managed {
+        return Ok(());
     }
     for (index, (boundary_type, value)) in transport_parameters.into_iter().zip(values).enumerate()
     {
@@ -697,6 +732,42 @@ fn validate_continuation_shape(
         }
     }
     Ok(())
+}
+
+/// Matches compact managed words and projected roots without losing scalar
+/// validation or assuming which managed alternatives were payload-free.
+fn compact_transport_values_align(parameters: &[TvmBoundaryType], values: &[i64]) -> bool {
+    let mut reachable = vec![false; values.len() + 1];
+    reachable[0] = true;
+    for parameter in parameters {
+        let mut next = vec![false; values.len() + 1];
+        for (index, reached) in reachable.iter().copied().enumerate() {
+            if !reached {
+                continue;
+            }
+            if parameter.is_managed_reference() {
+                next[index] = true;
+                if index < values.len() {
+                    next[index + 1] = true;
+                }
+            } else if index < values.len() && transport_scalar_value_valid(parameter, values[index])
+            {
+                next[index + 1] = true;
+            }
+        }
+        reachable = next;
+    }
+    reachable[values.len()]
+}
+
+fn transport_scalar_value_valid(boundary_type: &TvmBoundaryType, value: i64) -> bool {
+    match boundary_type {
+        TvmBoundaryType::Unit => value == 0,
+        TvmBoundaryType::Bool => matches!(value, 0 | 1),
+        TvmBoundaryType::Atom => u32::try_from(value).is_ok(),
+        TvmBoundaryType::Float => f64::from_bits(value as u64).is_finite(),
+        other => matches!(other, TvmBoundaryType::Int),
+    }
 }
 
 /// Reports whether one descriptor type is carried by the scalar protocol.
