@@ -813,6 +813,24 @@ pub platform_runner_text_valid(source: String): Bool ->
         and not source.contains(redundant_native_tests)
         and source.contains(package_consumer).
 
+/**
+ * Ensures the exact compiler suite owns the shared platform contract while
+ * artifact producers and aggregation execute only their target-specific work.
+ */
+pub platform_make_graph_valid(root: String, vm: String): Bool ->
+    root.contains("\ttvm-aot-platform-matrix-contract-check \\\n")
+        and vm
+    .contains(
+        "tvm-aot-platform-target-check: | terlan-tvm-platform-matrix-bootstrap\n\t$(TERLAN_TVM_PLATFORM_MATRIX) target",
+    )
+        and vm
+    .contains(
+        "tvm-aot-platform-aggregate-check: | terlan-tvm-platform-matrix-bootstrap\n\t$(TERLAN_TVM_PLATFORM_MATRIX) aggregate",
+    )
+        and vm.contains("tvm-aot-platform-matrix-check: tvm-aot-platform-matrix-contract-check")
+        and not vm.contains("tvm-aot-platform-target-check: tvm-aot-platform-matrix-contract-check")
+        and not vm.contains("tvm-aot-platform-aggregate-check: tvm-aot-platform-matrix-contract-check").
+
 pub native_setup_text_valid(action: String): Bool ->
     let normalized_action = String.replace(action, "\r\n", "\n");
     not normalized_action.contains("pkgconfiglite")

@@ -472,6 +472,7 @@ CHECK_GATES := \
 	tvm-managed-memory-check \
 	tvm-native-image-loader-check \
 	tvm-aot-consumer-check \
+	tvm-aot-platform-matrix-contract-check \
 	tvm-single-image-artifact-check \
 	tvm-aot-runtime-transition-focused-check \
 	tvm-aot-shard-ownership-check \
@@ -503,7 +504,7 @@ endif
 # Build the small process owner before the compiler. Linux admits disk/cache
 # resources through that same support build; no second Cargo bootstrap is added.
 # Prebuilt consumers and read-only publication never request this prerequisite.
-ifeq ($(filter 1,$(TERLAN_VALIDATION_BOOTSTRAPPED) $(TERLAN_BUILD_ARTIFACTS_PREBUILT)),)
+ifeq ($(filter 1,$(TERLAN_VALIDATION_BOOTSTRAPPED) $(TERLAN_BUILD_ARTIFACTS_PREBUILT) $(TERLAN_SCRIPT_RUNNER_PREBUILT)),)
 # Adds the build-owner lock as a prerequisite unless already bootstrapped or prebuilt.
 terlan-compiler-bootstrap: | terlan-build-owner-bootstrap
 ifeq ($(shell uname -s),Linux)
@@ -514,6 +515,10 @@ endif
 # Builds terlc, terlan-vm, and terlan-native-worker, caching the build via the build-owner lock.
 terlan-compiler-bootstrap:
 ifneq ($(TERLAN_VALIDATION_BOOTSTRAPPED),1)
+ifeq ($(TERLAN_SCRIPT_RUNNER_PREBUILT),1)
+	test -x $(TERLAN_BOOTSTRAP_COMPILER)
+	test -x $(TERLAN_BOOTSTRAP_VM)
+else
 ifeq ($(TERLAN_BUILD_ARTIFACTS_PREBUILT),1)
 	test -x $(TERLAN_BOOTSTRAP_COMPILER)
 	test -x $(TERLAN_BOOTSTRAP_VM)
@@ -552,7 +557,10 @@ else
 		$(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" -- "$(firstword $(CARGO))" $(wordlist 2,99,$(CARGO)) build $(TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS); \
 	fi
 endif
-	@stamp=target/debug/.terlan-prebuilt-terlc.profile; \
+
+endif
+	@mkdir -p target/debug; \
+	stamp=target/debug/.terlan-prebuilt-terlc.profile; \
 	temporary="$$stamp.tmp"; \
 	printf '%s\n' validation-union > "$$temporary"; \
 	mv "$$temporary" "$$stamp"

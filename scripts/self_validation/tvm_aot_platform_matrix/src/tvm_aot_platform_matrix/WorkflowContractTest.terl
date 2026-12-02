@@ -3,7 +3,7 @@ module tvm_aot_platform_matrix.WorkflowContractTest.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.io.File.{read_text}.
-import tvm_aot_platform_matrix.Core.{compiled_cache_text_valid, compiler_before_platform_text_valid, hosted_release_graph_valid, platform_runner_text_valid, release_audit_before_platform_text_valid, source_preflight_text_valid}.
+import tvm_aot_platform_matrix.Core.{compiled_cache_text_valid, compiler_before_platform_text_valid, hosted_release_graph_valid, platform_make_graph_valid, platform_runner_text_valid, release_audit_before_platform_text_valid, source_preflight_text_valid}.
 import tvm_aot_platform_matrix.MulticoreRelease.{validate_makefile as multicore_release_makefile_valid, validate_repository as multicore_release_repository_valid, validate_workflow as multicore_release_workflow_valid}.
 
 @test
@@ -19,7 +19,12 @@ release_audit_before_platform_text_valid(normalized)
     and normalized.contains("timeout-minutes: 15")
     and not normalized.contains("timeout-minutes: 90")
     and not normalized.contains("timeout-minutes: 150")
-    and normalized.contains("Exact Compiler CI owns the Rust test suite")).
+    and normalized.contains("Exact Compiler CI owns the Rust test suite")
+    and normalized.contains("name: Setup Terlan release scripts")
+    and normalized.contains("allow-compatible-fallback: \"true\"")
+    and normalized.contains("TERLAN_SCRIPT_RUNNER_PREBUILT: \"1\"")
+    and normalized.contains("TERLAN_BOOTSTRAP_COMPILER: target/script-runner/terlc")
+    and normalized.contains("TERLAN_BOOTSTRAP_VM: target/script-runner/terlan-vm")).
 
 @test
 pub current_multicore_contract_uses_the_composed_make_graph(): Bool ->
@@ -41,6 +46,16 @@ pub platform_runner_reuses_compiler_ci_rust_tests(): Bool ->
         Err(_reason) -> false
     };
     platform_runner_text_valid(source) and not source.contains("run_native_tests").
+
+@test
+pub platform_artifacts_reuse_the_shared_contract(): Bool ->
+    when {
+        Ok(root) <- read_text("Makefile");
+        Ok(vm) <- read_text("mk/vm-checks.mk")
+    } else {
+        _ -> false
+    };
+    platform_make_graph_valid(root, vm).
 
 @test
 pub release_platforms_cannot_bypass_dependency_auditing(): Bool ->
