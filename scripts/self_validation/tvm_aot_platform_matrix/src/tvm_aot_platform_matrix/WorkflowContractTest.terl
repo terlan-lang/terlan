@@ -140,6 +140,23 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
         and not action.contains("wc -c < target/script-runner").
 
 @test
+pub prebuilt_script_runner_retains_typed_validator_process_owner(): Bool ->
+    when {
+        Ok(makefile) <- read_text("Makefile")
+    } else {
+        Err(_reason) -> false
+    };
+    makefile
+    .contains(
+        "ifeq ($(filter 1,$(TERLAN_VALIDATION_BOOTSTRAPPED) $(TERLAN_BUILD_ARTIFACTS_PREBUILT)),)",
+    )
+        and not makefile
+    .contains(
+        "ifeq ($(filter 1,$(TERLAN_VALIDATION_BOOTSTRAPPED) $(TERLAN_BUILD_ARTIFACTS_PREBUILT) $(TERLAN_SCRIPT_RUNNER_PREBUILT)),)",
+    )
+        and makefile.contains("terlan-compiler-bootstrap: | terlan-build-owner-bootstrap").
+
+@test
 pub compiled_dependency_cache_survives_source_only_commits(): Bool ->
     when {
         Ok(action) <- read_text(".github/actions/setup-rust/action.yml")
@@ -149,7 +166,7 @@ pub compiled_dependency_cache_survives_source_only_commits(): Bool ->
     compiled_cache_text_valid(action)
         and not action.contains("\"$GITHUB_SHA\"")
         and action.contains("terlan-rust-dependencies-v1-")
-        and action.contains("save-always: true")
+        and not action.contains("save-always: true")
         and not action.contains("terlan-rust-build-v4-").
 
 @test

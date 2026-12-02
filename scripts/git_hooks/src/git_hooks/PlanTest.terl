@@ -452,7 +452,8 @@ pub clippy_configuration_changes_are_checked(): Bool ->
 
 @test
 pub make_changes_use_their_release_contract(): Bool ->
-    Plan.lanes(["mk/code-quality.mk", "Makefile"]) == ["shell", "release-contract"].
+    Plan.preflight_lanes(["Makefile"]) == ["workflow-contract"]
+        and Plan.lanes(["mk/code-quality.mk", "Makefile"]) == ["shell", "release-contract"].
 
 @test
 pub bootstrap_make_changes_run_sandbox_integration_tests(): Bool ->
