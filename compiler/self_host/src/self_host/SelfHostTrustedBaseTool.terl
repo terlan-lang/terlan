@@ -1,16 +1,16 @@
-/** Materialized minimal-trusted-base evidence producer. */
+/**
+ * Materialized minimal-trusted-base evidence producer.
+ */
 module self_host.SelfHostTrustedBaseTool.
 
+import self_host.SelfHostTrustedBase.
+import self_host.SelfHostTrustedBase.{TrustedBaseEntry}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, String}.
-import std.io.Directory.
-import std.io.File.
-
-import self_host.SelfHostTrustedBase.{TrustedBaseEntry}.
-import self_host.SelfHostTrustedBase.
-
+import std.crypto.Hash.
+import std.io.{Directory, File}.
 
 path_exists(path: String): Bool ->
     if {
@@ -27,23 +27,53 @@ all_paths_exist(values: List[TrustedBaseEntry]): Bool ->
         [value | rest] -> path_exists(value.path) and all_paths_exist(rest)
     }.
 
-/** Publishes evidence only for the exact documented and materialized trust boundary. */
+path_identity(path: String): Option[String] ->
+    case Directory.entries(path) {
+        Ok(_) ->
+            case Hash.sha256_tree(path) {
+                Err(_) -> None;
+                Ok(identity) -> Some(identity)
+            };
+        Err(_) ->
+            case Hash.sha256_file(path) {
+                Err(_) -> None;
+                Ok(identity) -> Some(identity)
+            }
+    }.
+
+content_identities(values: List[TrustedBaseEntry]): Option[List[String]] ->
+    case values {
+        [] -> Some(List[String]());
+        [value | rest] ->
+            when {
+                Some(identity) <- path_identity(value.path);
+                Some(remaining) <- content_identities(rest)
+            } else {
+                _ -> None
+            };
+            Some([identity | remaining])
+    }.
+
+/**
+ * Publishes evidence only for the exact documented and materialized trust boundary.
+ */
 pub write(manifest_path: String, output_path: String): Bool ->
     let _removed = File.delete(output_path);
-    case File.read_text(manifest_path) {
-        Err(_) -> false;
-        Ok(manifest) -> case SelfHostTrustedBase.decode(manifest) {
-            None -> false;
-            Some(values) -> if {
-                not SelfHostTrustedBase.minimal(values) -> false;
-                not all_paths_exist(values) -> false;
-                true -> case File.write_text(
-                    output_path,
-                    SelfHostTrustedBase.render(values),
-                ) {
-                    Err(_) -> false;
-                    Ok(_) -> true
-                }
-            }
-        }
+    when {
+        Ok(manifest) <- File.read_text(manifest_path);
+        Some(values) <- SelfHostTrustedBase.decode(manifest)
+    } else {
+        _ -> false
+    };
+    if {
+        not SelfHostTrustedBase.minimal(values) -> false;
+        not all_paths_exist(values) -> false;
+        true -> when {
+            Some(identities) <- content_identities(values);
+            Some(evidence) <- SelfHostTrustedBase.render(values, identities);
+            Ok(_) <- File.write_text(output_path, evidence)
+        } else {
+            _ -> false
+        };
+        true
     }.

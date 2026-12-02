@@ -1,0 +1,43 @@
+/**
+ * Filesystem acceptance contract for content-addressed trusted-base evidence.
+ */
+module self_host.SelfHostTrustedBaseToolTest.
+
+import self_host.SelfHostTrustedBaseTool.
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import std.io.File.
+
+manifest(): String ->
+    "terlc0\trecovery-compiler\trecovery-only\tcrates/terlan\trecovery seed\n" + "terlan-vm\texecution-runtime\tnormal-and-recovery\tcrates/terlan/src/vm\texecution\n" + "cranelift-adapter\tnative-codegen\tnormal-and-recovery\tcrates/terlan/src/compiler/native_ir/cranelift\tcodegen\n" + "runtime-abi\tnative-boundary\tnormal-and-recovery\tcrates/terlan-runtime-abi\tabi\n" + "dependency-lock\tdependency-identity\tnormal-and-recovery\tCargo.lock\tpinning\n" + "rust-toolchain\tbuild-toolchain\tnormal-and-recovery\trust-toolchain.toml\tcompiler pinning\n".
+
+cleanup(manifest_path: String, output_path: String): Unit ->
+    let _manifest_removed = File.delete(manifest_path);
+    let _output_removed = File.delete(output_path);
+    Unit.
+
+@test
+pub materialized_boundary_records_every_content_identity(): Bool ->
+    let manifest_path = "target/self-host-trusted-base-tool-test.tsv";
+    let output_path = "target/self-host-trusted-base-tool-test.out";
+    cleanup(manifest_path, output_path);
+    case File.write_text(manifest_path, manifest()) {
+        Err(_reason) -> false;
+        Ok(_unit) ->
+            let written = SelfHostTrustedBaseTool.write(manifest_path, output_path);
+            let evidence =
+                case File.read_text(output_path) {
+                    Err(_reason) -> "";
+                    Ok(text) -> text
+                };
+            let accepted =
+                written
+                    and String.starts_with(evidence, "terlan.self-host.trusted-base/v2\n")
+                    and String.contains(evidence, "component\trole\tmode\tpath\tcontent_sha256\n")
+                    and String.contains(
+    evidence,
+    "rust-toolchain\tbuild-toolchain\tnormal-and-recovery\trust-toolchain.toml\t",
+);
+            let _cleaned = cleanup(manifest_path, output_path);
+            accepted
+    }.
