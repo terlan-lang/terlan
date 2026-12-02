@@ -30,6 +30,15 @@ pub constructor ExclusionSource {
         ExclusionSource {path: path, source: source}
 }.
 
+/**
+ * Defines the production compiler closure in the same authority that audits exclusions.
+ */
+@pure
+pub source_file(path: String): Bool ->
+    String.ends_with(path, ".terl")
+        and not String.ends_with(path, "Test.terl")
+        and not String.ends_with(path, "PropertyTest.terl").
+
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values {
@@ -202,4 +211,4 @@ pub admit(sources: List[ExclusionSource], entries: List[ExclusionEntry]): Bool -
  */
 @pure
 pub render(sources: List[ExclusionSource], entries: List[ExclusionEntry]): String ->
-    "terlan.self-host.exclusion-authority/v1\n" + "sources\t" + List.length(sources).to_string() + "\nstructured-exclusions\t" + List.length(entries).to_string() + "\n".
+    "terlan.self-host.exclusion-authority/v2\n" + "source-policy\tproduction-terlan\n" + "sources\t" + List.length(sources).to_string() + "\nstructured-exclusions\t" + List.length(entries).to_string() + "\n".
