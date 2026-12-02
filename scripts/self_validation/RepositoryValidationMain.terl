@@ -1101,7 +1101,9 @@ if {
         "$prefetchAttempts = 4",
         "$installAttempts = 4",
         "Start-Sleep -Seconds $delaySeconds",
-        "packages=(bubblewrap libpq-dev pkg-config ripgrep)",
+        "packages=(bubblewrap pkg-config ripgrep)",
+        "packages+=(libpq-dev)",
+        "TERLAN_INSTALL_NATIVE_PROVIDERS: \${{ inputs.native-providers }}",
         "sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0",
     ],
 )

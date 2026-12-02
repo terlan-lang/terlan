@@ -9,6 +9,10 @@ inputs:
     description: Also install the Linux Lean toolchain manager.
     required: false
     default: "false"
+  native-providers:
+    description: Install native-provider development libraries used by compiler tests.
+    required: false
+    default: "true"
 
 runs:
   using: composite
@@ -18,8 +22,12 @@ runs:
       shell: bash
       env:
         TERLAN_INSTALL_LEAN: ${{ inputs.lean }}
+        TERLAN_INSTALL_NATIVE_PROVIDERS: ${{ inputs.native-providers }}
       run: |
-        packages=(bubblewrap libpq-dev pkg-config ripgrep)
+        packages=(bubblewrap pkg-config ripgrep)
+        if [[ "$TERLAN_INSTALL_NATIVE_PROVIDERS" == true ]]; then
+          packages+=(libpq-dev)
+        fi
         if [[ "$TERLAN_INSTALL_LEAN" == true ]]; then
           packages+=(elan zstd)
         fi
@@ -100,7 +108,7 @@ runs:
         elan run "$lean_toolchain" lean --version
 
     - name: Install macOS native dependencies
-      if: startsWith(inputs.target, 'macos-')
+      if: startsWith(inputs.target, 'macos-') && inputs.native-providers == 'true'
       shell: bash
       run: |
         brew install libpq pkg-config
@@ -123,6 +131,9 @@ runs:
         choco install make --yes --no-progress
         if ($LASTEXITCODE -ne 0) {
           throw "Chocolatey failed to install make with exit code $LASTEXITCODE"
+        }
+        if ("${{ inputs.native-providers }}" -ne "true") {
+          exit 0
         }
 
         $vcpkg = Join-Path $env:VCPKG_INSTALLATION_ROOT "vcpkg.exe"

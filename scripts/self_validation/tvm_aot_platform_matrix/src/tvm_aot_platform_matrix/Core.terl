@@ -835,8 +835,12 @@ pub native_setup_text_valid(action: String): Bool ->
     normalized_action,
     [
         "if: startsWith(inputs.target, 'linux-')",
-        "if: startsWith(inputs.target, 'macos-')",
+        "if: startsWith(inputs.target, 'macos-') && inputs.native-providers == 'true'",
         "if: startsWith(inputs.target, 'windows-')",
+        "native-providers:",
+        "TERLAN_INSTALL_NATIVE_PROVIDERS: \${{ inputs.native-providers }}",
+        "packages+=(libpq-dev)",
+        "if (\"\${{ inputs.native-providers }}\" -ne \"true\")",
         "name: Install pinned Lean toolchain",
         "if: inputs.lean == 'true'",
         "GH_TOKEN: \${{ github.token }}",
