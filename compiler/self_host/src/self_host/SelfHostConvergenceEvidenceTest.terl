@@ -1,35 +1,46 @@
-/** Contracts for nine-layer bootstrap convergence. */
+/**
+ * Contracts for ten-layer bootstrap convergence.
+ */
 module self_host.SelfHostConvergenceEvidenceTest.
 
-import self_host.SelfHostConvergenceEvidence.{StageEvidence}.
 import self_host.SelfHostConvergenceEvidence.
+import self_host.SelfHostConvergenceEvidence.{StageEvidence}.
+import std.core.Result.
+
+import type std.data.Json.{Json}.
 
 @pure
 stage(value: String): StageEvidence ->
-    StageEvidence(value, value, value, value, value, value, value, value, value).
+    StageEvidence(value, value, value, value, value, value, value, value, value, value).
+
+@pure
+text_field(document: Json, key: String): String ->
+    document.get(key).and_then((value) -> value.as_string()).with_default("").
 
 @test
 pub identical_stages_converge_across_every_layer(): Bool ->
     let result = SelfHostConvergenceEvidence.compare(stage("same"), stage("same"));
     result.converged
-        and result.compared_layers == 9
+        and result.compared_layers == 10
         and result.first_difference == ""
         and result.differences == [].
 
 @test
 pub earliest_difference_has_authority(): Bool ->
     let reference = stage("same");
-    let candidate = StageEvidence(
-        "different-token",
-        "different-syntax",
-        "same",
-        "same",
-        "same",
-        "same",
-        "same",
-        "same",
-        "same",
-    );
+    let candidate =
+        StageEvidence(
+            "different-token",
+            "different-syntax",
+            "same",
+            "same",
+            "same",
+            "same",
+            "same",
+            "same",
+            "same",
+            "same",
+        );
     let result = SelfHostConvergenceEvidence.compare(reference, candidate);
     not result.converged
         and result.first_difference == "tokens"
@@ -37,8 +48,70 @@ pub earliest_difference_has_authority(): Bool ->
 
 @test
 pub runtime_and_artifact_layers_are_independent(): Bool ->
-    let result = SelfHostConvergenceEvidence.compare(
-        stage("same"),
-        StageEvidence("same", "same", "same", "same", "same", "same", "same", "runtime", "image"),
-    );
+    let result =
+        SelfHostConvergenceEvidence.compare(
+            stage("same"),
+            StageEvidence(
+                "same",
+                "same",
+                "same",
+                "same",
+                "same",
+                "same",
+                "same",
+                "same",
+                "runtime",
+                "image",
+            ),
+        );
     result.differences == ["runtime-behavior", "executable-artifacts"].
+
+@test
+pub stage_projection_and_document_preserve_every_layer(): Bool ->
+    let evidence =
+        StageEvidence(
+            "tokens",
+            "syntax",
+            "interfaces",
+            "diagnostics",
+            "typed-syntax",
+            "core-ir",
+            "actor-ir",
+            "managed-layouts",
+            "runtime-behavior",
+            "executable-artifacts",
+        );
+    let document = SelfHostConvergenceEvidence.document(evidence);
+    SelfHostConvergenceEvidence.stage_fields(evidence) == [
+    "tokens",
+    "syntax",
+    "interfaces",
+    "diagnostics",
+    "typed-syntax",
+    "core-ir",
+    "actor-ir",
+    "managed-layouts",
+    "runtime-behavior",
+    "executable-artifacts",
+]
+        and SelfHostConvergenceEvidence.stage_tokens(evidence) == "tokens"
+        and SelfHostConvergenceEvidence.stage_syntax(evidence) == "syntax"
+        and SelfHostConvergenceEvidence.stage_interfaces(evidence) == "interfaces"
+        and SelfHostConvergenceEvidence.stage_diagnostics(evidence) == "diagnostics"
+        and SelfHostConvergenceEvidence.stage_typed_syntax(evidence) == "typed-syntax"
+        and SelfHostConvergenceEvidence.stage_core_ir(evidence) == "core-ir"
+        and SelfHostConvergenceEvidence.stage_actor_ir(evidence) == "actor-ir"
+        and SelfHostConvergenceEvidence.stage_managed_layouts(evidence) == "managed-layouts"
+        and SelfHostConvergenceEvidence.stage_runtime_behavior(evidence) == "runtime-behavior"
+        and SelfHostConvergenceEvidence.stage_executable_artifacts(evidence) == "executable-artifacts"
+        and text_field(document, "schema") == "terlan.self-host.convergence-evidence/v2"
+        and text_field(document, "tokens") == "tokens"
+        and text_field(document, "syntax") == "syntax"
+        and text_field(document, "interfaces") == "interfaces"
+        and text_field(document, "diagnostics") == "diagnostics"
+        and text_field(document, "typed_syntax") == "typed-syntax"
+        and text_field(document, "core_ir") == "core-ir"
+        and text_field(document, "actor_ir") == "actor-ir"
+        and text_field(document, "managed_layouts") == "managed-layouts"
+        and text_field(document, "runtime_behavior") == "runtime-behavior"
+        and text_field(document, "executable_artifacts") == "executable-artifacts".

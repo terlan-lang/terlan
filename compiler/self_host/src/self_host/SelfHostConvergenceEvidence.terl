@@ -4,6 +4,9 @@
 module self_host.SelfHostConvergenceEvidence.
 
 import std.collections.List.
+import std.data.Json.
+
+import type std.data.Json.Json.
 
 pub struct StageEvidence {
     tokens: String,
@@ -19,20 +22,6 @@ pub struct StageEvidence {
 }.
 
 pub constructor StageEvidence {
-    (tokens: String, syntax: String, interfaces: String, diagnostics: String, typed_syntax: String, core_ir: String, managed_layouts: String, runtime_behavior: String, executable_artifacts: String): StageEvidence ->
-        StageEvidence {
-            tokens: tokens,
-            syntax: syntax,
-            interfaces: interfaces,
-            diagnostics: diagnostics,
-            typed_syntax: typed_syntax,
-            core_ir: core_ir,
-            actor_ir: "none",
-            managed_layouts: managed_layouts,
-            runtime_behavior: runtime_behavior,
-            executable_artifacts: executable_artifacts,
-        };
-
     (tokens: String, syntax: String, interfaces: String, diagnostics: String, typed_syntax: String, core_ir: String, actor_ir: String, managed_layouts: String, runtime_behavior: String, executable_artifacts: String): StageEvidence ->
         StageEvidence {
             tokens: tokens,
@@ -47,6 +36,92 @@ pub constructor StageEvidence {
             executable_artifacts: executable_artifacts,
         }
 }.
+
+/**
+ * Exposes stage values through one typed boundary for bootstrap consumers.
+ */
+@pure
+pub stage_fields(value: StageEvidence): List[String] ->
+    [
+        value.tokens,
+        value.syntax,
+        value.interfaces,
+        value.diagnostics,
+        value.typed_syntax,
+        value.core_ir,
+        value.actor_ir,
+        value.managed_layouts,
+        value.runtime_behavior,
+        value.executable_artifacts,
+    ].
+
+@pure
+pub stage_tokens(value: StageEvidence): String ->
+    value.tokens.
+
+@pure
+pub stage_syntax(value: StageEvidence): String ->
+    value.syntax.
+
+@pure
+pub stage_interfaces(value: StageEvidence): String ->
+    value.interfaces.
+
+@pure
+pub stage_diagnostics(value: StageEvidence): String ->
+    value.diagnostics.
+
+@pure
+pub stage_typed_syntax(value: StageEvidence): String ->
+    value.typed_syntax.
+
+@pure
+pub stage_core_ir(value: StageEvidence): String ->
+    value.core_ir.
+
+@pure
+pub stage_actor_ir(value: StageEvidence): String ->
+    value.actor_ir.
+
+@pure
+pub stage_managed_layouts(value: StageEvidence): String ->
+    value.managed_layouts.
+
+@pure
+pub stage_runtime_behavior(value: StageEvidence): String ->
+    value.runtime_behavior.
+
+@pure
+pub stage_executable_artifacts(value: StageEvidence): String ->
+    value.executable_artifacts.
+
+/**
+ * Builds the canonical JSON value while stage fields remain locally typed.
+ */
+pub document(value: StageEvidence): Json ->
+    let schema_json = Json.string("terlan.self-host.convergence-evidence/v2");
+    let tokens_json = Json.string(value.tokens);
+    let syntax_json = Json.string(value.syntax);
+    let interfaces_json = Json.string(value.interfaces);
+    let diagnostics_json = Json.string(value.diagnostics);
+    let typed_syntax_json = Json.string(value.typed_syntax);
+    let core_ir_json = Json.string(value.core_ir);
+    let actor_ir_json = Json.string(value.actor_ir);
+    let managed_layouts_json = Json.string(value.managed_layouts);
+    let runtime_behavior_json = Json.string(value.runtime_behavior);
+    let executable_artifacts_json = Json.string(value.executable_artifacts);
+    Json.object()
+        .put("schema", schema_json)
+        .put("tokens", tokens_json)
+        .put("syntax", syntax_json)
+        .put("interfaces", interfaces_json)
+        .put("diagnostics", diagnostics_json)
+        .put("typed_syntax", typed_syntax_json)
+        .put("core_ir", core_ir_json)
+        .put("actor_ir", actor_ir_json)
+        .put("managed_layouts", managed_layouts_json)
+        .put("runtime_behavior", runtime_behavior_json)
+        .put("executable_artifacts", executable_artifacts_json).
 
 pub struct ConvergenceEvidence {
     converged: Bool,
