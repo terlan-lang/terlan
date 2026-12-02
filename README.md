@@ -336,7 +336,7 @@ inputs.
 From a clean `main` checkout, run:
 
 ```sh
-make publish VERSION=0.0.10
+make publish VERSION=0.0.11
 ```
 
 The command rejects uncommitted changes, runs local release validation, native
