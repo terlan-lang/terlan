@@ -204,12 +204,14 @@ if [[ "$compiler_build" == true ]]; then
   # affected Rust test lane, so static failures cannot invalidate test builds.
   echo 'pre-commit: prepare candidate compiler validation'
   terlc=${TERLAN_HOOK_LATEST_TERLC:-$target_terlc}
-  [[ -x "$terlc" && ! -L "$terlc" ]] || {
-    echo 'pre-commit: candidate checking requires a latest working compiler' >&2
-    exit 1
-  }
-  export TERLC="$terlc"
-  if ! run_plan "$terlc"; then
+  if [[ ! -x "$terlc" || -L "$terlc" ]]; then
+    echo 'pre-commit: no working compiler; build exact candidate'
+    build_exact_candidate_compiler
+    run_plan "$terlc"
+  else
+    export TERLC="$terlc"
+  fi
+  if [[ "$candidate_compiler_ready" == false ]] && ! run_plan "$terlc"; then
     echo 'pre-commit: prior compiler cannot plan candidate; build exact candidate'
     build_exact_candidate_compiler
     run_plan "$terlc"

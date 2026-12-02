@@ -660,9 +660,15 @@ grep -Fq 'duplicate affected Rust lane remained scheduled' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'check tests/language/RepeatedLetSyntaxTest.terl' \
   "$(dirname "$driver")/git_hooks/check.sh"
-test "$(grep -Fc 'run_plan "$terlc"' "$(dirname "$driver")/git_hooks/check.sh")" = 4
 grep -Fq 'prior compiler cannot plan candidate; build exact candidate' \
   "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq 'no working compiler; build exact candidate' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+if grep -Fq 'candidate checking requires a latest working compiler' \
+  "$(dirname "$driver")/git_hooks/check.sh"; then
+  echo 'Clean-runner validation still rejects a missing compiler' >&2
+  exit 1
+fi
 grep -Fq 'run_plan "$reusable_terlc"' "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'compiler/self_host/corpus/*' \
   "$(dirname "$driver")/git_hooks/terlan.sh"
