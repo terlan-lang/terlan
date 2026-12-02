@@ -836,25 +836,21 @@ pub compiled_cache_text_valid(action: String): Bool ->
 
 pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
     fragments_present(
-        workflow,
-        [
-            "id: rust",
-            "cache-build: \"true\"",
-            "cache-scope: ubuntu-24.04",
-            "cache-profile: compiler-validation",
-            "name: Prepare compiler test harness",
-            "timeout --signal=TERM --kill-after=30s 600s",
-            "cargo test --profile dev --locked -p terlan --lib",
-            "--features validation-union",
-            "--no-run",
-            "name: Checkpoint compiled compiler harness",
-            "name: Preserve failed compiled Rust cache",
-            "if: \${{ failure() && needs.changes.outputs.compiler == 'true' && steps.rust.outputs.compiled-cache-hit != 'true' }}",
-            "uses: actions/cache/save@",
-            "path: \${{ steps.rust.outputs.compiled-cache-paths }}",
-            "key: \${{ steps.rust.outputs.compiled-cache-key }}",
-        ],
-    ).
+    workflow,
+    [
+        "id: rust",
+        "cache-build: \"true\"",
+        "cache-scope: ubuntu-24.04",
+        "cache-profile: compiler-validation",
+        "name: Preserve failed compiled Rust cache",
+        "if: \${{ failure() && needs.changes.outputs.compiler == 'true' && steps.rust.outputs.compiled-cache-hit != 'true' }}",
+        "uses: actions/cache/save@",
+        "path: \${{ steps.rust.outputs.compiled-cache-paths }}",
+        "key: \${{ steps.rust.outputs.compiled-cache-key }}",
+    ],
+)
+        and not workflow.contains("name: Prepare compiler test harness")
+        and not workflow.contains("name: Checkpoint compiled compiler harness").
 
 pub platform_runner_text_valid(source: String): Bool ->
     let isolated_target = String.concat(["target/self-validation/tvm-aot-platform-", "cargo"]);
