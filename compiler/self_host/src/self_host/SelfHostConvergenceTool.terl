@@ -17,18 +17,7 @@ import type std.data.Json.Json.
 const SCHEMA: String = "terlan.self-host.convergence-evidence/v2".
 
 document(value: StageEvidence): Json ->
-    Json.object()
-        .put("schema", Json.string(SCHEMA))
-        .put("tokens", Json.string(value.tokens))
-        .put("syntax", Json.string(value.syntax))
-        .put("interfaces", Json.string(value.interfaces))
-        .put("diagnostics", Json.string(value.diagnostics))
-        .put("typed_syntax", Json.string(value.typed_syntax))
-        .put("core_ir", Json.string(value.core_ir))
-        .put("actor_ir", Json.string(value.actor_ir))
-        .put("managed_layouts", Json.string(value.managed_layouts))
-        .put("runtime_behavior", Json.string(value.runtime_behavior))
-        .put("executable_artifacts", Json.string(value.executable_artifacts)).
+    SelfHostConvergenceEvidence.document(value).
 
 /**
  * Renders canonical compact stage evidence.
