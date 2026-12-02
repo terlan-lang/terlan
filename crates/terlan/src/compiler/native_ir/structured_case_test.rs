@@ -301,6 +301,62 @@ pub matches(value: Event): Bool ->
 }
 
 #[test]
+fn structured_when_inside_if_result_branch_lowers() {
+    let modules = lower(
+        r#"module nested_structured_when.
+
+pub type MaybeInt = {Atom["present"], Int} | Atom["missing"].
+pub constructor Present {
+    (value: Int): MaybeInt -> {Atom["present"], value}
+}.
+pub constructor Missing {
+    (): MaybeInt -> Atom["missing"]
+}.
+
+checked(value: Int): MaybeInt ->
+    if { value >= 0 -> Present(value); true -> Missing() }.
+
+pub struct Limit {
+    units: Int,
+}.
+
+pub (limit: Limit) value(): Int -> limit.units.
+
+pub struct State {
+    peak: Int,
+    last: Int,
+    halted: Bool,
+}.
+
+pub observe(current: State, valid: Bool, limit: Limit, equity: Int): State ->
+    let next_peak =
+        if { equity > current.peak -> equity; true -> current.peak };
+    let drawdown =
+        if {
+            next_peak <= 0 -> 10_000;
+            true -> when {
+                Present(delta) <- checked(next_peak - equity);
+                Present(scaled) <- checked(delta * 10_000 / next_peak)
+            } else {
+                _ -> 10_000
+            };
+            scaled
+        };
+    State {
+        peak: next_peak,
+        last: equity,
+        halted: current.halted or not valid or drawdown >= limit.value(),
+    }.
+"#,
+    );
+
+    assert!(modules
+        .iter()
+        .flat_map(|module| &module.functions)
+        .any(|function| function.name == "observe"));
+}
+
+#[test]
 fn structured_pattern_depth_budget_has_stable_prelink_rejection() {
     let syntax = parse_module_as_syntax_output(
         "module structured_depth.\n\npub run(value: Int): Int -> value.\n",

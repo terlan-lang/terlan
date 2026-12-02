@@ -148,10 +148,10 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
   # Only this hook-owned clone is reset/cleaned. Build caches live beside it.
   git -C "$snapshot" read-tree --reset -u "$tree"
   git -C "$snapshot" clean -ffdqx
-  # Reuse the repository build graph. The staged source remains isolated in
-  # the hook-owned clone, while Cargo can reuse unchanged third-party and
-  # workspace artifacts instead of rebuilding the complete graph per commit.
-  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
+  # Keep staged admission artifacts isolated from ordinary and self-hosting
+  # builds. Parallel Cargo processes may prune or replace files in a shared
+  # target directory while the hook is linking a test harness.
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$cache/build}"
   case "$CARGO_TARGET_DIR" in /*) ;; *) export CARGO_TARGET_DIR="$root/$CARGO_TARGET_DIR" ;; esac
   export TERLAN_HOOK_VALIDATION_RECEIPT_DIR="$cache/validation-results/terlan"
   # Commit admission intentionally uses the newest locally built scripting

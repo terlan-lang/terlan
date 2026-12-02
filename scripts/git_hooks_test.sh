@@ -87,9 +87,9 @@ grep -q 'publication owns main' "$temporary/publication-lock.log"
 flock --unlock 7
 exec 7>&-
 
-# Default Cargo inputs reuse standard caches; explicit relative overrides remain supported.
+# Default Cargo artifacts are isolated; explicit relative overrides remain supported.
 env -u CARGO_HOME EXPECTED_HOOK_CARGO_HOME=unset \
-  EXPECTED_HOOK_TARGET_DIR="$PWD/target" \
+  EXPECTED_HOOK_TARGET_DIR="$PWD/target/git-hooks/build" \
   bash "$driver" check > "$temporary/cargo-default.log" 2>&1
 CARGO_HOME=custom-cache EXPECTED_HOOK_CARGO_HOME="$PWD/custom-cache" \
   bash "$driver" check > "$temporary/cargo-explicit.log" 2>&1

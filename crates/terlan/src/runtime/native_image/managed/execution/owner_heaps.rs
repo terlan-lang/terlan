@@ -61,6 +61,13 @@ impl ManagedOwnerHeaps {
         self.overflow.remove(owner)
     }
 
+    pub(super) fn values(&self) -> impl Iterator<Item = &ActorHeap> {
+        self.primary
+            .iter()
+            .map(|(_, heap)| heap)
+            .chain(self.overflow.values())
+    }
+
     pub(super) fn len(&self) -> usize {
         usize::from(self.primary.is_some()) + self.overflow.len()
     }
