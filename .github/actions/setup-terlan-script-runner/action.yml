@@ -138,7 +138,18 @@ runs:
     - name: Compact candidate script runner
       shell: bash
       run: |
-        strip --strip-unneeded target/script-runner/terlc target/script-runner/terlan-vm
+        case "$RUNNER_OS" in
+          macOS)
+            strip -x target/script-runner/terlc target/script-runner/terlan-vm
+            ;;
+          Linux|Windows)
+            strip --strip-unneeded target/script-runner/terlc target/script-runner/terlan-vm
+            ;;
+          *)
+            echo "unsupported script-runner platform: $RUNNER_OS" >&2
+            exit 1
+            ;;
+        esac
         test -s target/script-runner/terlc
         test -s target/script-runner/terlan-vm
 
