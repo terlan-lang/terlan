@@ -168,9 +168,6 @@ fi
 
 run_changed_rust_headroom() {
   local compiler=$1 candidate_commit candidate_tree cache_root
-  if ! awk '/\.rs$/ { found = 1 } END { exit found ? 0 : 1 }' "$changes"; then
-    return
-  fi
   candidate_tree=$(git write-tree)
   candidate_commit=$(
     printf 'pre-commit changed Rust headroom\n' \
@@ -192,7 +189,21 @@ run_changed_rust_headroom() {
 # CI applies this changed-file contract before any compiler lane. Mirror that
 # ordering locally so a deterministic source-size failure never invalidates a
 # successfully built and tested candidate.
-run_changed_rust_headroom "$terlc"
+changed_rust=false
+if awk '/\.rs$/ { found = 1 } END { exit found ? 0 : 1 }' "$changes"; then
+  changed_rust=true
+fi
+headroom_pending=false
+if [[ "$changed_rust" == true ]]; then
+  if [[ ${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0} == 1 ]]; then
+    echo 'pre-commit: reuse hosted changed Rust file headroom'
+  elif [[ -x "$terlc" && ! -L "$terlc" ]]; then
+    run_changed_rust_headroom "$terlc"
+  else
+    headroom_pending=true
+    echo 'pre-commit: defer changed Rust headroom until compiler bootstrap'
+  fi
+fi
 
 native_test_companions_ready=false
 candidate_compiler_ready=false
@@ -250,6 +261,9 @@ else
 fi
 if [[ "$compiler_build" == true ]]; then
   build_exact_candidate_compiler
+fi
+if [[ "$headroom_pending" == true ]]; then
+  run_changed_rust_headroom "$terlc"
 fi
 compiler_validation_identity=$compiler_input_key
 if [[ "$terlc" != "$target_terlc" ]]; then
