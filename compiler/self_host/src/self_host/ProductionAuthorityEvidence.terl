@@ -1,8 +1,10 @@
-/** Strict persisted evidence projection for the production-authority decision. */
+/**
+ * Strict persisted evidence projection for the production-authority decision.
+ */
 module self_host.ProductionAuthorityEvidence.
 
-import self_host.ProductionAuthority.{ProductionDecision, ProductionEvidence, ProductionHardeningEvidence}.
 import self_host.ProductionAuthority.
+import self_host.ProductionAuthority.{ProductionDecision, ProductionEvidence, ProductionHardeningEvidence}.
 import std.collections.List.
 import std.core.String.
 
@@ -14,32 +16,26 @@ struct CatalogValue {
 
 constructor CatalogValue {
     (valid: Bool, found: Bool, value: String): CatalogValue ->
-        CatalogValue { valid: valid, found: found, value: value }
+        CatalogValue {valid: valid, found: found, value: value}
 }.
 
 @pure
-lookup_at(
-    lines: List[String],
-    key: String,
-    found: Bool,
-    value: String,
-): CatalogValue ->
+lookup_at(lines: List[String], key: String, found: Bool, value: String): CatalogValue ->
     case lines {
         [] -> CatalogValue(true, found, value);
         [line | rest] ->
             let normalized = String.trim(line);
             if {
                 normalized == "" -> lookup_at(rest, key, found, value);
-                true ->
-                    case String.split(normalized, "\t") {
-                        [row_key, row_value] ->
-                            if {
-                                row_key != key -> lookup_at(rest, key, found, value);
-                                found -> CatalogValue(false, true, "");
-                                true -> lookup_at(rest, key, true, row_value)
-                            };
-                        _ -> CatalogValue(false, found, "")
-                    }
+                true -> case String.split(normalized, "\t") {
+                    [row_key, row_value] ->
+                        if {
+                            row_key != key -> lookup_at(rest, key, found, value);
+                            found -> CatalogValue(false, true, "");
+                            true -> lookup_at(rest, key, true, row_value)
+                        };
+                    _ -> CatalogValue(false, found, "")
+                }
             }
     }.
 
@@ -53,16 +49,38 @@ pub known_key(key: String): Bool ->
         "schema" -> true;
         "frontend-authority" -> true;
         "type-system-authority" -> true;
+        "type-resolution" -> true;
+        "trait-conformance" -> true;
+        "shape-conformance" -> true;
+        "implication-conformance" -> true;
+        "pattern-exhaustiveness" -> true;
+        "guard-narrowing" -> true;
         "core-ir-authority" -> true;
+        "pattern-lowering" -> true;
+        "closure-lowering" -> true;
+        "actor-lowering" -> true;
+        "native-operation-lowering" -> true;
+        "core-ir-determinism" -> true;
         "actor-ir-authority" -> true;
         "backend-complete" -> true;
+        "backend-request" -> true;
+        "backend-admission" -> true;
+        "cranelift-equivalence" -> true;
+        "backend-resource-bounds" -> true;
+        "backend-cross-target" -> true;
         "actor-backend-complete" -> true;
         "driver-authority" -> true;
+        "incremental-equivalence" -> true;
+        "cancellation" -> true;
+        "build-reproducibility" -> true;
         "actor-tooling-authority" -> true;
         "actor-profile-catalog-authority" -> true;
         "actor-profile-projection-converged" -> true;
         "bootstrap-converged" -> true;
+        "clean-machine-bootstrap" -> true;
+        "release-corpus" -> true;
         "actor-bootstrap-converged" -> true;
+        "actor-native-object" -> true;
         "performance-within-budget" -> true;
         "recovery-bootstrap" -> true;
         "trusted-base-documented" -> true;
@@ -98,12 +116,14 @@ rows_valid(lines: List[String]): Bool ->
             let normalized = String.trim(line);
             if {
                 normalized == "" -> rows_valid(rest);
-                true ->
-                    case String.split(normalized, "\t") {
-                        [key, _value] ->
-                            if { known_key(key) -> rows_valid(rest); true -> false };
-                        _ -> false
-                    }
+                true -> case String.split(normalized, "\t") {
+                    [key, _value] ->
+                        if {
+                            known_key(key) -> rows_valid(rest);
+                            true -> false
+                        };
+                    _ -> false
+                }
             }
     }.
 
@@ -113,7 +133,7 @@ schema_valid(lines: List[String]): Bool ->
     rows_valid(lines)
         and schema.valid
         and schema.found
-        and schema.value == "terlan.self-host.production-authority/v1".
+        and schema.value == "terlan.self-host.production-authority/v2".
 
 @pure
 passed(lines: List[String], schema_ok: Bool, key: String): Bool ->
@@ -128,41 +148,66 @@ identity(lines: List[String], schema_ok: Bool, key: String): String ->
         true -> ""
     }.
 
-/** Projects strict persisted gate rows into the final production evidence model. */
+/**
+ * Projects strict persisted gate rows into the final production evidence model.
+ */
 @pure
 pub project(source: String): ProductionEvidence ->
     let lines = String.split(source, "\n");
     let schema_ok = schema_valid(lines);
-    let hardening = ProductionHardeningEvidence(
-        passed(lines, schema_ok, "pattern-semantics-authority"),
-        passed(lines, schema_ok, "backend-language-complete"),
-        passed(lines, schema_ok, "tooling-authority"),
-        passed(lines, schema_ok, "nested-control-flow-complete"),
-        passed(lines, schema_ok, "complete-pattern-surface"),
-        passed(lines, schema_ok, "bootstrap-workarounds-removed"),
-        passed(lines, schema_ok, "idiomatic-source-restored"),
-        passed(lines, schema_ok, "pattern-decision-tree-complete"),
-        passed(lines, schema_ok, "self-analysis-resource-bounds"),
-        passed(lines, schema_ok, "compiler-regression-corpus-complete"),
-        passed(lines, schema_ok, "minimal-trusted-base"),
-        passed(lines, schema_ok, "rust-frontend-removed-from-normal-paths"),
-        passed(lines, schema_ok, "post-cleanup-converged"),
-        passed(lines, schema_ok, "dynamic-call-target-authority"),
-        passed(lines, schema_ok, "target-independent-optimizer-authority"),
-        passed(lines, schema_ok, "bounded-parallel-backend-authority"),
-    );
+    let hardening =
+        ProductionHardeningEvidence(
+            passed(lines, schema_ok, "pattern-semantics-authority")
+                and passed(lines, schema_ok, "pattern-exhaustiveness")
+                and passed(lines, schema_ok, "guard-narrowing"),
+            passed(lines, schema_ok, "backend-language-complete"),
+            passed(lines, schema_ok, "tooling-authority"),
+            passed(lines, schema_ok, "nested-control-flow-complete"),
+            passed(lines, schema_ok, "complete-pattern-surface"),
+            passed(lines, schema_ok, "bootstrap-workarounds-removed"),
+            passed(lines, schema_ok, "idiomatic-source-restored"),
+            passed(lines, schema_ok, "pattern-decision-tree-complete"),
+            passed(lines, schema_ok, "self-analysis-resource-bounds"),
+            passed(lines, schema_ok, "compiler-regression-corpus-complete"),
+            passed(lines, schema_ok, "minimal-trusted-base"),
+            passed(lines, schema_ok, "rust-frontend-removed-from-normal-paths"),
+            passed(lines, schema_ok, "post-cleanup-converged"),
+            passed(lines, schema_ok, "dynamic-call-target-authority"),
+            passed(lines, schema_ok, "target-independent-optimizer-authority"),
+            passed(lines, schema_ok, "bounded-parallel-backend-authority"),
+        );
     ProductionEvidence(
         passed(lines, schema_ok, "frontend-authority"),
-        passed(lines, schema_ok, "type-system-authority"),
-        passed(lines, schema_ok, "core-ir-authority"),
-        passed(lines, schema_ok, "actor-ir-authority"),
-        passed(lines, schema_ok, "backend-complete"),
-        passed(lines, schema_ok, "actor-backend-complete"),
-        passed(lines, schema_ok, "driver-authority"),
+        passed(lines, schema_ok, "type-system-authority")
+            and passed(lines, schema_ok, "type-resolution")
+            and passed(lines, schema_ok, "trait-conformance")
+            and passed(lines, schema_ok, "shape-conformance")
+            and passed(lines, schema_ok, "implication-conformance"),
+        passed(lines, schema_ok, "core-ir-authority")
+            and passed(lines, schema_ok, "pattern-lowering")
+            and passed(lines, schema_ok, "closure-lowering")
+            and passed(lines, schema_ok, "native-operation-lowering")
+            and passed(lines, schema_ok, "core-ir-determinism"),
+        passed(lines, schema_ok, "actor-ir-authority")
+            and passed(lines, schema_ok, "actor-lowering"),
+        passed(lines, schema_ok, "backend-complete")
+            and passed(lines, schema_ok, "backend-request")
+            and passed(lines, schema_ok, "backend-admission")
+            and passed(lines, schema_ok, "cranelift-equivalence")
+            and passed(lines, schema_ok, "backend-resource-bounds")
+            and passed(lines, schema_ok, "backend-cross-target"),
+        passed(lines, schema_ok, "actor-backend-complete")
+            and passed(lines, schema_ok, "actor-native-object"),
+        passed(lines, schema_ok, "driver-authority")
+            and passed(lines, schema_ok, "incremental-equivalence")
+            and passed(lines, schema_ok, "cancellation")
+            and passed(lines, schema_ok, "build-reproducibility"),
         passed(lines, schema_ok, "actor-tooling-authority"),
         passed(lines, schema_ok, "actor-profile-catalog-authority"),
         passed(lines, schema_ok, "actor-profile-projection-converged"),
-        passed(lines, schema_ok, "bootstrap-converged"),
+        passed(lines, schema_ok, "bootstrap-converged")
+            and passed(lines, schema_ok, "clean-machine-bootstrap")
+            and passed(lines, schema_ok, "release-corpus"),
         passed(lines, schema_ok, "actor-bootstrap-converged"),
         passed(lines, schema_ok, "performance-within-budget"),
         passed(lines, schema_ok, "recovery-bootstrap"),
@@ -175,7 +220,9 @@ pub project(source: String): ProductionEvidence ->
         hardening,
     ).
 
-/** Evaluates one persisted production evidence catalog. */
+/**
+ * Evaluates one persisted production evidence catalog.
+ */
 @pure
 pub evaluate(source: String): ProductionDecision ->
     ProductionAuthority.evaluate(project(source)).
