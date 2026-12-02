@@ -1,6 +1,7 @@
 module direct_boundary.
 
 import std.collections.{Map, Set}.
+import std.core.Option.{None, Option, Some}.
 import std.vm.Process.
 
 import type std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.
@@ -29,6 +30,17 @@ pub bool_capture(value: Bool): Bool ->
 pub pair_capture(left: Int, right: Int): Int ->
     Process.yield_now();
     left + right.
+
+none_int(): Option[Int] ->
+    None.
+
+pub compact_option_capture(left: Int, right: Int): Int ->
+    let optional = none_int();
+    Process.yield_now();
+    case optional {
+        None -> left + right;
+        Some(value) -> value + right
+    }.
 
 pub send_capture(value: Int): Int ->
     Process.send_int(1, value);

@@ -319,6 +319,43 @@ fn assert_capture_shapes(fixture: &mut Fixture) {
         );
         fixture.runtime.ensure_idle().expect("capture released");
     }
+    fixture.reset();
+    let frame = fixture.call(
+        "compact_option_capture",
+        &[ReplValue::Int(20), ReplValue::Int(22)],
+    );
+    let TvmControlFrame::Transition {
+        request_id,
+        owner_id,
+        continuation_id,
+        operation,
+        arguments,
+        values,
+    } = frame
+    else {
+        panic!("expected compact managed transition, found {frame:?}");
+    };
+    assert_eq!(owner_id, 1);
+    assert_eq!(operation, Yield);
+    assert!(arguments.is_empty());
+    assert_eq!(values.len(), 3, "two integers plus compact None");
+    let descriptor = fixture
+        .backend
+        .continuation(continuation_id)
+        .expect("admitted compact continuation");
+    super::super::validate_compact_continuation_captures(descriptor, &values)
+        .expect("direct backend compact captures");
+    success(
+        fixture
+            .resume(1, request_id, continuation_id, values)
+            .expect("compact capture resume"),
+        request_id,
+        42,
+    );
+    fixture
+        .runtime
+        .ensure_idle()
+        .expect("compact capture released");
     for (name, distinct_points) in [
         ("repeated_capture", false),
         ("repeated_direct_capture", true),

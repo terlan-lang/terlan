@@ -628,6 +628,34 @@ fn continuation_validation_projects_out_managed_capture_types() {
     assert!(invalid_atom.contains("unsigned 32-bit atom index"));
 }
 
+/// Direct execution admits compact nullary managed alternatives while still
+/// validating every scalar capture in descriptor order.
+#[test]
+fn continuation_validation_aligns_compact_managed_capture_words() {
+    let continuation = TvmContinuationDescriptor {
+        id: 803,
+        parameters: vec![
+            TvmBoundaryType::Int,
+            TvmBoundaryType::Managed([7; 16]),
+            TvmBoundaryType::Bool,
+            TvmBoundaryType::Atom,
+        ],
+        results: vec![TvmBoundaryType::Int],
+    };
+
+    super::validate_compact_continuation_captures(&continuation, &[19, 77, 1, 7])
+        .expect("compact managed capture");
+    super::validate_compact_continuation_captures(&continuation, &[19, 1, 7])
+        .expect("projected managed capture");
+    let invalid = super::validate_compact_continuation_captures(&continuation, &[19, 77, 2, 7])
+        .expect_err("invalid scalar alignment");
+    assert!(invalid.contains("do not align"), "{invalid}");
+    let oversized =
+        super::validate_compact_continuation_captures(&continuation, &[19, 77, 1, 7, 9])
+            .expect_err("too many captures");
+    assert!(oversized.contains("expects 3 to 4"), "{oversized}");
+}
+
 /// Preserves scalar validation and requires exact managed continuation results.
 #[test]
 fn continuation_projection_rejects_invalid_scalars_and_mismatched_results() {

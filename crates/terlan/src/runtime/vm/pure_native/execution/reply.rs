@@ -73,6 +73,7 @@ pub(super) fn handle_reply(
                 &operation,
                 &arguments,
                 &values,
+                backend.admits_compact_managed_continuation_captures(),
             )?;
             actors.park_native_continuation(owner_id, request_id, continuation_id)?;
             Ok(PureNativeExecution::Suspended(Box::new(
