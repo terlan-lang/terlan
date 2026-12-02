@@ -4,6 +4,7 @@
 module self_host.ProductionAuthority.
 
 import std.collections.List.
+import std.core.String.
 
 /**
  * Phase-nine hardening evidence that cannot be inferred from bootstrap identity.
@@ -219,6 +220,22 @@ require(passed: Bool, name: String, failures: List[String]): List[String] ->
     }.
 
 @pure
+sha256_hex_byte(value: Int): Bool ->
+    value >= 48 and value <= 57 or value >= 97 and value <= 102.
+
+@pure
+sha256_hex_at(value: String, index: Int): Bool ->
+    if {
+        index == value.byte_size() -> true;
+        sha256_hex_byte(value.utf8_byte_at(index)) -> sha256_hex_at(value, index + 1);
+        true -> false
+    }.
+
+@pure
+pub canonical_sha256_identity(value: String): Bool ->
+    value.byte_size() == 71 and String.starts_with(value, "sha256:") and sha256_hex_at(value, 7).
+
+@pure
 reverse_at(values: List[String], output: List[String]): List[String] ->
     case values {
         [] -> output;
@@ -230,9 +247,13 @@ reverse_at(values: List[String], output: List[String]): List[String] ->
  */
 @pure
 pub evaluate(evidence: ProductionEvidence): ProductionDecision ->
-    let fixed_point = evidence.stage1_identity != "" and evidence.stage1_identity == evidence.stage2_identity;
+    let fixed_point =
+        canonical_sha256_identity(evidence.stage1_identity)
+            and canonical_sha256_identity(evidence.stage2_identity)
+            and evidence.stage1_identity == evidence.stage2_identity;
     let actor_fixed_point =
-        evidence.stage1_actor_identity != ""
+        canonical_sha256_identity(evidence.stage1_actor_identity)
+            and canonical_sha256_identity(evidence.stage2_actor_identity)
             and evidence.stage1_actor_identity == evidence.stage2_actor_identity;
     let failures0 = List[String]();
     let failures1 = require(evidence.frontend_authority, "frontend-authority", failures0);
