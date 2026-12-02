@@ -3,7 +3,7 @@ module tvm_aot_platform_matrix.WorkflowContractTest.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.io.File.{read_text}.
-import tvm_aot_platform_matrix.Core.{compiled_cache_preservation_text_valid, compiled_cache_text_valid, compiler_before_platform_text_valid, hosted_release_graph_valid, platform_make_graph_valid, platform_runner_text_valid, release_audit_before_platform_text_valid, source_preflight_text_valid}.
+import tvm_aot_platform_matrix.Core.{compiled_cache_preservation_text_valid, compiled_cache_text_valid, compiler_before_platform_text_valid, hosted_release_graph_valid, platform_make_graph_valid, platform_runner_text_valid, release_audit_before_platform_text_valid, release_platform_split_valid, source_preflight_text_valid}.
 import tvm_aot_platform_matrix.MulticoreRelease.{validate_makefile as multicore_release_makefile_valid, validate_repository as multicore_release_repository_valid, validate_workflow as multicore_release_workflow_valid}.
 
 @test
@@ -19,10 +19,10 @@ release_audit_before_platform_text_valid(normalized)
     and normalized.contains("timeout-minutes: 15")
     and not normalized.contains("timeout-minutes: 90")
     and not normalized.contains("timeout-minutes: 150")
-    and normalized.contains("Exact Compiler CI owns the Rust test suite")
+    and normalized.contains("build release AOT (\${{ matrix.target }})")
     and normalized.contains("name: Setup Terlan release scripts")
     and normalized.contains("allow-compatible-fallback: \"true\"")
-    and normalized.contains("TERLAN_SCRIPT_RUNNER_PREBUILT: \"1\"")
+    and normalized.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"")
     and normalized.contains("TERLAN_BOOTSTRAP_COMPILER: target/script-runner/terlc")
     and normalized.contains("TERLAN_BOOTSTRAP_VM: target/script-runner/terlan-vm")).
 
@@ -46,6 +46,21 @@ pub platform_runner_reuses_compiler_ci_rust_tests(): Bool ->
         Err(_reason) -> false
     };
     platform_runner_text_valid(source) and not source.contains("run_native_tests").
+
+@test
+pub release_platform_build_and_validation_are_separately_bounded(): Bool ->
+    case read_text(".github/workflows/release.yml") {
+        Err(_reason) -> false;
+        Ok(workflow) ->
+            release_platform_split_valid(workflow)
+                and not release_platform_split_valid(
+    String.replace(
+        workflow,
+        "TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"",
+        "TERLAN_RELEASE_BINARIES_PREBUILT: \"0\"",
+    ),
+)
+    }.
 
 @test
 pub platform_artifacts_reuse_the_shared_contract(): Bool ->
