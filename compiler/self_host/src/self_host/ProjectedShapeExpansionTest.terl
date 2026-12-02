@@ -24,7 +24,7 @@ binding(name: String): ProjectedExpressionNode ->
 empty_guard(): ProjectedExpressionNode ->
     node("invalid", "", List[ProjectedExpressionNode]()).
 
-@pure
+@test
 substitutes_pattern_and_guard(): Bool ->
     let guard =
         node(
@@ -52,7 +52,7 @@ substitutes_pattern_and_guard(): Bool ->
         and subject.kind == "name"
         and subject.text == "item".
 
-@pure
+@test
 rejects_wrong_arity(): Bool ->
     let definition = ProjectedShapeDefinition("Named", ["value"], binding("value"), false, empty_guard());
     let expanded =
@@ -62,7 +62,7 @@ rejects_wrong_arity(): Bool ->
         );
     not expanded.valid and expanded.message == "shape `Named` expects 1 argument(s), found 0".
 
-@pure
+@test
 rejects_recursive_expansion(): Bool ->
     let definition =
         ProjectedShapeDefinition(
@@ -79,5 +79,6 @@ rejects_recursive_expansion(): Bool ->
         );
     not expanded.valid and expanded.message == "recursive shape expansion `Loop`".
 
+@test
 pub self_test(): Bool ->
     substitutes_pattern_and_guard() and rejects_wrong_arity() and rejects_recursive_expansion().
