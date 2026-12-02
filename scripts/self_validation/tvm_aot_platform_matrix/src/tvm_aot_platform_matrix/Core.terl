@@ -10,7 +10,7 @@ import std.core.{Int, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all, files_recursive}.
-import std.io.File.{read_text, write_text}.
+import std.io.File.{exists, read_text, write_text}.
 import std.regex.Regex.
 import std.system.{Environment, Platform, Process}.
 import tvm_aot_platform_matrix.ReleaseInstallerSmoke.{smoke as smoke_release_installer}.
@@ -588,13 +588,34 @@ finish_target(root: String, target: Target): Bool ->
             }
     }.
 
+release_binary(root: String, name: String): String ->
+    let suffix = Platform.current().executable_suffix;
+    child(root, String.append("target/release/", String.append(name, suffix))).
+
+release_binaries_ready(root: String): Bool ->
+    exists(release_binary(root, "terlc"))
+        and exists(release_binary(root, "terlan-vm"))
+        and exists(release_binary(root, "terlan-native-worker"))
+        and exists(release_binary(root, "terlan-lsp")).
+
+validate_target(root: String, target: Target): Bool ->
+    if {
+        not release_binaries_ready(root) -> failure("target", "prebuilt release binaries are incomplete");
+        not run_package_consumer(root) -> false;
+        not run_release_tool(root, "package") -> false;
+        not run_release_tool(root, "smoke") -> false;
+        not run_release_tool(root, "installer-smoke") -> false;
+        true -> finish_target(root, target)
+    }.
+
 pub run_target(): Bool ->
     let root = Environment.current_directory();
     case host_target() {
         None -> false;
         Some(target) ->
-            let release_build =
-                run_command(
+            if {
+                Environment.get("TERLAN_RELEASE_BINARIES_PREBUILT") == Some("1") -> validate_target(root, target);
+                true -> case run_command(
                     root,
                     "release compiler build",
                     "cargo",
@@ -616,17 +637,10 @@ pub run_target(): Bool ->
                         "--bin",
                         "terlan-lsp",
                     ],
-                );
-            case release_build {
-                None -> false;
-                Some(_release_output) ->
-                    if {
-                        not run_package_consumer(root) -> false;
-                        not run_release_tool(root, "package") -> false;
-                        not run_release_tool(root, "smoke") -> false;
-                        not run_release_tool(root, "installer-smoke") -> false;
-                        true -> finish_target(root, target)
-                    }
+                ) {
+                    None -> false;
+                    Some(_release_output) -> validate_target(root, target)
+                }
             }
     }.
 
@@ -664,10 +678,12 @@ pub workflow_text_valid(workflow: String): Bool ->
         not runner_rows_valid(normalized_workflow, targets()) -> false;
         not normalized_workflow.contains("make tvm-aot-platform-aggregate-check")
             and not normalized_workflow.contains("make release-hosted-validation-check") -> false;
+        not normalized_workflow.contains("make tvm-aot-platform-target-check")
+            and not normalized_workflow
+    .contains("target/self-validation/tvm-aot-platform-matrix/vm/scripts_TvmAotPlatformMatrix.tvm") -> false;
         true -> fragments_present(
             normalized_workflow,
             [
-                "make tvm-aot-platform-target-check",
                 "TERLAN_MATRIX_TARGET: \${{ matrix.target }}",
                 "uses: ./.github/actions/setup-native-dependencies",
                 "retention-days: 90",
@@ -678,6 +694,30 @@ pub workflow_text_valid(workflow: String): Bool ->
             ],
         )
     }.
+
+pub release_platform_split_valid(workflow: String): Bool ->
+    let normalized = String.replace(workflow, "\r\n", "\n");
+    fragments_present(
+    normalized,
+    [
+        "  platform-build:\n",
+        "matrix: &release-platform-matrix",
+        "matrix: *release-platform-matrix",
+        "timeout-minutes: 12",
+        "continue-on-error: true",
+        "name: Preserve incomplete target-native dependency cache",
+        "uses: actions/cache/save@",
+        "name: release-native-binaries-\${{ matrix.target }}",
+        "needs: [revision, dependency-audit, platform-build]",
+        "name: Download exact target-native release binaries",
+        "name: Compile target-native Terlan validators",
+        "TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"",
+        "--script-eval -- target",
+    ],
+)
+        and occurrences(normalized, "cargo build --locked --no-default-features --release -p terlan") == 1
+        and occurrences(normalized, "matrix: &release-platform-matrix") == 1
+        and occurrences(normalized, "matrix: *release-platform-matrix") == 1.
 
 source_preflight_order_valid(workflow: String): Bool ->
     when {
@@ -807,6 +847,8 @@ pub platform_runner_text_valid(source: String): Bool ->
         and source.contains(release_stage)
         and source.contains(release_flag)
         and source.contains(release_vm_path)
+        and source.contains("TERLAN_RELEASE_BINARIES_PREBUILT")
+        and source.contains("release_binaries_ready(root)")
         and not source.contains(redundant_native_tests)
         and source.contains(package_consumer).
 
@@ -919,6 +961,7 @@ pub workflow_contract(): Bool ->
     };
     if {
         not workflow_text_valid(ci) or not workflow_text_valid(release) -> failure("workflow", "native platform matrix workflow drifted");
+        not release_platform_split_valid(release) -> failure("workflow", "release platform build and validation are not independently bounded");
         not source_preflight_text_valid(source_preflight, makefile) -> failure("workflow", "generated-artifact source preflight drifted");
         not compiler_before_platform_text_valid(ci) -> failure("workflow", "platform validation must follow compiler validation");
         not release_audit_before_platform_text_valid(release) -> failure("workflow", "release platform validation must follow dependency auditing");
