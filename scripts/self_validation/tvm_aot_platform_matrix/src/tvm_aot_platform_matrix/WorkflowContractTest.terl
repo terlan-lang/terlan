@@ -308,7 +308,7 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    workflow.contains("run.event !== \"workflow_dispatch\"")
+    workflow.contains("![\"push\", \"workflow_dispatch\"].includes(run.event)")
         and workflow.contains("github.rest.actions.listJobsForWorkflowRun")
         and not workflow.contains("\"Locked dependency security audit\"")
         and workflow.contains("\"Compiler check and test\"")

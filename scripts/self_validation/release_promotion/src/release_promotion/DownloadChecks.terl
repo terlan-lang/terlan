@@ -240,7 +240,7 @@ exercise(root: String): Bool ->
         true <- run(root, "signing-retry", 0, "status\ninspect\n");
         true <- run(root, "locked", 1, "");
         true <- run(root, "failed-ci", 1, "status\n");
-        true <- run(root, "push-ci", 1, "status\n");
+        true <- run(root, "push-ci", 0, "status\ninspect\n");
         true <- run(root, "attempt-two", 0, downloaded);
         Ok(files) <- Directory.files_recursive_excluding(child(root, "target/publication-downloads"), []);
         true <- corrupt_archives(files);
@@ -262,9 +262,9 @@ pub self_test(): Bool ->
         _ -> false
     };
     (let passed = exercise(root);
-(when {
+when {
     Ok(_removed) <- Directory.remove_all(root)
 } else {
     _ -> false
 };
-passed)).
+passed).
