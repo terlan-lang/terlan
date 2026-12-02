@@ -18,4 +18,4 @@ pub parent(path: String): String ->
     } else {
         _ -> ""
     };
-    directory.to_string().
+    Path.to_string(directory).
