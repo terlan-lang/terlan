@@ -165,6 +165,35 @@ if [[ "$compiler_build" == true \
   export TERLC="$terlc"
   echo 'pre-commit: reuse exact staged compiler inputs'
 fi
+
+run_changed_rust_headroom() {
+  local compiler=$1 candidate_commit candidate_tree cache_root
+  if ! awk '/\.rs$/ { found = 1 } END { exit found ? 0 : 1 }' "$changes"; then
+    return
+  fi
+  candidate_tree=$(git write-tree)
+  candidate_commit=$(
+    printf 'pre-commit changed Rust headroom\n' \
+      | GIT_AUTHOR_NAME=terlan-pre-commit \
+        GIT_AUTHOR_EMAIL=pre-commit@terlan.invalid \
+        GIT_COMMITTER_NAME=terlan-pre-commit \
+        GIT_COMMITTER_EMAIL=pre-commit@terlan.invalid \
+        git commit-tree "$candidate_tree" -p "$base"
+  )
+  cache_root="$CARGO_TARGET_DIR/terlan-cache/rust-headroom"
+  echo 'pre-commit: early changed Rust file headroom'
+  TERLAN_RUST_QUALITY_ROOT="$PWD" \
+    "$compiler" run scripts/self_validation/rust_quality/scripts/RustQuality.terls \
+      --out-dir "$cache_root/build" \
+      --cache-dir "$cache_root/compiler" \
+      -- file-headroom-changed-check "$base" "$candidate_commit"
+}
+
+# CI applies this changed-file contract before any compiler lane. Mirror that
+# ordering locally so a deterministic source-size failure never invalidates a
+# successfully built and tested candidate.
+run_changed_rust_headroom "$terlc"
+
 native_test_companions_ready=false
 candidate_compiler_ready=false
 build_exact_candidate_compiler() {
