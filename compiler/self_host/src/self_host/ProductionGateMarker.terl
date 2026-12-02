@@ -1,10 +1,27 @@
-/** Produces stale-safe production gate markers from deterministic parity evidence. */
+/**
+ * Produces stale-safe production gate markers from deterministic parity evidence.
+ */
 module self_host.ProductionGateMarker.
 
 import std.core.Result.{Err, Ok}.
+import std.crypto.Hash.
 import std.io.File.
 
-/** Requires non-empty byte-identical canonical evidence. */
+struct CandidateComparison {
+    reference_digest: String,
+    candidate_path: String,
+    marker: String,
+}.
+
+struct FileComparison {
+    reference_path: String,
+    candidate_path: String,
+    marker: String,
+}.
+
+/**
+ * Requires non-empty byte-identical canonical evidence.
+ */
 @pure
 pub equivalent(reference: String, candidate: String): Bool ->
     reference != "" and reference == candidate.
@@ -15,25 +32,55 @@ complete(marker: String): Bool ->
         Ok(_unit) -> true
     }.
 
-compare_candidate(reference: String, candidate_path: String, marker: String): Bool ->
-    case File.read_text(candidate_path) {
+compare_candidate(request: CandidateComparison): Bool ->
+    case File.size(request.candidate_path) {
         Err(_reason) -> false;
-        Ok(candidate) ->
+        Ok(size) ->
             if {
-                equivalent(reference, candidate) -> complete(marker);
-                true -> false
+                size <= 0 -> false;
+                true -> case Hash.sha256_file(request.candidate_path) {
+                    Err(_reason) -> false;
+                    Ok(candidate_digest) ->
+                        if {
+                            request.reference_digest == candidate_digest -> complete(request.marker);
+                            true -> false
+                        }
+                }
             }
     }.
 
-compare_reference(reference_path: String, candidate_path: String, marker: String): Bool ->
-    case File.read_text(reference_path) {
+compare_reference(request: FileComparison): Bool ->
+    case File.size(request.reference_path) {
         Err(_reason) -> false;
-        Ok(reference) -> compare_candidate(reference, candidate_path, marker)
+        Ok(size) ->
+            if {
+                size <= 0 -> false;
+                true -> case Hash.sha256_file(request.reference_path) {
+                    Err(_reason) -> false;
+                    Ok(reference_digest) ->
+                        compare_candidate(
+                            CandidateComparison {
+                                reference_digest: reference_digest,
+                                candidate_path: request.candidate_path,
+                                marker: request.marker,
+                            },
+                        )
+                }
+            }
     }.
 
-/** Invalidates stale success before comparing canonical reference and candidate files. */
+/**
+ * Invalidates stale success before comparing canonical reference and candidate files.
+ */
 pub run(reference_path: String, candidate_path: String, marker: String): Bool ->
     case File.write_text(marker, "pending\n") {
         Err(_reason) -> false;
-        Ok(_unit) -> compare_reference(reference_path, candidate_path, marker)
+        Ok(_unit) ->
+            compare_reference(
+                FileComparison {
+                    reference_path: reference_path,
+                    candidate_path: candidate_path,
+                    marker: marker,
+                },
+            )
     }.
