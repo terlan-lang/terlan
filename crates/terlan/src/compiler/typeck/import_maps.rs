@@ -376,8 +376,10 @@ fn interface_identity_type_alias(interface: &ModuleInterface, name: &str) -> Typ
 ///   as binding `Set` to `std.collections.Set`.
 /// - Treats selected module aliases such as `import std.text.{format as fmt}.`
 ///   as binding `fmt` to `std.text.format`.
-/// - Skips type-only and asset imports because they do not create value-level
-///   module call targets.
+/// - Binds type-only imports to their provider namespace so importing a type
+///   also admits its receiver and static operations. Selected functions and
+///   constructors remain unavailable without their explicit value imports.
+/// - Skips asset imports because they do not create module call targets.
 fn collect_syntax_module_aliases(
     module: &SyntaxModuleOutput,
     interfaces: &HashMap<String, ModuleInterface>,
@@ -389,27 +391,29 @@ fn collect_syntax_module_aliases(
             import_kind: SyntaxImportKind::Module,
             module_name,
             items,
-            is_type: false,
+            is_type,
             ..
         } = &declaration.payload
         else {
             continue;
         };
 
-        if let Some(interface) = interfaces.get(module_name) {
-            if let Some(leaf) = module_name.rsplit('.').next().filter(|leaf| {
-                !leaf.is_empty()
-                    && !items.iter().any(|item| {
-                        interface.traits.contains_key(&item.name)
-                            && item.as_alias.as_deref().unwrap_or(&item.name) == *leaf
-                    })
-            }) {
-                // A selected member import keeps its provider leaf available
-                // as a convenience, but that implicit binding must not replace
-                // an explicit whole-module import with the same leaf.
-                aliases
-                    .entry(leaf.to_string())
-                    .or_insert_with(|| module_name.clone());
+        if !*is_type {
+            if let Some(interface) = interfaces.get(module_name) {
+                if let Some(leaf) = module_name.rsplit('.').next().filter(|leaf| {
+                    !leaf.is_empty()
+                        && !items.iter().any(|item| {
+                            interface.traits.contains_key(&item.name)
+                                && item.as_alias.as_deref().unwrap_or(&item.name) == *leaf
+                        })
+                }) {
+                    // A selected member import keeps its provider leaf available
+                    // as a convenience, but that implicit binding must not replace
+                    // an explicit whole-module import with the same leaf.
+                    aliases
+                        .entry(leaf.to_string())
+                        .or_insert_with(|| module_name.clone());
+                }
             }
         }
 
@@ -425,6 +429,30 @@ fn collect_syntax_module_aliases(
         }
 
         for item in items {
+            if *is_type {
+                let full_module_name = format!("{}.{}", module_name, item.name);
+                let provider = interfaces
+                    .get(module_name)
+                    .filter(|interface| {
+                        interface.public_types.contains(&item.name)
+                            || interface.opaque_types.contains(&item.name)
+                    })
+                    .map(|_| module_name.clone())
+                    .or_else(|| {
+                        interfaces
+                            .contains_key(&full_module_name)
+                            .then_some(full_module_name)
+                    });
+                if let Some(provider) = provider {
+                    // A type import makes its provider operations available,
+                    // but it must not shadow an explicitly imported module
+                    // that owns the same source-visible name.
+                    aliases
+                        .entry(item.as_alias.clone().unwrap_or_else(|| item.name.clone()))
+                        .or_insert(provider);
+                }
+                continue;
+            }
             if interfaces
                 .get(module_name)
                 .is_some_and(|interface| interface.traits.contains_key(&item.name))

@@ -215,6 +215,32 @@ pub(crate) fn parse_source_as_syntax_output(
     }
 }
 
+/// Renders parser failures through the normal source-located diagnostic boundary.
+pub(crate) fn render_source_parse_error(
+    path: &str,
+    error: &crate::terlan_syntax::ebnf::EbnfCompileError,
+    format: DiagnosticFormat,
+) -> String {
+    let (message, start, end) = match error {
+        crate::terlan_syntax::ebnf::EbnfCompileError::Parse(message, span) => {
+            (message.as_str(), span.start, span.end)
+        }
+        crate::terlan_syntax::ebnf::EbnfCompileError::Serialize(message) => {
+            (message.as_str(), 0, 0)
+        }
+    };
+    match format {
+        DiagnosticFormat::Text { color } => {
+            crate::support::render_text_diagnostic("parse_error", message, path, start, end, color)
+        }
+        DiagnosticFormat::Json => serde_json::json!({
+            "kind": "parse_error", "message": message, "path": path,
+            "start": start, "end": end,
+        })
+        .to_string(),
+    }
+}
+
 /// Derives the compiler-owned module identity for a `.terls` source path.
 ///
 /// Paths below a `scripts` directory retain that suffix, so

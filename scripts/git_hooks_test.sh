@@ -1007,6 +1007,9 @@ tail -20 "$(dirname "$driver")/git_hooks/check.sh" \
 orchestrator_provisioning=$(sed -n '/^ensure_orchestrator()/,/^}/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq 'validation-tools' <<< "$orchestrator_provisioning"
+grep -Fq 'terlan-staged-test-orchestrator-v1' <<< "$orchestrator_provisioning"
+grep -Fq '.terlan-test-orchestrator-input' <<< "$orchestrator_provisioning"
+grep -Fq 'cargo clean --locked -p terlan-test-orchestrator' <<< "$orchestrator_provisioning"
 grep -Fq 'sha256sum "$source"' <<< "$orchestrator_provisioning"
 grep -Fq 'install -m 755 "$source" "$temporary"' <<< "$orchestrator_provisioning"
 snapshot_provisioning=$(sed -n '/^ensure_test_program_snapshots()/,/^}/p' \

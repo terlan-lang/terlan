@@ -317,20 +317,35 @@ fn is_bare_generic_alias_constructor(ty: &Type, aliases: &HashMap<String, TypeAl
 ///   to them.
 ///
 /// Transformation:
-/// - Traverses parameters, return type, and bounds recursively while preserving
-///   first occurrence order and removing duplicates.
+/// - Collects every observed variable, then restores the contiguous declared
+///   generic prefix reserved by scheme instantiation. Structural expansion of
+///   a result or bound therefore cannot reorder explicit type arguments.
 fn ordered_function_scheme_type_vars(scheme: &FunctionScheme) -> Vec<TypeVarId> {
-    let mut vars = Vec::new();
+    let mut observed = Vec::new();
     for param in &scheme.params {
-        collect_type_vars_in_order(param, &mut vars);
+        collect_type_vars_in_order(param, &mut observed);
     }
-    collect_type_vars_in_order(&scheme.ret, &mut vars);
+    collect_type_vars_in_order(&scheme.ret, &mut observed);
     for bound in &scheme.bounds {
         for arg in &bound.trait_args {
-            collect_type_vars_in_order(arg, &mut vars);
+            collect_type_vars_in_order(arg, &mut observed);
         }
     }
-    vars
+    if scheme.generic_params.is_empty() {
+        return observed;
+    }
+    let Some(first) = observed.iter().copied().min() else {
+        return observed;
+    };
+    let mut ordered = (first..first + scheme.generic_params.len())
+        .filter(|id| observed.contains(id))
+        .collect::<Vec<_>>();
+    let remaining = observed
+        .into_iter()
+        .filter(|id| !ordered.contains(id))
+        .collect::<Vec<_>>();
+    ordered.extend(remaining);
+    ordered
 }
 
 /// Collects type variables from one type in first-use order.
@@ -489,5 +504,36 @@ fn collect_type_vars_in_order_excluding(
         | Type::LiteralAtom(_)
         | Type::LiteralInt(_)
         | Type::LiteralBool(_) => {}
+    }
+}
+
+#[cfg(test)]
+mod declared_order_test {
+    use super::*;
+
+    #[test]
+    fn instantiated_expanded_result_keeps_declared_generic_order() {
+        let scheme = FunctionScheme {
+            skip_inference: Vec::new(),
+            params: vec![Type::Var(0)],
+            // Transparent Result expansion can expose Failure before Value.
+            ret: Type::Union(vec![Type::Var(2), Type::Var(1)]),
+            generic_params: vec!["Provider".into(), "Value".into(), "Failure".into()],
+            bounds: vec![FunctionBound {
+                trait_name: "Lookup".into(),
+                trait_args: vec![Type::Var(0), Type::Var(1), Type::Var(2)],
+            }],
+        };
+        let instantiated = instantiate_function_scheme_from(&scheme, 11);
+
+        assert_eq!(
+            ordered_function_scheme_type_vars(&instantiated),
+            [11, 12, 13]
+        );
+        assert_eq!(instantiated.params, [Type::Var(11)]);
+        assert_eq!(
+            instantiated.ret,
+            Type::Union(vec![Type::Var(13), Type::Var(12)])
+        );
     }
 }

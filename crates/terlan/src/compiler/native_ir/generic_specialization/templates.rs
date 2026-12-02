@@ -4,10 +4,14 @@ use super::*;
 use crate::support::js_binding_registry::{
     self, RecordFieldBound, RecordKeys, TypeScriptValueShape,
 };
+
+mod bound_refinement;
 use crate::support::record_property_projection::{
     conditional_property_types, indexed_types, indexed_write_type, infer_property,
     required_property_types, ProjectionField, ProjectionType,
 };
+pub(super) use bound_refinement::binding_type;
+use bound_refinement::canonical_binding_types;
 
 /// Every callable candidate grouped by its qualified name and arity.
 #[derive(Default)]
@@ -323,110 +327,6 @@ impl CallableTemplates {
             );
         }
         Some(specialized)
-    }
-
-    pub(super) fn refine_generic_bounds(
-        &self,
-        template: &CoreFunction,
-        substitution: &mut HashMap<String, CoreType>,
-    ) {
-        for bound in &template.generic_bounds {
-            let CoreType::Apply { constructor, .. } = bound else {
-                continue;
-            };
-            let required = substitute(bound, &template.generic_params, substitution);
-            if constructor == js_binding_registry::METHOD_APPLICATION_BOUND {
-                refine_typescript_application(&required, &template.generic_params, substitution);
-                continue;
-            }
-            if RecordFieldBound::from_canonical_name(constructor).is_some() {
-                let module = template
-                    .name
-                    .rsplit_once('.')
-                    .map_or("", |(module, _)| module);
-                refine_record_field_bound(
-                    bound,
-                    &template.generic_params,
-                    substitution,
-                    |shape, key, kind| {
-                        declared_record_field_type(shape, key, kind)
-                            .map(|value| self.resolve_declared_alias(value))
-                            .or_else(|| self.field_type(shape, key, module))
-                    },
-                );
-                continue;
-            }
-            let Some(candidates) = self
-                .conformances
-                .get(constructor)
-                .or_else(|| self.conformances.get(constructor.rsplit('.').next()?))
-            else {
-                continue;
-            };
-            let mut refinements = Vec::new();
-            for candidate in candidates {
-                let instantiated = if candidate.generic_params.is_empty() {
-                    candidate.instance.clone()
-                } else {
-                    let mut candidate_values = HashMap::new();
-                    if unify(
-                        &candidate.instance,
-                        &required,
-                        &candidate.generic_params,
-                        &mut candidate_values,
-                    )
-                    .is_err()
-                        || candidate
-                            .generic_params
-                            .iter()
-                            .any(|parameter| !candidate_values.contains_key(parameter))
-                    {
-                        continue;
-                    }
-                    substitute(
-                        &candidate.instance,
-                        &candidate.generic_params,
-                        &candidate_values,
-                    )
-                };
-                let mut trial = substitution.clone();
-                if unify(
-                    &required,
-                    &instantiated,
-                    &template.generic_params,
-                    &mut trial,
-                )
-                .is_ok()
-                    && !refinements.iter().any(|existing| existing == &trial)
-                {
-                    refinements.push(trial);
-                }
-            }
-            if let [refinement] = refinements.as_slice() {
-                *substitution = refinement.clone();
-            }
-        }
-    }
-
-    fn resolve_declared_alias(&self, value: CoreType) -> CoreType {
-        let mut current = &value;
-        let mut seen = HashSet::new();
-        while let CoreType::Named(name) = current {
-            let Some(alias) = self.nominal_types.get(name) else {
-                break;
-            };
-            if !alias.transparent || !alias.params.is_empty() || !seen.insert(name) {
-                break;
-            }
-            let CoreType::Named(target) = &alias.body else {
-                break;
-            };
-            if !target.contains('.') {
-                break;
-            }
-            current = &alias.body;
-        }
-        current.clone()
     }
 }
 
@@ -1067,80 +967,6 @@ fn structural_field_type<'a>(ty: &'a CoreType, name: &str) -> Option<&'a CoreTyp
             .find(|candidate| candidate.key == name)
             .map(|candidate| &candidate.value),
         _ => None,
-    }
-}
-
-fn refine_typescript_application(
-    bound: &CoreType,
-    generics: &[String],
-    substitution: &mut HashMap<String, CoreType>,
-) {
-    let CoreType::Apply { args, .. } = bound else {
-        return;
-    };
-    let [CoreType::AtomLiteral(operation), receiver, input, output] = args.as_slice() else {
-        return;
-    };
-    let required_receiver = canonical_binding_types(receiver.clone());
-    let required_input = canonical_binding_types(input.clone());
-    let mut results = js_binding_registry::method_applications(operation)
-        .iter()
-        .filter_map(|application| {
-            let receiver = binding_type(&application.receiver)?;
-            let input = binding_type(&application.input)?;
-            if receiver == required_receiver && input == required_input {
-                binding_type(&application.output)
-            } else {
-                None
-            }
-        });
-    let Some(result) = results.next() else {
-        if let Some(result) = crate::commands::bind::type_projection::evaluate_core_method(
-            operation,
-            &required_receiver,
-            &required_input,
-        )
-        .as_ref()
-        .and_then(declared_value_type)
-        {
-            let _ = unify(output, &result, generics, substitution);
-        }
-        return;
-    };
-    if results.all(|candidate| candidate == result) {
-        let _ = unify(output, &result, generics, substitution);
-    }
-}
-
-pub(super) fn binding_type(text: &str) -> Option<CoreType> {
-    crate::terlan_typeck::core_type_from_text(text).map(canonical_binding_types)
-}
-
-fn canonical_binding_types(ty: CoreType) -> CoreType {
-    let qualify = |name: String| {
-        if js_binding_registry::registry()
-            .is_ok_and(|registry| registry.modules.contains_key(&name))
-        {
-            if let Some(leaf) = name.rsplit('.').next() {
-                return format!("{name}.{leaf}");
-            }
-        }
-        name
-    };
-    match ty {
-        CoreType::Named(name) if name == "std.js.String.JsString" => CoreType::String,
-        CoreType::Named(name) if name == "std.js.Null" => {
-            CoreType::Named("std.js.Null.Null".into())
-        }
-        CoreType::Named(name) if name == "std.js.Undefined" => {
-            CoreType::Named("std.js.Undefined.Undefined".into())
-        }
-        CoreType::Named(name) => CoreType::Named(qualify(name)),
-        CoreType::Apply { constructor, args } => CoreType::Apply {
-            constructor: qualify(constructor),
-            args: args.into_iter().map(canonical_binding_types).collect(),
-        },
-        other => other,
     }
 }
 

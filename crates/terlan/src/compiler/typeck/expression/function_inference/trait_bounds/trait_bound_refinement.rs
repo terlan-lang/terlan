@@ -25,14 +25,39 @@ pub(crate) fn refine_call_local_trait_bounds(
         {
             continue;
         }
-        let Some(candidates) = ctx.trait_bound_impl_type_args.get(&bound.trait_name) else {
-            continue;
-        };
         let resolved = bound
             .trait_args
             .iter()
             .map(|arg| expand_type_aliases(&apply_subst(arg, subst), ctx.aliases))
             .collect::<Vec<_>>();
+        let imported_candidates;
+        let candidates = if let Some(candidates) = ctx
+            .trait_bound_impl_type_args
+            .get(&bound.trait_name)
+            .or_else(|| {
+                ctx.trait_bound_impl_type_args
+                    .iter()
+                    .find_map(|(candidate, args)| {
+                        trait_names_match(&bound.trait_name, candidate).then_some(args)
+                    })
+            }) {
+            candidates
+        } else {
+            // Imported evidence may complete output-only variables only once
+            // a concrete input anchors the bound. Otherwise a blanket or
+            // same-named implementation can specialize a trait operation
+            // before its value arguments are checked.
+            if !resolved.iter().any(|argument| {
+                max_type_var(argument).is_none() && !matches!(argument, Type::Never | Type::Dynamic)
+            }) {
+                continue;
+            }
+            imported_candidates = imported_interface_trait_bound_impls(&bound.trait_name, ctx);
+            &imported_candidates
+        };
+        if candidates.is_empty() {
+            continue;
+        }
         let local_ids = bound
             .trait_args
             .iter()
