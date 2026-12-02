@@ -2,6 +2,20 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+usage() {
+    printf 'usage: %s [output-directory]\n' "${0##*/}"
+}
+case ${1:-} in
+    -h|--help)
+        usage
+        exit 0
+        ;;
+    -*)
+        usage >&2
+        printf 'unknown option: %s\n' "$1" >&2
+        exit 2
+        ;;
+esac
 output=${1:-$repo_root/target/quality/self-host}
 if [[ $output != /* ]]; then
     output="$repo_root/$output"
