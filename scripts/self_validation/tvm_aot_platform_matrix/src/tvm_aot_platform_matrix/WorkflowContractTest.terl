@@ -184,7 +184,8 @@ pub compiled_dependency_cache_survives_source_only_commits(): Bool ->
         and not action.contains("\"$GITHUB_SHA\"")
         and action.contains("terlan-rust-dependencies-v2-")
         and action.contains("TERLAN_CACHE_RUN: \${{ github.run_id }}-\${{ github.run_attempt }}")
-        and action.contains("save-always: true")
+        and action.contains("compiled-cache-paths:")
+        and not action.contains("save-always:")
         and not action.contains("terlan-rust-build-v4-").
 
 @test

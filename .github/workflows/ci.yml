@@ -532,6 +532,13 @@ jobs:
           path: target/quality
           if-no-files-found: ignore
 
+      - name: Preserve failed compiled Rust cache
+        if: ${{ failure() && needs.changes.outputs.compiler == 'true' && steps.rust.outputs.compiled-cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.rust.outputs.compiled-cache-paths }}
+          key: ${{ steps.rust.outputs.compiled-cache-key }}
+
   attest-compiler-coverage:
     name: Attest compiler test coverage
     needs: [changes, check]
