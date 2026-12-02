@@ -47,6 +47,9 @@ expected(component: String, role: String, mode: String, path: String): Bool ->
             and mode == "normal-and-recovery"
             and path == "crates/terlan-runtime-abi";
         component == "dependency-lock" -> role == "dependency-identity" and mode == "normal-and-recovery" and path == "Cargo.lock";
+        component == "rust-toolchain" -> role == "build-toolchain"
+            and mode == "normal-and-recovery"
+            and path == "rust-toolchain.toml";
         true -> false
     }.
 
@@ -118,26 +121,72 @@ canonical_components(values: List[TrustedBaseEntry], names: List[String]): Bool 
     }.
 
 /**
- * Requires the exact five-component boundary and recovery-only stage-0 compiler authority.
+ * Requires the exact six-component source and build trust boundary.
  */
 @pure
 pub minimal(values: List[TrustedBaseEntry]): Bool ->
     canonical_components(
         values,
-        ["terlc0", "terlan-vm", "cranelift-adapter", "runtime-abi", "dependency-lock"],
+        [
+            "terlc0",
+            "terlan-vm",
+            "cranelift-adapter",
+            "runtime-abi",
+            "dependency-lock",
+            "rust-toolchain",
+        ],
     ).
 
 @pure
-render_rows(values: List[TrustedBaseEntry]): String ->
+sha256_hex_byte(value: Int): Bool ->
+    value >= 48 and value <= 57 or value >= 97 and value <= 102.
+
+@pure
+sha256_hex_at(value: String, index: Int): Bool ->
+    if {
+        index == value.byte_size() -> true;
+        sha256_hex_byte(value.utf8_byte_at(index)) -> sha256_hex_at(value, index + 1);
+        true -> false
+    }.
+
+@pure
+canonical_sha256(value: String): Bool ->
+    value.byte_size() == 64 and sha256_hex_at(value, 0).
+
+@pure
+render_rows(values: List[TrustedBaseEntry], identities: List[String]): Option[String] ->
     case values {
-        [] -> "";
+        [] ->
+            case identities {
+                [] -> Some("");
+                _ -> None
+            };
         [value | rest] ->
-            value.component + "\t" + value.role + "\t" + value.mode + "\t" + value.path + "\n" + render_rows(rest)
+            case identities {
+                [] -> None;
+                [identity | remaining] ->
+                    if {
+                        not canonical_sha256(identity) -> None;
+                        true -> case render_rows(rest, remaining) {
+                            None -> None;
+                            Some(rendered) ->
+                                Some(
+                                    value.component + "\t" + value.role + "\t" + value.mode + "\t" + value.path + "\t" + identity + "\n" + rendered,
+                                )
+                        }
+                    }
+            }
     }.
 
 /**
- * Renders canonical path authority without prose-sensitive rationale text.
+ * Renders canonical content-addressed authority without prose-sensitive rationale text.
  */
 @pure
-pub render(values: List[TrustedBaseEntry]): String ->
-    "terlan.self-host.trusted-base/v1\n" + "component\trole\tmode\tpath\n" + render_rows(values).
+pub render(values: List[TrustedBaseEntry], identities: List[String]): Option[String] ->
+    case render_rows(values, identities) {
+        None -> None;
+        Some(rows) ->
+            Some(
+                "terlan.self-host.trusted-base/v2\n" + "component\trole\tmode\tpath\tcontent_sha256\n" + rows,
+            )
+    }.
