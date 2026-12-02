@@ -44,6 +44,14 @@ entry(): Bool ->
         Some("file-headroom-milestone-0.0.9") -> FileHeadroom.check(repository_root(), true);
         Some("lint-allowance-self-test") -> LintAllowances.self_test();
         Some("lint-allowance-check") -> LintAllowances.check(repository_root());
+        Some("lint-allowance-revision-check") ->
+            when {
+                Some(base) <- get(1);
+                Some(head) <- get(2)
+            } else {
+                _ -> false
+            };
+            LintAllowances.check_changed_revisions(repository_root(), base, head);
         Some("lint-allowance-changed-check") ->
             LintAllowances.check_changed(
                 repository_root(),
