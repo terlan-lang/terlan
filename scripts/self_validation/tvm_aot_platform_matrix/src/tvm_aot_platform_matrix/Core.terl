@@ -695,6 +695,20 @@ pub workflow_text_valid(workflow: String): Bool ->
         )
     }.
 
+release_platform_sections_valid(workflow: String): Bool ->
+    when {
+        Some({_prefix, after_build}) <- String.split_once(workflow, "  platform-build:\n");
+        Some({build, validation}) <- String.split_once(after_build, "\n  platform:\n")
+    } else {
+        _ -> false
+    };
+    build.contains("RUST_MIN_STACK: \"33554432\"")
+        and build.contains("cargo build --locked --no-default-features --release -p terlan")
+        and validation.contains("name: Install target-native dependencies")
+        and validation.contains("uses: ./.github/actions/setup-native-dependencies")
+        and validation.contains("native-providers: \${{ matrix.native-providers }}")
+        and validation.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"").
+
 pub release_platform_split_valid(workflow: String): Bool ->
     let normalized = String.replace(workflow, "\r\n", "\n");
     fragments_present(
@@ -715,6 +729,7 @@ pub release_platform_split_valid(workflow: String): Bool ->
         "--script-eval -- target",
     ],
 )
+        and release_platform_sections_valid(normalized)
         and occurrences(normalized, "cargo build --locked --no-default-features --release -p terlan") == 1
         and occurrences(normalized, "matrix: &release-platform-matrix") == 1
         and occurrences(normalized, "matrix: *release-platform-matrix") == 1.
