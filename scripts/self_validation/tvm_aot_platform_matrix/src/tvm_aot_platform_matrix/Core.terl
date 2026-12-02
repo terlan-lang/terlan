@@ -814,29 +814,21 @@ pub compiled_cache_text_valid(action: String): Bool ->
         "id: compiled-cache-key",
         "Resolve compiled cache paths",
         "id: compiled-cache-paths",
-        "Cache compiled Rust dependencies",
+        "Cache compiled Rust artifacts",
         "id: compiled-rust-cache",
         "path: \${{ steps.compiled-cache-paths.outputs.value }}",
         "target/debug/.fingerprint",
-        "!target/debug/.fingerprint/terlan-*",
         "target/debug/build",
-        "!target/debug/build/terlan-*",
         "target/debug/deps",
-        "!target/debug/deps/terlan*",
-        "!target/debug/deps/libterlan*",
         "!target/debug/deps/direct_aot*",
         "target/release/.fingerprint",
-        "!target/release/.fingerprint/terlan-*",
         "target/release/build",
-        "!target/release/build/terlan-*",
         "target/release/deps",
-        "!target/release/deps/terlan*",
-        "!target/release/deps/libterlan*",
         "TERLAN_CACHE_PROFILE",
         "TERLAN_CACHE_RUN",
         "github.run_id",
         "github.run_attempt",
-        "terlan-rust-dependencies-v2-",
+        "terlan-rust-artifacts-v3-",
         "restore-keys:",
     ],
 )
@@ -850,6 +842,12 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
             "cache-build: \"true\"",
             "cache-scope: ubuntu-24.04",
             "cache-profile: compiler-validation",
+            "name: Prepare compiler test harness",
+            "timeout --signal=TERM --kill-after=30s 600s",
+            "cargo test --profile dev --locked -p terlan --lib",
+            "--features validation-union",
+            "--no-run",
+            "name: Checkpoint compiled compiler harness",
             "name: Preserve failed compiled Rust cache",
             "if: \${{ failure() && needs.changes.outputs.compiler == 'true' && steps.rust.outputs.compiled-cache-hit != 'true' }}",
             "uses: actions/cache/save@",
@@ -877,8 +875,8 @@ pub platform_runner_text_valid(source: String): Bool ->
         and source.contains(package_consumer).
 
 /**
- * Ensures the exact compiler suite owns the shared platform contract while
- * artifact producers and aggregation execute only their target-specific work.
+ * Ensures platform targets reuse bootstrap while aggregation waits for the
+ * shared self-test contract whose reports it consumes.
  */
 pub platform_make_graph_valid(root: String, vm: String): Bool ->
     root.contains("\ttvm-aot-platform-matrix-contract-check \\\n")
@@ -888,11 +886,10 @@ pub platform_make_graph_valid(root: String, vm: String): Bool ->
     )
         and vm
     .contains(
-        "tvm-aot-platform-aggregate-check: | terlan-tvm-platform-matrix-bootstrap\n\t$(TERLAN_TVM_PLATFORM_MATRIX) aggregate",
+        "tvm-aot-platform-aggregate-check: tvm-aot-platform-matrix-contract-check | terlan-tvm-platform-matrix-bootstrap\n\t$(TERLAN_TVM_PLATFORM_MATRIX) aggregate",
     )
         and vm.contains("tvm-aot-platform-matrix-check: tvm-aot-platform-matrix-contract-check")
-        and not vm.contains("tvm-aot-platform-target-check: tvm-aot-platform-matrix-contract-check")
-        and not vm.contains("tvm-aot-platform-aggregate-check: tvm-aot-platform-matrix-contract-check").
+        and not vm.contains("tvm-aot-platform-target-check: tvm-aot-platform-matrix-contract-check").
 
 pub native_setup_text_valid(action: String): Bool ->
     let normalized_action = String.replace(action, "\r\n", "\n");

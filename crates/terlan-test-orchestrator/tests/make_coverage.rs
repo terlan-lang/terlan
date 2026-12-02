@@ -116,7 +116,7 @@ fn fixture() -> Fixture {
         "rust-toolchain.toml",
         "[toolchain]\nchannel=\"1.96.0\"\nprofile=\"minimal\"\n",
     );
-    write(root, "terlan/Cargo.toml", "[package]\nname=\"terlan\"\nversion=\"0.0.0\"\nedition=\"2021\"\n[features]\nquality-tools=[]\neditor-lsp=[]\nbenchmark-tools=[]\nserve-runtime-bin=[]\nhook-test-partitioned=[]\nhook-test-quality=[\"hook-test-partitioned\"]\nhook-test-root=[\"hook-test-partitioned\"]\nvalidation-union=[\"quality-tools\",\"editor-lsp\",\"benchmark-tools\",\"serve-runtime-bin\"]\n");
+    write(root, "terlan/Cargo.toml", "[package]\nname=\"terlan\"\nversion=\"0.0.0\"\nedition=\"2021\"\n[features]\nquality-tools=[]\neditor-lsp=[]\nbenchmark-tools=[]\nserve-runtime-bin=[]\nvalidation-union=[\"quality-tools\",\"editor-lsp\",\"benchmark-tools\",\"serve-runtime-bin\"]\n");
     let mut names = vec![
         "normal".to_owned(),
         "quality::integration".to_owned(),

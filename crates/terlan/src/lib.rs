@@ -41,14 +41,7 @@ pub mod html;
 pub mod lsp;
 pub mod native_worker;
 pub mod package_registry;
-#[cfg(all(
-    feature = "quality-tools",
-    any(
-        not(test),
-        not(feature = "hook-test-partitioned"),
-        feature = "hook-test-quality"
-    )
-))]
+#[cfg(feature = "quality-tools")]
 pub mod quality;
 pub mod runtime;
 pub mod self_host_actor_ir;
@@ -87,14 +80,7 @@ pub(crate) use compiler::value_lifecycle;
 pub(crate) use html as terlan_html;
 #[cfg(feature = "editor-lsp")]
 pub(crate) use lsp as terlan_lsp;
-#[cfg(all(
-    feature = "quality-tools",
-    any(
-        not(test),
-        not(feature = "hook-test-partitioned"),
-        feature = "hook-test-quality"
-    )
-))]
+#[cfg(feature = "quality-tools")]
 pub(crate) use quality as terlan_quality;
 pub(crate) use runtime::native as terlan_native;
 pub(crate) use runtime::native_boundary as terlan_native_boundary;
@@ -117,16 +103,10 @@ mod compiler_timings;
 
 #[cfg(any(not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use cli_dispatch::run_cli;
-#[cfg(all(
-    test,
-    any(not(feature = "hook-test-partitioned"), feature = "hook-test-root")
-))]
+#[cfg(test)]
 use cli_dispatch::run_cli_with_repl;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
-#[cfg(all(
-    test,
-    any(not(feature = "hook-test-partitioned"), feature = "hook-test-root")
-))]
+#[cfg(test)]
 use cli_usage::debug_usage_lines;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use cli_usage::{print_command_usage, public_usage_lines};
@@ -764,13 +744,7 @@ fn parse_args(args: Vec<String>) -> (CliState, CliCommand) {
     (state, cmd)
 }
 
-#[cfg(all(
-    test,
-    any(not(feature = "hook-test-partitioned"), feature = "hook-test-root")
-))]
+#[cfg(test)]
 mod support_test;
-#[cfg(all(
-    test,
-    any(not(feature = "hook-test-partitioned"), feature = "hook-test-root")
-))]
+#[cfg(test)]
 mod tests;

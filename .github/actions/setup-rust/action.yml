@@ -1,5 +1,5 @@
 name: Set up pinned Rust
-description: Install the requested Rust toolchain and cache immutable Cargo inputs.
+description: Install the requested Rust toolchain and cache reusable Cargo artifacts.
 
 outputs:
   compiled-cache-hit:
@@ -9,7 +9,7 @@ outputs:
     description: Exact key used for the compiled Cargo cache.
     value: ${{ steps.compiled-cache-key.outputs.value }}
   compiled-cache-paths:
-    description: Dependency artifact paths shared with explicit failure saves.
+    description: Reusable artifact paths shared with explicit checkpoint saves.
     value: ${{ steps.compiled-cache-paths.outputs.value }}
 
 inputs:
@@ -96,7 +96,7 @@ runs:
           echo "cache-profile must be a stable compatibility label" >&2
           exit 1
         fi
-        printf 'value=terlan-rust-dependencies-v2-%s-%s-%s-%s-%s-%s-%s\n' \
+        printf 'value=terlan-rust-artifacts-v3-%s-%s-%s-%s-%s-%s-%s\n' \
           "$TERLAN_CACHE_SCOPE" "$RUNNER_OS" "$RUNNER_ARCH" \
           "$TERLAN_CACHE_TOOLCHAIN" "$TERLAN_CACHE_PROFILE" "$TERLAN_CACHE_MANIFEST" \
           "$TERLAN_CACHE_RUN" >> "$GITHUB_OUTPUT"
@@ -122,16 +122,8 @@ runs:
           echo 'value<<TERLAN_COMPILED_CACHE_PATHS'
           cat <<'TERLAN_COMPILED_CACHE_PATHS'
         target/debug/.fingerprint
-        !target/debug/.fingerprint/terlan-*
-        !target/debug/.fingerprint/terl-docs-*
         target/debug/build
-        !target/debug/build/terlan-*
-        !target/debug/build/terl-docs-*
         target/debug/deps
-        !target/debug/deps/terlan*
-        !target/debug/deps/libterlan*
-        !target/debug/deps/terl_docs*
-        !target/debug/deps/libterl_docs*
         !target/debug/deps/abi1_evidence_producers*
         !target/debug/deps/direct_aot*
         !target/debug/deps/managed_continuation_aot*
@@ -154,21 +146,13 @@ runs:
         !target/debug/deps/refresh_plan_make*
         !target/debug/deps/typed_validator_owner*
         target/release/.fingerprint
-        !target/release/.fingerprint/terlan-*
-        !target/release/.fingerprint/terl-docs-*
         target/release/build
-        !target/release/build/terlan-*
-        !target/release/build/terl-docs-*
         target/release/deps
-        !target/release/deps/terlan*
-        !target/release/deps/libterlan*
-        !target/release/deps/terl_docs*
-        !target/release/deps/libterl_docs*
         TERLAN_COMPILED_CACHE_PATHS
           echo 'TERLAN_COMPILED_CACHE_PATHS'
         } >> "$GITHUB_OUTPUT"
 
-    - name: Cache compiled Rust dependencies
+    - name: Cache compiled Rust artifacts
       if: inputs.cache-build == 'true'
       id: compiled-rust-cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -176,8 +160,8 @@ runs:
         path: ${{ steps.compiled-cache-paths.outputs.value }}
         key: ${{ steps.compiled-cache-key.outputs.value }}
         restore-keys: |
-          terlan-rust-dependencies-v2-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
-          terlan-rust-dependencies-v2-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
+          terlan-rust-artifacts-v3-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
+          terlan-rust-artifacts-v3-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
 
     - name: Install exact Rust toolchain
       shell: bash

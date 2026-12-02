@@ -48,3 +48,81 @@ pub (batch: Batch[StrategyState]) latest_sequence(): Int ->
 "#,
     ]);
 }
+
+/// A let-bound trait result must shadow the same-named trait operation while
+/// generic constructor arguments are inferred.
+#[test]
+fn let_bound_trait_result_remains_a_value_in_generic_constructor() {
+    check_sources(&[
+        r#"
+module receiver_result.Check.
+import receiver_result.Contract.{ObservationContract}.
+import receiver_result.Observation.{Observation}.
+import receiver_result.State.{State, observed_at}.
+import receiver_result.Timestamp.{Timestamp, value}.
+
+pub start[ObservationValue, StrategyState, ExecutionState](
+    first: ObservationValue,
+    strategy_state: StrategyState,
+    execution_state: ExecutionState,
+)[ObservationContract[ObservationValue]]: State[StrategyState, ExecutionState] ->
+    let observed_at = ObservationContract.observed_at(first);
+    State(strategy_state, execution_state, observed_at).
+
+pub check(): Bool ->
+    let observation = Observation(Timestamp(42));
+    let direct = observation.observed_at();
+    start(observation, 7, 9).observed_at().value() == direct.value().
+"#,
+        r#"
+module receiver_result.Contract.
+import type receiver_result.Timestamp.{Timestamp}.
+pub trait ObservationContract[ObservationValue] {
+    observed_at(observation: ObservationValue): Timestamp.
+}.
+"#,
+        r#"
+module receiver_result.Timestamp.
+pub struct Timestamp { value: Int }.
+pub constructor Timestamp {
+    (value: Int): Timestamp -> Timestamp {value: value}
+}.
+pub (timestamp: Timestamp) value(): Int -> timestamp.value.
+"#,
+        r#"
+module receiver_result.Observation.
+import receiver_result.Contract.{ObservationContract}.
+import type receiver_result.Timestamp.{Timestamp}.
+pub struct Observation implements ObservationContract[Observation] {
+    observed_at: Timestamp,
+}.
+pub constructor Observation {
+    (observed_at: Timestamp): Observation -> Observation {observed_at: observed_at}
+}.
+pub (observation: Observation) observed_at(): Timestamp -> observation.observed_at.
+"#,
+        r#"
+module receiver_result.State.
+import type receiver_result.Timestamp.{Timestamp}.
+pub struct State[StrategyState, ExecutionState] {
+    strategy_state: StrategyState,
+    execution_state: ExecutionState,
+    observed_at: Timestamp,
+}.
+pub constructor State[StrategyState, ExecutionState] {
+    (
+        strategy_state: StrategyState,
+        execution_state: ExecutionState,
+        observed_at: Timestamp,
+    ): State[StrategyState, ExecutionState] ->
+        State {
+            strategy_state: strategy_state,
+            execution_state: execution_state,
+            observed_at: observed_at,
+        }
+}.
+pub (state: State[StrategyState, ExecutionState]) observed_at(): Timestamp ->
+    state.observed_at.
+"#,
+    ]);
+}

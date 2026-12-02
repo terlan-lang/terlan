@@ -454,7 +454,7 @@ fn workspace_integration_phase() -> TestPhase {
     }
 }
 
-const UNION_FEATURES: &str = "terlan/validation-union,terlan/hook-test-partitioned,terlan/hook-test-quality,terlan/hook-test-root";
+const UNION_FEATURES: &str = "terlan/validation-union";
 
 pub(super) fn cargo_test_arguments(selection: &[&'static str]) -> Vec<&'static str> {
     let mut arguments = vec!["test", "--profile", "dev", "--locked"];
