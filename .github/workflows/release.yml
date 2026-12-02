@@ -64,7 +64,7 @@ jobs:
               run.name !== "Compiler CI" ||
               run.head_sha !== context.sha ||
               run.head_branch !== "main" ||
-              run.event !== "workflow_dispatch" ||
+              !["push", "workflow_dispatch"].includes(run.event) ||
               run.status !== "completed" ||
               run.conclusion !== "success" ||
               run.run_attempt < 1

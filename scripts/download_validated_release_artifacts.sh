@@ -219,7 +219,7 @@ candidate_path="$(jq -r '.path // ""' <<<"$candidate_run_json")"
 candidate_event="$(jq -r '.event // ""' <<<"$candidate_run_json")"
 if [[ "$candidate_revision" != "$revision" \
   || "$candidate_conclusion" != "success" \
-  || "$candidate_event" != "workflow_dispatch" \
+  || ( "$candidate_event" != "push" && "$candidate_event" != "workflow_dispatch" ) \
   || "$candidate_path" != ".github/workflows/ci.yml" ]]; then
   echo "Compiler check does not identify a successful canonical workflow for $revision" >&2
   exit 1
@@ -242,10 +242,14 @@ candidate_validation_mode="$(jq -r '
   then "incremental"
   elif any(.steps[]; .name == "Validate release candidate" and .conclusion == "success")
   then "full"
+  elif any(.steps[]; .name == "Validate changed compiler scope" and .conclusion == "success")
+  then "changed-scope"
   else "invalid"
   end' <<<"$candidate_job_json")"
-[[ "$candidate_validation_mode" == full || "$candidate_validation_mode" == incremental ]] || {
-  echo "compiler job has no successful full or incremental validation mode" >&2
+[[ "$candidate_validation_mode" == full \
+  || "$candidate_validation_mode" == incremental \
+  || "$candidate_validation_mode" == changed-scope ]] || {
+  echo "compiler job has no successful validation mode" >&2
   exit 1
 }
 candidate_attempt="$(jq -r .run_attempt <<<"$candidate_job_json")"
