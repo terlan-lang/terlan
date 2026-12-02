@@ -287,21 +287,27 @@ jobs:
           - target: linux-x86_64
             runner: ubuntu-22.04
             archive: terlc-linux-x86_64.tar.gz
+            native-providers: "true"
           - target: linux-aarch64
             runner: ubuntu-24.04-arm
             archive: terlc-linux-aarch64.tar.gz
+            native-providers: "true"
           - target: macos-x86_64
             runner: macos-15-intel
             archive: terlc-macos-x86_64.tar.gz
+            native-providers: "false"
           - target: macos-aarch64
             runner: macos-15
             archive: terlc-macos-aarch64.tar.gz
+            native-providers: "false"
           - target: windows-x86_64
             runner: windows-2025
             archive: terlc-windows-x86_64.zip
+            native-providers: "false"
           - target: windows-aarch64
             runner: windows-11-arm
             archive: terlc-windows-aarch64.zip
+            native-providers: "false"
 
     steps:
       - name: Checkout
@@ -319,6 +325,7 @@ jobs:
         uses: ./.github/actions/setup-native-dependencies
         with:
           target: ${{ matrix.target }}
+          native-providers: ${{ matrix.native-providers }}
 
       - name: Install Rust toolchain
         uses: ./.github/actions/setup-rust
@@ -327,10 +334,6 @@ jobs:
           cache-build: "true"
           cache-scope: ${{ matrix.runner }}
           cache-profile: native-platform
-
-      - name: Validate macOS process ownership
-        if: runner.os == 'macOS'
-        run: cargo test --profile dev --locked -p terlan-process-owner
 
       - name: Validate target-native AOT consumers
         # Exact Compiler CI owns the Rust test suite. Platform jobs own the

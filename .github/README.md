@@ -228,6 +228,13 @@ idempotent vcpkg install with bounded backoff. A failed package download
 therefore cannot be hidden by a later successful PowerShell command or turn a
 short-lived edge failure into an immediate matrix failure.
 
+Release archive lanes disable those native-provider development libraries on
+macOS and Windows. Exact Compiler CI already owns provider tests; rebuilding
+OpenSSL, PostgreSQL, and pkgconf in every packaging lane duplicated that proof
+and consumed most of the platform job's fifteen-minute budget. The archive
+lanes retain compiler construction, package admission, binary smoke, and
+installer smoke on their native operating system.
+
 Release validation uses hosted runners only. It proves portable multicore
 correctness and retains the pinned multicore ThreadSanitizer report. Throughput
 benchmarks that depend on CPU quietness are diagnostic-only: they are never
