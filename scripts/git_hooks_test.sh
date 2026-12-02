@@ -727,6 +727,10 @@ check_driver="$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'make --no-print-directory rust-clippy-compiler-precommit-check' "$check_driver"
 test "$(grep -Fc 'make --no-print-directory rust-clippy-compiler-precommit-check' "$check_driver")" -eq 1
 test "$(grep -Fc 'make --no-print-directory rust-clippy-precommit-check' "$check_driver")" -eq 1
+grep -Fq 'clippy -p terlan --lib --features validation-union' \
+  "$(dirname "$driver")/../mk/code-quality.mk"
+grep -Fq 'clippy --workspace --lib --bins --features terlan/validation-union' \
+  "$(dirname "$driver")/../mk/code-quality.mk"
 grep -Fq 'if ! lane_has workspace; then' "$check_driver"
 grep -Fq 'early affected Rust lane passed: clippy' "$check_driver"
 grep -Fq 'early affected Rust lane failed: clippy' "$check_driver"
