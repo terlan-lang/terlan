@@ -76,6 +76,7 @@ pub preparation(paths: List[String]): Bool ->
 
 pub hook_policy(paths: List[String]): Bool ->
     affected(paths, ".githooks/", "")
+        or affected(paths, ".github/actions/setup-terlan-script-runner/", "")
         or affected(paths, "scripts/git_hooks", "")
         or affected(paths, "scripts/git_commit_message", "")
         or affected(paths, "scripts/publication_process_preflight_test.sh", "").
