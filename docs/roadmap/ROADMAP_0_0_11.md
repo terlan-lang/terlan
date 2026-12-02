@@ -1,6 +1,6 @@
 # Terlan 0.0.11 executable roadmap
 
-Status date: 2026-11-28
+Status date: 2026-12-03
 
 ## Outcome
 
@@ -98,7 +98,7 @@ application-level workarounds do not satisfy them.
   concurrent file replacement.
 - [ ] Add bounded, correlated, monitor-aware request/reply through a stable
   supervised service reference across physical process replacement.
-- [ ] Preserve concrete generic receiver identity through field projection,
+- [x] Preserve concrete generic receiver identity through field projection,
   chained receivers, imported trait results, and applied generic records.
 - [ ] Lower exhaustive products of receiver-returned options, branch-local
   options, and valid recursive union constructors without semantic-ID drift,
@@ -140,6 +140,13 @@ heads participate in output refinement, and NativeIR treats unresolved caller
 parameters as unknown while matching a known generic provider. The exported
 order fixture, four imported generic-trait execution fixtures, and focused Rust
 regressions pass with inferred and explicit calls.
+
+Generic specialization now carries evaluated receiver-result types through
+let bindings instead of substituting the receiver operation itself. The
+domain-neutral native regressions cover a projected generic field followed by
+two receiver calls, an imported trait result passed into an applied generic
+record, and an imported generic output whose receiver provider is resolved in
+another module.
 
 The compiler hook now activates one exact `validation-union` candidate before
 source contracts and reuses it for every focused `terlan` Rust-test lane.
