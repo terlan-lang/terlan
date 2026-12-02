@@ -11,3 +11,12 @@ pub package_fixture_reaches_a_silent_continuation(): Bool ->
             source.contains("std.vm.Process.yield_now()")
                 and not source.contains("release native continuation probe")
     }.
+
+@test
+pub package_fixture_honors_prebuilt_bootstrap_binaries(): Bool ->
+    case read_text("scripts/self_validation/TvmPackageInstallConsumerMain.terl") {
+        Err(_reason) -> false;
+        Ok(source) ->
+            source.contains("Environment.get(\"TERLAN_BOOTSTRAP_COMPILER\")")
+                and source.contains("Environment.get(\"TERLAN_BOOTSTRAP_VM\")")
+    }.

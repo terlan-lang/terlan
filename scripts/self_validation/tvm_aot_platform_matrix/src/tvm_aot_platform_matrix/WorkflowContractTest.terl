@@ -149,7 +149,8 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
 @test
 pub prebuilt_script_runner_retains_typed_validator_process_owner(): Bool ->
     when {
-        Ok(makefile) <- read_text("Makefile")
+        Ok(makefile) <- read_text("Makefile");
+        Ok(consumer) <- read_text("scripts/self_validation/TvmPackageInstallConsumerMain.terl")
     } else {
         Err(_reason) -> false
     };
@@ -163,7 +164,9 @@ pub prebuilt_script_runner_retains_typed_validator_process_owner(): Bool ->
     )
         and makefile.contains("TERLAN_BOOTSTRAP_COMPILER ?= target/debug/terlc")
         and makefile.contains("TERLAN_BOOTSTRAP_VM ?= target/debug/terlan-vm")
-        and makefile.contains("terlan-compiler-bootstrap: | terlan-build-owner-bootstrap").
+        and makefile.contains("terlan-compiler-bootstrap: | terlan-build-owner-bootstrap")
+        and consumer.contains("Environment.get(\"TERLAN_BOOTSTRAP_COMPILER\")")
+        and consumer.contains("Environment.get(\"TERLAN_BOOTSTRAP_VM\")").
 
 @test
 pub compiled_dependency_cache_survives_source_only_commits(): Bool ->
