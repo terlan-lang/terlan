@@ -276,6 +276,8 @@ jobs:
     needs: [revision, dependency-audit]
     if: ${{ needs.revision.outputs.reuse-release-evidence != 'true' }}
     timeout-minutes: 15
+    env:
+      RUST_MIN_STACK: "33554432"
     strategy:
       fail-fast: false
       matrix: &release-platform-matrix
@@ -284,26 +286,32 @@ jobs:
             runner: ubuntu-22.04
             archive: terlc-linux-x86_64.tar.gz
             suffix: ""
+            native-providers: "true"
           - target: linux-aarch64
             runner: ubuntu-24.04-arm
             archive: terlc-linux-aarch64.tar.gz
             suffix: ""
+            native-providers: "true"
           - target: macos-x86_64
             runner: macos-15-intel
             archive: terlc-macos-x86_64.tar.gz
             suffix: ""
+            native-providers: "false"
           - target: macos-aarch64
             runner: macos-15
             archive: terlc-macos-aarch64.tar.gz
             suffix: ""
+            native-providers: "false"
           - target: windows-x86_64
             runner: windows-2025
             archive: terlc-windows-x86_64.zip
             suffix: ".exe"
+            native-providers: "false"
           - target: windows-aarch64
             runner: windows-11-arm
             archive: terlc-windows-aarch64.zip
             suffix: ".exe"
+            native-providers: "false"
 
     steps:
       - name: Checkout
@@ -366,8 +374,6 @@ jobs:
     needs: [revision, dependency-audit, platform-build]
     if: ${{ needs.revision.outputs.reuse-release-evidence != 'true' }}
     timeout-minutes: 15
-    env:
-      RUST_MIN_STACK: "33554432"
     strategy:
       fail-fast: false
       matrix: *release-platform-matrix
@@ -377,6 +383,12 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+
+      - name: Install target-native dependencies
+        uses: ./.github/actions/setup-native-dependencies
+        with:
+          target: ${{ matrix.target }}
+          native-providers: ${{ matrix.native-providers }}
 
       - name: Setup Terlan release scripts
         id: script-runner
