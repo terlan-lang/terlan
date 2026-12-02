@@ -1,7 +1,17 @@
-/** Positive and negative production parity-marker contracts. */
+/**
+ * Positive and negative production parity-marker contracts.
+ */
 module self_host.ProductionGateMarkerTest.
 
 import self_host.ProductionGateMarker.
+import std.core.Result.
+import std.io.File.
+
+cleanup(reference: String, candidate: String, marker: String): Unit ->
+    let _reference_removed = File.delete(reference);
+    let _candidate_removed = File.delete(candidate);
+    let _marker_removed = File.delete(marker);
+    Unit.
 
 @test
 pub identical_non_empty_evidence_is_equivalent(): Bool ->
@@ -14,3 +24,43 @@ pub empty_evidence_is_not_authoritative(): Bool ->
 @test
 pub differing_evidence_is_not_authoritative(): Bool ->
     not ProductionGateMarker.equivalent("reference", "candidate").
+
+@test
+pub identical_files_publish_complete_marker(): Bool ->
+    let reference = "target/production-gate-marker-identical-reference.txt";
+    let candidate = "target/production-gate-marker-identical-candidate.txt";
+    let marker = "target/production-gate-marker-identical.marker";
+    cleanup(reference, candidate, marker);
+    let prepared =
+        File.write_text(reference, "canonical\n").is_ok()
+            and File.write_text(candidate, "canonical\n").is_ok();
+    let admitted = prepared and ProductionGateMarker.run(reference, candidate, marker);
+    let marker_text = File.read_text(marker).with_default("");
+    let _cleaned = cleanup(reference, candidate, marker);
+    admitted and marker_text == "complete\n".
+
+@test
+pub differing_files_invalidate_stale_complete_marker(): Bool ->
+    let reference = "target/production-gate-marker-different-reference.txt";
+    let candidate = "target/production-gate-marker-different-candidate.txt";
+    let marker = "target/production-gate-marker-different.marker";
+    cleanup(reference, candidate, marker);
+    let prepared =
+        File.write_text(reference, "reference\n").is_ok()
+            and File.write_text(candidate, "candidate\n").is_ok()
+            and File.write_text(marker, "complete\n").is_ok();
+    let rejected = prepared and not ProductionGateMarker.run(reference, candidate, marker);
+    let marker_text = File.read_text(marker).with_default("");
+    let _cleaned = cleanup(reference, candidate, marker);
+    rejected and marker_text == "pending\n".
+
+@test
+pub empty_files_cannot_complete_gate(): Bool ->
+    let reference = "target/production-gate-marker-empty-reference.txt";
+    let candidate = "target/production-gate-marker-empty-candidate.txt";
+    let marker = "target/production-gate-marker-empty.marker";
+    cleanup(reference, candidate, marker);
+    let prepared = File.write_text(reference, "").is_ok() and File.write_text(candidate, "").is_ok();
+    let rejected = prepared and not ProductionGateMarker.run(reference, candidate, marker);
+    let _cleaned = cleanup(reference, candidate, marker);
+    rejected.
