@@ -309,6 +309,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Setup Terlan release scripts
+        id: script-runner
+        uses: ./.github/actions/setup-terlan-script-runner
+        with:
+          allow-compatible-fallback: "true"
+
       - name: Install target-native dependencies
         uses: ./.github/actions/setup-native-dependencies
         with:
@@ -332,6 +338,9 @@ jobs:
         run: make tvm-aot-platform-target-check
         env:
           TERLAN_MATRIX_TARGET: ${{ matrix.target }}
+          TERLAN_SCRIPT_RUNNER_PREBUILT: "1"
+          TERLAN_BOOTSTRAP_COMPILER: target/script-runner/terlc
+          TERLAN_BOOTSTRAP_VM: target/script-runner/terlan-vm
 
       # The target validator has already built, packaged, smoked, and installer-
       # smoked this exact archive. Rebuilding it here duplicated the release

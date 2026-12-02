@@ -253,11 +253,14 @@ fixture_source(): String ->
         [
             "module release_validation.Main.\n\n",
             "pub main(): Bool ->\n",
-            "    true.\n\n",
-            "continuation_probe(): Unit ->\n",
-            "    std.io.Console.println(\"release native continuation probe\").\n",
+            "    let _yielded = std.vm.Process.yield_now();\n",
+            "    true.\n",
         ],
     ).
+
+pub fixture_has_reachable_silent_continuation(): Bool ->
+    let fixture = fixture_source();
+    fixture.contains("std.vm.Process.yield_now()") and not fixture.contains("println").
 
 is_tvm(path: String): Bool ->
     String.ends_with(path, ".tvm").
@@ -860,6 +863,7 @@ self_test(): Bool ->
         schema != "terlan.vm.native-support-bundle.v1" -> failure("self_test", "JSON string projection failed");
         epoch != 1 -> failure("self_test", "JSON integer projection failed");
         replace_tvm_suffix("fixture.tvm", ".json") != "fixture.json" -> failure("self_test", "suffix replacement failed");
+        not fixture_has_reachable_silent_continuation() -> failure("self_test", "fixture continuation contract failed");
         true -> true
     }.
 

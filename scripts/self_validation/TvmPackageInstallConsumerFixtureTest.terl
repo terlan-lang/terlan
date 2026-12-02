@@ -1,0 +1,13 @@
+module scripts.self_validation.TvmPackageInstallConsumerFixtureTest.
+
+import std.core.Result.{Err, Ok}.
+import std.io.File.{read_text}.
+
+@test
+pub package_fixture_reaches_a_silent_continuation(): Bool ->
+    case read_text("scripts/self_validation/TvmPackageInstallConsumerMain.terl") {
+        Err(_reason) -> false;
+        Ok(source) ->
+            source.contains("std.vm.Process.yield_now()")
+                and not source.contains("release native continuation probe")
+    }.
