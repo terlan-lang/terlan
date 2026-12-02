@@ -760,6 +760,115 @@ pub demo(): List[Int] ->\n\
     );
 }
 
+/// Importing a type admits its provider's qualified static operations without
+/// turning those operations into unqualified function imports.
+#[test]
+fn type_import_exposes_only_the_provider_operation_namespace() {
+    let interface_source = "\
+module fixture.Contract.\n\
+pub type Contract = Int.\n\
+pub answer(): Contract.\n\
+";
+    let qualified = check_syntax_output_with_interface(
+        "\
+module type_import_static_operation.\n\
+import type fixture.Contract.\n\
+pub demo(): Int -> Contract.answer().\n\
+",
+        interface_source,
+    );
+    assert!(qualified.is_empty(), "diagnostics: {qualified:?}");
+
+    let provider =
+        parse_interface_module_as_syntax_output(interface_source).expect("type provider interface");
+    let unqualified = parse_module_as_syntax_output(
+        "\
+module type_import_unqualified_operation.\n\
+import type fixture.Contract.\n\
+pub demo(): Int -> answer().\n\
+",
+    )
+    .expect("type-only consumer");
+    let interfaces = HashMap::from([(
+        provider.module_name.clone(),
+        syntax_module_output_to_interface(&provider),
+    )]);
+    assert!(!collect_syntax_import_maps(&unqualified, &interfaces)
+        .function_imports
+        .contains_key("answer"));
+}
+
+#[test]
+fn imported_member_type_does_not_shadow_same_provider_trait() {
+    let provider = parse_interface_module_as_syntax_output(
+        "module fixture.Ordering.\n\
+         pub type Comparison = Int.\n\
+         pub trait Ordering[T] { compare(left: T, right: T): Comparison. }.\n",
+    )
+    .expect("ordering provider interface");
+    let consumer = parse_module_as_syntax_output(
+        "module fixture.Consumer.\n\
+         import fixture.Ordering.{Ordering}.\n\
+         import type fixture.Ordering.Comparison.\n\
+         pub compare[T](left: T, right: T)[Ordering[T]]: Comparison ->\n\
+             Ordering.compare(left, right).\n",
+    )
+    .expect("ordering consumer");
+    let interfaces = HashMap::from([(
+        provider.module_name.clone(),
+        syntax_module_output_to_interface(&provider),
+    )]);
+    let imports = collect_syntax_import_maps(&consumer, &interfaces);
+
+    assert!(
+        !imports.module_aliases.contains_key("Ordering"),
+        "{imports:?}"
+    );
+    assert_eq!(
+        imports.module_aliases.get("Comparison").map(String::as_str),
+        Some("fixture.Ordering")
+    );
+}
+
+#[test]
+fn imported_member_type_does_not_shadow_explicit_module() {
+    let response = parse_interface_module_as_syntax_output(
+        "module fixture.Response.\n\
+         pub type Response = Int.\n\
+         pub text(body: String): Response.\n",
+    )
+    .expect("response interface");
+    let alternate = parse_interface_module_as_syntax_output(
+        "module alternate.Response.\n\
+         pub type Response = Int.\n\
+         pub text(body: String): Response.\n",
+    )
+    .expect("alternate response interface");
+    let consumer = parse_module_as_syntax_output(
+        "module fixture.Consumer.\n\
+         import fixture.Response.\n\
+         import type alternate.Response.{Response}.\n\
+         pub demo(): Response -> Response.text(\"body\").\n",
+    )
+    .expect("response consumer");
+    let interfaces = HashMap::from([
+        (
+            response.module_name.clone(),
+            syntax_module_output_to_interface(&response),
+        ),
+        (
+            alternate.module_name.clone(),
+            syntax_module_output_to_interface(&alternate),
+        ),
+    ]);
+    let imports = collect_syntax_import_maps(&consumer, &interfaces);
+
+    assert_eq!(
+        imports.module_aliases.get("Response").map(String::as_str),
+        Some("fixture.Response")
+    );
+}
+
 #[test]
 fn module_with_same_named_trait_keeps_ordinary_functions_importable() {
     let interface = "module fixture.Callable.\n\

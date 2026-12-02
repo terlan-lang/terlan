@@ -634,8 +634,24 @@ ensure_quality_tools() {
 }
 ensure_orchestrator() {
   if [[ "$orchestrator_ready" == false ]]; then
-    local source digest directory temporary
+    local source digest directory temporary input_key input_receipt temporary_receipt exact_inputs
     echo 'pre-commit: link the exact staged test orchestrator'
+    input_key="$({
+      printf '%s\n' terlan-staged-test-orchestrator-v1
+      git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo \
+        crates/terlan-test-orchestrator crates/terlan-process-owner
+    } | git hash-object --stdin)"
+    input_receipt="$CARGO_TARGET_DIR/.terlan-test-orchestrator-input"
+    exact_inputs=false
+    if [[ -f "$input_receipt" && ! -L "$input_receipt" ]] \
+      && [[ $(wc -l < "$input_receipt") == 1 ]] \
+      && [[ $(sed -n '1p' "$input_receipt") == "$input_key" ]]; then
+      exact_inputs=true
+    fi
+    if [[ "$exact_inputs" == false ]]; then
+      echo 'pre-commit: invalidate stale test orchestrator package artifacts'
+      cargo clean --locked -p terlan-test-orchestrator
+    fi
     cargo build --locked -p terlan-test-orchestrator
     source="$CARGO_TARGET_DIR/debug/terlan-test-orchestrator"
     digest=$(sha256sum "$source" | awk '{print $1}')
@@ -648,6 +664,9 @@ ensure_orchestrator() {
       install -m 755 "$source" "$temporary"
       mv "$temporary" "$orchestrator_path"
     fi
+    temporary_receipt=$(mktemp "$CARGO_TARGET_DIR/.terlan-test-orchestrator-input.XXXXXX")
+    printf '%s\n' "$input_key" > "$temporary_receipt"
+    mv "$temporary_receipt" "$input_receipt"
     orchestrator_ready=true
   fi
 }

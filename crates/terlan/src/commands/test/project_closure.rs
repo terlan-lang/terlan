@@ -15,20 +15,20 @@ use terlan_native_planning::{SourceModule, SourceModuleIndex};
 use super::execution::{TestCompiledModule, TestProjectContext};
 use super::project_context::test_target_profile_options;
 
-/// Prepares interfaces only for project modules imported by one focused test.
+/// Prepares interfaces for project modules referenced by one focused test.
 ///
 /// Inputs:
 /// - The project source roots and cache from `context`.
 /// - The active compiler `state` and focused test source.
 ///
 /// Output:
-/// - Current interfaces for the test's transitive project import closure, or
+/// - Current interfaces for the test's transitive project dependency closure, or
 ///   the first source-layout, duplicate-module, parse, or interface error.
 ///
 /// Transformation:
 /// - Indexes module paths without parsing unused sources, prefers an explicit
 ///   `.terli` sibling, expands grouped imports into possible sibling providers,
-///   traverses imports breadth-first, and prepares selected files grouped by
+///   follows imports and qualified references breadth-first, and prepares files grouped by
 ///   their original source-root order.
 pub(super) fn prepare_project_source_interface_closure(
     context: &TestProjectContext,
@@ -38,7 +38,13 @@ pub(super) fn prepare_project_source_interface_closure(
 ) -> Result<(), String> {
     let started = Instant::now();
     let syntax = crate::formal_pipeline::parse_source_as_syntax_output(test_path, test_source)
-        .map_err(|error| format!("cannot parse focused test imports: {error:?}"))?;
+        .map_err(|error| {
+            crate::formal_pipeline::render_source_parse_error(
+                test_path,
+                &error,
+                state.diagnostic_format,
+            )
+        })?;
     let mut sources = Vec::new();
     let mut discovered = 0_usize;
     for root in &context.compilation_source_roots {
@@ -65,15 +71,16 @@ pub(super) fn prepare_project_source_interface_closure(
         }
         let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&path, &source)
             .map_err(|error| {
-                format!(
-                    "cannot parse focused import `{}`: {error:?}",
-                    module.identity
+                crate::formal_pipeline::render_source_parse_error(
+                    &path,
+                    &error,
+                    state.diagnostic_format,
                 )
             })?;
-        Ok::<_, String>(syntax_module_imports(&syntax))
+        Ok::<_, String>(syntax_module_dependencies(&syntax))
     };
     let selected_sources =
-        sources.transitive_closure(syntax_module_imports(&syntax), &mut load_imports)?;
+        sources.transitive_closure(syntax_module_dependencies(&syntax), &mut load_imports)?;
     let mut selected = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
     for module in selected_sources {
         selected.entry(module.root).or_default().push(module.path);
@@ -139,8 +146,10 @@ fn cached_module_imports(
     )
 }
 
-fn syntax_module_imports(syntax: &crate::terlan_syntax::SyntaxModuleOutput) -> Vec<String> {
-    crate::commands::source_layout::syntax_module_source_provider_identities(syntax)
+fn syntax_module_dependencies(syntax: &crate::terlan_syntax::SyntaxModuleOutput) -> Vec<String> {
+    crate::formal_pipeline::source_dependency_modules(syntax)
+        .into_iter()
+        .collect()
 }
 
 /// Compiles every project module for directory and coverage test suites.
@@ -642,6 +651,77 @@ mod tests {
         .expect("prepare grouped sibling closure");
 
         assert!(cache.join("app.Child.typi").is_file());
+    }
+
+    #[test]
+    fn focused_interface_preparation_follows_qualified_calls_without_imports() {
+        let fixture = tempfile::tempdir().expect("qualified dependency fixture");
+        let root = fixture.path().join("src");
+        let cache = fixture.path().join("cache");
+        fs::create_dir_all(root.join("app")).expect("source layout");
+        for (name, source) in [
+            (
+                "Main",
+                "module app.Main.\npub value(): Int -> app.Leaf.value().\n",
+            ),
+            ("Leaf", "module app.Leaf.\npub value(): Int -> 7.\n"),
+            ("Unused", "module app.Unused.\npub broken(: Int -> 0.\n"),
+        ] {
+            fs::write(root.join(format!("app/{name}.terl")), source).expect("project source");
+        }
+
+        prepare_project_source_interface_closure(
+            &context(&root, &cache),
+            &state(&cache),
+            "FocusedTest.terl",
+            "module app.FocusedTest.\n@test\npub works(): Bool -> app.Main.value() == 7.\n",
+        )
+        .expect("prepare qualified dependency closure");
+
+        assert!(cache.join("app.Main.typi").is_file());
+        assert!(cache.join("app.Leaf.typi").is_file());
+        assert!(!cache.join("app.Unused.typi").exists());
+    }
+
+    #[test]
+    fn focused_import_syntax_errors_show_the_source_and_repair() {
+        let fixture = tempfile::tempdir().expect("parse diagnostic fixture");
+        let root = fixture.path().join("src");
+        let cache = fixture.path().join("cache");
+        fs::create_dir_all(root.join("app")).expect("source layout");
+        let path = root.join("app/Main.terl");
+        fs::write(&path, "module app.Main.\npub value(): Int -> 1").expect("source");
+
+        let error = prepare_project_source_interface_closure(
+            &context(&root, &cache),
+            &state(&cache),
+            "FocusedTest.terl",
+            "module app.FocusedTest.\nimport app.Main.\n",
+        )
+        .expect_err("missing period must fail");
+
+        assert!(
+            error.contains("expected `.` after this declaration"),
+            "{error}"
+        );
+        assert!(error.contains(&path.display().to_string()), "{error}");
+        assert!(error.contains("pub value(): Int -> 1"), "{error}");
+        assert!(!error.contains("Span {"), "{error}");
+        assert!(!error.contains("Parse("), "{error}");
+
+        let mut json_state = state(&cache);
+        json_state.diagnostic_format = crate::DiagnosticFormat::Json;
+        let json_error = prepare_project_source_interface_closure(
+            &context(&root, &cache),
+            &json_state,
+            "FocusedTest.terl",
+            "module app.FocusedTest.\nimport app.Main.\n",
+        )
+        .expect_err("JSON parse diagnostic must fail");
+        let diagnostic: serde_json::Value =
+            serde_json::from_str(&json_error).expect("JSON parse diagnostic");
+        assert_eq!(diagnostic["kind"], "parse_error");
+        assert_eq!(diagnostic["path"], path.display().to_string());
     }
 
     #[test]

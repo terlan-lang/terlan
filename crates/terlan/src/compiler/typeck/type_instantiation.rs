@@ -84,7 +84,14 @@ fn remap_function_scheme(
     first_var: TypeVarId,
     map: &mut HashMap<TypeVarId, TypeVarId>,
 ) -> FunctionScheme {
-    let mut next_var = first_var;
+    // Function schemes allocate declared generic variables in declaration
+    // order. Reserve that order before walking expanded parameter and result
+    // shapes: aliases such as Result[Value, Failure] may expose Failure before
+    // Value structurally, but must never reorder explicit type arguments.
+    for declared in 0..scheme.generic_params.len() {
+        map.entry(declared).or_insert(first_var + declared);
+    }
+    let mut next_var = first_var + scheme.generic_params.len();
 
     let mut remap = |id: &TypeVarId| -> TypeVarId {
         if let Some(remapped) = map.get(id) {

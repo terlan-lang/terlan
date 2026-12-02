@@ -752,6 +752,55 @@ pub (output: Output) value(): Int -> output.value.
     ]);
 }
 
+/// Generic provider binders cannot capture same-named helper output binders.
+#[test]
+fn imported_generic_provider_specializes_result_layout() {
+    super::super::super::source_constructor_test::check_sources(&[
+        r#"
+module generic_result.Consumer.
+import generic_result.Contract.{Lookup}.
+import generic_result.Provider.{Provider}.
+import std.core.Result.{Ok}.
+import type generic_result.Contract.{Lookup}.
+import type generic_result.Provider.{Failure, Provider}.
+import type std.core.Result.{Result}.
+resolve[ProviderType, Value, FailureType](
+    provider: ProviderType,
+)[Lookup[ProviderType, Value, FailureType]]: Result[Value, FailureType] ->
+    Lookup.lookup(provider).
+pub check(): Bool ->
+    when { Ok(value) <- resolve(Provider(42)) } else {
+        _ -> false
+    };
+    value == 42.
+"#,
+        r#"
+module generic_result.Contract.
+import type std.core.Result.{Result}.
+pub trait Lookup[ProviderType, Value, FailureType] {
+    lookup(provider: ProviderType): Result[Value, FailureType].
+}.
+"#,
+        r#"
+module generic_result.Provider.
+import generic_result.Contract.
+import std.core.Result.{Ok}.
+import type generic_result.Contract.{Lookup}.
+import type std.core.Result.{Result}.
+pub type Failure: Int = REJECTED = 0.
+pub struct Provider[Value] implements Lookup[Provider[Value], Value, Failure] {
+    stored: Value,
+}.
+pub constructor Provider[Value] {
+    (value: Value): Provider[Value] -> Provider {stored: value}
+}.
+pub (provider: Provider[Value]) lookup(): Result[Value, Failure] ->
+    Ok(provider.stored).
+"#,
+        include_str!("../../../../../../std/core/Result.terl"),
+    ]);
+}
+
 /// Selecting a trait template must not bypass its generic argument constraints.
 #[test]
 fn explicit_generic_trait_method_checks_arguments_during_specialization() {
