@@ -109,12 +109,20 @@ target_directory(root: String): String ->
     }.
 
 compiler_path(root: String): String ->
-    let host = Platform.current();
-    child(target_directory(root), String.append("debug/terlc", host.executable_suffix)).
+    case Environment.get("TERLAN_BOOTSTRAP_COMPILER") {
+        Some(value) -> value;
+        None ->
+            let host = Platform.current();
+            child(target_directory(root), String.append("debug/terlc", host.executable_suffix))
+    }.
 
 vm_path(root: String): String ->
-    let host = Platform.current();
-    child(target_directory(root), String.append("debug/terlan-vm", host.executable_suffix)).
+    case Environment.get("TERLAN_BOOTSTRAP_VM") {
+        Some(value) -> value;
+        None ->
+            let host = Platform.current();
+            child(target_directory(root), String.append("debug/terlan-vm", host.executable_suffix))
+    }.
 
 bounded_command(
     root: String,
