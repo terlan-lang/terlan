@@ -1,26 +1,51 @@
-/** Positive and negative bootstrap identity contracts. */
+/**
+ * Positive and negative bootstrap identity contracts.
+ */
 module self_host.ProductionArtifactIdentityTest.
 
 import self_host.ProductionArtifactIdentity.
-import std.core.String.
+import std.core.{Result, String}.
+import std.io.File.
+
+cleanup(artifact_path: String, identity_path: String): Unit ->
+    let _artifact_removed = File.delete(artifact_path);
+    let _identity_removed = File.delete(identity_path);
+    Unit.
 
 @test
 pub non_empty_artifact_has_prefixed_identity(): Bool ->
-    String.starts_with(
-        ProductionArtifactIdentity.identity("canonical-artifact"),
-        "sha256:",
-    ).
+    String.starts_with(ProductionArtifactIdentity.identity("canonical-artifact"), "sha256:").
 
 @test
 pub equal_artifacts_have_equal_identities(): Bool ->
-    ProductionArtifactIdentity.identity("canonical-artifact") ==
-        ProductionArtifactIdentity.identity("canonical-artifact").
+    ProductionArtifactIdentity.identity("canonical-artifact") == ProductionArtifactIdentity.identity("canonical-artifact").
 
 @test
 pub distinct_artifacts_have_distinct_identities(): Bool ->
-    ProductionArtifactIdentity.identity("canonical-artifact-a") !=
-        ProductionArtifactIdentity.identity("canonical-artifact-b").
+    ProductionArtifactIdentity.identity("canonical-artifact-a") != ProductionArtifactIdentity.identity("canonical-artifact-b").
 
 @test
 pub empty_artifact_has_no_identity(): Bool ->
     ProductionArtifactIdentity.identity("") == "".
+
+@test
+pub file_identity_is_streamed_and_prefixed(): Bool ->
+    let artifact_path = "target/production-artifact-identity-test.txt";
+    let identity_path = "target/production-artifact-identity-test.sha256";
+    cleanup(artifact_path, identity_path);
+    let created = File.write_text(artifact_path, "canonical-artifact").is_ok();
+    let written = created and ProductionArtifactIdentity.write(artifact_path, identity_path);
+    let evidence = File.read_text(identity_path).with_default("");
+    let _cleaned = cleanup(artifact_path, identity_path);
+    written and evidence == ProductionArtifactIdentity.identity("canonical-artifact") + "\n".
+
+@test
+pub failed_identity_removes_stale_output(): Bool ->
+    let artifact_path = "target/production-artifact-identity-missing.txt";
+    let identity_path = "target/production-artifact-identity-stale.sha256";
+    cleanup(artifact_path, identity_path);
+    let stale_created = File.write_text(identity_path, "stale").is_ok();
+    let rejected = not ProductionArtifactIdentity.write(artifact_path, identity_path);
+    let stale_removed = not File.exists(identity_path);
+    let _cleaned = cleanup(artifact_path, identity_path);
+    stale_created and rejected and stale_removed.
