@@ -104,10 +104,13 @@ jobs:
           quality-programs-required: ${{ inputs.rust_format || inputs.terlan_style }}
       - name: Check Rust lint allowance policy
         if: ${{ inputs.rust_format }}
+        env:
+          BASE_REVISION: ${{ inputs.base_revision }}
+          HEAD_REVISION: ${{ inputs.head_revision }}
         run: |
           ${{ steps.script-runner.outputs.vm }} run \
             ${{ steps.script-runner.outputs.rust-quality-image }} \
-            --script-eval -- lint-allowance-check
+            --script-eval -- lint-allowance-revision-check "$BASE_REVISION" "$HEAD_REVISION"
       - name: Check Rust file size policy
         if: ${{ inputs.rust_format }}
         env:

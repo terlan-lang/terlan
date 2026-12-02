@@ -56,8 +56,11 @@ struct InlineRationale {
 header(): String -> "path\tline\tlints\tclassification\tstatus\towner\texpires\trationale".
 
 @pure
+registry_relative_path(): String -> "docs/quality/RUST_LINT_ALLOWANCES.tsv".
+
+@pure
 registry_path(root: String): String ->
-    SourceInventory.child(root, "docs/quality/RUST_LINT_ALLOWANCES.tsv").
+    SourceInventory.child(root, registry_relative_path()).
 
 @pure
 key(path: String, line: Int, lints: String): String ->
@@ -601,6 +604,39 @@ pub check(root: String): Bool ->
 pub check_changed(root: String, paths: List[String]): Bool ->
     check_loaded(root, load_allowances_at(root, paths, List[Allowance]()), Some(paths)).
 
+@pure
+registry_changed(paths: List[String]): Bool ->
+    case paths {
+        [] -> false;
+        [path | rest] -> path == registry_relative_path() or registry_changed(rest)
+    }.
+
+@pure
+rust_paths(paths: List[String]): List[String] ->
+    case paths {
+        [] -> [];
+        [path | rest] ->
+            if {
+                path.ends_with(".rs") -> [path | rust_paths(rest)];
+                true -> rust_paths(rest)
+            }
+    }.
+
+pub check_changed_revisions(root: String, base: String, head: String): Bool ->
+    let discovery =
+        SourceInventory.discover_changed_matching(
+            root,
+            base,
+            head,
+            ["*.rs", registry_relative_path()],
+        );
+    if {
+        not discovery.valid -> let _printed = eprintln(String.concat(["[rust-lint-allowances] failure: ", discovery.message]));
+        false;
+        registry_changed(discovery.paths) -> check(root);
+        true -> check_changed(root, rust_paths(discovery.paths))
+    }.
+
 write_registry(path: String, rendered: String, count: Int): Bool ->
     case File.write_text(path, rendered) {
         Ok(_written) ->
@@ -711,6 +747,7 @@ pub self_test(): Bool ->
     let combined_registry = parse_registry(render_registry(List.concat(values, other_values)));
     let changed_complete = validate_changed(values, combined_registry, ["src/lib.rs"]);
     let changed_stale = validate_changed([], combined_registry, ["src/lib.rs"]);
+    let incremental_paths = rust_paths(["README.md", "src/lib.rs", registry_relative_path(), "tests/value.rs"]);
     if {
         not RustAllowances.self_test() -> let _printed =
             eprintln(
@@ -730,6 +767,16 @@ pub self_test(): Bool ->
         not contains_diagnostic(changed_stale, "stale allowance registry row") -> let _printed =
             eprintln(
                 "error[rust_quality.lint_allowances.self_test.changed_stale]: changed path removal was accepted",
+            );
+        false;
+        registry_changed(["src/lib.rs"]) or not registry_changed([registry_relative_path()]) -> let _printed =
+            eprintln(
+                "error[rust_quality.lint_allowances.self_test.registry_scope]: registry change scope drifted",
+            );
+        false;
+        incremental_paths != ["src/lib.rs", "tests/value.rs"] -> let _printed =
+            eprintln(
+                "error[rust_quality.lint_allowances.self_test.incremental_paths]: non-Rust paths reached incremental validation",
             );
         false;
         not contains_diagnostic(validate(values, empty), "unclassified allowance") -> let _printed =

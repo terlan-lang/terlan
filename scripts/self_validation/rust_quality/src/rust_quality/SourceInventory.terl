@@ -251,19 +251,28 @@ pub discover_visible(root: String, patterns: List[String]): SourceDiscovery ->
         None -> discovery_failure("could not discover visible workspace paths")
     }.
 
+pub discover_changed_matching(
+    root: String,
+    base: String,
+    head: String,
+    patterns: List[String],
+): SourceDiscovery ->
+    let arguments =
+        List.concat(
+            ["diff", "--no-renames", "--diff-filter=ACMRT", "--name-only", base, head, "--"],
+            patterns,
+        );
+    case run_text(root, "git", arguments) {
+        Some(source) -> SourceDiscovery(valid = true, paths = nonempty_lines(source), message = "");
+        None -> discovery_failure("could not discover changed workspace sources")
+    }.
+
 /**
  * Discovers only live Rust sources changed between two validated revisions.
  * Deleted files cannot violate the candidate's size policy and are omitted.
  */
 pub discover_changed(root: String, base: String, head: String): SourceDiscovery ->
-    case run_text(
-        root,
-        "git",
-        ["diff", "--no-renames", "--diff-filter=ACMRT", "--name-only", base, head, "--", "*.rs"],
-    ) {
-        Some(source) -> SourceDiscovery(valid = true, paths = nonempty_lines(source), message = "");
-        None -> discovery_failure("could not discover changed Rust sources")
-    }.
+    discover_changed_matching(root, base, head, ["*.rs"]).
 
 @pure
 path_component_is(path: String, expected: String): Bool ->

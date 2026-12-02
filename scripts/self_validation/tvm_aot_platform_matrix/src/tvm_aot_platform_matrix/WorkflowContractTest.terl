@@ -221,7 +221,7 @@ pub source_preflight_never_compiles_rust_tests(): Bool ->
         and workflow.contains("name: Check Rust file size policy\n        if: $")
         and workflow.contains("file-headroom-changed-check \"$BASE_REVISION\" \"$HEAD_REVISION\"")
         and workflow.contains("steps.script-runner.outputs.rust-quality-image")
-        and workflow.contains("lint-allowance-check")
+        and workflow.contains("lint-allowance-revision-check \"$BASE_REVISION\" \"$HEAD_REVISION\"")
         and not workflow.contains("cargo test")
         and not workflow.contains("cache-build: \"true\"")
         and workflow.contains("cache-registry: \"false\"")

@@ -756,7 +756,7 @@ pub source_preflight_text_valid(workflow: String, makefile: String): Bool ->
     [
         "timeout-minutes: 30",
         "steps.script-runner.outputs.rust-quality-image",
-        "lint-allowance-check",
+        "lint-allowance-revision-check \"$BASE_REVISION\" \"$HEAD_REVISION\"",
         "if: \${{ inputs.generated }}",
         "generated_summaries:",
         "generated_js_bindings:",
