@@ -287,7 +287,18 @@ fn wait_for_completion(
     processes: &mut VmProcessTable,
     scheduler: &mut VmScheduler,
 ) -> VmCapabilityWorkerCompletion {
-    let deadline = Instant::now() + Duration::from_secs(1);
+    wait_for_completion_with_timeout(client, timers, processes, scheduler, Duration::from_secs(1))
+}
+
+/// Polls one asynchronous worker event with an explicit wall-clock test bound.
+fn wait_for_completion_with_timeout(
+    client: &mut VmCapabilityWorkerClient,
+    timers: &mut VmTimerTable,
+    processes: &mut VmProcessTable,
+    scheduler: &mut VmScheduler,
+    timeout: Duration,
+) -> VmCapabilityWorkerCompletion {
+    let deadline = Instant::now() + timeout;
     loop {
         if let Some(completion) = client
             .poll(&mut VmCapabilityWorkerRuntime {
@@ -301,7 +312,7 @@ fn wait_for_completion(
         }
         assert!(
             Instant::now() < deadline,
-            "worker response did not reach the VM"
+            "worker response did not reach the VM within {timeout:?}"
         );
         std::thread::yield_now();
     }

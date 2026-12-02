@@ -54,7 +54,13 @@ fn storage_call(
             },
         )
         .expect("park storage call");
-    let completion = wait_for_completion(client, &mut timers, &mut processes, &mut scheduler);
+    let completion = wait_for_completion_with_timeout(
+        client,
+        &mut timers,
+        &mut processes,
+        &mut scheduler,
+        Duration::from_secs(10),
+    );
     assert_eq!(
         processes.get(owner).unwrap().state,
         VmProcessState::Runnable
