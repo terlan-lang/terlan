@@ -42,8 +42,25 @@ runs:
       id: identity
       shell: bash
       run: |
-        key="${RUNNER_OS}-${RUNNER_ARCH}-terlan-script-runner-v5-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'crates/**/*.rs', '!crates/**/*_test.rs', '!crates/**/*_tests.rs', '!crates/**/*_test/**/*.rs', '!crates/**/*_tests/**/*.rs', '!crates/**/test/**/*.rs', '!crates/**/tests/**/*.rs') }}"
+        platform="${ImageOS:-}"
+        if [[ -z "$platform" ]]; then
+          case "$RUNNER_OS" in
+            Linux)
+              platform=$(. /etc/os-release && printf '%s-%s' "$ID" "$VERSION_ID")
+              ;;
+            macOS)
+              platform="macos-$(sw_vers -productVersion)"
+              ;;
+            Windows)
+              platform="${OS:-windows}"
+              ;;
+          esac
+        fi
+        platform=$(printf '%s' "$platform" | tr -c 'A-Za-z0-9._-' '-')
+        prefix="${RUNNER_OS}-${RUNNER_ARCH}-${platform}-terlan-script-runner-v6-"
+        key="${prefix}${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'crates/**/*.rs', '!crates/**/*_test.rs', '!crates/**/*_tests.rs', '!crates/**/*_test/**/*.rs', '!crates/**/*_tests/**/*.rs', '!crates/**/test/**/*.rs', '!crates/**/tests/**/*.rs') }}"
         echo "key=$key" >> "$GITHUB_OUTPUT"
+        echo "restore-prefix=$prefix" >> "$GITHUB_OUTPUT"
         echo "classifier-sources=${{ hashFiles('std/**/*.terl', 'std/**/*.terli', 'scripts/ci/scripts/ClassifyChanges.terls', 'scripts/ci/src/ci/ChangeClassifier.terl') }}" >> "$GITHUB_OUTPUT"
         echo "program-sources=${{ hashFiles('std/**/*.terl', 'std/**/*.terli', 'scripts/ci/scripts/CheckRustFormatting.terls', 'scripts/ci/scripts/CheckTerlanStyle.terls', 'scripts/ci/src/ci/FormattingTools.terl', 'scripts/ci/src/ci/RustFormatting.terl', 'scripts/ci/src/ci/TerlanStyle.terl', 'scripts/self_validation/rust_quality/**/*.terl', 'scripts/self_validation/rust_quality/**/*.terls', 'scripts/self_validation/rust_quality/terlan.toml') }}" >> "$GITHUB_OUTPUT"
 
@@ -56,9 +73,7 @@ runs:
           target/script-runner/terlan-vm
         key: ${{ steps.identity.outputs.key }}
         restore-keys: |
-          ${{ inputs.allow-compatible-fallback == 'true' && format('{0}-{1}-terlan-script-runner-v5-', runner.os, runner.arch) || '' }}
-          ${{ inputs.allow-compatible-fallback == 'true' && format('{0}-{1}-terlan-script-runner-v4-', runner.os, runner.arch) || '' }}
-          ${{ inputs.allow-compatible-fallback == 'true' && format('{0}-{1}-terlan-script-runner-v3-', runner.os, runner.arch) || '' }}
+          ${{ inputs.allow-compatible-fallback == 'true' && steps.identity.outputs.restore-prefix || '' }}
 
     - name: Resolve compiled-program cache identity
       id: program-identity

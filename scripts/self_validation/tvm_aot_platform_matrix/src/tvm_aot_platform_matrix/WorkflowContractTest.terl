@@ -105,7 +105,9 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    action.contains("terlan-script-runner-v5-")
+    action.contains("terlan-script-runner-v6-")
+        and action.contains("platform=\"\${ImageOS:-}\"")
+        and action.contains("restore-prefix=$prefix")
         and action.contains("allow-compatible-fallback:")
         and action.contains("classifier-required:")
         and action.contains("quality-programs-required:")
@@ -234,7 +236,7 @@ pub script_runner_never_relabels_an_old_compiler_as_current(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    action.contains("terlan-script-runner-v5-")
+    action.contains("terlan-script-runner-v6-")
         and action.contains("key: \${{ steps.identity.outputs.key }}")
         and action.contains("if: \${{ steps.restored.outputs.usable != 'true' }}")
         and occurrences(workflow, "allow-compatible-fallback: \"true\"") == 1.
