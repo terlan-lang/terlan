@@ -26,3 +26,27 @@ pub generic_arguments_use_resolved_canonical_identities(): Bool ->
 pub lexical_type_parameters_remain_lexical(): Bool ->
     let parameter = ProjectedTypeNode("named-type", "T", 0, 1, List[ProjectedTypeNode]());
     qualify(parameter, resolution(), ["T"]) == Ok("T").
+
+@test
+pub literal_types_remain_literal(): Bool ->
+    let literal = ProjectedTypeNode("literal-type", "42", 0, 2, List[ProjectedTypeNode]());
+    qualify(literal, resolution(), List[String]()) == Ok("42").
+
+@test
+pub composite_types_render_canonically(): Bool ->
+    let integer = ProjectedTypeNode("named-type", "Int", 0, 3, List[ProjectedTypeNode]());
+    let string = ProjectedTypeNode("named-type", "String", 0, 6, List[ProjectedTypeNode]());
+    let item = ProjectedTypeNode("item", "", 0, 3, [integer]);
+    let field = ProjectedTypeNode("field", "value", 0, 10, [integer]);
+    let union = ProjectedTypeNode("union-type", "", 0, 12, [integer, string]);
+    let tuple = ProjectedTypeNode("tuple-type", "", 0, 13, [integer, string]);
+    let record = ProjectedTypeNode("record-or-tuple-type", "", 0, 12, [field]);
+    let function = ProjectedTypeNode("function-type", "", 0, 15, [integer, string]);
+    let parameter = ProjectedTypeNode("named-type", "T", 0, 1, List[ProjectedTypeNode]());
+    let existential = ProjectedTypeNode("existential-type", "T", 0, 12, [parameter]);
+    qualify(item, resolution(), List[String]()) == Ok("Int")
+        and qualify(union, resolution(), List[String]()) == Ok("Int | String")
+        and qualify(tuple, resolution(), List[String]()) == Ok("(Int, String)")
+        and qualify(record, resolution(), List[String]()) == Ok("{value: Int}")
+        and qualify(function, resolution(), List[String]()) == Ok("(Int) -> String")
+        and qualify(existential, resolution(), List[String]()) == Ok("exists T. T").

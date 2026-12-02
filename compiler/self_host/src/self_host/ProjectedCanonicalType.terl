@@ -199,6 +199,7 @@ pub qualify(
         value.kind == "named-type" -> qualify_name(value.text, resolution, parameters);
         value.kind == "generic-type" -> qualify_generic(value, resolution, parameters);
         value.kind == "atom-type" -> Ok(value.text);
+        value.kind == "literal-type" -> Ok(value.text);
         value.kind == "union-type" -> qualify_children(value, resolution, parameters, "", " | ", "");
         value.kind == "tuple-type" -> qualify_children(value, resolution, parameters, "(", ", ", ")");
         value.kind == "record-or-tuple-type" -> qualify_children(value, resolution, parameters, "{", ", ", "}");
