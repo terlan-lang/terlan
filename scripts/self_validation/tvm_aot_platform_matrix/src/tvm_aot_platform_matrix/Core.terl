@@ -702,7 +702,16 @@ release_platform_sections_valid(workflow: String): Bool ->
     } else {
         _ -> false
     };
-    build.contains("RUST_MIN_STACK: \"33554432\"")
+    build.contains("timeout-minutes: 18")
+        and build.contains("RUST_MIN_STACK: \"33554432\"")
+        and build.contains("CARGO_PROFILE_RELEASE_CODEGEN_UNITS: \${{ matrix.codegen-units }}")
+        and build.contains("codegen-units: \"256\"")
+        and build.contains("cache-profile: native-platform-cgu256")
+        and build.contains("cache-profile: \${{ matrix.cache-profile }}")
+        and build
+    .contains(
+        "if: \${{ always() && steps.build.outcome != 'success' && steps.rust.outputs.compiled-cache-hit != 'true' }}",
+    )
         and build.contains("cargo build --locked --no-default-features --release -p terlan")
         and validation.contains("name: Install target-native dependencies")
         and validation.contains("uses: ./.github/actions/setup-native-dependencies")
