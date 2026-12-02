@@ -121,8 +121,10 @@ runs:
         if [[ "$RUNNER_OS" == Windows ]]; then
           executable_suffix=".exe"
         fi
-        install -D -m 0755 "target/debug/terlc$executable_suffix" target/script-runner/terlc
-        install -D -m 0755 "target/debug/terlan-vm$executable_suffix" target/script-runner/terlan-vm
+        mkdir -p target/script-runner
+        cp "target/debug/terlc$executable_suffix" target/script-runner/terlc
+        cp "target/debug/terlan-vm$executable_suffix" target/script-runner/terlan-vm
+        chmod 0755 target/script-runner/terlc target/script-runner/terlan-vm
 
     - name: Restore compiled change classifier
       id: classifier
