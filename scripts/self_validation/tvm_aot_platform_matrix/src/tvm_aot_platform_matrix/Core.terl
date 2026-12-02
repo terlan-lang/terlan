@@ -764,38 +764,27 @@ pub compiled_cache_text_valid(action: String): Bool ->
         "!target/release/deps/terlan*",
         "!target/release/deps/libterlan*",
         "TERLAN_CACHE_PROFILE",
-        "terlan-rust-dependencies-v1-",
+        "TERLAN_CACHE_RUN",
+        "github.run_id",
+        "github.run_attempt",
+        "terlan-rust-dependencies-v2-",
         "restore-keys:",
+        "save-always: true",
     ],
 ).
 
 pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
     fragments_present(
-        workflow,
-        [
-            "id: rust",
-            "name: Preserve compiled Rust cache",
-            "always() && needs.changes.outputs.compiler == 'true'",
-            "steps.rust.outputs.compiled-cache-key != ''",
-            "steps.rust.outputs.compiled-cache-hit != 'true'",
-            "uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-            "target/debug/.fingerprint",
-            "!target/debug/.fingerprint/terlan-*",
-            "target/debug/build",
-            "!target/debug/build/terlan-*",
-            "target/debug/deps",
-            "!target/debug/deps/terlan*",
-            "!target/debug/deps/libterlan*",
-            "target/release/.fingerprint",
-            "!target/release/.fingerprint/terlan-*",
-            "target/release/build",
-            "!target/release/build/terlan-*",
-            "target/release/deps",
-            "!target/release/deps/terlan*",
-            "!target/release/deps/libterlan*",
-            "key: \${{ steps.rust.outputs.compiled-cache-key }}",
-        ],
-    ).
+    workflow,
+    [
+        "id: rust",
+        "cache-build: \"true\"",
+        "cache-scope: ubuntu-24.04",
+        "cache-profile: compiler-validation",
+    ],
+)
+        and not workflow.contains("name: Preserve compiled Rust cache")
+        and not workflow.contains("steps.rust.outputs.compiled-cache-key != ''").
 
 pub platform_runner_text_valid(source: String): Bool ->
     let isolated_target = String.concat(["target/self-validation/tvm-aot-platform-", "cargo"]);

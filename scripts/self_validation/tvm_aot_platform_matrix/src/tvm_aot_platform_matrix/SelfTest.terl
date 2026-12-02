@@ -212,8 +212,8 @@ self_test_assertions(
     let missing_cache_preservation =
         String.replace(
             normalized_ci,
-            "uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-            "uses: actions/cache/omitted@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+            "cache-profile: compiler-validation",
+            "cache-profile: omitted",
         );
     let isolated_platform_runner = String.append(platform_runner, "\ntarget/self-validation/tvm-aot-platform-cargo");
     if {

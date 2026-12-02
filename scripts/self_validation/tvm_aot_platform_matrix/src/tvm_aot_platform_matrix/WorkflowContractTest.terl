@@ -3,7 +3,7 @@ module tvm_aot_platform_matrix.WorkflowContractTest.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.io.File.{read_text}.
-import tvm_aot_platform_matrix.Core.{compiled_cache_text_valid, compiler_before_platform_text_valid, hosted_release_graph_valid, platform_make_graph_valid, platform_runner_text_valid, release_audit_before_platform_text_valid, source_preflight_text_valid}.
+import tvm_aot_platform_matrix.Core.{compiled_cache_preservation_text_valid, compiled_cache_text_valid, compiler_before_platform_text_valid, hosted_release_graph_valid, platform_make_graph_valid, platform_runner_text_valid, release_audit_before_platform_text_valid, source_preflight_text_valid}.
 import tvm_aot_platform_matrix.MulticoreRelease.{validate_makefile as multicore_release_makefile_valid, validate_repository as multicore_release_repository_valid, validate_workflow as multicore_release_workflow_valid}.
 
 @test
@@ -182,8 +182,9 @@ pub compiled_dependency_cache_survives_source_only_commits(): Bool ->
     };
     compiled_cache_text_valid(action)
         and not action.contains("\"$GITHUB_SHA\"")
-        and action.contains("terlan-rust-dependencies-v1-")
-        and not action.contains("save-always: true")
+        and action.contains("terlan-rust-dependencies-v2-")
+        and action.contains("TERLAN_CACHE_RUN: \${{ github.run_id }}-\${{ github.run_attempt }}")
+        and action.contains("save-always: true")
         and not action.contains("terlan-rust-build-v4-").
 
 @test
@@ -331,7 +332,7 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
     )
         and compiler.contains("TERLAN_HOOK_MODE=full")
         and compiler.contains("github.event_name == 'push' || github.event_name == 'workflow_dispatch'")
-        and compiler.contains("always() && needs.changes.outputs.compiler == 'true'")
+        and compiled_cache_preservation_text_valid(compiler)
         and compiler
     .contains(
         "if: \${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler == 'true' }}",

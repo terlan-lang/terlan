@@ -350,7 +350,7 @@ release-check: release-evidence-refresh
 # benchmark. Artifact measurement is diagnostic work owned by the explicit
 # build-artifact-budget-record target; release correctness uses the fast policy
 # self-test in the canonical check graph and validates packaged artifacts later.
-release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap terlan-validation-vm-bootstrap
+release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap
 	bash scripts/clean_build_outputs.sh --check-partials
 	$(MAKE) --no-print-directory terlan-quality-tools-bootstrap
 	$(MAKE) --no-print-directory \
@@ -359,10 +359,12 @@ release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap
 	$(MAKE) --no-print-directory \
 		TERLAN_BUILD_ARTIFACTS_PREBUILT=1 \
 		TERLAN_VALIDATION_VM_PREBUILT=1 \
+		TERLAN_VALIDATION_VM="$(TERLAN_BOOTSTRAP_VM)" \
 		release-proof-evidence-check
 	$(MAKE) --no-print-directory \
 		TERLAN_BUILD_ARTIFACTS_PREBUILT=1 \
 		TERLAN_VALIDATION_VM_PREBUILT=1 \
+		TERLAN_VALIDATION_VM="$(TERLAN_BOOTSTRAP_VM)" \
 		TERLAN_RELEASE_CONTROL_PRECHECKED=1 \
 		TERLAN_TYPED_VALIDATOR_FINGERPRINT_PREBUILT=1 \
 		check
