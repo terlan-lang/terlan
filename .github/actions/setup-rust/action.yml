@@ -87,14 +87,16 @@ runs:
         TERLAN_CACHE_TOOLCHAIN: ${{ inputs.toolchain }}
         TERLAN_CACHE_PROFILE: ${{ inputs.cache-profile }}
         TERLAN_CACHE_MANIFEST: ${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}
+        TERLAN_CACHE_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
       run: |
         if [[ ! "$TERLAN_CACHE_PROFILE" =~ ^[A-Za-z0-9._-]+$ ]]; then
           echo "cache-profile must be a stable compatibility label" >&2
           exit 1
         fi
-        printf 'value=terlan-rust-dependencies-v1-%s-%s-%s-%s-%s-%s\n' \
+        printf 'value=terlan-rust-dependencies-v2-%s-%s-%s-%s-%s-%s-%s\n' \
           "$TERLAN_CACHE_SCOPE" "$RUNNER_OS" "$RUNNER_ARCH" \
-          "$TERLAN_CACHE_TOOLCHAIN" "$TERLAN_CACHE_PROFILE" "$TERLAN_CACHE_MANIFEST" >> "$GITHUB_OUTPUT"
+          "$TERLAN_CACHE_TOOLCHAIN" "$TERLAN_CACHE_PROFILE" "$TERLAN_CACHE_MANIFEST" \
+          "$TERLAN_CACHE_RUN" >> "$GITHUB_OUTPUT"
 
     - name: Cache Cargo registry inputs
       if: inputs.cache-registry == 'true'
@@ -159,7 +161,9 @@ runs:
           !target/release/deps/libterl_docs*
         key: ${{ steps.compiled-cache-key.outputs.value }}
         restore-keys: |
-          terlan-rust-dependencies-v1-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
+          terlan-rust-dependencies-v2-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
+          terlan-rust-dependencies-v2-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
+        save-always: true
 
     - name: Install exact Rust toolchain
       shell: bash
