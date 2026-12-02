@@ -608,12 +608,20 @@ grep -Fq "echo 'pre-commit: early changed Rust file headroom'" \
 grep -Fq -- '-- file-headroom-changed-check "$base" "$candidate_commit"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 headroom_line=$(grep -n -F 'run_changed_rust_headroom "$terlc"' \
-  "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
+  "$(dirname "$driver")/git_hooks/check.sh" | head -1 | cut -d: -f1)
+deferred_headroom_line=$(grep -n -F 'run_changed_rust_headroom "$terlc"' \
+  "$(dirname "$driver")/git_hooks/check.sh" | tail -1 | cut -d: -f1)
 candidate_build_line=$(grep -n -F 'if [[ "$compiler_build" == true ]]; then' \
   "$(dirname "$driver")/git_hooks/check.sh" | tail -1 | cut -d: -f1)
 test -n "$headroom_line"
+test -n "$deferred_headroom_line"
 test -n "$candidate_build_line"
 test "$headroom_line" -lt "$candidate_build_line"
+test "$deferred_headroom_line" -gt "$candidate_build_line"
+grep -Fq 'reuse hosted changed Rust file headroom' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq 'defer changed Rust headroom until compiler bootstrap' \
+  "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq '"$terlc" test scripts/git_hooks/src/git_hooks/PlanTest.terl scripts/ci' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'reuse compiler; no compiler inputs changed' \
