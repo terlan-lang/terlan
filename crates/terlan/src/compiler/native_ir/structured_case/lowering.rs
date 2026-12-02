@@ -278,6 +278,36 @@ pub(super) fn lower_containing_case(
                 })
                 .collect::<Result<Vec<_>, String>>()?,
         }),
+        CoreExpr::BinaryOp {
+            operator,
+            left,
+            right,
+        } if operator == "or" => Ok(NativeExpr::If {
+            clauses: vec![
+                (
+                    lower_child(left, params, param_types, core_types, environment)?,
+                    NativeExpr::Bool(true),
+                ),
+                (
+                    NativeExpr::Bool(true),
+                    lower_child(right, params, param_types, core_types, environment)?,
+                ),
+            ],
+        }),
+        CoreExpr::Cast { expr, target_type } => {
+            let contextual =
+                super::super::case_lowering::contextualize_control_result(
+                    expr.as_ref().clone(),
+                    target_type,
+                );
+            lower_child(
+                &contextual,
+                params,
+                param_types,
+                core_types,
+                environment,
+            )
+        }
         _ => Err(
             "error[native_ir.structured_case_route]: structured case is nested in an unsupported expression"
                 .into(),

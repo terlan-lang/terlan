@@ -424,9 +424,9 @@ fn continuation_capture_transports_nullary_union_without_an_owner_heap() {
     assert_eq!(runtime.heap_usage(91), None);
 }
 
-/// Generic generated allocations canonicalize nullary variants before actor transfer.
+/// Continuation transport canonicalizes generated nullary allocations.
 #[test]
-fn generated_nullary_union_allocation_is_actor_independent() {
+fn generated_nullary_union_capture_is_actor_independent() {
     let none = ManagedAggregateDescriptor::constructor(
         "app.Option[app.Authorization]",
         "None",
@@ -479,15 +479,17 @@ fn generated_nullary_union_allocation_is_actor_independent() {
         (status, result)
     });
     let expected = runtime.encode_atom_value("none").expect("None atom") as u64;
-    assert_eq!(allocated, (0, expected));
+    assert_eq!(allocated.0, 0);
+    assert_ne!(allocated.1, expected);
 
     let boundary = [TvmBoundaryType::Managed(semantic.bytes())];
     let values = [i64::from_ne_bytes(allocated.1.to_ne_bytes())];
     let (transported, pending) = runtime
         .park_continuation_captures(99, 103, &boundary, &values)
         .expect("park None under a different actor");
-    assert_eq!(transported, values);
+    assert_eq!(transported, [i64::from_ne_bytes(expected.to_ne_bytes())]);
     assert!(pending.is_none());
+    assert_eq!(runtime.heap_usage(95).map(|(_, objects)| objects), Some(1));
     assert_eq!(runtime.heap_usage(99), None);
 }
 

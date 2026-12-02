@@ -13,7 +13,7 @@ use crate::runtime::native_image::{
 };
 use terlan_runtime_abi::NativeServices;
 
-use super::operation_abi::{immediate_variant, is_immediate_union_word};
+use super::operation_abi::{immediate_variant, immediate_variant_word, is_immediate_union_word};
 use super::ManagedRoot;
 use super::{
     ActorHeap, ActorId, AtomIndex, HeapLimits, ManagedBinary, ManagedBytes, ManagedClosure,
@@ -650,6 +650,40 @@ impl ManagedExecutionRuntime {
             })
     }
 
+    /// Converts an owner-local nullary union allocation to its image atom.
+    ///
+    /// Managed constructors retain their declared ABI representation during
+    /// ordinary calls. Only continuation transport erases the unnecessary
+    /// actor ownership of a payload-free alternative.
+    fn compact_nullary_capture(
+        &self,
+        semantic_id: super::SemanticTypeId,
+        value: i64,
+    ) -> Result<Option<i64>, String> {
+        if self.layouts.layouts(semantic_id).is_empty() {
+            return Ok(None);
+        }
+        let encoded = u64::from_ne_bytes(value.to_ne_bytes());
+        for heap in self.heaps.values() {
+            let Ok(reference) = heap.validate_abi_reference(encoded, semantic_id) else {
+                continue;
+            };
+            let descriptor = self
+                .layouts
+                .layout_for_reference(heap, semantic_id, reference)
+                .map_err(|error| format!("error[managed_execution.capture]: {error}"))?;
+            return immediate_variant_word(&self.layouts, descriptor)
+                .map_err(|error| format!("error[managed_execution.capture]: {error}"))
+                .and_then(|word| {
+                    word.map(i64::try_from).transpose().map_err(|_| {
+                        "error[managed_execution.capture]: atom index exceeds native word"
+                            .to_string()
+                    })
+                });
+        }
+        Ok(None)
+    }
+
     /// Retains managed captures as precise roots and returns transport scalars.
     pub(crate) fn park_continuation_captures(
         &self,
@@ -682,6 +716,10 @@ impl ManagedExecutionRuntime {
                     )
                 })?;
                 transported.push(*value);
+                continue;
+            }
+            if let Some(compact) = self.compact_nullary_capture(semantic_id, *value)? {
+                transported.push(compact);
                 continue;
             }
             let heap = self.heaps.get(&owner_id).ok_or_else(|| {

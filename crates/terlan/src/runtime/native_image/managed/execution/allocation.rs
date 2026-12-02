@@ -161,14 +161,6 @@ pub(super) fn managed_allocate_inner(
                 if layout.starts_with(b"TVMA") {
                     let descriptor = super::super::decode_aggregate_layout(layout)
                         .map_err(|error| error.to_string())?;
-                    if let Some(word) = super::super::operation_abi::immediate_variant_word(
-                        layouts,
-                        &descriptor,
-                    )
-                    .map_err(|error| error.to_string())?
-                    {
-                        return Ok(word);
-                    }
                     let mut values = fields.to_vec();
                     for (field, value) in descriptor.fields().iter().zip(&mut values) {
                         let super::super::ManagedFieldType::Reference(semantic) = field.field_type()
