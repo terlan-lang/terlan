@@ -1,7 +1,22 @@
-/** Phase 4-8 authority catalog aggregation contracts. */
+/**
+ * Phase 4-8 authority catalog aggregation contracts.
+ */
 module self_host.ProductionAuthorityCatalogTest.
 
-import self_host.ProductionAuthorityCatalog.
+import self_host.{ProductionAuthority, ProductionAuthorityCatalog}.
+import std.core.Result.{Ok}.
+import std.core.{String, Unit}.
+import std.io.{Directory, File}.
+
+@pure
+child(root: String, name: String): String ->
+    String.concat([root, "/", name]).
+
+cleanup(root: String, passed: Bool): Bool ->
+    case Directory.remove_all(root) {
+        Ok(Unit) -> passed;
+        _ -> false
+    }.
 
 @test
 pub marker_contents_are_compared_exactly_after_trimming(): Bool ->
@@ -10,18 +25,59 @@ pub marker_contents_are_compared_exactly_after_trimming(): Bool ->
 
 @test
 pub empty_source_catalog_is_canonical_but_fails_later_completeness(): Bool ->
-    ProductionAuthorityCatalog.render(
-        "schema\tterlan.self-host.production-authority-sources/v1\n",
-    ) == "schema\tterlan.self-host.production-authority/v1\n".
+    ProductionAuthorityCatalog.render("schema\tterlan.self-host.production-authority-sources/v2\n") == "schema\tterlan.self-host.production-authority/v2\n".
 
 @test
 pub wrong_source_schema_is_rejected(): Bool ->
-    ProductionAuthorityCatalog.render(
-        "schema\tterlan.self-host.production-authority-sources/v0\n",
-    ) == "".
+    ProductionAuthorityCatalog.render("schema\tterlan.self-host.production-authority-sources/v0\n") == "".
 
 @test
 pub unknown_source_gate_is_rejected_before_file_admission(): Bool ->
     ProductionAuthorityCatalog.render(
-        "schema\tterlan.self-host.production-authority-sources/v1\ngate\tunknown-authority\t/missing\tcomplete\n",
-    ) == "".
+    "schema\tterlan.self-host.production-authority-sources/v2\ngate\tunknown-authority\t/missing\tcomplete\n",
+) == "".
+
+@test
+pub identity_values_require_canonical_lowercase_sha256(): Bool ->
+    ProductionAuthority.canonical_sha256_identity(
+    "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+)
+        and not ProductionAuthority.canonical_sha256_identity("sha256:same")
+        and not ProductionAuthority.canonical_sha256_identity(
+    "sha256:0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF",
+).
+
+@test
+pub valid_gate_and_identity_rows_are_canonical_and_unique(): Bool ->
+    case Directory.create_temporary("terlan-production-authority-catalog.") {
+        Ok(root) ->
+            let marker = child(root, "gate");
+            let identity = child(root, "identity");
+            let digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            let writes = {File.write_text(marker, "complete\n"), File.write_text(identity, digest)};
+            let passed =
+                case writes {
+                    {Ok(Unit), Ok(Unit)} ->
+                        let header = "schema\tterlan.self-host.production-authority-sources/v2\n";
+                        let gate = String.concat(["gate\tfrontend-authority\t", marker, "\tcomplete\n"]);
+                        let identity_row = String.concat(["identity\tstage1-identity\t", identity, "\n"]);
+                        let rendered =
+                            ProductionAuthorityCatalog.render(
+                                String.concat([header, gate, identity_row]),
+                            );
+                        let duplicate = ProductionAuthorityCatalog.render(String.concat([header, gate, gate]));
+                        rendered == String.concat(
+    [
+        "schema\tterlan.self-host.production-authority/v2\n",
+        "frontend-authority\tpass\n",
+        "stage1-identity\t",
+        digest,
+        "\n",
+    ],
+)
+                            and duplicate == "";
+                    _ -> false
+                };
+            cleanup(root, passed);
+        _ -> false
+    }.

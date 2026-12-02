@@ -1,7 +1,9 @@
-/** Aggregates Phase 4-8 marker and identity files into production evidence. */
+/**
+ * Aggregates Phase 4-8 marker and identity files into production evidence.
+ */
 module self_host.ProductionAuthorityCatalog.
 
-import self_host.ProductionAuthorityEvidence.
+import self_host.{ProductionAuthority, ProductionAuthorityEvidence}.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
@@ -15,15 +17,18 @@ struct CatalogBuild {
 
 constructor CatalogBuild {
     (valid: Bool, keys: List[String], output: String): CatalogBuild ->
-        CatalogBuild { valid: valid, keys: keys, output: output }
+        CatalogBuild {valid: valid, keys: keys, output: output}
 }.
 
 @pure
 contains(key: String, keys: List[String]): Bool ->
     case keys {
         [] -> false;
-        [key | _rest] -> true;
-        [_value | rest] -> contains(key, rest)
+        [value | rest] ->
+            if {
+                value == key -> true;
+                true -> contains(key, rest)
+            }
     }.
 
 @pure
@@ -38,17 +43,11 @@ pub identity_key(key: String): Bool ->
 
 @pure
 pub gate_key(key: String): Bool ->
-    ProductionAuthorityEvidence.known_key(key)
-        and key != "schema"
-        and not identity_key(key).
+    ProductionAuthorityEvidence.known_key(key) and key != "schema" and not identity_key(key).
 
 @pure
 append_row(state: CatalogBuild, key: String, value: String): CatalogBuild ->
-    CatalogBuild(
-        true,
-        [key | state.keys],
-        String.concat([state.output, key, "\t", value, "\n"]),
-    ).
+    CatalogBuild(true, [key | state.keys], String.concat([state.output, key, "\t", value, "\n"])).
 
 @pure
 pub marker_passes(actual: String, expected: String): Bool ->
@@ -63,15 +62,14 @@ gate_source(
 ): CatalogBuild ->
     if {
         not gate_key(key) or contains(key, state.keys) -> CatalogBuild(false, state.keys, state.output);
-        true ->
-            case File.read_text(path) {
-                Err(_reason) -> build_rows(rest, append_row(state, key, "fail"));
-                Ok(actual) ->
-                    if {
-                        marker_passes(actual, expected) -> build_rows(rest, append_row(state, key, "pass"));
-                        true -> build_rows(rest, append_row(state, key, "fail"))
-                    }
-            }
+        true -> case File.read_text(path) {
+            Err(_reason) -> build_rows(rest, append_row(state, key, "fail"));
+            Ok(actual) ->
+                if {
+                    marker_passes(actual, expected) -> build_rows(rest, append_row(state, key, "pass"));
+                    true -> build_rows(rest, append_row(state, key, "fail"))
+                }
+        }
     }.
 
 identity_source(
@@ -82,16 +80,15 @@ identity_source(
 ): CatalogBuild ->
     if {
         not identity_key(key) or contains(key, state.keys) -> CatalogBuild(false, state.keys, state.output);
-        true ->
-            case File.read_text(path) {
-                Err(_reason) -> CatalogBuild(false, state.keys, state.output);
-                Ok(actual) ->
-                    let value = String.trim(actual);
-                    if {
-                        value == "" -> CatalogBuild(false, state.keys, state.output);
-                        true -> build_rows(rest, append_row(state, key, value))
-                    }
-            }
+        true -> case File.read_text(path) {
+            Err(_reason) -> CatalogBuild(false, state.keys, state.output);
+            Ok(actual) ->
+                let value = String.trim(actual);
+                if {
+                    not ProductionAuthority.canonical_sha256_identity(value) -> CatalogBuild(false, state.keys, state.output);
+                    true -> build_rows(rest, append_row(state, key, value))
+                }
+        }
     }.
 
 build_row(rest: List[String], state: CatalogBuild, line: String): CatalogBuild ->
@@ -113,32 +110,31 @@ build_rows(lines: List[String], state: CatalogBuild): CatalogBuild ->
     }.
 
 @pure
-invalid_build(): CatalogBuild -> CatalogBuild(false, [], "").
+invalid_build(): CatalogBuild ->
+    CatalogBuild(false, [], "").
 
 build(source: String): CatalogBuild ->
-    case String.split(source, "\n") {
-        [header | rest] ->
-            case String.split(String.trim(header), "\t") {
-                ["schema", "terlan.self-host.production-authority-sources/v1"] ->
-                    build_rows(
-                        rest,
-                        CatalogBuild(
-                            true,
-                            [],
-                            "schema\tterlan.self-host.production-authority/v1\n",
-                        ),
-                    );
-                _ -> invalid_build()
-            };
+    when {
+        [header | rest] <- String.split(source, "\n");
+        ["schema", "terlan.self-host.production-authority-sources/v2"] <- String.split(String.trim(header), "\t")
+    } else {
         _ -> invalid_build()
-    }.
+    };
+    build_rows(rest, CatalogBuild(true, [], "schema\tterlan.self-host.production-authority/v2\n")).
 
-/** Renders an authority catalog, or the empty string for an invalid source manifest. */
+/**
+ * Renders an authority catalog, or the empty string for an invalid source manifest.
+ */
 pub render(source: String): String ->
     let result = build(source);
-    if { result.valid -> result.output; true -> "" }.
+    if {
+        result.valid -> result.output;
+        true -> ""
+    }.
 
-/** Writes one catalog assembled from the declared Phase 4-8 artifacts. */
+/**
+ * Writes one catalog assembled from the declared Phase 4-8 artifacts.
+ */
 pub write(source_manifest: String, output: String): Bool ->
     case File.read_text(source_manifest) {
         Err(_reason) -> false;
@@ -146,10 +142,9 @@ pub write(source_manifest: String, output: String): Bool ->
             let rendered = render(source);
             if {
                 rendered == "" -> false;
-                true ->
-                    case File.write_text(output, rendered) {
-                        Err(_reason) -> false;
-                        Ok(_unit) -> true
-                    }
+                true -> case File.write_text(output, rendered) {
+                    Err(_reason) -> false;
+                    Ok(_unit) -> true
+                }
             }
     }.
