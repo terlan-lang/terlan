@@ -38,6 +38,12 @@ struct RowsLoad {
     message: String,
 }.
 
+struct FindingLoad {
+    valid: Bool,
+    findings: List[String],
+    message: String,
+}.
+
 @pure
 header(): String -> "path\tcategory\trecorded_lines\theadroom_limit\thard_limit\towner\tmilestone".
 
@@ -540,6 +546,70 @@ pub check_visible(root: String): Bool ->
     check_loaded(root, load_visible_rows(root), false).
 
 @pure
+hard_limit_findings_at(sources: List[RustSource], output: List[String]): List[String] ->
+    case sources {
+        [] -> output;
+        [source | rest] ->
+            if {
+                source.physical_lines <= source.line_limit -> hard_limit_findings_at(rest, output);
+                true -> hard_limit_findings_at(
+                    rest,
+                    finding(
+                        output,
+                        String.concat(
+                            [
+                                source.path,
+                                ": has ",
+                                Int.to_string(source.physical_lines),
+                                " lines; hard limit is ",
+                                Int.to_string(source.line_limit),
+                            ],
+                        ),
+                    ),
+                )
+            }
+    }.
+
+load_hard_limit_findings_at(
+    root: String,
+    paths: List[String],
+    output: List[String],
+): FindingLoad ->
+    case paths {
+        [] -> FindingLoad(valid = true, findings = output, message = "");
+        _ ->
+            let batch = SourceInventory.load_next(root, paths);
+            if {
+                not batch.valid -> FindingLoad(valid = false, findings = List[String](), message = batch.message);
+                true -> load_hard_limit_findings_at(
+                    root,
+                    batch.remaining,
+                    hard_limit_findings_at(batch.sources, output),
+                )
+            }
+    }.
+
+/**
+ * Enforces hard source-size limits only for files changed by this candidate.
+ * Historical no-growth inventories are deliberately outside commit admission.
+ */
+pub check_changed(root: String, base: String, head: String): Bool ->
+    let discovered = SourceInventory.discover_changed(root, base, head);
+    if {
+        not discovered.valid -> let _printed = eprintln(String.concat(["Rust changed-file size check failed: ", discovered.message]));
+        false;
+        true -> let loaded = load_hard_limit_findings_at(root, discovered.paths, List[String]());
+        if {
+            not loaded.valid -> let _printed = eprintln(String.concat(["Rust changed-file size check failed: ", loaded.message]));
+            false;
+            List.length(loaded.findings) > 0 -> let _printed = eprintln("Rust changed-file size check failed:");
+            print_findings(loaded.findings);
+            true -> let _printed = println("Rust changed-file size check passed");
+            true
+        }
+    }.
+
+@pure
 contains(findings: List[String], expected: String): Bool ->
     case findings {
         [] -> false;
@@ -577,6 +647,31 @@ pub self_test(): Bool ->
     let entered = contains(validate(sources, List[HeadroomRow](), false), "entered");
     let many_sources = many_sources_at(0, target_rows() + 1, List[RustSource]());
     let target = contains(validate(many_sources, actual_rows(many_sources), true), "headroom target");
+    let within_hard_limit =
+        List.length(
+    hard_limit_findings_at(
+        List[RustSource](
+            SourceInventory.fixture_source("crates/x/src/lib.rs", "", "implementation", 999, 1_000),
+        ),
+        List[String](),
+    ),
+) == 0;
+    let exceeds_hard_limit =
+        contains(
+            hard_limit_findings_at(
+                List[RustSource](
+                    SourceInventory.fixture_source(
+                        "crates/x/src/lib.rs",
+                        "",
+                        "implementation",
+                        1_001,
+                        1_000,
+                    ),
+                ),
+                List[String](),
+            ),
+            "hard limit is 1000",
+        );
     if {
         not clean -> let _printed =
             eprintln(
@@ -598,6 +693,16 @@ pub self_test(): Bool ->
                 "error[rust_quality.file_headroom.self_test.milestone]: excess milestone rows were accepted",
             );
         (false; true);
+        not within_hard_limit -> let _printed =
+            eprintln(
+                "error[rust_quality.file_headroom.self_test.hard_limit_accept]: compliant changed source was rejected",
+            );
+        false;
+        not exceeds_hard_limit -> let _printed =
+            eprintln(
+                "error[rust_quality.file_headroom.self_test.hard_limit_reject]: oversized changed source was accepted",
+            );
+        false;
         true -> let _printed = println("Rust file-headroom self-test passed");
         true
     }.
