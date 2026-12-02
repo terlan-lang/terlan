@@ -83,6 +83,9 @@ script runner; the compiler job is the sole owner of Rust test compilation.
 Compiled dependency caches are keyed by toolchain, target ABI, profile, and
 Cargo manifests rather than commit SHA, so source-only commits reuse the same
 dependency layer while Cargo fingerprints rebuild changed workspace code.
+The changed-scope hook owns the compiler harness build. CI does not prepare and
+checkpoint the same harness first, because the hook deliberately invalidates
+workspace fingerprints before compiling the exact candidate.
 Release-candidate validation runs compiler tests before the destructive clean
 artifact-budget measurement. The measurement remains authoritative, but it can
 no longer erase restored compiler inputs before the first test result appears.
