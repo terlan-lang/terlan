@@ -117,8 +117,12 @@ runs:
       shell: bash
       run: |
         cargo build --locked -p terlan --bin terlc --bin terlan-vm
-        install -D -m 0755 target/debug/terlc target/script-runner/terlc
-        install -D -m 0755 target/debug/terlan-vm target/script-runner/terlan-vm
+        executable_suffix=""
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          executable_suffix=".exe"
+        fi
+        install -D -m 0755 "target/debug/terlc$executable_suffix" target/script-runner/terlc
+        install -D -m 0755 "target/debug/terlan-vm$executable_suffix" target/script-runner/terlan-vm
 
     - name: Restore compiled change classifier
       id: classifier
