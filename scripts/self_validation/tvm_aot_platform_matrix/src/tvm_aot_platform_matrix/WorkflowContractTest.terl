@@ -154,6 +154,8 @@ pub prebuilt_script_runner_retains_typed_validator_process_owner(): Bool ->
     .contains(
         "ifeq ($(filter 1,$(TERLAN_VALIDATION_BOOTSTRAPPED) $(TERLAN_BUILD_ARTIFACTS_PREBUILT) $(TERLAN_SCRIPT_RUNNER_PREBUILT)),)",
     )
+        and makefile.contains("TERLAN_BOOTSTRAP_COMPILER ?= target/debug/terlc")
+        and makefile.contains("TERLAN_BOOTSTRAP_VM ?= target/debug/terlan-vm")
         and makefile.contains("terlan-compiler-bootstrap: | terlan-build-owner-bootstrap").
 
 @test

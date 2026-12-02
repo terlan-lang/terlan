@@ -5,9 +5,9 @@ RELEASE_VERSION ?= $(shell sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\
 EXACT_CARGO_TEST := bash scripts/run_exact_cargo_test.sh
 # Requests with explicit execution policy must run, even with hosted coverage.
 POLICY_CARGO_TEST = bash scripts/run_exact_cargo_test.sh
-TERLAN_BOOTSTRAP_COMPILER := target/debug/terlc
+TERLAN_BOOTSTRAP_COMPILER ?= target/debug/terlc
 TERLAN_BOOTSTRAP_COMPILER_BUILD := $(TERLAN_BOOTSTRAP_COMPILER) build --incremental
-TERLAN_BOOTSTRAP_VM := target/debug/terlan-vm
+TERLAN_BOOTSTRAP_VM ?= target/debug/terlan-vm
 TERLAN_RUST_SUITE_TERLC ?= $(CURDIR)/target/debug/terlc
 TERLAN_RUST_SUITE_VM ?= $(CURDIR)/target/debug/terlan-vm
 TERLAN_RUST_SUITE_NATIVE_WORKER ?= $(CURDIR)/target/debug/terlan-native-worker
