@@ -330,7 +330,7 @@ jobs:
 
       - name: Build exact target-native release binaries
         id: build
-        timeout-minutes: 12
+        timeout-minutes: 15
         continue-on-error: true
         run: >-
           cargo build --locked --no-default-features --release -p terlan
