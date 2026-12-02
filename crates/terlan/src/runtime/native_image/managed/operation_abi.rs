@@ -32,7 +32,7 @@ mod immediate_union;
 #[cfg(test)]
 #[path = "operation_abi/http_test.rs"]
 mod retired_http_test;
-pub(crate) use immediate_union::immediate_variant;
+pub(crate) use immediate_union::{immediate_variant, is_immediate_union_word};
 #[path = "operation_abi/integer.rs"]
 mod integer;
 #[path = "operation_abi/memory.rs"]

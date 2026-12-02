@@ -7,7 +7,7 @@ use super::super::{
 
 /// Managed references have a nonzero token in the upper half of their ABI word.
 /// A compact word is only a candidate variant, not proof of a valid union value.
-pub(super) fn is_immediate_union_word(word: i64) -> bool {
+pub(crate) fn is_immediate_union_word(word: i64) -> bool {
     u64::from_ne_bytes(word.to_ne_bytes()) >> 32 == 0
 }
 
