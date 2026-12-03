@@ -4,14 +4,16 @@ use crate::{native_worker_path, PhaseExecutor, TestPhase, ValidationTier, INTEGR
 use std::ffi::OsStr;
 
 pub(super) const COMPACT_PHASE_PLAN_ENV: &str = "TERLAN_TEST_COMPACT_PHASE_PLAN";
+pub(super) const SUITE_SCOPE_ENV: &str = "TERLAN_TEST_SUITE_SCOPE";
 pub(super) const PHASE_CONTRACT_FILTER: &str = "tests::run_phase_contract_fixtures_match_golden";
 
 /// Selects the recorded production or compact acceptance plan from one strict setting.
 pub(super) fn selected_test_phases(
     coverage_owns_terlc: bool,
     setting: Option<&OsStr>,
+    scope: Option<&OsStr>,
 ) -> Result<Vec<TestPhase>, crate::PhaseFailure> {
-    match setting {
+    let phases = match setting {
         None => Ok(test_phases(coverage_owns_terlc)),
         Some(value) if value.is_empty() || value == OsStr::new("0") => {
             Ok(test_phases(coverage_owns_terlc))
@@ -20,6 +22,21 @@ pub(super) fn selected_test_phases(
         Some(_) => Err(crate::PhaseFailure {
             outcome: "suite-inputs-failed",
             detail: "invalid compact test phase plan setting".into(),
+        }),
+    }?;
+    match scope {
+        None => Ok(phases),
+        Some(value) if value.is_empty() || value == OsStr::new("complete") => Ok(phases),
+        Some(value) if value == OsStr::new("library") && !coverage_owns_terlc => {
+            Ok(library_test_phases())
+        }
+        Some(value) if value == OsStr::new("library") => Err(crate::PhaseFailure {
+            outcome: "suite-inputs-failed",
+            detail: "library suite scope conflicts with external library ownership".into(),
+        }),
+        Some(_) => Err(crate::PhaseFailure {
+            outcome: "suite-inputs-failed",
+            detail: "invalid test suite scope setting".into(),
         }),
     }
 }
@@ -40,6 +57,14 @@ pub(super) fn test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
 /// Keeps synthetic acceptance workspaces on the canonical production plan.
 pub(super) fn compact_test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
     test_phases(coverage_owns_terlc)
+}
+
+/// Owns every test compiled into the shared Terlan harness without replaying
+/// independent workspace, doctest, or host-platform targets.
+fn library_test_phases() -> Vec<TestPhase> {
+    let mut phases = candidate_contract_phases();
+    phases.push(terlan_library_phase());
+    phases
 }
 
 /// Cheap deterministic contracts run immediately after the shared build.

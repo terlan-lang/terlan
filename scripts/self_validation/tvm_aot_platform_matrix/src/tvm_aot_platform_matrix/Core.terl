@@ -788,8 +788,14 @@ pub source_preflight_text_valid(workflow: String, makefile: String): Bool ->
 pub compiler_before_platform_text_valid(workflow: String): Bool ->
     let normalized = workflow.replace("\r\n", "\n").replace("\r", "\n");
     occurrences(normalized, "needs: [changes, source-preflight, check]") == 3
-        and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler check and test") == 1
-        and not normalized.contains("needs: changes\n    name: Compiler check and test").
+        and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler support validation") == 1
+        and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler library tests") == 1
+        and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler workspace tests") == 1
+        and occurrences(
+    normalized,
+    "needs: [changes, validation-support, library-suite, workspace-suite]\n    if:",
+) == 1
+        and not normalized.contains("needs: [changes, validation-support, library-suite]\n    if:").
 
 pub release_audit_before_platform_text_valid(workflow: String): Bool ->
     occurrences(workflow, "needs: [revision, dependency-audit]") == 3.
@@ -841,14 +847,17 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "id: rust",
         "cache-build: \"true\"",
         "cache-scope: ubuntu-24.04",
-        "cache-profile: compiler-validation",
-        "name: Preserve failed compiled Rust cache",
-        "if: \${{ failure() && needs.changes.outputs.compiler == 'true' && steps.rust.outputs.compiled-cache-hit != 'true' }}",
+        "name: Preserve failed support cache",
+        "name: Preserve failed library cache",
+        "name: Preserve failed workspace cache",
+        "if: \${{ failure() && steps.rust.outputs.compiled-cache-hit != 'true' }}",
         "uses: actions/cache/save@",
         "path: \${{ steps.rust.outputs.compiled-cache-paths }}",
         "key: \${{ steps.rust.outputs.compiled-cache-key }}",
     ],
 )
+        and occurrences(workflow, "cache-profile: compiler-validation") == 3
+        and occurrences(workflow, "uses: actions/cache/save@") == 3
         and not workflow.contains("name: Prepare compiler test harness")
         and not workflow.contains("name: Checkpoint compiled compiler harness").
 

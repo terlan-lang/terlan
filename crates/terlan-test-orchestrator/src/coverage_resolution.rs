@@ -32,6 +32,9 @@ pub(super) fn resolver(
         environment
             .value(crate::phase_plan::COMPACT_PHASE_PLAN_ENV)
             .as_deref(),
+        environment
+            .value(crate::phase_plan::SUITE_SCOPE_ENV)
+            .as_deref(),
     )?;
     let (base, phases) = phase_environments(environment, plan)?;
     Ok(move |request: &Value| {
