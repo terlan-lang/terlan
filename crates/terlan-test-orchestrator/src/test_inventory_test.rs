@@ -359,6 +359,30 @@ fn scoped_execution_retains_complete_ignored_ownership() {
 }
 
 #[test]
+fn one_hosted_library_shard_retains_complete_canonical_ownership() {
+    let all = names(&[
+        "unit_a", "unit_b", "unit_c", "unit_d", "unit_e", "unit_f", "unit_g", "unit_h",
+    ]);
+    let ownership = crate::phase_plan::terlan_library_shards();
+    let selected = vec![ownership[0].clone()];
+    let expected = validate_with_ownership(
+        &all,
+        &BTreeSet::new(),
+        &selected,
+        &ownership,
+        false,
+        TIER_INVENTORY,
+    )
+    .unwrap();
+
+    assert_eq!(expected.len(), 1);
+    assert_eq!(
+        expected[ownership[0].name].passed,
+        names(&["unit_a", "unit_e"])
+    );
+}
+
+#[test]
 fn external_ignored_tests_are_declared_but_not_replayed() {
     let selector = "commands::serve::handler_cache::multicore_performance_test::multicore_runtime_width_matrix_records_workloads_and_owner_overlap";
     validate(

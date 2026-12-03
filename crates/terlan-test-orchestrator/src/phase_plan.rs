@@ -6,6 +6,7 @@ use std::ffi::OsStr;
 pub(super) const COMPACT_PHASE_PLAN_ENV: &str = "TERLAN_TEST_COMPACT_PHASE_PLAN";
 pub(super) const SUITE_SCOPE_ENV: &str = "TERLAN_TEST_SUITE_SCOPE";
 pub(super) const PHASE_CONTRACT_FILTER: &str = "tests::run_phase_contract_fixtures_match_golden";
+pub(super) const LIBRARY_SHARD_COUNT: usize = 4;
 
 /// Selects the recorded production or compact acceptance plan from one strict setting.
 pub(super) fn selected_test_phases(
@@ -34,6 +35,29 @@ pub(super) fn selected_test_phases(
             outcome: "suite-inputs-failed",
             detail: "library suite scope conflicts with external library ownership".into(),
         }),
+        Some(value) if !coverage_owns_terlc => {
+            let value = value.to_str().ok_or_else(|| crate::PhaseFailure {
+                outcome: "suite-inputs-failed",
+                detail: "test suite scope is not UTF-8".into(),
+            })?;
+            let Some(index) = value.strip_prefix("library-shard-") else {
+                return Err(crate::PhaseFailure {
+                    outcome: "suite-inputs-failed",
+                    detail: "invalid test suite scope setting".into(),
+                });
+            };
+            let index = index
+                .parse::<usize>()
+                .ok()
+                .filter(|index| (1..=LIBRARY_SHARD_COUNT).contains(index));
+            match index {
+                Some(index) => Ok(vec![terlan_library_shards().remove(index - 1)]),
+                None => Err(crate::PhaseFailure {
+                    outcome: "suite-inputs-failed",
+                    detail: "invalid library shard scope setting".into(),
+                }),
+            }
+        }
         Some(_) => Err(crate::PhaseFailure {
             outcome: "suite-inputs-failed",
             detail: "invalid test suite scope setting".into(),
@@ -45,7 +69,7 @@ pub(super) fn selected_test_phases(
 pub(super) fn test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
     let mut phases = candidate_contract_phases();
     if !coverage_owns_terlc {
-        phases.push(terlan_library_phase());
+        phases.extend(terlan_library_shards());
     }
     phases.push(workspace_support_phase());
     phases.push(workspace_integration_phase());
@@ -63,8 +87,15 @@ pub(super) fn compact_test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
 /// independent workspace, doctest, or host-platform targets.
 fn library_test_phases() -> Vec<TestPhase> {
     let mut phases = candidate_contract_phases();
-    phases.push(terlan_library_phase());
+    phases.extend(terlan_library_shards());
     phases
+}
+
+/// Splits the canonical library inventory across independent hosted owners.
+/// The shard selector is part of every phase identity, so their admitted
+/// union is complete and disjoint while each runner remains bounded.
+pub(super) fn terlan_library_shards() -> Vec<TestPhase> {
+    shard_phase(terlan_library_phase(), LIBRARY_SHARD_COUNT)
 }
 
 /// Cheap deterministic contracts run immediately after the shared build.
@@ -372,7 +403,6 @@ pub(super) fn terlan_library_partitions() -> Vec<TestPhase> {
         .collect()
 }
 
-#[cfg(test)]
 fn shard_phase(phase: TestPhase, total: usize) -> Vec<TestPhase> {
     if total == 1 {
         return vec![phase];

@@ -124,6 +124,10 @@ runs:
         target/debug/.fingerprint
         target/debug/build
         target/debug/deps
+        target/debug/terlc
+        target/debug/terlan-vm
+        target/debug/terlan-native-worker
+        target/debug/terlan-test-orchestrator
         !target/debug/deps/abi1_evidence_producers*
         !target/debug/deps/direct_aot*
         !target/debug/deps/managed_continuation_aot*
@@ -148,6 +152,7 @@ runs:
         target/release/.fingerprint
         target/release/build
         target/release/deps
+        target/validation-tools/terlan-test-orchestrator
         TERLAN_COMPILED_CACHE_PATHS
           echo 'TERLAN_COMPILED_CACHE_PATHS'
         } >> "$GITHUB_OUTPUT"

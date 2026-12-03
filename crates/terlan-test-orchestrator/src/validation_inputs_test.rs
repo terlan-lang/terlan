@@ -60,3 +60,24 @@ fn phase_receipts_bind_scoped_source_identity_not_unrelated_source_changes() {
     inputs.source.before = Some(source_snapshot("c", "d"));
     assert_ne!(first, inputs.phase_receipt_identity().unwrap());
 }
+
+#[test]
+fn phase_receipts_ignore_other_selected_phases() {
+    let mut inputs = ValidationInputs::default();
+    inputs.source.before = Some(source_snapshot("a", "b"));
+    inputs.environment = serde_json::json!({
+        "scope":"frozen-direct-child-environment-v1",
+        "inherited_identity_sha256":"same",
+        "test_identity_sha256":"same",
+        "phases":[{"name":"first", "identity_sha256":"one"}],
+    });
+    let first = inputs.phase_receipt_identity().unwrap();
+    inputs.environment["phases"] = serde_json::json!([
+        {"name":"second", "identity_sha256":"two"},
+        {"name":"third", "identity_sha256":"three"},
+    ]);
+
+    assert_eq!(first, inputs.phase_receipt_identity().unwrap());
+    inputs.environment["test_identity_sha256"] = "changed".into();
+    assert_ne!(first, inputs.phase_receipt_identity().unwrap());
+}

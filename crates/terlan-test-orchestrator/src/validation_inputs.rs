@@ -64,6 +64,13 @@ impl ValidationInputs {
         })?;
         let mut snapshot = self.snapshot();
         snapshot["source_binding"] = self.source.phase_receipt_json();
+        // A receipt already binds its exact phase descriptor, environment,
+        // selection, and thread count. Excluding the surrounding phase list
+        // lets disjoint hosted owners contribute receipts to one canonical
+        // aggregate without weakening any individual phase identity.
+        if let Some(environment) = snapshot["environment_binding"].as_object_mut() {
+            environment.remove("phases");
+        }
         let bytes =
             serde_json::to_vec(&semantic_admission(snapshot, &checkout)).map_err(|error| {
                 crate::PhaseFailure {

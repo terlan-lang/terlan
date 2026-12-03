@@ -1,4 +1,4 @@
-//! Prime one candidate cache before parallel hosted suite ownership.
+//! Prime one candidate cache before distributed hosted suite ownership.
 
 use std::fs;
 use std::path::PathBuf;
@@ -36,7 +36,12 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     let workflow = fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
     let hook = fs::read_to_string(root.join("scripts/git_hooks/check.sh")).unwrap();
 
-    for job in ["validation-support", "library-suite", "workspace-suite"] {
+    for job in [
+        "validation-support",
+        "library-shards",
+        "library-suite",
+        "workspace-suite",
+    ] {
         assert!(workflow.contains(&format!("  {job}:\n")));
     }
     for result in ["SUPPORT_RESULT", "LIBRARY_RESULT", "WORKSPACE_RESULT"] {
@@ -44,18 +49,25 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     }
     assert_eq!(
         workflow
-            .matches("needs: [changes, source-preflight, validation-support]\n")
+            .matches("library-shard-${{ matrix.shard }}")
             .count(),
-        2
+        1
     );
+    assert!(workflow.contains("matrix:\n        shard: [1, 2, 3, 4]"));
+    assert!(
+        workflow.contains("needs: [changes, source-preflight, validation-support, library-shards]")
+    );
+    assert!(workflow.contains("Prime the union-feature library harness"));
+    assert!(workflow.contains("Restore every admitted shard receipt"));
+    assert!(workflow.contains("Aggregate complete compiler library evidence"));
     assert!(workflow.contains("TERLAN_TEST_SUITE_SCOPE: library"));
     assert!(workflow.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS: \"1\""));
     assert!(workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip"));
-    assert!(
+    assert_eq!(
         workflow
             .matches("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only")
-            .count()
-            == 2
+            .count(),
+        1
     );
 
     assert!(hook.contains("complete|only|skip"));

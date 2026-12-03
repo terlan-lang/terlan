@@ -810,7 +810,11 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
         and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler support validation") == 1
         and occurrences(
     normalized,
-    "needs: [changes, source-preflight, validation-support]\n    name: Compiler library tests",
+    "needs: [changes, source-preflight, validation-support]\n    name: Compiler library shard ",
+) == 1
+        and occurrences(
+    normalized,
+    "needs: [changes, source-preflight, validation-support, library-shards]\n    name: Compiler library tests",
 ) == 1
         and occurrences(
     normalized,
@@ -851,10 +855,15 @@ pub compiled_cache_text_valid(action: String): Bool ->
         "target/debug/.fingerprint",
         "target/debug/build",
         "target/debug/deps",
+        "target/debug/terlc",
+        "target/debug/terlan-vm",
+        "target/debug/terlan-native-worker",
+        "target/debug/terlan-test-orchestrator",
         "!target/debug/deps/direct_aot*",
         "target/release/.fingerprint",
         "target/release/build",
         "target/release/deps",
+        "target/validation-tools/terlan-test-orchestrator",
         "TERLAN_CACHE_PROFILE",
         "TERLAN_CACHE_RUN",
         "github.run_id",
@@ -873,18 +882,22 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "cache-build: \"true\"",
         "cache-scope: ubuntu-24.04",
         "name: Preserve failed support cache",
-        "name: Preserve failed library cache",
+        "name: Preserve failed shard cache",
         "name: Preserve failed workspace cache",
+        "name: Prime the union-feature library harness",
+        "name: Restore every admitted shard receipt",
+        "name: Aggregate complete compiler library evidence",
         "if: \${{ failure() && steps.rust.outputs.compiled-cache-hit != 'true' }}",
         "uses: actions/cache/save@",
         "path: \${{ steps.rust.outputs.compiled-cache-paths }}",
         "key: \${{ steps.rust.outputs.compiled-cache-key }}",
     ],
 )
-        and occurrences(workflow, "cache-profile: compiler-validation") == 3
+        and occurrences(workflow, "cache-profile: compiler-validation") == 4
         and occurrences(workflow, "uses: actions/cache/save@") == 3
-        and not workflow.contains("name: Prepare compiler test harness")
-        and not workflow.contains("name: Checkpoint compiled compiler harness").
+        and workflow.contains("matrix:\n        shard: [1, 2, 3, 4]")
+        and workflow.contains("TERLAN_TEST_SUITE_SCOPE: library-shard-\${{ matrix.shard }}")
+        and workflow.contains("merge-multiple: true").
 
 pub platform_runner_text_valid(source: String): Bool ->
     let isolated_target = String.concat(["target/self-validation/tvm-aot-platform-", "cargo"]);

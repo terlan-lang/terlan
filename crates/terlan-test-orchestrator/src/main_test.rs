@@ -53,16 +53,16 @@ fn suite_program_overrides_are_explicit_and_fall_back_to_debug_outputs() {
 }
 
 #[test]
-fn production_plan_uses_one_bounded_library_owner() {
+fn production_plan_uses_four_bounded_library_owners() {
     let phases = test_phases(false);
     assert_eq!(phases, super::phase_plan::compact_test_phases(false));
 
     assert_eq!(
         phases
             .iter()
-            .filter(|phase| phase.name == "Terlan library")
+            .filter(|phase| phase.name.starts_with("Terlan library shard "))
             .count(),
-        1
+        super::phase_plan::LIBRARY_SHARD_COUNT
     );
     assert!(!phases
         .iter()
@@ -83,14 +83,39 @@ fn hosted_library_scope_owns_the_complete_shared_harness_only() {
         super::phase_plan::selected_test_phases(false, None, Some(std::ffi::OsStr::new("library")))
             .unwrap();
 
-    assert_eq!(phases.len(), 4);
+    assert_eq!(phases.len(), 3 + super::phase_plan::LIBRARY_SHARD_COUNT);
     assert_eq!(phases[0].name, "Terlan phase contracts");
     assert_eq!(phases[1].name, "Terlan union-feature integration");
     assert_eq!(phases[2].name, "ignored std collection contract");
-    assert_eq!(phases[3].name, "Terlan library");
+    assert!(phases[3..]
+        .iter()
+        .all(|phase| phase.name.starts_with("Terlan library shard ")));
     assert!(phases
         .iter()
         .all(|phase| phase.executor == PhaseExecutor::TerlanHarness));
+}
+
+#[test]
+fn hosted_library_shard_scopes_are_disjoint_canonical_owners() {
+    let shards = super::phase_plan::terlan_library_shards();
+    for index in 1..=super::phase_plan::LIBRARY_SHARD_COUNT {
+        let scope = format!("library-shard-{index}");
+        let selected = super::phase_plan::selected_test_phases(
+            false,
+            None,
+            Some(std::ffi::OsStr::new(&scope)),
+        )
+        .unwrap();
+        assert_eq!(selected, vec![shards[index - 1].clone()]);
+    }
+    for scope in ["library-shard-0", "library-shard-5", "library-shard-x"] {
+        assert!(super::phase_plan::selected_test_phases(
+            false,
+            None,
+            Some(std::ffi::OsStr::new(scope)),
+        )
+        .is_err());
+    }
 }
 
 #[test]
@@ -127,10 +152,13 @@ fn orchestrator_runs_shared_runtime_tests_in_the_library_harness() {
     assert_eq!(integration.name, "Terlan union-feature integration");
     let library = phases
         .iter()
-        .find(|phase| phase.name == "Terlan library")
+        .find(|phase| phase.name.starts_with("Terlan library shard "))
         .expect("Terlan library phase");
 
-    assert_eq!(library.name, "Terlan library");
+    assert_eq!(
+        library.shard.unwrap().total,
+        super::phase_plan::LIBRARY_SHARD_COUNT
+    );
     assert_eq!(library.executor, PhaseExecutor::TerlanHarness);
     for filter in INTEGRATION_FILTERS {
         assert!(library
@@ -165,7 +193,7 @@ fn every_candidate_contract_precedes_broad_and_platform_validation() {
     );
     let broad = phases
         .iter()
-        .position(|phase| phase.name == "Terlan library")
+        .position(|phase| phase.name.starts_with("Terlan library shard "))
         .expect("broad compiler suite");
     let workspace = phases
         .iter()
@@ -269,7 +297,7 @@ fn orchestrator_runs_one_union_feature_harness_without_test_replay() {
         .filter(|phase| phase.executor == PhaseExecutor::TerlanHarness);
     assert_eq!(
         terlan_library_phases.count(),
-        10 + 2 * usize::from(cfg!(target_os = "linux"))
+        9 + super::phase_plan::LIBRARY_SHARD_COUNT + 2 * usize::from(cfg!(target_os = "linux"))
     );
 }
 
@@ -339,7 +367,9 @@ fn release_orchestrator_leaves_only_normal_library_tests_to_coverage() {
     assert_eq!(phases[2].name, "ignored std collection contract");
     assert_eq!(phases[3].name, "workspace support unit targets");
     assert_eq!(phases[4].name, "workspace integration targets");
-    assert!(!phases.iter().any(|phase| phase.name == "Terlan library"));
+    assert!(!phases
+        .iter()
+        .any(|phase| phase.name.starts_with("Terlan library shard ")));
     assert!(phases
         .iter()
         .any(|phase| phase.name == "workspace support unit targets"));
@@ -506,7 +536,7 @@ fn every_orchestrated_phase_has_one_known_tier() {
             .iter()
             .filter(|phase| phase.tier == ValidationTier::FastUnit)
             .count(),
-        2
+        1 + super::phase_plan::LIBRARY_SHARD_COUNT
     );
     assert_eq!(
         phases
