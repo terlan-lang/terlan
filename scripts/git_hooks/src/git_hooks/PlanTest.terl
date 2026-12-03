@@ -222,6 +222,8 @@ pub ordinary_docs_avoid_artifact_workloads(): Bool ->
 pub workflow_changes_validate_release_contracts_early(): Bool ->
     Plan.preflight_lanes([".github/actions/setup-rust/action.yml"]) == ["workflow-contract"]
         and Plan.preflight_lanes([".github/actions/setup-terlan-script-runner/action.yml"]) == ["workflow-contract", "hook-policy"]
+        and Plan.preflight_lanes([".github/workflows/ci.yml"]) == ["workflow-contract", "hook-policy"]
+        and Plan.preflight_lanes([".github/workflows/source-preflight.yml"]) == ["workflow-contract", "hook-policy"]
         and Plan.release_contract([".github/workflows/ci.yml"])
         and not Plan.release_contract([".github/workflows/source-preflight.yml"])
         and Plan.release_contract([".github/workflows/release.yml"])
