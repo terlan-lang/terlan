@@ -518,6 +518,9 @@ jobs:
             bash scripts/git_hooks/check.sh target/ci/changed-paths.txt "$base"
           git diff --exit-code
 
+      - name: Build reusable compiler support binaries
+        run: make --no-print-directory terlan-compiler-bootstrap
+
       - name: Prime the union-feature library harness
         run: >-
           cargo test --profile dev --locked -p terlan --lib
@@ -578,7 +581,10 @@ jobs:
         run: |
           test "$TERLAN_COMPILED_CACHE_HIT" = true
           test -x target/validation-tools/terlan-test-orchestrator
+          test -x target/debug/terlan-test-orchestrator
           test -x target/debug/terlc
+          test -x target/debug/terlan-vm
+          test -x target/debug/terlan-native-worker
 
       - name: Validate one disjoint compiler library shard
         env:
@@ -636,7 +642,10 @@ jobs:
         run: |
           test "$TERLAN_COMPILED_CACHE_HIT" = true
           test -x target/validation-tools/terlan-test-orchestrator
+          test -x target/debug/terlan-test-orchestrator
           test -x target/debug/terlc
+          test -x target/debug/terlan-vm
+          test -x target/debug/terlan-native-worker
 
       - name: Restore every admitted shard receipt
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -696,7 +705,10 @@ jobs:
         run: |
           test "$TERLAN_COMPILED_CACHE_HIT" = true
           test -x target/validation-tools/terlan-test-orchestrator
+          test -x target/debug/terlan-test-orchestrator
           test -x target/debug/terlc
+          test -x target/debug/terlan-vm
+          test -x target/debug/terlan-native-worker
 
       - name: Validate workspace and platform targets
         env:
