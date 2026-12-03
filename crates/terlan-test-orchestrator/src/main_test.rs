@@ -53,8 +53,9 @@ fn suite_program_overrides_are_explicit_and_fall_back_to_debug_outputs() {
 }
 
 #[test]
-fn compact_fixture_plan_preserves_owners_without_production_shards() {
-    let phases = super::phase_plan::compact_test_phases(false);
+fn production_plan_uses_one_bounded_library_owner() {
+    let phases = test_phases(false);
+    assert_eq!(phases, super::phase_plan::compact_test_phases(false));
 
     assert_eq!(
         phases
@@ -86,10 +87,10 @@ fn orchestrator_runs_shared_runtime_tests_in_the_library_harness() {
     assert_eq!(integration.name, "Terlan union-feature integration");
     let library = phases
         .iter()
-        .find(|phase| phase.name == "Terlan build arguments")
+        .find(|phase| phase.name == "Terlan library")
         .expect("Terlan library phase");
 
-    assert_eq!(library.name, "Terlan build arguments");
+    assert_eq!(library.name, "Terlan library");
     assert_eq!(library.executor, PhaseExecutor::TerlanHarness);
     for filter in INTEGRATION_FILTERS {
         assert!(library
@@ -101,42 +102,6 @@ fn orchestrator_runs_shared_runtime_tests_in_the_library_harness() {
         .args
         .windows(2)
         .any(|arguments| { arguments == ["--skip", super::phase_plan::PHASE_CONTRACT_FILTER] }));
-}
-
-#[test]
-fn isolated_serve_lanes_declare_bounded_parallel_execution() {
-    let phases = test_phases(false);
-    for name in [
-        "Terlan serve cache invocation",
-        "Terlan serve response policy",
-        "Terlan serve request routing",
-        "Terlan Hyper JSON bodies",
-        "Terlan Hyper SSE source",
-    ] {
-        let phase = phases.iter().find(|phase| phase.name == name).unwrap();
-        assert_eq!(phase.test_threads, Some(4), "{name}");
-    }
-    assert_eq!(phases[0].test_threads, None);
-}
-
-#[test]
-fn every_broad_compiler_family_has_thirty_two_bounded_shards() {
-    let phases = test_phases(false);
-    for prefix in [
-        "Terlan command remainder shard ",
-        "Terlan native IR shard ",
-        "Terlan type checker shard ",
-        "Terlan compiler shard ",
-        "Terlan runtime shard ",
-        "Terlan library remainder shard ",
-    ] {
-        let selected = phases
-            .iter()
-            .filter(|phase| phase.name.starts_with(prefix))
-            .collect::<Vec<_>>();
-        assert_eq!(selected.len(), 32, "{prefix}");
-        assert!(selected.iter().all(|phase| phase.name.ends_with("/32")));
-    }
 }
 
 #[test]
@@ -160,7 +125,7 @@ fn every_candidate_contract_precedes_broad_and_platform_validation() {
     );
     let broad = phases
         .iter()
-        .position(|phase| phase.name == "Terlan build arguments")
+        .position(|phase| phase.name == "Terlan library")
         .expect("broad compiler suite");
     let workspace = phases
         .iter()
@@ -248,7 +213,7 @@ fn harness_preparation_builds_only_the_library_before_workspace_targets() {
 }
 
 #[test]
-fn orchestrator_partitions_one_union_feature_harness_without_test_replay() {
+fn orchestrator_runs_one_union_feature_harness_without_test_replay() {
     let integration = test_phases(false)
         .into_iter()
         .find(|phase| phase.name == "Terlan union-feature integration")
@@ -264,9 +229,7 @@ fn orchestrator_partitions_one_union_feature_harness_without_test_replay() {
         .filter(|phase| phase.executor == PhaseExecutor::TerlanHarness);
     assert_eq!(
         terlan_library_phases.count(),
-        super::phase_plan::terlan_library_partitions().len()
-            + 9
-            + 2 * usize::from(cfg!(target_os = "linux"))
+        10 + 2 * usize::from(cfg!(target_os = "linux"))
     );
 }
 
@@ -503,7 +466,7 @@ fn every_orchestrated_phase_has_one_known_tier() {
             .iter()
             .filter(|phase| phase.tier == ValidationTier::FastUnit)
             .count(),
-        super::phase_plan::terlan_library_partitions().len() + 1
+        2
     );
     assert_eq!(
         phases

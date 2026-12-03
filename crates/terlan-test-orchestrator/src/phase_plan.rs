@@ -1,8 +1,6 @@
 //! Declarative test-tier selectors, separate from execution and admission.
 
-use crate::{
-    native_worker_path, PhaseExecutor, TestPhase, TestShard, ValidationTier, INTEGRATION_FILTERS,
-};
+use crate::{native_worker_path, PhaseExecutor, TestPhase, ValidationTier, INTEGRATION_FILTERS};
 use std::ffi::OsStr;
 
 pub(super) const COMPACT_PHASE_PLAN_ENV: &str = "TERLAN_TEST_COMPACT_PHASE_PLAN";
@@ -30,7 +28,7 @@ pub(super) fn selected_test_phases(
 pub(super) fn test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
     let mut phases = candidate_contract_phases();
     if !coverage_owns_terlc {
-        phases.extend(terlan_library_partitions());
+        phases.push(terlan_library_phase());
     }
     phases.push(workspace_support_phase());
     phases.push(workspace_integration_phase());
@@ -39,17 +37,9 @@ pub(super) fn test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
     phases
 }
 
-/// Keeps synthetic acceptance workspaces small without weakening production phases.
+/// Keeps synthetic acceptance workspaces on the canonical production plan.
 pub(super) fn compact_test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
-    let mut phases = candidate_contract_phases();
-    if !coverage_owns_terlc {
-        phases.push(terlan_library_phase());
-    }
-    phases.push(workspace_support_phase());
-    phases.push(workspace_integration_phase());
-    phases.push(workspace_doctest_phase());
-    phases.extend(platform_evidence_phases());
-    phases
+    test_phases(coverage_owns_terlc)
 }
 
 /// Cheap deterministic contracts run immediately after the shared build.
@@ -87,6 +77,7 @@ fn platform_evidence_phases() -> Vec<TestPhase> {
 /// Splits the shared harness into bounded, independently observed serial owners.
 /// Keep each process serial: compiler fixtures change process-wide environment.
 /// Libtest filters are substrings, so each owner excludes every earlier selector.
+#[cfg(test)]
 pub(super) fn terlan_library_partitions() -> Vec<TestPhase> {
     let groups: &[(&str, &[&str])] = &[
         (
@@ -356,6 +347,7 @@ pub(super) fn terlan_library_partitions() -> Vec<TestPhase> {
         .collect()
 }
 
+#[cfg(test)]
 fn shard_phase(phase: TestPhase, total: usize) -> Vec<TestPhase> {
     if total == 1 {
         return vec![phase];
@@ -366,7 +358,7 @@ fn shard_phase(phase: TestPhase, total: usize) -> Vec<TestPhase> {
             shard.name = Box::leak(
                 format!("{} shard {:02}/{total:02}", phase.name, index + 1).into_boxed_str(),
             );
-            shard.shard = Some(TestShard { index, total });
+            shard.shard = Some(crate::TestShard { index, total });
             shard
         })
         .collect()
