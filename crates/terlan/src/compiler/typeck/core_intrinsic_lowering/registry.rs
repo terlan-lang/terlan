@@ -325,6 +325,7 @@ fn core_int_primitive_intrinsic(function: &str, arity: usize) -> Option<CorePrim
         ("to_string_base", 2) => Some(CorePrimitiveIntrinsic::IntToStringBase),
         ("from_string_base", 2) => Some(CorePrimitiveIntrinsic::IntFromStringBase),
         ("checked_mul_div", 3) => Some(CorePrimitiveIntrinsic::IntCheckedMulDiv),
+        ("checked_mul_div_round", 3) => Some(CorePrimitiveIntrinsic::IntCheckedMulDivRound),
         _ => None,
     }
 }

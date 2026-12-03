@@ -9,6 +9,7 @@ use super::{
 pub(super) fn checked_mul_div_to_oxc_expression<'a>(
     ast: oxc_ast::AstBuilder<'a>,
     args: &[crate::terlan_typeck::CoreExpr],
+    round: bool,
 ) -> Option<oxc_ast::ast::Expression<'a>> {
     use oxc_ast::ast::{Argument, ArrayExpressionElement, FormalParameterKind, NumberBase};
     use oxc_span::SPAN;
@@ -33,17 +34,16 @@ pub(super) fn checked_mul_div_to_oxc_expression<'a>(
         )
     };
     let as_big_int = |name: &str| call_global("BigInt", identifier(name));
-    let quotient = ast.expression_binary(
-        SPAN,
+    let product = || {
         ast.expression_binary(
             SPAN,
             as_big_int(names[0]),
             BinaryOperator::Multiplication,
             as_big_int(names[1]),
-        ),
-        BinaryOperator::Division,
-        as_big_int(names[2]),
-    );
+        )
+    };
+    let divisor_big = || as_big_int(names[2]);
+    let quotient = ast.expression_binary(SPAN, product(), BinaryOperator::Division, divisor_big());
 
     let result_name = "$terlan_checked_mul_div_result";
     let result = || identifier(result_name);
@@ -106,11 +106,65 @@ pub(super) fn checked_mul_div_to_oxc_expression<'a>(
         oxc_ast::NONE,
         result_body,
     );
+    let result_value = if round {
+        let remainder =
+            || ast.expression_binary(SPAN, product(), BinaryOperator::Remainder, divisor_big());
+        let squared_remainder = ast.expression_binary(
+            SPAN,
+            remainder(),
+            BinaryOperator::Multiplication,
+            remainder(),
+        );
+        let four = big_int_text("4");
+        let scaled_remainder = ast.expression_binary(
+            SPAN,
+            squared_remainder,
+            BinaryOperator::Multiplication,
+            four,
+        );
+        let squared_divisor = ast.expression_binary(
+            SPAN,
+            divisor_big(),
+            BinaryOperator::Multiplication,
+            divisor_big(),
+        );
+        let is_half_or_more = ast.expression_binary(
+            SPAN,
+            scaled_remainder,
+            BinaryOperator::GreaterEqualThan,
+            squared_divisor,
+        );
+        let product_negative =
+            ast.expression_binary(SPAN, product(), BinaryOperator::LessThan, big_int_text("0"));
+        let divisor_negative = ast.expression_binary(
+            SPAN,
+            divisor_big(),
+            BinaryOperator::LessThan,
+            big_int_text("0"),
+        );
+        let negative_result = ast.expression_binary(
+            SPAN,
+            product_negative,
+            BinaryOperator::StrictInequality,
+            divisor_negative,
+        );
+        let direction = ast.expression_conditional(
+            SPAN,
+            negative_result,
+            big_int_text("-1"),
+            big_int_text("1"),
+        );
+        let adjustment =
+            ast.expression_conditional(SPAN, is_half_or_more, direction, big_int_text("0"));
+        ast.expression_binary(SPAN, quotient, BinaryOperator::Addition, adjustment)
+    } else {
+        quotient
+    };
     let divided = ast.expression_call(
         SPAN,
         result_function,
         oxc_ast::NONE,
-        ast.vec1(Argument::from(quotient)),
+        ast.vec1(Argument::from(result_value)),
         false,
     );
     let zero = ast.expression_binary(

@@ -618,7 +618,8 @@ pub fn core_primitive_intrinsic_return_type(intrinsic: &CorePrimitiveIntrinsic) 
         },
         CorePrimitiveIntrinsic::IntFromString
         | CorePrimitiveIntrinsic::IntFromStringBase
-        | CorePrimitiveIntrinsic::IntCheckedMulDiv => CoreType::Apply {
+        | CorePrimitiveIntrinsic::IntCheckedMulDiv
+        | CorePrimitiveIntrinsic::IntCheckedMulDivRound => CoreType::Apply {
             constructor: "Option".to_string(),
             args: vec![CoreType::Int],
         },

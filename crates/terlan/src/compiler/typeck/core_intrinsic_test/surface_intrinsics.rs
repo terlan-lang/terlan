@@ -19,6 +19,21 @@ pub(super) fn checked_mul_div_has_widened_option_intrinsic_contract() {
 }
 
 #[test]
+pub(super) fn checked_mul_div_round_has_widened_option_intrinsic_contract() {
+    let intrinsic = core_primitive_intrinsic("std.core.Int", "checked_mul_div_round", 3)
+        .expect("Int.checked_mul_div_round intrinsic");
+    assert_eq!(intrinsic, CorePrimitiveIntrinsic::IntCheckedMulDivRound);
+    assert_eq!(intrinsic.registry_key(), "core.int.checked_mul_div_round");
+    assert_eq!(
+        core_primitive_intrinsic_return_type(&intrinsic),
+        CoreType::Apply {
+            constructor: "Option".to_string(),
+            args: vec![CoreType::Int],
+        }
+    );
+}
+
+#[test]
 pub(super) fn float_to_int_exact_has_checked_option_intrinsic_contract() {
     let intrinsic = core_primitive_intrinsic("std.core.Float", "to_int_exact", 1)
         .expect("Float.to_int_exact intrinsic");

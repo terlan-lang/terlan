@@ -415,6 +415,19 @@ pub exact(value: Float): Option[Int] -> value.to_int_exact().
 }
 
 #[test]
+fn checked_rounded_multiply_divide_executes_in_javascript() {
+    let source = r#"module tests.js.CheckedMulDivRound.
+import type std.core.Option.
+pub scaled(left: Int, multiplier: Int, divisor: Int): Option[Int] ->
+    left.checked_mul_div_round(multiplier, divisor).
+"#;
+    execute(
+        &compiled(source),
+        "const rows = [[7,1,2,4],[-7,1,2,-4],[7,1,-2,-4],[-7,1,-2,4],[-1000000,1000000,101000000,-9901]]; for (const [left,multiplier,divisor,expected] of rows) { const result = scaled(left,multiplier,divisor); if (!Array.isArray(result) || result[0] !== 'some' || result[1] !== expected) throw new Error('rounded multiply-divide changed'); } if (scaled(1,1,0) !== 'none') throw new Error('zero divisor accepted');",
+    );
+}
+
+#[test]
 fn optional_generic_host_values_distinguish_null_from_missing() {
     for kind in ["property", "method"] {
         let member = serde_json::from_value(serde_json::json!({

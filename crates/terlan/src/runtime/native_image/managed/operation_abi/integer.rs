@@ -14,6 +14,7 @@ const TO_STRING_BASE: u8 = 2;
 const FROM_STRING: u8 = 3;
 const FROM_STRING_BASE: u8 = 4;
 const CHECKED_MUL_DIV: u8 = 5;
+const CHECKED_MUL_DIV_ROUND: u8 = 6;
 const OPTION_OPERATION_BYTES: usize = HEADER_BYTES + SEMANTIC_BYTES;
 const MAX_INTEGER_PARSE_BYTES: usize = 128;
 
@@ -40,6 +41,11 @@ pub fn encode_int_from_string_base_operation(option_semantic: SemanticTypeId) ->
 /// Encodes widened checked multiply-then-divide into the identified option layout.
 pub fn encode_int_checked_mul_div_operation(option_semantic: SemanticTypeId) -> Vec<u8> {
     option_operation(CHECKED_MUL_DIV, option_semantic)
+}
+
+/// Encodes widened checked multiply-then-divide with nearest rounding.
+pub fn encode_int_checked_mul_div_round_operation(option_semantic: SemanticTypeId) -> Vec<u8> {
+    option_operation(CHECKED_MUL_DIV_ROUND, option_semantic)
 }
 
 pub(super) fn is_integer_operation(encoded: &[u8]) -> bool {
@@ -85,8 +91,35 @@ pub(super) fn execute_integer_operation(
                 .and_then(|value| i64::try_from(value).ok());
             allocate_option_int(heap, layouts, semantic_at(encoded)?, quotient)
         }
+        (CHECKED_MUL_DIV_ROUND, OPTION_OPERATION_BYTES, [left, multiplier, divisor])
+            if encoded[7] == 0 =>
+        {
+            let rounded = checked_mul_div_round(*left, *multiplier, *divisor);
+            allocate_option_int(heap, layouts, semantic_at(encoded)?, rounded)
+        }
         _ => Err(ManagedMemoryError::InvalidManagedOperation),
     }
+}
+
+/// Uses an i128 product and rounds an exact half away from zero.
+fn checked_mul_div_round(left: i64, multiplier: i64, divisor: i64) -> Option<i64> {
+    if divisor == 0 {
+        return None;
+    }
+    let product = i128::from(left) * i128::from(multiplier);
+    let divisor = i128::from(divisor);
+    let quotient = product / divisor;
+    let remainder = product % divisor;
+    let adjustment = if remainder.abs() * 2 >= divisor.abs() {
+        if (product < 0) == (divisor < 0) {
+            1
+        } else {
+            -1
+        }
+    } else {
+        0
+    };
+    i64::try_from(quotient + adjustment).ok()
 }
 
 fn parse_integer(
