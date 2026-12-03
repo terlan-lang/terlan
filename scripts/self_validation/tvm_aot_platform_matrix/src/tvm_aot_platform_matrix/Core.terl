@@ -897,7 +897,7 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "test -x target/debug/terlan-native-worker",
         "name: Restore every admitted shard receipt",
         "name: Aggregate complete compiler library evidence",
-        "TERLAN_TEST_REQUIRE_PHASE_RECEIPTS: \"1\"",
+        "TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\"",
         "TERLAN_TEST_SUITE_SCOPE: workspace",
         "TERLAN_VALIDATION_BOOTSTRAPPED: \"1\"",
         "if: \${{ failure() && steps.rust.outputs.compiled-cache-hit != 'true' }}",

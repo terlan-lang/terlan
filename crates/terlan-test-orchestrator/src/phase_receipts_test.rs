@@ -158,6 +158,24 @@ fn required_mode_fails_instead_of_reexecuting_absent_receipts() {
 }
 
 #[test]
+fn required_shard_mode_preserves_unique_unsharded_owners() {
+    let fixture = temporary_fixture("phase-receipt-unsharded");
+    let mut store = store(fixture.0.join("receipts"));
+    store.require = true;
+    let mut unique = phase();
+    unique.shard = None;
+    assert!(store
+        .restore(
+            &unique,
+            2,
+            &expectation("fixture::passes"),
+            ProcessControl::new(Duration::from_secs(5)),
+        )
+        .unwrap()
+        .is_none());
+}
+
+#[test]
 fn receipt_keys_ignore_routes_but_bind_semantic_environment() {
     let fixture = temporary_fixture("phase-receipt-routing");
     let store = store(fixture.0.join("receipts"));
