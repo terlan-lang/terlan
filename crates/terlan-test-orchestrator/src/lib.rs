@@ -88,7 +88,11 @@ const RELEASE_COVERAGE_OWNS_TERLC_ENV: &str = "TERLAN_RELEASE_COVERAGE_OWNS_TERL
 const VALIDATION_FEATURES: &str = "validation-union";
 const REPORT_PATH_ENV: &str = "TERLAN_RUST_SUITE_REPORT";
 const PHASE_TIMEOUT_ENV: &str = "TERLAN_TEST_PHASE_TIMEOUT_SECONDS";
-const FAST_UNIT_MAX_TIMEOUT_SECONDS: u64 = 300;
+// The canonical library owner admits roughly eight thousand tests. Eight
+// isolated serial lanes complete inside the aggregate fifteen-minute job
+// ceiling on the four-core hosted runner, but require more than five minutes
+// when fixture subprocesses contend for Cargo's package cache.
+const FAST_UNIT_MAX_TIMEOUT_SECONDS: u64 = 480;
 const TIER_INVENTORY_PATH: &str = "docs/quality/RUST_VALIDATION_TIERS.tsv";
 const TIER_INVENTORY: &str = include_str!("../../../docs/quality/RUST_VALIDATION_TIERS.tsv");
 const INTEGRATION_FILTERS: [&str; 4] = ["quality::", "lsp::", "benchmark::", "comprehension"];
