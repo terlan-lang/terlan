@@ -383,6 +383,23 @@ fn one_hosted_library_shard_retains_complete_canonical_ownership() {
 }
 
 #[test]
+fn external_library_coverage_replaces_internal_shard_ownership() {
+    let external = canonical_ownership_phases(true);
+    let internal = canonical_ownership_phases(false);
+
+    assert!(!external
+        .iter()
+        .any(|phase| phase.name.starts_with("Terlan library shard ")));
+    assert_eq!(
+        internal
+            .iter()
+            .filter(|phase| phase.name.starts_with("Terlan library shard "))
+            .count(),
+        crate::phase_plan::LIBRARY_SHARD_COUNT
+    );
+}
+
+#[test]
 fn external_ignored_tests_are_declared_but_not_replayed() {
     let selector = "commands::serve::handler_cache::multicore_performance_test::multicore_runtime_width_matrix_records_workloads_and_owner_overlap";
     validate(

@@ -712,26 +712,11 @@ jobs:
 
       - name: Validate workspace and platform targets
         env:
-          BASE_REVISION: ${{ needs.changes.outputs.validation-base }}
-          TERLAN_HOSTED_SOURCE_PREFLIGHT: "1"
-          TERLAN_HOSTED_DEPENDENCY_AUDIT: "1"
-          TERLAN_HOSTED_CLIPPY: "1"
-          TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only
-          TERLAN_TEST_SUITE_SCOPE: complete
+          TERLAN_VALIDATION_BOOTSTRAPPED: "1"
+          TERLAN_TEST_SUITE_SCOPE: workspace
           TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS: "1"
         run: |
-          base="$BASE_REVISION"
-          if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]] ||
-             [[ "$base" == 0000000000000000000000000000000000000000 ]]; then
-            base=$(git hash-object -t tree /dev/null)
-          fi
-          git cat-file -e "$base^{tree}"
-          mkdir -p target/ci
-          git diff --no-renames --name-only "$base" "$GITHUB_SHA" -- > target/ci/changed-paths.txt
-          test -s target/ci/changed-paths.txt
-          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" \
-            TERLAN_HOOK_MODE=full \
-            bash scripts/git_hooks/check.sh target/ci/changed-paths.txt "$base"
+          make --no-print-directory rust-test-suite
           git diff --exit-code
 
       - name: Preserve failed workspace cache

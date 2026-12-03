@@ -120,7 +120,9 @@ fn hosted_library_shard_scopes_are_disjoint_canonical_owners() {
 
 #[test]
 fn suite_scope_rejects_unknown_and_conflicting_ownership() {
-    for (coverage_owns_terlc, value) in [(false, "unknown"), (true, "library")] {
+    for (coverage_owns_terlc, value) in
+        [(false, "unknown"), (true, "library"), (false, "workspace")]
+    {
         assert!(super::phase_plan::selected_test_phases(
             coverage_owns_terlc,
             None,
@@ -128,6 +130,28 @@ fn suite_scope_rejects_unknown_and_conflicting_ownership() {
         )
         .is_err());
     }
+}
+
+#[test]
+fn hosted_workspace_scope_excludes_every_library_owner() {
+    let phases = super::phase_plan::selected_test_phases(
+        true,
+        None,
+        Some(std::ffi::OsStr::new("workspace")),
+    )
+    .unwrap();
+
+    assert!(phases
+        .iter()
+        .any(|phase| phase.name == "workspace support unit targets"));
+    assert!(phases
+        .iter()
+        .any(|phase| phase.name == "generated C++ package evidence"));
+    assert!(!phases.iter().any(|phase| {
+        phase.name.starts_with("Terlan library")
+            || phase.name == "Terlan phase contracts"
+            || phase.name == "Terlan union-feature integration"
+    }));
 }
 
 #[test]

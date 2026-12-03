@@ -347,7 +347,7 @@ pub cancelled_main_validation_is_accumulated_by_the_next_run(): Bool ->
         and workflow.contains("MANUAL_VALIDATED_REVISION: \${{ inputs.validated_revision || '' }}")
         and workflow.contains("git merge-base --is-ancestor \"$MANUAL_VALIDATED_REVISION\" \"$GITHUB_SHA\"")
         and workflow.contains("validation-base: \${{ steps.validation-base.outputs.revision }}")
-        and occurrences(workflow, "needs.changes.outputs.validation-base") == 4.
+        and occurrences(workflow, "needs.changes.outputs.validation-base") == 3.
 
 @test
 pub release_reuse_requires_exact_compiler_evidence(): Bool ->
@@ -375,7 +375,7 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         and compiler.contains("WORKSPACE_RESULT: \${{ needs['workspace-suite'].result }}")
         and not compiler.contains("run: make release-candidate-check")
         and compiler.contains("Compiler inputs unchanged since validated revision $VALIDATED_REVISION")
-        and occurrences(compiler, "TERLAN_HOOK_MODE=full") == 2
+        and occurrences(compiler, "TERLAN_HOOK_MODE=full") == 1
         and compiler.contains("github.event_name == 'push' || github.event_name == 'workflow_dispatch'")
         and compiled_cache_preservation_text_valid(compiler)
         and compiler
