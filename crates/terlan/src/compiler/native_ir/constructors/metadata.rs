@@ -11,7 +11,11 @@ pub(in crate::compiler::native_ir) fn canonical_structural_field_name(
     index: usize,
     source_name: Option<&str>,
 ) -> Option<String> {
-    if canonical == "Apply(Option;String)" && variant == "Some" && index == 0 {
+    let option = canonical
+        .strip_prefix("Apply(")
+        .and_then(|applied| applied.split_once(';'))
+        .is_some_and(|(constructor, _)| constructor.rsplit('.').next() == Some("Option"));
+    if option && variant == "Some" && index == 0 {
         Some("value".to_string())
     } else {
         source_name.map(str::to_string)

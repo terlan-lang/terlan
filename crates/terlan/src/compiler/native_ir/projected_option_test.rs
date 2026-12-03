@@ -1,0 +1,51 @@
+//! Contextual option construction from nested nominal projections.
+
+#[test]
+fn projected_integer_option_lowers_inside_composed_result_control() {
+    super::source_constructor_test::check_sources(&[
+        r#"
+module projected_option.Application.
+
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import type std.core.Option.{Option}.
+import type std.core.Result.{Result}.
+
+pub struct Quantity { units: Int }.
+pub struct Fill { quantity: Quantity }.
+pub constructor Quantity { (units: Int): Quantity -> Quantity {units: units} }.
+pub constructor Fill {
+    (units: Int): Fill -> Fill {quantity: Quantity(units)}
+}.
+
+missing(): Option[Int] -> None.
+
+project(fill: Fill, enabled: Bool): Result[Int, Int] ->
+    if {
+        enabled ->
+            let existing = missing();
+            let change = case existing {
+                None ->
+                    let projected = if {
+                        enabled -> Some(fill.quantity.units);
+                        true -> None
+                    };
+                    case projected {
+                        None -> Err(1);
+                        Some(value) -> Ok(value)
+                    };
+                Some(value) -> Ok(value)
+            };
+            case change {
+                Err(reason) -> Err(reason);
+                Ok(value) -> Ok(value)
+            };
+        true -> Err(2)
+    }.
+
+pub check(): Bool -> project(Fill(42), true) == Ok(42).
+"#,
+        include_str!("../../../../../std/core/Option.terl"),
+        include_str!("../../../../../std/core/Result.terl"),
+    ]);
+}
