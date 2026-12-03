@@ -742,6 +742,9 @@ release_platform_sections_valid(workflow: String): Bool ->
     .contains(
         "name: Compile target-native platform validator\n        run: >-\n          target/script-runner/terlc build --incremental\n          scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls",
     )
+        and not validation.contains("name: Require validated native release archive")
+        and validation.contains("name: Upload native release archive")
+        and validation.contains("if-no-files-found: error")
         and validation.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"").
 
 pub release_platform_split_valid(workflow: String): Bool ->
