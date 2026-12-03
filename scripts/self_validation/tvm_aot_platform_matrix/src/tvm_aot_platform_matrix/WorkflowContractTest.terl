@@ -65,25 +65,97 @@ pub platform_runner_reuses_compiler_ci_rust_tests(): Bool ->
 pub release_platform_build_and_validation_are_separately_bounded(): Bool ->
     case read_text(".github/workflows/release.yml") {
         Err(_reason) -> false;
+        Ok(workflow) -> release_platform_split_valid(workflow)
+    }.
+
+@test
+pub release_platform_rejects_runtime_recompilation(): Bool ->
+    case read_text(".github/workflows/release.yml") {
+        Err(_reason) -> false;
         Ok(workflow) ->
-            release_platform_split_valid(workflow)
-                and not release_platform_split_valid(
+            not release_platform_split_valid(
     String.replace(
         workflow,
         "TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"",
         "TERLAN_RELEASE_BINARIES_PREBUILT: \"0\"",
     ),
 )
-                and not release_platform_split_valid(
+    }.
+
+@test
+pub release_platform_rejects_feature_union(): Bool ->
+    case read_text(".github/workflows/release.yml") {
+        Err(_reason) -> false;
+        Ok(workflow) ->
+            not release_platform_split_valid(
     String.replace(workflow, "features: editor-lsp,serve-runtime-bin", "features: native-codegen"),
 )
-                and not release_platform_split_valid(
+    }.
+
+@test
+pub release_platform_rejects_artifact_overwrite(): Bool ->
+    case read_text(".github/workflows/release.yml") {
+        Err(_reason) -> false;
+        Ok(workflow) ->
+            not release_platform_split_valid(
     String.replace(workflow, "merge-multiple: true", "merge-multiple: false"),
 )
-                and not release_platform_split_valid(
+    }.
+
+@test
+pub release_platform_rejects_shared_feature_cache(): Bool ->
+    case read_text(".github/workflows/release.yml") {
+        Err(_reason) -> false;
+        Ok(workflow) ->
+            not release_platform_split_valid(
     String.replace(workflow, "cache-suffix: -editor", "cache-suffix: \"\""),
 )
-                and not release_platform_split_valid(
+    }.
+
+@test
+pub release_platform_requires_macos_cross_target(): Bool ->
+    case read_text(".github/workflows/release.yml") {
+        Err(_reason) -> false;
+        Ok(workflow) ->
+            not release_platform_split_valid(
+    String.replace(workflow, "build-target: x86_64-apple-darwin", "build-target: \"\""),
+)
+    }.
+
+@test
+pub release_platform_requires_cross_target_artifacts(): Bool ->
+    case read_text(".github/workflows/release.yml") {
+        Err(_reason) -> false;
+        Ok(workflow) ->
+            not release_platform_split_valid(
+    String.replace(
+        workflow,
+        "binary-dir: target/x86_64-apple-darwin/release",
+        "binary-dir: target/release",
+    ),
+)
+    }.
+
+@test
+pub release_platform_requires_fast_macos_builder(): Bool ->
+    case read_text(".github/workflows/release.yml") {
+        Err(_reason) -> false;
+        Ok(workflow) ->
+            not release_platform_split_valid(
+    String.replace(
+        workflow,
+        "runner: macos-15-intel\n            build-runner: macos-15",
+        "runner: macos-15-intel\n            build-runner: macos-15-intel",
+    ),
+)
+    }.
+
+@test
+pub release_platform_requires_every_core_binary(): Bool ->
+    case read_text(".github/workflows/release.yml") {
+        Err(_reason) -> false;
+        Ok(workflow) ->
+            not release_platform_split_valid(
     String.replace(
         workflow,
         "bins: --bin terlc --bin terlan-vm --bin terlan-native-worker",

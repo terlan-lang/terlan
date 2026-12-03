@@ -152,6 +152,9 @@ runs:
         target/release/.fingerprint
         target/release/build
         target/release/deps
+        target/*/release/.fingerprint
+        target/*/release/build
+        target/*/release/deps
         target/validation-tools/terlan-test-orchestrator
         TERLAN_COMPILED_CACHE_PATHS
           echo 'TERLAN_COMPILED_CACHE_PATHS'
