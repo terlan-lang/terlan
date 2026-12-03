@@ -380,6 +380,7 @@ fn is_cargo_environment(key: &OsStr) -> bool {
 pub(super) fn is_validation_routing_env(key: &OsStr) -> bool {
     VALIDATION_ROUTING_ENV
         .iter()
+        .chain(TEST_ORCHESTRATION_ENV.iter())
         .any(|route| key == OsStr::new(route))
 }
 

@@ -123,9 +123,43 @@ fn validate_with_ownership(
         return Err(failure("empty or inconsistent compiled test inventory"));
     }
     let normal = all.difference(ignored).cloned().collect::<BTreeSet<_>>();
-    let mut owners = BTreeMap::new();
-    let mut expected = BTreeMap::new();
     let coverage_phase = terlan_library_phase();
+    let coverage = coverage_owns_terlc.then_some(&coverage_phase);
+    let mut canonical_owners = BTreeMap::new();
+    for phase in ownership_phases
+        .iter()
+        .chain(coverage)
+        .filter(|phase| phase.executor == PhaseExecutor::TerlanHarness)
+    {
+        let source = if phase.args.contains(&"--ignored") {
+            ignored
+        } else {
+            &normal
+        };
+        for name in apply_shard(select(source, &phase.args)?, phase.shard)? {
+            if let Some((previous, _)) = canonical_owners.insert(name, (phase.name, phase.tier)) {
+                let owner_kind = if phase.args.contains(&"--ignored") {
+                    "declared owners"
+                } else {
+                    "owners"
+                };
+                return Err(failure(format!(
+                    "test `{name}` has duplicate {owner_kind} `{previous}` and `{}`",
+                    phase.name
+                )));
+            }
+        }
+    }
+    for name in &normal {
+        if !canonical_owners.contains_key(name) {
+            return Err(failure(format!(
+                "compiled test `{name}` has no phase owner"
+            )));
+        }
+    }
+
+    let mut selected_owners = BTreeMap::new();
+    let mut expected = BTreeMap::new();
     let coverage = coverage_owns_terlc.then_some(&coverage_phase);
     for phase in phases.iter().chain(coverage) {
         if phase.executor != PhaseExecutor::TerlanHarness {
@@ -158,19 +192,20 @@ fn validate_with_ownership(
             },
         );
         for name in selected {
-            if let Some((previous, _)) = owners.insert(name, (phase.name, phase.tier)) {
+            if !coverage_owns_terlc
+                && canonical_owners.get(name).copied() != Some((phase.name, phase.tier))
+            {
+                return Err(failure(format!(
+                    "test `{name}` is selected outside its declared owner `{}`",
+                    phase.name
+                )));
+            }
+            if let Some((previous, _)) = selected_owners.insert(name, (phase.name, phase.tier)) {
                 return Err(failure(format!(
                     "test `{name}` has duplicate owners `{previous}` and `{}`",
                     phase.name
                 )));
             }
-        }
-    }
-    for name in &normal {
-        if !owners.contains_key(name) {
-            return Err(failure(format!(
-                "compiled test `{name}` has no phase owner"
-            )));
         }
     }
     let mut declared_ignored_owners = BTreeMap::new();
@@ -215,7 +250,7 @@ fn validate_with_ownership(
                 "ignored test `{name}` has inconsistent tier classification"
             )));
         }
-        if owners.get(name).is_some_and(|(_, tier)| {
+        if canonical_owners.get(name).is_some_and(|(_, tier)| {
             declared_ignored_owners
                 .get(name)
                 .is_none_or(|(_, declared_tier)| tier != declared_tier)
