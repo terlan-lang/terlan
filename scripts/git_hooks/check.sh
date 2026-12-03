@@ -9,6 +9,8 @@ hosted_source_preflight=${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0}
 case "$hosted_source_preflight" in 0|1) ;; *) echo "unsupported hosted source-preflight mode: $hosted_source_preflight" >&2; exit 2 ;; esac
 hosted_dependency_audit=${TERLAN_HOSTED_DEPENDENCY_AUDIT:-0}
 case "$hosted_dependency_audit" in 0|1) ;; *) echo "unsupported hosted dependency-audit mode: $hosted_dependency_audit" >&2; exit 2 ;; esac
+hosted_clippy=${TERLAN_HOSTED_CLIPPY:-0}
+case "$hosted_clippy" in 0|1) ;; *) echo "unsupported hosted Clippy mode: $hosted_clippy" >&2; exit 2 ;; esac
 target_terlc="$CARGO_TARGET_DIR/debug/terlc"
 terlc="$target_terlc"
 export TERLC="$terlc"
@@ -1087,6 +1089,10 @@ remaining_plan="${plan%.plan}.remaining-plan"
 : > "$remaining_plan"
 early_clippy=false
 if lane_has clippy; then early_clippy=true; fi
+if [[ "$early_clippy" == true && "$hosted_clippy" == 1 ]]; then
+  echo 'pre-commit: reuse Clippy result owned by dedicated hosted job'
+  early_clippy=false
+fi
 if [[ "$early_clippy" == true ]]; then
   affected_rust_lane_supported=true
   if run_cached_affected_rust_lane clippy; then
