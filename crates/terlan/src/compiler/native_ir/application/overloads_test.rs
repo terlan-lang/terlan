@@ -366,6 +366,35 @@ fn result_pattern_payload_type_selects_nested_overloads() {
     );
 }
 
+/// A checked nominal field keeps its type while selecting receiver overloads.
+#[test]
+fn nominal_field_receiver_selects_its_concrete_trait_implementation() {
+    super::super::super::source_constructor_test::check_sources(&[r#"
+module field_receiver.Validate.
+pub trait Validate[T] { validate(value: T): Bool. }.
+pub struct Leaf implements Validate[Leaf] { value: Int }.
+pub (leaf: Leaf) validate(): Bool -> leaf.value > 0.
+pub struct Container implements Validate[Container] { leaf: Leaf }.
+pub (container: Container) validate(): Bool -> container.leaf.validate().
+pub check(): Bool -> Container {leaf: Leaf {value: 1}}.validate().
+"#]);
+}
+
+/// Applied nominal fields substitute their concrete receiver payload type.
+#[test]
+fn applied_field_receiver_selects_its_concrete_trait_implementation() {
+    super::super::super::source_constructor_test::check_sources(&[r#"
+module field_receiver.GenericValidate.
+pub trait Validate[T] { validate(value: T): Bool. }.
+pub struct Leaf implements Validate[Leaf] { value: Int }.
+pub (leaf: Leaf) validate(): Bool -> leaf.value > 0.
+pub struct Wrapper[T] { value: T }.
+pub struct Container implements Validate[Container] { leaf: Wrapper[Leaf] }.
+pub (container: Container) validate(): Bool -> container.leaf.value.validate().
+pub check(): Bool -> Container {leaf: Wrapper {value: Leaf {value: 1}}}.validate().
+"#]);
+}
+
 /// Transparent Result lowering uses an equivalent tagged-tuple pattern.
 #[test]
 fn tagged_result_pattern_payload_type_is_retained() {

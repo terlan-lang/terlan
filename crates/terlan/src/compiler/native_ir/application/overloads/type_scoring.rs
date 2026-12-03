@@ -93,7 +93,7 @@ fn type_match_score_at(
 }
 
 /// Expands one transparent alias application with its concrete arguments.
-fn expand_alias(ty: &CoreType, aliases: &AliasBodies) -> Option<CoreType> {
+pub(super) fn expand_alias(ty: &CoreType, aliases: &AliasBodies) -> Option<CoreType> {
     let (name, args) = match ty {
         CoreType::Named(name) => (name, &[][..]),
         CoreType::Apply { constructor, args } => (constructor, args.as_slice()),

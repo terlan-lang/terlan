@@ -11,7 +11,7 @@ mod trait_methods;
 mod type_scoring;
 use callable_lookup::{local_overload_candidates, lookup_call_return};
 pub(crate) use selected_imports::resolve as resolve_selected_imports;
-use type_scoring::{argument_contract, type_match_score};
+use type_scoring::{argument_contract, expand_alias, type_match_score};
 
 #[derive(Clone, Debug)]
 /// One source overload and its deterministic NativeIR-facing identity.
@@ -554,9 +554,10 @@ fn rewrite_expr(
             )?;
             base
         }
-        CoreExpr::FieldAccess { base, .. } | CoreExpr::RecordAccess { base, .. } => {
-            rewrite_expr(base, current_module, environment, groups, returns, aliases)?;
-            None
+        CoreExpr::FieldAccess { base, field } | CoreExpr::RecordAccess { base, field, .. } => {
+            let base_type =
+                rewrite_expr(base, current_module, environment, groups, returns, aliases)?;
+            base_type.and_then(|base_type| nominal_field_type(&base_type, field, aliases, 0))
         }
         CoreExpr::Map(fields) => {
             for field in fields {
@@ -675,6 +676,26 @@ fn rewrite_expr(
         CoreExpr::RemoteFunRef { .. } => None,
     };
     Ok(inferred)
+}
+
+/// Recovers one checked field type from a nominal or structural receiver.
+fn nominal_field_type(
+    base: &CoreType,
+    field: &str,
+    aliases: &AliasBodies,
+    depth: usize,
+) -> Option<CoreType> {
+    match base {
+        CoreType::Struct { fields, .. } => fields
+            .iter()
+            .find(|candidate| candidate.name == field)
+            .map(|candidate| candidate.ty.clone()),
+        CoreType::Named(_) | CoreType::Apply { .. } if depth < 16 => {
+            let expanded = expand_alias(base, aliases)?;
+            nominal_field_type(&expanded, field, aliases, depth + 1)
+        }
+        _ => None,
+    }
 }
 
 /// Rewrites a homogeneous expression list and returns parallel inferred types.
