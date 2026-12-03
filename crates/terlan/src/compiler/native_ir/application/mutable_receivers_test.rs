@@ -105,7 +105,7 @@ fn declared_receiver_precedes_trait_fallback_without_ignoring_ambiguity() {
         field_type_bounds: Vec::new(),
         field_key_parameters: Vec::new(),
         trait_fallback: false,
-        scope_preferred: false,
+        scope_preferred_by: Default::default(),
         mutable: false,
         command: false,
     };
@@ -126,7 +126,7 @@ fn declared_receiver_precedes_trait_fallback_without_ignoring_ambiguity() {
     assert!(super::receiver_target("score", 1, &CoreType::Int, "app.Caller", &targets).is_none());
     let mut preferred = fallback.clone();
     preferred.function = "preferred_score".into();
-    preferred.scope_preferred = true;
+    std::sync::Arc::make_mut(&mut preferred.scope_preferred_by).insert("app.Caller".into());
     targets.insert(key.clone(), vec![fallback.clone(), preferred.clone()]);
     assert_eq!(
         super::receiver_target("score", 1, &CoreType::Int, "app.Caller", &targets)
@@ -201,6 +201,38 @@ fn duplicate_core_modules_do_not_create_receiver_ambiguity() {
 }
 
 #[test]
+fn receiver_targets_share_precomputed_type_import_preferences() {
+    use crate::terlan_hir::resolve_syntax_module_output;
+    use crate::terlan_syntax::parse_module_as_syntax_output;
+    use crate::terlan_typeck::lower_syntax_module_output_to_core;
+
+    let cores = [
+        "module app.Provider. pub struct Value { count: Int }. \
+         pub (value: Value) score(): Int -> value.count. \
+         pub (value: Value) size(): Int -> value.count.",
+        "module app.Consumer. import type app.Provider.Value. \
+         pub read(value: Value): Int -> value.count.",
+    ]
+    .map(|source| {
+        let syntax = parse_module_as_syntax_output(source).expect("parse receiver scope fixture");
+        let resolved = resolve_syntax_module_output(&syntax).module;
+        lower_syntax_module_output_to_core(&syntax, &resolved)
+    });
+    let targets = super::receiver_targets(&cores);
+    let score = &targets[&("score".into(), 1)][0];
+    let size = &targets[&("size".into(), 1)][0];
+
+    assert!(std::sync::Arc::ptr_eq(
+        &score.scope_preferred_by,
+        &size.scope_preferred_by
+    ));
+    assert_eq!(
+        score.scope_preferred_by.as_ref(),
+        &std::collections::HashSet::from(["app.Provider".into(), "app.Consumer".into()])
+    );
+}
+
+#[test]
 fn receiver_arguments_inherit_callback_parameter_types_before_dispatch() {
     use crate::terlan_hir::resolve_syntax_module_output;
     use crate::terlan_syntax::parse_module_as_syntax_output;
@@ -241,7 +273,7 @@ fn receiver_arguments_inherit_callback_parameter_types_before_dispatch() {
         &mut expression,
         "app.Caller",
         &variables,
-        &HashMap::new(),
+        &super::FunctionResults::empty(),
         &super::receiver_targets(&cores),
         &HashMap::new(),
     )
@@ -273,7 +305,7 @@ fn generic_receiver_dispatch_preserves_types_visibility_and_ambiguity() {
         result: None,
         public: true,
         trait_fallback: false,
-        scope_preferred: false,
+        scope_preferred_by: Default::default(),
         mutable: false,
         command: false,
         generic_params: vec!["T".into()],
@@ -316,7 +348,7 @@ fn generic_receivers_do_not_merge_distinct_qualified_constructors() {
         result: None,
         public: true,
         trait_fallback: false,
-        scope_preferred: false,
+        scope_preferred_by: Default::default(),
         mutable: false,
         command: false,
         generic_params: vec!["T".into()],
@@ -366,7 +398,7 @@ fn generic_receiver_matches_preserved_struct_storage() {
         result: Some(CoreType::Named("HandlerState".into())),
         public: true,
         trait_fallback: false,
-        scope_preferred: false,
+        scope_preferred_by: Default::default(),
         mutable: false,
         command: false,
         generic_params: vec!["HandlerState".into(), "Emitted".into()],
@@ -416,7 +448,7 @@ fn builtin_map_receiver_does_not_merge_with_js_map() {
         result: None,
         public: true,
         trait_fallback: false,
-        scope_preferred: false,
+        scope_preferred_by: Default::default(),
         mutable: false,
         command: false,
         generic_params: vec!["K".into(), "V".into()],
@@ -497,7 +529,7 @@ fn unresolved_receiver_call_uses_checked_receiver_type() {
                 result: None,
                 public: true,
                 trait_fallback: false,
-                scope_preferred: false,
+                scope_preferred_by: Default::default(),
                 mutable: false,
                 command: false,
                 generic_params: Vec::new(),
@@ -513,7 +545,7 @@ fn unresolved_receiver_call_uses_checked_receiver_type() {
                 result: None,
                 public: true,
                 trait_fallback: false,
-                scope_preferred: false,
+                scope_preferred_by: Default::default(),
                 mutable: false,
                 command: false,
                 generic_params: Vec::new(),
@@ -528,7 +560,7 @@ fn unresolved_receiver_call_uses_checked_receiver_type() {
         &mut expression,
         "app.Support",
         &variables,
-        &HashMap::new(),
+        &super::FunctionResults::empty(),
         &targets,
         &HashMap::new(),
     )
@@ -575,7 +607,7 @@ fn generic_union_receiver_accepts_its_concrete_tuple_variant() {
             result: Some(CoreType::Int),
             public: true,
             trait_fallback: false,
-            scope_preferred: false,
+            scope_preferred_by: Default::default(),
             mutable: false,
             command: false,
             generic_params: vec!["A".to_string()],
@@ -589,7 +621,7 @@ fn generic_union_receiver_accepts_its_concrete_tuple_variant() {
         &mut expression,
         "app.Support",
         &HashMap::new(),
-        &HashMap::new(),
+        &super::FunctionResults::empty(),
         &targets,
         &HashMap::new(),
     )
@@ -626,7 +658,7 @@ fn intrinsic_receiver_does_not_require_provider_in_application_closure() {
             &mut expression,
             "app.Support",
             &variables,
-            &HashMap::new(),
+            &super::FunctionResults::empty(),
             &HashMap::new(),
             &HashMap::new(),
         )
@@ -668,7 +700,7 @@ fn declared_mutable_receiver_precedes_intrinsic_fallback() {
             field_type_bounds: Vec::new(),
             field_key_parameters: Vec::new(),
             trait_fallback: false,
-            scope_preferred: false,
+            scope_preferred_by: Default::default(),
             mutable: true,
             command: true,
         }],
@@ -684,7 +716,7 @@ fn declared_mutable_receiver_precedes_intrinsic_fallback() {
         &mut expression,
         "app.Support",
         &variables,
-        &HashMap::new(),
+        &super::FunctionResults::empty(),
         &targets,
         &HashMap::new(),
     )
@@ -723,7 +755,7 @@ fn intrinsic_mutable_receiver_writes_back_without_provider_module() {
         &mut expression,
         "app.Support",
         &variables,
-        &HashMap::new(),
+        &super::FunctionResults::empty(),
         &HashMap::new(),
         &HashMap::new(),
     )
@@ -780,7 +812,7 @@ fn command_receiver_continuation_keeps_its_nominal_type() {
             field_type_bounds: Vec::new(),
             field_key_parameters: Vec::new(),
             trait_fallback: false,
-            scope_preferred: false,
+            scope_preferred_by: Default::default(),
             mutable: true,
             command: true,
         }],
@@ -802,7 +834,7 @@ fn command_receiver_continuation_keeps_its_nominal_type() {
         &mut expression,
         "app.Support",
         &variables,
-        &HashMap::new(),
+        &super::FunctionResults::empty(),
         &targets,
         &HashMap::new(),
     )

@@ -1,6 +1,9 @@
 //! Type-directed closure of mutable receiver calls.
 
-use std::collections::HashMap;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use crate::terlan_typeck::{core_type_from_text, CoreExpr, CoreModule, CorePattern, CoreType};
 
@@ -45,7 +48,7 @@ pub(in crate::compiler::native_ir) struct ReceiverTarget {
     field_type_bounds: Vec<CoreType>,
     field_key_parameters: Vec<(usize, String)>,
     trait_fallback: bool,
-    scope_preferred: bool,
+    scope_preferred_by: Arc<HashSet<String>>,
     mutable: bool,
     command: bool,
 }
@@ -63,29 +66,20 @@ pub(crate) fn resolve_typed_mutable_receiver_calls(
     let types = nominal_types(cores);
     let qualified_results = function_results(cores);
     for core in cores {
-        let type_modules = core
-            .imports
-            .iter()
-            .filter(|import| import.kind == crate::terlan_typeck::CoreImportKind::TypeModule)
-            .map(|import| import.module.as_str())
-            .collect::<std::collections::HashSet<_>>();
-        let mut scoped_targets = targets.clone();
-        for candidates in scoped_targets.values_mut() {
-            for target in candidates {
-                target.scope_preferred =
-                    target.module == core.module || type_modules.contains(target.module.as_str());
-            }
-        }
-        let mut results = qualified_results.clone();
+        let mut local_results = HashMap::new();
         for function in &core.functions {
             if let Some(result) = function
                 .core_return_type
                 .clone()
                 .or_else(|| core_type_from_text(&function.return_type))
             {
-                results.insert((function.name.clone(), function.arity), result);
+                local_results.insert((function.name.clone(), function.arity), result);
             }
         }
+        let results = FunctionResults {
+            qualified: &qualified_results,
+            local: local_results,
+        };
         let module = core.module.clone();
         for function in &mut core.functions {
             let variables = function
@@ -104,17 +98,10 @@ pub(crate) fn resolve_typed_mutable_receiver_calls(
                     .as_mut()
                     .and_then(|summary| summary.core_expr.as_mut())
                 {
-                    resolve_expr(
-                        guard,
-                        &module,
-                        &variables,
-                        &results,
-                        &scoped_targets,
-                        &types,
-                    )?;
+                    resolve_expr(guard, &module, &variables, &results, &targets, &types)?;
                 }
                 if let Some(body) = clause.body.core_expr.as_mut() {
-                    resolve_expr(body, &module, &variables, &results, &scoped_targets, &types)?;
+                    resolve_expr(body, &module, &variables, &results, &targets, &types)?;
                 }
             }
         }
@@ -154,6 +141,25 @@ pub(in crate::compiler::native_ir) type ReceiverTargets =
 pub(in crate::compiler::native_ir) fn receiver_targets(cores: &[CoreModule]) -> ReceiverTargets {
     let mut targets = HashMap::<(String, usize), Vec<ReceiverTarget>>::new();
     let types = nominal_types(cores);
+    let mut preferred_callers = HashMap::<String, HashSet<String>>::new();
+    for core in cores {
+        preferred_callers
+            .entry(core.module.clone())
+            .or_default()
+            .insert(core.module.clone());
+        for import in &core.imports {
+            if import.kind == crate::terlan_typeck::CoreImportKind::TypeModule {
+                preferred_callers
+                    .entry(import.module.clone())
+                    .or_default()
+                    .insert(core.module.clone());
+            }
+        }
+    }
+    let preferred_callers = preferred_callers
+        .into_iter()
+        .map(|(module, callers)| (module, Arc::new(callers)))
+        .collect::<HashMap<_, _>>();
     let nominal_parameters = super::super::generic_specialization::nominal_parameter_catalog(cores);
     let registry = crate::support::js_binding_registry::registry().ok();
     for core in cores {
@@ -185,7 +191,10 @@ pub(in crate::compiler::native_ir) fn receiver_targets(cores: &[CoreModule]) -> 
                     .or_else(|| core_type_from_text(&function.return_type)),
                 public: function.public,
                 trait_fallback: !function.receiver_method,
-                scope_preferred: false,
+                scope_preferred_by: preferred_callers
+                    .get(&core.module)
+                    .cloned()
+                    .unwrap_or_default(),
                 mutable: function.receiver_mutable,
                 command: function.receiver_command,
                 generic_params:
@@ -333,11 +342,38 @@ fn function_results(cores: &[CoreModule]) -> HashMap<(String, usize), CoreType> 
         .collect()
 }
 
+struct FunctionResults<'a> {
+    qualified: &'a HashMap<(String, usize), CoreType>,
+    local: HashMap<(String, usize), CoreType>,
+}
+
+impl FunctionResults<'_> {
+    fn get(&self, key: &(String, usize)) -> Option<&CoreType> {
+        self.local.get(key).or_else(|| self.qualified.get(key))
+    }
+
+    fn contains_key(&self, key: &(String, usize)) -> bool {
+        self.local.contains_key(key) || self.qualified.contains_key(key)
+    }
+}
+
+#[cfg(test)]
+impl FunctionResults<'static> {
+    fn empty() -> Self {
+        static EMPTY: std::sync::LazyLock<HashMap<(String, usize), CoreType>> =
+            std::sync::LazyLock::new(HashMap::new);
+        Self {
+            qualified: &EMPTY,
+            local: HashMap::new(),
+        }
+    }
+}
+
 fn resolve_expr(
     expr: &mut CoreExpr,
     module: &str,
     variables: &HashMap<String, CoreType>,
-    functions: &HashMap<(String, usize), CoreType>,
+    functions: &FunctionResults<'_>,
     targets: &HashMap<(String, usize), Vec<ReceiverTarget>>,
     types: &NominalTypes,
 ) -> super::super::NativeIrResult<()> {
