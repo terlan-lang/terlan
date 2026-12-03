@@ -165,6 +165,20 @@ pub release_platform_requires_every_core_binary(): Bool ->
     }.
 
 @test
+pub release_platform_requires_portable_validator_commands(): Bool ->
+    case read_text(".github/workflows/release.yml") {
+        Err(_reason) -> false;
+        Ok(workflow) ->
+            not release_platform_split_valid(
+    String.replace(
+        workflow,
+        "name: Compile target-native platform validator",
+        "name: Compile target-native Terlan validators",
+    ),
+)
+    }.
+
+@test
 pub platform_artifacts_reuse_the_shared_contract(): Bool ->
     when {
         Ok(root) <- read_text("Makefile");

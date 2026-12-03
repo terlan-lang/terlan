@@ -458,14 +458,17 @@ jobs:
         if: ${{ runner.os != 'Windows' }}
         run: chmod 0755 target/release/terlc target/release/terlan-vm target/release/terlan-native-worker target/release/terlan-lsp
 
-      - name: Compile target-native Terlan validators
-        run: |
-          target/script-runner/terlc build --incremental \
-            scripts/self_validation/TvmPackageInstallConsumer.terls \
-            --target terlan-vm --out-dir target/self-validation/tvm-package-install-consumer
-          target/script-runner/terlc build --incremental \
-            scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls \
-            --target terlan-vm --out-dir target/self-validation/tvm-aot-platform-matrix
+      - name: Compile target-native package validator
+        run: >-
+          target/script-runner/terlc build --incremental
+          scripts/self_validation/TvmPackageInstallConsumer.terls
+          --target terlan-vm --out-dir target/self-validation/tvm-package-install-consumer
+
+      - name: Compile target-native platform validator
+        run: >-
+          target/script-runner/terlc build --incremental
+          scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls
+          --target terlan-vm --out-dir target/self-validation/tvm-aot-platform-matrix
 
       - name: Validate target-native AOT consumers
         run: >-

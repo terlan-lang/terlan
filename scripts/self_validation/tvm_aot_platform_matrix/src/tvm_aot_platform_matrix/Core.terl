@@ -734,6 +734,14 @@ release_platform_sections_valid(workflow: String): Bool ->
         and validation.contains("runs-on: \${{ matrix.target.runner }}")
         and validation.contains("uses: ./.github/actions/setup-native-dependencies")
         and validation.contains("native-providers: \${{ matrix.target.native-providers }}")
+        and validation
+    .contains(
+        "name: Compile target-native package validator\n        run: >-\n          target/script-runner/terlc build --incremental\n          scripts/self_validation/TvmPackageInstallConsumer.terls",
+    )
+        and validation
+    .contains(
+        "name: Compile target-native platform validator\n        run: >-\n          target/script-runner/terlc build --incremental\n          scripts/self_validation/tvm_aot_platform_matrix/scripts/TvmAotPlatformMatrix.terls",
+    )
         and validation.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"").
 
 pub release_platform_split_valid(workflow: String): Bool ->
@@ -765,7 +773,8 @@ pub release_platform_split_valid(workflow: String): Bool ->
         "name: Download exact target-native release binaries",
         "pattern: release-native-binaries-\${{ matrix.target.id }}-*",
         "merge-multiple: true",
-        "name: Compile target-native Terlan validators",
+        "name: Compile target-native package validator",
+        "name: Compile target-native platform validator",
         "TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"",
         "--script-eval -- target",
     ],
