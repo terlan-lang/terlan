@@ -169,14 +169,10 @@ impl ExecutionEnvironment {
     pub(super) fn test_command(&self, program: &Path) -> Command {
         let mut command = self.command(program);
         command.env("PATH", &self.test_path);
-        for key in TEST_PROGRAM_ROUTING_ENV
-            .into_iter()
-            .chain(TEST_ORCHESTRATION_ENV)
-        {
-            command.env_remove(key);
-        }
         for (key, _) in &self.entries {
-            if key.as_encoded_bytes().starts_with(b"TERLAN_HOSTED_") {
+            if is_validation_routing_env(key)
+                || key.as_encoded_bytes().starts_with(b"TERLAN_HOSTED_")
+            {
                 command.env_remove(key);
             }
         }
@@ -379,9 +375,9 @@ fn is_cargo_environment(key: &OsStr) -> bool {
 /// Recognizes destinations and executable routes whose selected bytes are
 /// admitted separately from their location.
 pub(super) fn is_validation_routing_env(key: &OsStr) -> bool {
-    let hosted_route = key
-        .to_str()
-        .is_some_and(|key| key.starts_with("GITHUB_") || key.starts_with("RUNNER_"));
+    let hosted_route = key.to_str().is_some_and(|key| {
+        key.starts_with("ACTIONS_") || key.starts_with("GITHUB_") || key.starts_with("RUNNER_")
+    });
     VALIDATION_ROUTING_ENV
         .iter()
         .chain(TEST_ORCHESTRATION_ENV.iter())
