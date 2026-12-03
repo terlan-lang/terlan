@@ -10,7 +10,9 @@ use std::sync::mpsc;
 use std::thread;
 use terlan_process_owner::ProcessControl;
 
-const MAX_FAST_UNIT_PROCESSES: usize = 4;
+// Two serial owners per hosted core hide fixture I/O without giving libtest
+// threads shared access to process-global compiler state.
+const MAX_FAST_UNIT_PROCESSES: usize = 8;
 
 /// Exact runnable and ignored names selected from a byte-admitted harness.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,7 +189,7 @@ fn run_process_shards(
     control: ProcessControl<'_>,
     launched: &mut dyn FnMut(u32) -> Result<(), String>,
 ) -> Result<TestEvidence, PhaseFailure> {
-    let count = MAX_FAST_UNIT_PROCESSES.min(expected.passed.len() + expected.ignored.len());
+    let count = process_shard_count(expected.passed.len() + expected.ignored.len());
     let shards = partition_expected(&expected, count);
     let shard_threads = (threads / count).max(1);
     let (sender, receiver) = mpsc::channel();
@@ -238,6 +240,10 @@ fn run_process_shards(
     }
     let identity = crate::file_identity::hex(Sha256::new_with_prefix(&combined));
     inspect_log(&combined, &expected, &identity)
+}
+
+fn process_shard_count(selected: usize) -> usize {
+    MAX_FAST_UNIT_PROCESSES.min(selected)
 }
 
 /// Executes an exact name set and returns its independently owned result log.

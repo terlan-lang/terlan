@@ -42,6 +42,12 @@ fn process_shards_preserve_each_admitted_name_and_filtered_total() {
 }
 
 #[test]
+fn process_shards_cap_two_owners_per_hosted_core() {
+    assert_eq!(process_shard_count(3), 3);
+    assert_eq!(process_shard_count(9), 8);
+}
+
+#[test]
 fn private_records_require_every_expected_name_and_ignore_classification_once() {
     for text in [
         "ok first\nok second\nignored later\n",
