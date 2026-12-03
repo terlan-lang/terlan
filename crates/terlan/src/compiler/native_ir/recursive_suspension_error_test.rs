@@ -121,3 +121,51 @@ fn unavailable_callback_retains_its_export_identity() {
         "error[native_ir.recursive_suspend_target]: unavailable callback 11"
     );
 }
+
+#[test]
+fn recursive_rewrite_preserves_the_uncomposed_caller_value_suffix() {
+    let mut expression = NativeExpr::CallThen {
+        function: 0,
+        args: vec![NativeExpr::Param(0)],
+        resumes: vec![NativeCallResume {
+            callee_continuation_id: 17,
+            callee_capture_count: 2,
+            continuation_id: 19,
+            caller_value_start: 1,
+        }],
+        completion_continuation_id: 19,
+        completion_function: None,
+        values: vec![NativeExpr::Param(0), NativeExpr::Param(1)],
+    };
+    let rewritten = rewrite_returning_calls(
+        &mut expression,
+        0,
+        &[0],
+        &BTreeMap::from([(
+            0,
+            Some(DeferredEntry {
+                function: 3,
+                continuation: 23,
+                captures: 2,
+            }),
+        )]),
+    );
+
+    assert_eq!(rewritten, 1);
+    let NativeExpr::CallThen {
+        function,
+        resumes,
+        values,
+        ..
+    } = expression
+    else {
+        panic!("recursive call must retain its composed shape");
+    };
+    assert_eq!(function, 3);
+    assert_eq!(values.len(), 2);
+    assert_eq!(resumes.len(), 1);
+    assert_eq!(resumes[0].callee_continuation_id, 23);
+    assert_eq!(resumes[0].callee_capture_count, 2);
+    assert_eq!(resumes[0].continuation_id, 19);
+    assert_eq!(resumes[0].caller_value_start, 1);
+}
