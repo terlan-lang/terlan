@@ -20,7 +20,7 @@ release_audit_before_platform_text_valid(normalized)
     and normalized.contains("timeout-minutes: 15")
     and not normalized.contains("timeout-minutes: 90")
     and not normalized.contains("timeout-minutes: 150")
-    and normalized.contains("build release AOT (\${{ matrix.target }})")
+    and normalized.contains("build release AOT (\${{ matrix.target.id }}, \${{ matrix.component.id }})")
     and normalized.contains("name: Setup Terlan release scripts")
     and normalized.contains("allow-compatible-fallback: \"true\"")
     and normalized.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"")
@@ -72,6 +72,22 @@ pub release_platform_build_and_validation_are_separately_bounded(): Bool ->
         workflow,
         "TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"",
         "TERLAN_RELEASE_BINARIES_PREBUILT: \"0\"",
+    ),
+)
+                and not release_platform_split_valid(
+    String.replace(workflow, "features: editor-lsp", "features: native-codegen"),
+)
+                and not release_platform_split_valid(
+    String.replace(workflow, "merge-multiple: true", "merge-multiple: false"),
+)
+                and not release_platform_split_valid(
+    String.replace(workflow, "cache-suffix: -editor", "cache-suffix: \"\""),
+)
+                and not release_platform_split_valid(
+    String.replace(
+        workflow,
+        "bins: --bin terlc --bin terlan-vm --bin terlan-native-worker",
+        "bins: --bin terlc --bin terlan-vm",
     ),
 )
     }.

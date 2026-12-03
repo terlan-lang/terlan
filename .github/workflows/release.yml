@@ -271,8 +271,8 @@ jobs:
           retention-days: 90
 
   platform-build:
-    name: build release AOT (${{ matrix.target }})
-    runs-on: ${{ matrix.runner }}
+    name: build release AOT (${{ matrix.target.id }}, ${{ matrix.component.id }})
+    runs-on: ${{ matrix.target.runner }}
     needs: [revision, dependency-audit]
     if: ${{ needs.revision.outputs.reuse-release-evidence != 'true' }}
     # Compilation remains hard-capped below. The job gets a short recovery
@@ -281,53 +281,62 @@ jobs:
     timeout-minutes: 18
     env:
       RUST_MIN_STACK: "33554432"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.codegen-units }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.target.codegen-units }}
     strategy:
       fail-fast: false
-      matrix: &release-platform-matrix
-        include:
-          - target: linux-x86_64
+      matrix:
+        target: &release-platform-targets
+          - id: linux-x86_64
             runner: ubuntu-22.04
             archive: terlc-linux-x86_64.tar.gz
             suffix: ""
             native-providers: "true"
             codegen-units: "16"
             cache-profile: native-platform
-          - target: linux-aarch64
+          - id: linux-aarch64
             runner: ubuntu-24.04-arm
             archive: terlc-linux-aarch64.tar.gz
             suffix: ""
             native-providers: "true"
             codegen-units: "16"
             cache-profile: native-platform
-          - target: macos-x86_64
+          - id: macos-x86_64
             runner: macos-15-intel
             archive: terlc-macos-x86_64.tar.gz
             suffix: ""
             native-providers: "false"
             codegen-units: "256"
             cache-profile: native-platform-cgu256
-          - target: macos-aarch64
+          - id: macos-aarch64
             runner: macos-15
             archive: terlc-macos-aarch64.tar.gz
             suffix: ""
             native-providers: "false"
             codegen-units: "16"
             cache-profile: native-platform
-          - target: windows-x86_64
+          - id: windows-x86_64
             runner: windows-2025
             archive: terlc-windows-x86_64.zip
             suffix: ".exe"
             native-providers: "false"
             codegen-units: "16"
             cache-profile: native-platform
-          - target: windows-aarch64
+          - id: windows-aarch64
             runner: windows-11-arm
             archive: terlc-windows-aarch64.zip
             suffix: ".exe"
             native-providers: "false"
             codegen-units: "16"
             cache-profile: native-platform
+        component:
+          - id: core
+            features: native-codegen
+            bins: --bin terlc --bin terlan-vm --bin terlan-native-worker
+            cache-suffix: ""
+          - id: editor
+            features: editor-lsp
+            bins: --bin terlan-lsp
+            cache-suffix: -editor
 
     steps:
       - name: Checkout
@@ -341,8 +350,8 @@ jobs:
         with:
           components: ""
           cache-build: "true"
-          cache-scope: ${{ matrix.runner }}
-          cache-profile: ${{ matrix.cache-profile }}
+          cache-scope: ${{ matrix.target.runner }}
+          cache-profile: ${{ matrix.target.cache-profile }}${{ matrix.component.cache-suffix }}
 
       - name: Build exact target-native release binaries
         id: build
@@ -350,8 +359,8 @@ jobs:
         continue-on-error: true
         run: >-
           cargo build --locked --no-default-features --release -p terlan
-          --features native-codegen,editor-lsp
-          --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-lsp
+          --features ${{ matrix.component.features }}
+          ${{ matrix.component.bins }}
 
       - name: Preserve incomplete target-native dependency cache
         if: ${{ always() && steps.build.outcome != 'success' && steps.rust.outputs.compiled-cache-hit != 'true' }}
@@ -367,32 +376,38 @@ jobs:
           BUILD_OUTCOME: ${{ steps.build.outcome }}
         run: |
           test "$BUILD_OUTCOME" = success
-          test -s "target/release/terlc${{ matrix.suffix }}"
-          test -s "target/release/terlan-vm${{ matrix.suffix }}"
-          test -s "target/release/terlan-native-worker${{ matrix.suffix }}"
-          test -s "target/release/terlan-lsp${{ matrix.suffix }}"
 
-      - name: Upload exact target-native release binaries
+      - name: Upload exact target-native core component
+        if: ${{ matrix.component.id == 'core' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-native-binaries-${{ matrix.target }}
+          name: release-native-binaries-${{ matrix.target.id }}-${{ matrix.component.id }}
           path: |
-            target/release/terlc${{ matrix.suffix }}
-            target/release/terlan-vm${{ matrix.suffix }}
-            target/release/terlan-native-worker${{ matrix.suffix }}
-            target/release/terlan-lsp${{ matrix.suffix }}
+            target/release/terlc${{ matrix.target.suffix }}
+            target/release/terlan-vm${{ matrix.target.suffix }}
+            target/release/terlan-native-worker${{ matrix.target.suffix }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload exact target-native editor component
+        if: ${{ matrix.component.id == 'editor' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-native-binaries-${{ matrix.target.id }}-${{ matrix.component.id }}
+          path: target/release/terlan-lsp${{ matrix.target.suffix }}
           if-no-files-found: error
           retention-days: 7
 
   platform:
-    name: release AOT (${{ matrix.target }})
-    runs-on: ${{ matrix.runner }}
+    name: release AOT (${{ matrix.target.id }})
+    runs-on: ${{ matrix.target.runner }}
     needs: [revision, dependency-audit, platform-build]
     if: ${{ needs.revision.outputs.reuse-release-evidence != 'true' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix: *release-platform-matrix
+      matrix:
+        target: *release-platform-targets
 
     steps:
       - name: Checkout
@@ -403,8 +418,8 @@ jobs:
       - name: Install target-native dependencies
         uses: ./.github/actions/setup-native-dependencies
         with:
-          target: ${{ matrix.target }}
-          native-providers: ${{ matrix.native-providers }}
+          target: ${{ matrix.target.id }}
+          native-providers: ${{ matrix.target.native-providers }}
 
       - name: Setup Terlan release scripts
         id: script-runner
@@ -415,8 +430,9 @@ jobs:
       - name: Download exact target-native release binaries
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-native-binaries-${{ matrix.target }}
+          pattern: release-native-binaries-${{ matrix.target.id }}-*
           path: target/release
+          merge-multiple: true
 
       - name: Restore executable release permissions
         if: ${{ runner.os != 'Windows' }}
@@ -437,7 +453,7 @@ jobs:
           target/self-validation/tvm-aot-platform-matrix/vm/scripts_TvmAotPlatformMatrix.tvm
           --script-eval -- target
         env:
-          TERLAN_MATRIX_TARGET: ${{ matrix.target }}
+          TERLAN_MATRIX_TARGET: ${{ matrix.target.id }}
           TERLAN_RELEASE_BINARIES_PREBUILT: "1"
           TERLAN_BOOTSTRAP_COMPILER: target/script-runner/terlc
           TERLAN_BOOTSTRAP_VM: target/script-runner/terlan-vm
@@ -448,24 +464,24 @@ jobs:
       - name: Require validated native release archive
         shell: bash
         run: |
-          test -s "dist/${{ matrix.archive }}"
-          test -s "dist/${{ matrix.archive }}.sha256"
+          test -s "dist/${{ matrix.target.archive }}"
+          test -s "dist/${{ matrix.target.archive }}.sha256"
 
       - name: Upload native release archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-distribution-${{ matrix.target }}
+          name: release-distribution-${{ matrix.target.id }}
           path: |
-            dist/${{ matrix.archive }}
-            dist/${{ matrix.archive }}.sha256
+            dist/${{ matrix.target.archive }}
+            dist/${{ matrix.target.archive }}.sha256
           if-no-files-found: error
           retention-days: 7
 
       - name: Upload target execution attestation
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-tvm-aot-platform-${{ matrix.target }}
-          path: target/quality/tvm-aot-platform/${{ matrix.target }}.json
+          name: release-tvm-aot-platform-${{ matrix.target.id }}
+          path: target/quality/tvm-aot-platform/${{ matrix.target.id }}.json
           if-no-files-found: error
 
   thread-sanitizer:
