@@ -11,7 +11,7 @@ use terlan_process_owner::ProcessControl;
 
 const DIRECTORY_ENV: &str = "TERLAN_RUST_PHASE_RECEIPT_DIR";
 const FORCE_ENV: &str = "TERLAN_TEST_FORCE_RERUN";
-const REQUIRE_ENV: &str = "TERLAN_TEST_REQUIRE_PHASE_RECEIPTS";
+const REQUIRE_ENV: &str = "TERLAN_TEST_REQUIRE_SHARD_RECEIPTS";
 const SCHEMA: &str = "terlan.rust-phase-receipt.v1";
 const MAX_BYTES: u64 = 64 * 1024;
 
@@ -73,7 +73,11 @@ impl Store {
         let path = root.join(format!("{key}.json"));
         let metadata = match std::fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound && self.require => {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && self.require
+                    && phase.shard.is_some() =>
+            {
                 return Err(failure(format!(
                     "required exact phase receipt is absent for {}",
                     phase.name

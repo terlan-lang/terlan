@@ -60,7 +60,7 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     assert!(workflow.contains("Prime the union-feature library harness"));
     assert!(workflow.contains("Restore every admitted shard receipt"));
     assert!(workflow.contains("Aggregate complete compiler library evidence"));
-    assert!(workflow.contains("TERLAN_TEST_REQUIRE_PHASE_RECEIPTS: \"1\""));
+    assert!(workflow.contains("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\""));
     assert!(workflow.contains("TERLAN_TEST_SUITE_SCOPE: library"));
     assert!(workflow.contains("TERLAN_TEST_SUITE_SCOPE: workspace"));
     assert!(workflow.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS: \"1\""));
