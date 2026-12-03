@@ -483,7 +483,11 @@ jobs:
         with:
           cache-build: "true"
           cache-scope: ubuntu-24.04
-          cache-profile: compiler-validation
+          # This namespace is produced only by this prerequisite job. GitHub
+          # cache keys are immutable, so sharing it with concurrent Clippy or
+          # source jobs could seal an incomplete archive before the harness
+          # and validation tool exist.
+          cache-profile: compiler-suite-ready
 
       - name: Validate compiler support scope
         env:
@@ -566,7 +570,15 @@ jobs:
         with:
           cache-build: "true"
           cache-scope: ubuntu-24.04
-          cache-profile: compiler-validation
+          cache-profile: compiler-suite-ready
+
+      - name: Verify compiler support cache
+        env:
+          TERLAN_COMPILED_CACHE_HIT: ${{ steps.rust.outputs.compiled-cache-hit }}
+        run: |
+          test "$TERLAN_COMPILED_CACHE_HIT" = true
+          test -x target/validation-tools/terlan-test-orchestrator
+          test -x target/debug/terlc
 
       - name: Validate one disjoint compiler library shard
         env:
@@ -611,11 +623,20 @@ jobs:
           lean: "true"
 
       - name: Install Rust toolchain
+        id: rust
         uses: ./.github/actions/setup-rust
         with:
           cache-build: "true"
           cache-scope: ubuntu-24.04
-          cache-profile: compiler-validation
+          cache-profile: compiler-suite-ready
+
+      - name: Verify compiler support cache
+        env:
+          TERLAN_COMPILED_CACHE_HIT: ${{ steps.rust.outputs.compiled-cache-hit }}
+        run: |
+          test "$TERLAN_COMPILED_CACHE_HIT" = true
+          test -x target/validation-tools/terlan-test-orchestrator
+          test -x target/debug/terlc
 
       - name: Restore every admitted shard receipt
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -667,7 +688,15 @@ jobs:
         with:
           cache-build: "true"
           cache-scope: ubuntu-24.04
-          cache-profile: compiler-validation
+          cache-profile: compiler-suite-ready
+
+      - name: Verify compiler support cache
+        env:
+          TERLAN_COMPILED_CACHE_HIT: ${{ steps.rust.outputs.compiled-cache-hit }}
+        run: |
+          test "$TERLAN_COMPILED_CACHE_HIT" = true
+          test -x target/validation-tools/terlan-test-orchestrator
+          test -x target/debug/terlc
 
       - name: Validate workspace and platform targets
         env:
