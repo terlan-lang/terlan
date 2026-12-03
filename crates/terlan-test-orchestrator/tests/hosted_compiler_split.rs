@@ -1,4 +1,4 @@
-//! Keep hosted suite ownership parallel without weakening local commit checks.
+//! Prime one candidate cache before parallel hosted suite ownership.
 
 use std::fs;
 use std::path::PathBuf;
@@ -42,6 +42,12 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     for result in ["SUPPORT_RESULT", "LIBRARY_RESULT", "WORKSPACE_RESULT"] {
         assert!(workflow.contains(&format!("test \"${result}\" = success")));
     }
+    assert_eq!(
+        workflow
+            .matches("needs: [changes, source-preflight, validation-support]\n")
+            .count(),
+        2
+    );
     assert!(workflow.contains("TERLAN_TEST_SUITE_SCOPE: library"));
     assert!(workflow.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS: \"1\""));
     assert!(workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip"));

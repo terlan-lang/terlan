@@ -808,8 +808,14 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
     let normalized = workflow.replace("\r\n", "\n").replace("\r", "\n");
     occurrences(normalized, "needs: [changes, source-preflight, check]") == 3
         and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler support validation") == 1
-        and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler library tests") == 1
-        and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler workspace tests") == 1
+        and occurrences(
+    normalized,
+    "needs: [changes, source-preflight, validation-support]\n    name: Compiler library tests",
+) == 1
+        and occurrences(
+    normalized,
+    "needs: [changes, source-preflight, validation-support]\n    name: Compiler workspace tests",
+) == 1
         and occurrences(
     normalized,
     "needs: [changes, validation-support, library-suite, workspace-suite]\n    if:",
