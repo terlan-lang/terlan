@@ -79,3 +79,63 @@ pub (outer: Outer) payload(): Int ->
 "#,
     ]);
 }
+
+#[test]
+fn closed_union_receiver_dispatches_payload_receivers() {
+    check_sources(&[
+        r#"
+module closed_union.Consumer.
+import closed_union.Action.{Dispatch, PermitRetry, RecordRejection}.
+import closed_union.Command.{Command}.
+import closed_union.Proof.{Proof}.
+pub check(): Bool ->
+    Dispatch(Command(42), 1).validate()
+        and PermitRetry(Proof(7), 2).validate()
+        and RecordRejection().validate().
+"#,
+        r#"
+module closed_union.Contract.
+pub trait Validate[T] { validate(value: T): Bool. }.
+"#,
+        r#"
+module closed_union.Command.
+import type closed_union.Contract.{Validate}.
+pub struct Command implements Validate[Command] { value: Int }.
+pub constructor Command { (value: Int): Command -> Command {value: value} }.
+pub (command: Command) validate(): Bool -> command.value > 0.
+"#,
+        r#"
+module closed_union.Proof.
+import type closed_union.Contract.{Validate}.
+pub struct Proof implements Validate[Proof] { value: Int }.
+pub constructor Proof { (value: Int): Proof -> Proof {value: value} }.
+pub (proof: Proof) validate(): Bool -> proof.value > 0.
+"#,
+        r#"
+module closed_union.Action.
+import type closed_union.Contract.{Validate}.
+import type closed_union.Command.{Command}.
+import type closed_union.Proof.{Proof}.
+pub type DispatchTag = Atom["dispatch"].
+pub type RecordRejectionTag = Atom["record_rejection"].
+pub type PermitRetryTag = Atom["permit_retry"].
+pub type Action implements Validate[Action] =
+      {DispatchTag, Command, Int}
+    | RecordRejectionTag
+    | {PermitRetryTag, Proof, Int}.
+pub (action: Action) validate(): Bool ->
+    case action {
+        Dispatch(command, attempt) -> command.validate() and attempt > 0;
+        RecordRejection() -> true;
+        PermitRetry(proof, next_attempt) -> proof.validate() and next_attempt > 1
+    }.
+pub constructor Dispatch {
+    (command: Command, attempt: Int): Action -> {DispatchTag, command, attempt}
+}.
+pub constructor RecordRejection { (): Action -> RecordRejectionTag }.
+pub constructor PermitRetry {
+    (proof: Proof, next_attempt: Int): Action -> {PermitRetryTag, proof, next_attempt}
+}.
+"#,
+    ]);
+}
