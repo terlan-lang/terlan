@@ -961,6 +961,9 @@ workspace_test_subset(lane: String): Bool ->
         or lane == "phase"
         or lane == "runtime"
         or lane == "cli-integration"
+        or lane == "native-planning"
+        or lane == "process-owner"
+        or lane == "type-fuzz"
         or lane == "test-orchestrator"
         or lane == "rust-boundary-audit"
         or lane == "dependencies".

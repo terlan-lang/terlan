@@ -68,6 +68,7 @@ fn result(name: &'static str, expected: &ExpectedTests) -> PhaseResult {
         wall_time_ms: 1,
         outcome: "passed",
         child_pid: Some(12),
+        child_pids: vec![12],
         test_execution: Some(json!({"scope":"admitted-libtest-records-v1",
             "passed":expected.passed.len(), "ignored":expected.ignored.len(), "filtered":expected.filtered,
             "selection_identity_sha256":expected.identity()})),
