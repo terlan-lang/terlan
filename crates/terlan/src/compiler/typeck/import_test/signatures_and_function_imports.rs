@@ -870,6 +870,46 @@ fn imported_member_type_does_not_shadow_explicit_module() {
 }
 
 #[test]
+fn nested_imported_union_qualifies_valued_union_payloads() {
+    let inner = parse_interface_module_as_syntax_output(
+        "module fixture.InnerFailure.\n\
+         pub type Stage: Int = READ = 0 | WRITE = 1.\n\
+         pub type FailureTag.\n\
+         pub type Failure = {FailureTag, Stage}.\n",
+    )
+    .expect("inner failure interface");
+    let middle = parse_interface_module_as_syntax_output(
+        "module fixture.MiddleFailure.\n\
+         import type fixture.InnerFailure.{Failure}.\n\
+         pub type MiddleTag.\n\
+         pub type MiddleFailure = {MiddleTag, Failure}.\n\
+         pub (failure: MiddleFailure) stage(): String.\n",
+    )
+    .expect("middle failure interface");
+    let consumer = parse_module_as_syntax_output(
+        "module fixture.NestedFailureConsumer.\n\
+         import fixture.MiddleFailure.{stage}.\n\
+         import type fixture.MiddleFailure.{MiddleFailure}.\n\
+         pub render(failure: MiddleFailure): String -> failure.stage().\n",
+    )
+    .expect("nested failure consumer");
+    let interfaces = HashMap::from([
+        (
+            inner.module_name.clone(),
+            syntax_module_output_to_interface(&inner),
+        ),
+        (
+            middle.module_name.clone(),
+            syntax_module_output_to_interface(&middle),
+        ),
+    ]);
+    let resolved = resolve_syntax_module_output_with_interfaces(&consumer, &interfaces).module;
+    let diagnostics = type_check_syntax_module_output(&consumer, &resolved);
+
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
+}
+
+#[test]
 fn module_with_same_named_trait_keeps_ordinary_functions_importable() {
     let interface = "module fixture.Callable.\n\
         pub trait Callable[Value] {}.\n\
