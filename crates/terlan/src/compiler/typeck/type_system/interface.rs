@@ -345,28 +345,32 @@ pub(crate) fn expand_interface_global_aliases(
 /// Provider-local names overlay borrowed dependency aliases without copying bodies.
 struct GlobalAliasScope<'a> {
     aliases: &'a HashMap<String, TypeAlias>,
-    local: HashMap<String, &'a TypeAlias>,
+    local: HashMap<String, (&'a String, &'a TypeAlias)>,
 }
 
 impl<'a> GlobalAliasScope<'a> {
     fn get(&self, name: &str) -> Option<&'a TypeAlias> {
-        self.aliases
+        self.local
             .get(name)
-            .or_else(|| self.local.get(name).copied())
+            .map(|(_, alias)| *alias)
+            .or_else(|| self.aliases.get(name))
     }
 
     fn get_key_value(&self, name: &str) -> Option<(&String, &'a TypeAlias)> {
-        self.aliases.get_key_value(name).or_else(|| {
-            self.local
-                .get_key_value(name)
-                .map(|(key, alias)| (key, *alias))
-        })
+        self.local
+            .get(name)
+            .map(|(qualified, alias)| (*qualified, *alias))
+            .or_else(|| self.aliases.get_key_value(name))
     }
 
     fn iter(&self) -> impl Iterator<Item = (&String, &TypeAlias)> {
-        self.aliases
-            .iter()
-            .chain(self.local.iter().map(|(name, alias)| (name, *alias)))
+        self.aliases.iter()
+    }
+
+    fn local_key_value(&self, name: &str) -> Option<(&'a str, &'a TypeAlias)> {
+        self.local
+            .get(name)
+            .map(|(qualified, alias)| (qualified.as_str(), *alias))
     }
 }
 
@@ -387,7 +391,10 @@ fn expand_interface_global_aliases_inner(
             name,
             args,
         } => {
-            if let Some((qualified_name, alias)) = unique_global_alias(name, global_aliases) {
+            if let Some((qualified_name, alias)) = global_aliases
+                .local_key_value(name)
+                .or_else(|| unique_global_alias(name, global_aliases))
+            {
                 if active_aliases.contains(qualified_name) || alias.params.len() != args.len() {
                     return Type::Named {
                         module: None,
@@ -617,7 +624,10 @@ fn module_scoped_global_aliases<'a>(
             continue;
         };
         if !scoped.aliases.contains_key(short) {
-            scoped.local.entry(short.to_string()).or_insert(alias);
+            scoped
+                .local
+                .entry(short.to_string())
+                .or_insert((qualified, alias));
         }
     }
     scoped
@@ -964,95 +974,5 @@ pub(crate) fn qualify_type_names(
 }
 
 #[cfg(test)]
-mod expansion_context_tests {
-    use super::*;
-
-    #[test]
-    fn provider_local_aliases_keep_precedence_with_ambiguous_dependency_names() {
-        let alias = |body| TypeAlias {
-            params: Vec::new(),
-            param_variance: Vec::new(),
-            bounds: Vec::new(),
-            body,
-            constructor_param_names: Vec::new(),
-            is_opaque: false,
-        };
-        let aliases = HashMap::from([
-            (
-                "provider.Wrapper".into(),
-                alias(Type::Named {
-                    module: None,
-                    name: "Payload".into(),
-                    args: Vec::new(),
-                }),
-            ),
-            ("provider.Payload".into(), alias(Type::Bool)),
-            ("other.Payload".into(), alias(Type::Int)),
-        ]);
-        let ty = Type::Named {
-            module: Some("provider".into()),
-            name: "Wrapper".into(),
-            args: Vec::new(),
-        };
-        assert_eq!(expand_interface_global_aliases(&ty, &aliases), Type::Bool);
-    }
-
-    #[test]
-    fn signature_expansion_preserves_generic_ids_and_dependency_environments() {
-        let interface = ModuleInterface {
-            module: "consumer".into(),
-            ..Default::default()
-        };
-        let signature = FunctionSignature {
-            name: "read".into(),
-            generic_params: vec!["T".into()],
-            params: Vec::new(),
-            return_type: "provider.Wrapper[T]".into(),
-            generic_bounds: Vec::new(),
-            receiver_method: false,
-            receiver_mutable: false,
-            public: true,
-            pure: true,
-            docs: Vec::new(),
-        };
-        let aliases = HashMap::from([(
-            "provider.Wrapper".into(),
-            TypeAlias {
-                params: vec![0],
-                param_variance: Vec::new(),
-                bounds: Vec::new(),
-                constructor_param_names: Vec::new(),
-                body: Type::List(Box::new(Type::Var(0))),
-                is_opaque: false,
-            },
-        )]);
-        let context = InterfaceSignatureContext::new(&interface, &aliases);
-        assert_eq!(
-            context.parse(&signature).unwrap().ret,
-            Type::List(Box::new(Type::Var(0)))
-        );
-        let mut shifted = signature.clone();
-        shifted.generic_params.insert(0, "Other".into());
-        assert_eq!(
-            context.parse(&shifted).unwrap().ret,
-            Type::List(Box::new(Type::Var(1)))
-        );
-        assert_eq!(
-            context.parse(&signature).unwrap().ret,
-            Type::List(Box::new(Type::Var(0)))
-        );
-        let other_aliases = HashMap::from([(
-            "provider.Wrapper".into(),
-            TypeAlias {
-                params: vec![0],
-                param_variance: Vec::new(),
-                bounds: Vec::new(),
-                constructor_param_names: Vec::new(),
-                body: Type::Bool,
-                is_opaque: false,
-            },
-        )]);
-        let other = InterfaceSignatureContext::new(&interface, &other_aliases);
-        assert_eq!(other.parse(&signature).unwrap().ret, Type::Bool);
-    }
-}
+#[path = "interface_test.rs"]
+mod tests;
