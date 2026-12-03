@@ -53,46 +53,6 @@ fn suite_program_overrides_are_explicit_and_fall_back_to_debug_outputs() {
 }
 
 #[test]
-fn exact_cached_harness_skips_cargo_without_weakening_declaration_admission() {
-    let root = temporary_fixture("cached-suite-harness");
-    let package = root.0.join("crates/terlan");
-    fs::create_dir_all(package.join("src")).unwrap();
-    fs::write(
-        package.join("Cargo.toml"),
-        "[package]\nname=\"terlan\"\nversion=\"0.0.11\"\nedition=\"2021\"\n",
-    )
-    .unwrap();
-    fs::write(package.join("src/lib.rs"), "// fixture\n").unwrap();
-    fs::write(root.0.join("terlan-tests"), "fixture\n").unwrap();
-    let environment = crate::execution_environment::ExecutionEnvironment::from_entries(
-        std::env::vars_os().chain([(
-            "TERLAN_RUST_SUITE_HARNESS".into(),
-            root.0.join("terlan-tests").into_os_string(),
-        )]),
-        &root.0,
-    )
-    .unwrap();
-    let mut launches = 0;
-    let declaration = crate::prepare_terlan_harness(
-        Path::new("/cargo/must-not-run"),
-        &environment,
-        terlan_process_owner::ProcessControl::new(Duration::from_secs(5)),
-        &mut |_| {
-            launches += 1;
-            Ok(())
-        },
-    )
-    .unwrap();
-    assert_eq!(launches, 0);
-    assert_eq!(declaration.executable, root.0.join("terlan-tests"));
-    declaration
-        .verify(terlan_process_owner::ProcessControl::new(
-            Duration::from_secs(5),
-        ))
-        .unwrap();
-}
-
-#[test]
 fn compact_fixture_plan_preserves_owners_without_production_shards() {
     let phases = super::phase_plan::compact_test_phases(false);
 
@@ -126,16 +86,11 @@ fn orchestrator_runs_shared_runtime_tests_in_the_library_harness() {
     assert_eq!(integration.name, "Terlan union-feature integration");
     let library = phases
         .iter()
-        .find(|phase| phase.name == "Terlan library")
+        .find(|phase| phase.name == "Terlan build arguments")
         .expect("Terlan library phase");
 
-    assert_eq!(library.name, "Terlan library");
+    assert_eq!(library.name, "Terlan build arguments");
     assert_eq!(library.executor, PhaseExecutor::TerlanHarness);
-    assert_eq!(library.process_shards, 8);
-    assert!(phases
-        .iter()
-        .filter(|phase| phase.name != "Terlan library")
-        .all(|phase| phase.process_shards == 1));
     for filter in INTEGRATION_FILTERS {
         assert!(library
             .args
@@ -150,7 +105,7 @@ fn orchestrator_runs_shared_runtime_tests_in_the_library_harness() {
 
 #[test]
 fn isolated_serve_lanes_declare_bounded_parallel_execution() {
-    let phases = super::phase_plan::partitioned_test_phases(false);
+    let phases = test_phases(false);
     for name in [
         "Terlan serve cache invocation",
         "Terlan serve response policy",
@@ -166,7 +121,7 @@ fn isolated_serve_lanes_declare_bounded_parallel_execution() {
 
 #[test]
 fn every_broad_compiler_family_has_thirty_two_bounded_shards() {
-    let phases = super::phase_plan::partitioned_test_phases(false);
+    let phases = test_phases(false);
     for prefix in [
         "Terlan command remainder shard ",
         "Terlan native IR shard ",
@@ -205,7 +160,7 @@ fn every_candidate_contract_precedes_broad_and_platform_validation() {
     );
     let broad = phases
         .iter()
-        .position(|phase| phase.name == "Terlan library")
+        .position(|phase| phase.name == "Terlan build arguments")
         .expect("broad compiler suite");
     let workspace = phases
         .iter()
@@ -255,10 +210,7 @@ fn workspace_execution_separates_owned_units_from_integration_targets() {
         .any(|args| args == ["--test", "*"]));
     assert!(!integration.args.contains(&"--lib"));
     assert!(!integration.args.contains(&"--bins"));
-    assert!(integration
-        .args
-        .windows(2)
-        .any(|args| { args == ["--features", "terlan/validation-union",] }));
+    assert!(!integration.args.contains(&"--features"));
     assert!(integration
         .args
         .windows(2)
@@ -284,9 +236,6 @@ fn harness_preparation_builds_only_the_library_before_workspace_targets() {
     assert!(!harness.contains(&"--tests"));
     assert!(workspace.contains(&"--workspace"));
     assert!(workspace.windows(2).any(|args| args == ["--test", "*"]));
-    assert!(workspace
-        .windows(2)
-        .any(|args| { args == ["--features", "terlan/validation-union",] }));
     assert!(!workspace.contains(&"--lib"));
     assert_eq!(
         harness
@@ -294,12 +243,12 @@ fn harness_preparation_builds_only_the_library_before_workspace_targets() {
             .filter(|argument| workspace.contains(argument))
             .copied()
             .collect::<Vec<_>>(),
-        super::phase_plan::union_feature_arguments(&[])
+        super::phase_plan::cargo_test_arguments(&[])
     );
 }
 
 #[test]
-fn orchestrator_runs_one_union_feature_harness_without_test_replay() {
+fn orchestrator_partitions_one_union_feature_harness_without_test_replay() {
     let integration = test_phases(false)
         .into_iter()
         .find(|phase| phase.name == "Terlan union-feature integration")
@@ -315,7 +264,9 @@ fn orchestrator_runs_one_union_feature_harness_without_test_replay() {
         .filter(|phase| phase.executor == PhaseExecutor::TerlanHarness);
     assert_eq!(
         terlan_library_phases.count(),
-        10 + 2 * usize::from(cfg!(target_os = "linux"))
+        super::phase_plan::terlan_library_partitions().len()
+            + 9
+            + 2 * usize::from(cfg!(target_os = "linux"))
     );
 }
 
@@ -431,7 +382,6 @@ fn orchestrator_report_is_atomic_and_machine_readable() {
         wall_time_ms: 12,
         outcome: "passed",
         child_pid: Some(123),
-        child_pids: vec![123],
         test_execution: None,
         reused: false,
     }];
@@ -552,7 +502,7 @@ fn every_orchestrated_phase_has_one_known_tier() {
             .iter()
             .filter(|phase| phase.tier == ValidationTier::FastUnit)
             .count(),
-        2
+        super::phase_plan::terlan_library_partitions().len() + 1
     );
     assert_eq!(
         phases

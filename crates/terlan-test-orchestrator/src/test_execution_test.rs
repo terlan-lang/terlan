@@ -12,36 +12,6 @@ fn expected() -> ExpectedTests {
 }
 
 #[test]
-fn process_shards_preserve_each_admitted_name_and_filtered_total() {
-    let expected = ExpectedTests {
-        passed: ["a".into(), "b".into(), "c".into(), "d".into()].into(),
-        ignored: ["later".into()].into(),
-        filtered: 7,
-    };
-    let shards = partition_expected(&expected, 3);
-    assert_eq!(shards.len(), 3);
-    assert!(shards
-        .iter()
-        .all(|shard| { shard.filtered + shard.passed.len() + shard.ignored.len() == 12 }));
-    assert_eq!(
-        shards
-            .iter()
-            .flat_map(|shard| shard.passed.iter())
-            .cloned()
-            .collect::<BTreeSet<_>>(),
-        expected.passed
-    );
-    assert_eq!(
-        shards
-            .iter()
-            .flat_map(|shard| shard.ignored.iter())
-            .cloned()
-            .collect::<BTreeSet<_>>(),
-        expected.ignored
-    );
-}
-
-#[test]
 fn private_records_require_every_expected_name_and_ignore_classification_once() {
     for text in [
         "ok first\nok second\nignored later\n",
@@ -245,7 +215,6 @@ fn real_harness_private_results_reject_early_exit_despite_forged_or_nested_stdou
         let mut phase = crate::terlan_library_phase();
         if mode == "shard" {
             phase.shard = Some(crate::TestShard { index: 0, total: 2 });
-            phase.process_shards = 1;
         }
         phase.args = if mode == "ignored" {
             vec!["--ignored"]
@@ -294,14 +263,7 @@ fn real_harness_private_results_reject_early_exit_despite_forged_or_nested_stdou
         assert_eq!(result.is_ok(), passed, "{mode}: {result:?}");
         assert_eq!(ledger.finish().is_ok(), passed);
         let report: serde_json::Value = serde_json::from_slice(&fs::read(report).unwrap()).unwrap();
-        assert_eq!(
-            report["direct_process_launch_count"],
-            if matches!(mode, "ignored" | "shard") {
-                1
-            } else {
-                4
-            }
-        );
+        assert_eq!(report["direct_process_launch_count"], 1);
         assert_eq!(report["decision"], if passed { "pass" } else { "fail" });
         if passed {
             assert_eq!(

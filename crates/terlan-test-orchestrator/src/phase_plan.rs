@@ -1,8 +1,8 @@
 //! Declarative test-tier selectors, separate from execution and admission.
 
-#[cfg(test)]
-use crate::TestShard;
-use crate::{native_worker_path, PhaseExecutor, TestPhase, ValidationTier, INTEGRATION_FILTERS};
+use crate::{
+    native_worker_path, PhaseExecutor, TestPhase, TestShard, ValidationTier, INTEGRATION_FILTERS,
+};
 use std::ffi::OsStr;
 
 pub(super) const COMPACT_PHASE_PLAN_ENV: &str = "TERLAN_TEST_COMPACT_PHASE_PLAN";
@@ -28,12 +28,6 @@ pub(super) fn selected_test_phases(
 
 /// Declares each correctness tier once, preserving execution order.
 pub(super) fn test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
-    compact_test_phases(coverage_owns_terlc)
-}
-
-/// Retains the former isolated plan only for direct diagnostic tests.
-#[cfg(test)]
-pub(super) fn partitioned_test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
     let mut phases = candidate_contract_phases();
     if !coverage_owns_terlc {
         phases.extend(terlan_library_partitions());
@@ -45,7 +39,7 @@ pub(super) fn partitioned_test_phases(coverage_owns_terlc: bool) -> Vec<TestPhas
     phases
 }
 
-/// Runs every admitted library test once in one bounded shared harness.
+/// Keeps synthetic acceptance workspaces small without weakening production phases.
 pub(super) fn compact_test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
     let mut phases = candidate_contract_phases();
     if !coverage_owns_terlc {
@@ -93,7 +87,6 @@ fn platform_evidence_phases() -> Vec<TestPhase> {
 /// Splits the shared harness into bounded, independently observed serial owners.
 /// Keep each process serial: compiler fixtures change process-wide environment.
 /// Libtest filters are substrings, so each owner excludes every earlier selector.
-#[cfg(test)]
 pub(super) fn terlan_library_partitions() -> Vec<TestPhase> {
     let groups: &[(&str, &[&str])] = &[
         (
@@ -363,7 +356,6 @@ pub(super) fn terlan_library_partitions() -> Vec<TestPhase> {
         .collect()
 }
 
-#[cfg(test)]
 fn shard_phase(phase: TestPhase, total: usize) -> Vec<TestPhase> {
     if total == 1 {
         return vec![phase];
@@ -394,7 +386,6 @@ pub(super) fn terlan_library_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
-        process_shards: 8,
     }
 }
 
@@ -408,7 +399,6 @@ fn phase_contract_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
-        process_shards: 1,
     }
 }
 
@@ -424,7 +414,6 @@ pub(super) fn terlan_integration_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
-        process_shards: 1,
     }
 }
 
@@ -437,7 +426,6 @@ fn workspace_support_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
-        process_shards: 1,
     }
 }
 
@@ -450,7 +438,6 @@ fn workspace_integration_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
-        process_shards: 1,
     }
 }
 
@@ -484,7 +471,7 @@ pub(super) fn workspace_support_arguments() -> Vec<&'static str> {
 
 /// Runs every integration target without selecting any package library or binary target.
 pub(super) fn workspace_integration_arguments() -> Vec<&'static str> {
-    union_feature_arguments(&["--workspace", "--test", "*"])
+    cargo_test_arguments(&["--workspace", "--test", "*"])
 }
 
 /// Keeps Rustdoc execution independent of the native Cargo runner.
@@ -505,7 +492,6 @@ pub(super) fn workspace_doctest_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
-        process_shards: 1,
     }
 }
 
@@ -522,7 +508,6 @@ fn generated_cpp_package_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
-        process_shards: 1,
     }
 }
 
@@ -540,7 +525,6 @@ pub(super) fn ignored_std_collection_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
-        process_shards: 1,
     }
 }
 
@@ -557,7 +541,6 @@ fn ignored_native_phase(
         environment,
         shard: None,
         test_threads: None,
-        process_shards: 1,
     }
 }
 
@@ -632,6 +615,5 @@ fn epmd_bootstrap_phase() -> TestPhase {
         environment: Vec::new(),
         shard: None,
         test_threads: None,
-        process_shards: 1,
     }
 }
