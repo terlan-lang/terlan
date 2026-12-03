@@ -12,6 +12,7 @@
 pub mod accelerator;
 pub mod hir;
 pub(crate) mod native_bindings;
+#[cfg(any(test, feature = "native-codegen"))]
 pub(crate) mod native_ir;
 pub(crate) mod purity;
 #[cfg(test)]

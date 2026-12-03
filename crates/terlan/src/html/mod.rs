@@ -32,7 +32,12 @@ pub use metadata::{
 };
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) use parser::is_html_void_element;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) use parser::parse_html_output_nodes;
 pub use parser::{
     parse_html_template, parse_markdown, parse_markdown_template, parse_template, validate_css,

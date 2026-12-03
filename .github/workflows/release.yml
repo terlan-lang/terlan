@@ -334,7 +334,7 @@ jobs:
             bins: --bin terlc --bin terlan-vm --bin terlan-native-worker
             cache-suffix: ""
           - id: editor
-            features: editor-lsp
+            features: editor-lsp,serve-runtime-bin
             bins: --bin terlan-lsp
             cache-suffix: -editor
 

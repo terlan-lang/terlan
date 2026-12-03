@@ -733,7 +733,7 @@ pub release_platform_split_valid(workflow: String): Bool ->
         "target: *release-platform-targets",
         "component:",
         "features: native-codegen",
-        "features: editor-lsp",
+        "features: editor-lsp,serve-runtime-bin",
         "bins: --bin terlc --bin terlan-vm --bin terlan-native-worker",
         "bins: --bin terlan-lsp",
         "cache-suffix: \"\"",
