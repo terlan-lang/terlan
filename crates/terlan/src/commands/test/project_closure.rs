@@ -217,6 +217,11 @@ pub(super) fn compile_project_source_core_closure(
             }
         }
     }
+    let source_index =
+        SourceModuleIndex::new(sources.values().cloned().collect()).map_err(|error| {
+            eprintln!("focused test source index failed: {error}");
+            ExitCode::from(1)
+        })?;
 
     let mut pending = roots
         .iter()
@@ -250,7 +255,7 @@ pub(super) fn compile_project_source_core_closure(
             }
             frontier.push(source.clone());
         }
-        prepare_frontier_interfaces(&frontier, state)?;
+        prepare_frontier_interfaces(&frontier, &source_index, state)?;
         let started = Instant::now();
         if state.timings {
             eprintln!(
@@ -311,18 +316,42 @@ pub(super) fn compile_project_source_core_closure(
 ///   deterministic preparation failure.
 ///
 /// Transformation:
-/// - Prepares source-root groups serially before worker admission so a consumer
-///   can never race a provider replacing an obsolete cached interface.
+/// - Expands every frontier through its current source-import closure and
+///   prepares source-root groups serially before worker admission so a consumer
+///   can never race or precede a provider interface.
 fn prepare_frontier_interfaces(
     frontier: &[SourceModule],
+    sources: &SourceModuleIndex,
     state: &CliState,
 ) -> Result<(), ExitCode> {
+    let mut load_imports = |module: &SourceModule| {
+        let path = module.path.to_string_lossy();
+        let source = crate::support::read_file(&path)?;
+        let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&path, &source)
+            .map_err(|error| {
+                crate::formal_pipeline::render_source_parse_error(
+                    &path,
+                    &error,
+                    state.diagnostic_format,
+                )
+            })?;
+        Ok::<_, String>(syntax_module_dependencies(&syntax))
+    };
+    let selected = sources
+        .transitive_closure(
+            frontier
+                .iter()
+                .map(|source| source.identity.clone())
+                .collect(),
+            &mut load_imports,
+        )
+        .map_err(|message| {
+            eprintln!("focused test frontier closure failed: {message}");
+            ExitCode::from(1)
+        })?;
     let mut by_root = BTreeMap::<PathBuf, Vec<PathBuf>>::new();
-    for source in frontier {
-        by_root
-            .entry(source.root.clone())
-            .or_default()
-            .push(source.path.clone());
+    for source in selected {
+        by_root.entry(source.root).or_default().push(source.path);
     }
     for (root, files) in by_root {
         if let Err(message) = crate::commands::build::prepare_source_interfaces(&root, state, files)
@@ -484,6 +513,44 @@ mod tests {
 
         assert!(cache.join("app.Current.typi").is_file());
         assert!(!cache.join("app.Obsolete.typi").exists());
+    }
+
+    #[test]
+    fn focused_frontier_prepares_newly_discovered_provider_interfaces() {
+        let fixture = tempfile::tempdir().expect("frontier closure fixture");
+        let root = fixture.path().join("src");
+        let cache = fixture.path().join("cache");
+        fs::create_dir_all(root.join("app")).expect("source layout");
+        let consumer_path = root.join("app/Consumer.terl");
+        let provider_path = root.join("app/Provider.terl");
+        fs::write(
+            &consumer_path,
+            "module app.Consumer.\nimport app.Provider.\npub value(): Int -> Provider.value().\n",
+        )
+        .expect("consumer source");
+        fs::write(
+            &provider_path,
+            "module app.Provider.\npub value(): Int -> 7.\n",
+        )
+        .expect("provider source");
+        let consumer = SourceModule {
+            identity: "app.Consumer".to_string(),
+            root: root.clone(),
+            path: consumer_path,
+        };
+        let provider = SourceModule {
+            identity: "app.Provider".to_string(),
+            root,
+            path: provider_path,
+        };
+        let sources = SourceModuleIndex::new(vec![consumer.clone(), provider])
+            .expect("frontier source index");
+
+        prepare_frontier_interfaces(&[consumer], &sources, &state(&cache))
+            .expect("prepare frontier closure");
+
+        assert!(cache.join("app.Consumer.typi").is_file());
+        assert!(cache.join("app.Provider.typi").is_file());
     }
 
     #[test]
@@ -671,8 +738,9 @@ mod tests {
                 path: right_file,
             },
         ];
+        let sources = SourceModuleIndex::new(frontier.clone()).expect("frontier source index");
 
-        prepare_frontier_interfaces(&frontier, &state(&cache)).expect("prepare frontier");
+        prepare_frontier_interfaces(&frontier, &sources, &state(&cache)).expect("prepare frontier");
 
         let left_interface =
             fs::read_to_string(cache.join("app.Provider.typi")).expect("left prepared interface");
@@ -695,9 +763,10 @@ mod tests {
             root,
             path: file,
         }];
+        let sources = SourceModuleIndex::new(frontier.clone()).expect("frontier source index");
 
         assert_eq!(
-            prepare_frontier_interfaces(&frontier, &state(&cache)),
+            prepare_frontier_interfaces(&frontier, &sources, &state(&cache)),
             Err(ExitCode::from(1))
         );
     }
