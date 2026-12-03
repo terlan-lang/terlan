@@ -493,6 +493,82 @@ fn generated_nullary_union_capture_is_actor_independent() {
     assert_eq!(runtime.heap_usage(99), None);
 }
 
+/// Contextual union capture accepts its admitted payload-free constructor identity.
+#[test]
+fn generated_nullary_constructor_identity_compacts_for_expected_union() {
+    let expected_none = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Authorization]",
+        "None",
+        0,
+        2,
+        Vec::new(),
+    )
+    .expect("expected None descriptor");
+    let expected_some = ManagedAggregateDescriptor::constructor(
+        "app.Option[app.Authorization]",
+        "Some",
+        1,
+        2,
+        vec![(None, ManagedFieldType::Int)],
+    )
+    .expect("expected Some descriptor");
+    let constructor_none =
+        ManagedAggregateDescriptor::constructor("std.core.Option.None", "None", 0, 1, Vec::new())
+            .expect("constructor None descriptor");
+    let expected_semantic = expected_none.managed().semantic_id();
+    let constructor_semantic = constructor_none.managed().semantic_id();
+    assert_ne!(expected_semantic, constructor_semantic);
+    let constructor_layout =
+        encode_aggregate_layout(&constructor_none).expect("encode constructor None layout");
+    let layouts = [&expected_none, &expected_some, &constructor_none]
+        .into_iter()
+        .map(|descriptor| TvmManagedLayoutDescriptor {
+            semantic_id: descriptor.managed().semantic_id().bytes(),
+            encoded_layout: encode_aggregate_layout(descriptor).expect("encode managed layout"),
+        })
+        .collect::<Vec<_>>();
+    let mut runtime = ManagedExecutionRuntime::with_executable_image_metadata(
+        &layouts,
+        &[],
+        &["none".to_string(), "some".to_string()],
+        [24; 32],
+        &[],
+    )
+    .expect("managed runtime");
+
+    let allocated = runtime.with_dispatch(121, |context, allocator, _resolver| {
+        // SAFETY: `with_dispatch` supplies this exact call-scoped callback ABI.
+        let allocator: TestAllocator = unsafe { std::mem::transmute(allocator) };
+        let mut result = u64::MAX;
+        // SAFETY: every pointer references live bounded local storage.
+        let status = unsafe {
+            allocator(
+                context,
+                constructor_layout.as_ptr(),
+                constructor_layout.len() as u64,
+                std::ptr::null(),
+                0,
+                &mut result,
+            )
+        };
+        (status, result)
+    });
+    assert_eq!(allocated.0, 0);
+
+    let boundary = [TvmBoundaryType::Managed(expected_semantic.bytes())];
+    let values = [i64::from_ne_bytes(allocated.1.to_ne_bytes())];
+    let (transported, pending) = runtime
+        .park_continuation_captures(123, 125, &boundary, &values)
+        .expect("park constructor None for contextual Option");
+    assert_eq!(
+        transported,
+        [runtime.encode_atom_value("none").expect("None atom")]
+    );
+    assert!(pending.is_none());
+    assert_eq!(runtime.heap_usage(121).map(|(_, objects)| objects), Some(1));
+    assert_eq!(runtime.heap_usage(123), None);
+}
+
 /// Managed records localize compact union fields into their owning actor heap.
 #[test]
 fn generated_record_boxes_nullary_union_field_for_its_owner() {
