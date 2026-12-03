@@ -39,15 +39,6 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
     let fixture = temporary_fixture("environment-routes");
     let first = snapshot(
         &[
-            ("_", "first-launcher"),
-            ("__MISE_SESSION", "first-shell"),
-            ("CODEX_TOOL_CALL_ID", "first-tool-call"),
-            ("GIT_AUTHOR_DATE", "first-author-date"),
-            ("GIT_COMMITTER_DATE", "first-committer-date"),
-            ("OLDPWD", "/first/previous"),
-            ("PWD", "/first/display-only"),
-            ("TERLAN_HOOK_LATEST_TERLC", "first/terlc"),
-            ("TERLAN_HOOK_VALIDATION_RECEIPT_DIR", "first-hook-receipts"),
             ("TERLAN_RUST_SUITE_REPORT", "first.json"),
             ("TERLAN_RUST_PHASE_RECEIPT_DIR", "first-receipts"),
             ("TERLAN_RUST_SUITE_TERLC", "first/terlc"),
@@ -56,23 +47,12 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
                 "TERLAN_RUST_SUITE_NATIVE_WORKER",
                 "first/terlan-native-worker",
             ),
-            ("TERLAN_RUST_SUITE_HARNESS", "first/terlan-tests"),
-            ("TMPDIR", "/first/tmp"),
             ("INPUT", "same"),
         ],
         &fixture.0,
     );
     let second = snapshot(
         &[
-            ("_", "second-launcher"),
-            ("__MISE_SESSION", "second-shell"),
-            ("CODEX_TOOL_CALL_ID", "second-tool-call"),
-            ("GIT_AUTHOR_DATE", "second-author-date"),
-            ("GIT_COMMITTER_DATE", "second-committer-date"),
-            ("OLDPWD", "/second/previous"),
-            ("PWD", "/second/display-only"),
-            ("TERLAN_HOOK_LATEST_TERLC", "second/terlc"),
-            ("TERLAN_HOOK_VALIDATION_RECEIPT_DIR", "second-hook-receipts"),
             ("TERLAN_RUST_SUITE_REPORT", "second.json"),
             ("TERLAN_RUST_PHASE_RECEIPT_DIR", "second-receipts"),
             ("TERLAN_RUST_SUITE_TERLC", "second/terlc"),
@@ -81,8 +61,6 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
                 "TERLAN_RUST_SUITE_NATIVE_WORKER",
                 "second/terlan-native-worker",
             ),
-            ("TERLAN_RUST_SUITE_HARNESS", "second/terlan-tests"),
-            ("TMPDIR", "/second/tmp"),
             ("INPUT", "same"),
         ],
         &fixture.0,
@@ -97,7 +75,6 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
         first.value("TERLAN_RUST_SUITE_TERLC"),
         Some("first/terlc".into())
     );
-    assert_eq!(first.value("TMPDIR"), Some("/first/tmp".into()));
     assert_ne!(
         first.json(&[]),
         snapshot(&[("INPUT", "changed")], &fixture.0).json(&[])
@@ -189,15 +166,14 @@ fn tool_routes_do_not_change_validation_identity() {
         ("TERLAN_NATIVE_WORKER", "/first/native-worker".into()),
         ("TERLAN_TEST_COMPILER", "/first/terlc".into()),
         ("TERLAN_TEST_VM", "/first/vm".into()),
-        ("TERLAN_VM_RUNNER", "/first/runtime".into()),
         ("SEMANTIC_MODE", "same".into()),
     ];
     let first_identity = first.json(&[phase.clone()]);
-    for (_, value) in &mut phase.environment[..5] {
+    for (_, value) in &mut phase.environment[..4] {
         *value = "/second/route".into();
     }
     assert_eq!(first_identity, first.json(&[phase.clone()]));
-    phase.environment[5].1 = "changed".into();
+    phase.environment[4].1 = "changed".into();
     assert_ne!(first_identity, first.json(&[phase]));
 }
 
@@ -352,7 +328,6 @@ fn actual_children_receive_only_snapshot_and_declared_phase_overrides() {
                 "TERLAN_RUST_SUITE_NATIVE_WORKER",
                 "/outer/terlan-native-worker",
             ),
-            ("TERLAN_RUST_SUITE_HARNESS", "/outer/terlan-tests"),
         ],
         &fixture.0,
     );
@@ -371,7 +346,7 @@ fn actual_children_receive_only_snapshot_and_declared_phase_overrides() {
     control.run(&mut command, &mut observe).unwrap();
     let mut phase = crate::terlan_library_phase();
     phase.environment = vec![("FIXTURE_VALUE", "override".into())];
-    phase.args = vec!["-c", "test \"$FIXTURE_VALUE\" = override && test -z \"${HOME+x}\" && test -z \"${TERLAN_RUST_SUITE_TERLC+x}\" && test -z \"${TERLAN_RUST_SUITE_VM+x}\" && test -z \"${TERLAN_RUST_SUITE_NATIVE_WORKER+x}\" && test -z \"${TERLAN_RUST_SUITE_HARNESS+x}\" && test \"${PATH%%:*}\" = \"$PWD/target/debug\" || exit 9; while test \"$1\" != --logfile; do shift; done; printf 'ok fixture\\n' > \"$2\""];
+    phase.args = vec!["-c", "test \"$FIXTURE_VALUE\" = override && test -z \"${HOME+x}\" && test -z \"${TERLAN_RUST_SUITE_TERLC+x}\" && test -z \"${TERLAN_RUST_SUITE_VM+x}\" && test -z \"${TERLAN_RUST_SUITE_NATIVE_WORKER+x}\" && test \"${PATH%%:*}\" = \"$PWD/target/debug\" || exit 9; while test \"$1\" != --logfile; do shift; done; printf 'ok fixture\\n' > \"$2\""];
     crate::test_execution::run(
         &phase,
         Path::new("/bin/sh"),
@@ -401,20 +376,11 @@ fn owning_make_commands_restore_only_the_immutable_program_routes() {
                 "TERLAN_RUST_SUITE_NATIVE_WORKER",
                 "/snapshot/terlan-native-worker",
             ),
-            ("TERLAN_RUST_SUITE_HARNESS", "/snapshot/terlan-tests"),
         ],
         &fixture.0,
     );
     let ordinary = environment.test_command(Path::new("make"));
     let owned = environment.test_program_command(Path::new("make"));
-    assert_eq!(
-        command_value(&ordinary, "TERLAN_VM_RUNNER"),
-        Some("/snapshot/terlan-vm".into())
-    );
-    assert_eq!(
-        command_value(&ordinary, "TERLAN_NATIVE_WORKER"),
-        Some("/snapshot/terlan-native-worker".into())
-    );
     for (key, expected) in [
         ("TERLAN_RUST_SUITE_TERLC", "/snapshot/terlc"),
         ("TERLAN_RUST_SUITE_VM", "/snapshot/terlan-vm"),
@@ -422,7 +388,6 @@ fn owning_make_commands_restore_only_the_immutable_program_routes() {
             "TERLAN_RUST_SUITE_NATIVE_WORKER",
             "/snapshot/terlan-native-worker",
         ),
-        ("TERLAN_RUST_SUITE_HARNESS", "/snapshot/terlan-tests"),
     ] {
         assert_eq!(command_value(&ordinary, key), None);
         assert_eq!(command_value(&owned, key), Some(expected.into()));

@@ -78,27 +78,20 @@ mod test_orchestrator_test;
 #[path = "cargo_runner_test.rs"]
 mod cargo_runner_test;
 
-// The canonical harness keeps one admitted process and uses bounded libtest
-// parallelism. Eight workers completed the full library inventory without
-// fixture interference while avoiding hundreds of repeated process launches.
-const DEFAULT_TEST_THREADS: usize = 8;
+// Library tests exercise process-global compiler paths and environment
+// contracts. Parallel libtest threads can make one fixture execute another
+// fixture's compiler, so the canonical evidence run is serial by default.
+const DEFAULT_TEST_THREADS: usize = 1;
 const DEFAULT_PHASE_TIMEOUT_SECONDS: u64 = 1_800;
 const FAILED_CLOSEOUT_TIMEOUT_SECONDS: u64 = 30;
 const RELEASE_COVERAGE_OWNS_TERLC_ENV: &str = "TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS";
 const VALIDATION_FEATURES: &str = "validation-union";
 const REPORT_PATH_ENV: &str = "TERLAN_RUST_SUITE_REPORT";
 const PHASE_TIMEOUT_ENV: &str = "TERLAN_TEST_PHASE_TIMEOUT_SECONDS";
-const PREBUILT_HARNESS_ENV: &str = "TERLAN_RUST_SUITE_HARNESS";
 const FAST_UNIT_MAX_TIMEOUT_SECONDS: u64 = 300;
 const TIER_INVENTORY_PATH: &str = "docs/quality/RUST_VALIDATION_TIERS.tsv";
 const TIER_INVENTORY: &str = include_str!("../../../docs/quality/RUST_VALIDATION_TIERS.tsv");
-const INTEGRATION_FILTERS: [&str; 5] = [
-    "quality::",
-    "lsp::",
-    "benchmark::",
-    "comprehension",
-    "compiler::native_ir::http_router_library_test::",
-];
+const INTEGRATION_FILTERS: [&str; 4] = ["quality::", "lsp::", "benchmark::", "comprehension"];
 const MAX_CARGO_PHASES: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,7 +142,6 @@ struct TestPhase {
     environment: Vec<(&'static str, String)>,
     shard: Option<TestShard>,
     test_threads: Option<usize>,
-    process_shards: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,7 +179,6 @@ struct PhaseResult {
     wall_time_ms: u128,
     outcome: &'static str,
     child_pid: Option<u32>,
-    child_pids: Vec<u32>,
     test_execution: Option<serde_json::Value>,
     reused: bool,
 }
@@ -412,24 +403,6 @@ pub fn run_cli() -> ExitCode {
         return ExitCode::from(1);
     }
     let executable_inputs = ledger.executables().clone();
-    let receipt_identity = match ledger.phase_receipt_input_identity() {
-        Ok(identity) => identity,
-        Err(error) => {
-            eprintln!("[rust-test-suite] phase receipt inputs: {}", error.detail);
-            return ExitCode::FAILURE;
-        }
-    };
-    println!("[rust-test-suite] phase receipt input identity {receipt_identity}");
-    let mut phase_receipts = match phase_receipts::Store::new(&environment, receipt_identity) {
-        Ok(receipts) => receipts,
-        Err(error) => {
-            eprintln!(
-                "[rust-test-suite] phase receipt admission: {}",
-                error.detail
-            );
-            return ExitCode::FAILURE;
-        }
-    };
     let selections = match test_inventory::prepare(
         &phases,
         coverage_owns_terlc,
@@ -454,6 +427,23 @@ pub fn run_cli() -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
+    let receipt_identity = match ledger.phase_receipt_input_identity() {
+        Ok(identity) => identity,
+        Err(error) => {
+            eprintln!("[rust-test-suite] phase receipt inputs: {}", error.detail);
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut phase_receipts = match phase_receipts::Store::new(&environment, receipt_identity) {
+        Ok(receipts) => receipts,
+        Err(error) => {
+            eprintln!(
+                "[rust-test-suite] phase receipt admission: {}",
+                error.detail
+            );
+            return ExitCode::FAILURE;
+        }
+    };
     for phase in phases {
         if phase.executor == PhaseExecutor::Cargo && rustdoc_inputs.targets.is_empty() {
             continue;
@@ -630,22 +620,14 @@ fn prepare_terlan_harness(
     control: ProcessControl<'_>,
     launched: &mut dyn FnMut(u32) -> Result<(), String>,
 ) -> Result<cargo_harness_admission::DeclaredHarness, PhaseFailure> {
-    let root = home::env::Env::current_dir(environment).map_err(|error| PhaseFailure {
-        outcome: "harness-declaration-failed",
-        detail: error.to_string(),
-    })?;
-    if let Some(executable) = environment.value(PREBUILT_HARNESS_ENV) {
-        println!("[rust-test-suite] reusing the exact cached Terlan library harness");
-        return cargo_harness_admission::DeclaredHarness::prebuilt_library(
-            Path::new(&executable),
-            &root,
-            control,
-        );
-    }
     let mut command = environment.test_command(cargo);
     command
         .args(phase_plan::terlan_harness_arguments())
         .arg("--no-run");
+    let root = home::env::Env::current_dir(environment).map_err(|error| PhaseFailure {
+        outcome: "harness-declaration-failed",
+        detail: error.to_string(),
+    })?;
     let mut artifacts = cargo_artifact_stream::CargoArtifactStream::terlan_library(&root)?;
     artifacts.capture(&mut command, control, launched, |_| Ok(()))?;
     artifacts.finish_terlan_library()
@@ -708,14 +690,13 @@ fn write_report(
         .iter()
         .map(|result| {
             format!(
-                "    {{\"name\":\"{}\",\"tier\":\"{}\",\"executor\":\"{}\",\"outcome\":\"{}\",\"wall_time_ms\":{},\"child_pid\":{},\"child_pids\":{},\"test_execution\":{},\"reused\":{},\"timeout_seconds\":{},\"near_deadline\":{},\"recommended_timeout_seconds\":{}}}",
+                "    {{\"name\":\"{}\",\"tier\":\"{}\",\"executor\":\"{}\",\"outcome\":\"{}\",\"wall_time_ms\":{},\"child_pid\":{},\"test_execution\":{},\"reused\":{},\"timeout_seconds\":{},\"near_deadline\":{},\"recommended_timeout_seconds\":{}}}",
                 result.name,
                 result.tier.as_str(),
                 result.executor,
                 result.outcome,
                 result.wall_time_ms,
                 serde_json::json!(result.child_pid),
-                serde_json::json!(result.child_pids),
                 serde_json::json!(result.test_execution),
                 result.reused,
                 phase_timeout.as_secs(),
@@ -800,8 +781,8 @@ fn write_report(
         MAX_CARGO_PHASES,
         results
             .iter()
-            .map(|result| result.child_pids.len())
-            .sum::<usize>(),
+            .filter(|result| result.child_pid.is_some())
+            .count(),
         wall_time.as_millis(),
         TIER_INVENTORY_PATH,
         tier_inventory_rows,

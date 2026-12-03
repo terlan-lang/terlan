@@ -32,10 +32,6 @@ fn make_bookkeeping_changes_do_not_erase_runtime_or_compiler_inputs() {
             "TERLAN_RUST_SUITE_NATIVE_WORKER",
             "/bound/test-programs/terlan-native-worker",
         )
-        .env(
-            "TERLAN_RUST_SUITE_HARNESS",
-            "/bound/test-programs/terlan-tests",
-        )
         .env("TERLAN_VALIDATION_BOOTSTRAPPED", "1")
         .env("TERLAN_PROOF_RUNTIME_RUN", ":")
         .env("TERLAN_PROOF_TRACK_RUN", ":");
@@ -47,13 +43,12 @@ fn make_bookkeeping_changes_do_not_erase_runtime_or_compiler_inputs() {
     make.env(SCOPE, "unchecked");
     assert!(observed_identity(&make).is_err());
     make.env_remove(SCOPE);
-    for key in ["TERLAN_LEAN_PROOF_ROOT"] {
-        make.env(key, std::env::current_dir().unwrap());
-        assert_eq!(observed_identity(&make).unwrap(), baseline);
-        make.env(key, "/another-checkout");
-        assert!(observed_identity(&make).is_err());
-        make.env_remove(key);
-    }
+    let key = "TERLAN_LEAN_PROOF_ROOT";
+    make.env(key, std::env::current_dir().unwrap());
+    assert_eq!(observed_identity(&make).unwrap(), baseline);
+    make.env(key, "/another-checkout");
+    assert!(observed_identity(&make).is_err());
+    make.env_remove(key);
     for key in [
         "RUSTFLAGS",
         "CARGO_HOME",

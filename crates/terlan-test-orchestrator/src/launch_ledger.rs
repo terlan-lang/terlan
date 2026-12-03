@@ -132,19 +132,17 @@ impl LaunchLedger {
             wall_time_ms: 0,
             outcome: "starting",
             child_pid: None,
-            child_pids: Vec::new(),
             test_execution: None,
             reused: false,
         });
         self.save("running").map_err(failure)?;
         let mut observation_failed = false;
         let mut outcome = operation(&mut |pid| {
-            if pid == 0 || self.results[index].child_pids.contains(&pid) {
+            if pid == 0 || self.results[index].child_pid.is_some() {
                 observation_failed = true;
-                return Err("invalid or duplicate child observation".into());
+                return Err("invalid or repeated child observation".into());
             }
-            self.results[index].child_pid.get_or_insert(pid);
-            self.results[index].child_pids.push(pid);
+            self.results[index].child_pid = Some(pid);
             self.results[index].outcome = "running";
             self.results[index].wall_time_ms = started.elapsed().as_millis();
             self.save("running")
@@ -199,7 +197,6 @@ impl LaunchLedger {
             wall_time_ms: 0,
             outcome: "passed",
             child_pid: None,
-            child_pids: Vec::new(),
             test_execution: Some(evidence.json()),
             reused: true,
         });

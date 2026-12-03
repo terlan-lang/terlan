@@ -51,33 +51,6 @@ fn cargo_library_admits_default_and_explicit_libtest_contracts() {
 }
 
 #[test]
-fn cached_library_harness_retains_the_canonical_workspace_declaration() {
-    let root = temporary_fixture("cached-harness-declaration");
-    let package = root.0.join("crates/terlan");
-    fs::create_dir_all(package.join("src")).unwrap();
-    fs::write(
-        package.join("Cargo.toml"),
-        "[package]\nname=\"terlan\"\nversion=\"0.0.11\"\nedition=\"2021\"\n",
-    )
-    .unwrap();
-    fs::write(package.join("src/lib.rs"), "// fixture\n").unwrap();
-    fs::write(root.0.join("harness"), "fixture").unwrap();
-
-    let declaration =
-        DeclaredHarness::prebuilt_library(&root.0.join("harness"), &root.0, control()).unwrap();
-    assert_eq!(declaration.executable, root.0.join("harness"));
-    assert_eq!(declaration.json()["package"], "terlan");
-    assert_eq!(declaration.json()["target"], "terlan");
-    assert_eq!(declaration.json()["kind"], "lib");
-    assert_eq!(declaration.json()["edition"], "2021");
-    declaration.verify(control()).unwrap();
-
-    assert!(
-        DeclaredHarness::prebuilt_library(&root.0.join("missing"), &root.0, control(),).is_err()
-    );
-}
-
-#[test]
 fn saved_library_declaration_requires_unchanged_manifest_target_and_source() {
     let (root, artifact) = fixture("");
     let saved = admit(&root.0, &artifact).unwrap().json();
