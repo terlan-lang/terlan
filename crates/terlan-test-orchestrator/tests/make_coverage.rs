@@ -253,10 +253,14 @@ fn command(root: &Path, program: impl AsRef<std::ffi::OsStr>) -> Command {
         // Cargo exposes hyphenated binary-name keys to integration tests. POSIX
         // shells drop those keys; they belong to this outer test, not the fixture.
         .env_clear()
-        .envs(
-            std::env::vars_os()
-                .filter(|(key, _)| !key.to_string_lossy().starts_with("CARGO_BIN_EXE_")),
-        )
+        .envs(std::env::vars_os().filter(|(key, _)| {
+            let key = key.as_encoded_bytes();
+            !key.starts_with(b"CARGO_BIN_EXE_")
+                && !key.starts_with(b"TERLAN_HOSTED_")
+                && key != b"TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS"
+                && key != b"TERLAN_TEST_SUITE_SCOPE"
+                && key != b"TERLAN_TEST_COMPACT_PHASE_PLAN"
+        }))
         .current_dir(root)
         .env("PWD", root)
         .env_remove("CARGO")

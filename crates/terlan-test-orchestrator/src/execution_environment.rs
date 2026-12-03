@@ -31,6 +31,11 @@ const TEST_PROGRAM_ROUTING_ENV: [&str; 3] = [
     "TERLAN_RUST_SUITE_VM",
     "TERLAN_RUST_SUITE_NATIVE_WORKER",
 ];
+const TEST_ORCHESTRATION_ENV: [&str; 3] = [
+    crate::phase_plan::COMPACT_PHASE_PLAN_ENV,
+    crate::phase_plan::SUITE_SCOPE_ENV,
+    crate::RELEASE_COVERAGE_OWNS_TERLC_ENV,
+];
 
 /// Owns one snapshot; subsequent launches never inherit the live environment.
 pub(super) struct ExecutionEnvironment {
@@ -163,8 +168,16 @@ impl ExecutionEnvironment {
     pub(super) fn test_command(&self, program: &Path) -> Command {
         let mut command = self.command(program);
         command.env("PATH", &self.test_path);
-        for key in TEST_PROGRAM_ROUTING_ENV {
+        for key in TEST_PROGRAM_ROUTING_ENV
+            .into_iter()
+            .chain(TEST_ORCHESTRATION_ENV)
+        {
             command.env_remove(key);
+        }
+        for (key, _) in &self.entries {
+            if key.as_encoded_bytes().starts_with(b"TERLAN_HOSTED_") {
+                command.env_remove(key);
+            }
         }
         command
     }
