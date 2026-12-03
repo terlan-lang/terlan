@@ -91,9 +91,9 @@ permissions:
 
 concurrency:
   group: compiler-ci-${{ github.event.pull_request.number || github.ref }}
-  # Main runs establish the cumulative validation base and preserve compiled
-  # caches for their successor. Pull requests may still discard stale work.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # A newer revision supersedes ordinary branch validation. Exact release-tag
+  # publication uses its own workflow and is never replaced by this group.
+  cancel-in-progress: true
 
 jobs:
   changes:
@@ -249,6 +249,34 @@ jobs:
 
       - name: Audit locked dependencies
         uses: ./.github/actions/security-audit
+
+  clippy:
+    name: Rust Clippy
+    runs-on: ubuntu-24.04
+    needs: [changes, source-preflight]
+    if: ${{ needs.changes.outputs.compiler == 'true' && !startsWith(github.head_ref || github.ref_name, 'release-validation/') }}
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install native build dependencies
+        uses: ./.github/actions/setup-native-dependencies
+        with:
+          target: linux-x86_64
+
+      - name: Install Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          components: clippy
+          cache-build: "true"
+          cache-scope: compiler-clippy
+
+      - name: Deny Rust warnings
+        run: make rust-clippy-precommit-check
 
   direct-aot-platform:
     needs: [changes, source-preflight, check]
@@ -492,6 +520,9 @@ jobs:
           # full hooks retain both audits, while compiler validation avoids a
           # duplicate late invocation and does not require audit tooling.
           TERLAN_HOSTED_DEPENDENCY_AUDIT: "1"
+          # Clippy runs concurrently in its own required workflow job so the
+          # compiler test job does not codegen the workspace twice.
+          TERLAN_HOSTED_CLIPPY: "1"
         run: |
           base="$BASE_REVISION"
           if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]] ||
