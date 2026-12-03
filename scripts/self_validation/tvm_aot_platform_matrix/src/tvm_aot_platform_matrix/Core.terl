@@ -885,6 +885,11 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "name: Preserve failed shard cache",
         "name: Preserve failed workspace cache",
         "name: Prime the union-feature library harness",
+        "name: Verify compiler support cache",
+        "TERLAN_COMPILED_CACHE_HIT: \${{ steps.rust.outputs.compiled-cache-hit }}",
+        "test \"$TERLAN_COMPILED_CACHE_HIT\" = true",
+        "test -x target/validation-tools/terlan-test-orchestrator",
+        "test -x target/debug/terlc",
         "name: Restore every admitted shard receipt",
         "name: Aggregate complete compiler library evidence",
         "if: \${{ failure() && steps.rust.outputs.compiled-cache-hit != 'true' }}",
@@ -893,7 +898,8 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "key: \${{ steps.rust.outputs.compiled-cache-key }}",
     ],
 )
-        and occurrences(workflow, "cache-profile: compiler-validation") == 4
+        and occurrences(workflow, "cache-profile: compiler-suite-ready") == 4
+        and occurrences(workflow, "name: Verify compiler support cache") == 3
         and occurrences(workflow, "uses: actions/cache/save@") == 3
         and workflow.contains("matrix:\n        shard: [1, 2, 3, 4]")
         and workflow.contains("TERLAN_TEST_SUITE_SCOPE: library-shard-\${{ matrix.shard }}")

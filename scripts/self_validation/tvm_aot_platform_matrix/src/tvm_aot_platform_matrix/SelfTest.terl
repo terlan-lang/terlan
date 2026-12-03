@@ -212,7 +212,7 @@ self_test_assertions(
     let missing_cache_preservation =
         String.replace(
             normalized_ci,
-            "cache-profile: compiler-validation",
+            "cache-profile: compiler-suite-ready",
             "cache-profile: omitted",
         );
     let isolated_platform_runner = String.append(platform_runner, "\ntarget/self-validation/tvm-aot-platform-cargo");
