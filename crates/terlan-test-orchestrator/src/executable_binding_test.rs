@@ -140,6 +140,25 @@ fn harness_replacement_is_rejected_before_another_launch() {
     assert!(binding.verify(control()).is_err());
 }
 
+#[test]
+fn phase_receipts_bind_inputs_not_independent_harness_linkage() {
+    let fixture = temporary_fixture("executable-phase-receipt");
+    let driver = executable(&fixture.0, "driver", "stable driver");
+    let first_harness = executable(&fixture.0, "first-harness", "first linkage");
+    let second_harness = executable(&fixture.0, "second-harness", "second linkage");
+    let mut first = ExecutableBinding::capture(&[("driver", driver.clone())], control()).unwrap();
+    first.bind_harness(&first_harness, control()).unwrap();
+    let mut second = ExecutableBinding::capture(&[("driver", driver.clone())], control()).unwrap();
+    second.bind_harness(&second_harness, control()).unwrap();
+
+    assert_ne!(first.json(), second.json());
+    assert_eq!(first.phase_receipt_json(), second.phase_receipt_json());
+
+    fs::write(&driver, "changed driver").unwrap();
+    let changed = ExecutableBinding::capture(&[("driver", driver)], control()).unwrap();
+    assert_ne!(first.phase_receipt_json(), changed.phase_receipt_json());
+}
+
 #[cfg(unix)]
 #[test]
 fn executable_symlink_retarget_and_permission_changes_are_observed() {
