@@ -48,6 +48,9 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
                 "first/terlan-native-worker",
             ),
             ("TERLAN_TEST_SUITE_SCOPE", "library-shard-1"),
+            ("TERLAN_TEST_REQUIRE_PHASE_RECEIPTS", "0"),
+            ("GITHUB_JOB", "library-shard-1"),
+            ("RUNNER_TRACKING_ID", "first-job"),
             ("INPUT", "same"),
         ],
         &fixture.0,
@@ -63,6 +66,9 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
                 "second/terlan-native-worker",
             ),
             ("TERLAN_TEST_SUITE_SCOPE", "library"),
+            ("TERLAN_TEST_REQUIRE_PHASE_RECEIPTS", "1"),
+            ("GITHUB_JOB", "library-suite"),
+            ("RUNNER_TRACKING_ID", "aggregate-job"),
             ("INPUT", "same"),
         ],
         &fixture.0,
@@ -348,7 +354,10 @@ fn actual_children_receive_only_snapshot_and_declared_phase_overrides() {
     control.run(&mut command, &mut observe).unwrap();
     let mut phase = crate::terlan_library_phase();
     phase.environment = vec![("FIXTURE_VALUE", "override".into())];
-    phase.args = vec!["-c", "test \"$FIXTURE_VALUE\" = override && test -z \"${HOME+x}\" && test -z \"${TERLAN_RUST_SUITE_TERLC+x}\" && test -z \"${TERLAN_RUST_SUITE_VM+x}\" && test -z \"${TERLAN_RUST_SUITE_NATIVE_WORKER+x}\" && test \"${PATH%%:*}\" = \"$PWD/target/debug\" || exit 9; while test \"$1\" != --logfile; do shift; done; printf 'ok fixture\\n' > \"$2\""];
+    phase.args = vec![
+        "-c",
+        "test \"$FIXTURE_VALUE\" = override && test -z \"${HOME+x}\" && test -z \"${TERLAN_RUST_SUITE_TERLC+x}\" && test -z \"${TERLAN_RUST_SUITE_VM+x}\" && test -z \"${TERLAN_RUST_SUITE_NATIVE_WORKER+x}\" && test \"${PATH%%:*}\" = \"$PWD/target/debug\" || exit 9; while test \"$1\" != --logfile; do shift; done; printf 'ok fixture\\n' > \"$2\"",
+    ];
     crate::test_execution::run(
         &phase,
         Path::new("/bin/sh"),

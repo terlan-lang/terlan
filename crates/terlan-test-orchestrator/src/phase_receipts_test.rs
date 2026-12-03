@@ -39,8 +39,37 @@ fn store(root: PathBuf) -> Store {
         root: Some(root),
         input_identity: "b".repeat(64),
         force: false,
+        require: false,
         pending: BTreeMap::new(),
     }
+}
+
+fn environment(entries: &[(&str, &str)], root: &Path) -> ExecutionEnvironment {
+    ExecutionEnvironment::from_entries(
+        entries
+            .iter()
+            .map(|(key, value)| ((*key).into(), (*value).into())),
+        root,
+    )
+    .unwrap()
+}
+
+#[test]
+fn required_receipt_configuration_fails_closed() {
+    let fixture = temporary_fixture("phase-receipt-configuration");
+    let identity = "b".repeat(64);
+    let missing_root = environment(&[(REQUIRE_ENV, "1")], &fixture.0);
+    assert!(Store::new(&missing_root, identity.clone()).is_err());
+
+    let contradictory = environment(
+        &[
+            (DIRECTORY_ENV, "receipts"),
+            (REQUIRE_ENV, "1"),
+            (FORCE_ENV, "1"),
+        ],
+        &fixture.0,
+    );
+    assert!(Store::new(&contradictory, identity).is_err());
 }
 
 #[test]
@@ -108,6 +137,24 @@ fn force_mode_executes_instead_of_reusing() {
         .restore(&phase, 2, &expected, control)
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn required_mode_fails_instead_of_reexecuting_absent_receipts() {
+    let fixture = temporary_fixture("phase-receipt-required");
+    let mut store = store(fixture.0.join("receipts"));
+    store.require = true;
+    let failure = store
+        .restore(
+            &phase(),
+            2,
+            &expectation("fixture::passes"),
+            ProcessControl::new(Duration::from_secs(5)),
+        )
+        .unwrap_err();
+    assert!(failure
+        .detail
+        .contains("required exact phase receipt is absent"));
 }
 
 #[test]

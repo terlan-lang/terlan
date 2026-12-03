@@ -11,11 +11,12 @@ use std::process::Command;
 const MAX_ENTRIES: usize = 4_096;
 const MAX_BYTES: usize = 1024 * 1024;
 const CARGO_CACHE_AUTO_CLEAN_FREQUENCY: &str = "CARGO_CACHE_AUTO_CLEAN_FREQUENCY";
-const VALIDATION_ROUTING_ENV: [&str; 13] = [
+const VALIDATION_ROUTING_ENV: [&str; 14] = [
     "TERLAN_CARGO_METADATA_OWNER",
     "TERLAN_RUST_ORCHESTRATOR",
     "TERLAN_RUST_SUITE_REPORT",
     "TERLAN_RUST_PHASE_RECEIPT_DIR",
+    "TERLAN_TEST_REQUIRE_PHASE_RECEIPTS",
     "TERLAN_RUST_SUITE_TERLC",
     "TERLAN_RUST_SUITE_VM",
     "TERLAN_RUST_SUITE_NATIVE_WORKER",
@@ -378,10 +379,14 @@ fn is_cargo_environment(key: &OsStr) -> bool {
 /// Recognizes destinations and executable routes whose selected bytes are
 /// admitted separately from their location.
 pub(super) fn is_validation_routing_env(key: &OsStr) -> bool {
+    let hosted_route = key
+        .to_str()
+        .is_some_and(|key| key.starts_with("GITHUB_") || key.starts_with("RUNNER_"));
     VALIDATION_ROUTING_ENV
         .iter()
         .chain(TEST_ORCHESTRATION_ENV.iter())
         .any(|route| key == OsStr::new(route))
+        || hosted_route
 }
 
 fn failure(detail: impl ToString) -> PhaseFailure {

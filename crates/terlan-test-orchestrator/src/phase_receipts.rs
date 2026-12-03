@@ -11,6 +11,7 @@ use terlan_process_owner::ProcessControl;
 
 const DIRECTORY_ENV: &str = "TERLAN_RUST_PHASE_RECEIPT_DIR";
 const FORCE_ENV: &str = "TERLAN_TEST_FORCE_RERUN";
+const REQUIRE_ENV: &str = "TERLAN_TEST_REQUIRE_PHASE_RECEIPTS";
 const SCHEMA: &str = "terlan.rust-phase-receipt.v1";
 const MAX_BYTES: u64 = 64 * 1024;
 
@@ -19,6 +20,7 @@ pub(super) struct Store {
     root: Option<PathBuf>,
     input_identity: String,
     force: bool,
+    require: bool,
     pending: BTreeMap<String, serde_json::Value>,
 }
 
@@ -34,10 +36,21 @@ impl Store {
         if let Some(root) = &root {
             validate_root(root, true)?;
         }
+        let force = environment.value(FORCE_ENV).as_deref() == Some("1".as_ref());
+        let require = environment.value(REQUIRE_ENV).as_deref() == Some("1".as_ref());
+        if force && require {
+            return Err(failure("phase receipts cannot be required and bypassed"));
+        }
+        if require && root.is_none() {
+            return Err(failure(
+                "required phase receipt directory is not configured",
+            ));
+        }
         Ok(Self {
             root,
             input_identity,
-            force: environment.value(FORCE_ENV).as_deref() == Some("1".as_ref()),
+            force,
+            require,
             pending: BTreeMap::new(),
         })
     }
@@ -60,6 +73,12 @@ impl Store {
         let path = root.join(format!("{key}.json"));
         let metadata = match std::fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && self.require => {
+                return Err(failure(format!(
+                    "required exact phase receipt is absent for {}",
+                    phase.name
+                )));
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(failure(error)),
         };

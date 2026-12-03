@@ -657,6 +657,7 @@ jobs:
       - name: Aggregate complete compiler library evidence
         env:
           TERLAN_VALIDATION_BOOTSTRAPPED: "1"
+          TERLAN_TEST_REQUIRE_PHASE_RECEIPTS: "1"
           TERLAN_TEST_SUITE_SCOPE: library
         run: make --no-print-directory rust-test-suite
 
