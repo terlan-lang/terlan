@@ -8,6 +8,7 @@ module projected_option.Application.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.vm.Process.
 import type std.core.Option.{Option}.
 import type std.core.Result.{Result}.
 
@@ -43,7 +44,20 @@ project(fill: Fill, enabled: Bool): Result[Int, Int] ->
         true -> Err(2)
     }.
 
-pub check(): Bool -> project(Fill(42), true) == Ok(42).
+project_after_yield(fill: Fill, enabled: Bool): Result[Int, Int] ->
+    let projected = if {
+        enabled -> Some(fill.quantity.units);
+        true -> None
+    };
+    let _yielded = Process.yield_now();
+    case projected {
+        None -> Err(1);
+        Some(value) -> Ok(value)
+    }.
+
+pub check(): Bool ->
+    project(Fill(42), true) == Ok(42)
+        and project_after_yield(Fill(43), true) == Ok(43).
 "#,
         include_str!("../../../../../std/core/Option.terl"),
         include_str!("../../../../../std/core/Result.terl"),

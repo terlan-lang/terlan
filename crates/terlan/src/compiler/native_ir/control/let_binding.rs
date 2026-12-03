@@ -48,25 +48,43 @@ pub(super) fn lower_suspending_let_binding(
                 .ok_or_else(|| {
                     format!("error[native_ir.let_prefix]: cannot infer native type for `{name}`")
                 })?;
-        let value = super::super::structured_case::lower_lexical_expr(
-            &binding.value,
-            &entry_vars,
-            &entry_types,
-            &entry_core_types,
-            super::super::structured_case::StructuredCaseEnvironment {
-                functions: environment.functions,
-                function_types: environment.function_types,
-                function_core_types: environment.function_core_types,
-                constructors: environment.constructors,
-            },
-        )?;
+        let value_core_type =
+            lexical_core_result_type(&binding.value, value_type, &entry_core_types, environment)
+                .map(|core_type| {
+                    super::super::structured_case::canonical_control_type(
+                        core_type,
+                        environment.constructors,
+                    )
+                });
+        let structured_environment = super::super::structured_case::StructuredCaseEnvironment {
+            functions: environment.functions,
+            function_types: environment.function_types,
+            function_core_types: environment.function_core_types,
+            constructors: environment.constructors,
+        };
+        let value = if let Some(value_core_type) = value_core_type.as_ref() {
+            super::super::structured_case::lower_lexical_expr_as(
+                &binding.value,
+                value_core_type,
+                &entry_vars,
+                &entry_types,
+                &entry_core_types,
+                structured_environment,
+            )?
+        } else {
+            super::super::structured_case::lower_lexical_expr(
+                &binding.value,
+                &entry_vars,
+                &entry_types,
+                &entry_core_types,
+                structured_environment,
+            )?
+        };
         entry_names.retain(|entry| entry != name);
         entry_names.push(name.clone());
         entry_vars.insert(name.clone(), next_entry_local);
         entry_types.insert(name.clone(), value_type);
-        if let Some(core_type) =
-            lexical_core_result_type(&binding.value, value_type, &entry_core_types, environment)
-        {
+        if let Some(core_type) = value_core_type {
             entry_core_types.insert(name.clone(), core_type);
         }
         entry_bindings.push(value);
