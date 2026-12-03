@@ -404,17 +404,30 @@ fn rewrite_returning_calls(
             function,
             resumes,
             completion_continuation_id,
+            values,
             ..
         } if components[caller] == components[*function] => {
             let Some(Some(entry)) = targets.get(function) else {
                 return 0;
             };
+            let caller_value_start = resumes
+                .first()
+                .filter(|first| {
+                    first.continuation_id == *completion_continuation_id
+                        && resumes.iter().all(|resume| {
+                            resume.continuation_id == first.continuation_id
+                                && resume.caller_value_start == first.caller_value_start
+                        })
+                })
+                .map(|resume| resume.caller_value_start)
+                .unwrap_or_default()
+                .min(values.len());
             *function = entry.function;
             *resumes = vec![NativeCallResume {
                 callee_continuation_id: entry.continuation,
                 callee_capture_count: entry.captures,
                 continuation_id: *completion_continuation_id,
-                caller_value_start: 0,
+                caller_value_start,
             }];
             1
         }
