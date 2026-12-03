@@ -456,9 +456,9 @@ jobs:
           retention-days: 90
 
   validation-support:
-    # Source, proof, and affected-test gates run beside the two canonical Rust
-    # suite owners. Local hooks retain complete ownership when this explicit
-    # hosted split is absent.
+    # Source, proof, and affected-test gates compile the exact candidate first.
+    # Their successful cache checkpoint lets the two canonical Rust suite
+    # owners reuse one candidate build instead of rebuilding it concurrently.
     needs: [changes, source-preflight]
     name: Compiler support validation
     runs-on: ubuntu-24.04
@@ -533,7 +533,7 @@ jobs:
           key: ${{ steps.rust.outputs.compiled-cache-key }}
 
   library-suite:
-    needs: [changes, source-preflight]
+    needs: [changes, source-preflight, validation-support]
     name: Compiler library tests
     runs-on: ubuntu-24.04
     if: ${{ needs.changes.outputs.compiler == 'true' && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
@@ -604,7 +604,7 @@ jobs:
           key: ${{ steps.rust.outputs.compiled-cache-key }}
 
   workspace-suite:
-    needs: [changes, source-preflight]
+    needs: [changes, source-preflight, validation-support]
     name: Compiler workspace tests
     runs-on: ubuntu-24.04
     if: ${{ needs.changes.outputs.compiler == 'true' && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
