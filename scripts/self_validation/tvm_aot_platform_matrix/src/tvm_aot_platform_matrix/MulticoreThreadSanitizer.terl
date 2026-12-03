@@ -245,14 +245,13 @@ workflow_contract_valid(workflow: String): Bool ->
         ],
     ).
 
-setup_rust_contract_valid(action: String): Bool ->
+pub setup_rust_contract_valid(action: String): Bool ->
     fragments_present(
         action,
         [
             String.concat(["default: ", toolchain()]),
             "arguments=(toolchain install \"$TERLAN_RUST_TOOLCHAIN\" --profile minimal)",
             "arguments+=(--target \"$TERLAN_RUST_TARGETS\")",
-            "Cache compiled Rust dependencies",
             "target/debug/deps",
             "target/release/deps",
         ],
