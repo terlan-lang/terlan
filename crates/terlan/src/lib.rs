@@ -1,3 +1,15 @@
+// The release LSP product intentionally links only a compiler-front-end slice
+// of this monolithic crate. Full compiler builds continue to enforce dead-code
+// lints; the reduced product may leave backend-only helpers unreachable.
+#![cfg_attr(
+    all(
+        feature = "editor-lsp",
+        feature = "serve-runtime-bin",
+        not(feature = "native-codegen")
+    ),
+    allow(dead_code, unused_imports)
+)]
+
 // `terlc serve` hosts generated scheduler owners and therefore includes the
 // VM capability event pump. Unused low-level client modes remain VM-internal.
 macro_rules! vm_capability_component {
@@ -30,11 +42,26 @@ pub mod benchmark;
 pub(crate) mod benchmark_statistics;
 #[cfg(test)]
 mod build_support;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub mod compiler;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) mod database_schema;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub mod formal_pipeline;
 pub mod html;
 #[cfg(feature = "editor-lsp")]
@@ -47,35 +74,77 @@ pub mod runtime;
 pub mod self_host_actor_ir;
 pub mod self_host_backend;
 pub mod self_host_ir;
+#[cfg(any(test, feature = "native-codegen"))]
 pub mod self_host_native_backend;
 pub mod self_host_variant_adapter;
 pub mod self_host_variant_ir;
 pub(crate) mod service_foundation;
 pub(crate) use terlan_std_native as std_native_packages;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub mod support;
 #[cfg(all(
     feature = "serve-runtime-bin",
     not(test),
-    not(feature = "native-codegen")
+    not(feature = "native-codegen"),
+    not(feature = "editor-lsp")
 ))]
 #[path = "support_runtime.rs"]
 pub mod support;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) mod template_inputs;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub mod validation;
 pub mod vm;
 
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) use compiler::hir as terlan_hir;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) use compiler::purity as terlan_purity;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) use compiler::syntax as terlan_syntax;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) use compiler::typeck as terlan_typeck;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) use compiler::value_lifecycle;
 pub(crate) use html as terlan_html;
 #[cfg(feature = "editor-lsp")]
@@ -98,7 +167,12 @@ mod cli_dispatch;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 mod cli_usage;
 mod commands;
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 mod compiler_timings;
 
 #[cfg(any(not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
@@ -122,7 +196,12 @@ use cli_usage::{print_command_usage, public_usage_lines};
 /// Transformation:
 /// - Keeps terminal-color behavior separate from diagnostic format selection.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) enum ColorChoice {
     #[default]
     Auto,
@@ -142,13 +221,23 @@ pub(crate) enum ColorChoice {
 /// - Bundles text color policy with the text format while keeping JSON output
 ///   deterministic and color-free.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) enum DiagnosticFormat {
     Text { color: ColorChoice },
     Json,
 }
 
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 impl Default for DiagnosticFormat {
     /// Returns the default diagnostic format for CLI invocations.
     ///
@@ -236,7 +325,12 @@ impl Default for CliState {
 /// Transformation:
 /// - Preserves command-local options for the top-level dispatcher.
 #[derive(Default, Clone)]
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 struct CliCommand {
     verb: Option<String>,
     args: Vec<String>,

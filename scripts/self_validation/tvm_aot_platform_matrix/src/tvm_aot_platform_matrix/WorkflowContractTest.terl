@@ -75,7 +75,7 @@ pub release_platform_build_and_validation_are_separately_bounded(): Bool ->
     ),
 )
                 and not release_platform_split_valid(
-    String.replace(workflow, "features: editor-lsp", "features: native-codegen"),
+    String.replace(workflow, "features: editor-lsp,serve-runtime-bin", "features: native-codegen"),
 )
                 and not release_platform_split_valid(
     String.replace(workflow, "merge-multiple: true", "merge-multiple: false"),

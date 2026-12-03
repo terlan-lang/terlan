@@ -195,7 +195,12 @@ pub fn validate_html_output(
 }
 
 /// Parses rendered HTML into static nodes for compiler-owned output analysis.
-#[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+#[cfg(any(
+    test,
+    not(feature = "serve-runtime-bin"),
+    feature = "native-codegen",
+    feature = "editor-lsp"
+))]
 pub(crate) fn parse_html_output_nodes(
     source: impl AsRef<str>,
     path: impl AsRef<Path>,
