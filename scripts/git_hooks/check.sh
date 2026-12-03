@@ -11,6 +11,11 @@ hosted_dependency_audit=${TERLAN_HOSTED_DEPENDENCY_AUDIT:-0}
 case "$hosted_dependency_audit" in 0|1) ;; *) echo "unsupported hosted dependency-audit mode: $hosted_dependency_audit" >&2; exit 2 ;; esac
 hosted_clippy=${TERLAN_HOSTED_CLIPPY:-0}
 case "$hosted_clippy" in 0|1) ;; *) echo "unsupported hosted Clippy mode: $hosted_clippy" >&2; exit 2 ;; esac
+hosted_workspace_suite_mode=${TERLAN_HOSTED_WORKSPACE_SUITE_MODE:-complete}
+case "$hosted_workspace_suite_mode" in
+  complete|only|skip) ;;
+  *) echo "unsupported hosted workspace suite mode: $hosted_workspace_suite_mode" >&2; exit 2 ;;
+esac
 target_terlc="$CARGO_TARGET_DIR/debug/terlc"
 terlc="$target_terlc"
 export TERLC="$terlc"
@@ -969,6 +974,10 @@ rust_lane_key() {
 run_cached_affected_rust_lane() {
   local lane=$1 key receipt temporary status
   if [[ "$lane" == workspace ]]; then workspace_lane_selected=true; fi
+  if [[ "$lane" == workspace && "$hosted_workspace_suite_mode" == skip ]]; then
+    echo 'pre-commit: canonical Rust suite owned by parallel hosted jobs'
+    return 0
+  fi
   key=$(rust_lane_key "$lane")
   receipt="$rust_lane_receipt_dir/$lane-$key.passed"
   if [[ ${TERLAN_TEST_FORCE_RERUN:-0} != 1 \
@@ -1001,6 +1010,12 @@ fi
 # native worker alone can otherwise validate new CoreIR with the previous
 # compiler and repeatedly report a failure that the candidate already fixes.
 ensure_candidate_compiler
+
+if [[ "$hosted_workspace_suite_mode" == only ]]; then
+  echo "pre-commit: run isolated hosted Rust suite (${TERLAN_TEST_SUITE_SCOPE:-complete})"
+  run_workspace_suite
+  exit 0
+fi
 
 # Native representation changes are cross-cutting: validate all bounded VM
 # source contracts before broad Cargo lanes, then mark them as consumed so

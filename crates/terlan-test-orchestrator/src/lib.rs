@@ -322,6 +322,7 @@ pub fn run_cli() -> ExitCode {
         environment
             .value(phase_plan::COMPACT_PHASE_PLAN_ENV)
             .as_deref(),
+        environment.value(phase_plan::SUITE_SCOPE_ENV).as_deref(),
     ) {
         Ok(phases) => phases,
         Err(error) => {

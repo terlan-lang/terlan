@@ -1,0 +1,58 @@
+//! Keep hosted suite ownership parallel without weakening local commit checks.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+fn repository_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|path| path.parent())
+        .unwrap()
+        .to_path_buf()
+}
+
+#[test]
+fn hook_rejects_unknown_hosted_suite_modes_before_planning() {
+    let root = repository_root();
+    let output = Command::new("bash")
+        .current_dir(&root)
+        .arg("scripts/git_hooks/check.sh")
+        .args(["missing-changes", "missing-base"])
+        .env("TERLAN_HOSTED_WORKSPACE_SUITE_MODE", "unknown")
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "unsupported hosted workspace suite mode: unknown\n"
+    );
+}
+
+#[test]
+fn compiler_gate_requires_all_parallel_suite_owners() {
+    let root = repository_root();
+    let workflow = fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+    let hook = fs::read_to_string(root.join("scripts/git_hooks/check.sh")).unwrap();
+
+    for job in ["validation-support", "library-suite", "workspace-suite"] {
+        assert!(workflow.contains(&format!("  {job}:\n")));
+    }
+    for result in ["SUPPORT_RESULT", "LIBRARY_RESULT", "WORKSPACE_RESULT"] {
+        assert!(workflow.contains(&format!("test \"${result}\" = success")));
+    }
+    assert!(workflow.contains("TERLAN_TEST_SUITE_SCOPE: library"));
+    assert!(workflow.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS: \"1\""));
+    assert!(workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip"));
+    assert!(
+        workflow
+            .matches("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only")
+            .count()
+            == 2
+    );
+
+    assert!(hook.contains("complete|only|skip"));
+    assert!(hook.contains("run isolated hosted Rust suite"));
+    assert!(hook.contains("canonical Rust suite owned by parallel hosted jobs"));
+}

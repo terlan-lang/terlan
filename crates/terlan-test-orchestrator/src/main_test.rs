@@ -78,6 +78,46 @@ fn production_plan_uses_one_bounded_library_owner() {
 }
 
 #[test]
+fn hosted_library_scope_owns_the_complete_shared_harness_only() {
+    let phases =
+        super::phase_plan::selected_test_phases(false, None, Some(std::ffi::OsStr::new("library")))
+            .unwrap();
+
+    assert_eq!(phases.len(), 4);
+    assert_eq!(phases[0].name, "Terlan phase contracts");
+    assert_eq!(phases[1].name, "Terlan union-feature integration");
+    assert_eq!(phases[2].name, "ignored std collection contract");
+    assert_eq!(phases[3].name, "Terlan library");
+    assert!(phases
+        .iter()
+        .all(|phase| phase.executor == PhaseExecutor::TerlanHarness));
+}
+
+#[test]
+fn suite_scope_rejects_unknown_and_conflicting_ownership() {
+    for (coverage_owns_terlc, value) in [(false, "unknown"), (true, "library")] {
+        assert!(super::phase_plan::selected_test_phases(
+            coverage_owns_terlc,
+            None,
+            Some(std::ffi::OsStr::new(value)),
+        )
+        .is_err());
+    }
+}
+
+#[test]
+fn complete_suite_scope_preserves_the_production_plan() {
+    let expected = test_phases(false);
+    for scope in [None, Some(""), Some("complete")] {
+        assert_eq!(
+            super::phase_plan::selected_test_phases(false, None, scope.map(std::ffi::OsStr::new),)
+                .unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
 fn orchestrator_runs_shared_runtime_tests_in_the_library_harness() {
     let phases = test_phases(false);
     let integration = phases

@@ -114,6 +114,7 @@ pub(super) fn verify_with_operation(
         environment
             .value(phase_plan::COMPACT_PHASE_PLAN_ENV)
             .as_deref(),
+        environment.value(phase_plan::SUITE_SCOPE_ENV).as_deref(),
     )?;
     let timeout = crate::phase_timeout(environment);
     let mut observation = path.as_os_str().to_owned();

@@ -455,29 +455,23 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  check:
-    # Cheap source and build-graph contracts must pass before the longest job.
-    # This prevents a late deterministic failure after the compiler suite.
+  validation-support:
+    # Source, proof, and affected-test gates run beside the two canonical Rust
+    # suite owners. Local hooks retain complete ownership when this explicit
+    # hosted split is absent.
     needs: [changes, source-preflight]
-    name: Compiler check and test
+    name: Compiler support validation
     runs-on: ubuntu-24.04
-    if: ${{ (needs.changes.outputs.compiler == 'true' || github.event_name == 'workflow_dispatch') && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
-    # Incremental validation targets five minutes and full validation targets
-    # ten. Fifteen minutes is the aggregate ceiling for either path.
+    if: ${{ needs.changes.outputs.compiler == 'true' && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
     timeout-minutes: 15
-    outputs:
-      coverage-artifact-id: ${{ steps.coverage.outputs.artifact-id }}
-
     steps:
       - name: Checkout
-        if: ${{ needs.changes.outputs.compiler == 'true' || github.event_name == 'workflow_dispatch' }}
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Install native build dependencies
-        if: ${{ needs.changes.outputs.compiler == 'true' }}
         uses: ./.github/actions/setup-native-dependencies
         with:
           target: linux-x86_64
@@ -485,34 +479,13 @@ jobs:
 
       - name: Install Rust toolchain
         id: rust
-        if: ${{ needs.changes.outputs.compiler == 'true' }}
         uses: ./.github/actions/setup-rust
         with:
           cache-build: "true"
           cache-scope: ubuntu-24.04
           cache-profile: compiler-validation
 
-      - name: Validate release candidate
-        id: release-candidate
-        if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler == 'true' }}
-        run: make release-candidate-check
-        env:
-          TERLAN_TEST_PHASE_TIMEOUT_SECONDS: "600"
-          # The required source-preflight job already ran the exact policy.
-          TERLAN_RUST_LINT_ALLOWANCE_PRECHECKED: "1"
-
-      - name: Reuse unchanged compiler validation
-        if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler != 'true' }}
-        env:
-          VALIDATED_REVISION: ${{ needs.changes.outputs.validation-base }}
-        run: |
-          [[ "$VALIDATED_REVISION" =~ ^[0-9a-f]{40}$ ]]
-          git merge-base --is-ancestor "$VALIDATED_REVISION" "$GITHUB_SHA"
-          test "$VALIDATED_REVISION" != "$GITHUB_SHA"
-          echo "Compiler inputs unchanged since validated revision $VALIDATED_REVISION"
-
-      - name: Validate changed compiler scope
-        if: ${{ github.event_name != 'workflow_dispatch' }}
+      - name: Validate compiler support scope
         env:
           BASE_REVISION: ${{ needs.changes.outputs.validation-base }}
           TERLAN_HOSTED_SOURCE_PREFLIGHT: "1"
@@ -523,6 +496,9 @@ jobs:
           # Clippy runs concurrently in its own required workflow job so the
           # compiler test job does not codegen the workspace twice.
           TERLAN_HOSTED_CLIPPY: "1"
+          # Two parallel jobs below own the complete Rust suite without making
+          # this support job replay it a third time.
+          TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip
         run: |
           base="$BASE_REVISION"
           if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]] ||
@@ -539,36 +515,192 @@ jobs:
           git diff --exit-code
 
       - name: Test local commit policy
-        if: ${{ needs.changes.outputs.compiler == 'true' }}
         run: target/debug/terlc test scripts/git_hooks/src/git_hooks/PlanTest.terl
+
+      - name: Upload support failure evidence
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compiler-support-failure-${{ github.run_id }}
+          path: target/quality
+          if-no-files-found: ignore
+
+      - name: Preserve failed support cache
+        if: ${{ failure() && steps.rust.outputs.compiled-cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.rust.outputs.compiled-cache-paths }}
+          key: ${{ steps.rust.outputs.compiled-cache-key }}
+
+  library-suite:
+    needs: [changes, source-preflight]
+    name: Compiler library tests
+    runs-on: ubuntu-24.04
+    if: ${{ needs.changes.outputs.compiler == 'true' && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
+    timeout-minutes: 15
+    outputs:
+      coverage-artifact-id: ${{ steps.coverage.outputs.artifact-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install native build dependencies
+        uses: ./.github/actions/setup-native-dependencies
+        with:
+          target: linux-x86_64
+          lean: "true"
+
+      - name: Install Rust toolchain
+        id: rust
+        uses: ./.github/actions/setup-rust
+        with:
+          cache-build: "true"
+          cache-scope: ubuntu-24.04
+          cache-profile: compiler-validation
+
+      - name: Validate the complete compiler library harness
+        env:
+          BASE_REVISION: ${{ needs.changes.outputs.validation-base }}
+          TERLAN_HOSTED_SOURCE_PREFLIGHT: "1"
+          TERLAN_HOSTED_DEPENDENCY_AUDIT: "1"
+          TERLAN_HOSTED_CLIPPY: "1"
+          TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only
+          TERLAN_TEST_SUITE_SCOPE: library
+        run: |
+          base="$BASE_REVISION"
+          if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]] ||
+             [[ "$base" == 0000000000000000000000000000000000000000 ]]; then
+            base=$(git hash-object -t tree /dev/null)
+          fi
+          git cat-file -e "$base^{tree}"
+          mkdir -p target/ci
+          git diff --no-renames --name-only "$base" "$GITHUB_SHA" -- > target/ci/changed-paths.txt
+          test -s target/ci/changed-paths.txt
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" \
+            TERLAN_HOOK_MODE=full \
+            bash scripts/git_hooks/check.sh target/ci/changed-paths.txt "$base"
+          git diff --exit-code
 
       - name: Upload completed compiler coverage
         id: coverage
-        if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler == 'true' }}
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: compiler-test-coverage-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             target/quality/rust-test-suite-report.json
             target/quality/rust-test-suite-report.json.selections.json
-            target/quality/rust-test-suite-report.json.make-coverage.json
           if-no-files-found: error
           retention-days: 90
 
-      - name: Upload failure evidence
-        if: ${{ failure() && needs.changes.outputs.compiler == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: compiler-ci-failure-${{ github.run_id }}
-          path: target/quality
-          if-no-files-found: ignore
-
-      - name: Preserve failed compiled Rust cache
-        if: ${{ failure() && needs.changes.outputs.compiler == 'true' && steps.rust.outputs.compiled-cache-hit != 'true' }}
+      - name: Preserve failed library cache
+        if: ${{ failure() && steps.rust.outputs.compiled-cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.rust.outputs.compiled-cache-paths }}
           key: ${{ steps.rust.outputs.compiled-cache-key }}
+
+  workspace-suite:
+    needs: [changes, source-preflight]
+    name: Compiler workspace tests
+    runs-on: ubuntu-24.04
+    if: ${{ needs.changes.outputs.compiler == 'true' && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install native build dependencies
+        uses: ./.github/actions/setup-native-dependencies
+        with:
+          target: linux-x86_64
+          lean: "true"
+
+      - name: Install Rust toolchain
+        id: rust
+        uses: ./.github/actions/setup-rust
+        with:
+          cache-build: "true"
+          cache-scope: ubuntu-24.04
+          cache-profile: compiler-validation
+
+      - name: Validate workspace and platform targets
+        env:
+          BASE_REVISION: ${{ needs.changes.outputs.validation-base }}
+          TERLAN_HOSTED_SOURCE_PREFLIGHT: "1"
+          TERLAN_HOSTED_DEPENDENCY_AUDIT: "1"
+          TERLAN_HOSTED_CLIPPY: "1"
+          TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only
+          TERLAN_TEST_SUITE_SCOPE: complete
+          TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS: "1"
+        run: |
+          base="$BASE_REVISION"
+          if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]] ||
+             [[ "$base" == 0000000000000000000000000000000000000000 ]]; then
+            base=$(git hash-object -t tree /dev/null)
+          fi
+          git cat-file -e "$base^{tree}"
+          mkdir -p target/ci
+          git diff --no-renames --name-only "$base" "$GITHUB_SHA" -- > target/ci/changed-paths.txt
+          test -s target/ci/changed-paths.txt
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" \
+            TERLAN_HOOK_MODE=full \
+            bash scripts/git_hooks/check.sh target/ci/changed-paths.txt "$base"
+          git diff --exit-code
+
+      - name: Preserve failed workspace cache
+        if: ${{ failure() && steps.rust.outputs.compiled-cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.rust.outputs.compiled-cache-paths }}
+          key: ${{ steps.rust.outputs.compiled-cache-key }}
+
+  check:
+    name: Compiler check and test
+    needs: [changes, validation-support, library-suite, workspace-suite]
+    if: ${{ always() && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      coverage-artifact-id: ${{ needs['library-suite'].outputs.coverage-artifact-id }}
+    steps:
+      - name: Require parallel compiler validation
+        if: ${{ needs.changes.outputs.compiler == 'true' }}
+        env:
+          SUPPORT_RESULT: ${{ needs['validation-support'].result }}
+          LIBRARY_RESULT: ${{ needs['library-suite'].result }}
+          WORKSPACE_RESULT: ${{ needs['workspace-suite'].result }}
+        run: |
+          test "$SUPPORT_RESULT" = success
+          test "$LIBRARY_RESULT" = success
+          test "$WORKSPACE_RESULT" = success
+
+      - name: Checkout unchanged compiler revision
+        if: ${{ needs.changes.outputs.compiler != 'true' && github.event_name == 'workflow_dispatch' }}
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Reuse unchanged compiler validation
+        if: ${{ needs.changes.outputs.compiler != 'true' && github.event_name == 'workflow_dispatch' }}
+        env:
+          VALIDATED_REVISION: ${{ needs.changes.outputs.validation-base }}
+        run: |
+          [[ "$VALIDATED_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$VALIDATED_REVISION" "$GITHUB_SHA"
+          test "$VALIDATED_REVISION" != "$GITHUB_SHA"
+          echo "Compiler inputs unchanged since validated revision $VALIDATED_REVISION"
+
+      - name: Skip unchanged compiler push
+        if: ${{ needs.changes.outputs.compiler != 'true' && github.event_name != 'workflow_dispatch' }}
+        run: echo 'Compiler inputs are unchanged'
 
   attest-compiler-coverage:
     name: Attest compiler test coverage
@@ -601,4 +733,3 @@ jobs:
           subject-path: |
             coverage/rust-test-suite-report.json
             coverage/rust-test-suite-report.json.selections.json
-            coverage/rust-test-suite-report.json.make-coverage.json
