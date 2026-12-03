@@ -10,9 +10,10 @@ use crate::runtime::native_image::managed::{
 use crate::runtime::native_image::TvmManagedLayoutDescriptor;
 
 use super::{
-    encode_int_checked_mul_div_operation, encode_int_from_string_base_operation,
-    encode_int_from_string_operation, encode_int_to_string_base_operation,
-    encode_int_to_string_operation, execute_integer_operation, MAX_INTEGER_PARSE_BYTES,
+    encode_int_checked_mul_div_operation, encode_int_checked_mul_div_round_operation,
+    encode_int_from_string_base_operation, encode_int_from_string_operation,
+    encode_int_to_string_base_operation, encode_int_to_string_operation, execute_integer_operation,
+    MAX_INTEGER_PARSE_BYTES,
 };
 
 const OPTION_INT: &str = "Apply(Option;Int)";
@@ -164,6 +165,38 @@ fn integer_checked_mul_div_uses_widened_signed_arithmetic() {
         )
         .map(reference)
         .expect("checked multiply-divide");
+        assert_option_int_reference(&heap, &layouts, output, expected);
+    }
+}
+
+#[test]
+fn integer_checked_mul_div_round_uses_nearest_ties_away_from_zero() {
+    let mut heap = heap();
+    let layouts = registry();
+    let operation = encode_int_checked_mul_div_round_operation(semantic(OPTION_INT));
+
+    for (left, multiplier, divisor, expected) in [
+        (7, 1, 2, Some(4)),
+        (-7, 1, 2, Some(-4)),
+        (7, 1, -2, Some(-4)),
+        (-7, 1, -2, Some(4)),
+        (1, 1, 2, Some(1)),
+        (-1, 1, 2, Some(-1)),
+        (-1_000_000, 1_000_000, 101_000_000, Some(-9_901)),
+        (i64::MAX, 2, 2, Some(i64::MAX)),
+        (i64::MIN, 2, 2, Some(i64::MIN)),
+        (1, 1, 0, None),
+        (i64::MAX, 2, 1, None),
+        (i64::MIN, -1, 1, None),
+    ] {
+        let output = execute_integer_operation(
+            &mut heap,
+            &layouts,
+            &operation,
+            &[left, multiplier, divisor],
+        )
+        .map(reference)
+        .expect("checked rounded multiply-divide");
         assert_option_int_reference(&heap, &layouts, output, expected);
     }
 }

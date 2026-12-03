@@ -133,7 +133,8 @@ pub(super) fn lower_intrinsic(
             | CorePrimitiveIntrinsic::IntToStringBase
             | CorePrimitiveIntrinsic::IntFromString
             | CorePrimitiveIntrinsic::IntFromStringBase
-            | CorePrimitiveIntrinsic::IntCheckedMulDiv,
+            | CorePrimitiveIntrinsic::IntCheckedMulDiv
+            | CorePrimitiveIntrinsic::IntCheckedMulDivRound,
         ) => integer_intrinsics::lower_integer_intrinsic(
             call,
             params,

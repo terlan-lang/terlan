@@ -186,6 +186,17 @@ pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): Option[Int] ->
     None.
 
 /**
+ * Multiplies and divides through a widened intermediate, rounding to nearest.
+ *
+ * Exact half values round away from zero. Returns `None` for a zero divisor
+ * or when the rounded result does not fit in `Int`.
+ */
+@pure
+@compiler.intrinsic
+pub (left: Int) checked_mul_div_round(multiplier: Int, divisor: Int): Option[Int] ->
+    None.
+
+/**
  * Divides two integers when the operation is defined and fits in `Int`.
  *
  * Division by zero and `Int.MIN / -1` return `None` instead of trapping.

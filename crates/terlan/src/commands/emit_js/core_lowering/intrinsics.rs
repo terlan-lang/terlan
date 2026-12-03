@@ -27,6 +27,24 @@ pub(super) fn core_intrinsic_call_expr_to_js(call: &CoreIntrinsicCall) -> Option
                 core_expr_to_js(divisor)?,
             ))
         }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::IntCheckedMulDivRound) => {
+            let [left, multiplier, divisor] = call.args.as_slice() else {
+                return None;
+            };
+            Some(format!(
+                "((left, multiplier, divisor) => divisor === 0 ? \"none\" : ((product, denominator) => ((result) => result >= BigInt(\"-9223372036854775808\") && result <= BigInt(\"9223372036854775807\") ? [\"some\", Number(result)] : \"none\")(product / denominator + ((product % denominator) * (product % denominator) * BigInt(\"4\") >= denominator * denominator ? ((product < BigInt(\"0\")) !== (denominator < BigInt(\"0\")) ? BigInt(\"-1\") : BigInt(\"1\")) : BigInt(\"0\"))))(BigInt(left) * BigInt(multiplier), BigInt(divisor)))({}, {}, {})",
+                core_expr_to_js(left)?,
+                core_expr_to_js(multiplier)?,
+                core_expr_to_js(divisor)?,
+            ))
+        }
+        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListLength) => {
+            let [value] = call.args.as_slice() else {
+                return None;
+            };
+            Some(format!("({}).length", core_expr_to_js(value)?))
+        }
+
         CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::FloatToIntExact) => {
             let [value] = call.args.as_slice() else {
                 return None;
@@ -35,12 +53,6 @@ pub(super) fn core_intrinsic_call_expr_to_js(call: &CoreIntrinsicCall) -> Option
                 "((value) => Number.isFinite(value) && Number.isInteger(value) && value >= -9223372036854775808 && value < 9223372036854775808 ? [\"some\", value] : \"none\")({})",
                 core_expr_to_js(value)?
             ))
-        }
-        CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListLength) => {
-            let [value] = call.args.as_slice() else {
-                return None;
-            };
-            Some(format!("{}.length", core_expr_to_js(value)?))
         }
         CoreIntrinsicId::Primitive(intrinsic) if float_math_method(intrinsic).is_some() => {
             let method = float_math_method(intrinsic)?;

@@ -48,6 +48,7 @@ pub(in crate::validation::target_profile) fn target_profile_supports_vm_intrinsi
                     | CorePrimitiveIntrinsic::IntToStringBase
                     | CorePrimitiveIntrinsic::IntFromStringBase
                     | CorePrimitiveIntrinsic::IntCheckedMulDiv
+                    | CorePrimitiveIntrinsic::IntCheckedMulDivRound
                     | CorePrimitiveIntrinsic::FloatToString
                     | CorePrimitiveIntrinsic::FloatFromString
                     | CorePrimitiveIntrinsic::FloatToIntExact

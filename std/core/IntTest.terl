@@ -1,6 +1,6 @@
 module std.core.IntTest.
 
-import std.core.Int.{abs, checked_abs, checked_add, checked_div, checked_mul, checked_mul_div, checked_sub, compare, equal, from_string, from_string_base, max, min, to_string, to_string_base}.
+import std.core.Int.{abs, checked_abs, checked_add, checked_div, checked_mul, checked_mul_div, checked_mul_div_round, checked_sub, compare, equal, from_string, from_string_base, max, min, to_string, to_string_base}.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Eq, Gt, Lt, Ordering}.
 import std.test.Test.{assert, assert_equal, assert_false, each_result, row}.
@@ -93,6 +93,27 @@ pub checked_mul_div_rejects_undefined_or_out_of_range_results(): Bool ->
         and assert_equal(None, checked_mul_div(9_223_372_036_854_775_807, 2, 1))
         and assert_equal(None, checked_mul_div(minimum_value(), -1, 1))
         and assert_equal(None, checked_mul_div(minimum_value(), 1, -1)).
+
+@test
+pub checked_mul_div_round_uses_nearest_ties_away_from_zero(): Bool ->
+    assert_equal(Some(4), checked_mul_div_round(7, 1, 2))
+        and assert_equal(Some(-4), checked_mul_div_round(-7, 1, 2))
+        and assert_equal(Some(-4), checked_mul_div_round(7, 1, -2))
+        and assert_equal(Some(4), checked_mul_div_round(-7, 1, -2))
+        and assert_equal(Some(1), checked_mul_div_round(1, 1, 2))
+        and assert_equal(Some(-1), checked_mul_div_round(-1, 1, 2))
+        and assert_equal(Some(-9_901), checked_mul_div_round(-1_000_000, 1_000_000, 101_000_000)).
+
+@test
+pub checked_mul_div_round_preserves_width_and_rejects_invalid_results(): Bool ->
+    assert_equal(
+    Some(9_223_372_036_854_775_807),
+    checked_mul_div_round(9_223_372_036_854_775_807, 2, 2),
+)
+        and assert_equal(Some(minimum_value()), checked_mul_div_round(minimum_value(), 2, 2))
+        and assert_equal(None, checked_mul_div_round(1, 1, 0))
+        and assert_equal(None, checked_mul_div_round(9_223_372_036_854_775_807, 2, 1))
+        and assert_equal(None, checked_mul_div_round(minimum_value(), -1, 1)).
 
 @test
 pub checked_div_rejects_undefined_operations(): Bool ->

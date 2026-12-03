@@ -62,6 +62,14 @@ pub (left: Int) checked_mul(right: Int): Option[Int].
 @pure
 pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): Option[Int].
 
+/// Multiplies and divides through a widened intermediate, rounding to nearest.
+///
+/// Exact half values round away from zero. Returns `None` for a zero divisor
+/// or when the rounded result does not fit in `Int`.
+
+@pure
+pub (left: Int) checked_mul_div_round(multiplier: Int, divisor: Int): Option[Int].
+
 /// Subtracts an integer when the exact result fits in `Int`.
 ///
 /// Boundary checks run before arithmetic, so overflow never reaches the

@@ -517,6 +517,23 @@ fn core_intrinsic_call_expr_to_oxc_expression<'a>(
 ) -> Option<oxc_ast::ast::Expression<'a>> {
     match &call.id {
         crate::terlan_typeck::CoreIntrinsicId::Primitive(
+            crate::terlan_typeck::CorePrimitiveIntrinsic::ListLength,
+        ) => {
+            let [value] = call.args.as_slice() else {
+                return None;
+            };
+            Some(
+                ast.member_expression_static(
+                    oxc_span::SPAN,
+                    core_expr_to_oxc_expression(ast, value)?,
+                    ast.identifier_name(oxc_span::SPAN, oxc_ident_name(ast, "length")),
+                    false,
+                )
+                .into(),
+            )
+        }
+
+        crate::terlan_typeck::CoreIntrinsicId::Primitive(
             crate::terlan_typeck::CorePrimitiveIntrinsic::FloatToString,
         ) => super::float_format::emit(ast, &call.args),
         crate::terlan_typeck::CoreIntrinsicId::Primitive(
@@ -541,23 +558,10 @@ fn core_intrinsic_call_expr_to_oxc_expression<'a>(
         ) => float_intrinsics::float_to_int_exact_to_oxc_expression(ast, &call.args),
         crate::terlan_typeck::CoreIntrinsicId::Primitive(
             crate::terlan_typeck::CorePrimitiveIntrinsic::IntCheckedMulDiv,
-        ) => integer_intrinsics::checked_mul_div_to_oxc_expression(ast, &call.args),
+        ) => integer_intrinsics::checked_mul_div_to_oxc_expression(ast, &call.args, false),
         crate::terlan_typeck::CoreIntrinsicId::Primitive(
-            crate::terlan_typeck::CorePrimitiveIntrinsic::ListLength,
-        ) => {
-            let [value] = call.args.as_slice() else {
-                return None;
-            };
-            Some(
-                ast.member_expression_static(
-                    oxc_span::SPAN,
-                    core_expr_to_oxc_expression(ast, value)?,
-                    ast.identifier_name(oxc_span::SPAN, "length"),
-                    false,
-                )
-                .into(),
-            )
-        }
+            crate::terlan_typeck::CorePrimitiveIntrinsic::IntCheckedMulDivRound,
+        ) => integer_intrinsics::checked_mul_div_to_oxc_expression(ast, &call.args, true),
         crate::terlan_typeck::CoreIntrinsicId::Primitive(intrinsic)
             if float_math_method(intrinsic).is_some() =>
         {

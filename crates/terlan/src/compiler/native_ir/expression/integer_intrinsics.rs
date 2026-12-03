@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 
 use crate::runtime::native_image::managed::{
-    encode_int_checked_mul_div_operation, encode_int_from_string_base_operation,
-    encode_int_from_string_operation, encode_int_to_string_base_operation,
-    encode_int_to_string_operation,
+    encode_int_checked_mul_div_operation, encode_int_checked_mul_div_round_operation,
+    encode_int_from_string_base_operation, encode_int_from_string_operation,
+    encode_int_to_string_base_operation, encode_int_to_string_operation,
 };
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic};
 
@@ -31,13 +31,15 @@ pub(super) fn lower_integer_intrinsic(
             | CorePrimitiveIntrinsic::IntFromString
             | CorePrimitiveIntrinsic::IntFromStringBase
             | CorePrimitiveIntrinsic::IntCheckedMulDiv
+            | CorePrimitiveIntrinsic::IntCheckedMulDivRound
     );
     if !supported {
         return Err("error[native_ir.int_intrinsic]: unsupported integer intrinsic".to_string());
     }
     let expected_arity = match intrinsic {
         CorePrimitiveIntrinsic::IntToString | CorePrimitiveIntrinsic::IntFromString => 1,
-        CorePrimitiveIntrinsic::IntCheckedMulDiv => 3,
+        CorePrimitiveIntrinsic::IntCheckedMulDiv
+        | CorePrimitiveIntrinsic::IntCheckedMulDivRound => 3,
         _ => 2,
     };
     if call.args.len() != expected_arity {
@@ -71,6 +73,9 @@ pub(super) fn lower_integer_intrinsic(
         CorePrimitiveIntrinsic::IntCheckedMulDiv => {
             encode_int_checked_mul_div_operation(option_semantic(call)?)
         }
+        CorePrimitiveIntrinsic::IntCheckedMulDivRound => {
+            encode_int_checked_mul_div_round_operation(option_semantic(call)?)
+        }
         _ => unreachable!(),
     };
     Ok(NativeExpr::ManagedOperation {
@@ -88,7 +93,8 @@ pub(super) fn infer_integer_intrinsic_type(call: &CoreIntrinsicCall) -> Option<N
             CorePrimitiveIntrinsic::IntToStringBase
             | CorePrimitiveIntrinsic::IntFromString
             | CorePrimitiveIntrinsic::IntFromStringBase
-            | CorePrimitiveIntrinsic::IntCheckedMulDiv,
+            | CorePrimitiveIntrinsic::IntCheckedMulDiv
+            | CorePrimitiveIntrinsic::IntCheckedMulDivRound,
         ) => native_type(Some(&call.return_type), &call.return_type.contract_text()),
         _ => None,
     }
