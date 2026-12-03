@@ -209,7 +209,17 @@ pub(super) fn imported_type_aliases(resolved: &ResolvedModule) -> HashMap<String
         .interface_map
         .values()
         .flat_map(|interface| {
-            interface_type_aliases(interface)
+            let mut aliases = interface_type_aliases(interface);
+            for name in interface
+                .public_types
+                .iter()
+                .chain(interface.opaque_types.iter())
+            {
+                aliases
+                    .entry(name.clone())
+                    .or_insert_with(|| interface_identity_type_alias(interface, name));
+            }
+            aliases
                 .into_iter()
                 .map(|(name, alias)| (format!("{}.{}", interface.module, name), alias))
         })
