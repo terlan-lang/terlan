@@ -43,7 +43,15 @@ pub(super) fn prepare(
         |launched| {
             let harness = executables.verify_harness(control)?;
             let ignored = list(&harness, true, environment, control, launched)?;
-            let expected = validate(&all, &ignored, phases, coverage_owns_terlc, TIER_INVENTORY)?;
+            let ownership_phases = crate::phase_plan::test_phases(false);
+            let expected = validate_with_ownership(
+                &all,
+                &ignored,
+                phases,
+                &ownership_phases,
+                coverage_owns_terlc,
+                TIER_INVENTORY,
+            )?;
             println!(
                 "[rust-test-suite] validated {} compiled tests ({} explicitly ignored)",
                 all.len(),
@@ -92,10 +100,22 @@ pub(super) fn parse(output: &[u8]) -> Result<BTreeSet<String>, PhaseFailure> {
     Ok(names)
 }
 
+#[cfg(test)]
 fn validate(
     all: &BTreeSet<String>,
     ignored: &BTreeSet<String>,
     phases: &[TestPhase],
+    coverage_owns_terlc: bool,
+    tiers: &str,
+) -> Result<BTreeMap<&'static str, crate::test_execution::ExpectedTests>, PhaseFailure> {
+    validate_with_ownership(all, ignored, phases, phases, coverage_owns_terlc, tiers)
+}
+
+fn validate_with_ownership(
+    all: &BTreeSet<String>,
+    ignored: &BTreeSet<String>,
+    phases: &[TestPhase],
+    ownership_phases: &[TestPhase],
     coverage_owns_terlc: bool,
     tiers: &str,
 ) -> Result<BTreeMap<&'static str, crate::test_execution::ExpectedTests>, PhaseFailure> {
@@ -153,6 +173,21 @@ fn validate(
             )));
         }
     }
+    let mut declared_ignored_owners = BTreeMap::new();
+    for phase in ownership_phases.iter().filter(|phase| {
+        phase.executor == PhaseExecutor::TerlanHarness && phase.args.contains(&"--ignored")
+    }) {
+        for name in apply_shard(select(ignored, &phase.args)?, phase.shard)? {
+            if let Some((previous, _)) =
+                declared_ignored_owners.insert(name, (phase.name, phase.tier))
+            {
+                return Err(failure(format!(
+                    "ignored test `{name}` has duplicate declared owners `{previous}` and `{}`",
+                    phase.name
+                )));
+            }
+        }
+    }
     for name in ignored {
         let rows = tiers
             .lines()
@@ -165,17 +200,28 @@ fn validate(
                 "ignored test `{name}` requires exactly one tier row"
             )));
         };
-        if row.len() != 4 || (row[2] == "terlan-test-orchestrator") != owners.contains_key(name) {
+        if row.len() != 4
+            || (row[2] == "terlan-test-orchestrator") != declared_ignored_owners.contains_key(name)
+        {
             return Err(failure(format!(
                 "ignored test `{name}` has inconsistent tier ownership"
             )));
         }
-        if owners
+        if declared_ignored_owners
             .get(name)
             .is_some_and(|(_, tier)| tier.as_str() != row[1])
         {
             return Err(failure(format!(
                 "ignored test `{name}` has inconsistent tier classification"
+            )));
+        }
+        if owners.get(name).is_some_and(|(_, tier)| {
+            declared_ignored_owners
+                .get(name)
+                .is_none_or(|(_, declared_tier)| tier != declared_tier)
+        }) {
+            return Err(failure(format!(
+                "ignored test `{name}` is selected outside its declared owner"
             )));
         }
     }

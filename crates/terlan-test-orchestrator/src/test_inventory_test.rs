@@ -313,6 +313,52 @@ fn ignored_ownership_must_agree_with_the_declared_tier() {
 }
 
 #[test]
+fn scoped_execution_retains_complete_ignored_ownership() {
+    let platform = crate::phase_plan::test_phases(false)
+        .into_iter()
+        .find(|phase| phase.name == "generated C++ package evidence")
+        .unwrap();
+    let selector = platform.args[0];
+    let all = names(&["unit", "quality::probe", selector]);
+    let ignored = names(&[selector]);
+    let selected = normal_phases();
+    let mut ownership = selected.clone();
+    ownership.push(platform);
+    validate_with_ownership(&all, &ignored, &selected, &ownership, false, TIER_INVENTORY).unwrap();
+    assert!(validate(&all, &ignored, &selected, false, TIER_INVENTORY).is_err());
+
+    let mut duplicated = ownership.clone();
+    duplicated.push(ownership.last().unwrap().clone());
+    assert!(validate_with_ownership(
+        &all,
+        &ignored,
+        &selected,
+        &duplicated,
+        false,
+        TIER_INVENTORY,
+    )
+    .unwrap_err()
+    .detail
+    .contains("duplicate declared owners"));
+
+    let mut wrong_selection = selected.clone();
+    let mut wrong_platform = ownership.last().unwrap().clone();
+    wrong_platform.tier = ValidationTier::Integration;
+    wrong_selection.push(wrong_platform);
+    assert!(validate_with_ownership(
+        &all,
+        &ignored,
+        &wrong_selection,
+        &ownership,
+        false,
+        TIER_INVENTORY,
+    )
+    .unwrap_err()
+    .detail
+    .contains("selected outside its declared owner"));
+}
+
+#[test]
 fn external_ignored_tests_are_declared_but_not_replayed() {
     let selector = "commands::serve::handler_cache::multicore_performance_test::multicore_runtime_width_matrix_records_workloads_and_owner_overlap";
     validate(

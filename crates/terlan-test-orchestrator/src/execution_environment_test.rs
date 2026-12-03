@@ -376,6 +376,10 @@ fn owning_make_commands_restore_only_the_immutable_program_routes() {
                 "TERLAN_RUST_SUITE_NATIVE_WORKER",
                 "/snapshot/terlan-native-worker",
             ),
+            ("TERLAN_TEST_SUITE_SCOPE", "complete"),
+            ("TERLAN_TEST_COMPACT_PHASE_PLAN", "1"),
+            ("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS", "1"),
+            ("TERLAN_HOSTED_WORKSPACE_SUITE_MODE", "only"),
         ],
         &fixture.0,
     );
@@ -393,4 +397,14 @@ fn owning_make_commands_restore_only_the_immutable_program_routes() {
         assert_eq!(command_value(&owned, key), Some(expected.into()));
     }
     assert_eq!(command_value(&owned, "TERLAN_TEST_CAPABILITY_WORKER"), None);
+    for key in [
+        "TERLAN_TEST_SUITE_SCOPE",
+        "TERLAN_TEST_COMPACT_PHASE_PLAN",
+        "TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS",
+        "TERLAN_HOSTED_WORKSPACE_SUITE_MODE",
+    ] {
+        assert_eq!(command_value(&ordinary, key), None);
+        assert_eq!(command_value(&owned, key), None);
+        assert!(environment.value(key).is_some());
+    }
 }
