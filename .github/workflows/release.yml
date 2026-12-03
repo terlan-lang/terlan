@@ -272,7 +272,7 @@ jobs:
 
   platform-build:
     name: build release AOT (${{ matrix.target.id }}, ${{ matrix.component.id }})
-    runs-on: ${{ matrix.target.runner }}
+    runs-on: ${{ matrix.target.build-runner }}
     needs: [revision, dependency-audit]
     if: ${{ needs.revision.outputs.reuse-release-evidence != 'true' }}
     # Compilation remains hard-capped below. The job gets a short recovery
@@ -288,6 +288,9 @@ jobs:
         target: &release-platform-targets
           - id: linux-x86_64
             runner: ubuntu-22.04
+            build-runner: ubuntu-22.04
+            build-target: ""
+            binary-dir: target/release
             archive: terlc-linux-x86_64.tar.gz
             suffix: ""
             native-providers: "true"
@@ -295,6 +298,9 @@ jobs:
             cache-profile: native-platform
           - id: linux-aarch64
             runner: ubuntu-24.04-arm
+            build-runner: ubuntu-24.04-arm
+            build-target: ""
+            binary-dir: target/release
             archive: terlc-linux-aarch64.tar.gz
             suffix: ""
             native-providers: "true"
@@ -302,6 +308,9 @@ jobs:
             cache-profile: native-platform
           - id: macos-x86_64
             runner: macos-15-intel
+            build-runner: macos-15
+            build-target: x86_64-apple-darwin
+            binary-dir: target/x86_64-apple-darwin/release
             archive: terlc-macos-x86_64.tar.gz
             suffix: ""
             native-providers: "false"
@@ -309,13 +318,19 @@ jobs:
             cache-profile: native-platform-cgu256
           - id: macos-aarch64
             runner: macos-15
+            build-runner: macos-15
+            build-target: ""
+            binary-dir: target/release
             archive: terlc-macos-aarch64.tar.gz
             suffix: ""
             native-providers: "false"
-            codegen-units: "16"
-            cache-profile: native-platform
+            codegen-units: "256"
+            cache-profile: native-platform-cgu256
           - id: windows-x86_64
             runner: windows-2025
+            build-runner: windows-2025
+            build-target: ""
+            binary-dir: target/release
             archive: terlc-windows-x86_64.zip
             suffix: ".exe"
             native-providers: "false"
@@ -323,6 +338,9 @@ jobs:
             cache-profile: native-platform
           - id: windows-aarch64
             runner: windows-11-arm
+            build-runner: windows-11-arm
+            build-target: ""
+            binary-dir: target/release
             archive: terlc-windows-aarch64.zip
             suffix: ".exe"
             native-providers: "false"
@@ -348,9 +366,10 @@ jobs:
         id: rust
         uses: ./.github/actions/setup-rust
         with:
+          targets: ${{ matrix.target.build-target }}
           components: ""
           cache-build: "true"
-          cache-scope: ${{ matrix.target.runner }}
+          cache-scope: ${{ matrix.target.build-runner }}-${{ matrix.target.id }}
           cache-profile: ${{ matrix.target.cache-profile }}${{ matrix.component.cache-suffix }}
 
       - name: Build exact target-native release binaries
@@ -360,6 +379,7 @@ jobs:
         run: >-
           cargo build --locked --no-default-features --release -p terlan
           --features ${{ matrix.component.features }}
+          ${{ matrix.target.build-target != '' && format('--target {0}', matrix.target.build-target) || '' }}
           ${{ matrix.component.bins }}
 
       - name: Preserve incomplete target-native dependency cache
@@ -383,9 +403,9 @@ jobs:
         with:
           name: release-native-binaries-${{ matrix.target.id }}-${{ matrix.component.id }}
           path: |
-            target/release/terlc${{ matrix.target.suffix }}
-            target/release/terlan-vm${{ matrix.target.suffix }}
-            target/release/terlan-native-worker${{ matrix.target.suffix }}
+            ${{ matrix.target.binary-dir }}/terlc${{ matrix.target.suffix }}
+            ${{ matrix.target.binary-dir }}/terlan-vm${{ matrix.target.suffix }}
+            ${{ matrix.target.binary-dir }}/terlan-native-worker${{ matrix.target.suffix }}
           if-no-files-found: error
           retention-days: 7
 
@@ -394,7 +414,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-native-binaries-${{ matrix.target.id }}-${{ matrix.component.id }}
-          path: target/release/terlan-lsp${{ matrix.target.suffix }}
+          path: ${{ matrix.target.binary-dir }}/terlan-lsp${{ matrix.target.suffix }}
           if-no-files-found: error
           retention-days: 7
 

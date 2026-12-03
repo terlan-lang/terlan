@@ -704,10 +704,23 @@ release_platform_sections_valid(workflow: String): Bool ->
         _ -> false
     };
     build.contains("timeout-minutes: 18")
+        and build.contains("runs-on: \${{ matrix.target.build-runner }}")
         and build.contains("RUST_MIN_STACK: \"33554432\"")
         and build.contains("CARGO_PROFILE_RELEASE_CODEGEN_UNITS: \${{ matrix.target.codegen-units }}")
         and build.contains("codegen-units: \"256\"")
         and build.contains("cache-profile: native-platform-cgu256")
+        and build.contains("targets: \${{ matrix.target.build-target }}")
+        and build.contains("cache-scope: \${{ matrix.target.build-runner }}-\${{ matrix.target.id }}")
+        and build
+    .contains(
+        "\${{ matrix.target.build-target != '' && format('--target {0}', matrix.target.build-target) || '' }}",
+    )
+        and build
+    .contains(
+        "runner: macos-15-intel\n            build-runner: macos-15\n            build-target: x86_64-apple-darwin",
+    )
+        and build.contains("build-target: x86_64-apple-darwin")
+        and build.contains("binary-dir: target/x86_64-apple-darwin/release")
         and build
     .contains(
         "cache-profile: \${{ matrix.target.cache-profile }}\${{ matrix.component.cache-suffix }}",
@@ -718,6 +731,7 @@ release_platform_sections_valid(workflow: String): Bool ->
     )
         and build.contains("cargo build --locked --no-default-features --release -p terlan")
         and validation.contains("name: Install target-native dependencies")
+        and validation.contains("runs-on: \${{ matrix.target.runner }}")
         and validation.contains("uses: ./.github/actions/setup-native-dependencies")
         and validation.contains("native-providers: \${{ matrix.target.native-providers }}")
         and validation.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"").
@@ -743,10 +757,10 @@ pub release_platform_split_valid(workflow: String): Bool ->
         "name: Preserve incomplete target-native dependency cache",
         "uses: actions/cache/save@",
         "name: release-native-binaries-\${{ matrix.target.id }}-\${{ matrix.component.id }}",
-        "target/release/terlc\${{ matrix.target.suffix }}",
-        "target/release/terlan-vm\${{ matrix.target.suffix }}",
-        "target/release/terlan-native-worker\${{ matrix.target.suffix }}",
-        "target/release/terlan-lsp\${{ matrix.target.suffix }}",
+        "\${{ matrix.target.binary-dir }}/terlc\${{ matrix.target.suffix }}",
+        "\${{ matrix.target.binary-dir }}/terlan-vm\${{ matrix.target.suffix }}",
+        "\${{ matrix.target.binary-dir }}/terlan-native-worker\${{ matrix.target.suffix }}",
+        "\${{ matrix.target.binary-dir }}/terlan-lsp\${{ matrix.target.suffix }}",
         "needs: [revision, dependency-audit, platform-build]",
         "name: Download exact target-native release binaries",
         "pattern: release-native-binaries-\${{ matrix.target.id }}-*",
@@ -863,6 +877,9 @@ pub compiled_cache_text_valid(action: String): Bool ->
         "target/release/.fingerprint",
         "target/release/build",
         "target/release/deps",
+        "target/*/release/.fingerprint",
+        "target/*/release/build",
+        "target/*/release/deps",
         "target/validation-tools/terlan-test-orchestrator",
         "TERLAN_CACHE_PROFILE",
         "TERLAN_CACHE_RUN",
