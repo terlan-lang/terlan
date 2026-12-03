@@ -239,6 +239,53 @@ pub unrelated(): Bool -> false.
 }
 
 #[test]
+fn constructor_patterns_retain_physical_variant_implementations() {
+    let syntax = parse_module_as_syntax_output(
+        r#"
+module app.PatternClosure.
+
+pub type ExecutionTag.
+pub type CleanupTag.
+pub type Failure = {ExecutionTag, Int} | CleanupTag.
+
+pub constructor ExecutionFailed {
+    (code: Int): Failure -> {ExecutionTag, code}
+}.
+pub constructor CleanupFailed {
+    (): Failure -> CleanupTag
+}.
+
+matches(failure: Failure): Bool ->
+    case failure {
+        ExecutionFailed(_) -> true;
+        CleanupFailed() -> false
+    }.
+
+pub main(): Bool -> matches(CleanupFailed()).
+"#,
+    )
+    .expect("parse constructor-pattern closure fixture");
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
+    let mut cores = vec![lower_syntax_module_output_to_core(&syntax, &resolved)];
+
+    prune_application_to_function_roots(
+        &mut cores,
+        &[("app.PatternClosure".into(), "main".into(), 0)],
+    )
+    .expect("prune constructor-pattern closure");
+
+    let retained = cores[0]
+        .functions
+        .iter()
+        .map(|function| function.name.as_str())
+        .collect::<HashSet<_>>();
+    assert!(retained.contains("$constructor_ExecutionFailed_0"));
+    assert!(retained.contains("$constructor_CleanupFailed_0"));
+}
+
+#[test]
 fn application_roots_do_not_turn_dead_public_functions_into_executable_abi() {
     let syntax = parse_module_as_syntax_output(
         r#"

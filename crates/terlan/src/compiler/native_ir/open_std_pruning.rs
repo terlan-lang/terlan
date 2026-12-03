@@ -10,7 +10,9 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use terlan_native_planning::ProviderIndex;
 
 use super::QualifiedFunctionIdentity as FunctionKey;
-use crate::terlan_typeck::{CoreExport, CoreExportKind, CoreExpr, CoreIntrinsicId, CoreModule};
+use crate::terlan_typeck::{
+    CoreExport, CoreExportKind, CoreExpr, CoreIntrinsicId, CoreModule, CorePattern,
+};
 
 /// Incremental whole-application call graph for bounded-memory native linking.
 ///
@@ -487,6 +489,9 @@ fn collect_function_calls(
         .map(|import| import.module.as_str())
         .collect::<HashSet<_>>();
     for clause in &function.clauses {
+        for pattern in clause.core_patterns.iter().flatten() {
+            collect_pattern_dependencies(pattern, caller, &imported, providers, &mut calls);
+        }
         let guard = clause
             .guard
             .as_ref()
@@ -586,12 +591,20 @@ fn collect_calls(
         } => {
             collect_calls(expr, caller, imported, providers, calls);
             for generator in generators {
+                collect_pattern_dependencies(
+                    &generator.pattern,
+                    caller,
+                    imported,
+                    providers,
+                    calls,
+                );
                 collect_calls(&generator.source, caller, imported, providers, calls);
             }
             collect_many(guards, caller, imported, providers, calls);
         }
         CoreExpr::Let { bindings, body } => {
             for binding in bindings {
+                collect_pattern_dependencies(&binding.pattern, caller, imported, providers, calls);
                 collect_calls(&binding.value, caller, imported, providers, calls);
             }
             collect_calls(body, caller, imported, providers, calls);
@@ -708,7 +721,13 @@ fn collect_calls(
                 collect_calls(&clause.body, caller, imported, providers, calls);
             }
         }
-        CoreExpr::Lam { body, .. } | CoreExpr::UnaryOp { operand: body, .. } => {
+        CoreExpr::Lam { params, body, .. } => {
+            for pattern in params {
+                collect_pattern_dependencies(pattern, caller, imported, providers, calls);
+            }
+            collect_calls(body, caller, imported, providers, calls)
+        }
+        CoreExpr::UnaryOp { operand: body, .. } => {
             collect_calls(body, caller, imported, providers, calls)
         }
         CoreExpr::BinaryOp { left, right, .. } => {
@@ -761,9 +780,72 @@ fn collect_clauses(
     calls: &mut HashSet<FunctionKey>,
 ) {
     for clause in clauses {
+        collect_pattern_dependencies(&clause.pattern, caller, imported, providers, calls);
         if let Some(guard) = &clause.guard {
             collect_calls(guard, caller, imported, providers, calls);
         }
         collect_calls(&clause.body, caller, imported, providers, calls);
+    }
+}
+
+/// Retains constructor implementations whose physical identity is required by
+/// a reachable pattern, even when no reachable expression constructs that
+/// variant. Native layout planning needs every variant in a closed union.
+fn collect_pattern_dependencies(
+    pattern: &CorePattern,
+    caller: &CoreModule,
+    imported: &HashSet<&str>,
+    providers: &ProviderIndex,
+    calls: &mut HashSet<FunctionKey>,
+) {
+    match pattern {
+        CorePattern::Constructor {
+            name,
+            constructor_identity,
+            args,
+        } => {
+            if let Some(target) = resolve_call(
+                caller,
+                imported,
+                &constructor_node(constructor_identity.as_deref().unwrap_or(name)),
+                0,
+                providers,
+            ) {
+                calls.insert(target);
+            }
+            for argument in args {
+                collect_pattern_dependencies(argument, caller, imported, providers, calls);
+            }
+        }
+        CorePattern::Tuple(items) | CorePattern::List(items) => {
+            for item in items {
+                collect_pattern_dependencies(item, caller, imported, providers, calls);
+            }
+        }
+        CorePattern::Alias { pattern, .. } => {
+            collect_pattern_dependencies(pattern, caller, imported, providers, calls);
+        }
+        CorePattern::ListCons { head, tail } => {
+            collect_pattern_dependencies(head, caller, imported, providers, calls);
+            collect_pattern_dependencies(tail, caller, imported, providers, calls);
+        }
+        CorePattern::Map(fields) => {
+            for field in fields {
+                collect_pattern_dependencies(&field.value, caller, imported, providers, calls);
+            }
+        }
+        CorePattern::Record { fields, .. } => {
+            for field in fields {
+                collect_pattern_dependencies(&field.value, caller, imported, providers, calls);
+            }
+        }
+        CorePattern::Wildcard
+        | CorePattern::Var(_)
+        | CorePattern::Int(_)
+        | CorePattern::Float(_)
+        | CorePattern::String(_)
+        | CorePattern::StringPattern(_)
+        | CorePattern::Atom(_)
+        | CorePattern::BinaryLayout { .. } => {}
     }
 }
