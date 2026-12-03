@@ -665,21 +665,35 @@ impl ManagedExecutionRuntime {
         }
         let encoded = u64::from_ne_bytes(value.to_ne_bytes());
         for heap in self.heaps.values() {
-            let Ok(reference) = heap.validate_abi_reference(encoded, semantic_id) else {
+            let Ok(encoded) = usize::try_from(encoded) else {
+                continue;
+            };
+            let Some(encoded) = NonZeroUsize::new(encoded) else {
+                continue;
+            };
+            let reference = TvmRef::<()>::from_encoded(encoded);
+            let Ok(actual) = heap.descriptor(reference) else {
                 continue;
             };
             let descriptor = self
                 .layouts
-                .layout_for_reference(heap, semantic_id, reference)
+                .layout_for_reference(heap, actual.semantic_id(), reference)
                 .map_err(|error| format!("error[managed_execution.capture]: {error}"))?;
-            return immediate_variant_word(&self.layouts, descriptor)
+            let compact = immediate_variant_word(&self.layouts, descriptor)
                 .map_err(|error| format!("error[managed_execution.capture]: {error}"))
                 .and_then(|word| {
                     word.map(i64::try_from).transpose().map_err(|_| {
                         "error[managed_execution.capture]: atom index exceeds native word"
                             .to_string()
                     })
-                });
+                })?;
+            let Some(compact) = compact else {
+                return Ok(None);
+            };
+            if immediate_variant(&self.layouts, semantic_id, compact).is_ok() {
+                return Ok(Some(compact));
+            }
+            return Ok(None);
         }
         Ok(None)
     }
