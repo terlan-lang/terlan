@@ -368,10 +368,6 @@ pub provenance(source_revision: String, input: ProvenanceInput): Option[Json] ->
         )
     }.
 
-/**
- * Optimized compiler codegen exceeded thirty minutes on Intel macOS.
- * Keep test/consumer commands bounded independently of the cold build.
- */
 configured(
     root: String,
     stage: String,
@@ -384,10 +380,7 @@ configured(
                 Process.with_arguments(Process.command(program), arguments),
                 root,
             ),
-            if {
-                stage == "release compiler build" -> 3_600_000;
-                true -> 1_800_000
-            },
+            900_000,
         ),
         8_388_608,
     ).
@@ -615,33 +608,41 @@ pub run_target(): Bool ->
         Some(target) ->
             if {
                 Environment.get("TERLAN_RELEASE_BINARIES_PREBUILT") == Some("1") -> validate_target(root, target);
-                true -> case run_command(
-                    root,
-                    "release compiler build",
-                    "cargo",
-                    [
-                        "build",
-                        "--locked",
-                        "--no-default-features",
-                        "--release",
-                        "-p",
-                        "terlan",
-                        "--features",
-                        "native-codegen,editor-lsp",
-                        "--bin",
-                        "terlc",
-                        "--bin",
-                        "terlan-vm",
-                        "--bin",
-                        "terlan-native-worker",
-                        "--bin",
-                        "terlan-lsp",
-                    ],
-                ) {
-                    None -> false;
-                    Some(_release_output) -> validate_target(root, target)
-                }
+                not run_release_component(
+    root,
+    "release core build",
+    "native-codegen",
+    ["terlc", "terlan-vm", "terlan-native-worker"],
+) -> false;
+                not run_release_component(root, "release editor build", "editor-lsp", ["terlan-lsp"]) -> false;
+                true -> validate_target(root, target)
             }
+    }.
+
+release_component_bins(names: List[String]): List[String] ->
+    case names {
+        [] -> [];
+        [name | rest] -> List.concat(["--bin", name], release_component_bins(rest))
+    }.
+
+run_release_component(root: String, stage: String, features: String, bins: List[String]): Bool ->
+    let arguments =
+        List.concat(
+            [
+                "build",
+                "--locked",
+                "--no-default-features",
+                "--release",
+                "-p",
+                "terlan",
+                "--features",
+                features,
+            ],
+            release_component_bins(bins),
+        );
+    case run_command(root, stage, "cargo", arguments) {
+        None -> false;
+        Some(_release_output) -> true
     }.
 
 pub occurrences(source: String, fragment: String): Int ->
@@ -704,10 +705,13 @@ release_platform_sections_valid(workflow: String): Bool ->
     };
     build.contains("timeout-minutes: 18")
         and build.contains("RUST_MIN_STACK: \"33554432\"")
-        and build.contains("CARGO_PROFILE_RELEASE_CODEGEN_UNITS: \${{ matrix.codegen-units }}")
+        and build.contains("CARGO_PROFILE_RELEASE_CODEGEN_UNITS: \${{ matrix.target.codegen-units }}")
         and build.contains("codegen-units: \"256\"")
         and build.contains("cache-profile: native-platform-cgu256")
-        and build.contains("cache-profile: \${{ matrix.cache-profile }}")
+        and build
+    .contains(
+        "cache-profile: \${{ matrix.target.cache-profile }}\${{ matrix.component.cache-suffix }}",
+    )
         and build
     .contains(
         "if: \${{ always() && steps.build.outcome != 'success' && steps.rust.outputs.compiled-cache-hit != 'true' }}",
@@ -715,24 +719,38 @@ release_platform_sections_valid(workflow: String): Bool ->
         and build.contains("cargo build --locked --no-default-features --release -p terlan")
         and validation.contains("name: Install target-native dependencies")
         and validation.contains("uses: ./.github/actions/setup-native-dependencies")
-        and validation.contains("native-providers: \${{ matrix.native-providers }}")
+        and validation.contains("native-providers: \${{ matrix.target.native-providers }}")
         and validation.contains("TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"").
 
 pub release_platform_split_valid(workflow: String): Bool ->
     let normalized = String.replace(workflow, "\r\n", "\n");
+    let feature_union = String.concat(["native-codegen", ",editor-lsp"]);
     fragments_present(
     normalized,
     [
         "  platform-build:\n",
-        "matrix: &release-platform-matrix",
-        "matrix: *release-platform-matrix",
+        "target: &release-platform-targets",
+        "target: *release-platform-targets",
+        "component:",
+        "features: native-codegen",
+        "features: editor-lsp",
+        "bins: --bin terlc --bin terlan-vm --bin terlan-native-worker",
+        "bins: --bin terlan-lsp",
+        "cache-suffix: \"\"",
+        "cache-suffix: -editor",
         "timeout-minutes: 15",
         "continue-on-error: true",
         "name: Preserve incomplete target-native dependency cache",
         "uses: actions/cache/save@",
-        "name: release-native-binaries-\${{ matrix.target }}",
+        "name: release-native-binaries-\${{ matrix.target.id }}-\${{ matrix.component.id }}",
+        "target/release/terlc\${{ matrix.target.suffix }}",
+        "target/release/terlan-vm\${{ matrix.target.suffix }}",
+        "target/release/terlan-native-worker\${{ matrix.target.suffix }}",
+        "target/release/terlan-lsp\${{ matrix.target.suffix }}",
         "needs: [revision, dependency-audit, platform-build]",
         "name: Download exact target-native release binaries",
+        "pattern: release-native-binaries-\${{ matrix.target.id }}-*",
+        "merge-multiple: true",
         "name: Compile target-native Terlan validators",
         "TERLAN_RELEASE_BINARIES_PREBUILT: \"1\"",
         "--script-eval -- target",
@@ -740,8 +758,9 @@ pub release_platform_split_valid(workflow: String): Bool ->
 )
         and release_platform_sections_valid(normalized)
         and occurrences(normalized, "cargo build --locked --no-default-features --release -p terlan") == 1
-        and occurrences(normalized, "matrix: &release-platform-matrix") == 1
-        and occurrences(normalized, "matrix: *release-platform-matrix") == 1.
+        and occurrences(normalized, "target: &release-platform-targets") == 1
+        and occurrences(normalized, "target: *release-platform-targets") == 1
+        and not normalized.contains(feature_union).
 
 source_preflight_order_valid(workflow: String): Bool ->
     when {
@@ -864,15 +883,22 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
 pub platform_runner_text_valid(source: String): Bool ->
     let isolated_target = String.concat(["target/self-validation/tvm-aot-platform-", "cargo"]);
     let duplicate_build = String.concat(["\"debug compiler ", "build\""]);
-    let release_stage = String.concat(["\"release compiler ", "build\""]);
+    let core_stage = String.concat(["\"release core ", "build\""]);
+    let editor_stage = String.concat(["\"release editor ", "build\""]);
     let release_flag = String.concat(["\"--", "release\""]);
     let release_vm_path = String.concat(["target/release/", "terlan-vm"]);
     let redundant_native_tests = String.concat(["run_native_", "tests"]);
+    let feature_union = String.concat(["native-codegen", ",editor-lsp"]);
+    let unbounded_timeout = String.concat(["3_600", "_000"]);
     let package_consumer = String.concat(["not run_package_", "consumer(root) -> false"]);
     not source.contains(isolated_target)
         and not source.contains(duplicate_build)
-        and source.contains(release_stage)
+        and source.contains(core_stage)
+        and source.contains(editor_stage)
         and source.contains(release_flag)
+        and source.contains("900_000")
+        and not source.contains(unbounded_timeout)
+        and not source.contains(feature_union)
         and source.contains(release_vm_path)
         and source.contains("TERLAN_RELEASE_BINARIES_PREBUILT")
         and source.contains("release_binaries_ready(root)")
