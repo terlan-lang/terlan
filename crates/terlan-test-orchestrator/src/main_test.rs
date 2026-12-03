@@ -382,6 +382,7 @@ fn orchestrator_report_is_atomic_and_machine_readable() {
         wall_time_ms: 12,
         outcome: "passed",
         child_pid: Some(123),
+        child_pids: vec![123],
         test_execution: None,
         reused: false,
     }];

@@ -40,6 +40,7 @@ fn evidence(path: &Path) -> (Value, Value) {
                 wall_time_ms: 1,
                 outcome: "passed",
                 child_pid: Some(17),
+                child_pids: vec![17],
                 test_execution: Some(completion.clone()),
                 reused: false,
             }],

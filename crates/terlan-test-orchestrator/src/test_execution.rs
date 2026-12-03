@@ -6,7 +6,11 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::Path;
+use std::sync::mpsc;
+use std::thread;
 use terlan_process_owner::ProcessControl;
+
+const MAX_FAST_UNIT_PROCESSES: usize = 4;
 
 /// Exact runnable and ignored names selected from a byte-admitted harness.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +116,20 @@ pub(super) fn run(
             "test phase does not have its required inventory scope",
         ));
     }
+    let selected = expected
+        .as_ref()
+        .map_or(0, |expected| expected.passed.len() + expected.ignored.len());
+    if phase.tier == crate::ValidationTier::FastUnit && phase.shard.is_none() && selected > 1 {
+        return run_process_shards(
+            phase,
+            executable,
+            environment,
+            threads,
+            expected.expect("direct harness selection"),
+            control,
+            launched,
+        );
+    }
     let mut command = environment.test_command(executable);
     let doctests = phase.args.contains(&"--doc");
     if let (Some(_), Some(expected)) = (phase.shard, expected.as_ref()) {
@@ -157,6 +175,129 @@ pub(super) fn run(
             inspect_cargo(&captured.stdout)
         }
     }
+}
+
+/// Runs one admitted phase through isolated processes while retaining one result inventory.
+fn run_process_shards(
+    phase: &TestPhase,
+    executable: &Path,
+    environment: &ExecutionEnvironment,
+    threads: usize,
+    expected: ExpectedTests,
+    control: ProcessControl<'_>,
+    launched: &mut dyn FnMut(u32) -> Result<(), String>,
+) -> Result<TestEvidence, PhaseFailure> {
+    let count = MAX_FAST_UNIT_PROCESSES.min(expected.passed.len() + expected.ignored.len());
+    let shards = partition_expected(&expected, count);
+    let shard_threads = (threads / count).max(1);
+    let (sender, receiver) = mpsc::channel();
+    let mut observation_error = None;
+    let results = thread::scope(|scope| {
+        let handles = shards
+            .into_iter()
+            .map(|expected| {
+                let sender = sender.clone();
+                scope.spawn(move || {
+                    let result = run_exact_harness(
+                        phase,
+                        executable,
+                        environment,
+                        shard_threads,
+                        &expected,
+                        control,
+                        &mut |pid| sender.send(pid).map_err(|error| error.to_string()),
+                    );
+                    (expected, result)
+                })
+            })
+            .collect::<Vec<_>>();
+        drop(sender);
+        for pid in receiver {
+            if observation_error.is_none() {
+                observation_error = launched(pid).err();
+            }
+        }
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .map_err(|_| failure("direct harness shard panicked"))
+            })
+            .collect::<Result<Vec<_>, _>>()
+    })?;
+    if let Some(error) = observation_error {
+        return Err(failure(error));
+    }
+    let mut combined = Vec::new();
+    for (selected, result) in results {
+        let bytes = result?;
+        let identity = crate::file_identity::hex(Sha256::new_with_prefix(&bytes));
+        inspect_workspace_log(&bytes, &selected, &identity)?;
+        combined.extend_from_slice(&bytes);
+    }
+    let identity = crate::file_identity::hex(Sha256::new_with_prefix(&combined));
+    inspect_log(&combined, &expected, &identity)
+}
+
+/// Executes an exact name set and returns its independently owned result log.
+fn run_exact_harness(
+    phase: &TestPhase,
+    executable: &Path,
+    environment: &ExecutionEnvironment,
+    threads: usize,
+    expected: &ExpectedTests,
+    control: ProcessControl<'_>,
+    launched: &mut dyn FnMut(u32) -> Result<(), String>,
+) -> Result<Vec<u8>, PhaseFailure> {
+    let mut command = environment.test_command(executable);
+    command.args(expected.passed.iter().chain(&expected.ignored));
+    if phase.args.contains(&"--ignored") {
+        command.arg("--ignored");
+    }
+    command
+        .arg("--exact")
+        .args([
+            "--test-threads",
+            &threads.to_string(),
+            "--format",
+            "terse",
+            "--color",
+            "never",
+        ])
+        .envs(phase.environment.iter().map(|(name, value)| (name, value)));
+    let log = crate::test_result_log::TestResultLog::create(environment)?;
+    command.arg("--logfile").arg(log.path());
+    control
+        .run(&mut command, launched)
+        .map_err(process_failure)?;
+    let (bytes, _) = log.read(control)?;
+    log.close()?;
+    Ok(bytes)
+}
+
+/// Partitions sorted names deterministically without changing their admitted union.
+fn partition_expected(expected: &ExpectedTests, count: usize) -> Vec<ExpectedTests> {
+    let selected = expected.passed.len() + expected.ignored.len();
+    let mut shards = (0..count)
+        .map(|_| ExpectedTests {
+            passed: BTreeSet::new(),
+            ignored: BTreeSet::new(),
+            filtered: expected.filtered + selected,
+        })
+        .collect::<Vec<_>>();
+    for (index, name) in expected.passed.iter().enumerate() {
+        shards[index % count].passed.insert(name.clone());
+    }
+    for (offset, name) in expected.ignored.iter().enumerate() {
+        shards[(expected.passed.len() + offset) % count]
+            .ignored
+            .insert(name.clone());
+    }
+    for shard in &mut shards {
+        shard.filtered -= shard.passed.len() + shard.ignored.len();
+    }
+    shards
 }
 
 fn inspect_log(

@@ -179,6 +179,7 @@ struct PhaseResult {
     wall_time_ms: u128,
     outcome: &'static str,
     child_pid: Option<u32>,
+    child_pids: Vec<u32>,
     test_execution: Option<serde_json::Value>,
     reused: bool,
 }
@@ -690,13 +691,14 @@ fn write_report(
         .iter()
         .map(|result| {
             format!(
-                "    {{\"name\":\"{}\",\"tier\":\"{}\",\"executor\":\"{}\",\"outcome\":\"{}\",\"wall_time_ms\":{},\"child_pid\":{},\"test_execution\":{},\"reused\":{},\"timeout_seconds\":{},\"near_deadline\":{},\"recommended_timeout_seconds\":{}}}",
+                "    {{\"name\":\"{}\",\"tier\":\"{}\",\"executor\":\"{}\",\"outcome\":\"{}\",\"wall_time_ms\":{},\"child_pid\":{},\"child_pids\":{},\"test_execution\":{},\"reused\":{},\"timeout_seconds\":{},\"near_deadline\":{},\"recommended_timeout_seconds\":{}}}",
                 result.name,
                 result.tier.as_str(),
                 result.executor,
                 result.outcome,
                 result.wall_time_ms,
                 serde_json::json!(result.child_pid),
+                serde_json::json!(result.child_pids),
                 serde_json::json!(result.test_execution),
                 result.reused,
                 phase_timeout.as_secs(),
@@ -781,8 +783,8 @@ fn write_report(
         MAX_CARGO_PHASES,
         results
             .iter()
-            .filter(|result| result.child_pid.is_some())
-            .count(),
+            .map(|result| result.child_pids.len())
+            .sum::<usize>(),
         wall_time.as_millis(),
         TIER_INVENTORY_PATH,
         tier_inventory_rows,
