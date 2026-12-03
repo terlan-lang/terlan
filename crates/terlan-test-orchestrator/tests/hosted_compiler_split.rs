@@ -61,14 +61,10 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     assert!(workflow.contains("Restore every admitted shard receipt"));
     assert!(workflow.contains("Aggregate complete compiler library evidence"));
     assert!(workflow.contains("TERLAN_TEST_SUITE_SCOPE: library"));
+    assert!(workflow.contains("TERLAN_TEST_SUITE_SCOPE: workspace"));
     assert!(workflow.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS: \"1\""));
     assert!(workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip"));
-    assert_eq!(
-        workflow
-            .matches("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only")
-            .count(),
-        1
-    );
+    assert!(!workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only"));
 
     assert!(hook.contains("complete|only|skip"));
     assert!(hook.contains("run isolated hosted Rust suite"));
