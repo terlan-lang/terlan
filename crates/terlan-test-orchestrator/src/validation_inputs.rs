@@ -64,6 +64,7 @@ impl ValidationInputs {
         })?;
         let mut snapshot = self.snapshot();
         snapshot["source_binding"] = self.source.phase_receipt_json();
+        snapshot["executable_binding"] = self.executables.phase_receipt_json();
         // A receipt already binds its exact phase descriptor, environment,
         // selection, and thread count. Excluding the surrounding phase list
         // lets disjoint hosted owners contribute receipts to one canonical

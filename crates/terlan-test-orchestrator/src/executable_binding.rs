@@ -248,6 +248,30 @@ impl ExecutableBinding {
         serde_json::json!({"scope": "selected-executable-bytes-v1", "before": rows(&self.before),
             "after": self.after.as_deref().map(rows), "declaration": self.declaration.as_ref().map(|value| value.json()), "verified": self.verified()})
     }
+
+    /// Retains executable inputs while excluding the independently linked
+    /// harness output. A phase receipt already binds the source, compiler,
+    /// toolchain, declared target and exact test selection that produced that
+    /// harness. Every owning job still admits and closes its exact harness
+    /// bytes through `json`; generated linker output is not a portable input
+    /// identity across otherwise equivalent hosted jobs.
+    pub(super) fn phase_receipt_json(&self) -> serde_json::Value {
+        let rows = self
+            .before
+            .iter()
+            .filter(|row| row.role != HARNESS_ROLE)
+            .map(|row| {
+                serde_json::json!({
+                    "role": row.role, "path": row.path, "resolved_path": row.resolved,
+                    "identity_sha256": row.sha256, "bytes": row.bytes,
+                })
+            })
+            .collect::<Vec<_>>();
+        serde_json::json!({
+            "scope": "phase-receipt-executable-inputs-v1",
+            "before": rows,
+        })
+    }
 }
 
 fn capture_file(
