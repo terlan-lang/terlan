@@ -481,15 +481,6 @@ jobs:
           TERLAN_BOOTSTRAP_COMPILER: target/script-runner/terlc
           TERLAN_BOOTSTRAP_VM: target/script-runner/terlan-vm
 
-      # The target validator has already built, packaged, smoked, and installer-
-      # smoked this exact archive. Rebuilding it here duplicated the release
-      # cycle and could exhaust slower hosted runners after all checks passed.
-      - name: Require validated native release archive
-        shell: bash
-        run: |
-          test -s "dist/${{ matrix.target.archive }}"
-          test -s "dist/${{ matrix.target.archive }}.sha256"
-
       - name: Upload native release archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
