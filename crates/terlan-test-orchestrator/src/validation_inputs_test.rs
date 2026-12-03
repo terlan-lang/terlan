@@ -27,46 +27,6 @@ fn executable(root: &Path, name: &str, contents: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn semantic_admission_ignores_checkout_location_and_terminal_observations() {
-    let first = semantic_admission(
-        serde_json::json!({
-            "before":{"path":"/first/checkout/target/tool", "identity_sha256":"abc"},
-            "after":{"path":"changed"}, "verified":true,
-            "external":"/opt/toolchain/bin/rustc",
-        }),
-        Path::new("/first/checkout"),
-    );
-    let second = semantic_admission(
-        serde_json::json!({
-            "before":{"path":"/second/checkout/target/tool", "identity_sha256":"abc"},
-            "after":null, "verified":false,
-            "external":"/opt/toolchain/bin/rustc",
-        }),
-        Path::new("/second/checkout"),
-    );
-
-    assert_eq!(first, second);
-    assert_eq!(first["before"]["path"], "$CHECKOUT/target/tool");
-    assert_eq!(first["external"], "/opt/toolchain/bin/rustc");
-}
-
-#[test]
-fn semantic_admission_keeps_relative_names_and_content_identity() {
-    let checkout = Path::new("/checkout");
-    let first = semantic_admission(
-        serde_json::json!({"source":"src/main.rs", "identity_sha256":"abc"}),
-        checkout,
-    );
-    let changed = semantic_admission(
-        serde_json::json!({"source":"src/main.rs", "identity_sha256":"def"}),
-        checkout,
-    );
-
-    assert_eq!(first["source"], "src/main.rs");
-    assert_ne!(first, changed);
-}
-
-#[test]
 fn phase_receipts_bind_scoped_source_identity_not_unrelated_source_changes() {
     let mut inputs = ValidationInputs::default();
     inputs.source.before = Some(source_snapshot("a", "b"));
@@ -78,7 +38,7 @@ fn phase_receipts_bind_scoped_source_identity_not_unrelated_source_changes() {
 }
 
 #[test]
-fn phase_receipts_ignore_other_selected_phases() {
+fn phase_receipts_ignore_job_local_environment_observations() {
     let mut inputs = ValidationInputs::default();
     inputs.source.before = Some(source_snapshot("a", "b"));
     inputs.environment = serde_json::json!({
@@ -95,20 +55,21 @@ fn phase_receipts_ignore_other_selected_phases() {
 
     assert_eq!(first, inputs.phase_receipt_identity().unwrap());
     inputs.environment["test_identity_sha256"] = "changed".into();
-    assert_ne!(first, inputs.phase_receipt_identity().unwrap());
+    assert_eq!(first, inputs.phase_receipt_identity().unwrap());
 }
 
 #[test]
-fn phase_receipt_identity_ignores_independent_harness_linkage() {
+fn phase_receipt_identity_ignores_job_local_executable_linkage() {
     let fixture = temporary_fixture("validation-input-harness");
     let control = ProcessControl::new(Duration::from_secs(5));
-    let driver = executable(&fixture.0, "driver", "stable driver");
+    let first_driver = executable(&fixture.0, "first-driver", "first driver");
+    let second_driver = executable(&fixture.0, "second-driver", "second driver");
     let first_harness = executable(&fixture.0, "first-harness", "first linkage");
     let second_harness = executable(&fixture.0, "second-harness", "second linkage");
 
     let mut first = ValidationInputs {
         executables: crate::executable_binding::ExecutableBinding::capture(
-            &[("driver", driver.clone())],
+            &[("driver", first_driver)],
             control,
         )
         .unwrap(),
@@ -120,7 +81,7 @@ fn phase_receipt_identity_ignores_independent_harness_linkage() {
         .unwrap();
     let mut second = ValidationInputs {
         executables: crate::executable_binding::ExecutableBinding::capture(
-            &[("driver", driver)],
+            &[("driver", second_driver)],
             control,
         )
         .unwrap(),

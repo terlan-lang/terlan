@@ -1,7 +1,5 @@
 //! Explicitly scoped input observations shared by the live suite report.
 
-use std::path::Path;
-
 /// Scoped execution inputs, not complete reusable successful-test receipts.
 #[derive(Default)]
 pub(super) struct ValidationInputs {
@@ -53,67 +51,26 @@ impl ValidationInputs {
             })
     }
 
-    /// Hashes admitted execution identities while excluding run IDs and
-    /// closeout-only observations that necessarily differ between retries.
+    /// Hashes only source inputs shared by independently linked shard owners.
+    ///
+    /// Receipts cannot leave their workflow run. Their key separately binds
+    /// the exact phase descriptor, phase environment, shard, thread count,
+    /// and selected tests. Each producer's full report still admits and
+    /// closes its environment, executables, toolchain, and metadata. Binding
+    /// those job-local observations here would make a valid receipt unusable
+    /// by the aggregate job without adding compiler-test coverage.
     pub(super) fn phase_receipt_identity(&self) -> Result<String, crate::PhaseFailure> {
         use sha2::{Digest, Sha256};
 
-        let checkout = std::fs::canonicalize(".").map_err(|error| crate::PhaseFailure {
+        let snapshot = serde_json::json!({
+            "schema":"terlan.phase-receipt-inputs.v2",
+            "source_binding":self.source.phase_receipt_json(),
+        });
+        let bytes = serde_json::to_vec(&snapshot).map_err(|error| crate::PhaseFailure {
             outcome: "phase-receipt-failed",
             detail: error.to_string(),
         })?;
-        let mut snapshot = self.snapshot();
-        snapshot["source_binding"] = self.source.phase_receipt_json();
-        snapshot["executable_binding"] = self.executables.phase_receipt_json();
-        // A receipt already binds its exact phase descriptor, environment,
-        // selection, and thread count. Excluding the surrounding phase list
-        // lets disjoint hosted owners contribute receipts to one canonical
-        // aggregate without weakening any individual phase identity.
-        if let Some(environment) = snapshot["environment_binding"].as_object_mut() {
-            environment.remove("phases");
-        }
-        let bytes =
-            serde_json::to_vec(&semantic_admission(snapshot, &checkout)).map_err(|error| {
-                crate::PhaseFailure {
-                    outcome: "phase-receipt-failed",
-                    detail: error.to_string(),
-                }
-            })?;
         Ok(crate::file_identity::hex(Sha256::new_with_prefix(bytes)))
-    }
-}
-
-/// Removes observations and checkout placement while preserving relative names,
-/// contents, executable identities, configuration, and test selection inputs.
-fn semantic_admission(value: serde_json::Value, checkout: &Path) -> serde_json::Value {
-    match value {
-        serde_json::Value::Object(fields) => serde_json::Value::Object(
-            fields
-                .into_iter()
-                .filter(|(name, _)| {
-                    !matches!(
-                        name.as_str(),
-                        "after" | "verified" | "paths_verified" | "run_id" | "reusable"
-                    )
-                })
-                .map(|(name, value)| (name, semantic_admission(value, checkout)))
-                .collect(),
-        ),
-        serde_json::Value::Array(values) => serde_json::Value::Array(
-            values
-                .into_iter()
-                .map(|value| semantic_admission(value, checkout))
-                .collect(),
-        ),
-        serde_json::Value::String(value) => {
-            let path = Path::new(&value);
-            match path.strip_prefix(checkout) {
-                Ok(relative) if relative.as_os_str().is_empty() => "$CHECKOUT".into(),
-                Ok(relative) => format!("$CHECKOUT/{}", relative.display()).into(),
-                Err(_) => value.into(),
-            }
-        }
-        value => value,
     }
 }
 

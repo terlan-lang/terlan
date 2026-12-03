@@ -12,7 +12,7 @@ use terlan_process_owner::ProcessControl;
 const DIRECTORY_ENV: &str = "TERLAN_RUST_PHASE_RECEIPT_DIR";
 const FORCE_ENV: &str = "TERLAN_TEST_FORCE_RERUN";
 const REQUIRE_ENV: &str = "TERLAN_TEST_REQUIRE_SHARD_RECEIPTS";
-const SCHEMA: &str = "terlan.rust-phase-receipt.v1";
+const SCHEMA: &str = "terlan.rust-phase-receipt.v2";
 const MAX_BYTES: u64 = 64 * 1024;
 
 /// Retains new completions in memory until suite inputs close unchanged.
