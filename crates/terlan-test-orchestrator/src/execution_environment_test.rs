@@ -51,6 +51,7 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
             ("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS", "0"),
             ("GITHUB_JOB", "library-shard-1"),
             ("RUNNER_TRACKING_ID", "first-job"),
+            ("ACTIONS_RUNTIME_TOKEN", "first-token"),
             ("INPUT", "same"),
         ],
         &fixture.0,
@@ -69,6 +70,7 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
             ("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS", "1"),
             ("GITHUB_JOB", "library-suite"),
             ("RUNNER_TRACKING_ID", "aggregate-job"),
+            ("ACTIONS_RUNTIME_TOKEN", "aggregate-token"),
             ("INPUT", "same"),
         ],
         &fixture.0,
@@ -83,6 +85,17 @@ fn validation_routes_do_not_change_the_bound_execution_identity() {
         first.value("TERLAN_RUST_SUITE_TERLC"),
         Some("first/terlc".into())
     );
+    let command = first.test_command(Path::new("test-program"));
+    for route in [
+        "ACTIONS_RUNTIME_TOKEN",
+        "GITHUB_JOB",
+        "RUNNER_TRACKING_ID",
+        "TERLAN_RUST_SUITE_REPORT",
+        "TERLAN_TEST_SUITE_SCOPE",
+    ] {
+        assert_eq!(command_value(&command, route), None);
+    }
+    assert_eq!(command_value(&command, "INPUT"), Some("same".into()));
     assert_ne!(
         first.json(&[]),
         snapshot(&[("INPUT", "changed")], &fixture.0).json(&[])
