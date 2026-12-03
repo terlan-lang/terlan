@@ -123,7 +123,7 @@ pub(super) fn receiver_target<'a>(
         let preferred = tier
             .iter()
             .copied()
-            .filter(|target| target.scope_preferred)
+            .filter(|target| target.scope_preferred_by.contains(caller_module))
             .collect::<Vec<_>>();
         let exact = tier
             .iter()
@@ -142,11 +142,12 @@ pub(super) fn receiver_target<'a>(
                 [target] => Some(*target),
                 [first, rest @ ..] if !trait_fallback => {
                     if arity == 1 {
-                        if let Some(target) = equivalent_unary_receiver(first, rest) {
+                        if let Some(target) = equivalent_unary_receiver(first, rest, caller_module)
+                        {
                             return Some(target);
                         }
                     }
-                    equivalent_receiver_alias(first, rest, arity)
+                    equivalent_receiver_alias(first, rest, arity, caller_module)
                 }
                 _ => None,
             };
@@ -176,7 +177,7 @@ pub(super) fn receiver_call_target<'a>(
             Some(base) => {
                 fixed_key_target(base, key, args.len() + 1, targets).map(|target| (target, 1))
             }
-            None => closed_key_target(method, key, args, receiver_type, targets),
+            None => closed_key_target(method, key, args, receiver_type, caller, targets),
         } {
             return Some(target);
         }
@@ -264,6 +265,7 @@ fn closed_key_target<'a>(
     key: &str,
     args: &[CoreExpr],
     receiver_type: &CoreType,
+    caller: &str,
     targets: &'a ReceiverTargets,
 ) -> Option<(&'a ReceiverTarget, usize)> {
     let registry = crate::support::js_binding_registry::registry().ok()?;
@@ -299,7 +301,11 @@ fn closed_key_target<'a>(
         {
             return None;
         }
-        if (!target.scope_preferred, &target.module) < (!selected.scope_preferred, &selected.module)
+        if (!target.scope_preferred_by.contains(caller), &target.module)
+            < (
+                !selected.scope_preferred_by.contains(caller),
+                &selected.module,
+            )
         {
             selected = target;
         }
@@ -310,8 +316,9 @@ fn closed_key_target<'a>(
 fn equivalent_unary_receiver<'a>(
     first: &'a ReceiverTarget,
     rest: &[&'a ReceiverTarget],
+    caller: &str,
 ) -> Option<&'a ReceiverTarget> {
-    equivalent_receiver_targets(first, rest, |first, other| {
+    equivalent_receiver_targets(first, rest, caller, |first, other| {
         crate::support::js_binding_registry::equivalent_unary_receivers(
             &first.module,
             &other.module,
@@ -324,9 +331,10 @@ fn equivalent_receiver_alias<'a>(
     first: &'a ReceiverTarget,
     rest: &[&'a ReceiverTarget],
     arity: usize,
+    caller: &str,
 ) -> Option<&'a ReceiverTarget> {
     let registry = crate::support::js_binding_registry::registry().ok()?;
-    equivalent_receiver_targets(first, rest, |first, other| {
+    equivalent_receiver_targets(first, rest, caller, |first, other| {
         registry.equivalent_receiver_aliases(
             (&first.module, &first.function),
             (&other.module, &other.function),
@@ -338,6 +346,7 @@ fn equivalent_receiver_alias<'a>(
 fn equivalent_receiver_targets<'a>(
     first: &'a ReceiverTarget,
     rest: &[&'a ReceiverTarget],
+    caller: &str,
     equivalent: impl Fn(&ReceiverTarget, &ReceiverTarget) -> bool,
 ) -> Option<&'a ReceiverTarget> {
     if first.mutable
@@ -358,7 +367,12 @@ fn equivalent_receiver_targets<'a>(
 
     std::iter::once(first)
         .chain(rest.iter().copied())
-        .min_by_key(|target| (!target.scope_preferred, target.module.as_str()))
+        .min_by_key(|target| {
+            (
+                !target.scope_preferred_by.contains(caller),
+                target.module.as_str(),
+            )
+        })
 }
 
 pub(super) fn callable_identity(target: &ReceiverTarget, caller_module: &str) -> String {

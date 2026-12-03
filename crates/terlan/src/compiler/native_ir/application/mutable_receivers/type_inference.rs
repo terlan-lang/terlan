@@ -16,14 +16,14 @@ use super::super::super::generic_specialization::{
     substitute, unify,
 };
 use super::{
-    callable_identity, fixed_key_target, projected_key_target, receiver_target, NominalTypes,
-    ReceiverTarget, ReceiverTargets,
+    callable_identity, fixed_key_target, projected_key_target, receiver_target, FunctionResults,
+    NominalTypes, ReceiverTarget, ReceiverTargets,
 };
 
 pub(super) fn infer_core_type(
     expr: &CoreExpr,
     variables: &HashMap<String, CoreType>,
-    functions: &HashMap<(String, usize), CoreType>,
+    functions: &FunctionResults<'_>,
     targets: &ReceiverTargets,
     types: &NominalTypes,
     module: &str,
@@ -592,7 +592,7 @@ fn receiver_alias_body(owner: &str, args: &[CoreType], types: &NominalTypes) -> 
 /// Specializes a receiver method's result from its concrete receiver.
 struct TypeInferenceContext<'a> {
     variables: &'a HashMap<String, CoreType>,
-    functions: &'a HashMap<(String, usize), CoreType>,
+    functions: &'a FunctionResults<'a>,
     targets: &'a ReceiverTargets,
     types: &'a NominalTypes,
     module: &'a str,
