@@ -18,6 +18,23 @@ pub(super) fn lower_plain(
         function_core_types,
         constructors,
     } = environment;
+    if matches!(expr, CoreExpr::If { .. }) {
+        if let Some(expected) = core_expr_type(expr, core_types, function_core_types) {
+            if matches!(
+                crate::compiler::native_ir::native_type(Some(&expected), &expected.contract_text(),),
+                Some(NativeType::ManagedRef(_))
+            ) {
+                return super::lowering::lower_lexical_expr_as(
+                    expr,
+                    &expected,
+                    params,
+                    param_types,
+                    core_types,
+                    environment,
+                );
+            }
+        }
+    }
     if matches!(
         expr,
         CoreExpr::Tuple(_) | CoreExpr::List(_) | CoreExpr::Map(_)

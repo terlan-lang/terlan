@@ -173,6 +173,9 @@ mod generic_specialization_test;
 #[path = "native_ir/log_library_test.rs"]
 mod log_library_test;
 #[cfg(test)]
+#[path = "native_ir/projected_option_test.rs"]
+mod projected_option_test;
+#[cfg(test)]
 #[path = "native_ir/scalar_library_test.rs"]
 mod scalar_library_test;
 
