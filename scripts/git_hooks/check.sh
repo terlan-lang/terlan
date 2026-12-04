@@ -804,6 +804,10 @@ run_affected_rust_lane() {
       echo 'pre-commit: Terlan library and binaries reuse candidate Clippy'
       cargo check --locked --workspace --tests --exclude terlan
       ;;
+    native-reachability)
+      run_terlan_rust_tests \
+        compiler::native_ir::open_std_pruning::open_std_pruning_test::
+      ;;
     native-planning) run_focused_rust_crate terlan-native-planning ;;
     process-owner) run_focused_rust_crate terlan-process-owner ;;
     type-fuzz) run_focused_rust_crate terlan-type-fuzz ;;
@@ -1067,7 +1071,7 @@ while IFS= read -r lane; do
   fi
   if [[ "$hosted_affected_rust_lanes" == skip ]]; then
     case "$lane" in
-      cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-ir|runtime|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
+      cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-reachability|native-ir|runtime|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
         if [[ "$lane" == workspace ]]; then workspace_lane_selected=true; fi
         echo "pre-commit: canonical hosted suites own affected Rust lane: $lane"
         continue
@@ -1268,7 +1272,7 @@ while IFS= read -r lane; do
         if [[ -f "$path" && ( "$path" == *.sh || "$path" == .githooks/* ) ]]; then bash -n "$path"; fi
       done < "$changes"
       ;;
-    clippy|cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-ir|runtime|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
+    clippy|cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-reachability|native-ir|runtime|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
       echo "pre-commit: duplicate affected Rust lane remained scheduled: $lane" >&2
       exit 1
       ;;

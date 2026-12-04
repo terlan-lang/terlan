@@ -553,14 +553,42 @@ pub root_cli_sources_use_the_bounded_integration_owner(): Bool ->
     Plan.lanes(["crates/terlan/src/cli_dispatch.rs", "crates/terlan/src/cli_usage.rs"]) == ["shell", "clippy", "rust-reports", "cli-integration"].
 
 @test
-pub fuzz_and_planning_adapters_avoid_monolithic_test_harnesses(): Bool ->
+pub planning_adapters_and_reachability_use_owning_lanes(): Bool ->
     Plan.lanes(
     [
         "crates/terlan/src/commands/fuzz/mod.rs",
         "crates/terlan/src/commands/build/vm_artifact/low_memory.rs",
         "crates/terlan/src/compiler/native_ir/open_std_pruning.rs",
     ],
-) == ["shell", "clippy", "rust-reports", "native-planning", "type-fuzz"].
+) == ["shell", "clippy", "rust-reports", "native-reachability", "native-planning", "type-fuzz"].
+
+@test
+pub reachability_source_and_test_select_exact_regression_lane(): Bool ->
+    Plan.lanes(
+    [
+        "crates/terlan/src/compiler/native_ir/open_std_pruning.rs",
+        "crates/terlan/src/compiler/native_ir/open_std_pruning_test.rs",
+    ],
+) == ["shell", "clippy", "native-reachability", "native-planning"].
+
+@test
+pub broader_native_lanes_supersede_exact_reachability_test(): Bool ->
+    let compiler_lanes =
+        Plan.execution_lanes(
+            [
+                "crates/terlan/src/compiler/typecheck.rs",
+                "crates/terlan/src/compiler/native_ir/open_std_pruning.rs",
+            ],
+        );
+    let native_lanes =
+        Plan.execution_lanes(
+            [
+                "crates/terlan/src/compiler/native_ir/application.rs",
+                "crates/terlan/src/compiler/native_ir/open_std_pruning.rs",
+            ],
+        );
+    not contains_lane(compiler_lanes, "native-reachability")
+        and not contains_lane(native_lanes, "native-reachability").
 
 @test
 pub bootstrap_changes_already_cover_orchestrator_regressions(): Bool ->
