@@ -151,10 +151,10 @@ runs:
           executable_suffix=".exe"
         fi
         mkdir -p target/script-runner
-        cp "target/debug/terlc$executable_suffix" target/script-runner/terlc
-        cp "target/debug/terlan-vm$executable_suffix" target/script-runner/terlan-vm
-        cp "target/debug/terlan-native-worker$executable_suffix" target/script-runner/terlan-native-worker
-        cp "target/debug/terlan-quality$executable_suffix" target/script-runner/terlan-quality
+        ln -f "target/debug/terlc$executable_suffix" target/script-runner/terlc
+        ln -f "target/debug/terlan-vm$executable_suffix" target/script-runner/terlan-vm
+        ln -f "target/debug/terlan-native-worker$executable_suffix" target/script-runner/terlan-native-worker
+        ln -f "target/debug/terlan-quality$executable_suffix" target/script-runner/terlan-quality
         printf '%s\n' '${{ steps.identity.outputs.compiler-input }}' \
           > target/script-runner/.terlan-compiler-input
         chmod 0755 target/script-runner/terlc target/script-runner/terlan-vm \

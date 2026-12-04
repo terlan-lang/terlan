@@ -275,8 +275,17 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
         and action.contains("target/debug/terlc$executable_suffix")
         and action.contains("target/debug/terlan-vm$executable_suffix")
         and action.contains("mkdir -p target/script-runner")
-        and action.contains("cp \"target/debug/terlc$executable_suffix\" target/script-runner/terlc")
-        and action.contains("cp \"target/debug/terlan-vm$executable_suffix\" target/script-runner/terlan-vm")
+        and action.contains("ln -f \"target/debug/terlc$executable_suffix\" target/script-runner/terlc")
+        and action.contains("ln -f \"target/debug/terlan-vm$executable_suffix\" target/script-runner/terlan-vm")
+        and action
+    .contains(
+        "ln -f \"target/debug/terlan-native-worker$executable_suffix\" target/script-runner/terlan-native-worker",
+    )
+        and action
+    .contains(
+        "ln -f \"target/debug/terlan-quality$executable_suffix\" target/script-runner/terlan-quality",
+    )
+        and not action.contains("cp \"target/debug/terlc$executable_suffix\"")
         and action.contains("chmod 0755 target/script-runner/terlc target/script-runner/terlan-vm")
         and not action.contains("install -D")
         and action.contains("case \"$RUNNER_OS\" in")
