@@ -69,10 +69,10 @@ pub request_pipeline_continues_and_short_circuits_in_order(): Bool ->
     let continued = run_request_pipeline([require_user, require_user], request);
     let stopped = run_request_pipeline([require_user, stop_request, should_not_run], request);
     continued == Atom["continue"]
-        and case stopped {
+        and (case stopped {
     {Atom["respond"], response} -> response == Response.text("stopped");
     _ -> false
-}.
+}).
 
 @test
 pub response_pipeline_unwinds_in_reverse_order(): Bool ->

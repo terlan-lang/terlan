@@ -171,10 +171,10 @@ pub membership_restart_uses_a_new_epoch_and_preserves_roles(): Bool ->
         and assert_equal(2, restarted_profile.epoch())
         and assert_equal(Unreachable, unreachable.state("node-b"))
         and assert_equal(Active, restarted.state("node-b"))
-        and case restarted.view() {
+        and (case restarted.view() {
     [_, Node {node_id: "node-b", state: Active, last_seen_tick: 8, roles: ["worker"]}] -> true;
     _ -> false
-}.
+}).
 
 @test
 pub partition_heal_moves_leadership_hint_deterministically(): Bool ->

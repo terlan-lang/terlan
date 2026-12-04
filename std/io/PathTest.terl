@@ -100,10 +100,10 @@ pub normalization_and_component_prefixes_are_lexical(): Bool ->
         {Ok(path), Ok(root)} ->
             assert_equal("/tmp/site/index.html", path.normalize().to_string())
                 and path.normalize().starts_with(root.normalize())
-                and case path.normalize().strip_prefix(root.normalize()) {
+                and (case path.normalize().strip_prefix(root.normalize()) {
     Some(relative) -> relative.to_string() == "index.html";
     None -> false
-};
+});
         _ -> false
     }.
 

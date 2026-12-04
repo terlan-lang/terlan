@@ -256,6 +256,18 @@ pub fn run_cli() -> ExitCode {
         Some(value) if value == std::ffi::OsStr::new("--cargo-metadata") => {
             return cargo_metadata_owner::main(arguments);
         }
+        Some(value) if value == std::ffi::OsStr::new("--library-shard-count") => {
+            return match library_shard_count(arguments) {
+                Ok(count) => {
+                    println!("{count}");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    eprintln!("[rust-test-suite] {error}");
+                    ExitCode::from(2)
+                }
+            };
+        }
         Some(value) if value == std::ffi::OsStr::new("--inspect-coverage") => {
             return test_selections::inspect_main(arguments);
         }
@@ -605,6 +617,16 @@ pub fn run_cli() -> ExitCode {
         started.elapsed().as_secs_f64()
     );
     ExitCode::SUCCESS
+}
+
+fn library_shard_count(
+    mut arguments: impl Iterator<Item = std::ffi::OsString>,
+) -> Result<usize, &'static str> {
+    arguments
+        .next()
+        .is_none()
+        .then_some(phase_plan::LIBRARY_SHARD_COUNT)
+        .ok_or("--library-shard-count accepts no arguments")
 }
 
 /// Verifies immutable inputs after cancellation without relabelling the failed

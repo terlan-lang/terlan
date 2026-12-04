@@ -864,22 +864,49 @@ run_affected_rust_lane() {
 }
 
 run_workspace_suite() {
-  local status
+  local status shard shard_count pid
   local report="$PWD/target/quality/rust-test-suite-report.json"
   local metadata="$PWD/target/quality/rust-cargo-metadata.json"
   local receipts="${TERLAN_RUST_PHASE_RECEIPT_DIR:-${CARGO_TARGET_DIR:-$PWD/target}/validation-results/rust-phases}"
+  local shard_reports="$PWD/target/quality/rust-test-suite-shards"
+  local pids=()
   ensure_test_program_snapshots
   TERLC="$TERLAN_RUST_SUITE_TERLC" \
   TERLAN_VALIDATION_BOOTSTRAPPED=1 \
   TERLAN_RUST_ORCHESTRATOR="$orchestrator_path" \
   TERLAN_CARGO_METADATA_OWNER="$orchestrator_path" \
     "$orchestrator_path" --cargo-metadata "$metadata" -- cargo
+  if [[ -z "${TERLAN_TEST_SUITE_SCOPE:-}" || "${TERLAN_TEST_SUITE_SCOPE:-}" == complete ]]; then
+    mkdir -p "$shard_reports"
+    shard_count=$("$orchestrator_path" --library-shard-count)
+    case "$shard_count" in ''|*[!0-9]*|0) echo 'Invalid Rust library shard count' >&2; return 2 ;; esac
+    for ((shard = 1; shard <= shard_count; shard++)); do
+      TERLC="$TERLAN_RUST_SUITE_TERLC" \
+      TERLAN_VALIDATION_BOOTSTRAPPED=1 \
+      TERLAN_RUST_ORCHESTRATOR="$orchestrator_path" \
+      TERLAN_CARGO_METADATA_OWNER="$orchestrator_path" \
+      TERLAN_RUST_SUITE_REPORT="$shard_reports/$shard.json" \
+      TERLAN_RUST_PHASE_RECEIPT_DIR="$receipts" \
+      TERLAN_TEST_SUITE_SCOPE="library-shard-$shard" \
+        "$orchestrator_path" &
+      pids+=("$!")
+    done
+    status=0
+    for pid in "${pids[@]}"; do
+      if ! wait "$pid"; then status=1; fi
+    done
+    if (( status != 0 )); then
+      echo 'pre-commit: parallel Rust library shards failed' >&2
+      return "$status"
+    fi
+  fi
   if TERLC="$TERLAN_RUST_SUITE_TERLC" \
     TERLAN_VALIDATION_BOOTSTRAPPED=1 \
     TERLAN_RUST_ORCHESTRATOR="$orchestrator_path" \
     TERLAN_CARGO_METADATA_OWNER="$orchestrator_path" \
     TERLAN_RUST_SUITE_REPORT="$report" \
     TERLAN_RUST_PHASE_RECEIPT_DIR="$receipts" \
+    TERLAN_TEST_REQUIRE_SHARD_RECEIPTS="$([[ ${#pids[@]} -gt 0 ]] && printf 1 || printf 0)" \
       "$orchestrator_path"; then
     test -s "$report"
     return 0

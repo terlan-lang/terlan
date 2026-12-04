@@ -552,11 +552,12 @@ fn canonical_control_type_at_boundary(
                 .collect(),
         ),
         CoreType::Union(variants) => {
+            let flatten_option_variants = variants.iter().all(option_control_variant_tree);
             let mut flattened = Vec::new();
             for variant in variants {
                 let variant = canonical_control_type_at_boundary(variant, constructors, false);
                 match variant {
-                    CoreType::Union(nested) => flattened.extend(nested),
+                    CoreType::Union(nested) if flatten_option_variants => flattened.extend(nested),
                     variant => flattened.push(variant),
                 }
             }
@@ -591,11 +592,15 @@ fn canonical_control_type_at_boundary(
         .values()
         .filter_map(|layout| layout.result_core_type.as_ref())
         .filter(|candidate| match &ty {
-            CoreType::Union(_) => matches!(candidate, CoreType::Union(_)),
-            CoreType::Tuple(_) => option_element_type(Some(candidate)).is_some(),
+            CoreType::Union(_) => {
+                matches!(candidate, CoreType::Union(_)) && control_types_equivalent(&ty, candidate)
+            }
+            CoreType::Tuple(_) => {
+                option_element_type(Some(candidate)).is_some()
+                    && control_type_covers(candidate, &ty)
+            }
             _ => false,
         })
-        .filter(|candidate| control_type_covers(candidate, &ty))
         .max_by(|left, right| {
             payload_labels(left)
                 .cmp(&payload_labels(right))
@@ -605,10 +610,7 @@ fn canonical_control_type_at_boundary(
         .unwrap_or(ty)
 }
 
-/// Reports whether one checked structural type contains every runtime value
-/// admitted by a narrower inferred control type. This is intentionally
-/// directional: `Option[T]` covers `Some[T]`, while `Some[T]` does not cover
-/// `Option[T]`.
+/// Checks directional coverage, including `Option[T]` covering `Some[T]`.
 pub(super) fn control_type_covers(cover: &CoreType, inferred: &CoreType) -> bool {
     if control_types_equivalent(cover, inferred) {
         return true;
@@ -822,6 +824,17 @@ fn option_like_type(ty: &CoreType) -> bool {
         CoreType::Union(variants) => variants
             .iter()
             .any(|variant| matches!(variant, CoreType::AtomLiteral(name) if name == "none")),
+        _ => false,
+    }
+}
+
+fn option_control_variant_tree(ty: &CoreType) -> bool {
+    match ty {
+        CoreType::AtomLiteral(name) => name == "none",
+        CoreType::Tuple(_) => tagged_some_tuple(ty),
+        CoreType::Union(variants) => {
+            !variants.is_empty() && variants.iter().all(option_control_variant_tree)
+        }
         _ => false,
     }
 }

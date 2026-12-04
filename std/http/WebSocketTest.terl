@@ -63,14 +63,14 @@ pub websocket_control_records_close_descriptor(): Bool ->
 
 @test
 pub websocket_control_records_ping_and_pong_descriptors(): Bool ->
-    case WebSocket.ping("hb") {
+    (case WebSocket.ping("hb") {
     PingFrame(value) -> value == "hb";
     _ -> false
-}
-        and case heartbeat_frames() {
+})
+        and (case heartbeat_frames() {
     PongFrame(value) -> value == "hb";
     _ -> false
-}.
+}).
 
 @test
 pub websocket_endpoint_records_channel_limits(): Bool ->
@@ -89,11 +89,11 @@ pub websocket_variants_remain_distinct_with_identical_payloads(): Bool ->
 
 @test
 pub websocket_payloads_are_source_values_not_encoded_frames(): Bool ->
-    case WebSocket.text("line\nbreak") {
+    (case WebSocket.text("line\nbreak") {
     TextFrame(value) -> value == "line\nbreak";
     _ -> false
-}
-        and case WebSocket.ping("") {
+})
+        and (case WebSocket.ping("") {
     PingFrame(value) -> value == "";
     _ -> false
-}.
+}).
