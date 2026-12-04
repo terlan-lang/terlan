@@ -516,6 +516,7 @@ jobs:
           TERLAN_HOSTED_CLIPPY: "1"
           # Distributed jobs below own the complete Rust suite without making
           # this support job replay it.
+          TERLAN_HOSTED_AFFECTED_RUST_LANES: skip
           TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip
         run: |
           base="$BASE_REVISION"

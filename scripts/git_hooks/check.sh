@@ -12,6 +12,11 @@ hosted_dependency_audit=${TERLAN_HOSTED_DEPENDENCY_AUDIT:-0}
 case "$hosted_dependency_audit" in 0|1) ;; *) echo "unsupported hosted dependency-audit mode: $hosted_dependency_audit" >&2; exit 2 ;; esac
 hosted_clippy=${TERLAN_HOSTED_CLIPPY:-0}
 case "$hosted_clippy" in 0|1) ;; *) echo "unsupported hosted Clippy mode: $hosted_clippy" >&2; exit 2 ;; esac
+hosted_affected_rust_lanes=${TERLAN_HOSTED_AFFECTED_RUST_LANES:-run}
+case "$hosted_affected_rust_lanes" in
+  run|skip) ;;
+  *) echo "unsupported hosted affected-Rust mode: $hosted_affected_rust_lanes" >&2; exit 2 ;;
+esac
 hosted_workspace_suite_mode=${TERLAN_HOSTED_WORKSPACE_SUITE_MODE:-complete}
 case "$hosted_workspace_suite_mode" in
   complete|only|skip) ;;
@@ -1056,6 +1061,14 @@ fi
 while IFS= read -r lane; do
   if [[ "$lane" == clippy ]]; then
     continue
+  fi
+  if [[ "$hosted_affected_rust_lanes" == skip ]]; then
+    case "$lane" in
+      cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-ir|runtime|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
+        echo "pre-commit: canonical hosted suites own affected Rust lane: $lane"
+        continue
+        ;;
+    esac
   fi
   affected_rust_lane_supported=true
   if run_cached_affected_rust_lane "$lane"; then

@@ -77,9 +77,12 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     assert!(workflow.contains("TERLAN_TEST_SUITE_SCOPE: workspace"));
     assert!(workflow.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS: \"1\""));
     assert!(workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip"));
+    assert!(workflow.contains("TERLAN_HOSTED_AFFECTED_RUST_LANES: skip"));
     assert!(!workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only"));
 
     assert!(hook.contains("complete|only|skip"));
+    assert!(hook.contains("run|skip"));
+    assert!(hook.contains("canonical hosted suites own affected Rust lane"));
     assert!(hook.contains("run isolated hosted Rust suite"));
     assert!(hook.contains("canonical Rust suite owned by parallel hosted jobs"));
 }
