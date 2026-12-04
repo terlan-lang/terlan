@@ -368,6 +368,8 @@ pub hosted_compiler_suite_reuses_one_harness(): Bool ->
         and makefile.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS=1")
         and makefile.contains("+TERLAN_VALIDATION_BOOTSTRAPPED=1 \\")
         and workflow.contains("name: Prepare compiler Rust suite")
+        and workflow
+    .contains("name: Prepare compiler Rust suite\n    runs-on: ubuntu-24.04\n    needs: [changes]")
         and workflow.contains("name: Compiler Rust owner (\${{ matrix.scope }})")
         and occurrences(workflow, "target: hosted-rust-library-shard-") == 15
         and workflow.contains("target: hosted-rust-contracts-check")

@@ -834,7 +834,11 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
     let normalized = workflow.replace("\r\n", "\n").replace("\r", "\n");
     occurrences(normalized, "needs: [changes, source-preflight, check]") == 3
         and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler support validation") == 1
-        and occurrences(normalized, "needs: [changes, source-preflight]\n    if:") == 2
+        and occurrences(normalized, "needs: [changes, source-preflight]\n    if:") == 1
+        and normalized
+    .contains(
+        "name: Prepare compiler Rust suite\n    runs-on: ubuntu-24.04\n    needs: [changes]\n",
+    )
         and occurrences(normalized, "name: Compiler Rust lint") == 1
         and occurrences(normalized, "name: Prepare compiler Rust suite") == 1
         and occurrences(normalized, "name: Compiler Rust owner (\${{ matrix.scope }})") == 1

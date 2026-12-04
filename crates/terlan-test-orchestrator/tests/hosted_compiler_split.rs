@@ -102,6 +102,8 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=\"workspace-$*\""));
     assert!(suite.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS=1"));
     assert!(prepare.contains("Restore exact candidate toolchain"));
+    assert!(prepare.contains("needs: [changes]"));
+    assert!(!prepare.contains("needs: [changes, source-preflight]"));
     assert!(prepare.contains("Prime the union-feature library harness"));
     assert!(owners.contains("Require the exact prepared cache"));
     assert!(owners.contains("test \"$EXACT_CACHE_HIT\" = true"));
