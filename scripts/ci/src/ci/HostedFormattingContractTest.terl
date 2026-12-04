@@ -39,7 +39,7 @@ pub local_and_hosted_formatting_share_changed_input_ownership(): Bool ->
         and String.contains(hook, "CheckRustFormatting.terls -- --paths-file \"$changes\"")
         and String.contains(hook, "compiler/self_host/corpus/*)")
         and String.contains(plan, "RustFormatting.required(paths, false)")
-        and String.contains(runner, "terlan-script-runner-v7-")
+        and String.contains(runner, "terlan-script-runner-v8-")
         and String.contains(runner, "terlan-ci-classifier-v1-")
         and String.contains(runner, "terlan-ci-programs-v3-")
         and String.contains(compiler_identity, "*_test.rs|*_test_support.rs|*_test_fixture.rs")

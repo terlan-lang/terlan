@@ -36,17 +36,21 @@ compiler_binary_receipt="$CARGO_TARGET_DIR/.terlan-compiler-binaries"
 exact_compiler_inputs=false
 target_vm="$CARGO_TARGET_DIR/debug/terlan-vm"
 target_worker="$CARGO_TARGET_DIR/debug/terlan-native-worker"
+target_quality="$CARGO_TARGET_DIR/debug/terlan-quality"
 candidate_toolchain_digest=""
-if [[ -x "$target_terlc" && -x "$target_vm" && -x "$target_worker" \
-  && ! -L "$target_terlc" && ! -L "$target_vm" && ! -L "$target_worker" ]]; then
+if [[ -x "$target_terlc" && -x "$target_vm" && -x "$target_worker" && -x "$target_quality" \
+  && ! -L "$target_terlc" && ! -L "$target_vm" && ! -L "$target_worker" \
+  && ! -L "$target_quality" ]]; then
   candidate_toolchain_digest=$(bash "$hook_directory/toolchain_digest.sh" "$CARGO_TARGET_DIR/debug")
 fi
 if [[ -x "$target_terlc" \
   && -x "$target_vm" \
   && -x "$target_worker" \
+  && -x "$target_quality" \
   && ! -L "$target_terlc" \
   && ! -L "$target_vm" \
   && ! -L "$target_worker" \
+  && ! -L "$target_quality" \
   && -f "$compiler_input_receipt" \
   && ! -L "$compiler_input_receipt" \
   && -f "$compiler_binary_receipt" \
@@ -151,7 +155,8 @@ native_test_companions_ready=false
 candidate_compiler_ready=false
 build_exact_candidate_compiler() {
   echo 'pre-commit: build exact candidate compiler and companions once'
-  cargo build --locked -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker \
+  cargo build --locked -p terlan \
+    --bin terlc --bin terlan-vm --bin terlan-native-worker --bin terlan-quality \
     --features validation-union
   local temporary_binary_receipt temporary_compiler_receipt temporary_worker_receipt
   temporary_compiler_receipt=$(mktemp "$CARGO_TARGET_DIR/.terlan-compiler-input.XXXXXX")
@@ -541,9 +546,7 @@ ensure_quality_tools() {
   if [[ "$quality_tools_ready" == false ]]; then
     local latest_quality
     latest_quality="$(dirname "$terlc")/terlan-quality"
-    if [[ "$terlc" != "$target_terlc" \
-      && -x "$latest_quality" \
-      && ! -L "$latest_quality" ]]; then
+    if [[ -x "$latest_quality" && ! -L "$latest_quality" ]]; then
       echo "pre-commit: reuse latest validation quality tool $latest_quality"
       quality_path="$latest_quality"
     else
