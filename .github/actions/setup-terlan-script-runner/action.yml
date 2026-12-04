@@ -117,13 +117,24 @@ runs:
     - name: Validate restored script runner
       id: restored
       shell: bash
+      env:
+        ALLOW_COMPATIBLE_FALLBACK: ${{ inputs.allow-compatible-fallback }}
+        EXPECTED_COMPILER_INPUT: ${{ steps.identity.outputs.compiler-input }}
+        MATCHED_RUNNER_KEY: ${{ steps.restore.outputs.cache-matched-key }}
       run: |
         usable=false
+        recorded_compiler_input=$(cat target/script-runner/.terlan-compiler-input 2>/dev/null || true)
+        compiler_input_accepted=false
+        if [[ "$recorded_compiler_input" == "$EXPECTED_COMPILER_INPUT" ]]; then
+          compiler_input_accepted=true
+        elif [[ "$ALLOW_COMPATIBLE_FALLBACK" == true && -n "$MATCHED_RUNNER_KEY" ]]; then
+          compiler_input_accepted=true
+        fi
         if test -x target/script-runner/terlc \
           && test -x target/script-runner/terlan-vm \
           && test -x target/script-runner/terlan-native-worker \
           && test -x target/script-runner/terlan-quality \
-          && test "$(cat target/script-runner/.terlan-compiler-input 2>/dev/null)" = "${{ steps.identity.outputs.compiler-input }}" \
+          && test "$compiler_input_accepted" = true \
           && test "$(cat target/script-runner/.terlan-compiler-binaries 2>/dev/null)" = "$(bash scripts/git_hooks/toolchain_digest.sh target/script-runner)" \
           && target/script-runner/terlc version >/dev/null 2>&1; then
           usable=true
