@@ -35,6 +35,20 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     let root = repository_root();
     let workflow = fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
     let hook = fs::read_to_string(root.join("scripts/git_hooks/check.sh")).unwrap();
+    let clippy = workflow
+        .split("  clippy:\n")
+        .nth(1)
+        .unwrap()
+        .split("  direct-aot-platform:\n")
+        .next()
+        .unwrap();
+    let support = workflow
+        .split("  validation-support:\n")
+        .nth(1)
+        .unwrap()
+        .split("  library-shards:\n")
+        .next()
+        .unwrap();
 
     for job in [
         "validation-support",
@@ -70,6 +84,8 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     ));
     assert!(workflow.contains("test \"$LIBRARY_RESULT\" = skipped"));
     assert!(workflow.contains("Prime the union-feature library harness"));
+    assert!(workflow.contains("cache-save: \"false\""));
+    assert!(workflow.contains("needs: [changes, source-preflight, clippy, validation-support]"));
     assert!(workflow.contains("Restore every admitted shard receipt"));
     assert!(workflow.contains("Aggregate complete compiler library evidence"));
     assert!(workflow.contains("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\""));
@@ -81,6 +97,12 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     assert!(workflow.contains(
         "ln -f \"${{ steps.script-runner.outputs.quality }}\" target/debug/terlan-quality"
     ));
+    assert!(clippy.contains("Restore exact candidate toolchain"));
+    assert!(clippy.contains("Prime the union-feature library harness"));
+    assert!(clippy.contains("cache-profile: compiler-suite-ready"));
+    assert!(support.contains("cache-save: \"false\""));
+    assert!(!support.contains("Prime the union-feature library harness"));
+    assert!(!support.contains("Preserve failed support cache"));
     assert!(!workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only"));
 
     assert!(hook.contains("complete|only|skip"));

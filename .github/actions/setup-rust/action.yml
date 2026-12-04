@@ -4,7 +4,7 @@ description: Install the requested Rust toolchain and cache reusable Cargo artif
 outputs:
   compiled-cache-hit:
     description: Whether the exact compiled Cargo cache key was restored.
-    value: ${{ steps.compiled-rust-cache.outputs.cache-hit }}
+    value: ${{ steps.compiled-rust-cache.outputs.cache-hit || steps.compiled-rust-restore.outputs.cache-hit }}
   compiled-cache-key:
     description: Exact key used for the compiled Cargo cache.
     value: ${{ steps.compiled-cache-key.outputs.value }}
@@ -29,6 +29,10 @@ inputs:
     description: Restore and retain compiled Cargo dependencies for long validation jobs.
     required: false
     default: "false"
+  cache-save:
+    description: Save compiled Cargo dependencies after restoring them.
+    required: false
+    default: "true"
   cache-registry:
     description: Restore Cargo registry inputs for jobs that execute Cargo.
     required: false
@@ -51,7 +55,12 @@ runs:
       shell: bash
       env:
         TERLAN_RUST_CACHE_SCOPE: ${{ inputs.cache-scope }}
+        TERLAN_RUST_CACHE_SAVE: ${{ inputs.cache-save }}
       run: |
+        if [[ "$TERLAN_RUST_CACHE_SAVE" != true && "$TERLAN_RUST_CACHE_SAVE" != false ]]; then
+          echo "cache-save must be true or false" >&2
+          exit 1
+        fi
         if [[ -z "$TERLAN_RUST_CACHE_SCOPE" ]]; then
           echo "cache-scope is required when cache-build is true" >&2
           exit 1
@@ -161,9 +170,20 @@ runs:
         } >> "$GITHUB_OUTPUT"
 
     - name: Cache compiled Rust artifacts
-      if: inputs.cache-build == 'true'
+      if: inputs.cache-build == 'true' && inputs.cache-save == 'true'
       id: compiled-rust-cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.compiled-cache-paths.outputs.value }}
+        key: ${{ steps.compiled-cache-key.outputs.value }}
+        restore-keys: |
+          terlan-rust-artifacts-v3-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
+          terlan-rust-artifacts-v3-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
+
+    - name: Restore compiled Rust artifacts without saving
+      if: inputs.cache-build == 'true' && inputs.cache-save == 'false'
+      id: compiled-rust-restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.compiled-cache-paths.outputs.value }}
         key: ${{ steps.compiled-cache-key.outputs.value }}

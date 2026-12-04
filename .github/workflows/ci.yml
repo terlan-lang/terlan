@@ -263,20 +263,44 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Restore exact candidate toolchain
+        id: script-runner
+        uses: ./.github/actions/setup-terlan-script-runner
+
       - name: Install native build dependencies
         uses: ./.github/actions/setup-native-dependencies
         with:
           target: linux-x86_64
 
       - name: Install Rust toolchain
+        id: rust
         uses: ./.github/actions/setup-rust
         with:
           components: clippy
           cache-build: "true"
-          cache-scope: compiler-clippy
+          cache-scope: ubuntu-24.04
+          cache-profile: compiler-suite-ready
+
+      - name: Reuse exact candidate toolchain
+        run: |
+          mkdir -p target/debug
+          ln -f "${{ steps.script-runner.outputs.terlc }}" target/debug/terlc
+          ln -f "${{ steps.script-runner.outputs.vm }}" target/debug/terlan-vm
+          ln -f "${{ steps.script-runner.outputs.native-worker }}" target/debug/terlan-native-worker
+          ln -f "${{ steps.script-runner.outputs.quality }}" target/debug/terlan-quality
+          cp target/script-runner/.terlan-compiler-input target/.terlan-compiler-input
+          cp target/script-runner/.terlan-compiler-binaries target/.terlan-compiler-binaries
+          cp target/script-runner/.terlan-compiler-input target/.terlan-native-worker-input
 
       - name: Deny Rust warnings
         run: make rust-clippy-precommit-check
+
+      - name: Prime the union-feature library harness
+        run: |
+          cargo test --profile dev --locked -p terlan --lib \
+            --features terlan/validation-union --no-run
+          cargo build --locked -p terlan-test-orchestrator
+          test -x target/debug/terlan-test-orchestrator
 
   direct-aot-platform:
     needs: [changes, source-preflight, check]
@@ -486,6 +510,7 @@ jobs:
         uses: ./.github/actions/setup-rust
         with:
           cache-build: "true"
+          cache-save: "false"
           cache-scope: ubuntu-24.04
           # This namespace is produced only by this prerequisite job. GitHub
           # cache keys are immutable, so sharing it with concurrent Clippy or
@@ -534,11 +559,6 @@ jobs:
             bash scripts/git_hooks/check.sh target/ci/changed-paths.txt "$base"
           git diff --exit-code
 
-      - name: Prime the union-feature library harness
-        run: >-
-          cargo test --profile dev --locked -p terlan --lib
-          --features terlan/validation-union --no-run
-
       - name: Test local commit policy
         run: target/debug/terlc test scripts/git_hooks/src/git_hooks/PlanTest.terl
 
@@ -550,15 +570,8 @@ jobs:
           path: target/quality
           if-no-files-found: ignore
 
-      - name: Preserve failed support cache
-        if: ${{ failure() && steps.rust.outputs.compiled-cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.rust.outputs.compiled-cache-paths }}
-          key: ${{ steps.rust.outputs.compiled-cache-key }}
-
   library-shards:
-    needs: [changes, source-preflight, validation-support]
+    needs: [changes, source-preflight, clippy, validation-support]
     name: Compiler library shard ${{ matrix.shard }}/4
     runs-on: ubuntu-24.04
     if: ${{ needs.changes.outputs.compiler == 'true' && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
@@ -687,7 +700,7 @@ jobs:
           retention-days: 90
 
   workspace-suite:
-    needs: [changes, source-preflight, validation-support]
+    needs: [changes, source-preflight, clippy, validation-support]
     name: Compiler workspace tests
     runs-on: ubuntu-24.04
     if: ${{ needs.changes.outputs.compiler == 'true' && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
