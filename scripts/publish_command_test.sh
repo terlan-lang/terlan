@@ -98,6 +98,10 @@ grep -Fxq 'publish-local:' "${make_sources[@]}"
 workspace_version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$root/Cargo.toml")
 release_plan_dry_run=$(make --no-print-directory -n release-plan)
 grep -Fq "plan \"$workspace_version\"" <<<"$release_plan_dry_run"
+if grep -Fq 'Preparing Terlan' <<<"$release_plan_dry_run"; then
+  echo 'release-plan redundantly replays publish-source-preflight.' >&2
+  exit 1
+fi
 publish_local=$(make_rule publish-local)
 if printf '%s\n' "$publish_local" | grep -Eq 'publish-source-preflight'; then
   echo 'publish-local redundantly replays publish-source-preflight.' >&2
