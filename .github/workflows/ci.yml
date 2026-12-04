@@ -308,7 +308,7 @@ jobs:
   rust-suite-prepare:
     name: Prepare compiler Rust suite
     runs-on: ubuntu-24.04
-    needs: [changes, source-preflight]
+    needs: [changes]
     if: ${{ needs.changes.outputs.compiler == 'true' && !startsWith(github.head_ref || github.ref_name, 'release-validation/') }}
     timeout-minutes: 15
 
