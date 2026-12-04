@@ -90,7 +90,14 @@ compiler_input_key="$({
 } | git hash-object --stdin)"
 compiler_input_receipt="$CARGO_TARGET_DIR/.terlan-compiler-input"
 exact_compiler_inputs=false
+target_vm="$CARGO_TARGET_DIR/debug/terlan-vm"
+target_worker="$CARGO_TARGET_DIR/debug/terlan-native-worker"
 if [[ -x "$target_terlc" \
+  && -x "$target_vm" \
+  && -x "$target_worker" \
+  && ! -L "$target_terlc" \
+  && ! -L "$target_vm" \
+  && ! -L "$target_worker" \
   && -f "$compiler_input_receipt" \
   && ! -L "$compiler_input_receipt" \
   && $(wc -l < "$compiler_input_receipt") == 1 \
@@ -131,46 +138,8 @@ if [[ "$hook_mode" == fast ]]; then
   run_plan "$terlc" || { echo 'pre-commit: latest terlc cannot plan the staged source' >&2; exit 1; }
   compiler_build=false
   echo "pre-commit: fast admission uses $terlc"
-elif [[ "$exact_compiler_inputs" == false \
-  && -n ${TERLAN_HOOK_LATEST_TERLC:-} \
-  && -x ${TERLAN_HOOK_LATEST_TERLC:-} \
-  && ! -L ${TERLAN_HOOK_LATEST_TERLC:-} ]] \
-  && run_plan "$TERLAN_HOOK_LATEST_TERLC" \
-  && ! grep -Fxq 'preflight:compiler-build' "$raw_plan"; then
-  # The cached staged compiler may predate an earlier compiler commit.  That
-  # does not justify rebuilding it for a later documentation, report, or hook
-  # policy commit.  Use the latest checkout compiler to plan those changes;
-  # the planner still requires a candidate rebuild for real compiler inputs.
-  compiler_build=false
-  terlc=$TERLAN_HOOK_LATEST_TERLC
-  export TERLC="$terlc"
-  echo 'pre-commit: reuse latest compiler; staged changes are not compiler inputs'
 elif [[ "$compiler_build" == false ]]; then
-  if [[ -x "$terlc" ]] && run_plan "$terlc"; then
-    :
-  else
-    repository_root=$(git remote get-url origin)
-    reusable_terlc="$repository_root/target/debug/terlc"
-    if [[ "$repository_root" == /* && -f "$reusable_terlc" && -x "$reusable_terlc" && ! -L "$reusable_terlc" ]] \
-      && run_plan "$reusable_terlc"; then
-      terlc="$reusable_terlc"
-      export TERLC="$terlc"
-      echo "pre-commit: reuse compatible compiler $terlc"
-    else
-      compiler_build=true
-    fi
-  fi
-fi
-if [[ "$hook_mode" == full && "$compiler_build" == false ]]; then
-  if grep -Fxq 'preflight:compiler-build' "$raw_plan"; then compiler_build=true; fi
-fi
-if [[ "$compiler_build" == true \
-  && "$exact_compiler_inputs" == true ]] \
-  && run_plan "$target_terlc"; then
-  compiler_build=false
-  terlc="$target_terlc"
-  export TERLC="$terlc"
-  echo 'pre-commit: reuse exact staged compiler inputs'
+  run_plan "$terlc"
 fi
 
 run_changed_rust_headroom() {
@@ -260,27 +229,15 @@ if [[ "$compiler_build" == true ]]; then
   trap cleanup_cache_metadata EXIT
   node scripts/git_hooks/invalidate_workspace_cache.cjs \
     "$cache_metadata" "$CARGO_TARGET_DIR" "$PWD"
-  # Plan with the latest working compiler. Candidate Clippy runs before the
-  # affected Rust test lane, so static failures cannot invalidate test builds.
-  echo 'pre-commit: prepare candidate compiler validation'
-  terlc=${TERLAN_HOOK_LATEST_TERLC:-$target_terlc}
-  if [[ ! -x "$terlc" || -L "$terlc" ]]; then
-    echo 'pre-commit: no working compiler; build exact candidate'
-    build_exact_candidate_compiler
-    run_plan "$terlc"
-  else
-    export TERLC="$terlc"
-  fi
-  if [[ "$candidate_compiler_ready" == false ]] && ! run_plan "$terlc"; then
-    echo 'pre-commit: prior compiler cannot plan candidate; build exact candidate'
-    build_exact_candidate_compiler
-    run_plan "$terlc"
-  fi
-else
-  echo 'pre-commit: reuse compiler; no compiler inputs changed'
-fi
-if [[ "$compiler_build" == true ]]; then
+  # A partial bundle is a cache miss. Build the compiler, VM, and worker once
+  # before invoking a typed script; never borrow another checkout's compiler.
+  echo 'pre-commit: prepare exact candidate toolchain'
   build_exact_candidate_compiler
+  run_plan "$terlc"
+else
+  native_test_companions_ready=true
+  export TERLAN_NATIVE_WORKER="$target_worker"
+  echo 'pre-commit: reuse exact candidate toolchain'
 fi
 if [[ "$headroom_pending" == true ]]; then
   run_changed_rust_headroom "$terlc"
@@ -746,6 +703,10 @@ compiler_heavy_test_shape() {
   if (( test_threads < 1 )); then test_threads=1; fi
   printf '%s %s\n' "$build_threads" "$test_threads"
 }
+run_terlan_rust_tests() {
+  bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
+    --features validation-union "$@"
+}
 run_compiler_heavy_rust_tests() {
   local default_build_threads default_test_threads build_threads test_threads
   read -r default_build_threads default_test_threads < <(compiler_heavy_test_shape)
@@ -753,16 +714,16 @@ run_compiler_heavy_rust_tests() {
   test_threads=${RUST_TEST_THREADS:-$default_test_threads}
   echo "pre-commit: compiler-heavy Rust shape: tests=$test_threads builds=$build_threads"
   RUST_TEST_THREADS=$test_threads TERLAN_BUILD_JOBS=$build_threads \
-    bash scripts/run_exact_cargo_test.sh "$@"
+    run_terlan_rust_tests "$@"
 }
 run_commands_test_lane() {
-  run_compiler_heavy_rust_tests --locked -p terlan --lib commands::test:: \
-    && run_compiler_heavy_rust_tests --locked -p terlan --lib \
+  run_compiler_heavy_rust_tests commands::test:: \
+    && run_compiler_heavy_rust_tests \
     tests::help_test::top_level_usage_hides_internal_scratch_commands -- --exact
 }
 run_commands_vm_artifact_lane() {
-  run_compiler_heavy_rust_tests --locked -p terlan --lib commands::build::vm_artifact:: \
-    && run_compiler_heavy_rust_tests --locked -p terlan --lib \
+  run_compiler_heavy_rust_tests commands::build::vm_artifact:: \
+    && run_compiler_heavy_rust_tests \
       commands::build::build_test::tests::artifact_test::vm_artifacts::
 }
 run_summaries_lane() {
@@ -830,56 +791,51 @@ run_affected_rust_lane() {
     commands-test) run_commands_test_lane ;;
     commands)
       ensure_native_test_companions
-      run_compiler_heavy_rust_tests --locked -p terlan --lib commands::
+      run_compiler_heavy_rust_tests commands::
       ;;
     commands-emit-js)
-      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib commands::emit_js::
+      run_terlan_rust_tests commands::emit_js::
       ;;
     commands-build-cache)
-      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
-        commands::build::source_roots_test::
-      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
-        commands::build::vm_artifact::parallel_compile_test::
+      run_terlan_rust_tests commands::build::source_roots_test::
+      run_terlan_rust_tests commands::build::vm_artifact::parallel_compile_test::
       ;;
     commands-build)
-      run_compiler_heavy_rust_tests --locked -p terlan --lib commands::build::
+      run_compiler_heavy_rust_tests commands::build::
       ;;
     commands-vm-artifact) run_commands_vm_artifact_lane ;;
     commands-clean)
-      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib commands::clean::clean_test
+      run_terlan_rust_tests commands::clean::clean_test
       ;;
     commands-doctor)
-      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib commands::doctor::doctor_test
+      run_terlan_rust_tests commands::doctor::doctor_test
       ;;
     commands-init)
-      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib commands::init::init_test
+      run_terlan_rust_tests commands::init::init_test
       ;;
     phase)
-      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
-        --features validation-union \
+      run_terlan_rust_tests \
         tests::run_phase_contract_fixtures_match_golden -- --exact
       ;;
     native-ir)
       if lane_has phase; then
         echo 'pre-commit: native IR and phase tests share validation-union artifact'
-        bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
-          --features validation-union compiler::native_ir::
+        run_terlan_rust_tests compiler::native_ir::
       else
-        bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib compiler::native_ir::
+        run_terlan_rust_tests compiler::native_ir::
       fi
       ;;
     native-construction)
-      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib \
-        compiler::native_ir::source_constructor_test::
+      run_terlan_rust_tests compiler::native_ir::source_constructor_test::
       ;;
     runtime)
       ensure_native_test_companions
-      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib runtime::
+      run_terlan_rust_tests runtime::
       ;;
     syntax|compiler)
       filter=compiler::
       if [[ "$lane" == syntax ]]; then filter=compiler::syntax::; fi
-      bash scripts/run_exact_cargo_test.sh --locked -p terlan --lib "$filter"
+      run_terlan_rust_tests "$filter"
       ;;
     workspace)
       run_workspace_suite
