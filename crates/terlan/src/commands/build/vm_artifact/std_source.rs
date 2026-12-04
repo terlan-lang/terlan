@@ -12,6 +12,27 @@ use crate::CliState;
 use super::super::BuildOneError;
 use super::compile::{compile_vm_module, CompiledVmModule};
 
+/// Returns every source provider whose executable body may enter the closure.
+///
+/// Selected imports are recorded separately from ordinary module imports in
+/// CoreIR, but both forms require their provider implementation at runtime.
+fn imported_implementation_modules(core: &CoreModule) -> impl Iterator<Item = String> + '_ {
+    core.imports
+        .iter()
+        .filter(|import| {
+            matches!(
+                import.kind,
+                CoreImportKind::Module | CoreImportKind::TypeModule
+            )
+        })
+        .map(|import| import.module.clone())
+        .chain(
+            core.selected_function_imports
+                .iter()
+                .map(|import| import.module.clone()),
+        )
+}
+
 /// Compiles every reachable checked-in standard-library implementation.
 ///
 /// Interface summaries establish types, but application images also need the
@@ -30,14 +51,7 @@ pub(super) fn compile_imported_std_source_modules(
     let mut seen = BTreeSet::new();
     let mut pending = roots
         .iter()
-        .flat_map(|core| &core.imports)
-        .filter(|import| {
-            matches!(
-                import.kind,
-                CoreImportKind::Module | CoreImportKind::TypeModule
-            )
-        })
-        .map(|import| import.module.clone())
+        .flat_map(|core| imported_implementation_modules(core))
         .collect::<VecDeque<_>>();
     let active_file = std::fs::canonicalize(active_path).ok();
 
@@ -59,20 +73,7 @@ pub(super) fn compile_imported_std_source_modules(
 
         let path_text = path.to_string_lossy().into_owned();
         let mut compiled = compile_vm_module(&path_text, state)?;
-        pending.extend(
-            compiled
-                .compiled
-                .core
-                .imports
-                .iter()
-                .filter(|import| {
-                    matches!(
-                        import.kind,
-                        CoreImportKind::Module | CoreImportKind::TypeModule
-                    )
-                })
-                .map(|import| import.module.clone()),
-        );
+        pending.extend(imported_implementation_modules(&compiled.compiled.core));
         remove_compiler_intrinsic_functions(&mut compiled.compiled.core);
         // Intrinsic-only modules still own aliases and constructor signatures
         // needed by application-wide type normalization.

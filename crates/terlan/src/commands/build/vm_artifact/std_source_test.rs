@@ -75,6 +75,47 @@ and (case bits() { Some(value) -> value.bit_length() == 5; None -> false }).
 }
 
 #[test]
+fn selected_standard_receiver_import_keeps_its_implementation() {
+    let state = CliState::default();
+    let root = crate::formal_pipeline::compile_syntax_module_through_phases_with_profile(
+        "selected_standard_receiver.terl",
+        r#"module selected_standard_receiver.
+import std.core.Int.{checked_add}.
+import type std.core.Option.{Option}.
+pub increment(value: Int): Option[Int] -> value.checked_add(1).
+"#,
+        state.diagnostic_format,
+        None,
+        state.native_policy,
+        crate::validation::target_profile::TargetProfile::Vm,
+    )
+    .expect("compile selected standard receiver")
+    .core;
+    let modules = compile_imported_std_source_modules(
+        &[&root],
+        Path::new("selected_standard_receiver.terl"),
+        &state,
+    )
+    .expect("load selected standard receiver implementation");
+    let int = modules
+        .iter()
+        .find(|module| module.compiled.core.module == "std.core.Int")
+        .expect("selected Int provider is required by the native closure");
+    assert!(int
+        .compiled
+        .core
+        .functions
+        .iter()
+        .any(|function| function.name == "checked_add" && function.arity == 2));
+
+    let cores = std::iter::once(&root)
+        .chain(modules.iter().map(|module| &module.compiled.core))
+        .collect::<Vec<_>>();
+    crate::compiler::native_ir::NativeModule::lower_application(&cores)
+        .expect("lower selected standard receiver through the production closure");
+}
+
+#[test]
 fn intrinsic_only_std_modules_keep_their_type_declarations() {
     let state = CliState::default();
     let root = crate::formal_pipeline::compile_syntax_module_through_phases_with_profile(
