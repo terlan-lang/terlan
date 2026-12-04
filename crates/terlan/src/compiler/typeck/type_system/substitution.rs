@@ -225,6 +225,18 @@ fn expand_type_aliases_inner<'a>(
                 .collect(),
             ret: Box::new(expand_type_aliases_inner(ret, aliases, active_aliases)),
         },
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => crate::terlan_typeck::types::callable_type(
+            params
+                .iter()
+                .map(|param| expand_type_aliases_inner(param, aliases, active_aliases))
+                .collect(),
+            expand_type_aliases_inner(ret, aliases, active_aliases),
+            expand_type_aliases_inner(effects, aliases, active_aliases),
+        ),
         Type::Array { size, elem } => Type::Array {
             size: *size,
             elem: Box::new(expand_type_aliases_inner(elem, aliases, active_aliases)),
@@ -297,6 +309,18 @@ pub(crate) fn substitute_type_vars(ty: &Type, mapping: &HashMap<TypeVarId, Type>
                 .collect(),
             ret: Box::new(substitute_type_vars(ret, mapping)),
         },
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => crate::terlan_typeck::types::callable_type(
+            params
+                .iter()
+                .map(|param| substitute_type_vars(param, mapping))
+                .collect(),
+            substitute_type_vars(ret, mapping),
+            substitute_type_vars(effects, mapping),
+        ),
         Type::Array { size, elem } => Type::Array {
             size: size.substitute(mapping),
             elem: Box::new(substitute_type_vars(elem, mapping)),
@@ -455,6 +479,18 @@ fn rename_type_vars(ty: &Type, mapping: &HashMap<TypeVarId, TypeVarId>) -> Type 
                 .collect(),
             ret: Box::new(rename_type_vars(ret, mapping)),
         },
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => crate::terlan_typeck::types::callable_type(
+            params
+                .iter()
+                .map(|param| rename_type_vars(param, mapping))
+                .collect(),
+            rename_type_vars(ret, mapping),
+            rename_type_vars(effects, mapping),
+        ),
         Type::Array { size, elem } => Type::Array {
             size: size.rename(mapping),
             elem: Box::new(rename_type_vars(elem, mapping)),
@@ -557,6 +593,17 @@ pub(crate) fn canonical_observation_type(ty: &Type) -> Type {
                     collect(param, map);
                 }
                 collect(ret, map);
+            }
+            Type::Callable {
+                params,
+                ret,
+                effects,
+            } => {
+                for param in params {
+                    collect(param, map);
+                }
+                collect(ret, map);
+                collect(effects, map);
             }
             Type::Array { size, elem } => {
                 if let crate::terlan_typeck::types::ArraySize::Param(id) = size {

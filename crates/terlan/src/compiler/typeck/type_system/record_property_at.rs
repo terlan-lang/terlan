@@ -186,7 +186,8 @@ pub(crate) fn projection_type(ty: &Type) -> ProjectionType<'_, Type> {
         | Type::Tuple(_)
         | Type::Map(_)
         | Type::Array { .. }
-        | Type::Function { .. } => ProjectionType::NonNullish,
+        | Type::Function { .. }
+        | Type::Callable { .. } => ProjectionType::NonNullish,
         Type::Named {
             module: Some(module),
             name,

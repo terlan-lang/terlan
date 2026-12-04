@@ -68,7 +68,7 @@ pub(crate) fn function_value_parameter_names(
                 &mut vars,
                 &mut next_var
             ),
-            Some(Type::Function { .. })
+            Some(Type::Function { .. } | Type::Callable { .. })
         ) {
             names.insert(param.name.clone());
         }

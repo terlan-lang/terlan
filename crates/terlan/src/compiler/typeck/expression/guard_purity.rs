@@ -268,7 +268,9 @@ fn scheme_callbacks_are_pure(
         .iter()
         .zip(expr.children.iter().skip(1))
         .all(|(parameter, argument)| {
-            let Type::Function { params, .. } = expand_type_aliases(parameter, ctx.aliases) else {
+            let (Type::Function { params, .. } | Type::Callable { params, .. }) =
+                expand_type_aliases(parameter, ctx.aliases)
+            else {
                 return true;
             };
             callback_is_proven_pure(argument, params.len(), ctx, &ctx.effectful_calls) && {
@@ -279,7 +281,7 @@ fn scheme_callbacks_are_pure(
                 errors.is_empty()
                     && matches!(
                         expand_type_aliases(&argument_type, ctx.aliases),
-                        Type::Function { .. }
+                        Type::Function { .. } | Type::Callable { .. }
                     )
             }
         })
@@ -307,7 +309,8 @@ fn signature_callbacks_are_pure(
                 &infer_syntax_expr(argument, locals, ctx, &mut trial_subst, &mut errors),
                 &trial_subst,
             );
-            let Type::Function { params, .. } = expand_type_aliases(&callback_type, ctx.aliases)
+            let (Type::Function { params, .. } | Type::Callable { params, .. }) =
+                expand_type_aliases(&callback_type, ctx.aliases)
             else {
                 return false;
             };
@@ -371,12 +374,14 @@ fn matching_receiver_callbacks_are_pure(
                 .all(|(parameter, argument)| {
                     let parameter = expand_type_aliases(parameter, ctx.aliases);
                     match parameter {
-                        Type::Function { params, .. } => callback_is_proven_pure(
-                            argument,
-                            params.len(),
-                            ctx,
-                            &ctx.effectful_calls,
-                        ),
+                        Type::Function { params, .. } | Type::Callable { params, .. } => {
+                            callback_is_proven_pure(
+                                argument,
+                                params.len(),
+                                ctx,
+                                &ctx.effectful_calls,
+                            )
+                        }
                         _ => true,
                     }
                 })

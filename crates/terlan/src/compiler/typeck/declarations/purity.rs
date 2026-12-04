@@ -220,7 +220,10 @@ fn function_value_param_names(
             schemes.is_some_and(|schemes| {
                 schemes.iter().any(|scheme| {
                     scheme.params.get(*index).is_some_and(|param| {
-                        matches!(expand_type_aliases(param, aliases), Type::Function { .. })
+                        matches!(
+                            expand_type_aliases(param, aliases),
+                            Type::Function { .. } | Type::Callable { .. }
+                        )
                     })
                 })
             })
@@ -271,7 +274,7 @@ pub(super) fn collect_conditional_pure_local_calls(
                         scheme.params.iter().any(|parameter| {
                             matches!(
                                 expand_type_aliases(parameter, aliases),
-                                Type::Function { .. }
+                                Type::Function { .. } | Type::Callable { .. }
                             )
                         })
                     })

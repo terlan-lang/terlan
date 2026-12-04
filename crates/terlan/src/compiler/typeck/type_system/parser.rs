@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::terlan_typeck::types::ArraySize;
+use crate::terlan_typeck::types::{callable_type, ArraySize};
 use crate::terlan_typeck::{atom_type_literal_payload, MapFieldType, Type, TypeAlias, TypeVarId};
 
 use super::text::{
@@ -109,6 +109,22 @@ pub(crate) fn parse_type_expr(
     }
 
     if let Some((base, args)) = split_named_type(&src) {
+        if base == "Callable" || base == "std.core.Callable.Callable" {
+            let args = split_top_level_csv(&args);
+            let [arguments, result, effects] = args.as_slice() else {
+                return None;
+            };
+            let arguments = parse_type_expr(arguments.trim(), aliases, vars, next_var)?;
+            let params = match arguments {
+                Type::Tuple(items) => items,
+                Type::Named { name, args, .. } if name == "Unit" && args.is_empty() => Vec::new(),
+                argument => vec![argument],
+            };
+            let result = parse_type_expr(result.trim(), aliases, vars, next_var)?;
+            let effects = parse_type_expr(effects.trim(), aliases, vars, next_var)?;
+            return Some(callable_type(params, result, effects));
+        }
+
         if base == "List" {
             let mut args = split_top_level_csv(&args).into_iter();
             let inner = args.next()?;

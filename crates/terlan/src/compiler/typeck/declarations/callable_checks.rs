@@ -98,7 +98,7 @@ pub(super) fn check_syntax_callable_clauses(
             .filter(|(_, value_type)| {
                 matches!(
                     expand_type_aliases(value_type, aliases),
-                    Type::Function { .. }
+                    Type::Function { .. } | Type::Callable { .. }
                 )
             })
             .map(|(name, _)| name.clone())

@@ -123,16 +123,17 @@ pub(super) fn has_unchecked_slot(parameter: &Type, argument: &Type, subject: Typ
             .iter()
             .zip(right)
             .any(|(parameter, argument)| has_unchecked_slot(parameter, argument, subject)),
-        (Type::Function { ret: left, .. }, Type::Function { ret: right, .. }) => {
-            has_unchecked_slot(left, right, subject)
-        }
+        (
+            Type::Function { ret: left, .. } | Type::Callable { ret: left, .. },
+            Type::Function { ret: right, .. } | Type::Callable { ret: right, .. },
+        ) => has_unchecked_slot(left, right, subject),
         (
             Type::Named {
                 module: Some(module),
                 name,
                 args,
             },
-            Type::Function { ret, .. },
+            Type::Function { ret, .. } | Type::Callable { ret, .. },
         ) if module == "std.js.Callable" && name == "VariadicFunction" => {
             matches!(args.as_slice(), [_, result] if has_unchecked_slot(result, ret, subject))
         }

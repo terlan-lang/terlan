@@ -65,6 +65,17 @@ fn check_type_alias_implication_bounds_inner(
             }
             check_type_alias_implication_bounds_inner(ret, ctx, errors);
         }
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => {
+            for param in params {
+                check_type_alias_implication_bounds_inner(param, ctx, errors);
+            }
+            check_type_alias_implication_bounds_inner(ret, ctx, errors);
+            check_type_alias_implication_bounds_inner(effects, ctx, errors);
+        }
         Type::Int
         | Type::Float
         | Type::Number

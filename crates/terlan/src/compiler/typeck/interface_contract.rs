@@ -663,7 +663,16 @@ fn check_named_type(
             let key = module
                 .as_ref()
                 .map_or_else(|| name.clone(), |module| format!("{module}.{name}"));
-            if let Some(arity) = arities.get(&key) {
+            let compiler_effect_row = module.as_deref() == Some("std.core.Callable")
+                && matches!(name.as_str(), "EmptyEffects" | "Effects");
+            if compiler_effect_row {
+                if name == "EmptyEffects" && !args.is_empty() {
+                    errors.push(format!(
+                        "interface type `{key}` expects 0 argument(s), found {}",
+                        args.len()
+                    ));
+                }
+            } else if let Some(arity) = arities.get(&key) {
                 if args.len() != *arity {
                     errors.push(format!(
                         "interface type `{key}` expects {arity} argument(s), found {}",
@@ -695,6 +704,17 @@ fn check_named_type(
                 check_named_type(ty, names, arities, errors);
             }
             check_named_type(ret, names, arities, errors);
+        }
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => {
+            for ty in params {
+                check_named_type(ty, names, arities, errors);
+            }
+            check_named_type(ret, names, arities, errors);
+            check_named_type(effects, names, arities, errors);
         }
         _ => {}
     }

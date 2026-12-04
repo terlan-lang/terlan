@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 pub(crate) fn is_function_or_constructor(value: &Type) -> bool {
     match value {
-        Type::Function { .. } | Type::Never => true,
+        Type::Function { .. } | Type::Callable { .. } | Type::Never => true,
         Type::Union(arms) => arms.iter().all(is_function_or_constructor),
         Type::Named {
             module: Some(module),
@@ -132,6 +132,8 @@ fn constructor_domains(
     let domain = match factory(std::slice::from_ref(value))? {
         Type::Function { params, .. } if params.is_empty() => argument_array(Type::Never),
         Type::Function { params, .. } => Type::Tuple(params),
+        Type::Callable { params, .. } if params.is_empty() => argument_array(Type::Never),
+        Type::Callable { params, .. } => Type::Tuple(params),
         Type::Named {
             module: Some(module),
             name,

@@ -408,6 +408,17 @@ fn collect_type_vars_in_order(ty: &Type, vars: &mut Vec<TypeVarId>) {
             }
             collect_type_vars_in_order(ret, vars);
         }
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => {
+            for param in params {
+                collect_type_vars_in_order(param, vars);
+            }
+            collect_type_vars_in_order(ret, vars);
+            collect_type_vars_in_order(effects, vars);
+        }
         Type::Int
         | Type::Float
         | Type::Number
@@ -490,6 +501,17 @@ fn collect_type_vars_in_order_excluding(
                 collect_type_vars_in_order_excluding(param, vars, excluded);
             }
             collect_type_vars_in_order_excluding(ret, vars, excluded);
+        }
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => {
+            for param in params {
+                collect_type_vars_in_order_excluding(param, vars, excluded);
+            }
+            collect_type_vars_in_order_excluding(ret, vars, excluded);
+            collect_type_vars_in_order_excluding(effects, vars, excluded);
         }
         Type::Int
         | Type::Float
