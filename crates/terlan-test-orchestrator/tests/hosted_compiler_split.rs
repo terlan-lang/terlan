@@ -43,6 +43,13 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
         .split("  direct-aot-platform:\n")
         .next()
         .unwrap();
+    let check = workflow
+        .split("  check:\n")
+        .nth(1)
+        .unwrap()
+        .split("  attest-compiler-coverage:\n")
+        .next()
+        .unwrap();
     let prepare = workflow
         .split("  rust-suite-prepare:\n")
         .nth(1)
@@ -116,6 +123,8 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(owners.contains("target: hosted-rust-contracts-check"));
     assert!(clippy.contains("Require every compiler suite owner"));
     assert!(clippy.contains("OWNER_RESULT: ${{ needs['rust-suite-owners'].result }}"));
+    assert!(clippy.contains("always() && !cancelled()"));
+    assert!(check.contains("always() && !cancelled()"));
     assert!(clippy.contains("cache-profile: compiler-suite-ready"));
     assert!(!clippy.contains("Prepare the union-feature library harness"));
     assert!(!clippy.contains("Deny Rust warnings"));
