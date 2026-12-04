@@ -36,3 +36,36 @@ rust-incremental-cache-prune:
 	timeout 120s target/debug/terlan-build-cache prune
 
 
+# Runs the disjoint hosted compiler suites against one prepared Cargo tree.
+TERLAN_HOSTED_RUST_REPORT_DIR ?= $(CURDIR)/target/quality/rust-test-suite-hosted
+TERLAN_HOSTED_RUST_RECEIPT_DIR ?= $(CURDIR)/target/validation-results/rust-phases
+TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4
+TERLAN_HOSTED_RUST_SHARD_TARGETS := $(addprefix hosted-rust-library-shard-,$(TERLAN_HOSTED_RUST_SHARDS))
+
+.PHONY: hosted-rust-suite-check hosted-rust-workspace-check $(TERLAN_HOSTED_RUST_SHARD_TARGETS)
+
+hosted-rust-suite-check: $(TERLAN_HOSTED_RUST_SHARD_TARGETS) hosted-rust-workspace-check
+	@set -eu; \
+	for report in $(TERLAN_HOSTED_RUST_SHARDS); do \
+		test -s "$(TERLAN_HOSTED_RUST_REPORT_DIR)/library-$$report.json"; \
+	done; \
+	test -s "$(TERLAN_HOSTED_RUST_REPORT_DIR)/workspace.json"
+
+$(TERLAN_HOSTED_RUST_SHARD_TARGETS): hosted-rust-library-shard-%: rust-cargo-metadata-report
+	@mkdir -p "$(TERLAN_HOSTED_RUST_REPORT_DIR)" "$(TERLAN_HOSTED_RUST_RECEIPT_DIR)"
+	TERLAN_VALIDATION_BOOTSTRAPPED=1 \
+	TERLAN_RUST_SUITE_REPORT="$(TERLAN_HOSTED_RUST_REPORT_DIR)/library-$*.json" \
+	TERLAN_RUST_PHASE_RECEIPT_DIR="$(TERLAN_HOSTED_RUST_RECEIPT_DIR)" \
+	TERLAN_TEST_SUITE_SCOPE="library-shard-$*" \
+		$(TERLAN_RUST_ORCHESTRATOR)
+
+hosted-rust-workspace-check: rust-cargo-metadata-report
+	@mkdir -p "$(TERLAN_HOSTED_RUST_REPORT_DIR)" "$(TERLAN_HOSTED_RUST_RECEIPT_DIR)"
+	TERLAN_VALIDATION_BOOTSTRAPPED=1 \
+	TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS=1 \
+	TERLAN_RUST_SUITE_REPORT="$(TERLAN_HOSTED_RUST_REPORT_DIR)/workspace.json" \
+	TERLAN_RUST_PHASE_RECEIPT_DIR="$(TERLAN_HOSTED_RUST_RECEIPT_DIR)" \
+	TERLAN_TEST_SUITE_SCOPE=workspace \
+		$(TERLAN_RUST_ORCHESTRATOR)
+
+

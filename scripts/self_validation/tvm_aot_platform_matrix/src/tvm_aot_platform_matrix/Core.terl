@@ -834,23 +834,12 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
     let normalized = workflow.replace("\r\n", "\n").replace("\r", "\n");
     occurrences(normalized, "needs: [changes, source-preflight, check]") == 3
         and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler support validation") == 1
-        and occurrences(
-    normalized,
-    "needs: [changes, source-preflight, clippy, validation-support]\n    name: Compiler library shard ",
-) == 1
-        and occurrences(
-    normalized,
-    "needs: [changes, source-preflight, validation-support, library-shards]\n    name: Compiler library tests",
-) == 1
-        and occurrences(
-    normalized,
-    "needs: [changes, source-preflight, clippy, validation-support]\n    name: Compiler workspace tests",
-) == 1
-        and occurrences(
-    normalized,
-    "needs: [changes, validation-support, library-shards, library-suite, workspace-suite]\n    if:",
-) == 1
-        and not normalized.contains("needs: [changes, validation-support, library-shards, library-suite]\n    if:").
+        and occurrences(normalized, "needs: [changes, source-preflight]\n    if:") == 1
+        and occurrences(normalized, "name: Compiler Rust suite") == 1
+        and occurrences(normalized, "needs: [changes, validation-support, clippy]\n    if:") == 1
+        and not normalized.contains("library-shards:")
+        and not normalized.contains("library-suite:")
+        and not normalized.contains("workspace-suite:").
 
 pub release_audit_before_platform_text_valid(workflow: String): Bool ->
     occurrences(workflow, "needs: [revision, dependency-audit]") == 3.
@@ -914,38 +903,27 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "id: rust",
         "cache-build: \"true\"",
         "cache-scope: ubuntu-24.04",
-        "name: Preserve failed shard cache",
-        "name: Preserve failed workspace cache",
         "name: Prime the union-feature library harness",
         "cache-save: \"false\"",
-        "needs: [changes, source-preflight, clippy, validation-support]",
-        "name: Verify compiler support cache",
-        "TERLAN_COMPILED_CACHE_HIT: \${{ steps.rust.outputs.compiled-cache-hit }}",
-        "test \"$TERLAN_COMPILED_CACHE_HIT\" = true",
-        "test -x target/validation-tools/terlan-test-orchestrator",
+        "name: Bind one immutable compiler suite toolchain",
         "test -x target/debug/terlan-test-orchestrator",
-        "test -x target/debug/terlc",
-        "test -x target/debug/terlan-vm",
-        "test -x target/debug/terlan-native-worker",
-        "name: Restore every admitted shard receipt",
-        "name: Aggregate complete compiler library evidence",
+        "test -x \"$test_programs/terlc\"",
+        "test -x \"$test_programs/terlan-vm\"",
+        "test -x \"$test_programs/terlan-native-worker\"",
+        "--snapshot-test-programs target",
+        "name: Validate every compiler suite from one harness",
+        "make --no-print-directory -j5 hosted-rust-suite-check",
+        "name: Aggregate completed compiler coverage",
         "TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\"",
-        "TERLAN_TEST_SUITE_SCOPE: workspace",
-        "TERLAN_VALIDATION_BOOTSTRAPPED: \"1\"",
-        "if: \${{ failure() && steps.rust.outputs.compiled-cache-hit != 'true' }}",
-        "uses: actions/cache/save@",
-        "path: \${{ steps.rust.outputs.compiled-cache-paths }}",
-        "key: \${{ steps.rust.outputs.compiled-cache-key }}",
+        "TERLAN_TEST_SUITE_SCOPE: library",
     ],
 )
-        and occurrences(workflow, "cache-profile: compiler-suite-ready") == 5
-        and occurrences(workflow, "name: Verify compiler support cache") == 3
+        and occurrences(workflow, "cache-profile: compiler-suite-ready") == 2
         and occurrences(workflow, "name: Prime the union-feature library harness") == 1
-        and occurrences(workflow, "uses: actions/cache/save@") == 2
         and not workflow.contains("name: Preserve failed support cache")
-        and workflow.contains("matrix:\n        shard: [1, 2, 3, 4]")
-        and workflow.contains("TERLAN_TEST_SUITE_SCOPE: library-shard-\${{ matrix.shard }}")
-        and workflow.contains("merge-multiple: true").
+        and not workflow.contains("matrix:\n        shard: [1, 2, 3, 4]")
+        and not workflow.contains("name: Verify compiler support cache")
+        and not workflow.contains("uses: actions/cache/save@").
 
 pub platform_runner_text_valid(source: String): Bool ->
     let isolated_target = String.concat(["target/self-validation/tvm-aot-platform-", "cargo"]);
