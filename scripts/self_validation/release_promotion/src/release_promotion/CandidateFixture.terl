@@ -67,6 +67,10 @@ write_fixture_files(root: String): Bool ->
             "target/quality/self-test-report.json",
             "{\"schema\":\"terlan.release-self-test.v1\",\"decision\":\"pass\"}\n",
         },
+        {
+            "target/quality/release-candidate-plan.json",
+            "{\"schema\":\"terlan.release-candidate-plan.v1\",\"version\":\"0.0.7\",\"revision\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n",
+        },
         {"dist/terlc-linux-x86_64.tar.gz", "archive"},
         {
             "dist/terlc-linux-x86_64.tar.gz.sha256",

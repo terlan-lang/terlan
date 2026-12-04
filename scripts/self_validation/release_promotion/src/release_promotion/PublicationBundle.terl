@@ -88,6 +88,28 @@ manifest_rows(staging: String, paths: List[String], output: String): Result[Stri
             (let relative = path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size()); manifest_rows(staging, rest, output + digest + "  ./" + relative + "\n"))
     }.
 
+candidate_plan_source(root: String, publication_plan: Json): Result[String, String] ->
+    when {
+        Ok(publication_version_value) <- publication_plan.get("version");
+        Ok(publication_version) <- publication_version_value.as_string();
+        Ok(publication_revision_value) <- publication_plan.get("source_revision");
+        Ok(publication_revision) <- publication_revision_value.as_string();
+        Ok(source) <- File.read_text(child(root, "target/quality/release-candidate-plan.json"));
+        Ok(candidate) <- Json.parse(source);
+        Ok(schema_value) <- candidate.get("schema");
+        Ok(schema) <- schema_value.as_string();
+        true <- schema == "terlan.release-candidate-plan.v1";
+        Ok(version_value) <- candidate.get("version");
+        Ok(version) <- version_value.as_string();
+        true <- version == publication_version;
+        Ok(revision_value) <- candidate.get("revision");
+        Ok(revision) <- revision_value.as_string();
+        true <- revision == publication_revision
+    } else {
+        _ -> Err("release candidate plan does not match the publication plan")
+    };
+    Ok(source).
+
 stage(root: String, staging: String, plan: Json): Result[Unit, String] ->
     when {
         Ok(schema) <- plan.get("schema");
@@ -98,7 +120,9 @@ stage(root: String, staging: String, plan: Json): Result[Unit, String] ->
         true <- not List.is_empty(values);
         Ok(regular_files) <- Directory.files_recursive(child(root, "dist"));
         Ok(plans) <- artifact_plans(root, staging, regular_files, values, []);
+        Ok(candidate_source) <- candidate_plan_source(root, plan);
         Ok(plan_source) <- Json.stringify(plan);
+        Ok(_candidate) <- File.write_text(child(staging, "candidate-plan.json"), candidate_source);
         Ok(_plan) <- File.write_text(child(staging, "publication-plan.json"), plan_source + "\n");
         Ok(_artifacts) <- File.copy_many(plans);
         Ok(paths) <- Directory.files_recursive(staging);
@@ -131,10 +155,10 @@ pub seal_plan(root: String, plan: Json, output: String): Bool ->
             let published =
                 staged
                     and parent_ready
-                    and case Directory.copy_tree_excluding(staging, output, []) {
+                    and (case Directory.copy_tree_excluding(staging, output, []) {
     Ok(Unit) -> true;
     Err(_reason) -> false
-};
+});
             let cleaned =
                 case Directory.remove_all(staging) {
                     Ok(Unit) -> true;
