@@ -836,7 +836,10 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
         and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler support validation") == 1
         and occurrences(normalized, "needs: [changes, source-preflight]\n    if:") == 2
         and occurrences(normalized, "name: Compiler Rust lint") == 1
+        and occurrences(normalized, "name: Prepare compiler Rust suite") == 1
+        and occurrences(normalized, "name: Compiler Rust owner (\${{ matrix.scope }})") == 1
         and occurrences(normalized, "name: Compiler Rust suite") == 1
+        and occurrences(normalized, "needs: [changes, source-preflight, rust-suite-prepare, rust-suite-owners]") == 1
         and occurrences(
     normalized,
     "needs: [changes, candidate-plan, validation-support, rust-lint, clippy]\n    if:",
@@ -926,17 +929,22 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "test -x \"$test_programs/terlan-vm\"",
         "test -x \"$test_programs/terlan-native-worker\"",
         "--snapshot-test-programs target",
-        "name: Validate every compiler suite from one harness",
-        "make --no-print-directory -j5 hosted-rust-suite-check",
+        "name: Require the exact prepared cache",
+        "test \"$EXACT_CACHE_HIT\" = true",
+        "name: Validate the disjoint compiler owner",
+        "make --no-print-directory \"\${{ matrix.target }}\"",
+        "name: Require every compiler suite owner",
+        "OWNER_RESULT: \${{ needs['rust-suite-owners'].result }}",
         "name: Aggregate completed compiler coverage",
         "TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\"",
         "TERLAN_TEST_SUITE_SCOPE: library",
     ],
 )
-        and occurrences(workflow, "cache-profile: compiler-suite-ready") == 3
+        and occurrences(workflow, "cache-profile: compiler-suite-ready") == 5
         and occurrences(workflow, "name: Prime the union-feature library harness") == 1
+        and occurrences(workflow, "target: hosted-rust-library-shard-") == 8
         and not workflow.contains("name: Preserve failed support cache")
-        and not workflow.contains("matrix:\n        shard: [1, 2, 3, 4]")
+        and not workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check")
         and not workflow.contains("name: Verify compiler support cache")
         and not workflow.contains("uses: actions/cache/save@").
 
