@@ -851,10 +851,10 @@ release-status: | terlan-release-control-bootstrap
 	$(TERLAN_RELEASE_CONTROL) status "$(VERSION)"
 
 
-# Prints the release status/plan using the current local compiler
+# Writes the deterministic candidate plan using the current local compiler
 release-plan: publish-source-preflight
 	@test -x $(TERLAN_BOOTSTRAP_COMPILER) || { echo 'release planning requires the current local terlc' >&2; exit 1; }
-	$(TERLAN_RELEASE_CONTROL_SOURCE) status "$(VERSION)"
+	$(TERLAN_RELEASE_CONTROL_SOURCE) plan "$(VERSION)"
 
 
 # Predicts the release outcome after validating evidence plans are clean
