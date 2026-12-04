@@ -192,13 +192,19 @@ fn run_registered(
 
 /// Only the exact previously admitted main library belongs to the direct phase owner.
 pub(super) fn main_owner(declaration: &Value, main: &Value) -> Result<bool, PhaseFailure> {
+    if main.is_null() {
+        if declaration["package"] == "terlan" && declaration["kind"] == "lib" {
+            return Err(failure(
+                "workspace selected the main library without its admitted owner",
+            ));
+        }
+        return Ok(false);
+    }
     if main["scope"] != "declared-cargo-libtest-target-v1"
         || main["package"] != "terlan"
         || main["kind"] != "lib"
     {
-        return Err(failure(
-            "workspace requires the admitted main library owner",
-        ));
+        return Err(failure("workspace has an invalid main library owner"));
     }
     if declaration["package"] == "terlan" && declaration["kind"] == "lib" {
         if declaration != main {
