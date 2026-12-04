@@ -44,7 +44,12 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     ] {
         assert!(workflow.contains(&format!("  {job}:\n")));
     }
-    for result in ["SUPPORT_RESULT", "LIBRARY_RESULT", "WORKSPACE_RESULT"] {
+    for result in [
+        "SUPPORT_RESULT",
+        "SHARDS_RESULT",
+        "LIBRARY_RESULT",
+        "WORKSPACE_RESULT",
+    ] {
         assert!(workflow.contains(&format!("test \"${result}\" = success")));
     }
     assert_eq!(
@@ -57,6 +62,13 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     assert!(
         workflow.contains("needs: [changes, source-preflight, validation-support, library-shards]")
     );
+    assert!(workflow.contains(
+        "needs: [changes, validation-support, library-shards, library-suite, workspace-suite]"
+    ));
+    assert!(workflow.contains(
+        "if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler == 'true' }}"
+    ));
+    assert!(workflow.contains("test \"$LIBRARY_RESULT\" = skipped"));
     assert!(workflow.contains("Prime the union-feature library harness"));
     assert!(workflow.contains("Restore every admitted shard receipt"));
     assert!(workflow.contains("Aggregate complete compiler library evidence"));

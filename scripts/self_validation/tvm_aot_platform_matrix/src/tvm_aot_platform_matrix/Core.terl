@@ -848,9 +848,9 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
 ) == 1
         and occurrences(
     normalized,
-    "needs: [changes, validation-support, library-suite, workspace-suite]\n    if:",
+    "needs: [changes, validation-support, library-shards, library-suite, workspace-suite]\n    if:",
 ) == 1
-        and not normalized.contains("needs: [changes, validation-support, library-suite]\n    if:").
+        and not normalized.contains("needs: [changes, validation-support, library-shards, library-suite]\n    if:").
 
 pub release_audit_before_platform_text_valid(workflow: String): Bool ->
     occurrences(workflow, "needs: [revision, dependency-audit]") == 3.

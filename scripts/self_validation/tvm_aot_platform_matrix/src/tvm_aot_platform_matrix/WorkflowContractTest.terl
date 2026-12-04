@@ -394,8 +394,8 @@ pub source_contracts_gate_compiler_validation(): Bool ->
         and not compiler_before_platform_text_valid(
     workflow
         .replace(
-            "needs: [changes, validation-support, library-suite, workspace-suite]\n    if:",
-            "needs: [changes, validation-support, library-suite]\n    if:",
+            "needs: [changes, validation-support, library-shards, library-suite, workspace-suite]\n    if:",
+            "needs: [changes, validation-support, library-shards, library-suite]\n    if:",
         ),
 ).
 
@@ -412,8 +412,8 @@ compiler_before_platform_text_valid(workflow)
     and not compiler_before_platform_text_valid(
     windows
         .replace(
-            "needs: [changes, validation-support, library-suite, workspace-suite]\r\n    if:",
-            "needs: [changes, validation-support, library-suite]\r\n    if:",
+            "needs: [changes, validation-support, library-shards, library-suite, workspace-suite]\r\n    if:",
+            "needs: [changes, validation-support, library-shards, library-suite]\r\n    if:",
         ),
 )).
 
@@ -471,8 +471,12 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         and compiler.contains("name: Compiler support validation")
         and compiler.contains("name: Compiler library tests")
         and compiler.contains("name: Compiler workspace tests")
-        and compiler.contains("needs: [changes, validation-support, library-suite, workspace-suite]")
+        and compiler
+    .contains(
+        "needs: [changes, validation-support, library-shards, library-suite, workspace-suite]",
+    )
         and compiler.contains("SUPPORT_RESULT: \${{ needs['validation-support'].result }}")
+        and compiler.contains("SHARDS_RESULT: \${{ needs['library-shards'].result }}")
         and compiler.contains("LIBRARY_RESULT: \${{ needs['library-suite'].result }}")
         and compiler.contains("WORKSPACE_RESULT: \${{ needs['workspace-suite'].result }}")
         and not compiler.contains("run: make release-candidate-check")
