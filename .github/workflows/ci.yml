@@ -306,14 +306,17 @@ jobs:
 
       - name: Bind one immutable compiler suite toolchain
         run: |
+          orchestrator="$GITHUB_WORKSPACE/target/validation-tools/terlan-test-orchestrator"
+          target/debug/terlan-test-orchestrator --install-snapshot "$orchestrator"
+          test -x "$orchestrator"
           test_programs=$(target/debug/terlan-test-orchestrator \
             --snapshot-test-programs target)
           test -x "$test_programs/terlc"
           test -x "$test_programs/terlan-vm"
           test -x "$test_programs/terlan-native-worker"
           {
-            echo "TERLAN_RUST_ORCHESTRATOR=$GITHUB_WORKSPACE/target/debug/terlan-test-orchestrator"
-            echo "TERLAN_CARGO_METADATA_OWNER=$GITHUB_WORKSPACE/target/debug/terlan-test-orchestrator"
+            echo "TERLAN_RUST_ORCHESTRATOR=$orchestrator"
+            echo "TERLAN_CARGO_METADATA_OWNER=$orchestrator"
             echo "TERLAN_RUST_SUITE_TERLC=$test_programs/terlc"
             echo "TERLAN_RUST_SUITE_VM=$test_programs/terlan-vm"
             echo "TERLAN_RUST_SUITE_NATIVE_WORKER=$test_programs/terlan-native-worker"
