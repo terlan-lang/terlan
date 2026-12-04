@@ -311,11 +311,13 @@ jobs:
           test -x "$test_programs/terlc"
           test -x "$test_programs/terlan-vm"
           test -x "$test_programs/terlan-native-worker"
-          echo "TERLAN_RUST_ORCHESTRATOR=$GITHUB_WORKSPACE/target/debug/terlan-test-orchestrator" >> "$GITHUB_ENV"
-          echo "TERLAN_CARGO_METADATA_OWNER=$GITHUB_WORKSPACE/target/debug/terlan-test-orchestrator" >> "$GITHUB_ENV"
-          echo "TERLAN_RUST_SUITE_TERLC=$test_programs/terlc" >> "$GITHUB_ENV"
-          echo "TERLAN_RUST_SUITE_VM=$test_programs/terlan-vm" >> "$GITHUB_ENV"
-          echo "TERLAN_RUST_SUITE_NATIVE_WORKER=$test_programs/terlan-native-worker" >> "$GITHUB_ENV"
+          {
+            echo "TERLAN_RUST_ORCHESTRATOR=$GITHUB_WORKSPACE/target/debug/terlan-test-orchestrator"
+            echo "TERLAN_CARGO_METADATA_OWNER=$GITHUB_WORKSPACE/target/debug/terlan-test-orchestrator"
+            echo "TERLAN_RUST_SUITE_TERLC=$test_programs/terlc"
+            echo "TERLAN_RUST_SUITE_VM=$test_programs/terlan-vm"
+            echo "TERLAN_RUST_SUITE_NATIVE_WORKER=$test_programs/terlan-native-worker"
+          } >> "$GITHUB_ENV"
 
       - name: Validate every compiler suite from one harness
         run: make --no-print-directory -j5 hosted-rust-suite-check
