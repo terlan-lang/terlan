@@ -65,6 +65,14 @@ commands(): Json ->
         .put("prediction", Json.string("make release-predict"))
         .put("publication", Json.string("make publish")).
 
+stages(): Json ->
+    Json.object()
+        .put("local_validation", Json.string("release-candidate-check"))
+        .put("prediction", Json.string("release-predict"))
+        .put("preparation", Json.string("publish-prepare"))
+        .put("publication", Json.string("publish-upload"))
+        .put("tag_publication", Json.string("publish-tag")).
+
 budgets(): Json ->
     Json.object()
         .put("ordinary_target_seconds", Json.int(600))
@@ -88,9 +96,24 @@ pub build(root: String, revision: String, tree: String, version: String): Result
                     .put("features", Json.array().push(Json.string("validation-union")))
                     .put("targets", targets())
                     .put("commands", commands())
+                    .put("stages", stages())
                     .put("budgets", budgets())
                     .put("publication_rebuilds", Json.bool(false)),
             )
+    }.
+
+/**
+ * Resolves one canonical Make target from a verified candidate plan.
+ */
+pub target(document: Json, stage: String): Result[String, String] ->
+    case document.get("stages") {
+        Err(_reason) -> Err("release candidate plan has no executable stages");
+        Ok(executable) ->
+            let selected = Support.text(executable, stage);
+            if {
+                selected == "" -> Err(String.concat(["unknown release candidate stage: ", stage]));
+                true -> Ok(selected)
+            }
     }.
 
 /**

@@ -257,17 +257,40 @@ wait(
             }
     }.
 
+verified_candidate_target(
+    revision: String,
+    version: String,
+    plan_stage: String,
+    path: String,
+): Result[String, String] ->
+    when {
+        Ok(tree) <- Support.run("git", ["rev-parse", String.append(revision, "^{tree}")], 30_000);
+        Ok(_verified) <- CandidatePlan.verify(".", path, revision, tree, version);
+        Ok(document) <- CandidatePlan.build(".", revision, tree, version);
+        Ok(target) <- CandidatePlan.target(document, plan_stage)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    Ok(target).
+
 stage(
     document: Json,
     name: String,
     next: String,
-    target: String,
+    plan_stage: String,
     version: String,
 ): Result[Json, String] ->
     let revision = Support.text(document, "revision");
     let current = document.put("state", Json.string(name)).put("next_action", Json.string(next));
     when {
         Ok(_guarded) <- guard(revision);
+        Ok(target) <-
+            verified_candidate_target(
+                revision,
+                version,
+                plan_stage,
+                "target/quality/release-candidate-plan.json",
+            );
         Ok(_announced) <- announce(current)
     } else {
         Err(reason) -> Err(reason)
@@ -302,7 +325,7 @@ publish(document: Json, version: String): Result[Unit, String] ->
                     document,
                     "preparing",
                     "verify downloaded artifacts and prepare the candidate",
-                    "publish-prepare",
+                    "preparation",
                     version,
                 );
             Ok(_published) <-
@@ -311,8 +334,8 @@ publish(document: Json, version: String): Result[Unit, String] ->
                     "publishing",
                     "verify and upload the prepared candidate",
                     if {
-                        argument(0, "") == "publish-tag" -> "publish-tag";
-                        true -> "publish-upload"
+                        argument(0, "") == "publish-tag" -> "tag_publication";
+                        true -> "publication"
                     },
                     version,
                 );
@@ -347,6 +370,29 @@ verify_candidate_plan(revision: String, version: String, path: String): Result[U
         Err(reason) -> Err(reason)
     };
     Ok(Unit).
+
+execute_candidate_plan(
+    revision: String,
+    version: String,
+    plan_stage: String,
+    path: String,
+): Result[Unit, String] ->
+    when {
+        Ok(_guarded) <- guard_candidate(revision);
+        Ok(target) <- verified_candidate_target(revision, version, plan_stage, path);
+        Ok(output) <-
+            Support.run(
+                "make",
+                ["--no-print-directory", target, String.append("VERSION=", version)],
+                if {
+                    plan_stage == "preparation" -> 18_000_000;
+                    true -> 3_600_000
+                },
+            )
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    (let _printed = println(output); Ok(Unit)).
 
 guard_candidate(revision: String): Result[Unit, String] ->
     when {
@@ -387,6 +433,12 @@ if {
         version,
         argument(2, "target/quality/release-candidate-plan.json"),
     );
+    command == "execute-plan" -> execute_candidate_plan(
+        revision,
+        version,
+        argument(2, ""),
+        argument(3, "target/quality/release-candidate-plan.json"),
+    );
     command == "submit" -> case wait_seconds() {
         Ok(seconds) -> Submit.run(argument(2, ""), version, seconds);
         Err(reason) -> Err(reason)
@@ -411,6 +463,7 @@ if {
     command == "publish" or command == "wait" or command == "publish-tag" -> when {
         Ok(seconds) <- wait_seconds();
         Ok(_guarded) <- guard(revision);
+        Ok(_planned) <- candidate_plan(revision, version);
         Ok(initial) <- observe(revision, version);
         Ok(_reported) <- announce(initial);
         Ok(ready) <-
@@ -428,7 +481,7 @@ if {
         true -> Ok(Unit)
     };
     true -> Err(
-        "usage: Release.terls plan|verify-plan|status|predict|wait|publish|publish-tag|submit <version> [plan path or validated revision] (or self-test)",
+        "usage: Release.terls plan|verify-plan|execute-plan|status|predict|wait|publish|publish-tag|submit <version> [stage, plan path, or validated revision] (or self-test)",
     )
 }).
 
