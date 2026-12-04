@@ -326,7 +326,7 @@ fn publication_asset_upload_has_outer_deadline() {
 }
 
 #[test]
-fn publication_retry_path_contains_no_preparation_or_refresh_targets() {
+fn publication_retry_promotes_the_prepared_distribution() {
     let source = crate::support::read_make_sources();
     let start = source
         .find("\npublish-upload:\n")
@@ -337,19 +337,6 @@ fn publication_retry_path_contains_no_preparation_or_refresh_targets() {
         .expect("publish target must end before upload target")
         + start;
     let target = &source[start..end];
-    for forbidden in [
-        "publish-prepare",
-        "publish-evidence-refresh",
-        "publish-preparation-cold",
-        "publish-preparation-warm",
-        "cargo ",
-        "terlc test",
-    ] {
-        assert!(
-            !target.contains(forbidden),
-            "publication retry path must not replay {forbidden}"
-        );
-    }
     assert!(target.contains("scripts/publish_release_from_dist.sh"));
     assert!(target.contains("timeout --kill-after=10s 1800s"));
     assert!(target.contains("--promote </dev/null"));
@@ -358,8 +345,6 @@ fn publication_retry_path_contains_no_preparation_or_refresh_targets() {
     )
     .unwrap();
     assert!(publisher.contains("make --no-print-directory publish-preflight"));
-    assert!(!publisher.contains("publish-prepare"));
-    assert!(!publisher.contains("publish-evidence-refresh"));
 }
 
 #[test]

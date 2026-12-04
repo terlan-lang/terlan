@@ -83,17 +83,7 @@ pub unrelated_documents_do_not_require_lean(): Bool ->
 
 @test
 pub syntax_test_changes_include_cross_phase_contracts(): Bool ->
-    Plan.lanes(["crates/terlan/src/compiler/syntax/lexer_test.rs"]) == [
-    "shell",
-    "native-bindings",
-    "proofs",
-    "clippy",
-    "rust-reports",
-    "summaries",
-    "syntax",
-    "phase",
-    "editor",
-].
+    Plan.execution_lanes(["crates/terlan/src/compiler/syntax/lexer_test.rs"]) == ["shell", "clippy", "syntax", "phase", "rust-reports"].
 
 @test
 pub formatter_changes_use_one_owned_validation_lane(): Bool ->
@@ -195,7 +185,6 @@ pub specialized_integration_tests_require_their_owning_environment(): Bool ->
         "scripts/self_validation/AcceleratorTargetAdmissionTest.terl",
         "scripts/self_validation/AcceleratorValueContractTest.terl",
         "scripts/self_validation/AngularTsIntegrationTest.terl",
-        "scripts/self_validation/CallableSyntaxCleanupTest.terl",
         "scripts/self_validation/CudaPackageContractTest.terl",
         "scripts/self_validation/JsonEvidenceContractTest.terl",
         "scripts/self_validation/release_promotion/src/release_promotion/ReadinessTest.terl",
@@ -214,7 +203,6 @@ pub specialized_integration_tests_require_their_owning_environment(): Bool ->
     "scripts/self_validation/AcceleratorTargetAdmissionTest.terl",
     "scripts/self_validation/AcceleratorValueContractTest.terl",
     "scripts/self_validation/AngularTsIntegrationTest.terl",
-    "scripts/self_validation/CallableSyntaxCleanupTest.terl",
     "scripts/self_validation/CudaPackageContractTest.terl",
     "scripts/self_validation/JsonEvidenceContractTest.terl",
     "scripts/self_validation/release_promotion/src/release_promotion/ReadinessTest.terl",
@@ -371,6 +359,43 @@ pub multiple_command_owners_keep_exact_test_lanes(): Bool ->
 @test
 pub test_command_changes_use_their_owned_tests(): Bool ->
     Plan.lanes(["crates/terlan/src/commands/test/coverage.rs"]) == ["shell", "clippy", "rust-reports", "commands-test"].
+
+@test
+pub quality_changes_use_their_owned_tests(): Bool ->
+    Plan.execution_lanes(["crates/terlan/src/quality/example_test.rs"]) == ["shell", "clippy", "quality", "rust-reports"].
+
+@test
+pub proof_test_changes_avoid_the_workspace_superset(): Bool ->
+    Plan.execution_lanes(["crates/terlan/src/quality/lean_proof_repro_test.rs"]) == ["shell", "clippy", "quality", "rust-reports"]
+        and Plan.execution_lanes(["crates/terlan/src/quality/lean_proof_repro.rs"]) == ["shell", "clippy", "workspace", "proofs", "rust-reports"].
+
+@test
+pub native_boundary_test_changes_avoid_the_workspace_superset(): Bool ->
+    Plan.execution_lanes(
+    [
+        "crates/terlan/src/runtime/native_boundary/metadata_test.rs",
+        "crates/terlan/src/runtime/native_boundary/dispatch_test/value.rs",
+    ],
+) == ["shell", "clippy", "runtime", "rust-reports"]
+        and Plan.execution_lanes(["crates/terlan/src/runtime/native_boundary/dispatch/value.rs"]) == ["shell", "clippy", "workspace", "proofs", "rust-reports"].
+
+@test
+pub mixed_test_only_changes_avoid_the_workspace_superset(): Bool ->
+    let lanes =
+        Plan.execution_lanes(
+            [
+                "crates/terlan/src/compiler/syntax/ebnf_test.rs",
+                "crates/terlan/src/quality/lean_proof_repro_test.rs",
+                "crates/terlan/src/runtime/native_boundary/metadata_test.rs",
+                "crates/terlan/src/runtime/native_boundary/dispatch_test/value.rs",
+                "crates/terlan/src/commands/emit_js/js_bindings_test.rs",
+            ],
+        );
+    not contains_lane(lanes, "workspace")
+        and contains_lane(lanes, "syntax")
+        and contains_lane(lanes, "quality")
+        and contains_lane(lanes, "runtime")
+        and contains_lane(lanes, "commands-emit-js").
 
 @test
 pub interface_cache_changes_use_bounded_owned_tests(): Bool ->

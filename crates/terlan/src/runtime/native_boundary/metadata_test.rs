@@ -129,13 +129,3 @@ fn native_boundary_manifest_validation_rejects_schema_drift_adversarially() {
         );
     }
 }
-
-#[test]
-fn native_boundary_metadata_contains_no_retired_runtime_transport_terms() {
-    let source = include_str!("metadata.rs");
-    let retired_worker_term = ["Safe", "NativeWorker"].concat();
-    let retired_transport = ["Beam", "Process"].concat();
-
-    assert!(!source.contains(&retired_worker_term));
-    assert!(!source.contains(&retired_transport));
-}

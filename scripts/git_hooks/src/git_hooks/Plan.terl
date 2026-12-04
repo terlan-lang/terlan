@@ -34,16 +34,16 @@ pub artifact_bootstrap(paths: List[String]): Bool ->
         or affected(paths, "scripts/build_typed_validator.sh", "").
 
 pub grammar(paths: List[String]): Bool ->
-    syntax_contract(paths) or affected(paths, "scripts/self_validation/EbnfValidator.terls", "").
+    syntax_authority(paths) or affected(paths, "scripts/self_validation/EbnfValidator.terls", "").
 
 pub js_bindings(paths: List[String]): Bool ->
-    syntax_contract(paths)
+    syntax_authority(paths)
         or affected(paths, "std/js/", "")
         or affected(paths, "scripts/self_validation/JsBindingsDriftTest.terl", "")
         or affected(paths, "crates/terlan/src/commands/bind/ts_", "").
 
 pub negative_api(paths: List[String]): Bool ->
-    syntax_contract(paths)
+    syntax_authority(paths)
         or compiler(paths)
         or affected(paths, "std/core/", "")
         or affected(paths, "std/io/", "")
@@ -261,6 +261,9 @@ pub runtime(paths: List[String]): Bool ->
         or affected(paths, "crates/terlan/src/runtime.rs", "")
         or affected(paths, "crates/terlan/src/vm/", ".rs").
 
+pub quality(paths: List[String]): Bool ->
+    affected(paths, "crates/terlan/src/quality/", ".rs").
+
 pub workspace(paths: List[String]): Bool ->
     general_fixtures(paths) or non_owned_rust(paths).
 
@@ -353,6 +356,7 @@ non_owned_rust(paths: List[String]): Bool ->
     and not String.starts_with(path, "crates/terlan/src/runtime/")
     and path != "crates/terlan/src/runtime.rs"
     and not String.starts_with(path, "crates/terlan/src/vm/")
+    and not String.starts_with(path, "crates/terlan/src/quality/")
     and path != "crates/terlan/build.rs"
     and not String.starts_with(path, "crates/terlan-test-orchestrator/")
     and not String.starts_with(path, "crates/terlan-native-planning/")
@@ -501,11 +505,27 @@ syntax_contract_sources(paths: List[String]): Bool ->
                 or syntax_contract_sources(rest)
     }.
 
+syntax_authority(paths: List[String]): Bool ->
+    syntax_authority_sources(paths)
+        or affected(paths, "docs/grammar/", "")
+        or affected(paths, "tree-sitter-terlan/", "").
+
+syntax_authority_sources(paths: List[String]): Bool ->
+    case paths {
+        [] -> false;
+        [path | rest] ->
+            String.starts_with(path, "crates/terlan/src/compiler/syntax/")
+    and not String.starts_with(path, "crates/terlan/src/compiler/syntax/build_support/")
+    and not String.starts_with(path, "crates/terlan/src/compiler/syntax/formatter")
+    and not String.ends_with(path, "_test.rs")
+                or syntax_authority_sources(rest)
+    }.
+
 formatter(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/compiler/syntax/formatter", "").
 
 pub native_bindings(paths: List[String]): Bool ->
-    syntax_contract(paths)
+    syntax_authority(paths)
         or affected(paths, "crates/terlan/src/commands/bind/", "")
         or affected(paths, "crates/terlan/src/runtime/vm/package_native_helper", "")
         or affected(paths, "crates/terlan/src/runtime/native_boundary/adapter_abi", "")
@@ -612,7 +632,7 @@ pub phase(paths: List[String]): Bool ->
         or affected(paths, "tests/fixtures/phase_contract/", "").
 
 pub editor(paths: List[String]): Bool ->
-    syntax_contract(paths) or affected(paths, "editors/", "").
+    syntax_authority(paths) or affected(paths, "editors/", "").
 
 pub typed_css(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/commands/build/css.rs", "")
@@ -732,7 +752,7 @@ pub reports(paths: List[String]): Bool ->
         or affected(paths, "scripts/git_hooks/rust_reports.sh", "").
 
 summary_compiler_inputs(paths: List[String]): Bool ->
-    syntax_contract(paths)
+    syntax_authority(paths)
         or affected(paths, "crates/terlan/src/compiler/hir/", "")
         or affected(paths, "crates/terlan/src/formal_pipeline/", "")
         or affected(paths, "crates/terlan/src/terlan_hir.rs", "")
@@ -750,17 +770,36 @@ pub summaries(paths: List[String]): Bool ->
         or affected(paths, "scripts/git_hooks/stdlib_summaries.sh", "").
 
 pub proofs(paths: List[String]): Bool ->
-    syntax_contract(paths)
+    syntax_authority(paths)
         or affected(paths, "proofs/lean/", "")
         or affected(paths, "docs/compiler/", "")
         or affected(paths, "docs/runtime/", "")
         or stdlib_proof_input(paths)
-        or affected(paths, "crates/terlan/src/runtime/native_boundary/", "")
-        or affected(paths, "crates/terlan/src/quality/lean_proof", "")
+        or native_boundary_proof_implementation(paths)
+        or lean_proof_implementation(paths)
         or affected(paths, "crates/terlan/src/backends/wasm/README.md", "")
         or affected(paths, "scripts/self_validation/LeanProof", "")
         or affected(paths, "scripts/self_validation/LalrpopGrammarContractTest.terl", "")
         or affected(paths, "scripts/git_hooks/proofs.sh", "").
+
+lean_proof_implementation(paths: List[String]): Bool ->
+    case paths {
+        [] -> false;
+        [path | rest] ->
+            String.starts_with(path, "crates/terlan/src/quality/lean_proof")
+    and not String.ends_with(path, "_test.rs")
+                or lean_proof_implementation(rest)
+    }.
+
+native_boundary_proof_implementation(paths: List[String]): Bool ->
+    case paths {
+        [] -> false;
+        [path | rest] ->
+            String.starts_with(path, "crates/terlan/src/runtime/native_boundary/")
+    and not String.ends_with(path, "_test.rs")
+    and not String.contains(path, "/dispatch_test/")
+                or native_boundary_proof_implementation(rest)
+    }.
 
 stdlib_proof_input(paths: List[String]): Bool ->
     case paths {
@@ -830,6 +869,11 @@ pub lanes(paths: List[String]): List[String] ->
             runtime(paths) -> ["runtime"];
             true -> List[String]()
         };
+    let quality_rust =
+        if {
+            quality(paths) -> ["quality"];
+            true -> List[String]()
+        };
     let workspace_rust =
         if {
             workspace(paths) -> ["workspace"];
@@ -846,7 +890,10 @@ pub lanes(paths: List[String]): List[String] ->
                         command_rust,
                         append(
                             cli_rust,
-                            append(compiler_rust, append(runtime_rust, workspace_rust)),
+                            append(
+                                compiler_rust,
+                                append(runtime_rust, append(quality_rust, workspace_rust)),
+                            ),
                         ),
                     ),
                 ),
@@ -982,6 +1029,7 @@ workspace_test_subset(lane: String): Bool ->
         or lane == "syntax"
         or lane == "phase"
         or lane == "runtime"
+        or lane == "quality"
         or lane == "cli-integration"
         or lane == "native-reachability"
         or lane == "native-planning"
@@ -1032,6 +1080,7 @@ test_lane_priority(): List[String] ->
         "syntax",
         "phase",
         "runtime",
+        "quality",
         "workspace",
         "native-reachability",
         "native-planning",

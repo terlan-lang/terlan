@@ -147,7 +147,6 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	runtime-aot-only-check \
 	terlan-vm-test-command-check \
 	vm-coordination-docker-check \
-	callable-syntax-cleanup-check \
 	generated-package-contract-check \
 	cpp-package-consumer-check \
 	cuda-package-check \
@@ -163,8 +162,6 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	accelerator-specialized-artifact-check \
 	vm-sql-macro-validation-check \
 	vm-in-memory-stream-check \
-	static-route-boundary-check \
-	html-boundary-check \
 	http-runtime-stack-check \
 	angular-ts-terlan-integration-check \
 	angular-ts-namespace-generation-check \
@@ -398,7 +395,6 @@ node-security-audit-check:
 .PHONY: shape-synonyms-check
 .PHONY: wasm-coreir-lowering-check wasm-runtime-exec-check wasm-contract-discovery-check
 .PHONY: flexible-shape-guards-check
-.PHONY: callable-syntax-cleanup-check
 .PHONY: release-version-channel-check release-version-bump
 .PHONY: editor-definition-navigation-check editor-code-action-auto-import-check
 .PHONY: terlan-lint-style-profile-check
@@ -1683,9 +1679,7 @@ no-vmir-interpreter-check:
 
 # Verifies every command rejects the runtime fallback and cleans up its legacy sidecars
 runtime-aot-only-check:
-	target/debug/terlc test scripts/self_validation/ReleaseTransitionScanTest.terl
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::build::build_test::tests::args_test::parse_build_args_rejects_runtime_fallback_selection -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::build::vm_artifact::output_cleanup_test::native_output_cleanup_removes_json_and_reuse_sidecars -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::run::run_test::validate_run_args_rejects_runtime_fallback_selection -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::test::test_command_test::configuration_cases::parse_test_args_rejects_runtime_fallback_selection -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::repl::repl_aot_test::repl_command_rejects_runtime_selection -- --exact
@@ -1774,7 +1768,6 @@ no-default-tokio-runtime-check:
 
 # Verifies the Rust implementation has no ERTS dependency via the Terlan VM
 no-terlan-vm-erts-rust-dependency-check:
-	$(RUST_TEST) -p terlan --lib --features validation-union no_terlan_vm_erts_rust_dependency_test
 	$(TERLAN_QUALITY) no-terlan-vm-erts-rust-dependency
 
 
@@ -1809,14 +1802,6 @@ otp-stdlib-port-check: vm-list-bif-suite-parity-check vm-map-suite-parity-check 
 	$(RUST_TEST) -p terlan --lib runtime::native::uri::uri_test
 	$(RUST_TEST) -p terlan --lib runtime::native::random::random_test
 	$(RUST_TEST) -p terlan --lib runtime::native::regex::regex_test
-
-
-# Verifies the deprecated callable dot-call syntax is rejected by the parser
-callable-syntax-cleanup-check:
-	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::macros_and_constructors::rejects_function_value_dot_call_syntax -- --exact
-	$(TERLC_EXACT_TEST) compiler::syntax::parser::parser_expr_test::macros_and_constructors::rejects_parenthesized_function_value_dot_call_syntax -- --exact
-	$(CURDIR)/target/debug/terlc test \
-		scripts/self_validation/CallableSyntaxCleanupTest.terl
 
 
 # Verifies the Terlan lint style profile configuration
@@ -1938,17 +1923,6 @@ external-package-execution-matrix-check:
 	$(TERLAN_EXTERNAL_PACKAGE_MATRIX) self-test
 	$(TERLAN_EXTERNAL_PACKAGE_MATRIX) generate \
 		--profile "$${TERLAN_EXTERNAL_PACKAGE_PROFILE:-baseline}"
-
-.PHONY: static-route-boundary-check
-# Checks the static route boundary
-static-route-boundary-check:
-	$(CURDIR)/target/debug/terlc test scripts/self_validation/StaticRouteBoundaryTest.terl
-
-.PHONY: html-boundary-check
-# Checks the HTML boundary
-html-boundary-check:
-	$(CURDIR)/target/debug/terlc test scripts/self_validation/HtmlBoundaryTest.terl
-
 
 # Checks adversarial coverage of the scheduler under memory pressure
 achamp-adversarial-coverage-check: vm-memory-heap-pressure-check

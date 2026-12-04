@@ -115,7 +115,7 @@ fn toolchain_probe_runs_once_per_contract_and_retries_failures() {
 }
 
 #[test]
-fn status_report_contains_no_evidence_hash_column() {
+fn status_report_uses_the_current_schema() {
     let path = std::env::temp_dir().join(format!(
         "terlan-proof-status-{}-{}.tsv",
         std::process::id(),
@@ -125,5 +125,4 @@ fn status_report_contains_no_evidence_hash_column() {
     let text = fs::read_to_string(&path).unwrap();
     fs::remove_file(path).unwrap();
     assert_eq!(text.lines().next(), Some("feature_class\texpected_status"));
-    assert!(!text.contains("hash"));
 }

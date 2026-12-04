@@ -54,7 +54,6 @@ const REQUIRED_INVENTORY_PATHS: &[&str] = &[
     "crates/terlan/src/commands/repl",
     "crates/terlan/src/commands/serve",
     "crates/terlan/src/validation/target_profile",
-    "scripts/self_validation/HttpRuntimeStackTest.terl",
 ];
 
 const CLOSED_DEFAULT_RELEASE_ROWS: &[&str] = &[
@@ -103,7 +102,6 @@ const SELECTED_SURFACES: &[&str] = &[
     "scripts/self_validation/NativeArtifactsTest.terl",
     "crates/terlan/src/commands/emit_native_metadata",
     "scripts/self_validation/RepositoryValidation.terls",
-    "scripts/self_validation/HttpRuntimeStackTest.terl",
 ];
 
 const OTP_MARKERS: &[&str] = &[

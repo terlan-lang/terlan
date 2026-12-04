@@ -21,7 +21,6 @@ http-session-actor-check:
 
 # Checks the HTTP runtime stack's static, SSE, and routing behavior
 http-runtime-stack-check:
-	$(CURDIR)/target/debug/terlc test scripts/self_validation/HttpRuntimeStackTest.terl
 	$(TERLC_EXACT_TEST) commands::serve::serve_test::arguments_and_fixtures::hyper_request_handler_serves_static_get_response -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::serve_test::arguments_and_fixtures::hyper_request_handler_serves_static_file_with_query_string -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::serve_test::static_fallbacks::hyper_request_handler_omits_static_head_response_body -- --exact

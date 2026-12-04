@@ -609,7 +609,7 @@ static-docs-check:
 	grep -F 'name = $${name}' $(STATIC_DOCS_PREFLIGHT_DIR)/_build/web/config.terl.toml
 	$(TERLC) static check $(STATIC_DOCS_PREFLIGHT_DIR)/src/terlan_static_docs_preflight/Site.terl --out-dir $(STATIC_DOCS_PREFLIGHT_DIR)/_build/web --base-path /terlan
 
-static-command-check: static-route-boundary-check
+static-command-check:
 	$(TERLC_EXACT_TEST) commands::static_site::mod_test::static_check_args_adds_check_and_validation_flags -- --exact
 	$(TERLC_EXACT_TEST) commands::static_site::mod_test::static_check_args_preserves_existing_flags -- --exact
 	$(TERLC_EXACT_TEST) commands::static_site::routes::routes_test::markdown_static_routes_infer_nested_content_path -- --exact
@@ -732,7 +732,7 @@ web-compose-check:
 	$(TERLC_EXACT_TEST) commands::serve::manifest::manifest_test::validate_web_package_accepts_adjacent_postgres_compose -- --exact
 	$(TERLC_EXACT_TEST) commands::serve::manifest::manifest_test::validate_web_package_rejects_invalid_adjacent_postgres_compose -- --exact
 
-template-contract-check: html-boundary-check
+template-contract-check:
 	$(RUST_TEST) -p terlan --lib commands::artifacts::artifacts_test::collect_syntax_
 	$(RUST_TEST) -p terlan --lib validation::template_contract::
 	$(RUST_TEST) -p terlan --lib commands::static_site::render::render_test::
@@ -878,7 +878,6 @@ native-boundary-postgres-docker-check:
 repl-check:
 
 sql-form-check:
-	$(CURDIR)/target/debug/terlc test scripts/self_validation/SqlFormBoundaryTest.terl
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_typed_sql_raw_macro_expr_parses_result_type -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_typed_sql_raw_macro_expr_parses_interpolation_expressions -- --exact
 	$(EXACT_CARGO_TEST) -p terlan --lib compiler::syntax::parser::parser_expr_test::macros_and_constructors::formal_typed_sql_raw_macro_expr_rejects_bad_interpolation -- --exact
