@@ -53,9 +53,9 @@ fn suite_program_overrides_are_explicit_and_fall_back_to_debug_outputs() {
 }
 
 #[test]
-fn production_plan_uses_four_bounded_library_owners() {
+fn production_plan_uses_eight_bounded_library_owners() {
     let phases = test_phases(false);
-    assert_eq!(phases, super::phase_plan::compact_test_phases(false));
+    let compact = super::phase_plan::compact_test_phases(false);
 
     assert_eq!(
         phases
@@ -63,6 +63,13 @@ fn production_plan_uses_four_bounded_library_owners() {
             .filter(|phase| phase.name.starts_with("Terlan library shard "))
             .count(),
         super::phase_plan::LIBRARY_SHARD_COUNT
+    );
+    assert_eq!(
+        compact
+            .iter()
+            .filter(|phase| phase.name.starts_with("Terlan library shard "))
+            .count(),
+        super::phase_plan::COMPACT_LIBRARY_SHARD_COUNT
     );
     assert!(!phases
         .iter()
@@ -117,7 +124,7 @@ fn hosted_library_shard_scopes_are_disjoint_canonical_owners() {
         .unwrap();
         assert_eq!(selected, vec![shards[index - 1].clone()]);
     }
-    for scope in ["library-shard-0", "library-shard-5", "library-shard-x"] {
+    for scope in ["library-shard-0", "library-shard-9", "library-shard-x"] {
         assert!(super::phase_plan::selected_test_phases(
             false,
             None,

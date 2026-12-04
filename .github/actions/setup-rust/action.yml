@@ -203,6 +203,7 @@ runs:
         restore-keys: |
           terlan-rust-artifacts-v4-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
           terlan-rust-artifacts-v4-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
+          terlan-rust-artifacts-v3-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
 
     - name: Restore compiled Rust artifacts without saving
       if: inputs.cache-build == 'true' && inputs.cache-save == 'false'
@@ -214,6 +215,7 @@ runs:
         restore-keys: |
           terlan-rust-artifacts-v4-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
           terlan-rust-artifacts-v4-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
+          terlan-rust-artifacts-v3-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
 
     - name: Refresh exact compiled artifact timestamps
       if: inputs.cache-build == 'true' && (steps.compiled-rust-cache.outputs.cache-hit == 'true' || steps.compiled-rust-restore.outputs.cache-hit == 'true')

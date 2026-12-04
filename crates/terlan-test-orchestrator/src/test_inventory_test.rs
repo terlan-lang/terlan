@@ -365,6 +365,11 @@ fn one_hosted_library_shard_retains_complete_canonical_ownership() {
     ]);
     let ownership = crate::phase_plan::terlan_library_shards();
     let selected = vec![ownership[0].clone()];
+    let first_shard_names = all
+        .iter()
+        .step_by(crate::phase_plan::LIBRARY_SHARD_COUNT)
+        .cloned()
+        .collect::<BTreeSet<_>>();
     let expected = validate_with_ownership(
         &all,
         &BTreeSet::new(),
@@ -376,16 +381,13 @@ fn one_hosted_library_shard_retains_complete_canonical_ownership() {
     .unwrap();
 
     assert_eq!(expected.len(), 1);
-    assert_eq!(
-        expected[ownership[0].name].passed,
-        names(&["unit_a", "unit_e"])
-    );
+    assert_eq!(expected[ownership[0].name].passed, first_shard_names);
 }
 
 #[test]
 fn external_library_coverage_replaces_internal_shard_ownership() {
-    let external = canonical_ownership_phases(true);
-    let internal = canonical_ownership_phases(false);
+    let external = canonical_ownership_phases(true, None).unwrap();
+    let internal = canonical_ownership_phases(false, None).unwrap();
 
     assert!(!external
         .iter()

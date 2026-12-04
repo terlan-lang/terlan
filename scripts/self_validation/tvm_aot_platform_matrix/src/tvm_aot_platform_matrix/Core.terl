@@ -898,6 +898,7 @@ pub compiled_cache_text_valid(action: String): Bool ->
         "TERLAN_CACHE_SOURCE",
         "steps.compiled-source-identity.outputs.value",
         "terlan-rust-artifacts-v4-",
+        "terlan-rust-artifacts-v3-\${{ steps.compiled-cache-scope.outputs.value }}-\${{ runner.os }}-\${{ runner.arch }}-\${{ inputs.toolchain }}-\${{ inputs.cache-profile }}-\${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-",
         "restore-keys:",
         "Refresh exact compiled artifact timestamps",
         "steps.compiled-rust-cache.outputs.cache-hit == 'true'",

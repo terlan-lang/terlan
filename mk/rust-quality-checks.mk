@@ -39,7 +39,7 @@ rust-incremental-cache-prune:
 # Runs the disjoint hosted compiler suites against one prepared Cargo tree.
 TERLAN_HOSTED_RUST_REPORT_DIR ?= $(CURDIR)/target/quality/rust-test-suite-hosted
 TERLAN_HOSTED_RUST_RECEIPT_DIR ?= $(CURDIR)/target/validation-results/rust-phases
-TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4
+TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8
 TERLAN_HOSTED_RUST_SHARD_TARGETS := $(addprefix hosted-rust-library-shard-,$(TERLAN_HOSTED_RUST_SHARDS))
 
 .PHONY: hosted-rust-suite-check hosted-rust-workspace-check $(TERLAN_HOSTED_RUST_SHARD_TARGETS)
