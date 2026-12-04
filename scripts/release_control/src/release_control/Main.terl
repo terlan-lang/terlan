@@ -3,7 +3,7 @@
  */
 module release_control.Main.
 
-import release_control.{Acceptance, Fixtures, Status, Submit, Support, Tag, Tests, Version}.
+import release_control.{Acceptance, CandidatePlan, Fixtures, Status, Submit, Support, Tag, Tests, Version}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -326,6 +326,18 @@ publish(document: Json, version: String): Result[Unit, String] ->
         }
     }.
 
+candidate_plan(revision: String, version: String): Result[Unit, String] ->
+    when {
+        Ok(_guarded) <- guard_main(revision);
+        Ok(tree) <- Support.run("git", ["rev-parse", String.append(revision, "^{tree}")], 30_000);
+        Ok(document) <- CandidatePlan.build(".", revision, tree, version);
+        Ok(_written) <- CandidatePlan.write(".", document);
+        Ok(source) <- Support.render(document)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    (let _printed = println(source); Ok(Unit)).
+
 run(command: String, version: String): Result[Unit, String] ->
     when {
         true <- Version.valid(version)
@@ -338,25 +350,28 @@ run(command: String, version: String): Result[Unit, String] ->
     Err(reason) -> Err(reason)
 };
 if {
+    command == "plan" -> candidate_plan(revision, version);
     command == "submit" -> case wait_seconds() {
         Ok(seconds) -> Submit.run(argument(2, ""), version, seconds);
         Err(reason) -> Err(reason)
     };
-    command == "status" or command == "predict" -> case Status.collect(revision, version) {
-        Err(reason) -> Err(reason);
-        Ok(document) ->
-            when {
-                Ok(_saved) <- save(document);
-                Ok(source) <- Support.render(document)
-            } else {
-                Err(reason) -> Err(reason)
-            };
-            (let _printed = println(source);
+    command == "status" or command == "predict" -> when {
+        Ok(_planned) <- candidate_plan(revision, version);
+        Ok(document) <- Status.collect(revision, version)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    (when {
+    Ok(_saved) <- save(document);
+    Ok(source) <- Support.render(document)
+} else {
+    Err(reason) -> Err(reason)
+};
+(let _printed = println(source);
 if {
     command == "status" or Status.publishable(document) -> Ok(Unit);
     true -> Err(String.append("publication prediction: ", Support.text(document, "next_action")))
-})
-    };
+}));
     command == "publish" or command == "wait" or command == "publish-tag" -> when {
         Ok(seconds) <- wait_seconds();
         Ok(_guarded) <- guard(revision);
@@ -377,7 +392,7 @@ if {
         true -> Ok(Unit)
     };
     true -> Err(
-        "usage: Release.terls status|predict|wait|publish|publish-tag|submit <version> [validated revision] (or self-test)",
+        "usage: Release.terls plan|status|predict|wait|publish|publish-tag|submit <version> [validated revision] (or self-test)",
     )
 }).
 

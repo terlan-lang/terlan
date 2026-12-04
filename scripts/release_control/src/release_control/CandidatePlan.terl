@@ -1,0 +1,131 @@
+/**
+ * Deterministic inputs and execution contract for one release candidate.
+ */
+module release_control.CandidatePlan.
+
+import release_control.Support.
+import std.core.Result.{Err, Ok}.
+import std.core.{Int, String}.
+import std.crypto.Hash.
+import std.data.Json.
+import std.io.{Directory, File}.
+import std.time.Clock.
+
+import type std.core.Result.
+import type std.data.Json.
+
+input_paths(): List[String] ->
+    [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "Makefile",
+        "mk/release-publish.mk",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml",
+        ".github/workflows/publish.yml",
+    ].
+
+child(root: String, path: String): String ->
+    if {
+        root == "." -> path;
+        true -> String.concat([root, "/", path])
+    }.
+
+input_row(path: String, digest: String): Json ->
+    Json.object().put("path", Json.string(path)).put("sha256", Json.string(digest)).
+
+hash_inputs(root: String, paths: List[String], rows: Json): Result[Json, String] ->
+    case paths {
+        [] -> Ok(rows);
+        [path | rest] ->
+            case Hash.sha256_file(child(root, path)) {
+                Err(reason) ->
+                    Err(
+                        String.concat(
+                            ["cannot hash release-plan input ", path, ": ", reason.message],
+                        ),
+                    );
+                Ok(digest) -> hash_inputs(root, rest, rows.push(input_row(path, digest)))
+            }
+    }.
+
+targets(): Json ->
+    Json.array()
+        .push(Json.string("linux-x86_64"))
+        .push(Json.string("linux-aarch64"))
+        .push(Json.string("macos-x86_64"))
+        .push(Json.string("macos-aarch64"))
+        .push(Json.string("windows-x86_64"))
+        .push(Json.string("windows-aarch64")).
+
+commands(): Json ->
+    Json.object()
+        .put("local_validation", Json.string("make release-candidate-check"))
+        .put("prediction", Json.string("make release-predict"))
+        .put("publication", Json.string("make publish")).
+
+budgets(): Json ->
+    Json.object()
+        .put("ordinary_target_seconds", Json.int(600))
+        .put("hard_ceiling_seconds", Json.int(900))
+        .put("progress_interval_seconds", Json.int(10)).
+
+/**
+ * Builds one candidate plan from already resolved immutable identities.
+ */
+pub build(root: String, revision: String, tree: String, version: String): Result[Json, String] ->
+    case hash_inputs(root, input_paths(), Json.array()) {
+        Err(reason) -> Err(reason);
+        Ok(inputs) ->
+            Ok(
+                Json.object()
+                    .put("schema", Json.string("terlan.release-candidate-plan.v1"))
+                    .put("revision", Json.string(revision))
+                    .put("source_tree", Json.string(tree))
+                    .put("version", Json.string(version))
+                    .put("inputs", inputs)
+                    .put("features", Json.array().push(Json.string("validation-union")))
+                    .put("targets", targets())
+                    .put("commands", commands())
+                    .put("budgets", budgets())
+                    .put("publication_rebuilds", Json.bool(false)),
+            )
+    }.
+
+/**
+ * Atomically writes the inspectable candidate plan below the selected root.
+ */
+pub write(root: String, document: Json): Result[Unit, String] ->
+    case Support.render(document) {
+        Err(reason) -> Err(reason);
+        Ok(source) ->
+            case Directory.create_all(child(root, "target/quality")) {
+                Err(reason) -> Err(reason.message);
+                Ok(_directory) ->
+                    let pending =
+                        String.concat(
+                            [
+                                child(root, "target/quality/release-candidate-plan."),
+                                Int.to_string(Clock.unix_time_ns()),
+                                ".pending",
+                            ],
+                        );
+                    case File.write_text(pending, String.append(source, "\n")) {
+                        Err(reason) -> Err(reason.message);
+                        Ok(_written) ->
+                            case Support.run(
+                                "mv",
+                                [
+                                    "--",
+                                    pending,
+                                    child(root, "target/quality/release-candidate-plan.json"),
+                                ],
+                                30_000,
+                            ) {
+                                Err(reason) -> Err(reason);
+                                Ok(_moved) -> Ok(Unit)
+                            }
+                    }
+            }
+    }.

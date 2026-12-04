@@ -1,0 +1,99 @@
+/**
+ * Deterministic release candidate plan regressions.
+ */
+module release_control.CandidatePlanTest.
+
+import release_control.{CandidatePlan, Support}.
+import std.collections.List.
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import std.data.Json.
+import std.io.{Directory, File}.
+
+import type std.data.Json.
+
+paths(): List[String] ->
+    [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "Makefile",
+        "mk/release-publish.mk",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml",
+        ".github/workflows/publish.yml",
+    ].
+
+write_inputs(root: String, values: List[String]): Bool ->
+    case values {
+        [] -> true;
+        [path | rest] ->
+            case File.write_text(String.concat([root, "/", path]), path) {
+                Err(_reason) -> false;
+                Ok(_unit) -> write_inputs(root, rest)
+            }
+    }.
+
+field(document: Json, name: String): String ->
+    Support.text(document, name).
+
+@test
+pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
+    case Directory.create_temporary("terlan-candidate-plan-") {
+        Err(_reason) -> false;
+        Ok(root) ->
+            let prepared =
+                Directory.create_all(String.concat([root, "/mk"])) == Ok(Unit)
+                    and Directory.create_all(String.concat([root, "/.github/workflows"])) == Ok(Unit)
+                    and write_inputs(root, paths());
+            let result = CandidatePlan.build(root, "revision", "tree", "0.0.11");
+            let passed =
+                case result {
+                    Err(_reason) -> false;
+                    Ok(document) ->
+                        let written = CandidatePlan.write(root, document) == Ok(Unit);
+                        let inputs =
+                            case document.get("inputs") {
+                                Err(_reason) -> Json.array();
+                                Ok(value) -> value
+                            };
+                        let features =
+                            case document.get("features") {
+                                Err(_reason) -> Json.array();
+                                Ok(value) -> value
+                            };
+                        let targets =
+                            case document.get("targets") {
+                                Err(_reason) -> Json.array();
+                                Ok(value) -> value
+                            };
+                        let source =
+                            File.read_text(
+                                String.concat([root, "/target/quality/release-candidate-plan.json"]),
+                            );
+                        field(document, "schema") == "terlan.release-candidate-plan.v1"
+                            and field(document, "revision") == "revision"
+                            and field(document, "source_tree") == "tree"
+                            and field(document, "version") == "0.0.11"
+                            and inputs.length() == Ok(8)
+                            and features.length() == Ok(1)
+                            and targets.length() == Ok(6)
+                            and written
+                            and (case source {
+    Err(_reason) -> false;
+    Ok(text) -> String.contains(text, "\"publication_rebuilds\": false")
+})
+                };
+            let missing_rejected =
+                case CandidatePlan.build(root, "revision", "tree", "0.0.11") {
+                    Err(_reason) -> false;
+                    Ok(_document) ->
+                        let _deleted = File.delete(String.concat([root, "/Cargo.lock"]));
+                        case CandidatePlan.build(root, "revision", "tree", "0.0.11") {
+                            Err(reason) -> String.contains(reason, "Cargo.lock");
+                            Ok(_unexpected) -> false
+                        }
+                };
+            let cleaned = Directory.remove_all(root) == Ok(Unit);
+            prepared and passed and missing_rejected and cleaned
+    }.
