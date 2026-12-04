@@ -280,6 +280,31 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  rust-lint:
+    name: Compiler Rust lint
+    runs-on: ubuntu-24.04
+    needs: [changes, source-preflight]
+    if: ${{ needs.changes.outputs.compiler == 'true' && !startsWith(github.head_ref || github.ref_name, 'release-validation/') }}
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: ./.github/actions/setup-rust
+        with:
+          components: clippy
+          cache-build: "true"
+          cache-save: "false"
+          cache-scope: ubuntu-24.04
+          cache-profile: compiler-suite-ready
+
+      - name: Deny Rust warnings
+        run: make rust-clippy-precommit-check
+
   clippy:
     name: Compiler Rust suite
     runs-on: ubuntu-24.04
@@ -308,7 +333,7 @@ jobs:
         id: rust
         uses: ./.github/actions/setup-rust
         with:
-          components: clippy
+          components: ""
           cache-build: "true"
           cache-scope: ubuntu-24.04
           cache-profile: compiler-suite-ready
@@ -323,9 +348,6 @@ jobs:
           cp target/script-runner/.terlan-compiler-input target/.terlan-compiler-input
           cp target/script-runner/.terlan-compiler-binaries target/.terlan-compiler-binaries
           cp target/script-runner/.terlan-compiler-input target/.terlan-native-worker-input
-
-      - name: Deny Rust warnings
-        run: make rust-clippy-precommit-check
 
       - name: Prime the union-feature library harness
         run: |
@@ -655,7 +677,7 @@ jobs:
 
   check:
     name: Compiler check and test
-    needs: [changes, candidate-plan, validation-support, clippy]
+    needs: [changes, candidate-plan, validation-support, rust-lint, clippy]
     if: ${{ always() && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -672,9 +694,11 @@ jobs:
         if: ${{ needs.changes.outputs.compiler == 'true' }}
         env:
           SUPPORT_RESULT: ${{ needs['validation-support'].result }}
+          LINT_RESULT: ${{ needs['rust-lint'].result }}
           SUITE_RESULT: ${{ needs.clippy.result }}
         run: |
           test "$SUPPORT_RESULT" = success
+          test "$LINT_RESULT" = success
           test "$SUITE_RESULT" = success
 
       - name: Checkout unchanged compiler revision

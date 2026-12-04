@@ -43,6 +43,13 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
         .split("  direct-aot-platform:\n")
         .next()
         .unwrap();
+    let lint = workflow
+        .split("  rust-lint:\n")
+        .nth(1)
+        .unwrap()
+        .split("  clippy:\n")
+        .next()
+        .unwrap();
     assert!(workflow.contains("Prime the union-feature library harness"));
     assert!(workflow.contains("Validate every compiler suite from one harness"));
     assert!(workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check"));
@@ -59,7 +66,9 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(!workflow.contains("  library-shards:\n"));
     assert!(!workflow.contains("  library-suite:\n"));
     assert!(!workflow.contains("  workspace-suite:\n"));
-    assert!(workflow.contains("needs: [changes, validation-support, clippy]"));
+    assert!(workflow
+        .contains("needs: [changes, candidate-plan, validation-support, rust-lint, clippy]"));
+    assert!(workflow.contains("LINT_RESULT: ${{ needs['rust-lint'].result }}"));
     assert!(workflow.contains("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\""));
     assert!(suite.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4"));
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=\"library-shard-$*\""));
@@ -68,6 +77,10 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(clippy.contains("Restore exact candidate toolchain"));
     assert!(clippy.contains("Prime the union-feature library harness"));
     assert!(clippy.contains("cache-profile: compiler-suite-ready"));
+    assert!(!clippy.contains("Deny Rust warnings"));
+    assert!(lint.contains("Deny Rust warnings"));
+    assert!(lint.contains("cache-save: \"false\""));
+    assert!(!lint.contains("Restore exact candidate toolchain"));
 
     assert!(hook.contains("complete|only|skip"));
     assert!(hook.contains("run|skip"));
