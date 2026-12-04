@@ -471,6 +471,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Restore exact candidate toolchain
+        id: script-runner
+        uses: ./.github/actions/setup-terlan-script-runner
+
       - name: Install native build dependencies
         uses: ./.github/actions/setup-native-dependencies
         with:
@@ -488,6 +492,16 @@ jobs:
           # source jobs could seal an incomplete archive before the harness
           # and validation tool exist.
           cache-profile: compiler-suite-ready
+
+      - name: Reuse exact candidate toolchain
+        run: |
+          mkdir -p target/debug
+          ln -f "${{ steps.script-runner.outputs.terlc }}" target/debug/terlc
+          ln -f "${{ steps.script-runner.outputs.vm }}" target/debug/terlan-vm
+          ln -f "${{ steps.script-runner.outputs.native-worker }}" target/debug/terlan-native-worker
+          cp target/script-runner/.terlan-compiler-input target/.terlan-compiler-input
+          cp target/script-runner/.terlan-compiler-binaries target/.terlan-compiler-binaries
+          cp target/script-runner/.terlan-compiler-input target/.terlan-native-worker-input
 
       - name: Validate compiler support scope
         env:

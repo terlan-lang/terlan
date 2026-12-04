@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=${1:-$PWD}
+cd "$root"
+
+compiler_package_roots() {
+  if [[ ! -f Cargo.toml ]]; then
+    if [[ -d scripts ]]; then printf 'scripts\n'; else printf '.\n'; fi
+    return
+  fi
+  cargo metadata --locked --format-version 1 --features terlan/validation-union \
+    | jq -r '
+      . as $metadata
+      | ($metadata.packages[] | select(.name == "terlan") | .id) as $root
+      | def expand:
+          . as $ids
+          | reduce ($metadata.resolve.nodes[]
+              | select(.id as $id | $ids | index($id))
+              | .deps[].pkg) as $dependency
+              ($ids; if index($dependency) then . else . + [$dependency] end);
+        [$root]
+      | until((expand) == .; expand)
+      | . as $ids
+      | $metadata.packages[]
+      | select(.source == null and (.id as $id | $ids | index($id)))
+      | .manifest_path
+    ' \
+    | while IFS= read -r manifest; do
+        realpath --relative-to="$PWD" "$(dirname "$manifest")"
+      done \
+    | LC_ALL=C sort -u
+}
+
+compiler_source_is_test_only() {
+  local path=$1
+  case "/$path/" in
+    */tests/*|*/*_test/*|*/*_tests/*) return 0 ;;
+  esac
+  case "$path" in
+    *_test.rs|*_test_support.rs|*_test_fixture.rs) return 0 ;;
+  esac
+  return 1
+}
+
+{
+  printf '%s\n' terlan-staged-compiler-input-v4
+  git ls-files -s -z -- \
+    Cargo.toml Cargo.lock rust-toolchain.toml .cargo
+  while IFS= read -r package_root; do
+    while IFS= read -r -d '' entry; do
+      path=${entry#*$'\t'}
+      if ! compiler_source_is_test_only "$path"; then
+        printf '%s\0' "$entry"
+      fi
+    done < <(git ls-files -s -z -- "$package_root" \
+      ':(exclude)crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop')
+  done < <(compiler_package_roots)
+  embedded_interfaces=crates/terlan/src/formal_pipeline/embedded_interfaces.rs
+  if [[ -f "$embedded_interfaces" ]]; then
+    sed -nE 's/^[[:space:]]*(embedded|namespace)!\("([^"]+)"\),?$/\2/p' \
+      "$embedded_interfaces" \
+      | while IFS= read -r module; do
+          git ls-files -s -z -- "std/summaries/$module.typi"
+        done
+  fi
+  if [[ -f crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop ]]; then
+    printf 'normalized-lalrpop:'
+    sed '/^\/\/ canonical-ebnf-sha256: /d' \
+      crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop | git hash-object --stdin
+  fi
+} | git hash-object --stdin
