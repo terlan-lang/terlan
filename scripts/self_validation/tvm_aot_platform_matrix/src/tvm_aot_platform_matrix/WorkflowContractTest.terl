@@ -331,11 +331,15 @@ pub compiled_dependency_cache_survives_source_only_commits(): Bool ->
     };
     compiled_cache_text_valid(action)
         and not action.contains("\"$GITHUB_SHA\"")
-        and action.contains("terlan-rust-artifacts-v3-")
-        and action.contains("TERLAN_CACHE_RUN: \${{ github.run_id }}-\${{ github.run_attempt }}")
+        and action.contains("terlan-rust-artifacts-v4-")
+        and action.contains("TERLAN_CACHE_SOURCE: \${{ steps.compiled-source-identity.outputs.value }}")
+        and action.contains("name: Refresh exact compiled artifact timestamps")
+        and not action.contains("TERLAN_CACHE_RUN")
+        and not action.contains("github.run_id")
+        and not action.contains("github.run_attempt")
         and action.contains("compiled-cache-paths:")
         and not action.contains("save-always:")
-        and not action.contains("terlan-rust-build-v4-").
+        and not action.contains("terlan-rust-artifacts-v3-").
 
 @test
 pub hosted_compiler_suite_reuses_one_harness(): Bool ->

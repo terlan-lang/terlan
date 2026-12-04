@@ -90,6 +90,26 @@ runs:
         fi
         printf 'value=%s-%s\n' "$TERLAN_RUST_CACHE_SCOPE" "$runtime_abi" >> "$GITHUB_OUTPUT"
 
+    - name: Resolve compiled source identity
+      if: inputs.cache-build == 'true'
+      id: compiled-source-identity
+      shell: bash
+      run: |
+        identity=$(
+          {
+            printf '%s\n' terlan-rust-build-input-v1
+            git ls-files -s -z -- \
+              Cargo.toml Cargo.lock rust-toolchain.toml .cargo \
+              crates std tools/rust_boundary_audit tests proofs docs benchmarks \
+              install.sh install.ps1
+          } | git hash-object --stdin
+        )
+        if [[ ! "$identity" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "compiled source identity is invalid" >&2
+          exit 1
+        fi
+        printf 'value=%s\n' "$identity" >> "$GITHUB_OUTPUT"
+
     - name: Resolve compiled cache key
       if: inputs.cache-build == 'true'
       id: compiled-cache-key
@@ -99,16 +119,20 @@ runs:
         TERLAN_CACHE_TOOLCHAIN: ${{ inputs.toolchain }}
         TERLAN_CACHE_PROFILE: ${{ inputs.cache-profile }}
         TERLAN_CACHE_MANIFEST: ${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}
-        TERLAN_CACHE_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+        TERLAN_CACHE_SOURCE: ${{ steps.compiled-source-identity.outputs.value }}
       run: |
         if [[ ! "$TERLAN_CACHE_PROFILE" =~ ^[A-Za-z0-9._-]+$ ]]; then
           echo "cache-profile must be a stable compatibility label" >&2
           exit 1
         fi
-        printf 'value=terlan-rust-artifacts-v3-%s-%s-%s-%s-%s-%s-%s\n' \
+        if [[ ! "$TERLAN_CACHE_SOURCE" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "compiled source identity is required" >&2
+          exit 1
+        fi
+        printf 'value=terlan-rust-artifacts-v4-%s-%s-%s-%s-%s-%s-%s\n' \
           "$TERLAN_CACHE_SCOPE" "$RUNNER_OS" "$RUNNER_ARCH" \
           "$TERLAN_CACHE_TOOLCHAIN" "$TERLAN_CACHE_PROFILE" "$TERLAN_CACHE_MANIFEST" \
-          "$TERLAN_CACHE_RUN" >> "$GITHUB_OUTPUT"
+          "$TERLAN_CACHE_SOURCE" >> "$GITHUB_OUTPUT"
 
     - name: Cache Cargo registry inputs
       if: inputs.cache-registry == 'true'
@@ -177,8 +201,8 @@ runs:
         path: ${{ steps.compiled-cache-paths.outputs.value }}
         key: ${{ steps.compiled-cache-key.outputs.value }}
         restore-keys: |
-          terlan-rust-artifacts-v3-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
-          terlan-rust-artifacts-v3-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
+          terlan-rust-artifacts-v4-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
+          terlan-rust-artifacts-v4-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
 
     - name: Restore compiled Rust artifacts without saving
       if: inputs.cache-build == 'true' && inputs.cache-save == 'false'
@@ -188,8 +212,29 @@ runs:
         path: ${{ steps.compiled-cache-paths.outputs.value }}
         key: ${{ steps.compiled-cache-key.outputs.value }}
         restore-keys: |
-          terlan-rust-artifacts-v3-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
-          terlan-rust-artifacts-v3-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
+          terlan-rust-artifacts-v4-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-
+          terlan-rust-artifacts-v4-${{ steps.compiled-cache-scope.outputs.value }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.toolchain }}-${{ inputs.cache-profile }}-
+
+    - name: Refresh exact compiled artifact timestamps
+      if: inputs.cache-build == 'true' && (steps.compiled-rust-cache.outputs.cache-hit == 'true' || steps.compiled-rust-restore.outputs.cache-hit == 'true')
+      shell: bash
+      run: |
+        for path in \
+          target/debug/.fingerprint target/debug/build target/debug/deps \
+          target/release/.fingerprint target/release/build target/release/deps \
+          target/*/release/.fingerprint target/*/release/build target/*/release/deps; do
+          if [[ -e "$path" ]]; then
+            find "$path" -type f -exec touch {} +
+          fi
+        done
+        for executable in \
+          target/debug/terlc target/debug/terlan-vm \
+          target/debug/terlan-native-worker target/debug/terlan-test-orchestrator \
+          target/validation-tools/terlan-test-orchestrator; do
+          if [[ -e "$executable" ]]; then
+            touch "$executable"
+          fi
+        done
 
     - name: Install exact Rust toolchain
       shell: bash

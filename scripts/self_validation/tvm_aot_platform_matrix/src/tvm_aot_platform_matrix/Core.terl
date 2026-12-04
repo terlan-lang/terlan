@@ -862,6 +862,10 @@ pub compiled_cache_text_valid(action: String): Bool ->
         "cache-registry:",
         "if: inputs.cache-registry == 'true'",
         "cache-profile:",
+        "Resolve compiled source identity",
+        "id: compiled-source-identity",
+        "terlan-rust-build-input-v1",
+        "git ls-files -s -z",
         "Resolve compiled cache key",
         "id: compiled-cache-key",
         "Resolve compiled cache paths",
@@ -887,14 +891,20 @@ pub compiled_cache_text_valid(action: String): Bool ->
         "target/*/release/deps",
         "target/validation-tools/terlan-test-orchestrator",
         "TERLAN_CACHE_PROFILE",
-        "TERLAN_CACHE_RUN",
-        "github.run_id",
-        "github.run_attempt",
-        "terlan-rust-artifacts-v3-",
+        "TERLAN_CACHE_SOURCE",
+        "steps.compiled-source-identity.outputs.value",
+        "terlan-rust-artifacts-v4-",
         "restore-keys:",
+        "Refresh exact compiled artifact timestamps",
+        "steps.compiled-rust-cache.outputs.cache-hit == 'true'",
+        "steps.compiled-rust-restore.outputs.cache-hit == 'true'",
+        "find \"$path\" -type f -exec touch {} +",
     ],
 )
-        and not action.contains("save-always:").
+        and not action.contains("save-always:")
+        and not action.contains("TERLAN_CACHE_RUN")
+        and not action.contains("github.run_id")
+        and not action.contains("github.run_attempt").
 
 pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
     fragments_present(
