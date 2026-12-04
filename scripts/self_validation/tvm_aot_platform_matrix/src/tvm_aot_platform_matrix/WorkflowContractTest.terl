@@ -368,6 +368,7 @@ pub source_contracts_gate_compiler_validation(): Bool ->
         and workflow.contains("name: Rust Clippy")
         and workflow.contains("run: make rust-clippy-precommit-check")
         and workflow.contains("TERLAN_HOSTED_CLIPPY: \"1\"")
+        and workflow.contains("TERLAN_HOSTED_AFFECTED_RUST_LANES: skip")
         and quality.contains("ifeq ($(TERLAN_RUST_LINT_ALLOWANCE_PRECHECKED),1)")
         and quality.contains("[rust-lint-allowances] reused early source-preflight result")
         and not quality

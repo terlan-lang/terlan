@@ -479,6 +479,20 @@ refresh_early_toolchain
     > "$temporary/early-rust-cache-forced.log" 2>&1
   test "$(wc -l < "$calls")" = 2
 )
+# Hosted compiler CI builds the candidate once, then lets the canonical
+# disjoint suites own Rust execution without replaying focused lanes.
+(
+  cd "$temporary/early-bindings"
+  calls="$temporary/hosted-affected-rust.calls"
+  : > "$calls"
+  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" HOOK_ORDER_CALLS="$calls" \
+    TERLAN_HOSTED_AFFECTED_RUST_LANES=skip \
+    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
+    > "$temporary/hosted-affected-rust.log" 2>&1
+  test ! -s "$calls"
+  grep -Fq 'canonical hosted suites own affected Rust lane: commands-doctor' \
+    "$temporary/hosted-affected-rust.log"
+)
 # Compiler-heavy Rust lanes must divide host capacity between the Rust test
 # harness and each test's bounded compiler workers instead of multiplying both.
 cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
