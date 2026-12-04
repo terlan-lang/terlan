@@ -913,8 +913,6 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "name: Preserve failed support cache",
         "name: Preserve failed shard cache",
         "name: Preserve failed workspace cache",
-        "name: Build reusable compiler support binaries",
-        "run: make --no-print-directory terlan-compiler-bootstrap",
         "name: Prime the union-feature library harness",
         "name: Verify compiler support cache",
         "TERLAN_COMPILED_CACHE_HIT: \${{ steps.rust.outputs.compiled-cache-hit }}",

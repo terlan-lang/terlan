@@ -379,6 +379,8 @@ pub source_contracts_gate_compiler_validation(): Bool ->
         and workflow.contains("name: Restore exact candidate toolchain")
         and workflow.contains("name: Reuse exact candidate toolchain")
         and workflow.contains("ln -f \"\${{ steps.script-runner.outputs.terlc }}\" target/debug/terlc")
+        and not workflow.contains("name: Build reusable compiler support binaries")
+        and not workflow.contains("run: make --no-print-directory terlan-compiler-bootstrap")
         and workflow.contains("target/.terlan-native-worker-input")
         and workflow.contains("target/.terlan-compiler-binaries")
         and hook.contains("planner_arguments+=(--hosted-source-preflight)")
