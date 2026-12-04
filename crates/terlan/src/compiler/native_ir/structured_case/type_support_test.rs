@@ -221,6 +221,29 @@ fn canonical_control_unions_flatten_and_deduplicate_repeated_variants() {
 }
 
 #[test]
+fn canonical_control_unions_preserve_nested_non_option_variants() {
+    let nested = CoreType::Union(vec![
+        CoreType::AtomLiteral("thin".to_string()),
+        CoreType::Union(vec![
+            CoreType::Named("validation.SerializedValue".to_string()),
+            tagged("css_parts", CoreType::Named("validation.Color".to_string())),
+        ]),
+    ]);
+    let covering = CoreType::Union(vec![
+        CoreType::AtomLiteral("thick".to_string()),
+        nested.clone(),
+    ]);
+    let mut constructors = NativeConstructorLayouts::new();
+    super::super::constructors::install_structural_type_layouts([&covering], &mut constructors)
+        .expect("install covering union layouts");
+
+    assert_eq!(
+        canonical_control_type(nested.clone(), &constructors),
+        nested
+    );
+}
+
+#[test]
 fn structural_record_prefix_recovers_checked_fields_without_guessing_unknown_values() {
     use crate::terlan_typeck::{CoreMapExprField, CoreMapTypeField};
     let record = CoreExpr::Map(vec![

@@ -256,10 +256,10 @@ pub string_fields_preserve_duplicates_empty_strings_and_nonstring_members(): Boo
 @test
 pub string_fields_validate_object_even_with_no_requested_fields(): Bool ->
     assert_equal(Ok([]), Json.object().string_fields([]))
-        and case Json.array().string_fields([]) {
+        and (case Json.array().string_fields([]) {
     Err(reason) -> Atom.to_string(reason.code) == "json.not_object";
     Ok(_) -> false
-}.
+}).
 
 @test
 pub required_fields_project_owned_values_in_one_call(): Bool ->

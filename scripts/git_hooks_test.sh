@@ -815,8 +815,6 @@ test "$(sed -n '/^\[profile.test.package.terlan\]$/,/^$/p' "$profile_manifest" \
   | grep -Fc 'codegen-units = 256')" -eq 1
 grep -Fq "echo 'pre-commit: prepare exact candidate toolchain'" \
   "$check_driver"
-test "$(grep -Fc 'TERLC="$TERLAN_RUST_SUITE_TERLC" \' \
-  "$(dirname "$driver")/git_hooks/check.sh")" -eq 2
 if grep -Fq 'ensure_release_tools' <<< "$proof_evidence_block"; then
   echo 'Proof evidence rebuilt release-profile compiler unnecessarily' >&2
   exit 1
@@ -949,6 +947,11 @@ grep -Fq 'TERLAN_CARGO_METADATA_OWNER="$orchestrator_path"' \
   <<< "$workspace_suite"
 grep -Fq 'TERLAN_RUST_SUITE_REPORT="$report"' <<< "$workspace_suite"
 grep -Fq 'TERLAN_RUST_PHASE_RECEIPT_DIR="$receipts"' <<< "$workspace_suite"
+grep -Fq 'shard_count=$("$orchestrator_path" --library-shard-count)' <<< "$workspace_suite"
+grep -Fq 'shard <= shard_count' <<< "$workspace_suite"
+grep -Fq 'TERLAN_TEST_SUITE_SCOPE="library-shard-$shard"' <<< "$workspace_suite"
+grep -Fq 'TERLAN_TEST_REQUIRE_SHARD_RECEIPTS=' <<< "$workspace_suite"
+grep -Fq 'parallel Rust library shards failed' <<< "$workspace_suite"
 grep -Fq '"$orchestrator_path"' <<< "$workspace_suite"
 grep -Fq -- '--cargo-metadata "$metadata" -- cargo' <<< "$workspace_suite"
 if grep -Fq 'make --no-print-directory rust-test-suite' <<< "$workspace_suite"; then

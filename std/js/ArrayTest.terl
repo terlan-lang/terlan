@@ -26,10 +26,10 @@ pub array_conversion_preserves_length_order_and_indexing(): Bool ->
     let values = [10, 20, 30].to_array();
     values.length() == 3
         and values.get_at(1) == 20
-        and case values.to_list() {
+        and (case values.to_list() {
     [10, 20, 30] -> true;
     _ -> false
-}.
+}).
 
 @test
 pub empty_array_conversion_preserves_zero_length(): Bool ->

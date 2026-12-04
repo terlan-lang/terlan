@@ -426,12 +426,12 @@ pub protocol_shape_set_encodes_exact_alias_and_decodes_roundtrip(): Bool ->
         _ -> false
     };
     assert_equal(Bytes.from_list([18, 0, 2, 170, 187]), encoded)
-        and case protocol_shape_set_decode(set, "current", encoded) {
+        and (case protocol_shape_set_decode(set, "current", encoded) {
     Err(_reason) -> false;
     Ok(roundtrip) ->
         decoded_protocol_int_value(roundtrip, "kind") == Some(2)
             and assert_equal(Bytes.from_list([170, 187]), decoded_protocol_remaining_bytes(roundtrip))
-}.
+}).
 
 @test
 pub protocol_shape_set_encodes_prefix_for_direct_and_alias_names(): Bool ->
@@ -749,14 +749,14 @@ pub encode_exact_roundtrips_compact_frame(): Bool ->
         Err(_reason) -> false;
         Ok(encoded) ->
             assert_equal(Bytes.from_list([18, 0, 2, 170, 187]), encoded)
-                and case decode_prefixed_body(compact_frame_shape(), encoded) {
+                and (case decode_prefixed_body(compact_frame_shape(), encoded) {
     Err(_reason) -> false;
     Ok(roundtrip) ->
         decoded_protocol_int_value(roundtrip, "version") == Some(1)
             and decoded_protocol_int_value(roundtrip, "kind") == Some(2)
             and decoded_protocol_int_value(roundtrip, "length") == Some(2)
             and assert_equal(Bytes.from_list([170, 187]), decoded_protocol_remaining_bytes(roundtrip))
-}
+})
     }.
 
 @test

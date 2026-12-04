@@ -5,11 +5,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use super::{
-    cargo_program, failed_closeout_control, phase_timeout_from, prebuilt_binary_from,
-    prebuilt_binary_override_name, run_closed_command, run_closed_command_captured, test_phases,
-    validate_tier_inventory, write_report, PhaseExecutor, PhaseResult, ValidationTier,
-    DEFAULT_PHASE_TIMEOUT_SECONDS, EXTERNAL_TIER_OWNERS, FAST_UNIT_MAX_TIMEOUT_SECONDS,
-    INTEGRATION_FILTERS, MAX_CARGO_PHASES, TIER_INVENTORY,
+    cargo_program, failed_closeout_control, library_shard_count, phase_timeout_from,
+    prebuilt_binary_from, prebuilt_binary_override_name, run_closed_command,
+    run_closed_command_captured, test_phases, validate_tier_inventory, write_report, PhaseExecutor,
+    PhaseResult, ValidationTier, DEFAULT_PHASE_TIMEOUT_SECONDS, EXTERNAL_TIER_OWNERS,
+    FAST_UNIT_MAX_TIMEOUT_SECONDS, INTEGRATION_FILTERS, MAX_CARGO_PHASES, TIER_INVENTORY,
 };
 use terlan_process_owner::ProcessControl;
 
@@ -75,6 +75,15 @@ fn production_plan_uses_four_bounded_library_owners() {
             + 1,
         MAX_CARGO_PHASES
     );
+}
+
+#[test]
+fn library_shard_count_query_uses_the_canonical_plan() {
+    assert_eq!(
+        library_shard_count(std::iter::empty()),
+        Ok(super::phase_plan::LIBRARY_SHARD_COUNT)
+    );
+    assert!(library_shard_count(["unexpected".into()].into_iter()).is_err());
 }
 
 #[test]
