@@ -267,19 +267,14 @@ fn retain_module_function_roots(core: &mut CoreModule, reachable: &HashSet<Funct
     });
 }
 
-/// Removes `std.*` functions that have no path from an executable application
-/// function. Reachable open generic functions remain present so normal native
-/// admission rejects them loudly.
+/// Removes functions that have no path from an executable application root.
+///
+/// Receiver and trait selection can conservatively retain application methods
+/// during early rooting. Pruning only their `std.*` dependencies here would
+/// leave an internally inconsistent image: the dead method would survive while
+/// a call in its body no longer had a provider. The late executable graph must
+/// therefore be closed on both sides of every edge.
 pub(super) fn prune_unreachable_open_std_functions(cores: &mut [CoreModule]) {
-    let standard = cores
-        .iter()
-        .flat_map(|core| {
-            core.functions
-                .iter()
-                .filter(|&_function| core.module.starts_with("std."))
-                .map(|function| (core.module.clone(), function.name.clone(), function.arity))
-        })
-        .collect::<HashSet<_>>();
     let core_refs = cores.iter().collect::<Vec<_>>();
     let providers = providers(&core_refs);
     let mut edges = HashMap::<FunctionKey, HashSet<FunctionKey>>::new();
@@ -347,11 +342,7 @@ pub(super) fn prune_unreachable_open_std_functions(cores: &mut [CoreModule]) {
         }
     }
 
-    let prunable = if root_modules.iter().any(|module| module.ends_with("Test")) {
-        edges.keys().cloned().collect::<HashSet<_>>()
-    } else {
-        standard
-    };
+    let prunable = edges.keys().cloned().collect::<HashSet<_>>();
     let pruned = prunable
         .difference(&reachable)
         .cloned()
