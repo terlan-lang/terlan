@@ -31,10 +31,11 @@ fn hook_rejects_unknown_hosted_suite_modes_before_planning() {
 }
 
 #[test]
-fn compiler_gate_requires_all_parallel_suite_owners() {
+fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     let root = repository_root();
     let workflow = fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
     let hook = fs::read_to_string(root.join("scripts/git_hooks/check.sh")).unwrap();
+    let suite = fs::read_to_string(root.join("mk/rust-quality-checks.mk")).unwrap();
     let clippy = workflow
         .split("  clippy:\n")
         .nth(1)
@@ -42,68 +43,31 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
         .split("  direct-aot-platform:\n")
         .next()
         .unwrap();
-    let support = workflow
-        .split("  validation-support:\n")
-        .nth(1)
-        .unwrap()
-        .split("  library-shards:\n")
-        .next()
-        .unwrap();
-
-    for job in [
-        "validation-support",
-        "library-shards",
-        "library-suite",
-        "workspace-suite",
-    ] {
-        assert!(workflow.contains(&format!("  {job}:\n")));
-    }
-    for result in [
-        "SUPPORT_RESULT",
-        "SHARDS_RESULT",
-        "LIBRARY_RESULT",
-        "WORKSPACE_RESULT",
-    ] {
-        assert!(workflow.contains(&format!("test \"${result}\" = success")));
-    }
-    assert_eq!(
-        workflow
-            .matches("library-shard-${{ matrix.shard }}")
-            .count(),
-        1
-    );
-    assert!(workflow.contains("matrix:\n        shard: [1, 2, 3, 4]"));
-    assert!(
-        workflow.contains("needs: [changes, source-preflight, validation-support, library-shards]")
-    );
-    assert!(workflow.contains(
-        "needs: [changes, validation-support, library-shards, library-suite, workspace-suite]"
-    ));
-    assert!(workflow.contains(
-        "if: ${{ github.event_name == 'workflow_dispatch' && needs.changes.outputs.compiler == 'true' }}"
-    ));
-    assert!(workflow.contains("test \"$LIBRARY_RESULT\" = skipped"));
     assert!(workflow.contains("Prime the union-feature library harness"));
-    assert!(workflow.contains("cache-save: \"false\""));
-    assert!(workflow.contains("needs: [changes, source-preflight, clippy, validation-support]"));
-    assert!(workflow.contains("Restore every admitted shard receipt"));
-    assert!(workflow.contains("Aggregate complete compiler library evidence"));
-    assert!(workflow.contains("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\""));
-    assert!(workflow.contains("TERLAN_TEST_SUITE_SCOPE: library"));
-    assert!(workflow.contains("TERLAN_TEST_SUITE_SCOPE: workspace"));
-    assert!(workflow.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS: \"1\""));
-    assert!(workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip"));
-    assert!(workflow.contains("TERLAN_HOSTED_AFFECTED_RUST_LANES: skip"));
+    assert!(workflow.contains("Validate every compiler suite from one harness"));
+    assert!(workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check"));
     assert!(workflow.contains(
-        "ln -f \"${{ steps.script-runner.outputs.quality }}\" target/debug/terlan-quality"
+        "orchestrator=\"$GITHUB_WORKSPACE/target/validation-tools/terlan-test-orchestrator\""
     ));
+    assert!(workflow
+        .contains("target/debug/terlan-test-orchestrator --install-snapshot \"$orchestrator\""));
+    assert!(workflow.contains("echo \"TERLAN_RUST_ORCHESTRATOR=$orchestrator\""));
+    assert!(workflow.contains("echo \"TERLAN_CARGO_METADATA_OWNER=$orchestrator\""));
+    assert!(!workflow.contains(
+        "TERLAN_RUST_ORCHESTRATOR=$GITHUB_WORKSPACE/target/debug/terlan-test-orchestrator"
+    ));
+    assert!(!workflow.contains("  library-shards:\n"));
+    assert!(!workflow.contains("  library-suite:\n"));
+    assert!(!workflow.contains("  workspace-suite:\n"));
+    assert!(workflow.contains("needs: [changes, validation-support, clippy]"));
+    assert!(workflow.contains("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\""));
+    assert!(suite.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4"));
+    assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=\"library-shard-$*\""));
+    assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=workspace"));
+    assert!(suite.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS=1"));
     assert!(clippy.contains("Restore exact candidate toolchain"));
     assert!(clippy.contains("Prime the union-feature library harness"));
     assert!(clippy.contains("cache-profile: compiler-suite-ready"));
-    assert!(support.contains("cache-save: \"false\""));
-    assert!(!support.contains("Prime the union-feature library harness"));
-    assert!(!support.contains("Preserve failed support cache"));
-    assert!(!workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only"));
 
     assert!(hook.contains("complete|only|skip"));
     assert!(hook.contains("run|skip"));
