@@ -35,7 +35,7 @@ fn qualified_calls_retain_their_visible_source_provider() {
 }
 
 #[test]
-fn deferred_receivers_retain_public_positive_trait_providers_only() {
+fn deferred_receivers_retain_only_imported_trait_providers() {
     let providers = [
         "module library.Api. pub trait Render[T] { render(value: T): String. }.",
         "module library.Visible. pub impl library.Api.Render[Bool] for Bool { render(value: Bool): String -> \"visible\". }.",
@@ -46,6 +46,13 @@ fn deferred_receivers_retain_public_positive_trait_providers_only() {
     assert_eq!(
         dependencies(
             "module consumer. import library.Api.{Render}. pub deferred[T](value: T): String -> value.render().",
+            &providers,
+        ),
+        ["library.Api"]
+    );
+    assert_eq!(
+        dependencies(
+            "module consumer. import library.Api.{Render}. import library.Visible. pub deferred[T](value: T): String -> value.render().",
             &providers,
         ),
         ["library.Api", "library.Visible"]
@@ -66,6 +73,31 @@ fn deferred_receivers_retain_declared_methods_but_not_free_functions() {
             "module library.Free. pub render(value: Bool): String -> \"free\".",
         ],
     ), ["library.Methods"]);
+}
+
+#[test]
+fn concrete_local_receivers_do_not_retain_unrelated_trait_providers() {
+    assert_eq!(
+        dependencies(
+            concat!(
+                "module library.Reachable. ",
+                "import library.Api.{Validate}. ",
+                "pub struct Reachable implements Validate[Reachable] { value: Int }. ",
+                "pub (value: Reachable) validate(): Bool -> value.value > 0. ",
+                "pub check(value: Reachable): Bool -> value.validate().",
+            ),
+            &[
+                "module library.Api. pub trait Validate[T] { validate(value: T): Bool. }.",
+                concat!(
+                    "module library.Unused. ",
+                    "import library.Api.{Validate}. ",
+                    "pub struct Unused implements Validate[Unused] { value: Int }. ",
+                    "pub (value: Unused) validate(): Bool -> value.value > 0.",
+                ),
+            ],
+        ),
+        ["library.Api"]
+    );
 }
 
 #[test]
