@@ -32,6 +32,8 @@ pub mod syntax_contract;
 pub mod syntax_output;
 pub mod token;
 mod trait_impl_ref;
+#[cfg(test)]
+mod union_alternative_docs_test;
 
 pub use ebnf::*;
 pub use formatter::{

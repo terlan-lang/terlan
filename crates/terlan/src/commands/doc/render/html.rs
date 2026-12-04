@@ -277,7 +277,7 @@ fn public_doc_item<'a>(
                 valued_arms,
             ),
             docs: &declaration.docs,
-            detail_html: String::new(),
+            detail_html: render_type_alternatives_html(variants, valued_arms),
         }),
         SyntaxDeclarationPayload::Struct {
             name,
@@ -454,6 +454,44 @@ fn render_struct_fields_html(fields: &[SyntaxStructFieldOutput]) -> String {
         .join("\n");
     format!(
         "<div class=\"doc-detail\"><h4>Fields</h4><ul>{}</ul></div>",
+        items
+    )
+}
+
+/// Renders closed-union alternatives and their documentation as HTML.
+fn render_type_alternatives_html(
+    variants: &[crate::terlan_syntax::SyntaxTypeOutput],
+    valued_arms: &[crate::terlan_syntax::SyntaxValuedUnionArmOutput],
+) -> String {
+    let items = if !valued_arms.is_empty() {
+        valued_arms
+            .iter()
+            .map(|arm| (arm.name.as_str(), arm.docs.as_slice()))
+            .collect::<Vec<_>>()
+    } else if variants.len() > 1 {
+        variants
+            .iter()
+            .map(|variant| (variant.text.as_str(), variant.docs.as_slice()))
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    if items.is_empty() {
+        return String::new();
+    }
+    let items = items
+        .iter()
+        .map(|(name, docs)| {
+            format!(
+                "<li><code>{}</code>{}</li>",
+                sanitize_html_text(name),
+                render_inline_docs_suffix(docs),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "<div class=\"doc-detail\"><h4>Alternatives</h4><ul>{}</ul></div>",
         items
     )
 }

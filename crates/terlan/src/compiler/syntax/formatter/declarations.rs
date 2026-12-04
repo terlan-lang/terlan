@@ -79,14 +79,30 @@ pub(super) fn format_type_decl(ty: &TypeDecl) -> String {
     if let Some(representation) = &ty.representation {
         out.push_str(": ");
         out.push_str(&format_type_expr(representation));
-        out.push_str(" = ");
-        out.push_str(
-            &ty.valued_arms
-                .iter()
-                .map(|arm| format!("{} = {}", arm.name, format_expr(&arm.value, 0)))
-                .collect::<Vec<_>>()
-                .join(" | "),
-        );
+        if ty.valued_arms.iter().any(|arm| !arm.docs.is_empty()) {
+            out.push_str(" =\n");
+            for (index, arm) in ty.valued_arms.iter().enumerate() {
+                if index > 0 {
+                    out.push('\n');
+                }
+                let docs = format_docs(&arm.docs, 1);
+                if !docs.is_empty() {
+                    out.push_str(&docs);
+                    out.push('\n');
+                }
+                out.push_str(if index == 0 { "      " } else { "    | " });
+                out.push_str(&format!("{} = {}", arm.name, format_expr(&arm.value, 0)));
+            }
+        } else {
+            out.push_str(" = ");
+            out.push_str(
+                &ty.valued_arms
+                    .iter()
+                    .map(|arm| format!("{} = {}", arm.name, format_expr(&arm.value, 0)))
+                    .collect::<Vec<_>>()
+                    .join(" | "),
+            );
+        }
         out.push('.');
         return out;
     }
@@ -112,6 +128,7 @@ pub(super) fn format_type_decl(ty: &TypeDecl) -> String {
         return out;
     }
 
+    let has_variant_docs = ty.variant_docs.iter().any(|docs| !docs.is_empty());
     let inline_variants = ty
         .variants
         .iter()
@@ -119,11 +136,11 @@ pub(super) fn format_type_decl(ty: &TypeDecl) -> String {
         .collect::<Vec<_>>()
         .join(" | ");
     let inline = format!("{out} = {inline_variants}.");
-    if inline.chars().count() <= DEFAULT_MAX_LINE_LENGTH {
+    if !has_variant_docs && inline.chars().count() <= DEFAULT_MAX_LINE_LENGTH {
         return inline;
     }
 
-    if ty.variants.len() == 1 {
+    if !has_variant_docs && ty.variants.len() == 1 {
         let variant = format_type_expr(&ty.variants[0]);
         let inline = format!("{out} = {variant}.");
         if inline.chars().count() <= STRUCTURAL_TYPE_ALIAS_MAX_LINE_LENGTH {
@@ -139,11 +156,20 @@ pub(super) fn format_type_decl(ty: &TypeDecl) -> String {
 
     out.push_str(" =\n");
     for (i, variant) in ty.variants.iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        let docs = ty.variant_docs.get(i).map(Vec::as_slice).unwrap_or(&[]);
+        let formatted_docs = format_docs(docs, 1);
+        if !formatted_docs.is_empty() {
+            out.push_str(&formatted_docs);
+            out.push('\n');
+        }
         if i == 0 {
             out.push_str("      ");
             out.push_str(&format_type_expr(variant));
         } else {
-            out.push_str("\n    | ");
+            out.push_str("    | ");
             out.push_str(&format_type_expr(variant));
         }
     }

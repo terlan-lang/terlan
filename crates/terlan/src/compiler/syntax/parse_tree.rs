@@ -133,6 +133,7 @@ pub struct TypeDecl {
     pub name: String,
     pub params: Vec<String>,
     pub variants: Vec<TypeExpr>,
+    pub variant_docs: Vec<Vec<String>>,
     pub representation: Option<TypeExpr>,
     pub valued_arms: Vec<ValuedUnionArmDecl>,
     pub implements: Vec<TypeExpr>,
@@ -147,6 +148,7 @@ pub struct TypeDecl {
 pub struct ValuedUnionArmDecl {
     pub name: String,
     pub value: Expr,
+    pub docs: Vec<String>,
     pub span: Span,
 }
 

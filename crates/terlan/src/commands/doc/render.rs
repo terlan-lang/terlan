@@ -3,6 +3,7 @@ mod html;
 mod method_rendering;
 mod signatures;
 mod support;
+mod union_alternatives;
 
 use std::collections::HashSet;
 
@@ -16,6 +17,9 @@ use signatures::{
     render_trait_impl_signature, render_trait_signature, render_type_signature,
 };
 use support::declaration_is_compiler_pure;
+use union_alternatives::{
+    render_syntax_type_decl_docs_markdown, render_type_alternatives_json, SyntaxTypeDocumentation,
+};
 
 use crate::terlan_syntax::{
     SyntaxConstructorClauseOutput, SyntaxDeclarationOutput, SyntaxDeclarationPayload,
@@ -30,16 +34,6 @@ mod const_expr;
 use const_expr::render_const_expr_text;
 
 use crate::terlan_purity::{infer_body_available_pure_callables, CallableIdentity};
-
-struct SyntaxTypeDocumentation<'a> {
-    name: &'a str,
-    params: &'a [String],
-    is_public: bool,
-    is_opaque: bool,
-    variants: &'a [SyntaxTypeOutput],
-    representation: Option<&'a SyntaxTypeOutput>,
-    valued_arms: &'a [crate::terlan_syntax::SyntaxValuedUnionArmOutput],
-}
 
 struct SyntaxTraitImplDocumentation<'a> {
     trait_ref: &'a SyntaxTypeOutput,
@@ -613,13 +607,25 @@ fn render_syntax_declaration_doc_json(
         | SyntaxDeclarationPayload::Raw { .. } => return None,
     };
 
-    Some(json!({
+    let mut rendered = json!({
         "kind": kind,
         "name": name,
         "public": is_public,
         "signature": signature,
         "docs": declaration.docs,
-    }))
+    });
+    if let SyntaxDeclarationPayload::Type {
+        variants,
+        valued_arms,
+        ..
+    } = &declaration.payload
+    {
+        let alternatives = render_type_alternatives_json(variants, valued_arms);
+        if !alternatives.is_empty() {
+            rendered["alternatives"] = Value::Array(alternatives);
+        }
+    }
+    Some(rendered)
 }
 
 /// Renders Markdown documentation for a shape declaration.
@@ -659,7 +665,7 @@ fn render_syntax_shape_decl_docs_markdown(
 ///
 /// Transformation:
 /// - Appends lines with newlines and adds one blank line after non-empty docs.
-fn push_markdown_doc_block(out: &mut String, docs: &[String]) {
+pub(super) fn push_markdown_doc_block(out: &mut String, docs: &[String]) {
     for line in docs {
         out.push_str(line);
         out.push('\n');
@@ -667,71 +673,6 @@ fn push_markdown_doc_block(out: &mut String, docs: &[String]) {
     if !docs.is_empty() {
         out.push('\n');
     }
-}
-
-/// Appends a type declaration documentation section.
-///
-/// Inputs:
-/// - `out`: Markdown output buffer.
-/// - `docs`: documentation lines for the type.
-/// - `name`: type name.
-/// - `params`: type parameter names.
-/// - `is_public`: whether the type is public.
-/// - `is_opaque`: whether the type is opaque.
-/// - `variants`: type expression variants.
-///
-/// Output:
-/// - No return value.
-///
-/// Transformation:
-/// - Renders docs and a Terlan type signature fence.
-fn render_syntax_type_decl_docs_markdown(
-    out: &mut String,
-    docs: &[String],
-    declaration: SyntaxTypeDocumentation<'_>,
-) {
-    let SyntaxTypeDocumentation {
-        name,
-        params,
-        is_public,
-        is_opaque,
-        variants,
-        representation,
-        valued_arms,
-    } = declaration;
-    out.push_str(&format!("### `{}`\n\n", name));
-    push_markdown_doc_block(out, docs);
-    out.push_str("```terlan\n");
-    out.push_str(if is_public { "pub " } else { "" });
-    out.push_str(if is_opaque { "opaque " } else { "type " });
-    out.push_str(name);
-    if !params.is_empty() {
-        out.push('[');
-        out.push_str(&params.join(", "));
-        out.push(']');
-    }
-    if let Some(representation) = representation {
-        out.push_str(": ");
-        out.push_str(&representation.text);
-        out.push_str(" = ");
-        out.push_str(
-            &valued_arms
-                .iter()
-                .map(|arm| format!("{} = {}", arm.name, render_const_expr_text(&arm.value)))
-                .collect::<Vec<_>>()
-                .join(" | "),
-        );
-    } else if !variants.is_empty() {
-        out.push_str(" = ");
-        out.push_str(
-            &variants
-                .iter()
-                .map(|variant| variant.text.as_str())
-                .collect::<Vec<_>>()
-                .join(" | "),
-        );
-    }
-    out.push_str(".\n```\n\n");
 }
 
 /// Appends a struct declaration documentation section.

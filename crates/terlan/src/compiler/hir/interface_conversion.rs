@@ -17,6 +17,7 @@ pub(super) fn syntax_module_output_to_prepared_interface(
     let imported_type_refs = collect_syntax_callable_type_refs(module);
     let type_params = collect_syntax_type_params(module);
     let type_bodies = collect_syntax_type_bodies(module, &imported_type_refs);
+    let type_variant_docs = collect_syntax_type_variant_docs(module);
     let struct_fields = collect_syntax_struct_fields(module, &imported_type_refs);
     let shapes = collect_syntax_shape_signatures(module);
     let mut functions = HashMap::new();
@@ -101,6 +102,7 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                                             value: arm.value.clone(),
                                             fingerprint: interface_fingerprint(&value_text),
                                             value_text,
+                                            docs: arm.docs.clone(),
                                         }
                                     })
                                     .collect(),
@@ -311,6 +313,7 @@ pub(super) fn syntax_module_output_to_prepared_interface(
         opaque_types,
         type_params,
         type_bodies,
+        type_variant_docs,
         struct_fields,
         type_docs: collect_syntax_type_docs(module),
         shapes,
@@ -583,6 +586,38 @@ pub(super) fn collect_syntax_type_bodies(
         }
     }
     bodies
+}
+
+/// Collects documentation for public non-opaque union alternatives.
+///
+/// Inputs: syntax-output module. Output: public type name to ordered
+/// alternative doc blocks. Transformation: preserves source alternative order
+/// independently from qualified semantic type-body text.
+fn collect_syntax_type_variant_docs(
+    module: &SyntaxModuleOutput,
+) -> HashMap<String, Vec<Vec<String>>> {
+    let mut docs = HashMap::new();
+    for declaration in &module.declarations {
+        if let SyntaxDeclarationPayload::Type {
+            name,
+            variants,
+            is_public: true,
+            is_opaque: false,
+            ..
+        } = &declaration.payload
+        {
+            if !variants.is_empty() {
+                docs.insert(
+                    name.clone(),
+                    variants
+                        .iter()
+                        .map(|variant| variant.docs.clone())
+                        .collect(),
+                );
+            }
+        }
+    }
+    docs
 }
 
 /// Collects public struct fields for interface summaries.

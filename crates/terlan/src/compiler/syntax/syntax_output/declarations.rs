@@ -62,7 +62,15 @@ pub(super) fn declaration_payload(declaration: &Decl) -> SyntaxDeclarationPayloa
             variants: if let Some(representation) = &decl.representation {
                 vec![type_output(representation)]
             } else {
-                decl.variants.iter().map(type_output).collect()
+                decl.variants
+                    .iter()
+                    .enumerate()
+                    .map(|(index, variant)| {
+                        let mut output = type_output(variant);
+                        output.docs = decl.variant_docs.get(index).cloned().unwrap_or_default();
+                        output
+                    })
+                    .collect()
             },
             representation: decl.representation.as_ref().map(type_output),
             valued_arms: decl
@@ -71,6 +79,7 @@ pub(super) fn declaration_payload(declaration: &Decl) -> SyntaxDeclarationPayloa
                 .map(|arm| SyntaxValuedUnionArmOutput {
                     name: arm.name.clone(),
                     value: expr_output_with_span(&arm.value, arm.span.into()),
+                    docs: arm.docs.clone(),
                     span: arm.span.into(),
                 })
                 .collect(),
@@ -256,6 +265,7 @@ pub(super) fn declaration_docs(declaration: &Decl) -> Vec<String> {
 fn type_output(ty: &TypeExpr) -> SyntaxTypeOutput {
     SyntaxTypeOutput {
         text: ty.text.clone(),
+        docs: Vec::new(),
         span: ty.span.into(),
     }
 }

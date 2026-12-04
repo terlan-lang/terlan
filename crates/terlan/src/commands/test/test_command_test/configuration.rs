@@ -679,6 +679,7 @@ fn supported_test_return_types_include_bool_and_assertions() {
     for text in ["Bool", "Assertion", "std.test.Test.Assertion"] {
         assert!(is_supported_test_return_type(&SyntaxTypeOutput {
             text: text.to_string(),
+            docs: Vec::new(),
             span: Default::default(),
         }));
     }
@@ -688,6 +689,7 @@ fn supported_test_return_types_include_bool_and_assertions() {
 fn supported_test_return_types_reject_unit() {
     assert!(!is_supported_test_return_type(&SyntaxTypeOutput {
         text: "Unit".to_string(),
+        docs: Vec::new(),
         span: Default::default(),
     }));
 }

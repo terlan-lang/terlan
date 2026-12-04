@@ -1038,6 +1038,8 @@ grep -Fq 'TERLAN_CARGO_METADATA_OWNER="$orchestrator_path"' \
   <<< "$workspace_suite"
 grep -Fq 'TERLAN_RUST_SUITE_REPORT="$report"' <<< "$workspace_suite"
 grep -Fq 'TERLAN_RUST_PHASE_RECEIPT_DIR="$receipts"' <<< "$workspace_suite"
+grep -Fq 'cargo test --profile dev --locked -p terlan --lib' <<< "$workspace_suite"
+grep -Fq -- '--features validation-union --no-run' <<< "$workspace_suite"
 grep -Fq 'shard_count=$("$orchestrator_path" --library-shard-count)' <<< "$workspace_suite"
 grep -Fq 'shard <= shard_count' <<< "$workspace_suite"
 grep -Fq 'TERLAN_TEST_SUITE_SCOPE="library-shard-$shard"' <<< "$workspace_suite"

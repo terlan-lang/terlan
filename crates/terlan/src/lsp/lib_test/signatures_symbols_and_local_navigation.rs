@@ -20,6 +20,7 @@ pub(super) fn signature_parameter_label_preserves_mutability_patterns_and_defaul
         name: "user".to_string(),
         annotation: SyntaxTypeOutput {
             text: "User".to_string(),
+            docs: Vec::new(),
             span: EbnfSourceSpan::default(),
         },
         is_mutable: true,

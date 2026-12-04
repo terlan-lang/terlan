@@ -355,6 +355,7 @@ fn case_clause_to_output_text(clause: &crate::terlan_syntax::parse_tree::CaseCla
 pub(super) fn type_expr_output(ty: &TypeExpr) -> SyntaxTypeOutput {
     SyntaxTypeOutput {
         text: ty.text.clone(),
+        docs: Vec::new(),
         span: ty.span.into(),
     }
 }

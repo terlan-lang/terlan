@@ -181,15 +181,19 @@ pub(super) fn lower_type(
         let base = children
             .get(parameter_count)
             .ok_or_else(|| context.error(node, "valued union base type is missing"))?;
+        let arm_nodes = &children[parameter_count + 1..];
+        let arm_docs = struct_field_docs(context, node, arm_nodes);
         let valued_arms =
-            children[parameter_count + 1..]
+            arm_nodes
                 .iter()
-                .map(|arm| {
+                .zip(arm_docs)
+                .map(|(arm, docs)| {
                     Ok(ValuedUnionArmDecl {
                         name: arm.text.clone().unwrap_or_default(),
                         value: context.expression(arm.children.first().ok_or_else(|| {
                             context.error(arm, "valued union arm is malformed")
                         })?)?,
+                        docs,
                         span: arm.span,
                     })
                 })
@@ -198,6 +202,7 @@ pub(super) fn lower_type(
             name,
             params,
             variants: vec![context.type_expression(base)],
+            variant_docs: vec![Vec::new()],
             representation: Some(context.type_expression(base)),
             valued_arms,
             implements: Vec::new(),
@@ -247,25 +252,36 @@ pub(super) fn lower_type(
     } else {
         None
     };
-    let variants = children
+    let representation_node = children
         .get(parameter_count + implement_count)
-        .filter(|_| metadata_bool(node, "representation"))
+        .filter(|_| metadata_bool(node, "representation"));
+    let variant_nodes = representation_node
         .map(|representation_node| {
             if representation_node.kind == Kind::TypeUnion {
-                representation_node
-                    .children
-                    .iter()
-                    .map(|child| context.type_expression(child))
-                    .collect()
+                representation_node.children.as_slice()
             } else {
-                vec![context.type_expression(representation_node)]
+                std::slice::from_ref(representation_node)
             }
         })
-        .unwrap_or_else(|| implicit_atom.into_iter().collect());
+        .unwrap_or_default();
+    let variants: Vec<TypeExpr> = if variant_nodes.is_empty() {
+        implicit_atom.into_iter().collect()
+    } else {
+        variant_nodes
+            .iter()
+            .map(|child| context.type_expression(child))
+            .collect()
+    };
+    let variant_docs = if variant_nodes.is_empty() {
+        vec![Vec::new(); variants.len()]
+    } else {
+        struct_field_docs(context, node, variant_nodes)
+    };
     Ok(Decl::Type(TypeDecl {
         name,
         params,
         variants,
+        variant_docs,
         representation: None,
         valued_arms: Vec::new(),
         implements,

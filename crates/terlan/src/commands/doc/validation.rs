@@ -4,8 +4,10 @@ use std::path::{Path, PathBuf};
 use crate::terlan_syntax::{SyntaxDeclarationPayload, SyntaxModuleOutput};
 
 mod repl_examples;
+mod union_alternatives;
 
 pub(crate) use repl_examples::validate_repl_doc_examples;
+use union_alternatives::validate_union_alternative_docs;
 
 /// Error returned when an intra-doc link targets a missing anchor.
 ///
@@ -182,12 +184,23 @@ fn syntax_module_doc_blocks(module: &SyntaxModuleOutput) -> Vec<&[String]> {
                     blocks.push(method.docs.as_slice());
                 }
             }
+            SyntaxDeclarationPayload::Type {
+                variants,
+                valued_arms,
+                ..
+            } => {
+                for variant in variants {
+                    blocks.push(variant.docs.as_slice());
+                }
+                for arm in valued_arms {
+                    blocks.push(arm.docs.as_slice());
+                }
+            }
             SyntaxDeclarationPayload::TraitImpl { .. } => {}
             SyntaxDeclarationPayload::Import { .. }
             | SyntaxDeclarationPayload::Export { .. }
             | SyntaxDeclarationPayload::Constant { .. }
             | SyntaxDeclarationPayload::ConstFunction { .. }
-            | SyntaxDeclarationPayload::Type { .. }
             | SyntaxDeclarationPayload::Constructor { .. }
             | SyntaxDeclarationPayload::Function { .. }
             | SyntaxDeclarationPayload::Method { .. }
@@ -223,7 +236,22 @@ fn syntax_module_doc_anchors(module: &SyntaxModuleOutput) -> BTreeSet<String> {
                 insert_doc_anchor(&mut anchors, name);
                 insert_doc_anchor(&mut anchors, &format!("{}/{}", name, params.len()));
             }
-            SyntaxDeclarationPayload::Type { name, .. } => insert_doc_anchor(&mut anchors, name),
+            SyntaxDeclarationPayload::Type {
+                name,
+                variants,
+                valued_arms,
+                ..
+            } => {
+                insert_doc_anchor(&mut anchors, name);
+                for variant in variants {
+                    insert_doc_anchor(&mut anchors, &variant.text);
+                    insert_doc_anchor(&mut anchors, &format!("{}.{}", name, variant.text));
+                }
+                for arm in valued_arms {
+                    insert_doc_anchor(&mut anchors, &arm.name);
+                    insert_doc_anchor(&mut anchors, &format!("{}.{}", name, arm.name));
+                }
+            }
             SyntaxDeclarationPayload::Struct { name, fields, .. } => {
                 insert_doc_anchor(&mut anchors, name);
                 for field in fields {
@@ -514,14 +542,21 @@ pub(crate) fn validate_syntax_missing_docs(
                 decl.span.end,
             )?,
             SyntaxDeclarationPayload::Type {
-                name, is_public, ..
-            } => require_docs(
-                *is_public,
-                &decl.docs,
-                format!("missing docs for public type `{}`", name),
-                decl.span.start,
-                decl.span.end,
-            )?,
+                name,
+                is_public,
+                variants,
+                valued_arms,
+                ..
+            } => {
+                require_docs(
+                    *is_public,
+                    &decl.docs,
+                    format!("missing docs for public type `{}`", name),
+                    decl.span.start,
+                    decl.span.end,
+                )?;
+                validate_union_alternative_docs(name, *is_public, variants, valued_arms)?;
+            }
             SyntaxDeclarationPayload::Struct {
                 name,
                 is_public,
@@ -637,7 +672,7 @@ pub(crate) fn validate_syntax_missing_docs(
 ///
 /// Transformation:
 /// - Converts missing required docs into a span-bearing error.
-fn require_docs(
+pub(super) fn require_docs(
     required: bool,
     docs: &[String],
     message: String,
