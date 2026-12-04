@@ -301,8 +301,10 @@ fn real_harness_private_results_reject_early_exit_despite_forged_or_nested_stdou
         let report: serde_json::Value = serde_json::from_slice(&fs::read(report).unwrap()).unwrap();
         assert_eq!(
             report["direct_process_launch_count"],
-            if matches!(mode, "ignored" | "shard") {
+            if mode == "ignored" {
                 1
+            } else if mode == "shard" {
+                3
             } else {
                 4
             }

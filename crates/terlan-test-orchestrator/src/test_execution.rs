@@ -121,7 +121,7 @@ pub(super) fn run(
     let selected = expected
         .as_ref()
         .map_or(0, |expected| expected.passed.len() + expected.ignored.len());
-    if phase.tier == crate::ValidationTier::FastUnit && phase.shard.is_none() && selected > 1 {
+    if phase.tier == crate::ValidationTier::FastUnit && selected > 1 {
         return run_process_shards(
             phase,
             executable,
