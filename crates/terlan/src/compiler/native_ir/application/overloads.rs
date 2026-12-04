@@ -34,6 +34,8 @@ struct AliasBody {
 
 type AliasBodies = HashMap<String, AliasBody>;
 
+pub(super) const RECEIVER_TYPE_EVIDENCE: &str = "$terlan.receiver.evidence";
+
 mod deferred;
 pub(super) use deferred::resolve_typed_overloads;
 
@@ -293,9 +295,18 @@ fn rewrite_expr(
                 args: vec![common_type(&item_types)],
             })
         }
-        CoreExpr::Call { function, args, .. } => {
-            let argument_types =
+        CoreExpr::Call {
+            function,
+            type_args,
+            args,
+        } => {
+            let mut argument_types =
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?;
+            if let Some(receiver) = take_receiver_type_evidence(type_args) {
+                if let Some(first) = argument_types.first_mut() {
+                    *first = Some(receiver);
+                }
+            }
             // Built-in indexing is closed by collection/aggregate lowering.
             // An imported package trait must not capture these synthetic calls.
             if function == "IndexGet.get_at" && args.len() == 2 {
@@ -348,11 +359,16 @@ fn rewrite_expr(
         CoreExpr::RemoteCall {
             module,
             function,
+            type_args,
             args,
-            ..
         } => {
-            let argument_types =
+            let mut argument_types =
                 rewrite_items(args, current_module, environment, groups, returns, aliases)?;
+            if let Some(receiver) = take_receiver_type_evidence(type_args) {
+                if let Some(first) = argument_types.first_mut() {
+                    *first = Some(receiver);
+                }
+            }
             if let Some(candidates) = groups.get(&(module.clone(), function.clone(), args.len())) {
                 let selected = select_candidate(
                     candidates,
@@ -911,6 +927,19 @@ fn common_type(types: &[Option<CoreType>]) -> CoreType {
     } else {
         CoreType::Dynamic
     }
+}
+
+fn take_receiver_type_evidence(type_args: &mut Vec<CoreType>) -> Option<CoreType> {
+    let CoreType::Apply { constructor, args } = type_args.first()? else {
+        return None;
+    };
+    if constructor != RECEIVER_TYPE_EVIDENCE || args.len() != 1 {
+        return None;
+    }
+    let CoreType::Apply { mut args, .. } = type_args.remove(0) else {
+        unreachable!("checked receiver evidence shape changed")
+    };
+    args.pop()
 }
 
 /// Renders one deterministic parameter-vector contract for sorting/errors.

@@ -446,6 +446,10 @@ fn resolve_expr(
                     args.drain(..fixed_key);
                 }
                 call_args.append(args);
+                let mut type_args = type_args;
+                if receiver_target_is_overloaded(targets, method, call_args.len(), target) {
+                    type_args.insert(0, receiver_type_evidence(receiver_type));
+                }
                 *expr = CoreExpr::Call {
                     type_args,
                     function: callable_identity(target, module),
@@ -554,7 +558,19 @@ fn resolve_expr(
                     args.drain(1..=fixed_key);
                 }
                 *expr = CoreExpr::Call {
-                    type_args: std::mem::take(type_args),
+                    type_args: {
+                        if receiver_target_is_overloaded(targets, function, args.len(), target) {
+                            type_args.insert(
+                                0,
+                                receiver_type_evidence(
+                                    receiver_type.expect(
+                                        "resolved receiver target retains its checked type",
+                                    ),
+                                ),
+                            );
+                        }
+                        std::mem::take(type_args)
+                    },
                     function: callable_identity(target, module),
                     args: std::mem::take(args),
                 };
@@ -861,6 +877,32 @@ fn resolve_expr(
         | CoreExpr::RemoteFunRef { .. } => {}
     }
     Ok(())
+}
+
+fn receiver_target_is_overloaded(
+    targets: &ReceiverTargets,
+    method: &str,
+    arity: usize,
+    selected: &ReceiverTarget,
+) -> bool {
+    targets
+        .get(&(method.to_string(), arity))
+        .is_some_and(|candidates| {
+            candidates
+                .iter()
+                .filter(|candidate| {
+                    candidate.module == selected.module && candidate.function == selected.function
+                })
+                .count()
+                > 1
+        })
+}
+
+fn receiver_type_evidence(receiver: CoreType) -> CoreType {
+    CoreType::Apply {
+        constructor: super::overloads::RECEIVER_TYPE_EVIDENCE.to_string(),
+        args: vec![receiver],
+    }
 }
 
 /// Expands atom aliases used as constructor discriminants without erasing
