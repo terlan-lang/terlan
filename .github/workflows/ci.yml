@@ -512,7 +512,7 @@ jobs:
     name: Compiler Rust suite
     runs-on: ubuntu-24.04
     needs: [changes, source-preflight, rust-suite-prepare, rust-suite-owners]
-    if: ${{ always() && needs.changes.outputs.compiler == 'true' && !startsWith(github.head_ref || github.ref_name, 'release-validation/') }}
+    if: ${{ always() && !cancelled() && needs.changes.outputs.compiler == 'true' && !startsWith(github.head_ref || github.ref_name, 'release-validation/') }}
     timeout-minutes: 10
     outputs:
       coverage-artifact-id: ${{ steps.coverage.outputs.artifact-id }}
@@ -863,7 +863,7 @@ jobs:
   check:
     name: Compiler check and test
     needs: [changes, candidate-plan, validation-support, rust-lint, clippy]
-    if: ${{ always() && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
+    if: ${{ always() && !cancelled() && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
