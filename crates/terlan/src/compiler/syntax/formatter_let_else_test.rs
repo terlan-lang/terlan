@@ -210,6 +210,27 @@ pub resolve(values: List[Option[Int]]): List[Option[Int]] ->
 }
 
 #[test]
+fn formatter_groups_rewritten_case_used_as_boolean_operand() {
+    let source = r#"
+module grouped_boolean_case_format.
+
+pub type Option[T] = Some[T] | None.
+
+pub both_positive(first: Option[Int], second: Option[Int]): Bool ->
+    true and case first {
+        None -> false;
+        Some(left) -> case second {
+            None -> false;
+            Some(right) -> left > 0 and right > 0
+        }
+    }.
+"#;
+    let formatted = format_source_module(source).expect("format Boolean case operand");
+    assert!(formatted.contains("and (when {"), "{formatted}");
+    assert_eq!(format_source_module(&formatted).unwrap(), formatted);
+}
+
+#[test]
 fn formatter_rewrites_forwarding_lambda_as_direct_function_reference() {
     let source = r#"
 module function_reference_format.
