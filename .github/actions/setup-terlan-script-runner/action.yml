@@ -8,6 +8,9 @@ outputs:
   vm:
     description: Cached VM path
     value: ${{ steps.paths.outputs.vm }}
+  native-worker:
+    description: Cached native worker path
+    value: ${{ steps.paths.outputs.native-worker }}
   classifier-image:
     description: Current compiled change-classification image
     value: ${{ steps.paths.outputs.classifier-image }}
@@ -68,10 +71,12 @@ runs:
           esac
         fi
         platform=$(printf '%s' "$platform" | tr -c 'A-Za-z0-9._-' '-')
-        prefix="${RUNNER_OS}-${RUNNER_ARCH}-${platform}-terlan-script-runner-v6-"
-        key="${prefix}${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/Cargo.toml', 'crates/**/*.rs', '!crates/**/*_test.rs', '!crates/**/*_tests.rs', '!crates/**/*_test/**/*.rs', '!crates/**/*_tests/**/*.rs', '!crates/**/test/**/*.rs', '!crates/**/tests/**/*.rs') }}"
+        prefix="${RUNNER_OS}-${RUNNER_ARCH}-${platform}-terlan-script-runner-v7-"
+        compiler_input=$(bash scripts/git_hooks/compiler_input_key.sh "$GITHUB_WORKSPACE")
+        key="${prefix}${compiler_input}"
         echo "key=$key" >> "$GITHUB_OUTPUT"
         echo "restore-prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "compiler-input=$compiler_input" >> "$GITHUB_OUTPUT"
         echo "classifier-sources=${{ hashFiles('std/**/*.terl', 'std/**/*.terli', 'scripts/ci/scripts/ClassifyChanges.terls', 'scripts/ci/src/ci/ChangeClassifier.terl') }}" >> "$GITHUB_OUTPUT"
         echo "program-sources=${{ hashFiles('std/**/*.terl', 'std/**/*.terli', 'scripts/ci/scripts/CheckRustFormatting.terls', 'scripts/ci/scripts/CheckTerlanStyle.terls', 'scripts/ci/src/ci/FormattingTools.terl', 'scripts/ci/src/ci/RustFormatting.terl', 'scripts/ci/src/ci/TerlanStyle.terl', 'scripts/self_validation/rust_quality/**/*.terl', 'scripts/self_validation/rust_quality/**/*.terls', 'scripts/self_validation/rust_quality/terlan.toml') }}" >> "$GITHUB_OUTPUT"
 
@@ -82,6 +87,9 @@ runs:
         path: |
           target/script-runner/terlc
           target/script-runner/terlan-vm
+          target/script-runner/terlan-native-worker
+          target/script-runner/.terlan-compiler-input
+          target/script-runner/.terlan-compiler-binaries
         key: ${{ steps.identity.outputs.key }}
         restore-keys: |
           ${{ inputs.allow-compatible-fallback == 'true' && steps.identity.outputs.restore-prefix || '' }}
@@ -109,6 +117,9 @@ runs:
         usable=false
         if test -x target/script-runner/terlc \
           && test -x target/script-runner/terlan-vm \
+          && test -x target/script-runner/terlan-native-worker \
+          && test "$(cat target/script-runner/.terlan-compiler-input 2>/dev/null)" = "${{ steps.identity.outputs.compiler-input }}" \
+          && test "$(cat target/script-runner/.terlan-compiler-binaries 2>/dev/null)" = "$(bash scripts/git_hooks/toolchain_digest.sh target/script-runner)" \
           && target/script-runner/terlc version >/dev/null 2>&1; then
           usable=true
         fi
@@ -127,7 +138,9 @@ runs:
       if: ${{ steps.restored.outputs.usable != 'true' }}
       shell: bash
       run: |
-        cargo build --locked -p terlan --bin terlc --bin terlan-vm
+        cargo build --locked -p terlan \
+          --bin terlc --bin terlan-vm --bin terlan-native-worker \
+          --features validation-union
         executable_suffix=""
         if [[ "$RUNNER_OS" == Windows ]]; then
           executable_suffix=".exe"
@@ -135,7 +148,11 @@ runs:
         mkdir -p target/script-runner
         cp "target/debug/terlc$executable_suffix" target/script-runner/terlc
         cp "target/debug/terlan-vm$executable_suffix" target/script-runner/terlan-vm
-        chmod 0755 target/script-runner/terlc target/script-runner/terlan-vm
+        cp "target/debug/terlan-native-worker$executable_suffix" target/script-runner/terlan-native-worker
+        printf '%s\n' '${{ steps.identity.outputs.compiler-input }}' \
+          > target/script-runner/.terlan-compiler-input
+        chmod 0755 target/script-runner/terlc target/script-runner/terlan-vm \
+          target/script-runner/terlan-native-worker
 
     - name: Restore compiled change classifier
       id: classifier
@@ -172,10 +189,12 @@ runs:
       run: |
         case "$RUNNER_OS" in
           macOS)
-            strip -x target/script-runner/terlc target/script-runner/terlan-vm
+            strip -x target/script-runner/terlc target/script-runner/terlan-vm \
+              target/script-runner/terlan-native-worker
             ;;
           Linux)
-            strip --strip-unneeded target/script-runner/terlc target/script-runner/terlan-vm
+            strip --strip-unneeded target/script-runner/terlc target/script-runner/terlan-vm \
+              target/script-runner/terlan-native-worker
             ;;
           Windows)
             # Windows keeps debug information in separate PDB files. The MinGW
@@ -188,6 +207,13 @@ runs:
         esac
         test -s target/script-runner/terlc
         test -s target/script-runner/terlan-vm
+        test -s target/script-runner/terlan-native-worker
+
+    - name: Record candidate script runner digest
+      shell: bash
+      run: >-
+        bash scripts/git_hooks/toolchain_digest.sh target/script-runner
+        > target/script-runner/.terlan-compiler-binaries
 
     - name: Save candidate script runner
       # A compatible fallback is never saved under the exact candidate key.
@@ -197,6 +223,9 @@ runs:
         path: |
           target/script-runner/terlc
           target/script-runner/terlan-vm
+          target/script-runner/terlan-native-worker
+          target/script-runner/.terlan-compiler-input
+          target/script-runner/.terlan-compiler-binaries
         key: ${{ steps.identity.outputs.key }}
 
     - name: Save compiled change classifier
@@ -255,6 +284,9 @@ runs:
       run: |
         test -x target/script-runner/terlc
         test -x target/script-runner/terlan-vm
+        test -x target/script-runner/terlan-native-worker
+        test "$(cat target/script-runner/.terlan-compiler-input)" = "${{ steps.identity.outputs.compiler-input }}"
+        test "$(cat target/script-runner/.terlan-compiler-binaries)" = "$(bash scripts/git_hooks/toolchain_digest.sh target/script-runner)"
         if [[ "$CLASSIFIER_REQUIRED" == true ]]; then
           test -s target/ci-classifier/vm/scripts_ClassifyChanges.tvm
         fi
@@ -265,6 +297,7 @@ runs:
         fi
         echo "terlc=$GITHUB_WORKSPACE/target/script-runner/terlc" >> "$GITHUB_OUTPUT"
         echo "vm=$GITHUB_WORKSPACE/target/script-runner/terlan-vm" >> "$GITHUB_OUTPUT"
+        echo "native-worker=$GITHUB_WORKSPACE/target/script-runner/terlan-native-worker" >> "$GITHUB_OUTPUT"
         echo "classifier-image=$GITHUB_WORKSPACE/target/ci-classifier/vm/scripts_ClassifyChanges.tvm" >> "$GITHUB_OUTPUT"
         echo "rust-format-image=$GITHUB_WORKSPACE/target/ci-programs/rust-format/vm/scripts_CheckRustFormatting.tvm" >> "$GITHUB_OUTPUT"
         echo "terlan-style-image=$GITHUB_WORKSPACE/target/ci-programs/terlan-style/vm/scripts_CheckTerlanStyle.tvm" >> "$GITHUB_OUTPUT"

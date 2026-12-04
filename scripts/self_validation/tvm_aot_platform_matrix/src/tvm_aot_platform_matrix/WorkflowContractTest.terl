@@ -232,11 +232,12 @@ pub generated_artifact_selection_is_statically_complete(): Bool ->
 @test
 pub script_runner_cache_is_stripped_and_versioned(): Bool ->
     when {
-        Ok(action) <- read_text(".github/actions/setup-terlan-script-runner/action.yml")
+        Ok(action) <- read_text(".github/actions/setup-terlan-script-runner/action.yml");
+        Ok(compiler_identity) <- read_text("scripts/git_hooks/compiler_input_key.sh")
     } else {
         Err(_reason) -> false
     };
-    action.contains("terlan-script-runner-v6-")
+    action.contains("terlan-script-runner-v7-")
         and action.contains("platform=\"\${ImageOS:-}\"")
         and action.contains("restore-prefix=$prefix")
         and action.contains("allow-compatible-fallback:")
@@ -245,8 +246,13 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
         and action.contains("quality programs require the exact candidate compiler")
         and action.contains("\"$ALLOW_COMPATIBLE_FALLBACK\" == true && \"$QUALITY_PROGRAMS_REQUIRED\" == true")
         and action.contains("default: \"false\"")
-        and action.contains("!crates/**/*_test.rs")
-        and action.contains("!crates/**/*_test/**/*.rs")
+        and compiler_identity.contains("*_test.rs|*_test_support.rs|*_test_fixture.rs")
+        and action.contains("compiler_input=$(bash scripts/git_hooks/compiler_input_key.sh")
+        and action.contains("target/script-runner/terlan-native-worker")
+        and action.contains("target/script-runner/.terlan-compiler-input")
+        and action.contains("target/script-runner/.terlan-compiler-binaries")
+        and action.contains("scripts/git_hooks/toolchain_digest.sh")
+        and action.contains("--features validation-union")
         and action.contains("terlan-ci-classifier-v1-")
         and action.contains("target/ci-classifier")
         and action.contains("steps.restore.outputs.cache-matched-key")
@@ -369,6 +375,12 @@ pub source_contracts_gate_compiler_validation(): Bool ->
         and hook.contains("TERLAN_HOSTED_SOURCE_PREFLIGHT:-0")
         and hook.contains("TERLAN_HOSTED_DEPENDENCY_AUDIT:-0")
         and hook.contains("TERLAN_HOSTED_CLIPPY:-0")
+        and hook.contains("compiler_input_key=$(bash \"$hook_directory/compiler_input_key.sh\" \"$PWD\")")
+        and workflow.contains("name: Restore exact candidate toolchain")
+        and workflow.contains("name: Reuse exact candidate toolchain")
+        and workflow.contains("ln -f \"\${{ steps.script-runner.outputs.terlc }}\" target/debug/terlc")
+        and workflow.contains("target/.terlan-native-worker-input")
+        and workflow.contains("target/.terlan-compiler-binaries")
         and hook.contains("planner_arguments+=(--hosted-source-preflight)")
         and hook.contains("[[ \"$hosted_dependency_audit\" == 1 ]]")
         and hook.contains("Rust dependency security audit owned by dedicated hosted job")
@@ -411,7 +423,7 @@ pub script_runner_never_relabels_an_old_compiler_as_current(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    action.contains("terlan-script-runner-v6-")
+    action.contains("terlan-script-runner-v7-")
         and action.contains("key: \${{ steps.identity.outputs.key }}")
         and action.contains("if: \${{ steps.restored.outputs.usable != 'true' }}")
         and occurrences(workflow, "allow-compatible-fallback: \"true\"") == 1.

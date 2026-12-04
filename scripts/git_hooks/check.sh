@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Execute the Terlan-owned plan inside the staged-source validation clone.
 set -euo pipefail
+hook_directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 changes=$1
 base=$2
 hook_mode=${TERLAN_HOOK_MODE:-fast}
@@ -24,74 +25,17 @@ preflight_plan="${changes%.txt}.preflight-plan"
 plan="${changes%.txt}.plan"
 specialized_tests="${changes%.txt}.specialized-tests.txt"
 prechecked_terlan="${changes%.txt}.prechecked-terlan.txt"
-compiler_package_roots() {
-  if [[ ! -f Cargo.toml ]]; then
-    if [[ -d scripts ]]; then printf 'scripts\n'; else printf '.\n'; fi
-    return
-  fi
-  cargo metadata --locked --format-version 1 --features terlan/validation-union \
-    | jq -r '
-      . as $metadata
-      | ($metadata.packages[] | select(.name == "terlan") | .id) as $root
-      | def expand:
-          . as $ids
-          | reduce ($metadata.resolve.nodes[]
-              | select(.id as $id | $ids | index($id))
-              | .deps[].pkg) as $dependency
-              ($ids; if index($dependency) then . else . + [$dependency] end);
-        [$root]
-      | until((expand) == .; expand)
-      | . as $ids
-      | $metadata.packages[]
-      | select(.source == null and (.id as $id | $ids | index($id)))
-      | .manifest_path
-    ' \
-    | while IFS= read -r manifest; do
-        realpath --relative-to="$PWD" "$(dirname "$manifest")"
-      done \
-    | LC_ALL=C sort -u
-}
-compiler_source_is_test_only() {
-  local path=$1
-  case "/$path/" in
-    */tests/*|*/*_test/*|*/*_tests/*) return 0 ;;
-  esac
-  case "$path" in
-    *_test.rs|*_test_support.rs|*_test_fixture.rs) return 0 ;;
-  esac
-  return 1
-}
-compiler_input_key="$({
-  printf '%s\n' terlan-staged-compiler-input-v4
-  git ls-files -s -z -- \
-    Cargo.toml Cargo.lock rust-toolchain.toml .cargo
-  while IFS= read -r package_root; do
-    while IFS= read -r -d '' entry; do
-      path=${entry#*$'\t'}
-      if ! compiler_source_is_test_only "$path"; then
-        printf '%s\0' "$entry"
-      fi
-    done < <(git ls-files -s -z -- "$package_root" \
-      ':(exclude)crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop')
-  done < <(compiler_package_roots)
-  embedded_interfaces=crates/terlan/src/formal_pipeline/embedded_interfaces.rs
-  if [[ -f "$embedded_interfaces" ]]; then
-    sed -nE 's/^[[:space:]]*(embedded|namespace)!\("([^"]+)"\),?$/\2/p' \
-      "$embedded_interfaces" \
-      | while IFS= read -r module; do
-          git ls-files -s -z -- "std/summaries/$module.typi"
-        done
-  fi
-  if [[ -f crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop ]]; then
-    printf 'normalized-lalrpop:'
-    sed '/^\/\/ canonical-ebnf-sha256: /d' \
-      crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop | git hash-object --stdin
-  fi
-} | git hash-object --stdin)"
+compiler_input_key=$(bash "$hook_directory/compiler_input_key.sh" "$PWD")
 compiler_input_receipt="$CARGO_TARGET_DIR/.terlan-compiler-input"
+compiler_binary_receipt="$CARGO_TARGET_DIR/.terlan-compiler-binaries"
 exact_compiler_inputs=false
 target_vm="$CARGO_TARGET_DIR/debug/terlan-vm"
 target_worker="$CARGO_TARGET_DIR/debug/terlan-native-worker"
+candidate_toolchain_digest=""
+if [[ -x "$target_terlc" && -x "$target_vm" && -x "$target_worker" \
+  && ! -L "$target_terlc" && ! -L "$target_vm" && ! -L "$target_worker" ]]; then
+  candidate_toolchain_digest=$(bash "$hook_directory/toolchain_digest.sh" "$CARGO_TARGET_DIR/debug")
+fi
 if [[ -x "$target_terlc" \
   && -x "$target_vm" \
   && -x "$target_worker" \
@@ -100,8 +44,12 @@ if [[ -x "$target_terlc" \
   && ! -L "$target_worker" \
   && -f "$compiler_input_receipt" \
   && ! -L "$compiler_input_receipt" \
+  && -f "$compiler_binary_receipt" \
+  && ! -L "$compiler_binary_receipt" \
   && $(wc -l < "$compiler_input_receipt") == 1 \
-  && $(sed -n '1p' "$compiler_input_receipt") == "$compiler_input_key" ]]; then
+  && $(wc -l < "$compiler_binary_receipt") == 1 \
+  && $(sed -n '1p' "$compiler_input_receipt") == "$compiler_input_key" \
+  && $(sed -n '1p' "$compiler_binary_receipt") == "$candidate_toolchain_digest" ]]; then
   exact_compiler_inputs=true
 fi
 compiler_build=true
@@ -200,13 +148,17 @@ build_exact_candidate_compiler() {
   echo 'pre-commit: build exact candidate compiler and companions once'
   cargo build --locked -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker \
     --features validation-union
-  local temporary_compiler_receipt temporary_worker_receipt
+  local temporary_binary_receipt temporary_compiler_receipt temporary_worker_receipt
   temporary_compiler_receipt=$(mktemp "$CARGO_TARGET_DIR/.terlan-compiler-input.XXXXXX")
   printf '%s\n' "$compiler_input_key" > "$temporary_compiler_receipt"
   mv "$temporary_compiler_receipt" "$compiler_input_receipt"
   temporary_worker_receipt=$(mktemp "$CARGO_TARGET_DIR/.terlan-native-worker-input.XXXXXX")
   printf '%s\n' "$compiler_input_key" > "$temporary_worker_receipt"
   mv "$temporary_worker_receipt" "$CARGO_TARGET_DIR/.terlan-native-worker-input"
+  temporary_binary_receipt=$(mktemp "$CARGO_TARGET_DIR/.terlan-compiler-binaries.XXXXXX")
+  bash "$hook_directory/toolchain_digest.sh" "$CARGO_TARGET_DIR/debug" \
+    > "$temporary_binary_receipt"
+  mv "$temporary_binary_receipt" "$compiler_binary_receipt"
   terlc="$target_terlc"
   export TERLC="$terlc"
   export TERLAN_NATIVE_WORKER="$CARGO_TARGET_DIR/debug/terlan-native-worker"

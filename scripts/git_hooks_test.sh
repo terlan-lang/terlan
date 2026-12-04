@@ -240,6 +240,11 @@ for companion in terlan-vm terlan-native-worker; do
     > "$temporary/early-bindings/cache/debug/$companion"
   chmod +x "$temporary/early-bindings/cache/debug/$companion"
 done
+refresh_early_toolchain() {
+  bash "$(dirname "$driver")/git_hooks/toolchain_digest.sh" \
+    "$temporary/early-bindings/cache/debug" \
+    > "$temporary/early-bindings/cache/.terlan-compiler-binaries"
+}
 mkdir -p "$temporary/early-bindings/std/core"
 printf 'module std.core.Int.\n' > "$temporary/early-bindings/std/core/Int.terl"
 printf 'std/core/Int.terl\nREADME.md\n' > "$temporary/early-bindings/changes.txt"
@@ -256,6 +261,7 @@ printf 'std/core/Int.terl\nREADME.md\n' > "$temporary/early-bindings/changes.txt
         crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop | git hash-object --stdin
     fi
   } | git hash-object --stdin > cache/.terlan-compiler-input
+  refresh_early_toolchain
 )
 (
   cd "$temporary/early-bindings"
@@ -278,6 +284,7 @@ case "$1" in lint|fmt) exit 41 ;; esac
 exit 0
 TERLC
 chmod +x "$temporary/early-bindings/cache/debug/terlc"
+refresh_early_toolchain
 printf 'scripts/git_hooks/check.sh\n' > "$temporary/early-bindings/changes.txt"
 (
   cd "$temporary/early-bindings"
@@ -299,6 +306,7 @@ test "$*" = 'run scripts/self_validation/EbnfValidator.terls'
 exit 39
 TERLC
 chmod +x "$temporary/early-bindings/bin/"* "$temporary/early-bindings/cache/debug/terlc"
+refresh_early_toolchain
 printf 'README.md\n' > "$temporary/early-bindings/changes.txt"
 (
   cd "$temporary/early-bindings"
@@ -327,6 +335,7 @@ test "$*" = 'test scripts/self_validation/JsBindingsDriftTest.terl'
 exit 37
 TERLC
 chmod +x "$temporary/early-bindings/bin/"* "$temporary/early-bindings/cache/debug/terlc"
+refresh_early_toolchain
 printf 'README.md\n' > "$temporary/early-bindings/changes.txt"
 (
   cd "$temporary/early-bindings"
@@ -361,6 +370,7 @@ test "$3" = --
 case "$4" in negative-api|io-negative-api) ;; *) exit 98 ;; esac
 if [[ "$4" == "$HOOK_NEGATIVE_FAIL" ]]; then exit 38; fi
 TERLC
+refresh_early_toolchain
 for contract in negative-api io-negative-api; do
   (
     cd "$temporary/early-bindings"
@@ -397,6 +407,7 @@ CARGO
 chmod +x "$temporary/early-bindings/cache/debug/terlc" \
   "$temporary/early-bindings/bin/cargo" \
   "$temporary/early-bindings/scripts/run_exact_cargo_test.sh"
+refresh_early_toolchain
 (
   cd "$temporary/early-bindings"
   calls="$temporary/early-rust-order.calls"
@@ -447,6 +458,7 @@ printf 'running 1 test\n'
 CARGO
 chmod +x "$temporary/early-bindings/cache/debug/terlc" \
   "$temporary/early-bindings/bin/cargo"
+refresh_early_toolchain
 (
   cd "$temporary/early-bindings"
   calls="$temporary/early-rust-cache.calls"
@@ -488,6 +500,7 @@ if [[ "${1:-}" == test ]]; then printf 'running 1 test\n'; fi
 CARGO
 chmod +x "$temporary/early-bindings/cache/debug/terlc" \
   "$temporary/early-bindings/bin/cargo"
+refresh_early_toolchain
 (
   cd "$temporary/early-bindings"
   calls="$temporary/compiler-heavy-rust.calls"
@@ -524,6 +537,7 @@ fi
 exit 0
 MAKE
 chmod +x "$temporary/early-bindings/cache/debug/terlc" "$temporary/early-bindings/bin/make"
+refresh_early_toolchain
 for scenario in failure success unrelated; do
   (
     cd "$temporary/early-bindings"
@@ -684,6 +698,21 @@ test "$(grep -c '^compiler:' "$temporary/cached-script.calls")" = 2
 grep -Fq '"$terlc" test scripts/git_hooks/src/git_hooks/PlanTest.terl scripts/ci' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'git ls-files -s -z -- "std/summaries/$module.typi"' \
+  "$(dirname "$driver")/git_hooks/compiler_input_key.sh"
+mkdir -p "$temporary/toolchain-digest"
+for executable in terlc terlan-vm terlan-native-worker; do
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$temporary/toolchain-digest/$executable"
+  chmod +x "$temporary/toolchain-digest/$executable"
+done
+toolchain_digest=$(bash "$(dirname "$driver")/git_hooks/toolchain_digest.sh" \
+  "$temporary/toolchain-digest")
+printf '# changed\n' >> "$temporary/toolchain-digest/terlc"
+changed_toolchain_digest=$(bash "$(dirname "$driver")/git_hooks/toolchain_digest.sh" \
+  "$temporary/toolchain-digest")
+test "$toolchain_digest" != "$changed_toolchain_digest"
+grep -Fq 'compiler_binary_receipt="$CARGO_TARGET_DIR/.terlan-compiler-binaries"' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq '"$compiler_binary_receipt") == "$candidate_toolchain_digest"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'defer full Rust inventories to release validation' \
   "$(dirname "$driver")/git_hooks/check.sh"
@@ -1088,6 +1117,8 @@ git -C "$temporary/report-handoff" add .
     git ls-files -s -z -- scripts \
       ':(exclude)crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop'
   } | git hash-object --stdin > cache/.terlan-compiler-input
+  bash "$(dirname "$driver")/git_hooks/toolchain_digest.sh" cache/debug \
+    > cache/.terlan-compiler-binaries
   : > "$temporary/report-handoff.calls"
   status=0
   PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" \
