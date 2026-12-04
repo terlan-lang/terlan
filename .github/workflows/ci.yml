@@ -375,7 +375,12 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Validate every compiler suite from one harness
-        run: make --no-print-directory -j5 hosted-rust-suite-check
+        # The exact toolchain and harness are already restored, primed, and
+        # snapshotted above. Bind that state before Make parses prerequisites
+        # so Cargo metadata cannot trigger a second compiler bootstrap.
+        run: |
+          TERLAN_VALIDATION_BOOTSTRAPPED=1 \
+            make --no-print-directory -j5 hosted-rust-suite-check
 
       - name: Aggregate completed compiler coverage
         if: ${{ github.event_name == 'workflow_dispatch' }}

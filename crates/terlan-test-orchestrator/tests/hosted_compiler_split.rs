@@ -52,6 +52,7 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
         .unwrap();
     assert!(workflow.contains("Prime the union-feature library harness"));
     assert!(workflow.contains("Validate every compiler suite from one harness"));
+    assert!(workflow.contains("TERLAN_VALIDATION_BOOTSTRAPPED=1 \\"));
     assert!(workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check"));
     assert!(workflow.contains(
         "orchestrator=\"$GITHUB_WORKSPACE/target/validation-tools/terlan-test-orchestrator\""
