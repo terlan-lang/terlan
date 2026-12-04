@@ -14,7 +14,9 @@ fn only_the_exact_main_library_can_delegate_to_direct_phases() {
     }
     let other = json!({"scope":"declared-cargo-libtest-target-v1", "package":"terlan", "kind":"test", "executable":"/integration"});
     assert!(!main_owner(&other, &main).unwrap());
-    assert!(main_owner(&other, &Value::Null).is_err());
+    assert!(!main_owner(&other, &Value::Null).unwrap());
+    assert!(main_owner(&other, &json!({})).is_err());
+    assert!(main_owner(&main, &Value::Null).is_err());
     let mut alias = other;
     alias["executable"] = main["executable"].clone();
     assert!(main_owner(&alias, &main).is_err());
