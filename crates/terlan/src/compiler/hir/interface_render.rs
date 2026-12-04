@@ -59,6 +59,15 @@ impl ModuleInterface {
                 "/",
                 self.type_docs.get(ty).map(Vec::as_slice).unwrap_or(&[]),
             );
+            if let Some(union) = self.valued_unions.get(ty) {
+                for arm in &union.arms {
+                    push_doc_lines(&mut out, "/", &arm.docs);
+                }
+            } else if let Some(variants) = self.type_variant_docs.get(ty) {
+                for docs in variants {
+                    push_doc_lines(&mut out, "/", docs);
+                }
+            }
         }
 
         let mut public_shapes: Vec<_> = self.shapes.values().collect();
@@ -170,17 +179,20 @@ impl ModuleInterface {
             }
             if let Some(union) = self.valued_unions.get(ty) {
                 out.push_str(&format!(
-                    "pub type {}{}: {} =\n    {}.\n\n",
+                    "pub type {}{}: {} =\n",
                     ty,
                     render_type_params(self.type_params.get(ty)),
-                    normalize_type_text(&union.representation),
-                    union
-                        .arms
-                        .iter()
-                        .map(|arm| format!("{} = {}", arm.name, arm.value_text))
-                        .collect::<Vec<_>>()
-                        .join("\n  | ")
+                    normalize_type_text(&union.representation)
                 ));
+                for (index, arm) in union.arms.iter().enumerate() {
+                    if include_docs {
+                        push_nested_doc_lines(&mut out, "    ", &arm.docs);
+                    }
+                    out.push_str(if index == 0 { "    " } else { "  | " });
+                    out.push_str(&format!("{} = {}\n", arm.name, arm.value_text));
+                }
+                replace_last_newline_with_period(&mut out);
+                out.push('\n');
             } else if self.opaque_types.contains(ty) {
                 out.push_str(&format!(
                     "pub opaque type {}{}.\n\n",
@@ -208,15 +220,24 @@ impl ModuleInterface {
             } else {
                 let params = render_type_params(self.type_params.get(ty));
                 if let Some(body) = self.type_bodies.get(ty) {
-                    out.push_str(&format!(
-                        "pub type {}{} =\n    {}.\n\n",
-                        ty,
-                        params,
-                        body.iter()
-                            .map(|variant| normalize_type_text(variant))
-                            .collect::<Vec<_>>()
-                            .join("\n  | ")
-                    ));
+                    out.push_str(&format!("pub type {}{} =\n", ty, params));
+                    let docs = self.type_variant_docs.get(ty);
+                    for (index, variant) in body.iter().enumerate() {
+                        if include_docs {
+                            push_nested_doc_lines(
+                                &mut out,
+                                "    ",
+                                docs.and_then(|items| items.get(index))
+                                    .map(Vec::as_slice)
+                                    .unwrap_or(&[]),
+                            );
+                        }
+                        out.push_str(if index == 0 { "    " } else { "  | " });
+                        out.push_str(&normalize_type_text(variant));
+                        out.push('\n');
+                    }
+                    replace_last_newline_with_period(&mut out);
+                    out.push('\n');
                 } else {
                     out.push_str(&format!("pub type {}{}.\n\n", ty, params));
                 }
@@ -632,6 +653,29 @@ fn push_doc_lines(out: &mut String, marker: &str, docs: &[String]) {
     if !docs.is_empty() {
         out.push('\n');
     }
+}
+
+/// Appends documentation immediately before a union alternative.
+fn push_nested_doc_lines(out: &mut String, padding: &str, docs: &[String]) {
+    for block in docs {
+        for line in block.lines() {
+            out.push_str(padding);
+            out.push_str("///");
+            if !line.trim().is_empty() {
+                out.push(' ');
+                out.push_str(line.trim_end());
+            }
+            out.push('\n');
+        }
+    }
+}
+
+/// Terminates the final rendered union alternative and preserves one blank line.
+fn replace_last_newline_with_period(out: &mut String) {
+    if out.ends_with('\n') {
+        out.pop();
+    }
+    out.push_str(".\n");
 }
 
 /// Normalizes rendered type text for stable interface summaries.

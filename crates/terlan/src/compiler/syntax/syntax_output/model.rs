@@ -203,6 +203,8 @@ pub enum SyntaxDeclarationPayload {
 pub struct SyntaxValuedUnionArmOutput {
     pub name: String,
     pub value: SyntaxExprOutput,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<String>,
     pub span: EbnfSourceSpan,
 }
 

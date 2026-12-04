@@ -840,6 +840,11 @@ run_workspace_suite() {
   TERLAN_RUST_ORCHESTRATOR="$orchestrator_path" \
   TERLAN_CARGO_METADATA_OWNER="$orchestrator_path" \
     "$orchestrator_path" --cargo-metadata "$metadata" -- cargo
+  # Materialize the exact shared harness before concurrent shard owners start.
+  # Each orchestrator still re-admits the Cargo declaration and executable,
+  # but no shard compiles or blocks another shard on Cargo's build lock.
+  cargo test --profile dev --locked -p terlan --lib \
+    --features validation-union --no-run
   if [[ -z "${TERLAN_TEST_SUITE_SCOPE:-}" || "${TERLAN_TEST_SUITE_SCOPE:-}" == complete ]]; then
     mkdir -p "$shard_reports"
     shard_count=$("$orchestrator_path" --library-shard-count)

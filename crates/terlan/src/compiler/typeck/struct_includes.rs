@@ -193,6 +193,7 @@ pub(super) fn imported_struct_fields(
                             &field.annotation,
                             &provider_types,
                         ),
+                        docs: Vec::new(),
                         span: Default::default(),
                     },
                     is_private: field.is_private,

@@ -849,6 +849,7 @@ fn function_clause_output_with_span(
             .map(|annotation| {
                 annotation.as_ref().map(|ty| SyntaxTypeOutput {
                     text: ty.text.clone(),
+                    docs: Vec::new(),
                     span: EbnfSourceSpan {
                         start: ty.span.start,
                         end: ty.span.end,

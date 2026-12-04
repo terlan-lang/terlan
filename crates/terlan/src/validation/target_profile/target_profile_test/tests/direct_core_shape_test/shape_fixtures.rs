@@ -138,6 +138,7 @@ pub(super) fn empty_interface(module: &str) -> ModuleInterface {
         opaque_types: HashSet::new(),
         type_params: HashMap::new(),
         type_bodies: HashMap::new(),
+        type_variant_docs: HashMap::new(),
         struct_fields: HashMap::new(),
         type_docs: HashMap::new(),
         shapes: HashMap::new(),

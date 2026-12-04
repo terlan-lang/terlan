@@ -17,6 +17,8 @@ use crate::terlan_syntax::ebnf::EbnfSourceSpan;
 ///   preserving enough data for diagnostics and later parsing.
 pub struct SyntaxTypeOutput {
     pub text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docs: Vec<String>,
     pub span: EbnfSourceSpan,
 }
 

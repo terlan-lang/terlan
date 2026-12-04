@@ -522,3 +522,5 @@ pub(crate) fn run_doctest(cmd: CliCommand, state: CliState) -> ExitCode {
 #[path = "doc_test.rs"]
 #[cfg(test)]
 mod doc_test;
+#[cfg(test)]
+mod union_alternative_test;

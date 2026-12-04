@@ -22,3 +22,6 @@ mod imports_and_diagnostics;
 #[cfg(test)]
 #[path = "lib_test/interface_rendering.rs"]
 mod interface_rendering;
+#[cfg(test)]
+#[path = "lib_test/union_alternative_docs.rs"]
+mod union_alternative_docs;

@@ -346,6 +346,7 @@ fn public_function_interface(
         opaque_types: HashSet::new(),
         type_params: HashMap::new(),
         type_bodies: HashMap::new(),
+        type_variant_docs: HashMap::new(),
         struct_fields: HashMap::new(),
         type_docs: HashMap::new(),
         shapes: HashMap::new(),

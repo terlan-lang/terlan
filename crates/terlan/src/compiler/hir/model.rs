@@ -20,6 +20,7 @@ pub struct ModuleInterface {
     pub opaque_types: HashSet<String>,
     pub type_params: HashMap<String, Vec<String>>,
     pub type_bodies: HashMap<String, Vec<String>>,
+    pub type_variant_docs: HashMap<String, Vec<Vec<String>>>,
     pub struct_fields: HashMap<String, Vec<StructFieldSignature>>,
     pub type_docs: HashMap<String, Vec<String>>,
     pub shapes: HashMap<String, ShapeSignature>,
@@ -84,6 +85,7 @@ pub struct ValuedUnionArmSignature {
     pub value: SyntaxExprOutput,
     pub value_text: String,
     pub fingerprint: String,
+    pub docs: Vec<String>,
 }
 
 /// Public field signature for a struct exported through a module interface.
