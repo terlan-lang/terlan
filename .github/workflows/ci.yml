@@ -377,6 +377,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - scope: contracts
+            target: hosted-rust-contracts-check
+            report: contracts.json
           - scope: library-shard-1
             target: hosted-rust-library-shard-1
             report: library-1.json
@@ -401,9 +404,39 @@ jobs:
           - scope: library-shard-8
             target: hosted-rust-library-shard-8
             report: library-8.json
-          - scope: workspace
-            target: hosted-rust-workspace-check
-            report: workspace.json
+          - scope: library-shard-9
+            target: hosted-rust-library-shard-9
+            report: library-9.json
+          - scope: library-shard-10
+            target: hosted-rust-library-shard-10
+            report: library-10.json
+          - scope: library-shard-11
+            target: hosted-rust-library-shard-11
+            report: library-11.json
+          - scope: library-shard-12
+            target: hosted-rust-library-shard-12
+            report: library-12.json
+          - scope: library-shard-13
+            target: hosted-rust-library-shard-13
+            report: library-13.json
+          - scope: library-shard-14
+            target: hosted-rust-library-shard-14
+            report: library-14.json
+          - scope: library-shard-15
+            target: hosted-rust-library-shard-15
+            report: library-15.json
+          - scope: library-shard-16
+            target: hosted-rust-library-shard-16
+            report: library-16.json
+          - scope: workspace-support
+            target: hosted-rust-workspace-support-check
+            report: workspace-support.json
+          - scope: workspace-integration
+            target: hosted-rust-workspace-integration-check
+            report: workspace-integration.json
+          - scope: workspace-platform
+            target: hosted-rust-workspace-platform-check
+            report: workspace-platform.json
 
     steps:
       - name: Checkout

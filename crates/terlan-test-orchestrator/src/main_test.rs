@@ -53,7 +53,7 @@ fn suite_program_overrides_are_explicit_and_fall_back_to_debug_outputs() {
 }
 
 #[test]
-fn production_plan_uses_eight_bounded_library_owners() {
+fn production_plan_uses_bounded_library_owners() {
     let phases = test_phases(false);
     let compact = super::phase_plan::compact_test_phases(false);
 
@@ -112,6 +112,21 @@ fn hosted_library_scope_owns_the_complete_shared_harness_only() {
 }
 
 #[test]
+fn hosted_contract_scope_owns_every_early_contract() {
+    let phases = super::phase_plan::selected_test_phases(
+        false,
+        None,
+        Some(std::ffi::OsStr::new("contracts")),
+    )
+    .unwrap();
+
+    assert_eq!(phases.len(), 3);
+    assert_eq!(phases[0].name, "Terlan phase contracts");
+    assert_eq!(phases[1].name, "Terlan union-feature integration");
+    assert_eq!(phases[2].name, "ignored std collection contract");
+}
+
+#[test]
 fn hosted_library_shard_scopes_are_disjoint_canonical_owners() {
     let shards = super::phase_plan::terlan_library_shards();
     for index in 1..=super::phase_plan::LIBRARY_SHARD_COUNT {
@@ -124,7 +139,7 @@ fn hosted_library_shard_scopes_are_disjoint_canonical_owners() {
         .unwrap();
         assert_eq!(selected, vec![shards[index - 1].clone()]);
     }
-    for scope in ["library-shard-0", "library-shard-9", "library-shard-x"] {
+    for scope in ["library-shard-0", "library-shard-17", "library-shard-x"] {
         assert!(super::phase_plan::selected_test_phases(
             false,
             None,
@@ -136,9 +151,12 @@ fn hosted_library_shard_scopes_are_disjoint_canonical_owners() {
 
 #[test]
 fn suite_scope_rejects_unknown_and_conflicting_ownership() {
-    for (coverage_owns_terlc, value) in
-        [(false, "unknown"), (true, "library"), (false, "workspace")]
-    {
+    for (coverage_owns_terlc, value) in [
+        (false, "unknown"),
+        (true, "library"),
+        (true, "contracts"),
+        (false, "workspace"),
+    ] {
         assert!(super::phase_plan::selected_test_phases(
             coverage_owns_terlc,
             None,
@@ -168,6 +186,25 @@ fn hosted_workspace_scope_excludes_every_library_owner() {
             || phase.name == "Terlan phase contracts"
             || phase.name == "Terlan union-feature integration"
     }));
+}
+
+#[test]
+fn hosted_workspace_scopes_are_disjoint_canonical_owners() {
+    for (scope, expected) in [
+        ("workspace-support", "workspace support unit targets"),
+        ("workspace-integration", "workspace integration targets"),
+        ("workspace-platform", "workspace support doctests"),
+    ] {
+        let phases =
+            super::phase_plan::selected_test_phases(true, None, Some(std::ffi::OsStr::new(scope)))
+                .unwrap();
+        assert_eq!(phases[0].name, expected);
+        assert!(!phases.iter().any(|phase| {
+            phase.name.starts_with("Terlan library")
+                || phase.name == "workspace support unit targets" && scope != "workspace-support"
+                || phase.name == "workspace integration targets" && scope != "workspace-integration"
+        }));
+    }
 }
 
 #[test]
