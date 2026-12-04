@@ -310,6 +310,10 @@ pub native_planning(paths: List[String]): Bool ->
         or affected(paths, "crates/terlan/src/compiler/native_ir/open_std_pruning.rs", "")
         or affected(paths, "crates/terlan/src/compiler/native_ir/open_std_pruning_test.rs", "").
 
+pub native_reachability(paths: List[String]): Bool ->
+    affected(paths, "crates/terlan/src/compiler/native_ir/open_std_pruning.rs", "")
+        or affected(paths, "crates/terlan/src/compiler/native_ir/open_std_pruning_test.rs", "").
+
 pub process_owner(paths: List[String]): Bool ->
     affected(paths, "crates/terlan-process-owner/", ".rs")
         or affected(paths, "crates/terlan-process-owner/Cargo.toml", "").
@@ -692,6 +696,7 @@ pub bootstrap(paths: List[String]): Bool ->
 pub clippy(paths: List[String]): Bool ->
     workspace(paths)
         or compiler(paths)
+        or native_reachability(paths)
         or syntax(paths)
         or RustFormatting.sources(paths) != []
         or affected(paths, "", "clippy.toml").
@@ -779,18 +784,24 @@ pub lanes(paths: List[String]): List[String] ->
     let focused_crates =
         append(
             if {
-                native_planning(paths) -> ["native-planning"];
+                native_reachability(paths) -> ["native-reachability"];
                 true -> List[String]()
             },
             append(
                 if {
-                    process_owner(paths) -> ["process-owner"];
+                    native_planning(paths) -> ["native-planning"];
                     true -> List[String]()
                 },
-                if {
-                    type_fuzz(paths) -> ["type-fuzz"];
-                    true -> List[String]()
-                },
+                append(
+                    if {
+                        process_owner(paths) -> ["process-owner"];
+                        true -> List[String]()
+                    },
+                    if {
+                        type_fuzz(paths) -> ["type-fuzz"];
+                        true -> List[String]()
+                    },
+                ),
             ),
         );
     let command_rust =
@@ -955,7 +966,8 @@ retain_minimal_test_lanes(selected: List[String], remaining: List[String]): List
 test_lane_is_superseded(values: List[String], lane: String): Bool ->
     contains_lane(values, "workspace") and workspace_test_subset(lane)
         or contains_lane(values, "commands") and command_test_subset(lane)
-        or contains_lane(values, "compiler") and compiler_test_subset(lane).
+        or contains_lane(values, "compiler") and compiler_test_subset(lane)
+        or contains_lane(values, "native-ir") and lane == "native-reachability".
 
 workspace_test_subset(lane: String): Bool ->
     lane == "commands-test"
@@ -971,6 +983,7 @@ workspace_test_subset(lane: String): Bool ->
         or lane == "phase"
         or lane == "runtime"
         or lane == "cli-integration"
+        or lane == "native-reachability"
         or lane == "native-planning"
         or lane == "process-owner"
         or lane == "type-fuzz"
@@ -989,7 +1002,10 @@ command_test_subset(lane: String): Bool ->
         or lane == "commands-emit-js".
 
 compiler_test_subset(lane: String): Bool ->
-    lane == "native-construction" or lane == "native-ir" or lane == "syntax".
+    lane == "native-construction"
+        or lane == "native-reachability"
+        or lane == "native-ir"
+        or lane == "syntax".
 
 prioritize_test_lanes(values: List[String]): List[String] ->
     append(selected_priority_lanes(test_lane_priority(), values), remaining_lanes(values)).
@@ -1017,6 +1033,7 @@ test_lane_priority(): List[String] ->
         "phase",
         "runtime",
         "workspace",
+        "native-reachability",
         "native-planning",
         "process-owner",
         "type-fuzz",
