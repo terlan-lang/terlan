@@ -12,7 +12,10 @@ candidate_plan_transport_valid(compiler: String, release: String): Bool ->
         and release.contains("name: Download the exact Compiler CI candidate plan")
         and release.contains("run-id: \${{ inputs.compiler_run_id }}")
         and release.contains("name: Verify the transported candidate plan")
-        and release.contains("verify-plan \"$version\" target/quality/release-candidate-plan.json").
+        and release.contains("verify-plan \"$version\" target/quality/release-candidate-plan.json")
+        and release.contains("name: Retain the verified candidate plan")
+        and release.contains("name: Download the verified candidate plan")
+        and release.contains("execute-plan \"$version\" preparation target/quality/release-candidate-plan.json").
 
 @test
 pub candidate_plan_crosses_the_workflow_boundary(): Bool ->

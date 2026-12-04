@@ -4,6 +4,7 @@
 module release_control.Acceptance.
 
 import release_control.Support.
+import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
@@ -17,6 +18,25 @@ shell_quoted(value: String): String ->
 
 path(root: String, name: String): String ->
     String.concat([root, "/", name]).
+
+candidate_input_paths(): List[String] ->
+    [
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "Makefile",
+        "mk/release-publish.mk",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml",
+        ".github/workflows/publish.yml",
+    ].
+
+write_candidate_inputs(root: String, paths: List[String]): Bool ->
+    case paths {
+        [] -> true;
+        [input | rest] ->
+            File.write_text(path(root, input), input) == Ok(Unit)
+                and write_candidate_inputs(root, rest)
+    }.
 
 wrapper(root: String, tool: String, vm: String, image: String): Bool ->
     let output = path(root, String.append("bin/", tool));
@@ -64,6 +84,9 @@ scenario(
         };
     when {
         Ok(_created) <- Directory.create_all(path(root, "bin"));
+        Ok(_make_directory) <- Directory.create_all(path(root, "mk"));
+        Ok(_workflow_directory) <- Directory.create_all(path(root, ".github/workflows"));
+        true <- write_candidate_inputs(root, candidate_input_paths());
         true <- wrapper(root, "git", vm, image);
         true <- wrapper(root, "gh", vm, image);
         true <- wrapper(root, "make", vm, image);
@@ -109,6 +132,7 @@ scenario(
                 String.concat([path(root, "bin"), ":", previous_path]),
             ),
             Process.environment_entry("TERLAN_RELEASE_FIXTURE_MODE", mode),
+            Process.environment_entry("GITHUB_SHA", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
             Process.environment_entry(
                 "TERLAN_RELEASE_WAIT_SECONDS",
                 if {
