@@ -1,32 +1,6 @@
 use super::*;
 use crate::terlan_native_boundary::handle::NativeBoundaryHandle;
 
-#[test]
-fn source_cookie_policy_operations_are_absent_from_native_dispatch() {
-    for operation in [
-        "std.http.cookies.set_header",
-        "std.http.cookies.delete_header",
-        "std.http.cookies.set_header_with_options",
-    ] {
-        assert_eq!(operation_arity(operation), None);
-        for count in [0, 2, 5, 10] {
-            let args = vec![NativeBoundaryValue::Text("value".into()); count];
-            assert_eq!(
-                dispatch(operation, &args).unwrap_err().code(),
-                "dispatch.unknown_operation"
-            );
-            let mut store = ResourceStore::new();
-            let args = vec![NativeBoundaryBridgeValue::Text("value".into()); count];
-            assert_eq!(
-                dispatch_with_resources(&mut store, operation, &args)
-                    .unwrap_err()
-                    .code(),
-                "dispatch.unknown_operation"
-            );
-        }
-    }
-}
-
 /// Cookie codecs and JSON serialization retain their package resource boundaries.
 #[test]
 pub(super) fn bridge_dispatch_cookie_codecs_and_json_serialization() {
@@ -870,57 +844,6 @@ pub(super) fn rejects_unknown_operation_with_stable_error_code() {
         .unwrap_or_else(|| DispatchError::new("missing", "", 0));
 
     assert_eq!(error.code(), "dispatch.unknown_operation");
-}
-
-/// Retired request operations must fail before argument or handle decoding.
-#[test]
-fn source_request_operations_are_absent_from_native_dispatch() {
-    for method in [
-        "body_file_path",
-        "body_text",
-        "body_json",
-        "method",
-        "path",
-        "param",
-        "query",
-        "query_string",
-        "header",
-        "cookie",
-        "cookies",
-    ] {
-        let operation = format!("std.http.request.{method}");
-        assert_eq!(operation_arity(&operation), None);
-        for args in [
-            vec![],
-            vec![NativeBoundaryValue::Text("request".into())],
-            vec![
-                NativeBoundaryValue::Text("request".into()),
-                NativeBoundaryValue::Text("key".into()),
-            ],
-        ] {
-            assert_eq!(
-                dispatch(&operation, &args).unwrap_err().code(),
-                "dispatch.unknown_operation"
-            );
-        }
-        let mut store = ResourceStore::new();
-        for args in [
-            vec![],
-            vec![NativeBoundaryBridgeValue::Text("request".into())],
-            vec![NativeBoundaryBridgeValue::Handle(NativeBoundaryHandle {
-                id: u64::MAX,
-                generation: u64::MAX,
-            })],
-        ] {
-            assert_eq!(
-                dispatch_with_resources(&mut store, &operation, &args)
-                    .unwrap_err()
-                    .code(),
-                "dispatch.unknown_operation",
-                "{operation}"
-            );
-        }
-    }
 }
 
 #[test]

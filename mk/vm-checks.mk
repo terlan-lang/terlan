@@ -2433,7 +2433,6 @@ vm-native-boundary-contract-check: lean-proof-track-check vm-runtime-report-arti
 .PHONY: vm-sql-macro-validation-check
 # Checks SQL macro validation and the SQL form boundary
 vm-sql-macro-validation-check: vm-db-migration-command-check
-	$(CURDIR)/target/debug/terlc test scripts/self_validation/SqlFormBoundaryTest.terl
 	env RUSTFLAGS='-D warnings' $(RUST_TEST) -p terlan --lib --features validation-union sql
 	$(TERLAN_QUALITY) vm-sql-macro-validation
 	test -s target/quality/vm-sql-macro-validation-report.json

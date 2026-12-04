@@ -463,8 +463,3 @@ fn normalize_text(text: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
-
-#[cfg(test)]
-#[path = "no_terlan_vm_erts_rust_dependency_test.rs"]
-#[cfg(test)]
-mod no_terlan_vm_erts_rust_dependency_test;

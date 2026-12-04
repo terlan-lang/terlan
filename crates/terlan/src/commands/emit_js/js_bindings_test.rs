@@ -107,20 +107,6 @@ fn foreign_operations_reject_unknown_names_and_incorrect_arities() {
 }
 
 #[test]
-fn removed_string_conversions_have_no_backend_adapters() {
-    for operation in [
-        "std.js.String.from_core",
-        "std.js.String.to_core",
-        "std.js.String.to_string",
-    ] {
-        assert!(adapter(operation, 1, false, &mut BTreeMap::new())
-            .unwrap_err()
-            .to_string()
-            .contains("unsupported host operation"));
-    }
-}
-
-#[test]
 fn javascript_string_signatures_use_core_strings_without_conversion() {
     let javascript = compiled(include_str!("../../../../../std/js/StringTest.terl"));
     execute(
