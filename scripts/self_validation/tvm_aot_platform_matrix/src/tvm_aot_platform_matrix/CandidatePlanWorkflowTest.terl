@@ -1,11 +1,20 @@
 module tvm_aot_platform_matrix.CandidatePlanWorkflowTest.
 
+import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.io.File.{read_text}.
 
+candidate_plan_precedes_compiler_suite(compiler: String): Bool ->
+    case compiler.split_once("name: Generate the exact release candidate plan") {
+        None -> false;
+        Some({before, _after}) ->
+            not before.contains("name: Validate every compiler suite from one harness")
+    }.
+
 candidate_plan_transport_valid(compiler: String, release: String): Bool ->
     compiler.contains("name: Generate the exact release candidate plan")
+        and candidate_plan_precedes_compiler_suite(compiler)
         and compiler.contains("make --no-print-directory release-plan")
         and compiler.contains("release-candidate-plan-\${{ github.run_id }}-\${{ github.run_attempt }}")
         and compiler.contains("path: target/quality/release-candidate-plan.json")

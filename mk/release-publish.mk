@@ -852,7 +852,7 @@ release-status: | terlan-release-control-bootstrap
 
 
 # Writes the deterministic candidate plan using the current local compiler
-release-plan: publish-source-preflight
+release-plan:
 	@test -x $(TERLAN_BOOTSTRAP_COMPILER) || { echo 'release planning requires the current local terlc' >&2; exit 1; }
 	$(TERLAN_RELEASE_CONTROL_SOURCE) plan "$(VERSION)"
 
