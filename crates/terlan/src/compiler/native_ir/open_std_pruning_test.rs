@@ -320,6 +320,36 @@ pub dead_dynamic(value: Dynamic): Dynamic -> value.
         .all(|export| export.name != "dead_dynamic"));
 }
 
+/// Late pruning must never retain a dead application body after removing one
+/// of its transitive standard-library providers. Generic trait and receiver
+/// selection can leave such conservative candidates after initial rooting.
+#[test]
+fn late_pruning_closes_application_methods_with_their_standard_dependencies() {
+    let mut cores = [
+        "module app.Main. import app.Model. pub main(): Bool -> Model.validate().",
+        "module app.Model. pub validate(): Bool -> true.",
+        "module app.State. import std.number.Int. pub validate(): Int -> Int.checked_add(1, 1).",
+        "module std.number.Int. pub checked_add(left: Int, right: Int): Int -> left + right.",
+    ]
+    .map(|source| {
+        let syntax = parse_module_as_syntax_output(source).expect("parse closed application graph");
+        let resolved = resolve_syntax_module_output(&syntax).module;
+        lower_syntax_module_output_to_core(&syntax, &resolved)
+    });
+
+    prune_unreachable_open_std_functions(&mut cores);
+
+    assert_eq!(
+        cores
+            .iter()
+            .flat_map(|core| core.functions.iter().map(move |function| {
+                (core.module.as_str(), function.name.as_str(), function.arity)
+            }))
+            .collect::<HashSet<_>>(),
+        HashSet::from([("app.Main", "main", 0), ("app.Model", "validate", 0)]),
+    );
+}
+
 #[test]
 fn selected_test_roots_retain_receiver_method_closure() {
     let syntax = parse_module_as_syntax_output(
