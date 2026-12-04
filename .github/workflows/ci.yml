@@ -532,9 +532,6 @@ jobs:
             bash scripts/git_hooks/check.sh target/ci/changed-paths.txt "$base"
           git diff --exit-code
 
-      - name: Build reusable compiler support binaries
-        run: make --no-print-directory terlan-compiler-bootstrap
-
       - name: Prime the union-feature library harness
         run: >-
           cargo test --profile dev --locked -p terlan --lib
