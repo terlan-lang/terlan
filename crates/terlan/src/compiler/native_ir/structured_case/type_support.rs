@@ -523,40 +523,79 @@ pub(in crate::compiler::native_ir) fn canonical_control_type(
     ty: CoreType,
     constructors: &NativeConstructorLayouts,
 ) -> CoreType {
+    canonical_control_type_at_boundary(ty, constructors, true)
+}
+
+fn canonical_control_type_at_boundary(
+    ty: CoreType,
+    constructors: &NativeConstructorLayouts,
+    widen: bool,
+) -> CoreType {
     let ty = match ty {
-        CoreType::List(element) => {
-            CoreType::List(Box::new(canonical_control_type(*element, constructors)))
-        }
+        CoreType::List(element) => CoreType::List(Box::new(canonical_control_type_at_boundary(
+            *element,
+            constructors,
+            true,
+        ))),
         CoreType::Tuple(elements) => CoreType::Tuple(
             elements
                 .into_iter()
                 .map(|element| match element {
-                    CoreTupleTypeElem::Type(ty) => {
-                        CoreTupleTypeElem::Type(canonical_control_type(ty, constructors))
-                    }
+                    CoreTupleTypeElem::Type(ty) => CoreTupleTypeElem::Type(
+                        canonical_control_type_at_boundary(ty, constructors, true),
+                    ),
                     CoreTupleTypeElem::Field { name, ty } => CoreTupleTypeElem::Field {
                         name,
-                        ty: canonical_control_type(ty, constructors),
+                        ty: canonical_control_type_at_boundary(ty, constructors, true),
                     },
                 })
                 .collect(),
         ),
-        CoreType::Union(variants) => CoreType::Union(
-            variants
+        CoreType::Union(variants) => {
+            let mut flattened = Vec::new();
+            for variant in variants {
+                let variant = canonical_control_type_at_boundary(variant, constructors, false);
+                match variant {
+                    CoreType::Union(nested) => flattened.extend(nested),
+                    variant => flattened.push(variant),
+                }
+            }
+            let mut unique = Vec::<CoreType>::new();
+            for variant in flattened {
+                if let Some(position) = unique
+                    .iter()
+                    .position(|existing| control_types_equivalent(existing, &variant))
+                {
+                    if payload_labels(&variant) > payload_labels(&unique[position]) {
+                        unique[position] = variant;
+                    }
+                } else {
+                    unique.push(variant);
+                }
+            }
+            CoreType::Union(canonical_atom_union(unique))
+        }
+        CoreType::Apply { constructor, args } => CoreType::Apply {
+            constructor,
+            args: args
                 .into_iter()
-                .map(|variant| canonical_control_type(variant, constructors))
+                .map(|argument| canonical_control_type_at_boundary(argument, constructors, true))
                 .collect(),
-        ),
+        },
         other => other,
     };
-    if !matches!(ty, CoreType::Union(_)) {
+    if !widen || !matches!(ty, CoreType::Union(_) | CoreType::Tuple(_)) {
         return ty;
     }
     constructors
         .values()
         .filter_map(|layout| layout.result_core_type.as_ref())
-        .filter(|candidate| matches!(candidate, CoreType::Union(_)))
-        .filter(|candidate| control_types_equivalent(&ty, candidate))
+        .filter(|candidate| match &ty {
+            CoreType::Union(_) => matches!(candidate, CoreType::Union(_)),
+            CoreType::Tuple(_) => option_element_type(Some(candidate)).is_some(),
+            _ => false,
+        })
+        .filter(|candidate| control_type_covers(candidate, &ty))
         .max_by(|left, right| {
             payload_labels(left)
                 .cmp(&payload_labels(right))
@@ -564,6 +603,69 @@ pub(in crate::compiler::native_ir) fn canonical_control_type(
         })
         .cloned()
         .unwrap_or(ty)
+}
+
+/// Reports whether one checked structural type contains every runtime value
+/// admitted by a narrower inferred control type. This is intentionally
+/// directional: `Option[T]` covers `Some[T]`, while `Some[T]` does not cover
+/// `Option[T]`.
+pub(super) fn control_type_covers(cover: &CoreType, inferred: &CoreType) -> bool {
+    if control_types_equivalent(cover, inferred) {
+        return true;
+    }
+    match (cover, inferred) {
+        (CoreType::Union(variants), CoreType::Union(inferred_variants)) => {
+            inferred_variants.iter().all(|inferred| {
+                variants
+                    .iter()
+                    .any(|cover| control_type_covers(cover, inferred))
+            })
+        }
+        (CoreType::Union(variants), inferred) => variants
+            .iter()
+            .any(|cover| control_type_covers(cover, inferred)),
+        (CoreType::Tuple(cover), CoreType::Tuple(inferred)) => {
+            cover.len() == inferred.len()
+                && cover.iter().zip(inferred).all(|(cover, inferred)| {
+                    control_type_covers(tuple_element_type(cover), tuple_element_type(inferred))
+                })
+        }
+        (CoreType::List(cover), CoreType::List(inferred)) => control_type_covers(cover, inferred),
+        (
+            CoreType::Apply {
+                constructor: cover_constructor,
+                args: cover_args,
+            },
+            CoreType::Apply {
+                constructor: inferred_constructor,
+                args: inferred_args,
+            },
+        ) => {
+            cover_constructor == inferred_constructor
+                && cover_args.len() == inferred_args.len()
+                && cover_args
+                    .iter()
+                    .zip(inferred_args)
+                    .all(|(cover, inferred)| control_type_covers(cover, inferred))
+        }
+        (cover, inferred) if option_element_type(Some(cover)).is_some() => {
+            let element = option_element_type(Some(cover))
+                .expect("option coverage guard established the element type");
+            match inferred {
+                CoreType::AtomLiteral(atom) => atom == "none",
+                CoreType::Tuple(elements) => {
+                    matches!(elements.as_slice(), [tag, value]
+                        if matches!(tuple_element_type(tag), CoreType::AtomLiteral(atom) if atom == "some")
+                            && control_type_covers(element, tuple_element_type(value)))
+                }
+                CoreType::Union(variants) => variants
+                    .iter()
+                    .all(|variant| control_type_covers(cover, variant)),
+                _ => false,
+            }
+        }
+        _ => false,
+    }
 }
 
 pub(in crate::compiler::native_ir) fn control_types_equivalent(

@@ -11,9 +11,9 @@ use crate::terlan_typeck::{
 };
 
 use super::{
-    infer_native_type_for_lowering, lower_expr_with_constructors,
-    lower_structural_constructor_call, native_type, NativeConstructorLayouts, NativeExpr,
-    NativeType,
+    infer_native_type_for_lowering, lower_expected_field, lower_expr_with_constructors,
+    lower_structural_constructor_call, native_type, ExpectedFieldContext, NativeConstructorLayouts,
+    NativeExpr, NativeType,
 };
 
 /// Queries a checked existential without treating a bad envelope as a type miss.
@@ -274,45 +274,24 @@ pub(super) fn lower_cast(
     )? {
         return Ok(lowered);
     }
+    let field_context = ExpectedFieldContext {
+        params,
+        param_types,
+        functions,
+        function_types,
+        constructors,
+    };
     if let Some(lowered) = lower_structural_constructor_call(
         expr,
         target_type,
         constructors,
         |field, expected_core| {
-            if let Some(lowered) = super::super::collection_values::lower_boundary_collection_value(
+            lower_expected_field(
                 field,
-                Some(expected_core),
-                params,
-                param_types,
-                functions,
-                function_types,
-                constructors,
-            )? {
-                let ty = native_type(
-                    Some(expected_core),
-                    &expected_core.contract_text(),
-                )
-                .ok_or_else(|| {
-                    "error[native_ir.structural_constructor_field_type]: expected field is not native"
-                        .to_string()
-                })?;
-                return Ok((lowered, ty));
-            }
-            let ty =
-                infer_native_type_for_lowering(field, param_types, function_types, constructors)?
-                    .ok_or_else(|| {
-                    "error[native_ir.structural_constructor_field_type]: cannot infer field"
-                        .to_string()
-                })?;
-            let lowered = lower_expr_with_constructors(
-                field,
-                params,
-                param_types,
-                functions,
-                function_types,
-                constructors,
-            )?;
-            Ok((lowered, ty))
+                expected_core,
+                "native_ir.structural_constructor_field_type",
+                &field_context,
+            )
         },
     )? {
         return Ok(lowered);

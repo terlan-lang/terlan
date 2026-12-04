@@ -627,7 +627,9 @@ test "$headroom_line" -lt "$candidate_build_line"
 test "$deferred_headroom_line" -gt "$candidate_build_line"
 grep -Fq 'reuse hosted changed Rust file headroom' \
   "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'defer changed Rust headroom until compiler bootstrap' \
+grep -Fq '"$exact_compiler_inputs" == true' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq 'defer changed Rust headroom until exact compiler bootstrap' \
   "$(dirname "$driver")/git_hooks/check.sh"
 
 # Compiled Terlan policy scripts are reused until either their source closure
