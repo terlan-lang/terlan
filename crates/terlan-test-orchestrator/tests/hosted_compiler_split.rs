@@ -78,6 +78,9 @@ fn compiler_gate_requires_all_parallel_suite_owners() {
     assert!(workflow.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS: \"1\""));
     assert!(workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip"));
     assert!(workflow.contains("TERLAN_HOSTED_AFFECTED_RUST_LANES: skip"));
+    assert!(workflow.contains(
+        "ln -f \"${{ steps.script-runner.outputs.quality }}\" target/debug/terlan-quality"
+    ));
     assert!(!workflow.contains("TERLAN_HOSTED_WORKSPACE_SUITE_MODE: only"));
 
     assert!(hook.contains("complete|only|skip"));

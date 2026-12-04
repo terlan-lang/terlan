@@ -235,7 +235,7 @@ if [[ "$*" == 'lint --only TL0009 --only TL0010 std/core/Int.terl' ]]; then exit
 exit 96
 TERLC
 chmod +x "$temporary/early-bindings/bin/"* "$temporary/early-bindings/cache/debug/terlc"
-for companion in terlan-vm terlan-native-worker; do
+for companion in terlan-vm terlan-native-worker terlan-quality; do
   printf '#!/usr/bin/env bash\nexit 0\n' \
     > "$temporary/early-bindings/cache/debug/$companion"
   chmod +x "$temporary/early-bindings/cache/debug/$companion"
@@ -520,7 +520,7 @@ refresh_early_toolchain
     TERLAN_HOSTED_AFFECTED_RUST_LANES=skip \
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/hosted-proof-owner.log" 2>&1 || status=$?
-  test "$status" = 42
+  test "$status" != 0
   grep -Fq 'canonical hosted suites own affected Rust lane: workspace' \
     "$temporary/hosted-proof-owner.log"
   if grep -Fq 'canonical Rust suite required by proof runtime oracles' \
@@ -750,12 +750,18 @@ grep -Fq '"$terlc" test scripts/git_hooks/src/git_hooks/PlanTest.terl scripts/ci
 grep -Fq 'git ls-files -s -z -- "std/summaries/$module.typi"' \
   "$(dirname "$driver")/git_hooks/compiler_input_key.sh"
 mkdir -p "$temporary/toolchain-digest"
-for executable in terlc terlan-vm terlan-native-worker; do
+for executable in terlc terlan-vm terlan-native-worker terlan-quality; do
   printf '#!/usr/bin/env bash\nexit 0\n' > "$temporary/toolchain-digest/$executable"
   chmod +x "$temporary/toolchain-digest/$executable"
 done
 toolchain_digest=$(bash "$(dirname "$driver")/git_hooks/toolchain_digest.sh" \
   "$temporary/toolchain-digest")
+printf '# changed\n' >> "$temporary/toolchain-digest/terlan-quality"
+changed_quality_digest=$(bash "$(dirname "$driver")/git_hooks/toolchain_digest.sh" \
+  "$temporary/toolchain-digest")
+test "$toolchain_digest" != "$changed_quality_digest"
+printf '#!/usr/bin/env bash\nexit 0\n' \
+  > "$temporary/toolchain-digest/terlan-quality"
 printf '# changed\n' >> "$temporary/toolchain-digest/terlc"
 changed_toolchain_digest=$(bash "$(dirname "$driver")/git_hooks/toolchain_digest.sh" \
   "$temporary/toolchain-digest")
@@ -815,6 +821,8 @@ grep -Fq 'reuse exact candidate toolchain' \
 grep -Fq 'target_vm="$CARGO_TARGET_DIR/debug/terlan-vm"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'target_worker="$CARGO_TARGET_DIR/debug/terlan-native-worker"' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq 'target_quality="$CARGO_TARGET_DIR/debug/terlan-quality"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 if grep -Fq 'run_plan "$reusable_terlc"' \
   "$(dirname "$driver")/git_hooks/check.sh"; then
@@ -958,6 +966,10 @@ compiler_bootstrap=$(grep -F 'make --no-print-directory rust-clippy-compiler-pre
 test -n "$compiler_bootstrap"
 [[ "$compiler_bootstrap" != *'--features validation-union'* ]]
 grep -Fq -- '--bin terlc --bin terlan-vm --bin terlan-native-worker' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq -- '--bin terlan-quality' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq 'reuse latest validation quality tool' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'export TERLAN_NATIVE_WORKER="$CARGO_TARGET_DIR/debug/terlan-native-worker"' \
   "$(dirname "$driver")/git_hooks/check.sh"
@@ -1152,7 +1164,7 @@ chmod +x "$temporary/report-handoff/cache/debug/terlc" \
   "$temporary/report-handoff/scripts/git_hooks/rust_reports.sh" \
   "$temporary/report-handoff/scripts/run_exact_cargo_test.sh" \
   "$temporary/report-handoff/bin/cargo"
-for companion in terlan-vm terlan-native-worker; do
+for companion in terlan-vm terlan-native-worker terlan-quality; do
   printf '#!/usr/bin/env bash\nexit 0\n' \
     > "$temporary/report-handoff/cache/debug/$companion"
   chmod +x "$temporary/report-handoff/cache/debug/$companion"

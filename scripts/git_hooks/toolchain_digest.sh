@@ -3,7 +3,7 @@ set -euo pipefail
 
 directory=$1
 {
-  for executable in terlc terlan-vm terlan-native-worker; do
+  for executable in terlc terlan-vm terlan-native-worker terlan-quality; do
     path="$directory/$executable"
     test -x "$path"
     test ! -L "$path"

@@ -499,6 +499,7 @@ jobs:
           ln -f "${{ steps.script-runner.outputs.terlc }}" target/debug/terlc
           ln -f "${{ steps.script-runner.outputs.vm }}" target/debug/terlan-vm
           ln -f "${{ steps.script-runner.outputs.native-worker }}" target/debug/terlan-native-worker
+          ln -f "${{ steps.script-runner.outputs.quality }}" target/debug/terlan-quality
           cp target/script-runner/.terlan-compiler-input target/.terlan-compiler-input
           cp target/script-runner/.terlan-compiler-binaries target/.terlan-compiler-binaries
           cp target/script-runner/.terlan-compiler-input target/.terlan-native-worker-input
