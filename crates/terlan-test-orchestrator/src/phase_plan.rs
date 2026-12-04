@@ -6,7 +6,7 @@ use std::ffi::OsStr;
 pub(super) const COMPACT_PHASE_PLAN_ENV: &str = "TERLAN_TEST_COMPACT_PHASE_PLAN";
 pub(super) const SUITE_SCOPE_ENV: &str = "TERLAN_TEST_SUITE_SCOPE";
 pub(super) const PHASE_CONTRACT_FILTER: &str = "tests::run_phase_contract_fixtures_match_golden";
-pub(super) const LIBRARY_SHARD_COUNT: usize = 8;
+pub(super) const LIBRARY_SHARD_COUNT: usize = 16;
 pub(super) const COMPACT_LIBRARY_SHARD_COUNT: usize = 4;
 
 /// Selects the recorded production or compact acceptance plan from one strict setting.
@@ -36,13 +36,41 @@ pub(super) fn selected_test_phases(
             outcome: "suite-inputs-failed",
             detail: "library suite scope conflicts with external library ownership".into(),
         }),
+        Some(value) if value == OsStr::new("contracts") && !coverage_owns_terlc => {
+            Ok(candidate_contract_phases())
+        }
+        Some(value) if value == OsStr::new("contracts") => Err(crate::PhaseFailure {
+            outcome: "suite-inputs-failed",
+            detail: "contract suite scope conflicts with external library ownership".into(),
+        }),
         Some(value) if value == OsStr::new("workspace") && coverage_owns_terlc => {
             Ok(workspace_test_phases())
         }
-        Some(value) if value == OsStr::new("workspace") => Err(crate::PhaseFailure {
-            outcome: "suite-inputs-failed",
-            detail: "workspace suite scope requires external library ownership".into(),
-        }),
+        Some(value) if value == OsStr::new("workspace-support") && coverage_owns_terlc => {
+            Ok(vec![workspace_support_phase()])
+        }
+        Some(value) if value == OsStr::new("workspace-integration") && coverage_owns_terlc => {
+            Ok(vec![workspace_integration_phase()])
+        }
+        Some(value) if value == OsStr::new("workspace-platform") && coverage_owns_terlc => {
+            Ok(workspace_platform_phases())
+        }
+        Some(value)
+            if matches!(
+                value.to_str(),
+                Some(
+                    "workspace"
+                        | "workspace-support"
+                        | "workspace-integration"
+                        | "workspace-platform"
+                )
+            ) =>
+        {
+            Err(crate::PhaseFailure {
+                outcome: "suite-inputs-failed",
+                detail: "workspace suite scope requires external library ownership".into(),
+            })
+        }
         Some(value) if !coverage_owns_terlc => {
             let value = value.to_str().ok_or_else(|| crate::PhaseFailure {
                 outcome: "suite-inputs-failed",
@@ -106,11 +134,14 @@ fn library_test_phases() -> Vec<TestPhase> {
 /// Owns workspace and host-platform targets after an external library owner
 /// has admitted the complete Terlan harness inventory.
 fn workspace_test_phases() -> Vec<TestPhase> {
-    let mut phases = vec![
-        workspace_support_phase(),
-        workspace_integration_phase(),
-        workspace_doctest_phase(),
-    ];
+    let mut phases = vec![workspace_support_phase(), workspace_integration_phase()];
+    phases.extend(workspace_platform_phases());
+    phases
+}
+
+/// Owns doctests and host integration evidence independently from Cargo tests.
+fn workspace_platform_phases() -> Vec<TestPhase> {
+    let mut phases = vec![workspace_doctest_phase()];
     phases.extend(platform_evidence_phases());
     phases
 }
