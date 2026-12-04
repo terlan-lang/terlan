@@ -48,6 +48,7 @@ mod owned_command;
 mod phase_plan;
 mod phase_receipts;
 mod phase_timings;
+mod prepared_harness;
 mod report_file;
 mod rust_toolchain;
 mod rustdoc_owner;
@@ -247,6 +248,9 @@ pub fn run_cli() -> ExitCode {
         Some(value) if value == std::ffi::OsStr::new("--install-snapshot") => {
             return driver_snapshot::main(arguments);
         }
+        Some(value) if value == std::ffi::OsStr::new("--prepare-library-harness") => {
+            return prepared_harness::main(arguments);
+        }
         Some(value) if value == std::ffi::OsStr::new("--snapshot-test-programs") => {
             return test_program_snapshot::main(arguments);
         }
@@ -390,27 +394,41 @@ pub fn run_cli() -> ExitCode {
         if coverage_owns_terlc {
             println!("[rust-test-suite] release coverage owns the normal Terlan library phase");
         }
-        println!("[rust-test-suite] building the union-feature Terlan library harness");
-        let harness = match ledger.execute(
-            "Terlan union-feature harness build",
-            ValidationTier::FastUnit,
-            "cargo-build",
-            |launched| {
-                prepare_terlan_harness(
-                    &executable_inputs.verify_program("cargo", control)?,
-                    &environment,
-                    control,
-                    launched,
-                )
-            },
-        ) {
-            Ok(harness) => harness,
-            Err(error) => {
-                eprintln!(
-                    "[rust-test-suite] harness preparation {}: {}",
-                    error.outcome, error.detail
-                );
-                return ExitCode::from(1);
+        let harness = if let Some(path) = environment.value(prepared_harness::ENV) {
+            println!("[rust-test-suite] restoring the prepared union-feature library harness");
+            match prepared_harness::restore(Path::new(&path), Path::new("."), control) {
+                Ok(harness) => harness,
+                Err(error) => {
+                    eprintln!(
+                        "[rust-test-suite] prepared harness admission {}: {}",
+                        error.outcome, error.detail
+                    );
+                    return ExitCode::from(1);
+                }
+            }
+        } else {
+            println!("[rust-test-suite] building the union-feature Terlan library harness");
+            match ledger.execute(
+                "Terlan union-feature harness build",
+                ValidationTier::FastUnit,
+                "cargo-build",
+                |launched| {
+                    prepare_terlan_harness(
+                        &executable_inputs.verify_program("cargo", control)?,
+                        &environment,
+                        control,
+                        launched,
+                    )
+                },
+            ) {
+                Ok(harness) => harness,
+                Err(error) => {
+                    eprintln!(
+                        "[rust-test-suite] harness preparation {}: {}",
+                        error.outcome, error.detail
+                    );
+                    return ExitCode::from(1);
+                }
             }
         };
         if let Err(error) =

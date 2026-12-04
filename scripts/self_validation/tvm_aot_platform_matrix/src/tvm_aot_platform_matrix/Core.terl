@@ -901,6 +901,7 @@ pub compiled_cache_text_valid(action: String): Bool ->
         "target/*/release/build",
         "target/*/release/deps",
         "target/validation-tools/terlan-test-orchestrator",
+        "target/validation-tools/terlan-library-harness.json",
         "TERLAN_CACHE_PROFILE",
         "TERLAN_CACHE_SOURCE",
         "steps.compiled-source-identity.outputs.value",
@@ -925,7 +926,9 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "id: rust",
         "cache-build: \"true\"",
         "cache-scope: ubuntu-24.04",
-        "name: Prime the union-feature library harness",
+        "name: Prepare the union-feature library harness",
+        "--prepare-library-harness",
+        "target/validation-tools/terlan-library-harness.json",
         "cache-save: \"false\"",
         "name: Bind one immutable compiler suite toolchain",
         "test -x target/debug/terlan-test-orchestrator",
@@ -935,6 +938,7 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "--snapshot-test-programs target",
         "name: Require the exact prepared cache",
         "test \"$EXACT_CACHE_HIT\" = true",
+        "TERLAN_RUST_SUITE_PREPARED_HARNESS=$GITHUB_WORKSPACE/target/validation-tools/terlan-library-harness.json",
         "name: Validate the disjoint compiler owner",
         "make --no-print-directory \"\${{ matrix.target }}\"",
         "name: Require every compiler suite owner",
@@ -945,7 +949,7 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
     ],
 )
         and occurrences(workflow, "cache-profile: compiler-suite-ready") == 5
-        and occurrences(workflow, "name: Prime the union-feature library harness") == 1
+        and occurrences(workflow, "name: Prepare the union-feature library harness") == 1
         and occurrences(workflow, "target: hosted-rust-library-shard-") == 14
         and not workflow.contains("name: Preserve failed support cache")
         and not workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check")
