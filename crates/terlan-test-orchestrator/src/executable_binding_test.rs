@@ -129,8 +129,10 @@ fn harness_replacement_is_rejected_before_another_launch() {
     let tool = executable(&fixture.0, "driver", "driver");
     let harness = executable(&fixture.0, "harness", "harness-one");
     let mut binding = ExecutableBinding::capture(&[("driver", tool)], control()).unwrap();
+    assert!(!binding.has_harness());
     assert!(binding.verify_harness(control()).is_err());
     binding.bind_harness(&harness, control()).unwrap();
+    assert!(binding.has_harness());
     binding.verify_harness(control()).unwrap();
     assert!(binding.bind_harness(&harness, control()).is_err());
     let replacement = executable(&fixture.0, "replacement", "harness-two");

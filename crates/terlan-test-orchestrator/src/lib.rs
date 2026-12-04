@@ -383,68 +383,78 @@ pub fn run_cli() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if coverage_owns_terlc {
-        println!("[rust-test-suite] release coverage owns the normal Terlan library phase");
-    }
-    println!("[rust-test-suite] building the union-feature Terlan library harness");
-    let harness = match ledger.execute(
-        "Terlan union-feature harness build",
-        ValidationTier::FastUnit,
-        "cargo-build",
-        |launched| {
-            prepare_terlan_harness(
-                &executable_inputs.verify_program("cargo", control)?,
-                &environment,
-                control,
-                launched,
-            )
-        },
-    ) {
-        Ok(harness) => harness,
-        Err(error) => {
+    let owns_terlan_harness = phases
+        .iter()
+        .any(|phase| phase.executor == PhaseExecutor::TerlanHarness);
+    let selections = if owns_terlan_harness {
+        if coverage_owns_terlc {
+            println!("[rust-test-suite] release coverage owns the normal Terlan library phase");
+        }
+        println!("[rust-test-suite] building the union-feature Terlan library harness");
+        let harness = match ledger.execute(
+            "Terlan union-feature harness build",
+            ValidationTier::FastUnit,
+            "cargo-build",
+            |launched| {
+                prepare_terlan_harness(
+                    &executable_inputs.verify_program("cargo", control)?,
+                    &environment,
+                    control,
+                    launched,
+                )
+            },
+        ) {
+            Ok(harness) => harness,
+            Err(error) => {
+                eprintln!(
+                    "[rust-test-suite] harness preparation {}: {}",
+                    error.outcome, error.detail
+                );
+                return ExitCode::from(1);
+            }
+        };
+        if let Err(error) =
+            cargo_metadata_owner::Handoff::admit_harness(&metadata_packages, &harness.json())
+                .and_then(|()| ledger.bind_test_programs(control))
+                .and_then(|()| ledger.bind_declared_harness(harness, control))
+        {
             eprintln!(
-                "[rust-test-suite] harness preparation {}: {}",
+                "[rust-test-suite] harness identity {}: {}",
                 error.outcome, error.detail
             );
             return ExitCode::from(1);
         }
+        let executable_inputs = ledger.executables().clone();
+        let selections = match test_inventory::prepare(
+            &phases,
+            coverage_owns_terlc,
+            control,
+            &executable_inputs,
+            &environment,
+            &mut ledger,
+        ) {
+            Ok(selections) => selections,
+            Err(error) => {
+                eprintln!(
+                    "[rust-test-suite] test inventory {}: {}",
+                    error.outcome, error.detail
+                );
+                return ExitCode::from(1);
+            }
+        };
+        if let Err(error) = ledger.admit_test_selections(&phases, &selections, control) {
+            eprintln!(
+                "[rust-test-suite] test selection admission: {}",
+                error.detail
+            );
+            return ExitCode::FAILURE;
+        }
+        Some(selections)
+    } else {
+        println!("[rust-test-suite] selected scope requires no Terlan library harness");
+        None
     };
-    if let Err(error) =
-        cargo_metadata_owner::Handoff::admit_harness(&metadata_packages, &harness.json())
-            .and_then(|()| ledger.bind_test_programs(control))
-            .and_then(|()| ledger.bind_declared_harness(harness, control))
-    {
-        eprintln!(
-            "[rust-test-suite] harness identity {}: {}",
-            error.outcome, error.detail
-        );
-        return ExitCode::from(1);
-    }
     let executable_inputs = ledger.executables().clone();
-    let selections = match test_inventory::prepare(
-        &phases,
-        coverage_owns_terlc,
-        control,
-        &executable_inputs,
-        &environment,
-        &mut ledger,
-    ) {
-        Ok(selections) => selections,
-        Err(error) => {
-            eprintln!(
-                "[rust-test-suite] test inventory {}: {}",
-                error.outcome, error.detail
-            );
-            return ExitCode::from(1);
-        }
-    };
-    if let Err(error) = ledger.admit_test_selections(&phases, &selections, control) {
-        eprintln!(
-            "[rust-test-suite] test selection admission: {}",
-            error.detail
-        );
-        return ExitCode::FAILURE;
-    }
     let receipt_identity = match ledger.phase_receipt_input_identity() {
         Ok(identity) => identity,
         Err(error) => {
@@ -473,9 +483,10 @@ pub fn run_cli() -> ExitCode {
             .maximum_timeout()
             .map_or(control, |maximum| control.limited_to(maximum));
         let effective_threads = phase.test_threads.unwrap_or(test_threads);
-        let expected = (phase.executor == PhaseExecutor::TerlanHarness)
-            .then(|| selections.selections.get(phase.name).cloned())
-            .flatten();
+        let expected = selections
+            .as_ref()
+            .filter(|_| phase.executor == PhaseExecutor::TerlanHarness)
+            .and_then(|selections| selections.selections.get(phase.name).cloned());
         if let Some(expected) = expected.as_ref() {
             match phase_receipts.restore(&phase, effective_threads, expected, phase_control) {
                 Ok(Some(evidence)) => {
@@ -589,12 +600,14 @@ pub fn run_cli() -> ExitCode {
             phase_started.elapsed().as_secs_f64()
         );
     }
-    if let Err(error) = ledger.verify_test_selections(control) {
-        eprintln!(
-            "[rust-test-suite] test selection closeout: {}",
-            error.detail
-        );
-        return ExitCode::FAILURE;
+    if owns_terlan_harness {
+        if let Err(error) = ledger.verify_test_selections(control) {
+            eprintln!(
+                "[rust-test-suite] test selection closeout: {}",
+                error.detail
+            );
+            return ExitCode::FAILURE;
+        }
     }
     if let Err(error) = suite_inputs::close(&mut ledger, &environment, control) {
         eprintln!(

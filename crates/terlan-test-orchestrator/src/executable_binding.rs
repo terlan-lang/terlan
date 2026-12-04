@@ -29,6 +29,11 @@ pub(super) struct ExecutableBinding {
 }
 
 impl ExecutableBinding {
+    /// Reports whether this owner admitted the shared Terlan library harness.
+    pub(super) fn has_harness(&self) -> bool {
+        self.before.iter().any(|row| row.role == HARNESS_ROLE)
+    }
+
     /// Binds the declared executables without launching probes or compilers.
     pub(super) fn capture(
         paths: &[(&'static str, PathBuf)],
