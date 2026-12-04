@@ -112,7 +112,9 @@ fn summary_output_paths(root: &Path) -> Result<Vec<PathBuf>, String> {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if (file_type.is_file() || file_type.is_symlink())
-            && (name.ends_with(".typi") || name.contains(".typi."))
+            && (name.starts_with(crate::commands::interface_cache::CACHE_FILE_NAME)
+                || name.ends_with(".typi")
+                || name.contains(".typi."))
         {
             summaries.push(entry.path());
         }

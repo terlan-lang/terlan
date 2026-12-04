@@ -309,13 +309,13 @@ pub(crate) fn run_check_dir(
         let interface = syntax_module_output_to_interface(&syntax_output);
         let interface_text = interface.to_terlan_interface_text();
         let interface_type_hash = fingerprint(interface.to_terlan_interface_type_text().as_bytes());
-        let interface_target = cache_dir.join(format!("{}.typi", module_name));
-        let previous = fs::read_to_string(&interface_target).unwrap_or_default();
+        let previous = crate::commands::interface_cache::read_interface(&cache_dir, &module_name)
+            .unwrap_or_default();
         previous_interfaces.insert(module_name.clone(), previous);
         new_interfaces.insert(module_name.clone(), interface_text);
 
-        let manifest_target = cache_dir.join(format!("{}.typi.deps", module_name));
-        let previous_manifest = read_manifest(&manifest_target);
+        let previous_manifest =
+            crate::commands::interface_cache::read_manifest(&cache_dir, &module_name);
         if previous_manifest
             .as_ref()
             .is_none_or(|manifest| manifest.interface_hash != interface_type_hash)
@@ -367,16 +367,20 @@ pub(crate) fn run_check_dir(
         }
     }
 
-    for (module_name, interface_text) in &new_interfaces {
-        let target = cache_dir.join(format!("{}.typi", module_name));
-        if let Err(err) = crate::support::write_if_changed_or_forced(
-            &target,
-            interface_text.as_bytes(),
-            state.incremental,
-        ) {
-            eprintln!("failed to write interface output: {}", err);
-            return ExitCode::from(1);
-        }
+    let interface_publications = new_interfaces
+        .iter()
+        .map(
+            |(module, interface)| crate::commands::interface_cache::InterfacePublication {
+                module: module.clone(),
+                interface: interface.clone(),
+                manifest: None,
+            },
+        )
+        .collect::<Vec<_>>();
+    if let Err(err) = crate::commands::interface_cache::publish(&cache_dir, &interface_publications)
+    {
+        eprintln!("failed to publish interface cache: {err}");
+        return ExitCode::from(1);
     }
 
     let mut interfaces: HashMap<String, ModuleInterface> = HashMap::new();
@@ -428,7 +432,7 @@ pub(crate) fn run_check_dir(
         for (file, _, syntax) in &parsed_modules {
             let current = collect_syntax_dependency_hashes(syntax, &interfaces, Some(file), None);
             let previous =
-                read_manifest(&cache_dir.join(format!("{}.typi.deps", syntax.module_name)));
+                crate::commands::interface_cache::read_manifest(&cache_dir, &syntax.module_name);
             if previous.is_none_or(|manifest| manifest.dependencies != current) {
                 modules_to_check.insert(syntax.module_name.clone());
             }
@@ -755,13 +759,16 @@ pub(crate) fn run_check_dir(
             ),
             dependencies: dependency_hashes,
         };
-        let target = cache_dir.join(format!("{}.typi.deps", module_name));
-        if let Err(err) = crate::support::write_if_changed_or_forced(
-            &target,
-            manifest.encode().as_bytes(),
-            state.incremental,
-        ) {
-            eprintln!("failed to write dependency manifest: {}", err);
+        let publication = crate::commands::interface_cache::InterfacePublication {
+            module: module_name.clone(),
+            interface: new_interfaces
+                .get(module_name)
+                .cloned()
+                .unwrap_or_else(|| core.interface.to_terlan_interface_text()),
+            manifest: Some(manifest),
+        };
+        if let Err(err) = crate::commands::interface_cache::publish(&cache_dir, &[publication]) {
+            eprintln!("failed to publish dependency state: {err}");
             return ExitCode::from(1);
         }
         if state.incremental
@@ -820,7 +827,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::commands::artifacts::{
-    collect_syntax_dependency_hashes, fingerprint, read_manifest, DependencyManifest,
+    collect_syntax_dependency_hashes, fingerprint, DependencyManifest,
 };
 use crate::commands::source_layout::validate_module_layout;
 use crate::terlan_hir::{

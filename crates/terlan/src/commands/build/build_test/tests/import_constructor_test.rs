@@ -51,8 +51,8 @@ fn build_command_accepts_directory_with_imported_constructors_and_aliases_vm_imp
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
     assert!(!out_dir.join("ebin").exists());
-    assert!(out_dir.join(".terlan/a_user.typi").exists());
-    assert!(out_dir.join(".terlan/z_shapes.typi").exists());
+    assert!(interface_cached(&out_dir, "a_user"));
+    assert!(interface_cached(&out_dir, "z_shapes"));
 }
 
 /// Verifies VM directory builds accept aliased imported constructor-like aliases
@@ -105,8 +105,8 @@ fn build_command_accepts_directory_with_aliased_imported_alias_patterns_vm_impor
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
     assert!(!out_dir.join("ebin").exists());
-    assert!(out_dir.join(".terlan/a_user.typi").exists());
-    assert!(out_dir.join(".terlan/z_result.typi").exists());
+    assert!(interface_cached(&out_dir, "a_user"));
+    assert!(interface_cached(&out_dir, "z_result"));
 }
 
 /// Verifies VM directory builds accept aliased imported constructor-like aliases
@@ -160,6 +160,6 @@ fn build_command_accepts_directory_with_aliased_imported_alias_constructor_chain
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
     assert!(!out_dir.join("ebin").exists());
-    assert!(out_dir.join(".terlan/a_user.typi").exists());
-    assert!(out_dir.join(".terlan/z_user.typi").exists());
+    assert!(interface_cached(&out_dir, "a_user"));
+    assert!(interface_cached(&out_dir, "z_user"));
 }

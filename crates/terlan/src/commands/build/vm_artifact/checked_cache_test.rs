@@ -268,8 +268,13 @@ fn checked_cache_rejects_poisoned_or_missing_implementation_payloads() {
     assert!(fixture.compile_dependency().checked_cache_reused);
 
     fs::remove_file(&checked_file).expect("remove checked implementation payload");
-    assert!(fixture.cache.join("app.Dependency.typi").is_file());
-    assert!(fixture.cache.join("app.Dependency.typi.deps").is_file());
+    assert!(
+        crate::commands::interface_cache::read_interface(&fixture.cache, "app.Dependency")
+            .is_some()
+    );
+    assert!(
+        crate::commands::interface_cache::read_manifest(&fixture.cache, "app.Dependency").is_some()
+    );
     assert!(
         !fixture.compile_dependency().checked_cache_reused,
         "interface summaries must never serve as executable implementations"
@@ -285,7 +290,9 @@ fn checked_cache_publisher_creates_missing_cache_root() {
     assert!(!fixture.cache.exists());
 
     assert!(!fixture.compile_dependency().checked_cache_reused);
-    assert!(fixture.cache.join("app.Dependency.typi.deps").is_file());
+    assert!(
+        crate::commands::interface_cache::read_manifest(&fixture.cache, "app.Dependency").is_some()
+    );
     assert!(fixture.compile_dependency().checked_cache_reused);
     fixture.remove();
 }

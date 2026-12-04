@@ -40,6 +40,10 @@ mod tests {
         output.join(format!("bin/app{}", std::env::consts::EXE_SUFFIX))
     }
 
+    fn interface_cached(output: &std::path::Path, module: &str) -> bool {
+        crate::commands::interface_cache::read_interface(&output.join(".terlan"), module).is_some()
+    }
+
     #[cfg(test)]
     mod annotation_isolation_artifact_test;
     #[cfg(test)]

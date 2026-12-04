@@ -1,6 +1,6 @@
 use super::*;
 
-/// Verifies `interface` emits `.typi` summaries and reports stable errors for
+/// Verifies `interface` publishes cached summaries and reports stable errors for
 /// invalid interface-generation inputs.
 ///
 /// Inputs:
@@ -10,7 +10,7 @@ use super::*;
 ///   and a conflicting output file path.
 ///
 /// Output:
-/// - Test success when interface generation writes the expected `.typi`
+/// - Test success when interface generation writes the expected cached
 ///   content, usage errors return exit code `2`, and read/write/parse failures
 ///   return exit code `1`.
 ///
@@ -38,9 +38,10 @@ fn run_interface_success_and_error_paths() {
         },
     );
     assert_eq!(exit, ExitCode::SUCCESS);
-    let emitted = fs::read_to_string(out_dir.join("cache_contract.typi")).expect("read typi");
-    let emitted_deps =
-        fs::read_to_string(out_dir.join("cache_contract.typi.deps")).expect("read typi deps");
+    let emitted = commands::interface_cache::read_interface(&out_dir, "cache_contract")
+        .expect("read cached interface");
+    let emitted_deps = commands::interface_cache::read_manifest(&out_dir, "cache_contract")
+        .expect("read cached dependencies");
     assert!(emitted.contains("//! Cache contract interface."));
     assert!(emitted.contains("/// User ID alias."));
     assert!(emitted.contains("pub type UserId =\n    Int."));
@@ -55,10 +56,13 @@ fn run_interface_success_and_error_paths() {
     assert!(emitted.contains("/// Trait for logging values."));
     assert!(emitted.contains("pub trait Logger[A]"));
     assert!(emitted.contains("log(V: A): Dynamic."));
-    assert!(emitted_deps.contains("module=cache_contract"));
-    assert!(emitted_deps.contains("syntax_contract_schema=terlan-syntax-contract-v1"));
-    assert!(emitted_deps.contains("deps=1"));
-    assert!(emitted_deps.contains("std.core.Result="));
+    assert_eq!(emitted_deps.module, "cache_contract");
+    assert_eq!(
+        emitted_deps.syntax_contract_identity.schema,
+        "terlan-syntax-contract-v1"
+    );
+    assert_eq!(emitted_deps.dependencies.len(), 1);
+    assert_eq!(emitted_deps.dependencies[0].0, "std.core.Result");
 
     let exit = commands::interface::run(&[], &CliState::default());
     assert_eq!(exit, ExitCode::from(2));
@@ -125,14 +129,15 @@ fn run_interface_accepts_source_modules() {
     );
 
     assert_eq!(exit, ExitCode::SUCCESS);
-    let emitted = fs::read_to_string(out_dir.join("source_contract.typi")).expect("read typi");
-    let emitted_deps =
-        fs::read_to_string(out_dir.join("source_contract.typi.deps")).expect("read typi deps");
+    let emitted = commands::interface_cache::read_interface(&out_dir, "source_contract")
+        .expect("read cached interface");
+    let emitted_deps = commands::interface_cache::read_manifest(&out_dir, "source_contract")
+        .expect("read cached dependencies");
     assert!(emitted.contains("//! Source interface."));
     assert!(emitted.contains("pub type Boxed[T] =\n    {box, T}."));
     assert!(emitted.contains("pub add(left: Int, right: Int): Int."));
-    assert!(emitted_deps.contains("module=source_contract"));
-    assert!(emitted_deps.contains("deps=0"));
+    assert_eq!(emitted_deps.module, "source_contract");
+    assert!(emitted_deps.dependencies.is_empty());
 }
 
 /// Verifies batch interface generation resolves dependencies from the complete
@@ -163,11 +168,11 @@ fn run_interface_batch_hashes_generated_dependencies() {
     );
 
     assert_eq!(exit, ExitCode::SUCCESS);
-    let deps = fs::read_to_string(out_dir.join("batch.Consumer.typi.deps"))
-        .expect("read batch consumer deps");
-    assert!(deps.contains("deps=1"));
-    assert!(deps.contains("batch.Provider="));
-    let summary = fs::read_to_string(out_dir.join("batch.Consumer.typi"))
+    let deps = commands::interface_cache::read_manifest(&out_dir, "batch.Consumer")
+        .expect("read batch consumer dependencies");
+    assert_eq!(deps.dependencies.len(), 1);
+    assert_eq!(deps.dependencies[0].0, "batch.Provider");
+    let summary = commands::interface_cache::read_interface(&out_dir, "batch.Consumer")
         .expect("read batch consumer summary");
     assert!(summary.contains("pub consume(): batch.Provider.Value."));
     assert!(!summary.contains("pub consume(): Value."));

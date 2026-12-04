@@ -34,7 +34,7 @@ pub(crate) struct CompiledServeApplication {
 /// Transformation:
 /// - Runs the formal compiler pipeline with the portable CoreIR v0 profile and
 ///   emits a compiler-owned native TVM image when the checked module has a
-///   supported AOT region. Managed-only libraries retain their `.typi`
+///   supported AOT region. Managed-only libraries retain their cached
 ///   compiler interface without producing serialized runtime code.
 pub(in crate::commands::build) fn build_one_vm_artifact(
     path: &str,

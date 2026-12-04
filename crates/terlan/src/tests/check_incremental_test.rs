@@ -1,5 +1,9 @@
 use super::*;
 
+fn cached_manifest(cache: &Path, module: &str) -> commands::artifacts::DependencyManifest {
+    commands::interface_cache::read_manifest(cache, module).expect("cached dependency manifest")
+}
+
 /// Verifies incremental directory checking refreshes dependency manifests only
 /// when a public dependency interface changes.
 ///
@@ -9,13 +13,12 @@ use super::*;
 /// - Two provider edits: one body-only change and one public interface change.
 ///
 /// Output:
-/// - Test success when initial dependency manifests exist, body-only changes do
-///   not refresh dependent/unrelated manifests, and public interface changes
-///   refresh the dependent and provider manifests only.
+/// - Test success when body-only changes do not refresh dependent/unrelated
+///   state, and public interface changes refresh dependent and provider state.
 ///
 /// Transformation:
 /// - Runs `check` in incremental mode across baseline, private-body edit, and
-///   public-interface edit states, then compares `.typi.deps` manifest text.
+///   public-interface edit states, then compares cached dependency state.
 #[test]
 fn run_check_dir_incremental_dependency_closure() {
     let dir = make_temp_dir("check_dir_incremental_dependency_closure");
@@ -50,20 +53,9 @@ fn run_check_dir_incremental_dependency_closure() {
     );
     assert_eq!(exit, ExitCode::SUCCESS);
 
-    let lib_manifest = cache.join("incr_lib.typi.deps");
-    let user_manifest = cache.join("incr_user.typi.deps");
-    let other_manifest = cache.join("incr_other.typi.deps");
-
-    assert!(lib_manifest.exists());
-    assert!(user_manifest.exists());
-    assert!(other_manifest.exists());
-
-    let baseline_user_manifest =
-        fs::read_to_string(&user_manifest).expect("read baseline user manifest");
-    let baseline_other_manifest =
-        fs::read_to_string(&other_manifest).expect("read baseline other manifest");
-    let baseline_lib_manifest =
-        fs::read_to_string(&lib_manifest).expect("read baseline lib manifest");
+    let baseline_user_manifest = cached_manifest(&cache, "incr_user");
+    let baseline_other_manifest = cached_manifest(&cache, "incr_other");
+    let baseline_lib_manifest = cached_manifest(&cache, "incr_lib");
 
     fs::write(
         dir.join("incr_lib.terl"),
@@ -80,17 +72,17 @@ fn run_check_dir_incremental_dependency_closure() {
     assert_eq!(exit, ExitCode::SUCCESS);
 
     assert_eq!(
-        fs::read_to_string(&user_manifest).expect("read user manifest"),
+        cached_manifest(&cache, "incr_user"),
         baseline_user_manifest,
         "user should not be rechecked when dependency interface is unchanged"
     );
     assert_eq!(
-        fs::read_to_string(&other_manifest).expect("read other manifest"),
+        cached_manifest(&cache, "incr_other"),
         baseline_other_manifest,
         "unrelated module should not be rechecked"
     );
     assert_ne!(
-        fs::read_to_string(&lib_manifest).expect("read lib manifest"),
+        cached_manifest(&cache, "incr_lib"),
         baseline_lib_manifest,
         "changed dependency source should refresh its own manifest"
     );
@@ -110,17 +102,17 @@ fn run_check_dir_incremental_dependency_closure() {
     assert_eq!(exit, ExitCode::SUCCESS);
 
     assert_ne!(
-        fs::read_to_string(&user_manifest).expect("read user manifest after interface change"),
+        cached_manifest(&cache, "incr_user"),
         baseline_user_manifest,
         "user should be rechecked when dependency interface changes"
     );
     assert_ne!(
-        fs::read_to_string(&lib_manifest).expect("read lib manifest after interface change"),
+        cached_manifest(&cache, "incr_lib"),
         baseline_lib_manifest,
         "changed dependency interface should refresh its own manifest"
     );
     assert_eq!(
-        fs::read_to_string(&other_manifest).expect("read other manifest after interface change"),
+        cached_manifest(&cache, "incr_other"),
         baseline_other_manifest,
         "unrelated module should stay out of dependency closure"
     );
@@ -135,7 +127,7 @@ fn run_check_dir_incremental_dependency_closure() {
 ///
 /// Output:
 /// - Test success when incremental checking succeeds for the baseline and both
-///   edits while producing interface and dependency-cache artifacts.
+///   edits while retaining complete interface and dependency-cache entries.
 ///
 /// Transformation:
 /// - Runs `check` in incremental mode with invalidation tracing enabled, then
@@ -169,9 +161,9 @@ fn run_check_dir_incremental_with_trait_interfaces() {
         state.clone(),
     );
     assert_eq!(exit, ExitCode::SUCCESS);
-    assert!(cache.join("trait_cache_lib.typi").exists());
-    assert!(cache.join("trait_cache_lib.typi.deps").exists());
-    assert!(cache.join("trait_cache_client.typi").exists());
+    assert!(commands::interface_cache::read_interface(&cache, "trait_cache_lib").is_some());
+    assert!(commands::interface_cache::read_manifest(&cache, "trait_cache_lib").is_some());
+    assert!(commands::interface_cache::read_interface(&cache, "trait_cache_client").is_some());
 
     fs::write(
             dir.join("trait_cache_lib.terl"),

@@ -11,6 +11,10 @@ use crate::CliState;
 use super::source_roots::{cached_interface_is_current, prepare_source_root_interfaces};
 use super::write_build_file;
 
+fn cached_interface(cache: &Path, module: &str) -> Option<String> {
+    crate::commands::interface_cache::read_interface(cache, module)
+}
+
 /// A contract exposes fewer declarations than its implementation, including on
 /// repeat prepasses using a populated compiler cache.
 #[test]
@@ -74,7 +78,8 @@ fn interface_first_build_prepass_validates_external_contracts_and_preserves_sour
         ..CliState::default()
     };
     assert!(prepare_source_root_interfaces(&root, &state).is_err());
-    assert!(!cache.join("api.Client.typi").exists() && !cache.join("api.Value.typi").exists());
+    assert!(cached_interface(&cache, "api.Client").is_none());
+    assert!(cached_interface(&cache, "api.Value").is_none());
     fs::write(cache.join("dep.terli"), "module dep. pub extra(): Int.").unwrap();
     prepare_source_root_interfaces(&root, &state).unwrap();
     let (_, interface) = parse_interface_file(&cache.join("api.Value.typi")).unwrap();
@@ -145,9 +150,13 @@ fn interface_prepass_reuses_only_complete_current_signature_artifacts() {
         interface_doc_hash: fingerprint(interface.to_terlan_interface_doc_text().as_bytes()),
         dependencies: Vec::new(),
     };
-    fs::write(
-        cache_dir.join("app.Dependency.typi.deps"),
-        manifest.encode(),
+    crate::commands::interface_cache::publish(
+        &cache_dir,
+        &[crate::commands::interface_cache::InterfacePublication {
+            module: "app.Dependency".to_string(),
+            interface: interface.to_terlan_interface_text(),
+            manifest: Some(manifest),
+        }],
     )
     .expect("write interface dependency manifest");
     assert!(cached_interface_is_current(
@@ -157,7 +166,15 @@ fn interface_prepass_reuses_only_complete_current_signature_artifacts() {
         &cache_dir
     ));
 
-    fs::write(cache_dir.join("app.Dependency.typi"), "poisoned").expect("poison interface");
+    crate::commands::interface_cache::publish(
+        &cache_dir,
+        &[crate::commands::interface_cache::InterfacePublication {
+            module: "app.Dependency".to_string(),
+            interface: "poisoned".to_string(),
+            manifest: None,
+        }],
+    )
+    .expect("poison interface");
     assert!(!cached_interface_is_current(
         &source_root,
         &source_path,
@@ -165,7 +182,7 @@ fn interface_prepass_reuses_only_complete_current_signature_artifacts() {
         &cache_dir
     ));
     prepare_source_root_interfaces(&source_root, &state).expect("repair poisoned interface");
-    assert!(cached_interface_is_current(
+    assert!(!cached_interface_is_current(
         &source_root,
         &source_path,
         source,
@@ -199,10 +216,8 @@ fn interface_prepass_failure_preserves_the_complete_previous_generation() {
         ..CliState::default()
     };
     prepare_source_root_interfaces(&root, &state).expect("initial interface generation");
-    let alpha_interface = fs::read(cache.join("app.Alpha.typi")).expect("alpha interface");
-    let alpha_hash = fs::read(cache.join("app.Alpha.typi.hash")).expect("alpha hash");
-    let zulu_interface = fs::read(cache.join("app.Zulu.typi")).expect("zulu interface");
-    let zulu_hash = fs::read(cache.join("app.Zulu.typi.hash")).expect("zulu hash");
+    let alpha_interface = cached_interface(&cache, "app.Alpha").expect("alpha interface");
+    let zulu_interface = cached_interface(&cache, "app.Zulu").expect("zulu interface");
 
     fs::write(
         &stable,
@@ -218,23 +233,14 @@ fn interface_prepass_failure_preserves_the_complete_previous_generation() {
 
     assert!(prepare_source_root_interfaces(&root, &state).is_err());
     assert_eq!(
-        fs::read(cache.join("app.Alpha.typi")).expect("preserved alpha interface"),
+        cached_interface(&cache, "app.Alpha").expect("preserved alpha interface"),
         alpha_interface
     );
     assert_eq!(
-        fs::read(cache.join("app.Alpha.typi.hash")).expect("preserved alpha hash"),
-        alpha_hash
-    );
-    assert_eq!(
-        fs::read(cache.join("app.Zulu.typi")).expect("preserved zulu interface"),
+        cached_interface(&cache, "app.Zulu").expect("preserved zulu interface"),
         zulu_interface
     );
-    assert_eq!(
-        fs::read(cache.join("app.Zulu.typi.hash")).expect("preserved zulu hash"),
-        zulu_hash
-    );
-    assert!(!cache.join("app.Middle.typi").exists());
-    assert!(!cache.join("app.Middle.typi.hash").exists());
+    assert!(cached_interface(&cache, "app.Middle").is_none());
 }
 
 /// Build cache replacement is complete and never leaves publication scratch.

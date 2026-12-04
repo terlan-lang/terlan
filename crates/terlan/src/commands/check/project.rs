@@ -220,7 +220,7 @@ pub(super) fn run_with_roots(
                 publications.push((
                     syntax.module_name.clone(),
                     interface.to_terlan_interface_text(),
-                    manifest.encode(),
+                    manifest,
                 ));
             }
         }
@@ -256,17 +256,19 @@ pub(super) fn run_with_roots(
                 eprintln!("cannot create interface cache: {error}");
                 return ExitCode::from(1);
             }
-            for (module, interface, manifest) in publications {
-                for (suffix, contents) in [("typi", interface), ("typi.deps", manifest)] {
-                    if let Err(error) = crate::support::write_if_changed_or_forced(
-                        &cache.join(format!("{module}.{suffix}")),
-                        contents.as_bytes(),
-                        state.incremental,
-                    ) {
-                        eprintln!("cannot publish checked interface: {error}");
-                        return ExitCode::from(1);
+            let publications = publications
+                .into_iter()
+                .map(|(module, interface, manifest)| {
+                    crate::commands::interface_cache::InterfacePublication {
+                        module,
+                        interface,
+                        manifest: Some(manifest),
                     }
-                }
+                })
+                .collect::<Vec<_>>();
+            if let Err(error) = crate::commands::interface_cache::publish(&cache, &publications) {
+                eprintln!("cannot publish checked interfaces: {error}");
+                return ExitCode::from(1);
             }
         }
         ExitCode::SUCCESS
