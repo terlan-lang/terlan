@@ -176,6 +176,63 @@ pub check(): Bool ->
     ]);
 }
 
+#[test]
+fn nested_option_payload_is_compacted_before_suspending_constructor_capture() {
+    super::source_constructor_test::check_sources(&[
+        r#"
+module nested_option_capture.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.vm.Process.
+import type std.core.Option.{Option}.
+import type std.core.Result.{Result}.
+pub type Failure: Int = INVALID = 1.
+pub struct Payload { value: Int }.
+pub struct Assurance { payload: Option[Payload] }.
+pub struct Envelope { assurance: Assurance }.
+checked(value: Int): Result[Payload, Failure] ->
+    if { value < 0 -> Err(Failure.INVALID); true -> Ok(Payload {value: value}) }.
+pub (payload: Payload) valid_after_suspend(): Bool ->
+    let _parked = Process.yield_now();
+    payload.value > 0.
+assure(
+    guard: Payload,
+    payload: Option[Payload],
+): Result[Assurance, Failure] ->
+    if {
+        not guard.valid_after_suspend() -> Err(Failure.INVALID);
+        true -> Ok(Assurance {payload: payload})
+    }.
+envelope(value: Int): Result[Envelope, Failure] ->
+    case checked(value) {
+        Err(reason) -> Err(reason);
+        Ok(guard) ->
+            let nested = case checked(value + 1) {
+                Err(reason) -> Err(reason);
+                Ok(payload) -> Ok(Some(payload))
+            };
+            case nested {
+                Err(reason) -> Err(reason);
+                Ok(payload) -> case assure(guard, payload) {
+                    Err(reason) -> Err(reason);
+                    Ok(assurance) -> Ok(Envelope {assurance: assurance})
+                }
+            }
+    }.
+pub check(): Bool ->
+    case envelope(19) {
+        Err(_) -> false;
+        Ok(value) -> case value.assurance.payload {
+            None -> false;
+            Some(payload) -> payload.value == 20
+        }
+    }.
+"#,
+        include_str!("../../../../../std/core/Option.terl"),
+        include_str!("../../../../../std/core/Result.terl"),
+    ]);
+}
+
 fn boxed(value: CoreExpr) -> CoreExpr {
     CoreExpr::Cast {
         expr: Box::new(value),

@@ -1,6 +1,9 @@
 //! Disjointness must prove every closed alternative impossible before pruning.
 
-use super::type_support::{core_expr_type, type_excludes_pattern};
+use super::type_support::{
+    canonical_control_type, control_type_covers, core_expr_type, type_excludes_pattern,
+};
+use crate::compiler::native_ir::constructors::NativeConstructorLayouts;
 use crate::terlan_typeck::{CoreExpr, CoreIfClause, CorePattern, CoreTupleTypeElem, CoreType};
 use std::collections::HashMap;
 
@@ -147,6 +150,73 @@ fn product_control_join_preserves_nested_option_identity() {
                 CoreType::AtomLiteral("none".into()),
             ])),
         ])),
+    );
+}
+
+#[test]
+fn checked_union_recursively_covers_only_its_narrow_runtime_variants() {
+    let some = tagged("some", CoreType::Int);
+    let option = CoreType::Union(vec![CoreType::AtomLiteral("none".into()), some.clone()]);
+    let result = CoreType::Union(vec![
+        tagged("ok", option.clone()),
+        tagged("error", CoreType::String),
+    ]);
+    let narrowed = CoreType::Union(vec![
+        tagged("ok", some.clone()),
+        tagged("error", CoreType::String),
+    ]);
+    assert!(control_type_covers(&result, &narrowed));
+    assert!(!control_type_covers(&narrowed, &result));
+    assert!(control_type_covers(&option, &some));
+    assert!(control_type_covers(
+        &CoreType::List(Box::new(option)),
+        &CoreType::List(Box::new(some))
+    ));
+    assert!(!control_type_covers(&CoreType::Int, &CoreType::String));
+}
+
+#[test]
+fn checked_control_coverage_recovers_option_inside_applied_result() {
+    let payload = CoreType::Named("validation.Payload".to_string());
+    let failure = CoreType::Named("validation.Failure".to_string());
+    let option = CoreType::Apply {
+        constructor: "std.core.Option.Option".to_string(),
+        args: vec![payload.clone()],
+    };
+    let some = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".to_string())),
+        CoreTupleTypeElem::Type(payload),
+    ]);
+    let checked = CoreType::Apply {
+        constructor: "std.core.Result.Result".to_string(),
+        args: vec![option, failure.clone()],
+    };
+    let inferred = CoreType::Apply {
+        constructor: "std.core.Result.Result".to_string(),
+        args: vec![some, failure],
+    };
+
+    assert!(control_type_covers(&checked, &inferred));
+    assert!(!control_type_covers(&inferred, &checked));
+}
+
+#[test]
+fn canonical_control_unions_flatten_and_deduplicate_repeated_variants() {
+    let some = tagged("some", CoreType::Int);
+    let nested = CoreType::Union(vec![
+        CoreType::AtomLiteral("none".to_string()),
+        CoreType::Union(vec![
+            CoreType::AtomLiteral("none".to_string()),
+            CoreType::Union(vec![
+                CoreType::AtomLiteral("none".to_string()),
+                some.clone(),
+            ]),
+        ]),
+    ]);
+
+    assert_eq!(
+        canonical_control_type(nested, &NativeConstructorLayouts::new()),
+        CoreType::Union(vec![CoreType::AtomLiteral("none".to_string()), some])
     );
 }
 

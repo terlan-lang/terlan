@@ -186,11 +186,11 @@ headroom_pending=false
 if [[ "$changed_rust" == true ]]; then
   if [[ ${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0} == 1 ]]; then
     echo 'pre-commit: reuse hosted changed Rust file headroom'
-  elif [[ -x "$terlc" && ! -L "$terlc" ]]; then
+  elif [[ "$exact_compiler_inputs" == true && -x "$terlc" && ! -L "$terlc" ]]; then
     run_changed_rust_headroom "$terlc"
   else
     headroom_pending=true
-    echo 'pre-commit: defer changed Rust headroom until compiler bootstrap'
+    echo 'pre-commit: defer changed Rust headroom until exact compiler bootstrap'
   fi
 fi
 
