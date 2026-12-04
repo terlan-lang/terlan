@@ -361,7 +361,8 @@ pub hosted_compiler_suite_reuses_one_harness(): Bool ->
         and makefile.contains("TERLAN_TEST_SUITE_SCOPE=\"library-shard-$*\"")
         and makefile.contains("TERLAN_TEST_SUITE_SCOPE=workspace")
         and makefile.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS=1")
-        and workflow.contains("run: make --no-print-directory -j5 hosted-rust-suite-check")
+        and workflow.contains("TERLAN_VALIDATION_BOOTSTRAPPED=1 \\")
+        and workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check")
         and occurrences(workflow, "--snapshot-test-programs target") == 1
         and not workflow.contains("matrix:\n        shard: [1, 2, 3, 4]").
 
@@ -426,7 +427,8 @@ pub source_contracts_gate_compiler_validation(): Bool ->
         and workflow.contains("name: Compiler Rust suite")
         and workflow.contains("run: make rust-clippy-precommit-check")
         and workflow.contains("name: Validate every compiler suite from one harness")
-        and workflow.contains("run: make --no-print-directory -j5 hosted-rust-suite-check")
+        and workflow.contains("TERLAN_VALIDATION_BOOTSTRAPPED=1 \\")
+        and workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check")
         and not workflow.contains("name: Compiler library shard")
         and not workflow.contains("name: Compiler workspace tests")
         and workflow.contains("TERLAN_HOSTED_CLIPPY: \"1\"")
