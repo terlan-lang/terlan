@@ -102,6 +102,12 @@ if grep -Fq 'Preparing Terlan' <<<"$release_plan_dry_run"; then
   echo 'release-plan redundantly replays publish-source-preflight.' >&2
   exit 1
 fi
+release_status=$(make_rule release-status)
+grep -Fq '$(TERLAN_RELEASE_CONTROL_SOURCE) status "$(VERSION)"' <<<"$release_status"
+if grep -Fq 'terlan-release-control-bootstrap' <<<"$release_status"; then
+  echo 'release-status must not compile unchanged release-control tooling.' >&2
+  exit 1
+fi
 publish_local=$(make_rule publish-local)
 if printf '%s\n' "$publish_local" | grep -Eq 'publish-source-preflight'; then
   echo 'publish-local redundantly replays publish-source-preflight.' >&2
