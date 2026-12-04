@@ -1,6 +1,6 @@
 # Terlan 0.0.11 executable roadmap
 
-Status date: 2026-12-03
+Status date: 2026-12-04
 
 ## Outcome
 
@@ -169,9 +169,71 @@ attributed misses. Exact formatter and behavior regressions keep every event
 bounded and machine-readable. These events distinguish an intentionally broad
 closure from failed cache reuse before a long native plan completes.
 
+## P11-4: Certified callables and ownership
+
+These contracts are part of 0.0.11. They are compiler semantics exposed by a
+small standard type vocabulary, not runtime wrappers, annotations, user-owned
+hashes, or a computation monad.
+
+- [ ] Add the unforgeable `Certified[Value, EvidenceSet]` representation.
+  Certification operations are compiler-only evidence conversions: they have
+  no public constructor or runtime implementation, are erased when the fact is
+  proof-only, and survive interfaces, generics, and lowering. LSP and generated
+  documentation identify them as compile-time-only.
+- [ ] Canonicalize evidence sets so ordering and duplicate evidence do not
+  affect type identity. Convenience aliases such as `Terminating[F]` and
+  `Partitioned[F]` denote single-evidence certified values.
+- [ ] Add `Terminating[F]` with distinct `proven_terminating`,
+  `proven_nonterminating`, and `termination_unproven` analysis outcomes. Only
+  proven termination admits certification; persistent actors use separate
+  productivity evidence.
+- [ ] Add `Partitioned[F]` without changing ordinary ordered-clause semantics.
+  Certification proves coverage and disjointness only for the supported
+  decidable pattern and guard subset, and distinguishes overlap, incomplete
+  coverage, redundant clauses, and insufficient evidence.
+- [ ] Make latent effects part of callable identity:
+  `Callable[Arguments, Return, Effects]`. Passing, storing, or returning a
+  callable performs no effect. Invoking it contributes its canonical effect
+  row to the enclosing callable. Return types remain ordinary values.
+- [ ] Infer effect rows through the call graph and interfaces, including
+  higher-order effect polymorphism. A collection `map` returns a collection;
+  its callable effect row includes the callback row. There is no
+  `Effectful[...]` return wrapper and no `certify_effects` operation.
+- [ ] Keep effect rows and capabilities independent. Rows describe what an
+  invocation may do; opaque capability arguments authorize operations. Effect
+  admission uses normalized set/subset semantics rather than union-value
+  semantics.
+- [ ] Add affine ownership as a compiler kind surfaced by `Affine[T]`.
+  Trusted constructors mint affine values directly; unrestricted values cannot
+  be converted after creation. Enforce at-most-once use through bindings,
+  fields, patterns, options/results, collections, captures, actor messages,
+  error paths, and native boundaries.
+- [ ] Add affine state-indexed sessions. Every consuming operation returns
+  exactly one successor endpoint. Sending distinguishes `Sent`, proven
+  `NotSent`, and `DeliveryUnknown`; only proven non-delivery returns the
+  retryable prior state, while uncertainty enters `ReconciliationRequired`.
+- [ ] Add static, symbolic, existential, and dynamic tensor shapes. External
+  tensors begin dynamic and use a checked receiver conversion to retain a
+  static shape after one boundary. Matmul, broadcasting, and reshape consume
+  compiler-owned dimension and element-count evidence.
+- [ ] Add trusted implementation admission bound to canonical declaration,
+  package/version, compiler artifact, target/features, interface, and model
+  artifact identities. Changing any bound identity invalidates admission
+  automatically; user-maintained proof hashes do not participate.
+- [ ] Give every new analysis and representation domain-neutral positive and
+  negative regressions with exact 100% declaration/branch coverage, package
+  interface round trips, generic propagation, and native execution where the
+  evidence has runtime significance.
+
+Implementation order is fixed: certified values and callable representation;
+termination; partitions; affine ownership; effect rows and capabilities;
+sessions; tensor shapes; trusted implementation admission. A later layer may
+not emulate a missing earlier layer with an ordinary generic wrapper.
+
 ## Release exit
 
-0.0.11 is not ready while compiler planning remains unbounded or opaque or
-while a claimed self-hosting authority lacks deterministic differential
-evidence. Publication reuses successful exact-revision results and does not
-rerun unchanged work.
+0.0.11 is not ready while compiler planning remains unbounded or opaque, while
+a claimed self-hosting authority lacks deterministic differential evidence, or
+while the certified callable and ownership contracts above remain incomplete.
+Publication reuses successful exact-revision results and does not rerun
+unchanged work.
