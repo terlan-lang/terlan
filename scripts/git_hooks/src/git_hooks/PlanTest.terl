@@ -96,6 +96,17 @@ pub syntax_test_changes_include_cross_phase_contracts(): Bool ->
 ].
 
 @test
+pub formatter_changes_use_one_owned_validation_lane(): Bool ->
+    let paths =
+        [
+            "crates/terlan/src/compiler/syntax/formatter/precedence.rs",
+            "crates/terlan/src/compiler/syntax/formatter_let_else_test.rs",
+        ];
+    Plan.preflight_lanes(paths) == ["compiler-build", "rust-format", "rust-lint-allowances", "rust-docs", "terlan-format"]
+        and Plan.lanes(paths) == ["shell", "clippy", "rust-reports", "syntax"]
+        and Plan.execution_lanes(paths) == ["shell", "clippy", "syntax", "rust-reports"].
+
+@test
 pub lowering_changes_run_compiler_and_phase_tests(): Bool ->
     Plan.lanes(["crates/terlan/src/compiler/native_ir.rs"]) == ["shell", "vm-contracts", "core-contracts", "clippy", "native-ir", "phase"].
 

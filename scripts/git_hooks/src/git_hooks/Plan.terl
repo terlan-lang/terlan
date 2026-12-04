@@ -34,16 +34,16 @@ pub artifact_bootstrap(paths: List[String]): Bool ->
         or affected(paths, "scripts/build_typed_validator.sh", "").
 
 pub grammar(paths: List[String]): Bool ->
-    syntax(paths) or affected(paths, "scripts/self_validation/EbnfValidator.terls", "").
+    syntax_contract(paths) or affected(paths, "scripts/self_validation/EbnfValidator.terls", "").
 
 pub js_bindings(paths: List[String]): Bool ->
-    syntax(paths)
+    syntax_contract(paths)
         or affected(paths, "std/js/", "")
         or affected(paths, "scripts/self_validation/JsBindingsDriftTest.terl", "")
         or affected(paths, "crates/terlan/src/commands/bind/ts_", "").
 
 pub negative_api(paths: List[String]): Bool ->
-    syntax(paths)
+    syntax_contract(paths)
         or compiler(paths)
         or affected(paths, "std/core/", "")
         or affected(paths, "std/io/", "")
@@ -480,21 +480,28 @@ other_commands(paths: List[String]): Bool ->
     }.
 
 pub syntax(paths: List[String]): Bool ->
-    syntax_sources(paths)
+    syntax_contract(paths) or formatter(paths).
+
+syntax_contract(paths: List[String]): Bool ->
+    syntax_contract_sources(paths)
         or affected(paths, "docs/grammar/", "")
         or affected(paths, "tree-sitter-terlan/", "").
 
-syntax_sources(paths: List[String]): Bool ->
+syntax_contract_sources(paths: List[String]): Bool ->
     case paths {
         [] -> false;
         [path | rest] ->
             String.starts_with(path, "crates/terlan/src/compiler/syntax/")
     and not String.starts_with(path, "crates/terlan/src/compiler/syntax/build_support/")
-                or syntax_sources(rest)
+    and not String.starts_with(path, "crates/terlan/src/compiler/syntax/formatter")
+                or syntax_contract_sources(rest)
     }.
 
+formatter(paths: List[String]): Bool ->
+    affected(paths, "crates/terlan/src/compiler/syntax/formatter", "").
+
 pub native_bindings(paths: List[String]): Bool ->
-    syntax(paths)
+    syntax_contract(paths)
         or affected(paths, "crates/terlan/src/commands/bind/", "")
         or affected(paths, "crates/terlan/src/runtime/vm/package_native_helper", "")
         or affected(paths, "crates/terlan/src/runtime/native_boundary/adapter_abi", "")
@@ -596,10 +603,12 @@ pub core_contracts(paths: List[String]): Bool ->
     native_lowering(paths).
 
 pub phase(paths: List[String]): Bool ->
-    syntax(paths) or compiler(paths) or affected(paths, "tests/fixtures/phase_contract/", "").
+    syntax_contract(paths)
+        or compiler(paths)
+        or affected(paths, "tests/fixtures/phase_contract/", "").
 
 pub editor(paths: List[String]): Bool ->
-    syntax(paths) or affected(paths, "editors/", "").
+    syntax_contract(paths) or affected(paths, "editors/", "").
 
 pub typed_css(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/commands/build/css.rs", "")
@@ -718,7 +727,7 @@ pub reports(paths: List[String]): Bool ->
         or affected(paths, "scripts/git_hooks/rust_reports.sh", "").
 
 summary_compiler_inputs(paths: List[String]): Bool ->
-    syntax(paths)
+    syntax_contract(paths)
         or affected(paths, "crates/terlan/src/compiler/hir/", "")
         or affected(paths, "crates/terlan/src/formal_pipeline/", "")
         or affected(paths, "crates/terlan/src/terlan_hir.rs", "")
@@ -736,7 +745,7 @@ pub summaries(paths: List[String]): Bool ->
         or affected(paths, "scripts/git_hooks/stdlib_summaries.sh", "").
 
 pub proofs(paths: List[String]): Bool ->
-    syntax(paths)
+    syntax_contract(paths)
         or affected(paths, "proofs/lean/", "")
         or affected(paths, "docs/compiler/", "")
         or affected(paths, "docs/runtime/", "")
@@ -800,7 +809,8 @@ pub lanes(paths: List[String]): List[String] ->
             single_native_construction(paths) and not other_native_lowering(paths) -> ["native-construction"];
             native_lowering(paths) -> ["native-ir", "phase"];
             compiler(paths) -> ["compiler", "phase"];
-            syntax(paths) or build_support(paths) -> ["syntax", "phase"];
+            syntax_contract(paths) or build_support(paths) -> ["syntax", "phase"];
+            formatter(paths) -> ["syntax"];
             phase(paths) -> ["phase"];
             true -> List[String]()
         };

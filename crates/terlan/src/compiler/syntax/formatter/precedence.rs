@@ -43,7 +43,8 @@ fn expression_precedence(expr: &Expr) -> u8 {
         | Expr::IndexAssign { .. }
         | Expr::Fun { .. }
         | Expr::Quote(_)
-        | Expr::Sequence(_) => PRECEDENCE_ASSIGNMENT,
+        | Expr::Sequence(_)
+        | Expr::Case { .. } => PRECEDENCE_ASSIGNMENT,
         Expr::ConstructorChain { .. } => PRECEDENCE_CONSTRUCTOR_CHAIN,
         Expr::BinaryOp { op, .. } => binary_precedence(*op),
         Expr::Cast { .. } => PRECEDENCE_CAST,
@@ -66,7 +67,6 @@ fn expression_precedence(expr: &Expr) -> u8 {
         | Expr::Array(_)
         | Expr::Map(_)
         | Expr::ListComprehension { .. }
-        | Expr::Case { .. }
         | Expr::Try { .. }
         | Expr::If { .. }
         | Expr::MacroCall { .. }
