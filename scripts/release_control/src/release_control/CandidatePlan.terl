@@ -129,3 +129,28 @@ pub write(root: String, document: Json): Result[Unit, String] ->
                     }
             }
     }.
+
+/**
+ * Verifies that a transported plan is exactly the plan for the checked-out candidate.
+ */
+pub verify(
+    root: String,
+    path: String,
+    revision: String,
+    tree: String,
+    version: String,
+): Result[Unit, String] ->
+    when {
+        Ok(expected) <- build(root, revision, tree, version);
+        Ok(expected_source) <- Support.render(expected)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    case File.read_text(path) {
+        Err(reason) -> Err(reason.message);
+        Ok(source) ->
+            if {
+                String.trim(source) == expected_source -> Ok(Unit);
+                true -> Err("release candidate plan differs from the checked-out inputs")
+            }
+    }.

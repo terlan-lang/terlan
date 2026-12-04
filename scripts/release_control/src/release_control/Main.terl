@@ -328,7 +328,7 @@ publish(document: Json, version: String): Result[Unit, String] ->
 
 candidate_plan(revision: String, version: String): Result[Unit, String] ->
     when {
-        Ok(_guarded) <- guard_main(revision);
+        Ok(_guarded) <- guard_candidate(revision);
         Ok(tree) <- Support.run("git", ["rev-parse", String.append(revision, "^{tree}")], 30_000);
         Ok(document) <- CandidatePlan.build(".", revision, tree, version);
         Ok(_written) <- CandidatePlan.write(".", document);
@@ -337,6 +337,37 @@ candidate_plan(revision: String, version: String): Result[Unit, String] ->
         Err(reason) -> Err(reason)
     };
     (let _printed = println(source); Ok(Unit)).
+
+verify_candidate_plan(revision: String, version: String, path: String): Result[Unit, String] ->
+    when {
+        Ok(_guarded) <- guard_candidate(revision);
+        Ok(tree) <- Support.run("git", ["rev-parse", String.append(revision, "^{tree}")], 30_000);
+        Ok(_verified) <- CandidatePlan.verify(".", path, revision, tree, version)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    Ok(Unit).
+
+guard_candidate(revision: String): Result[Unit, String] ->
+    when {
+        Ok(branch) <- Support.run("git", ["branch", "--show-current"], 30_000);
+        Ok(head) <- Support.run("git", ["rev-parse", "HEAD"], 30_000);
+        Ok(changes) <- Support.run("git", ["status", "--porcelain", "--untracked-files=normal"], 30_000)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    (let ci_revision =
+    case Environment.get("GITHUB_SHA") {
+        Some(value) -> value;
+        None -> ""
+    };
+if {
+    head != revision -> Err("release candidate plan revision changed");
+    changes != "" -> Err("release candidate plan requires clean committed source");
+    branch == "main" -> Ok(Unit);
+    branch == "" and ci_revision == revision -> Ok(Unit);
+    true -> Err("release candidate plan requires main or its exact CI checkout")
+}).
 
 run(command: String, version: String): Result[Unit, String] ->
     when {
@@ -351,6 +382,11 @@ run(command: String, version: String): Result[Unit, String] ->
 };
 if {
     command == "plan" -> candidate_plan(revision, version);
+    command == "verify-plan" -> verify_candidate_plan(
+        revision,
+        version,
+        argument(2, "target/quality/release-candidate-plan.json"),
+    );
     command == "submit" -> case wait_seconds() {
         Ok(seconds) -> Submit.run(argument(2, ""), version, seconds);
         Err(reason) -> Err(reason)
@@ -392,7 +428,7 @@ if {
         true -> Ok(Unit)
     };
     true -> Err(
-        "usage: Release.terls plan|status|predict|wait|publish|publish-tag|submit <version> [validated revision] (or self-test)",
+        "usage: Release.terls plan|verify-plan|status|predict|wait|publish|publish-tag|submit <version> [plan path or validated revision] (or self-test)",
     )
 }).
 

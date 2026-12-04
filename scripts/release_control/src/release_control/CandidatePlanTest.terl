@@ -52,6 +52,14 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                     Err(_reason) -> false;
                     Ok(document) ->
                         let written = CandidatePlan.write(root, document) == Ok(Unit);
+                        let verified =
+                            CandidatePlan.verify(
+    root,
+    String.concat([root, "/target/quality/release-candidate-plan.json"]),
+    "revision",
+    "tree",
+    "0.0.11",
+) == Ok(Unit);
                         let inputs =
                             case document.get("inputs") {
                                 Err(_reason) -> Json.array();
@@ -79,6 +87,7 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                             and features.length() == Ok(1)
                             and targets.length() == Ok(6)
                             and written
+                            and verified
                             and (case source {
     Err(_reason) -> false;
     Ok(text) -> String.contains(text, "\"publication_rebuilds\": false")
@@ -94,6 +103,18 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                             Ok(_unexpected) -> false
                         }
                 };
+            let _restored = File.write_text(String.concat([root, "/Cargo.lock"]), "Cargo.lock");
+            let drift_rejected =
+                case CandidatePlan.verify(
+                    root,
+                    String.concat([root, "/target/quality/release-candidate-plan.json"]),
+                    "different-revision",
+                    "tree",
+                    "0.0.11",
+                ) {
+                    Err(reason) -> String.contains(reason, "differs");
+                    Ok(_unit) -> false
+                };
             let cleaned = Directory.remove_all(root) == Ok(Unit);
-            prepared and passed and missing_rejected and cleaned
+            prepared and passed and missing_rejected and drift_rejected and cleaned
     }.
