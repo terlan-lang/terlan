@@ -425,9 +425,6 @@ jobs:
           - scope: library-shard-15
             target: hosted-rust-library-shard-15
             report: library-15.json
-          - scope: library-shard-16
-            target: hosted-rust-library-shard-16
-            report: library-16.json
           - scope: workspace-support
             target: hosted-rust-workspace-support-check
             report: workspace-support.json
