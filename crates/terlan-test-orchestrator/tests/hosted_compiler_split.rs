@@ -71,7 +71,7 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
         workflow
             .matches("target: hosted-rust-library-shard-")
             .count(),
-        16
+        15
     );
     assert!(workflow.contains(
         "orchestrator=\"$GITHUB_WORKSPACE/target/validation-tools/terlan-test-orchestrator\""
@@ -94,7 +94,7 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
         .contains("needs: [changes, candidate-plan, validation-support, rust-lint, clippy]"));
     assert!(workflow.contains("LINT_RESULT: ${{ needs['rust-lint'].result }}"));
     assert!(workflow.contains("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\""));
-    assert!(suite.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16"));
+    assert!(suite.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15"));
     assert!(suite.contains("TERLAN_HOSTED_RUST_WORKSPACE_SCOPES := support integration platform"));
     assert!(suite.contains("+TERLAN_VALIDATION_BOOTSTRAPPED=1 \\"));
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=contracts"));

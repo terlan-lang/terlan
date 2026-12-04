@@ -352,7 +352,7 @@ pub hosted_compiler_suite_reuses_one_harness(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    makefile.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16")
+    makefile.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15")
         and makefile.contains("TERLAN_HOSTED_RUST_WORKSPACE_SCOPES := support integration platform")
         and makefile
     .contains(
@@ -369,7 +369,7 @@ pub hosted_compiler_suite_reuses_one_harness(): Bool ->
         and makefile.contains("+TERLAN_VALIDATION_BOOTSTRAPPED=1 \\")
         and workflow.contains("name: Prepare compiler Rust suite")
         and workflow.contains("name: Compiler Rust owner (\${{ matrix.scope }})")
-        and occurrences(workflow, "target: hosted-rust-library-shard-") == 16
+        and occurrences(workflow, "target: hosted-rust-library-shard-") == 15
         and workflow.contains("target: hosted-rust-contracts-check")
         and workflow.contains("name: Require the exact prepared cache")
         and workflow.contains("test \"$EXACT_CACHE_HIT\" = true")

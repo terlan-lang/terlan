@@ -942,7 +942,7 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
 )
         and occurrences(workflow, "cache-profile: compiler-suite-ready") == 5
         and occurrences(workflow, "name: Prime the union-feature library harness") == 1
-        and occurrences(workflow, "target: hosted-rust-library-shard-") == 16
+        and occurrences(workflow, "target: hosted-rust-library-shard-") == 15
         and not workflow.contains("name: Preserve failed support cache")
         and not workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check")
         and not workflow.contains("name: Verify compiler support cache")

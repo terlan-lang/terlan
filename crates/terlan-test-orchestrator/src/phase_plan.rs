@@ -6,7 +6,7 @@ use std::ffi::OsStr;
 pub(super) const COMPACT_PHASE_PLAN_ENV: &str = "TERLAN_TEST_COMPACT_PHASE_PLAN";
 pub(super) const SUITE_SCOPE_ENV: &str = "TERLAN_TEST_SUITE_SCOPE";
 pub(super) const PHASE_CONTRACT_FILTER: &str = "tests::run_phase_contract_fixtures_match_golden";
-pub(super) const LIBRARY_SHARD_COUNT: usize = 16;
+pub(super) const LIBRARY_SHARD_COUNT: usize = 15;
 pub(super) const COMPACT_LIBRARY_SHARD_COUNT: usize = 4;
 
 /// Selects the recorded production or compact acceptance plan from one strict setting.
