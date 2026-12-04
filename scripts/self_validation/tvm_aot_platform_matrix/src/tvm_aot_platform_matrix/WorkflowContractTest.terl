@@ -422,6 +422,7 @@ pub source_contracts_gate_compiler_validation(): Bool ->
     compiler_before_platform_text_valid(workflow)
         and workflow.contains("TERLAN_HOSTED_SOURCE_PREFLIGHT: \"1\"")
         and workflow.contains("TERLAN_HOSTED_DEPENDENCY_AUDIT: \"1\"")
+        and workflow.contains("name: Compiler Rust lint")
         and workflow.contains("name: Compiler Rust suite")
         and workflow.contains("run: make rust-clippy-precommit-check")
         and workflow.contains("name: Validate every compiler suite from one harness")
@@ -458,8 +459,8 @@ pub source_contracts_gate_compiler_validation(): Bool ->
         and not compiler_before_platform_text_valid(
     workflow
         .replace(
+            "needs: [changes, candidate-plan, validation-support, rust-lint, clippy]\n    if:",
             "needs: [changes, candidate-plan, validation-support, clippy]\n    if:",
-            "needs: [changes, candidate-plan, validation-support]\n    if:",
         ),
 ).
 
@@ -476,8 +477,8 @@ compiler_before_platform_text_valid(workflow)
     and not compiler_before_platform_text_valid(
     windows
         .replace(
+            "needs: [changes, candidate-plan, validation-support, rust-lint, clippy]\r\n    if:",
             "needs: [changes, candidate-plan, validation-support, clippy]\r\n    if:",
-            "needs: [changes, candidate-plan, validation-support]\r\n    if:",
         ),
 )).
 
@@ -533,10 +534,12 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         and compiler.contains("timeout-minutes: 15")
         and compiler.contains("Reuse unchanged compiler validation")
         and compiler.contains("name: Compiler support validation")
+        and compiler.contains("name: Compiler Rust lint")
         and compiler.contains("name: Compiler Rust suite")
         and compiler.contains("name: Validate every compiler suite from one harness")
-        and compiler.contains("needs: [changes, candidate-plan, validation-support, clippy]")
+        and compiler.contains("needs: [changes, candidate-plan, validation-support, rust-lint, clippy]")
         and compiler.contains("SUPPORT_RESULT: \${{ needs['validation-support'].result }}")
+        and compiler.contains("LINT_RESULT: \${{ needs['rust-lint'].result }}")
         and compiler.contains("SUITE_RESULT: \${{ needs.clippy.result }}")
         and not compiler.contains("SHARDS_RESULT:")
         and not compiler.contains("WORKSPACE_RESULT:")
