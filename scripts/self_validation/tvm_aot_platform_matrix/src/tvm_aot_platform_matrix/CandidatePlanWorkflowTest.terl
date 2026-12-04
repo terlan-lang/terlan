@@ -1,0 +1,26 @@
+module tvm_aot_platform_matrix.CandidatePlanWorkflowTest.
+
+import std.core.Result.{Err, Ok}.
+import std.core.String.
+import std.io.File.{read_text}.
+
+candidate_plan_transport_valid(compiler: String, release: String): Bool ->
+    compiler.contains("name: Generate the exact release candidate plan")
+        and compiler.contains("make --no-print-directory release-plan")
+        and compiler.contains("release-candidate-plan-\${{ github.run_id }}-\${{ github.run_attempt }}")
+        and compiler.contains("path: target/quality/release-candidate-plan.json")
+        and release.contains("name: Download the exact Compiler CI candidate plan")
+        and release.contains("run-id: \${{ inputs.compiler_run_id }}")
+        and release.contains("name: Verify the transported candidate plan")
+        and release.contains("verify-plan \"$version\" target/quality/release-candidate-plan.json").
+
+@test
+pub candidate_plan_crosses_the_workflow_boundary(): Bool ->
+    when {
+        Ok(compiler) <- read_text(".github/workflows/ci.yml");
+        Ok(release) <- read_text(".github/workflows/release.yml")
+    } else {
+        Err(_reason) -> false
+    };
+    candidate_plan_transport_valid(compiler, release)
+        and not candidate_plan_transport_valid(compiler, String.replace(release, "verify-plan", "discard-plan")).
