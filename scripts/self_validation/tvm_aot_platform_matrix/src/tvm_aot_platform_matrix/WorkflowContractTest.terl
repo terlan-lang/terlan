@@ -366,6 +366,25 @@ pub hosted_compiler_suite_reuses_one_harness(): Bool ->
         and not workflow.contains("matrix:\n        shard: [1, 2, 3, 4]").
 
 @test
+pub actionlint_uses_one_pinned_shellcheck_everywhere(): Bool ->
+    when {
+        Ok(script) <- read_text("scripts/actionlint.sh")
+    } else {
+        Err(_reason) -> false
+    };
+    script.contains("shellcheck_version=0.10.0")
+        and script.contains("shellcheck_platform=linux.x86_64")
+        and script.contains("shellcheck_platform=linux.aarch64")
+        and script.contains("shellcheck_platform=darwin.x86_64")
+        and script.contains("shellcheck_platform=darwin.aarch64")
+        and script.contains("shellcheck archive checksum mismatch")
+        and script
+    .contains(
+        "https://github.com/koalaman/shellcheck/releases/download/v\${shellcheck_version}/\${shellcheck_archive}",
+    )
+        and script.contains("-shellcheck \"$run_dir/shellcheck-v\${shellcheck_version}/shellcheck\"").
+
+@test
 pub source_preflight_never_compiles_rust_tests(): Bool ->
     when {
         Ok(workflow) <- read_text(".github/workflows/source-preflight.yml")
