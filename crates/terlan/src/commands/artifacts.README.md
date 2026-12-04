@@ -5,7 +5,7 @@ after formal syntax-output compilation.
 
 ## Responsibilities
 
-- Encode and decode incremental dependency manifests.
+- Decode legacy text manifests during cache migration.
 - Fingerprint source, interface, file import, template, and Markdown inputs.
 - Resolve source-relative import paths.
 - Collect file, CSS, Markdown, and normalized template frontend inputs needed
@@ -14,7 +14,6 @@ after formal syntax-output compilation.
 ## Public Surface
 
 - `DependencyManifest`: incremental dependency fingerprint record.
-- `read_manifest`: reads and decodes a dependency manifest.
 - `collect_syntax_dependency_hashes`: derives dependency fingerprints.
 - `collect_syntax_file_import_bytes`: loads file and CSS imports.
 - `collect_syntax_markdown_inputs`: loads and parses Markdown imports.

@@ -418,6 +418,10 @@ mod tests {
         }
     }
 
+    fn cached(cache: &Path, module: &str) -> bool {
+        crate::commands::interface_cache::read_interface(cache, module).is_some()
+    }
+
     #[test]
     fn focused_interface_preparation_visits_only_the_import_closure() {
         let fixture = tempfile::tempdir().expect("focused closure fixture");
@@ -464,10 +468,10 @@ mod tests {
         )
         .expect("prepare focused closure");
 
-        assert!(cache.join("app.Reachable.typi").is_file());
-        assert!(cache.join("app.Transitive.typi").is_file());
-        assert!(cache.join("app.Contract.typi").is_file());
-        assert!(!cache.join("app.Unused.typi").exists());
+        assert!(cached(&cache, "app.Reachable"));
+        assert!(cached(&cache, "app.Transitive"));
+        assert!(cached(&cache, "app.Contract"));
+        assert!(!cached(&cache, "app.Unused"));
     }
 
     #[test]
@@ -495,8 +499,15 @@ mod tests {
             interface_doc_hash: 2,
             dependencies: vec![("app.Obsolete".to_string(), 3)],
         };
-        fs::write(cache.join("app.Consumer.typi.deps"), stale.encode())
-            .expect("stale dependency manifest");
+        crate::commands::interface_cache::publish(
+            &cache,
+            &[crate::commands::interface_cache::InterfacePublication {
+                module: "app.Consumer".to_string(),
+                interface: "module app.Consumer. pub value(): Int.".to_string(),
+                manifest: Some(stale),
+            }],
+        )
+        .expect("stale dependency manifest");
         let source = concat!(
             "module app.FocusedTest.\n",
             "import app.Consumer.\n",
@@ -511,8 +522,8 @@ mod tests {
         )
         .expect("prepare current focused closure");
 
-        assert!(cache.join("app.Current.typi").is_file());
-        assert!(!cache.join("app.Obsolete.typi").exists());
+        assert!(cached(&cache, "app.Current"));
+        assert!(!cached(&cache, "app.Obsolete"));
     }
 
     #[test]
@@ -549,8 +560,8 @@ mod tests {
         prepare_frontier_interfaces(&[consumer], &sources, &state(&cache))
             .expect("prepare frontier closure");
 
-        assert!(cache.join("app.Consumer.typi").is_file());
-        assert!(cache.join("app.Provider.typi").is_file());
+        assert!(cached(&cache, "app.Consumer"));
+        assert!(cached(&cache, "app.Provider"));
     }
 
     #[test]
@@ -578,7 +589,7 @@ mod tests {
         )
         .expect("prepare type import closure");
 
-        assert!(cache.join("app.Contract.typi").is_file());
+        assert!(cached(&cache, "app.Contract"));
     }
 
     #[test]
@@ -632,7 +643,7 @@ mod tests {
         )
         .expect("prepare grouped sibling closure");
 
-        assert!(cache.join("app.Child.typi").is_file());
+        assert!(cached(&cache, "app.Child"));
     }
 
     #[test]
@@ -660,9 +671,9 @@ mod tests {
         )
         .expect("prepare qualified dependency closure");
 
-        assert!(cache.join("app.Main.typi").is_file());
-        assert!(cache.join("app.Leaf.typi").is_file());
-        assert!(!cache.join("app.Unused.typi").exists());
+        assert!(cached(&cache, "app.Main"));
+        assert!(cached(&cache, "app.Leaf"));
+        assert!(!cached(&cache, "app.Unused"));
     }
 
     #[test]
@@ -743,9 +754,11 @@ mod tests {
         prepare_frontier_interfaces(&frontier, &sources, &state(&cache)).expect("prepare frontier");
 
         let left_interface =
-            fs::read_to_string(cache.join("app.Provider.typi")).expect("left prepared interface");
+            crate::commands::interface_cache::read_interface(&cache, "app.Provider")
+                .expect("left prepared interface");
         let right_interface =
-            fs::read_to_string(cache.join("lib.Provider.typi")).expect("right prepared interface");
+            crate::commands::interface_cache::read_interface(&cache, "lib.Provider")
+                .expect("right prepared interface");
         assert!(left_interface.contains("current_left"));
         assert!(right_interface.contains("current_right"));
     }

@@ -192,22 +192,6 @@ impl DependencyManifest {
     }
 }
 
-/// Reads and decodes a dependency manifest from disk.
-///
-/// Inputs:
-/// - `path`: manifest file path.
-///
-/// Output:
-/// - Parsed manifest, or `None` when the file cannot be read or decoded.
-///
-/// Transformation:
-/// - Loads UTF-8 text and delegates manifest parsing to `DependencyManifest`.
-pub(crate) fn read_manifest(path: &Path) -> Option<DependencyManifest> {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|contents| DependencyManifest::decode(&contents))
-}
-
 /// Collects dependency fingerprints for a compiled syntax module.
 ///
 /// Inputs:

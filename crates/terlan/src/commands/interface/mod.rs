@@ -35,7 +35,7 @@ mod tests;
 ///
 /// Transformation:
 /// - Collects one or more formal sources, validates `.terli` declarations and
-///   contracted implementations, and writes `<module>.typi` plus
+///   contracted implementations, and exports `<module>.typi` plus
 ///   `<module>.typi.deps`. Batches of uncontracted implementations retain
 ///   syntax-based extraction for standard-library bootstrapping.
 pub(crate) fn run(args: &[String], state: &CliState) -> ExitCode {
@@ -262,12 +262,12 @@ fn write_interface_input(
     let target = state
         .out_dir
         .join(format!("{}.typi", syntax_output.module_name));
-    if let Err(err) =
-        write_if_changed_or_forced(&target, interface_text.as_bytes(), state.incremental)
-    {
-        eprintln!("failed to write interface output: {}", err);
-        return Err(ExitCode::from(1));
-    }
+    write_if_changed_or_forced(&target, interface_text.as_bytes(), state.incremental).map_err(
+        |err| {
+            eprintln!("failed to write interface output: {err}");
+            ExitCode::from(1)
+        },
+    )?;
 
     let manifest = DependencyManifest {
         module: syntax_output.module_name.clone(),
@@ -277,16 +277,15 @@ fn write_interface_input(
         interface_doc_hash: fingerprint(interface.to_terlan_interface_doc_text().as_bytes()),
         dependencies: dependency_hashes,
     };
-    let manifest_target = state
-        .out_dir
-        .join(format!("{}.typi.deps", syntax_output.module_name));
     write_if_changed_or_forced(
-        &manifest_target,
+        &state
+            .out_dir
+            .join(format!("{}.typi.deps", syntax_output.module_name)),
         manifest.encode().as_bytes(),
         state.incremental,
     )
     .map_err(|err| {
-        eprintln!("failed to write interface dependency output: {}", err);
+        eprintln!("failed to write interface dependency output: {err}");
         ExitCode::from(1)
     })
 }

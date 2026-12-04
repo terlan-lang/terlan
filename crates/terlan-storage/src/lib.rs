@@ -8,6 +8,7 @@
 
 mod database;
 mod error;
+pub mod interface_cache;
 mod local;
 mod snapshot;
 mod transaction;

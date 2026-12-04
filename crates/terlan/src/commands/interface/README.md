@@ -22,7 +22,7 @@ Public methods or values exposed to callers include `run`.
 
 ## Core Model
 
-The command has no persistent state. `main.rs` owns global argument parsing and
+The command has no persistent cache state. `main.rs` owns global argument parsing and
 passes command-local strings plus `CliState` to this module. This module owns the
 interface-specific read, parse, conversion, and write flow.
 
@@ -34,7 +34,7 @@ The main flow is:
    clients, regardless of input order or whether parents use `.terl` or `.terli`.
 4. If handwritten contracts are present, validate all batch inputs before
    publishing.
-5. Write summaries and dependency fingerprints from the admitted public graph.
+5. Export summaries and dependency fingerprints for distribution tooling.
 
 Batches containing only uncontracted `.terl` files retain syntax-based extraction
 for standard-library bootstrapping. Contracted implementations export only their
@@ -45,21 +45,19 @@ Important invariants:
 
 - Interface generation uses formal syntax output, not the AST adapter path.
 - Parse errors are reported through the shared diagnostic renderer.
-- Incremental writes preserve the existing `write_if_changed_or_forced`
-  behavior.
+- Output replacement is atomic per exported file.
 
 ## Lifecycle
 
 `run` is invoked once per CLI process execution for the `interface` verb. It
-creates the configured output directory on demand and does not retain state
-after returning an exit code.
+creates the configured export directory on demand and retains no process state.
 
 ## Integration Points
 
 - `main.rs`: routes `interface` and supplies `CliState`.
 - `terlan_syntax`: parses interface source into formal syntax output.
 - `terlan_hir`: converts syntax output into interface artifact text.
-- `write_if_changed_or_forced`: preserves incremental write behavior.
+- `write_if_changed_or_forced`: atomically publishes explicit exports.
 
 ## Edge Cases
 

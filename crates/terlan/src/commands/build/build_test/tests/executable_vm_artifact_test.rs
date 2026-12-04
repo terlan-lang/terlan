@@ -282,7 +282,7 @@ let visible = Done(1); let hidden = Hidden(2); std.io.Console.println(\"construc
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
     assert!(!out_dir.join("ebin").exists());
-    assert!(out_dir.join(".terlan/app.Main.typi").exists());
+    assert!(interface_cached(&out_dir, "app.Main"));
     assert!(!out_dir.join("bin/app").exists());
 }
 
@@ -356,6 +356,6 @@ std.io.Console.println(show(User(\"Ada\"))).\n",
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
     assert!(!out_dir.join("ebin").exists());
-    assert!(out_dir.join(".terlan/app.Main.typi").exists());
+    assert!(interface_cached(&out_dir, "app.Main"));
     assert!(!out_dir.join("bin/app").exists());
 }

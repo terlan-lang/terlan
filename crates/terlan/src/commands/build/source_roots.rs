@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::commands::artifacts::{fingerprint, read_manifest};
+use crate::commands::artifacts::fingerprint;
 use crate::commands::source_layout::{
     expected_module_name_for_source_path, validate_module_layout,
 };
@@ -11,7 +11,7 @@ use crate::terlan_syntax::syntax_contract_identity_matches_current;
 use crate::terlan_typeck::expand_syntax_raw_macros;
 use crate::CliState;
 
-use super::{write_build_file, TERLAN_PROJECT_MANIFEST_FILE};
+use super::TERLAN_PROJECT_MANIFEST_FILE;
 
 /// Source root consumed by the shared build path.
 ///
@@ -34,8 +34,8 @@ pub(super) struct SourceRootBuildUnit {
 /// Writes project-local interfaces needed by per-file build compilation.
 ///
 /// This is intentionally narrower than `terlc check`: it parses and validates
-/// module layout, then writes `.typi` files so the following per-module build
-/// pass can resolve imports while doing the actual typecheck only once.
+/// module layout, then publishes one transactional interface-cache generation
+/// so the following per-module build pass resolves imports without sidecars.
 pub(crate) fn prepare_source_root_interfaces(root: &Path, state: &CliState) -> Result<(), String> {
     let files = crate::formal_pipeline::terlan_check_sources_in_dir(root)
         .map_err(|error| error.to_string())?;
@@ -50,8 +50,8 @@ pub(crate) fn prepare_source_root_interfaces(root: &Path, state: &CliState) -> R
 /// - `files` is a caller-computed closure in deterministic source order.
 ///
 /// Output:
-/// - Current `.typi` interfaces and dependency manifests for the selected
-///   modules, or the first parse, layout, or filesystem diagnostic.
+/// - Current cached interfaces and dependency manifests for selected modules,
+///   or the first parse, layout, or filesystem diagnostic.
 ///
 /// Transformation:
 /// - Reuses current incremental interfaces, prefers explicit `.terli`
@@ -75,7 +75,7 @@ pub(crate) fn prepare_source_interfaces(
         )
     })?;
     let mut parsed = Vec::new();
-    let mut prepared_outputs = BTreeMap::<PathBuf, Vec<u8>>::new();
+    let mut prepared_interfaces = BTreeMap::<String, String>::new();
     for file in files {
         let path_text = file.to_string_lossy().to_string();
         let source = crate::support::read_file(&path_text)?;
@@ -94,13 +94,6 @@ pub(crate) fn prepare_source_interfaces(
             && state.incremental
             && cached_interface_is_current(root, &file, &source, cache_dir)
         {
-            let module = expected_module_name_for_source_path(root, &file)?;
-            let manifest = read_manifest(&cache_dir.join(format!("{module}.typi.deps")))
-                .ok_or_else(|| format!("current interface manifest disappeared for `{module}`"))?;
-            prepared_outputs.insert(
-                cache_dir.join(format!("{module}.typi.hash")),
-                manifest.interface_hash.to_string().into_bytes(),
-            );
             continue;
         }
         let syntax_output = crate::formal_pipeline::parse_source_as_syntax_output(
@@ -123,15 +116,7 @@ pub(crate) fn prepare_source_interfaces(
         if syntax_output.source_kind != crate::terlan_syntax::SyntaxSourceKind::Interface {
             let interface = syntax_module_output_to_interface(&syntax_output);
             let interface_text = interface.to_terlan_interface_text();
-            let interface_hash = prepared_interface_hash(&interface_text)?;
-            prepared_outputs.insert(
-                cache_dir.join(format!("{}.typi", syntax_output.module_name)),
-                interface_text.into_bytes(),
-            );
-            prepared_outputs.insert(
-                cache_dir.join(format!("{}.typi.hash", syntax_output.module_name)),
-                interface_hash.to_string().into_bytes(),
-            );
+            prepared_interfaces.insert(syntax_output.module_name.clone(), interface_text);
         }
         parsed.push((file, source, syntax_output));
     }
@@ -167,30 +152,20 @@ pub(crate) fn prepare_source_interfaces(
                 ));
             };
             let interface_text = checked.interface.to_terlan_interface_text();
-            let interface_hash = prepared_interface_hash(&interface_text)?;
-            prepared_outputs.insert(
-                cache_dir.join(format!("{}.typi", syntax.module_name)),
-                interface_text.into_bytes(),
-            );
-            prepared_outputs.insert(
-                cache_dir.join(format!("{}.typi.hash", syntax.module_name)),
-                interface_hash.to_string().into_bytes(),
-            );
+            prepared_interfaces.insert(syntax.module_name.clone(), interface_text);
         }
     }
-    for (path, bytes) in prepared_outputs {
-        write_build_file(&path, &bytes, state.incremental)?;
-    }
-    Ok(())
-}
-
-fn prepared_interface_hash(interface_text: &str) -> Result<u64, String> {
-    let syntax = crate::terlan_syntax::parse_interface_module_as_syntax_output(interface_text)
-        .map_err(|error| format!("cannot reparse prepared interface: {error:?}"))?;
-    let interface = syntax_module_output_to_interface(&syntax);
-    Ok(fingerprint(
-        interface.to_terlan_interface_type_text().as_bytes(),
-    ))
+    let publications = prepared_interfaces
+        .into_iter()
+        .map(
+            |(module, interface)| crate::commands::interface_cache::InterfacePublication {
+                module,
+                interface,
+                manifest: None,
+            },
+        )
+        .collect::<Vec<_>>();
+    crate::commands::interface_cache::publish(cache_dir, &publications)
 }
 
 /// Determines whether an implementation's emitted interface can skip parsing.
@@ -202,7 +177,7 @@ fn prepared_interface_hash(interface_text: &str) -> Result<u64, String> {
 /// - `cache_dir`: compiler-private interface cache directory.
 ///
 /// Output:
-/// - `true` only for a complete, current `.typi` plus `.typi.deps` pair.
+/// - `true` only for a complete, current interface-cache entry.
 ///
 /// Transformation:
 /// - Derives module identity without parsing implementation syntax, validates
@@ -232,7 +207,7 @@ pub(crate) fn load_current_cached_interface_syntax(
     let Ok(module) = expected_module_name_for_source_path(root, file) else {
         return None;
     };
-    let manifest = read_manifest(&cache_dir.join(format!("{module}.typi.deps")))?;
+    let manifest = crate::commands::interface_cache::read_manifest(cache_dir, &module)?;
     if manifest.module != module
         || manifest.source_hash != fingerprint(source.as_bytes())
         || !syntax_contract_identity_matches_current(&manifest.syntax_contract_identity)
@@ -240,7 +215,7 @@ pub(crate) fn load_current_cached_interface_syntax(
     {
         return None;
     }
-    let interface_text = fs::read_to_string(cache_dir.join(format!("{module}.typi"))).ok()?;
+    let interface_text = crate::commands::interface_cache::read_interface(cache_dir, &module)?;
     let syntax =
         crate::terlan_syntax::parse_interface_module_as_syntax_output(&interface_text).ok()?;
     let interface = syntax_module_output_to_interface(&syntax);

@@ -24,7 +24,10 @@ static DISCOVERY_CATALOGS: OnceLock<Mutex<HashMap<std::path::PathBuf, CachedDisc
 /// parsing succeeds. Transformation: reads source, parses interface syntax
 /// output, and converts it to an interface summary.
 pub fn parse_interface_file(path: &Path) -> Option<(String, ModuleInterface)> {
-    let content = fs::read_to_string(path).ok()?;
+    let content = fs::read_to_string(path).ok().or_else(|| {
+        let module = path.file_name()?.to_str()?.strip_suffix(".typi")?;
+        crate::commands::interface_cache::read_interface(path.parent()?, module)
+    })?;
     parse_interface_text(&content)
 }
 
@@ -64,6 +67,16 @@ pub fn parse_interface_dependency_entries(contents: &str) -> Option<Vec<(String,
 /// Transformation: reads direct `.terli` and `.typi` files and inserts richer
 /// duplicate summaries preferentially.
 pub fn load_interfaces_from_dir(dir: &Path, acc: &mut HashMap<String, ModuleInterface>) {
+    for (module_name, source) in crate::commands::interface_cache::read_all_interfaces(dir) {
+        if let Some((parsed_name, interface)) = parse_interface_text(&source) {
+            let name = if parsed_name.is_empty() {
+                module_name
+            } else {
+                parsed_name
+            };
+            insert_interface_if_not_poorer(acc, name, interface);
+        }
+    }
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(_) => return,

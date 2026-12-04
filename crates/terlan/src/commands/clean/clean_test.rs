@@ -110,10 +110,15 @@ fn clean_project_removes_generated_outputs_only() {
     fs::write(root.join(".terlan/app.Main.typi.deps"), "generated")
         .expect("write summary dependencies");
     fs::write(root.join(".terlan/app.Main.typi.hash"), "generated").expect("write summary hash");
+    fs::write(root.join(".terlan/interfaces.tic"), "generated").expect("write interface cache");
+    fs::write(root.join(".terlan/interfaces.tic-journal"), "generated")
+        .expect("write interface journal");
     fs::write(root.join(".terlan/settings.toml"), "persistent").expect("write cache settings");
     fs::write(root.join("src/.terlan/app.Source.typi"), "generated").expect("write source summary");
     fs::write(root.join("src/.terlan/app.Source.typi.deps"), "generated")
         .expect("write source summary dependencies");
+    fs::write(root.join("src/.terlan/interfaces.tic"), "generated")
+        .expect("write source interface cache");
     fs::write(root.join("src/.terlan/settings.toml"), "persistent")
         .expect("write source cache settings");
     fs::write(
@@ -149,8 +154,11 @@ fn clean_project_removes_generated_outputs_only() {
             root.join(".terlan/app.Main.typi"),
             root.join(".terlan/app.Main.typi.deps"),
             root.join(".terlan/app.Main.typi.hash"),
+            root.join(".terlan/interfaces.tic"),
+            root.join(".terlan/interfaces.tic-journal"),
             root.join("src/.terlan/app.Source.typi"),
             root.join("src/.terlan/app.Source.typi.deps"),
+            root.join("src/.terlan/interfaces.tic"),
         ]
     );
     assert!(!root.join("_build").exists());

@@ -15,6 +15,14 @@ fn generate(paths: &[&Path], out: &Path) -> ExitCode {
     )
 }
 
+fn cached_interface(out: &Path, module: &str) -> Option<String> {
+    crate::commands::interface_cache::read_interface(out, module)
+}
+
+fn cached_manifest(out: &Path, module: &str) -> Option<DependencyManifest> {
+    crate::commands::interface_cache::read_manifest(out, module)
+}
+
 #[test]
 fn interface_first_generation_flattens_local_ancestors_and_rejects_cycles() {
     let dir = TestDirectory::new("interfaces", "generation_local_include_chains");
@@ -22,7 +30,7 @@ fn interface_first_generation_flattens_local_ancestors_and_rejects_cycles() {
     let out = dir.path().join("out");
     fs::write(&source, "module api. pub struct Leaf includes Middle { leaf: String }. pub struct Middle includes Base { middle: Bool }. pub struct Base { code: Int }.").unwrap();
     assert_eq!(generate(&[&source], &out), ExitCode::SUCCESS);
-    let summary = fs::read_to_string(out.join("api.typi")).unwrap();
+    let summary = cached_interface(&out, "api").unwrap();
     let syntax = parse_module_as_syntax_output(&summary).unwrap();
     let interface = crate::terlan_hir::syntax_module_output_to_interface(&syntax);
     assert_eq!(
@@ -38,7 +46,7 @@ fn interface_first_generation_flattens_local_ancestors_and_rejects_cycles() {
     )
     .unwrap();
     assert_ne!(generate(&[&source], &out), ExitCode::SUCCESS);
-    assert_eq!(fs::read_to_string(out.join("api.typi")).unwrap(), summary);
+    assert_eq!(cached_interface(&out, "api").unwrap(), summary);
 }
 
 #[test]
@@ -54,15 +62,15 @@ fn interface_first_generation_obeys_sibling_contracts() {
     .unwrap();
     fs::write(&contract, "module api. pub value(): Int.").unwrap();
     assert_eq!(generate(&[&source], &out), ExitCode::SUCCESS);
-    let summary = fs::read_to_string(out.join("api.typi")).unwrap();
+    let summary = cached_interface(&out, "api").unwrap();
     assert!(summary.contains("pub value(): Int."), "{summary}");
     assert!(!summary.contains("pub helper"), "{summary}");
-    let admitted = fs::read(out.join("api.typi")).unwrap();
-    let manifest = fs::read(out.join("api.typi.deps")).unwrap();
+    let admitted = cached_interface(&out, "api").unwrap();
+    let manifest = cached_manifest(&out, "api").unwrap();
     fs::write(&contract, "module api. pub value(): String.").unwrap();
     assert_ne!(generate(&[&source], &out), ExitCode::SUCCESS);
-    assert_eq!(fs::read(out.join("api.typi")).unwrap(), admitted);
-    assert_eq!(fs::read(out.join("api.typi.deps")).unwrap(), manifest);
+    assert_eq!(cached_interface(&out, "api").unwrap(), admitted);
+    assert_eq!(cached_manifest(&out, "api").unwrap(), manifest);
     fs::write(&contract, "unfinished interface").unwrap();
     assert_ne!(generate(&[&source], &out), ExitCode::SUCCESS);
     fs::write(&contract, "module different. pub value(): Int.").unwrap();
@@ -78,7 +86,8 @@ fn interface_first_generation_validates_all_declarations_before_publishing_batch
     fs::write(&good, "module good. pub value(): Int.").unwrap();
     fs::write(&bad, "module bad. pub value(): Missing.").unwrap();
     assert_ne!(generate(&[&good, &bad], &out), ExitCode::SUCCESS);
-    assert!(!out.join("good.typi").exists() && !out.join("bad.typi").exists());
+    assert!(cached_interface(&out, "good").is_none());
+    assert!(cached_interface(&out, "bad").is_none());
     fs::write(&bad, "module bad. pub value(): Int.").unwrap();
     assert_eq!(generate(&[&good, &bad], &out), ExitCode::SUCCESS);
 }
@@ -100,7 +109,7 @@ fn interface_first_generation_rejects_invalid_external_dependencies() {
     )
     .unwrap();
     assert_ne!(generate(&[&client], &out), ExitCode::SUCCESS);
-    assert!(!out.join("client.typi").exists());
+    assert!(cached_interface(&out, "client").is_none());
 }
 
 #[test]
@@ -116,7 +125,8 @@ fn interface_first_generation_validates_uncontracted_sources_in_checked_batches(
     .unwrap();
     fs::write(&dependency, "module dep. pub value(): Int -> \"wrong\".").unwrap();
     assert_ne!(generate(&[&client, &dependency], &out), ExitCode::SUCCESS);
-    assert!(!out.join("client.typi").exists() && !out.join("dep.typi").exists());
+    assert!(cached_interface(&out, "client").is_none());
+    assert!(cached_interface(&out, "dep").is_none());
     fs::write(&dependency, "module dep. pub value(): Int -> 7.").unwrap();
     assert_eq!(generate(&[&client, &dependency], &out), ExitCode::SUCCESS);
 }
@@ -145,20 +155,19 @@ fn interface_first_generation_preserves_cross_directory_contract_boundaries() {
     )
     .unwrap();
     assert_ne!(generate(&[&client, &provider], &out), ExitCode::SUCCESS);
-    assert!(!out.join("api.typi").exists());
+    assert!(cached_interface(&out, "api").is_none());
     fs::write(
         &client,
         "module client. import api.{value}. pub result(): Int.",
     )
     .unwrap();
     assert_eq!(generate(&[&client, &provider], &out), ExitCode::SUCCESS);
-    let api = fs::read_to_string(out.join("api.typi")).unwrap();
-    let client_summary = fs::read_to_string(out.join("client.typi")).unwrap();
+    let api = cached_interface(&out, "api").unwrap();
+    let client_summary = cached_interface(&out, "client").unwrap();
     assert!(client_summary.contains("\nimport api.{*}.\n"));
     let (_, client_interface) = crate::terlan_hir::parse_interface_text(&client_summary).unwrap();
     assert!(client_interface.dependency_modules.contains("api"));
-    let manifest =
-        crate::commands::artifacts::read_manifest(&out.join("client.typi.deps")).unwrap();
+    let manifest = cached_manifest(&out, "client").unwrap();
     let (_, interface) = crate::terlan_hir::parse_interface_text(&api).unwrap();
     assert_eq!(
         manifest
@@ -199,15 +208,14 @@ fn interface_first_generation_loads_every_source_directory_independently_of_argu
     let second = dir.path().join("api-first");
     assert_eq!(generate(&[&client, &api], &first), ExitCode::SUCCESS);
     assert_eq!(generate(&[&api, &client], &second), ExitCode::SUCCESS);
-    for file in [
-        "api.typi",
-        "api.typi.deps",
-        "client.typi",
-        "client.typi.deps",
-    ] {
+    for module in ["api", "client"] {
         assert_eq!(
-            fs::read(first.join(file)).unwrap(),
-            fs::read(second.join(file)).unwrap()
+            cached_interface(&first, module),
+            cached_interface(&second, module)
+        );
+        assert_eq!(
+            cached_manifest(&first, module),
+            cached_manifest(&second, module)
         );
     }
 }
@@ -254,8 +262,8 @@ fn interface_first_generation_expands_mixed_source_and_contract_inheritance_to_a
         ExitCode::SUCCESS
     );
     assert_eq!(
-        fs::read(out.join("child.typi")).unwrap(),
-        fs::read(reversed.join("child.typi")).unwrap()
+        cached_interface(&out, "child"),
+        cached_interface(&reversed, "child")
     );
 }
 
@@ -281,7 +289,8 @@ fn interface_first_generation_validates_external_contracts_from_other_source_dir
     .unwrap();
     let invalid = dir.path().join("invalid");
     assert_ne!(generate(&[&client, &api], &invalid), ExitCode::SUCCESS);
-    assert!(!invalid.join("client.typi").exists() && !invalid.join("api.typi").exists());
+    assert!(cached_interface(&invalid, "client").is_none());
+    assert!(cached_interface(&invalid, "api").is_none());
 }
 
 #[test]
@@ -354,6 +363,6 @@ fn interface_extraction_rejects_duplicate_public_atom_aliases() {
     )
     .unwrap();
     assert_ne!(generate(&[&first, &second], &out), ExitCode::SUCCESS);
-    assert!(!out.join("first.typi").exists());
-    assert!(!out.join("second.typi").exists());
+    assert!(cached_interface(&out, "first").is_none());
+    assert!(cached_interface(&out, "second").is_none());
 }

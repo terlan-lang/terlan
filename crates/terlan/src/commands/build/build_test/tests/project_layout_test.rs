@@ -178,9 +178,9 @@ fn build_command_compiles_project_manifest_sibling_module_imports() {
     );
     assert!(!out_dir.join("vm/app_Account.tvm").exists());
     assert!(!out_dir.join("vm/app_Auth.tvm").exists());
-    assert!(out_dir.join(".terlan/app.Account.typi").exists());
-    assert!(out_dir.join(".terlan/app.Auth.typi").exists());
-    assert!(out_dir.join(".terlan/app.Main.typi").exists());
+    assert!(interface_cached(&out_dir, "app.Account"));
+    assert!(interface_cached(&out_dir, "app.Auth"));
+    assert!(interface_cached(&out_dir, "app.Main"));
 }
 
 /// Verifies project builds support template-backed web handlers.
@@ -240,7 +240,7 @@ fn build_command_compiles_project_template_backed_http_handler() {
     assert_eq!(status, ExitCode::SUCCESS);
     assert!(!out_dir.join("src").exists());
     assert!(!out_dir.join("ebin").exists());
-    assert!(out_dir.join(".terlan/app.Http.typi").exists());
+    assert!(interface_cached(&out_dir, "app.Http"));
 }
 
 /// Verifies manifest-backed library packages do not require an executable

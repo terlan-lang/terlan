@@ -52,14 +52,14 @@ fn build_command_resolves_project_sibling_for_direct_vm_file() {
     );
 
     assert_eq!(status, ExitCode::SUCCESS);
-    assert!(out_dir.join(".terlan/app.Main.typi").is_file());
+    assert!(interface_cached(&out_dir, "app.Main"));
     let image = out_dir.join("vm/app_Main.tvm");
     assert_eq!(
         native_image_export_names(&image),
         vec!["app.Helper.answer/0", "app.Main.main/0"]
     );
     assert!(!out_dir.join("vm/app_Helper.tvm").exists());
-    assert!(out_dir.join(".terlan/app.Helper.typi").is_file());
+    assert!(interface_cached(&out_dir, "app.Helper"));
     let metadata = fs::read_to_string(out_dir.join(BUILD_PACKAGE_METADATA_FILE))
         .expect("direct project file build metadata");
     assert!(metadata.contains(r#""name": "app""#), "{metadata}");

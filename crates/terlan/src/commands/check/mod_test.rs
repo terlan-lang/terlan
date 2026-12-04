@@ -260,7 +260,7 @@ fn ordinary_directory_check_publishes_incremental_core_cache() {
         )
     };
     assert_eq!(check(), std::process::ExitCode::SUCCESS);
-    assert!(cache.join("app.Main.typi.deps").is_file());
+    assert!(crate::commands::interface_cache::read_manifest(&cache, "app.Main").is_some());
     let checked_entries = std::fs::read_dir(cache.join("checked-v2"))
         .expect("checked cache buckets")
         .flatten()

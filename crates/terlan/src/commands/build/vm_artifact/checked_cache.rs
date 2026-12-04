@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::artifacts::{
-    collect_syntax_dependency_hashes, fingerprint, read_manifest, DependencyManifest,
+    collect_syntax_dependency_hashes, fingerprint, DependencyManifest,
 };
 use crate::formal_pipeline::CheckedSyntaxModuleArtifacts;
 use crate::terlan_hir::syntax_module_output_to_interface;
@@ -19,7 +19,7 @@ use crate::validation::target_profile::{
 };
 use crate::CliState;
 
-use super::super::{write_build_file, BuildOneError};
+use super::super::BuildOneError;
 use super::artifact_cache_retention::{Budget, CacheFamily, RetainedCache};
 use super::native_cache;
 
@@ -297,20 +297,14 @@ fn low_memory_dependencies_are_current(manifest: &DependencyManifest, cache_dir:
                 .ok()
                 .is_some_and(|bytes| fingerprint(&bytes) == *expected);
         }
-        fs::read_to_string(cache_dir.join(format!("{dependency}.typi.hash")))
-            .ok()
-            .and_then(|hash| hash.trim().parse::<u64>().ok())
-            .is_some_and(|current| current == *expected)
-            || read_manifest(&dependency_manifest_path(cache_dir, dependency)).is_some_and(
-                |current| {
-                    current.module == *dependency
-                        && current.interface_hash == *expected
-                        && syntax_contract_identity_matches_current(
-                            &current.syntax_contract_identity,
-                        )
+        crate::commands::interface_cache::read_manifest(cache_dir, dependency).is_some_and(
+            |current| {
+                current.module == *dependency
+                    && current.interface_hash == *expected
+                    && syntax_contract_identity_matches_current(&current.syntax_contract_identity)
                         .unwrap_or(false)
-                },
-            )
+            },
+        )
     })
 }
 
@@ -327,7 +321,7 @@ fn load_low_memory_interface(
 
     // Explicit interface declarations can restrict an implementation surface.
     // The prepared artifact is the authoritative fallback for those modules.
-    let source = fs::read_to_string(cache_dir.join(format!("{}.typi", manifest.module))).ok()?;
+    let source = crate::commands::interface_cache::read_interface(cache_dir, &manifest.module)?;
     let prepared = crate::terlan_syntax::parse_interface_module_as_syntax_output(&source).ok()?;
     if prepared.module_name != manifest.module {
         return None;
@@ -443,10 +437,13 @@ pub(super) fn publish_checked_dependency_manifest(
             None,
         ),
     };
-    write_build_file(
-        &dependency_manifest_path(cache_dir, &dependency_manifest.module),
-        dependency_manifest.encode().as_bytes(),
-        state.incremental,
+    crate::commands::interface_cache::publish(
+        cache_dir,
+        &[crate::commands::interface_cache::InterfacePublication {
+            module: dependency_manifest.module.clone(),
+            interface: core.interface.to_terlan_interface_text(),
+            manifest: Some(dependency_manifest.clone()),
+        }],
     )
     .map_err(BuildOneError::Message)?;
     Ok(dependency_manifest)
@@ -485,11 +482,6 @@ fn compiler_identity() -> String {
 /// Returns the target validation policy identity used by checked CoreIR.
 fn compilation_policy_identity(state: &CliState) -> String {
     format!("{:?}:{:?}", state.native_policy, state.target_profile)
-}
-
-/// Returns the canonical dependency manifest path for one module interface.
-fn dependency_manifest_path(cache_dir: &Path, module: &str) -> PathBuf {
-    cache_dir.join(format!("{module}.typi.deps"))
 }
 
 /// Returns the checked payload path for a source under the current test state.

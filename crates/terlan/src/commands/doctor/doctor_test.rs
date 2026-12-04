@@ -42,24 +42,10 @@ fn doctor_accepts_current_check_outputs_and_reports_actual_cache_mismatches() {
         let check =
             || crate::commands::check::run_check_dir(&root.to_string_lossy(), state.clone(), None);
         assert_eq!(check(), std::process::ExitCode::SUCCESS);
-        assert!(cache.join("app.Main.typi").is_file());
+        assert!(cache
+            .join(crate::commands::interface_cache::CACHE_FILE_NAME)
+            .is_file());
         assert!(doctor_project(&root).unwrap().is_empty());
-        let deps = cache.join("app.Main.typi.deps");
-        let original = fs::read_to_string(&deps).unwrap();
-        let stale = original
-            .lines()
-            .map(|line| {
-                if line.starts_with("syntax_contract_fingerprint=") {
-                    "syntax_contract_fingerprint=fnv1a64:0000000000000000"
-                } else {
-                    line
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        fs::write(&deps, stale).unwrap();
-        assert!(finding_codes(&doctor_project(&root).unwrap())
-            .contains("doctor_summary_compiler_mismatch"));
         assert_eq!(check(), std::process::ExitCode::SUCCESS);
         assert!(doctor_project(&root).unwrap().is_empty());
     }

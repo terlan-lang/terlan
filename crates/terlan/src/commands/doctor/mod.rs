@@ -9,7 +9,7 @@ const MANIFEST_FILE: &str = "terlan.toml";
 const GENERATED_OUTPUTS: &[&str] = &["_build/src", "_build/ebin"];
 const SOURCE_EXTENSIONS: &[&str] = &["terl", "terli"];
 const SCRIPT_EXTENSIONS: &[&str] = &["sh", "mk"];
-const SKIPPED_DIRS: &[&str] = &[".git", "target", "node_modules"];
+const SKIPPED_DIRS: &[&str] = &[".git", ".terlan", "target", "node_modules"];
 
 /// VM-pivot diagnostic found by `terlc doctor`.
 ///

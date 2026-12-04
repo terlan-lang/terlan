@@ -518,8 +518,12 @@ pub(super) fn finish_check(
     if state.trace_invalidation {
         println!("CHECK {}", syntax_output.module_name);
         if let Some(cache_dir) = state.cache_dir.as_deref() {
-            let interface_target = cache_dir.join(format!("{}.typi", syntax_output.module_name));
-            if interface_target.exists() {
+            if crate::commands::interface_cache::read_interface(
+                cache_dir,
+                &syntax_output.module_name,
+            )
+            .is_some()
+            {
                 println!("INTERFACE_CACHE_HIT {}", syntax_output.module_name);
             } else {
                 println!("INTERFACE_CACHE_MISS {}", syntax_output.module_name);
