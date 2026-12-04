@@ -424,19 +424,65 @@ pub(super) fn unify(
                 params: params_b,
                 ret: ret_b,
             },
-        ) => {
-            if params_a.len() != params_b.len() {
-                return Err(format!(
-                    "function arity mismatch: expected {} args, found {}",
-                    params_a.len(),
-                    params_b.len()
-                ));
-            }
-            for (a, b) in params_a.iter().zip(params_b.iter()) {
-                unify(a, b, subst)?;
-            }
-            unify(ret_a.as_ref(), ret_b.as_ref(), subst)
-        }
+        ) => unify_callable_parts(params_a, ret_a, None, params_b, ret_b, None, subst),
+        (
+            Type::Callable {
+                params: params_a,
+                ret: ret_a,
+                effects: effects_a,
+            },
+            Type::Callable {
+                params: params_b,
+                ret: ret_b,
+                effects: effects_b,
+            },
+        ) => unify_callable_parts(
+            params_a,
+            ret_a,
+            Some(effects_a),
+            params_b,
+            ret_b,
+            Some(effects_b),
+            subst,
+        ),
+        (
+            Type::Function {
+                params: params_a,
+                ret: ret_a,
+            },
+            Type::Callable {
+                params: params_b,
+                ret: ret_b,
+                effects: effects_b,
+            },
+        ) => unify_callable_parts(
+            params_a,
+            ret_a,
+            None,
+            params_b,
+            ret_b,
+            Some(effects_b),
+            subst,
+        ),
+        (
+            Type::Callable {
+                params: params_a,
+                ret: ret_a,
+                effects: effects_a,
+            },
+            Type::Function {
+                params: params_b,
+                ret: ret_b,
+            },
+        ) => unify_callable_parts(
+            params_a,
+            ret_a,
+            Some(effects_a),
+            params_b,
+            ret_b,
+            None,
+            subst,
+        ),
         (
             Type::Array {
                 size: size_a,
@@ -470,6 +516,33 @@ pub(super) fn unify(
             pretty_type(&right)
         )),
     }
+}
+
+fn unify_callable_parts(
+    params_a: &[Type],
+    ret_a: &Type,
+    effects_a: Option<&Type>,
+    params_b: &[Type],
+    ret_b: &Type,
+    effects_b: Option<&Type>,
+    subst: &mut HashMap<TypeVarId, Type>,
+) -> Result<(), String> {
+    if params_a.len() != params_b.len() {
+        return Err(format!(
+            "function arity mismatch: expected {} args, found {}",
+            params_a.len(),
+            params_b.len()
+        ));
+    }
+    for (a, b) in params_a.iter().zip(params_b.iter()) {
+        unify(a, b, subst)?;
+    }
+    unify(ret_a, ret_b, subst)?;
+    let empty_a = crate::terlan_typeck::types::empty_effect_row();
+    let empty_b = crate::terlan_typeck::types::empty_effect_row();
+    let effects_a = effects_a.unwrap_or(&empty_a);
+    let effects_b = effects_b.unwrap_or(&empty_b);
+    unify(effects_a, effects_b, subst)
 }
 
 /// A callable accepting arbitrary JavaScript arguments satisfies a signature
@@ -669,6 +742,15 @@ pub(super) fn occurs(var: TypeVarId, value: &Type, subst: &HashMap<TypeVarId, Ty
         Type::Function { params, ret } => {
             params.iter().any(|param| occurs(var, param, subst)) || occurs(var, &ret, subst)
         }
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => {
+            params.iter().any(|param| occurs(var, param, subst))
+                || occurs(var, &ret, subst)
+                || occurs(var, &effects, subst)
+        }
         _ => false,
     }
 }
@@ -740,6 +822,18 @@ pub(super) fn apply_subst(ty: &Type, subst: &HashMap<TypeVarId, Type>) -> Type {
                 .collect(),
             ret: Box::new(apply_subst(ret, subst)),
         },
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => crate::terlan_typeck::types::callable_type(
+            params
+                .iter()
+                .map(|param| apply_subst(param, subst))
+                .collect(),
+            apply_subst(ret, subst),
+            apply_subst(effects, subst),
+        ),
         Type::Array { size, elem } => Type::Array {
             size: size.substitute(subst),
             elem: Box::new(apply_subst(elem, subst)),

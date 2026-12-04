@@ -122,7 +122,7 @@ fn satisfies(actual: &Type, target: &Type, ctx: &ExprInferContext<'_>, depth: us
 fn accepts_fixed_arity_callback(actual: &Type, target: &Type) -> bool {
     // TypeScript's (...args: never[]) => unknown admits fixed-arity
     // functions, since it imposes neither a reachable input nor a result type.
-    matches!(actual, Type::Function { .. })
+    matches!(actual, Type::Function { .. } | Type::Callable { .. })
         && matches!(target, Type::Named { module: Some(module), name, args }
             if module == "std.js.Callable" && name == "VariadicCallable"
                 && matches!(args.as_slice(), [Type::Named { module: Some(module), name, args }]

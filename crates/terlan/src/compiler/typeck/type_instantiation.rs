@@ -283,6 +283,16 @@ pub(super) fn max_type_var(ty: &Type) -> Option<TypeVarId> {
             .filter_map(max_type_var)
             .chain(max_type_var(ret))
             .max(),
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => params
+            .iter()
+            .filter_map(max_type_var)
+            .chain(max_type_var(ret))
+            .chain(max_type_var(effects))
+            .max(),
         _ => None,
     }
 }
@@ -339,6 +349,18 @@ where
                 .collect(),
             ret: Box::new(remap_type(ret, remap)),
         },
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => crate::terlan_typeck::types::callable_type(
+            params
+                .iter()
+                .map(|param| remap_type(param, remap))
+                .collect(),
+            remap_type(ret, remap),
+            remap_type(effects, remap),
+        ),
         Type::Array { size, elem } => Type::Array {
             size: match size {
                 crate::terlan_typeck::types::ArraySize::Known(_) => *size,

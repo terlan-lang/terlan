@@ -101,6 +101,75 @@ pub enum Type {
         params: Vec<Type>,
         ret: Box<Type>,
     },
+    Callable {
+        params: Vec<Type>,
+        ret: Box<Type>,
+        effects: Box<Type>,
+    },
+}
+
+/// Returns the canonical closed empty callable-effect row.
+pub(crate) fn empty_effect_row() -> Type {
+    Type::Named {
+        module: Some("std.core.Callable".to_string()),
+        name: "EmptyEffects".to_string(),
+        args: Vec::new(),
+    }
+}
+
+/// Reports whether a type denotes the closed empty callable-effect row.
+pub(crate) fn is_empty_effect_row(ty: &Type) -> bool {
+    matches!(
+        ty,
+        Type::Named {
+            module,
+            name,
+            args,
+        } if name == "EmptyEffects"
+            && args.is_empty()
+            && module.as_deref().is_none_or(|module| module == "std.core.Callable")
+    )
+}
+
+/// Constructs a callable, retaining pure arrows as the compact empty-row form.
+pub(crate) fn callable_type(params: Vec<Type>, ret: Type, effects: Type) -> Type {
+    let effects = normalize_effect_row(effects);
+    if is_empty_effect_row(&effects) {
+        Type::Function {
+            params,
+            ret: Box::new(ret),
+        }
+    } else {
+        Type::Callable {
+            params,
+            ret: Box::new(ret),
+            effects: Box::new(effects),
+        }
+    }
+}
+
+fn normalize_effect_row(effects: Type) -> Type {
+    let Type::Named { module, name, args } = effects else {
+        return effects;
+    };
+    if name == "EmptyEffects" && args.is_empty() {
+        return empty_effect_row();
+    }
+    if name != "Effects" {
+        return Type::Named { module, name, args };
+    }
+    let mut args = args;
+    args.sort_by_key(pretty_type);
+    args.dedup();
+    if args.is_empty() {
+        empty_effect_row()
+    } else {
+        Type::Named {
+            module: Some("std.core.Callable".to_string()),
+            name,
+            args,
+        }
+    }
 }
 
 /// Field entry in an internal map type.
@@ -270,5 +339,19 @@ pub fn pretty_type(ty: &Type) -> String {
                 pretty_type(ret)
             )
         }
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => format!(
+            "Callable[({}), {}, {}]",
+            params
+                .iter()
+                .map(pretty_type)
+                .collect::<Vec<_>>()
+                .join(", "),
+            pretty_type(ret),
+            pretty_type(effects)
+        ),
     }
 }

@@ -462,6 +462,35 @@ pub(super) fn expand_imported_aliases_except_named(
                 local_aliases,
             )),
         },
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => crate::terlan_typeck::types::callable_type(
+            params
+                .iter()
+                .map(|param| {
+                    expand_imported_aliases_except_named(
+                        param,
+                        imported_aliases,
+                        imported_names,
+                        local_aliases,
+                    )
+                })
+                .collect(),
+            expand_imported_aliases_except_named(
+                ret,
+                imported_aliases,
+                imported_names,
+                local_aliases,
+            ),
+            expand_imported_aliases_except_named(
+                effects,
+                imported_aliases,
+                imported_names,
+                local_aliases,
+            ),
+        ),
         Type::Array { size, elem } => Type::Array {
             size: *size,
             elem: Box::new(expand_imported_aliases_except_named(

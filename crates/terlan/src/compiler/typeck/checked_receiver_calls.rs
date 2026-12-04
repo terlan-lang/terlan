@@ -154,7 +154,7 @@ impl ReceiverCall {
     ) -> Self {
         let callback_parameters = arguments
             .filter_map(|(index, ty)| {
-                let Type::Function { params, .. } = ty else {
+                let (Type::Function { params, .. } | Type::Callable { params, .. }) = ty else {
                     return None;
                 };
                 let parameters = params.iter().map(checked_parameter_type).collect();

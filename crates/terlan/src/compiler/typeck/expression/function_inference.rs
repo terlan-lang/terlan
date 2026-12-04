@@ -108,7 +108,7 @@ pub(super) fn contextual_call_parameters(
         contextual_argument_types(scheme, args, type_args, ctx, subst)?
             .into_iter()
             .map(|ty| match ty {
-                Type::Function { params, .. } => params,
+                Type::Function { params, .. } | Type::Callable { params, .. } => params,
                 _ => Vec::new(),
             })
             .collect(),
@@ -153,6 +153,24 @@ pub(super) fn contextual_argument_types(
                             .collect(),
                         ret,
                     },
+                    Type::Callable {
+                        params,
+                        ret,
+                        effects,
+                    } => crate::terlan_typeck::types::callable_type(
+                        params
+                            .into_iter()
+                            .map(|param| {
+                                if max_type_var(&param).is_some_and(|id| id >= floor) {
+                                    Type::Dynamic
+                                } else {
+                                    param
+                                }
+                            })
+                            .collect(),
+                        *ret,
+                        *effects,
+                    ),
                     _ => ty,
                 }
             })

@@ -138,6 +138,18 @@ fn reveal_opaque_aliases_inner(
                 active,
             )),
         },
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => crate::terlan_typeck::types::callable_type(
+            params
+                .iter()
+                .map(|param| reveal_opaque_aliases_inner(param, aliases, current_module, active))
+                .collect(),
+            reveal_opaque_aliases_inner(ret, aliases, current_module, active),
+            reveal_opaque_aliases_inner(effects, aliases, current_module, active),
+        ),
         Type::Array { size, elem } => Type::Array {
             size: *size,
             elem: Box::new(reveal_opaque_aliases_inner(

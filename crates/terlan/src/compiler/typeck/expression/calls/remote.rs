@@ -857,6 +857,18 @@ pub(crate) fn qualify_imported_named_heads(ty: &Type, ctx: &ExprInferContext<'_>
                 .collect(),
             ret: Box::new(qualify_imported_named_heads(ret, ctx)),
         },
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => crate::terlan_typeck::types::callable_type(
+            params
+                .iter()
+                .map(|param| qualify_imported_named_heads(param, ctx))
+                .collect(),
+            qualify_imported_named_heads(ret, ctx),
+            qualify_imported_named_heads(effects, ctx),
+        ),
         Type::Array { size, elem } => Type::Array {
             size: *size,
             elem: Box::new(qualify_imported_named_heads(elem, ctx)),

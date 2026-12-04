@@ -65,7 +65,7 @@ pub(super) fn infer_syntax_function_value_call_with_arg_types(
         subst,
     );
     match callee_type {
-        Type::Function { params, ret } => {
+        Type::Function { params, ret } | Type::Callable { params, ret, .. } => {
             if params.len() != arg_types.len() {
                 errors.push(format!(
                     "function arity mismatch: expected {} args, found {}",

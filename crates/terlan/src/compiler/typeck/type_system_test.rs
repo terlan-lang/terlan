@@ -1,5 +1,8 @@
 //! Type compatibility preserves portable representations and return constraints.
 
+use std::collections::HashSet;
+
+use super::super::test_support::check_syntax_output;
 use super::*;
 
 #[test]
@@ -298,4 +301,134 @@ fn standard_list_subtyping_preserves_bottom_and_element_constraints() {
         assert!(!is_subtype_with_aliases(&literal, &invalid, &aliases));
         assert!(!is_subtype_with_aliases(&invalid, &literal, &aliases));
     }
+}
+
+fn parse_callable_type(source: &str) -> Type {
+    let mut next_var = 0;
+    parse_type_expr(
+        source,
+        &callable_aliases(),
+        &mut HashMap::new(),
+        &mut next_var,
+    )
+    .expect("callable type")
+}
+
+fn callable_aliases() -> HashSet<String> {
+    ["Unit", "EmptyEffects", "BrokerEffect", "ClockEffect"]
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn empty_effect_callable_normalizes_to_pure_arrow() {
+    assert_eq!(
+        parse_callable_type("Callable[{Int}, Bool, EmptyEffects]"),
+        Type::Function {
+            params: vec![Type::Int],
+            ret: Box::new(Type::Bool),
+        }
+    );
+}
+
+#[test]
+fn callable_unit_domain_has_zero_parameters() {
+    assert_eq!(
+        parse_callable_type("Callable[Unit, Bool, EmptyEffects]"),
+        Type::Function {
+            params: Vec::new(),
+            ret: Box::new(Type::Bool),
+        }
+    );
+}
+
+#[test]
+fn callable_requires_domain_result_and_effect_row() {
+    let mut next_var = 0;
+    assert!(parse_type_expr(
+        "Callable[{Int}, Bool]",
+        &callable_aliases(),
+        &mut HashMap::new(),
+        &mut next_var,
+    )
+    .is_none());
+}
+
+#[test]
+fn callable_effect_rows_are_canonical_sets() {
+    let actual = parse_callable_type(
+        "Callable[{Int, String}, Bool, Effects[ClockEffect, BrokerEffect, ClockEffect]]",
+    );
+    let expected =
+        parse_callable_type("Callable[{Int, String}, Bool, Effects[BrokerEffect, ClockEffect]]");
+    assert_eq!(actual, expected);
+    assert_eq!(
+        pretty_type(&actual),
+        "Callable[(Int, Binary), Bool, std.core.Callable.Effects[BrokerEffect, ClockEffect]]"
+    );
+}
+
+#[test]
+fn callable_effect_rows_participate_in_generic_unification() {
+    let expected = Type::Callable {
+        params: vec![Type::Int],
+        ret: Box::new(Type::Bool),
+        effects: Box::new(Type::Var(0)),
+    };
+    let actual = parse_callable_type("Callable[{Int}, Bool, Effects[BrokerEffect]]");
+    let mut substitutions = HashMap::new();
+    unify(&expected, &actual, &mut substitutions).expect("unify callable row");
+    assert_eq!(
+        substitutions.get(&0).map(pretty_type),
+        Some("std.core.Callable.Effects[BrokerEffect]".to_string())
+    );
+}
+
+#[test]
+fn callable_effect_subtyping_uses_set_inclusion() {
+    let pure = parse_callable_type("Callable[{Int}, Bool, EmptyEffects]");
+    let broker = parse_callable_type("Callable[{Int}, Bool, Effects[BrokerEffect]]");
+    let live = parse_callable_type("Callable[{Int}, Bool, Effects[BrokerEffect, ClockEffect]]");
+    let aliases = HashMap::new();
+    assert!(is_subtype_with_aliases(&pure, &broker, &aliases));
+    assert!(is_subtype_with_aliases(&broker, &live, &aliases));
+    assert!(!is_subtype_with_aliases(&live, &broker, &aliases));
+    assert!(!is_subtype_with_aliases(&broker, &pure, &aliases));
+}
+
+#[test]
+fn effect_bearing_callable_values_are_invokable() {
+    let diagnostics = check_syntax_output(
+        "module callable_effect_invocation.\n\
+         pub opaque type BrokerEffect.\n\
+         pub invoke(callback: Callable[{Int}, Int, Effects[BrokerEffect]]): Int -> callback(1).\n",
+    );
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
+}
+
+#[test]
+fn pure_callable_satisfies_a_larger_admitted_effect_row() {
+    let diagnostics = check_syntax_output(
+        "module callable_effect_subtyping.\n\
+         pub opaque type BrokerEffect.\n\
+         pub invoke(callback: Callable[{Int}, Int, Effects[BrokerEffect]]): Int -> callback(1).\n\
+         pub increment(value: Int): Int -> value + 1.\n\
+         pub example(): Int -> invoke(increment).\n",
+    );
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
+}
+
+#[test]
+fn effect_bearing_callable_does_not_satisfy_pure_arrow() {
+    let diagnostics = check_syntax_output(
+        "module callable_effect_rejection.\n\
+         pub opaque type BrokerEffect.\n\
+         pub invoke_pure(callback: (Int) -> Int): Int -> callback(1).\n\
+         pub invalid(callback: Callable[{Int}, Int, Effects[BrokerEffect]]): Int ->\n\
+             invoke_pure(callback).\n",
+    );
+    assert!(diagnostics.iter().any(|diagnostic| {
+        diagnostic.message.contains("EmptyEffects") && diagnostic.message.contains("BrokerEffect")
+    }));
 }

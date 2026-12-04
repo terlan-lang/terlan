@@ -163,8 +163,74 @@ fn is_subtype_with_aliases_uncached(
                 })
                 && is_subtype_with_aliases_inner(lhs_ret, rhs_ret, aliases, depth, memo)
         }
+        (
+            Type::Callable {
+                params: lhs_params,
+                ret: lhs_ret,
+                effects: lhs_effects,
+            },
+            Type::Callable {
+                params: rhs_params,
+                ret: rhs_ret,
+                effects: rhs_effects,
+            },
+        ) if lhs_params.len() == rhs_params.len() => {
+            lhs_params
+                .iter()
+                .zip(rhs_params.iter())
+                .all(|(lhs_param, rhs_param)| {
+                    is_subtype_with_aliases_inner(rhs_param, lhs_param, aliases, depth, memo)
+                })
+                && is_subtype_with_aliases_inner(lhs_ret, rhs_ret, aliases, depth, memo)
+                && effect_row_is_subset(lhs_effects, rhs_effects)
+        }
+        (
+            Type::Function {
+                params: lhs_params,
+                ret: lhs_ret,
+            },
+            Type::Callable {
+                params: rhs_params,
+                ret: rhs_ret,
+                ..
+            },
+        ) if lhs_params.len() == rhs_params.len() => {
+            lhs_params
+                .iter()
+                .zip(rhs_params.iter())
+                .all(|(lhs_param, rhs_param)| {
+                    is_subtype_with_aliases_inner(rhs_param, lhs_param, aliases, depth, memo)
+                })
+                && is_subtype_with_aliases_inner(lhs_ret, rhs_ret, aliases, depth, memo)
+        }
         _ => expand_and_retry_subtype(lhs, rhs, aliases, depth, memo),
     }
+}
+
+fn effect_row_is_subset(actual: &Type, admitted: &Type) -> bool {
+    if actual == admitted {
+        return true;
+    }
+    let (
+        Type::Named {
+            name: actual_name,
+            args: actual_effects,
+            ..
+        },
+        Type::Named {
+            name: admitted_name,
+            args: admitted_effects,
+            ..
+        },
+    ) = (actual, admitted)
+    else {
+        return false;
+    };
+    actual_name == "Effects"
+        && admitted_name == "Effects"
+        && actual_effects
+            .iter()
+            .all(|effect| admitted_effects.contains(effect))
 }
 
 pub(in crate::compiler::typeck) fn intersection_operands(ty: &Type) -> Option<&[Type; 2]> {

@@ -402,6 +402,16 @@ fn first_unresolved_negative_target(
             .find_map(|item| {
                 first_unresolved_negative_target(item, visible_type_names, resolved, vars)
             }),
+        Type::Callable {
+            params,
+            ret,
+            effects,
+        } => params
+            .iter()
+            .chain([ret.as_ref(), effects.as_ref()])
+            .find_map(|item| {
+                first_unresolved_negative_target(item, visible_type_names, resolved, vars)
+            }),
         Type::Int
         | Type::Float
         | Type::Number
