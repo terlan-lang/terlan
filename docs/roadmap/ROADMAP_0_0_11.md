@@ -230,10 +230,43 @@ termination; partitions; affine ownership; effect rows and capabilities;
 sessions; tensor shapes; trusted implementation admission. A later layer may
 not emulate a missing earlier layer with an ordinary generic wrapper.
 
+## P11-5: Predictable publication
+
+Release reliability is a primary 0.0.11 outcome. A publication attempt must be
+the execution of a previously inspectable local plan, not a discovery process
+whose decisive checks first appear late in CI.
+
+- [ ] Generate one deterministic candidate plan from the exact commit,
+  toolchain, target, features, manifests, and reachable inputs. Local
+  validation and CI execute that same plan.
+- [ ] Order candidate-sensitive contracts before broad platform validation so
+  source, interface, dependency, generated-output, and packaging drift fails
+  before expensive compilation.
+- [ ] Cache successful steps by their complete declared inputs and outputs.
+  Reuse is allowed only after validating that identity; unchanged successful
+  work is not rerun later in the same publication or remotely.
+- [ ] Give every step one owner. The plan rejects duplicate compilation,
+  download, formatting, test, report-generation, packaging, and artifact
+  validation work rather than merely reporting it.
+- [ ] Enforce the 10-minute ordinary target and 15-minute hard ceiling locally
+  and in CI. Every long phase emits attributed progress, time, current/peak
+  RSS, work counts, and cache decisions; budget exhaustion terminates that
+  phase immediately.
+- [ ] Keep publication read-only until every candidate contract has passed.
+  Tagging and release creation consume the already validated exact artifact;
+  they do not rebuild or reinterpret the candidate.
+- [ ] Make every remote failure reproducible through one printed local command
+  using the same candidate plan and inputs. Platform-only failures remain in
+  the final platform lane and cannot invalidate platform-independent results.
+- [ ] Remove any gate whose result neither protects shipped behavior nor
+  produces actionable release evidence. Generated counts, inventories, proof
+  hashes, and manually synchronized reports cannot block publication.
+
 ## Release exit
 
 0.0.11 is not ready while compiler planning remains unbounded or opaque, while
-a claimed self-hosting authority lacks deterministic differential evidence, or
-while the certified callable and ownership contracts above remain incomplete.
-Publication reuses successful exact-revision results and does not rerun
+a claimed self-hosting authority lacks deterministic differential evidence,
+while the certified callable and ownership contracts above remain incomplete,
+or while publication can discover an unplanned late gate or repeat validated
+work. Publication reuses successful exact-revision results and does not rerun
 unchanged work.
