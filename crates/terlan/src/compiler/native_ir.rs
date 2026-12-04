@@ -432,9 +432,9 @@ pub(crate) use function_lowering::status;
 use function_lowering::{
     condition_yield_region, condition_yield_region_at_depth, contains_process_yield,
     expr_calls_are_supported, expr_is_native_control, is_scalar_candidate,
-    lower_native_function_with_callables, lower_yield_region, native_return_type,
-    native_return_type_with_constructors, native_type_with_constructors, yield_region,
-    NativeFunctionLoweringEnvironment, NativeFunctionLoweringOutputs, YieldRegion,
+    lower_native_function_with_callables, lower_yield_region, native_control_gap,
+    native_return_type, native_return_type_with_constructors, native_type_with_constructors,
+    yield_region, NativeFunctionLoweringEnvironment, NativeFunctionLoweringOutputs, YieldRegion,
     YieldRegionEnvironment, YieldRegionRequest,
 };
 pub(crate) use function_lowering::{

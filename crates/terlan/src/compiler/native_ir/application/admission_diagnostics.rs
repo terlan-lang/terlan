@@ -3,8 +3,8 @@
 use crate::terlan_typeck::{CoreExprSummary, CoreFunction, CorePattern};
 
 use super::super::{
-    expr_is_native_control, native_return_type_with_constructors, native_type_with_constructors,
-    scalar_replacement::scalar_replace_fixed_aggregates,
+    expr_is_native_control, native_control_gap, native_return_type_with_constructors,
+    native_type_with_constructors, scalar_replacement::scalar_replace_fixed_aggregates,
 };
 
 /// Collects syntax-output node kinds that did not preserve executable CoreIR.
@@ -50,7 +50,7 @@ pub(super) fn candidate_admission_summary(
     } else {
         normalized_body
             .as_ref()
-            .map(|body| body.contract_text())
+            .map(|body| native_control_gap(body).unwrap_or(body).contract_text())
             .unwrap_or_else(|| "missing".to_string())
     };
     let mut missing = Vec::new();

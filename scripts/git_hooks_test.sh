@@ -235,6 +235,11 @@ if [[ "$*" == 'lint --only TL0009 --only TL0010 std/core/Int.terl' ]]; then exit
 exit 96
 TERLC
 chmod +x "$temporary/early-bindings/bin/"* "$temporary/early-bindings/cache/debug/terlc"
+for companion in terlan-vm terlan-native-worker; do
+  printf '#!/usr/bin/env bash\nexit 0\n' \
+    > "$temporary/early-bindings/cache/debug/$companion"
+  chmod +x "$temporary/early-bindings/cache/debug/$companion"
+done
 mkdir -p "$temporary/early-bindings/std/core"
 printf 'module std.core.Int.\n' > "$temporary/early-bindings/std/core/Int.terl"
 printf 'std/core/Int.terl\nREADME.md\n' > "$temporary/early-bindings/changes.txt"
@@ -401,7 +406,7 @@ chmod +x "$temporary/early-bindings/cache/debug/terlc" \
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/early-rust-order.log" 2>&1 || status=$?
   test "$status" = 42
-  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib commands::doctor::doctor_test' "$calls"
+  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib --features validation-union commands::doctor::doctor_test' "$calls"
   test "$(wc -l < "$calls")" = 1
   grep -Fq 'early affected Rust lane failed: commands-doctor' \
     "$temporary/early-rust-order.log"
@@ -491,8 +496,8 @@ chmod +x "$temporary/early-bindings/cache/debug/terlc" \
     RUST_TEST_THREADS=2 TERLAN_BUILD_JOBS=3 TERLAN_TEST_FORCE_RERUN=1 \
     bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
     > "$temporary/compiler-heavy-rust.log" 2>&1
-  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib commands::build::vm_artifact:::tests=2:builds=3' "$calls"
-  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib commands::build::build_test::tests::artifact_test::vm_artifacts:::tests=2:builds=3' "$calls"
+  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib --features validation-union commands::build::vm_artifact:::tests=2:builds=3' "$calls"
+  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib --features validation-union commands::build::build_test::tests::artifact_test::vm_artifacts:::tests=2:builds=3' "$calls"
   grep -Fq 'compiler-heavy Rust shape: tests=2 builds=3' \
     "$temporary/compiler-heavy-rust.log"
 )
@@ -676,13 +681,7 @@ CACHED_SCRIPT_CALLS="$temporary/cached-script.calls" \
 test "$(grep -c '^compiler:' "$temporary/cached-script.calls")" = 2
 grep -Fq '"$terlc" test scripts/git_hooks/src/git_hooks/PlanTest.terl scripts/ci' \
   "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'reuse compiler; no compiler inputs changed' \
-  "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'reuse latest compiler; staged changes are not compiler inputs' \
-  "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'git ls-files -s -z -- "std/summaries/$module.typi"' \
-  "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq "! grep -Fxq 'preflight:compiler-build'" \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'defer full Rust inventories to release validation' \
   "$(dirname "$driver")/git_hooks/check.sh"
@@ -697,10 +696,9 @@ grep -Fq 'terlan-rust-lint-allowance-result-v1' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'reuse Rust lint allowance policy' \
   "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'repository_root=$(git remote get-url origin)' \
-  "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'reuse compatible compiler $terlc' \
-  "$(dirname "$driver")/git_hooks/check.sh"
+if grep -Fq '$root/target/debug/terlc' "$(dirname "$driver")/git_hooks.sh"; then
+  echo 'Pre-commit still borrows the mutable checkout compiler' >&2; exit 1
+fi
 grep -Fq 'TERLAN_HOOK_MODE="${TERLAN_HOOK_MODE:-full}" bash "$driver" check' \
   "$(dirname "$driver")/../.githooks/pre-commit"
 grep -Fq 'candidate compiler produced an empty validation plan' \
@@ -731,16 +729,16 @@ grep -Fq 'duplicate affected Rust lane remained scheduled' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'check tests/language/RepeatedLetSyntaxTest.terl' \
   "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'prior compiler cannot plan candidate; build exact candidate' \
+grep -Fq 'reuse exact candidate toolchain' \
   "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'no working compiler; build exact candidate' \
+grep -Fq 'target_vm="$CARGO_TARGET_DIR/debug/terlan-vm"' \
   "$(dirname "$driver")/git_hooks/check.sh"
-if grep -Fq 'candidate checking requires a latest working compiler' \
+grep -Fq 'target_worker="$CARGO_TARGET_DIR/debug/terlan-native-worker"' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+if grep -Fq 'run_plan "$reusable_terlc"' \
   "$(dirname "$driver")/git_hooks/check.sh"; then
-  echo 'Clean-runner validation still rejects a missing compiler' >&2
-  exit 1
+  echo 'Pre-commit still retries planning with another compiler' >&2; exit 1
 fi
-grep -Fq 'run_plan "$reusable_terlc"' "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'compiler/self_host/corpus/*' \
   "$(dirname "$driver")/git_hooks/terlan.sh"
 grep -Fq 'terlc="$target_terlc"' \
@@ -758,7 +756,7 @@ early_terlan_format_line=$(grep -n -F 'early Terlan formatting' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 early_grammar_line=$(grep -n -F 'early canonical grammar and summary' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
-compiler_check_line=$(grep -n -F 'prepare candidate compiler validation' \
+compiler_check_line=$(grep -n -F 'prepare exact candidate toolchain' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 test -n "$deferred_rust_reports_line"
 test -n "$early_affected_rust_line"
@@ -813,7 +811,7 @@ test "$(sed -n '/^\[profile.dev.package.terlan\]$/,/^$/p' "$profile_manifest" \
   | grep -Fc 'codegen-units = 256')" -eq 1
 test "$(sed -n '/^\[profile.test.package.terlan\]$/,/^$/p' "$profile_manifest" \
   | grep -Fc 'codegen-units = 256')" -eq 1
-grep -Fq "echo 'pre-commit: prepare candidate compiler validation'" \
+grep -Fq "echo 'pre-commit: prepare exact candidate toolchain'" \
   "$check_driver"
 test "$(grep -Fc 'TERLC="$TERLAN_RUST_SUITE_TERLC" \' \
   "$(dirname "$driver")/git_hooks/check.sh")" -eq 2
@@ -888,11 +886,14 @@ grep -Fq 'reuse affected Rust lane' \
   "$(dirname "$driver")/git_hooks/check.sh"
 phase_lane=$(sed -n '/^    phase)/,/^      ;;/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
-grep -Fq -- '--features validation-union' <<< "$phase_lane"
+grep -Fq 'run_terlan_rust_tests' <<< "$phase_lane"
 native_ir_lane=$(sed -n '/^    native-ir)/,/^      ;;/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq 'if lane_has phase; then' <<< "$native_ir_lane"
-grep -Fq -- '--features validation-union compiler::native_ir::' <<< "$native_ir_lane"
+grep -Fq 'run_terlan_rust_tests compiler::native_ir::' <<< "$native_ir_lane"
+terlan_test_helper=$(sed -n '/^run_terlan_rust_tests()/,/^}/p' \
+  "$(dirname "$driver")/git_hooks/check.sh")
+grep -Fq -- '--features validation-union "$@"' <<< "$terlan_test_helper"
 grep -Fq 'TERLAN_HOOK_COMPILER_INPUT_KEY="$compiler_validation_identity"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 if grep -Fq 'generated Rust reports regenerated; return them for staging' \
@@ -1067,6 +1068,11 @@ chmod +x "$temporary/report-handoff/cache/debug/terlc" \
   "$temporary/report-handoff/scripts/git_hooks/rust_reports.sh" \
   "$temporary/report-handoff/scripts/run_exact_cargo_test.sh" \
   "$temporary/report-handoff/bin/cargo"
+for companion in terlan-vm terlan-native-worker; do
+  printf '#!/usr/bin/env bash\nexit 0\n' \
+    > "$temporary/report-handoff/cache/debug/$companion"
+  chmod +x "$temporary/report-handoff/cache/debug/$companion"
+done
 git init --quiet --initial-branch=main "$temporary/report-handoff"
 git -C "$temporary/report-handoff" add .
 (
@@ -1086,7 +1092,7 @@ git -C "$temporary/report-handoff" add .
   test "$status" = 44
   grep -Fq 'defer full Rust inventories to release validation' \
     "$temporary/report-handoff.log"
-  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib commands::doctor::doctor_test' \
+  grep -Fq 'cargo:test --profile dev --locked -p terlan --lib --features validation-union commands::doctor::doctor_test' \
     "$temporary/report-handoff.calls"
 )
 

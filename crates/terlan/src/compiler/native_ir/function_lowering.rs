@@ -654,6 +654,67 @@ pub(super) fn expr_is_native_control(expr: &CoreExpr) -> bool {
     }
 }
 
+/// Returns the smallest control expression rejected by native admission.
+///
+/// Admission diagnostics previously printed an entire application body, which
+/// hid the actionable unsupported node inside hundreds of kilobytes of CoreIR.
+pub(super) fn native_control_gap(expr: &CoreExpr) -> Option<&CoreExpr> {
+    if expr_is_native_control(expr) {
+        return None;
+    }
+    let nested = match expr {
+        CoreExpr::Let { bindings, body } => bindings
+            .iter()
+            .find_map(|binding| native_control_gap(&binding.value))
+            .or_else(|| native_control_gap(body)),
+        CoreExpr::If { clauses } => clauses.iter().find_map(|clause| {
+            native_control_gap(&clause.condition).or_else(|| native_control_gap(&clause.body))
+        }),
+        CoreExpr::Case { scrutinee, clauses } => native_control_gap(scrutinee).or_else(|| {
+            clauses.iter().find_map(|clause| {
+                clause
+                    .guard
+                    .as_ref()
+                    .and_then(native_control_gap)
+                    .or_else(|| native_control_gap(&clause.body))
+            })
+        }),
+        CoreExpr::BinaryOp { left, right, .. } => {
+            native_control_gap(left).or_else(|| native_control_gap(right))
+        }
+        CoreExpr::Cast { expr, .. } | CoreExpr::UnaryOp { operand: expr, .. } => {
+            native_control_gap(expr)
+        }
+        _ => None,
+    };
+    nested.or(Some(expr))
+}
+
+#[cfg(test)]
+mod native_control_gap_test {
+    use super::*;
+    use crate::terlan_typeck::CoreLetBinding;
+
+    #[test]
+    fn reports_the_smallest_nested_unsupported_expression() {
+        let expr = CoreExpr::Let {
+            bindings: vec![CoreLetBinding {
+                pattern: CorePattern::Var("value".into()),
+                value: CoreExpr::Int(1),
+            }],
+            body: Box::new(CoreExpr::Array(vec![CoreExpr::Int(2)])),
+        };
+
+        assert_eq!(
+            native_control_gap(&expr),
+            match &expr {
+                CoreExpr::Let { body, .. } => Some(body.as_ref()),
+                _ => unreachable!(),
+            }
+        );
+    }
+}
+
 /// Admits scalar condition suspension only when lowering can preserve source
 /// evaluation order and bound the composed native control expansion.
 fn expr_is_native_condition(expr: &CoreExpr) -> bool {
