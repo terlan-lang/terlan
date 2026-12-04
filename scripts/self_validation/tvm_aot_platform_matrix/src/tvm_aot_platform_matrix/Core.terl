@@ -836,7 +836,7 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
         and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler support validation") == 1
         and occurrences(normalized, "needs: [changes, source-preflight]\n    if:") == 1
         and occurrences(normalized, "name: Compiler Rust suite") == 1
-        and occurrences(normalized, "needs: [changes, validation-support, clippy]\n    if:") == 1
+        and occurrences(normalized, "needs: [changes, candidate-plan, validation-support, clippy]\n    if:") == 1
         and not normalized.contains("library-shards:")
         and not normalized.contains("library-suite:")
         and not normalized.contains("workspace-suite:").

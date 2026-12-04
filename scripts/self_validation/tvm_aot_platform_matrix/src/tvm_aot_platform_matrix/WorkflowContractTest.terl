@@ -458,8 +458,8 @@ pub source_contracts_gate_compiler_validation(): Bool ->
         and not compiler_before_platform_text_valid(
     workflow
         .replace(
-            "needs: [changes, validation-support, clippy]\n    if:",
-            "needs: [changes, validation-support]\n    if:",
+            "needs: [changes, candidate-plan, validation-support, clippy]\n    if:",
+            "needs: [changes, candidate-plan, validation-support]\n    if:",
         ),
 ).
 
@@ -476,8 +476,8 @@ compiler_before_platform_text_valid(workflow)
     and not compiler_before_platform_text_valid(
     windows
         .replace(
-            "needs: [changes, validation-support, clippy]\r\n    if:",
-            "needs: [changes, validation-support]\r\n    if:",
+            "needs: [changes, candidate-plan, validation-support, clippy]\r\n    if:",
+            "needs: [changes, candidate-plan, validation-support]\r\n    if:",
         ),
 )).
 
@@ -535,7 +535,7 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         and compiler.contains("name: Compiler support validation")
         and compiler.contains("name: Compiler Rust suite")
         and compiler.contains("name: Validate every compiler suite from one harness")
-        and compiler.contains("needs: [changes, validation-support, clippy]")
+        and compiler.contains("needs: [changes, candidate-plan, validation-support, clippy]")
         and compiler.contains("SUPPORT_RESULT: \${{ needs['validation-support'].result }}")
         and compiler.contains("SUITE_RESULT: \${{ needs.clippy.result }}")
         and not compiler.contains("SHARDS_RESULT:")

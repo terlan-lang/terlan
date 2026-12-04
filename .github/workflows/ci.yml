@@ -250,6 +250,36 @@ jobs:
       - name: Audit locked dependencies
         uses: ./.github/actions/security-audit
 
+  candidate-plan:
+    name: Exact release candidate plan
+    runs-on: ubuntu-24.04
+    needs: source-preflight
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Restore the exact candidate toolchain
+        id: script-runner
+        uses: ./.github/actions/setup-terlan-script-runner
+
+      - name: Generate the exact release candidate plan
+        run: |
+          make --no-print-directory release-plan \
+            TERLAN_BOOTSTRAP_COMPILER="${{ steps.script-runner.outputs.terlc }}"
+
+      - name: Upload the exact release candidate plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidate-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/quality/release-candidate-plan.json
+          if-no-files-found: error
+          retention-days: 90
+
   clippy:
     name: Compiler Rust suite
     runs-on: ubuntu-24.04
@@ -293,19 +323,6 @@ jobs:
           cp target/script-runner/.terlan-compiler-input target/.terlan-compiler-input
           cp target/script-runner/.terlan-compiler-binaries target/.terlan-compiler-binaries
           cp target/script-runner/.terlan-compiler-input target/.terlan-native-worker-input
-
-      - name: Generate the exact release candidate plan
-        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-        run: make --no-print-directory release-plan
-
-      - name: Upload the exact release candidate plan
-        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-candidate-plan-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/quality/release-candidate-plan.json
-          if-no-files-found: error
-          retention-days: 90
 
       - name: Deny Rust warnings
         run: make rust-clippy-precommit-check
@@ -638,13 +655,19 @@ jobs:
 
   check:
     name: Compiler check and test
-    needs: [changes, validation-support, clippy]
+    needs: [changes, candidate-plan, validation-support, clippy]
     if: ${{ always() && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       coverage-artifact-id: ${{ needs.clippy.outputs.coverage-artifact-id }}
     steps:
+      - name: Require the exact candidate plan
+        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        env:
+          PLAN_RESULT: ${{ needs['candidate-plan'].result }}
+        run: test "$PLAN_RESULT" = success
+
       - name: Require parallel compiler validation
         if: ${{ needs.changes.outputs.compiler == 'true' }}
         env:
