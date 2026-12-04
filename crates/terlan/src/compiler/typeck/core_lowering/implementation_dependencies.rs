@@ -94,17 +94,24 @@ pub(super) fn retain(core: &mut CoreModule, resolved: &ResolvedModule) {
                             && function.receiver_method
                             && receivers.contains(&(function.name.clone(), function.params.len()))
                     });
-            let trait_method = interface
-                .trait_conformances
-                .iter()
-                .filter(|conformance| conformance.public && !conformance.is_negative)
-                .filter_map(|conformance| parse_trait_instance_from_text(&conformance.trait_ref))
-                .any(|instance| {
-                    visible_traits.iter().any(|(owner, name, canonical)| {
-                        (interface.module == *owner && instance.name == *name)
-                            || instance.name == *canonical
+            // Interface visibility is typechecking evidence, not executable
+            // reachability. Retain a trait implementation only when source
+            // imports its provider; otherwise every visible implementation of
+            // a common trait pollutes focused native closures.
+            let trait_method = imported_modules.contains(interface.module.as_str())
+                && interface
+                    .trait_conformances
+                    .iter()
+                    .filter(|conformance| conformance.public && !conformance.is_negative)
+                    .filter_map(|conformance| {
+                        parse_trait_instance_from_text(&conformance.trait_ref)
                     })
-                });
+                    .any(|instance| {
+                        visible_traits.iter().any(|(owner, name, canonical)| {
+                            (interface.module == *owner && instance.name == *name)
+                                || instance.name == *canonical
+                        })
+                    });
             if declared_method || trait_method {
                 providers.insert(interface.module.clone());
             }
