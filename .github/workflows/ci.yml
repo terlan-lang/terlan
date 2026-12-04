@@ -347,12 +347,13 @@ jobs:
           cp target/script-runner/.terlan-compiler-binaries target/.terlan-compiler-binaries
           cp target/script-runner/.terlan-compiler-input target/.terlan-native-worker-input
 
-      - name: Prime the union-feature library harness
+      - name: Prepare the union-feature library harness
         run: |
-          cargo test --profile dev --locked -p terlan --lib \
-            --features terlan/validation-union --no-run
           cargo build --locked -p terlan-test-orchestrator
           test -x target/debug/terlan-test-orchestrator
+          target/debug/terlan-test-orchestrator --prepare-library-harness \
+            target/validation-tools/terlan-library-harness.json
+          test -s target/validation-tools/terlan-library-harness.json
 
       - name: Install the immutable compiler suite owner
         run: |
@@ -460,6 +461,7 @@ jobs:
           test "$EXACT_CACHE_HIT" = true
           test -x target/debug/terlan-test-orchestrator
           test -x target/validation-tools/terlan-test-orchestrator
+          test -s target/validation-tools/terlan-library-harness.json
           test -x target/debug/terlc
           test -x target/debug/terlan-vm
           test -x target/debug/terlan-native-worker
@@ -477,6 +479,7 @@ jobs:
             echo "TERLAN_RUST_SUITE_TERLC=$test_programs/terlc"
             echo "TERLAN_RUST_SUITE_VM=$test_programs/terlan-vm"
             echo "TERLAN_RUST_SUITE_NATIVE_WORKER=$test_programs/terlan-native-worker"
+            echo "TERLAN_RUST_SUITE_PREPARED_HARNESS=$GITHUB_WORKSPACE/target/validation-tools/terlan-library-harness.json"
           } >> "$GITHUB_ENV"
 
       - name: Validate the disjoint compiler owner

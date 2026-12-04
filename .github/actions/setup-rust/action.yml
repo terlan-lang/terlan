@@ -189,6 +189,7 @@ runs:
         target/*/release/build
         target/*/release/deps
         target/validation-tools/terlan-test-orchestrator
+        target/validation-tools/terlan-library-harness.json
         TERLAN_COMPILED_CACHE_PATHS
           echo 'TERLAN_COMPILED_CACHE_PATHS'
         } >> "$GITHUB_OUTPUT"

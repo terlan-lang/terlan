@@ -64,7 +64,7 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
         .split("  rust-suite-prepare:\n")
         .next()
         .unwrap();
-    assert!(workflow.contains("Prime the union-feature library harness"));
+    assert!(workflow.contains("Prepare the union-feature library harness"));
     assert!(workflow.contains("Validate the disjoint compiler owner"));
     assert!(workflow.contains("make --no-print-directory \"${{ matrix.target }}\""));
     assert_eq!(
@@ -78,6 +78,8 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     ));
     assert!(workflow
         .contains("target/debug/terlan-test-orchestrator --install-snapshot \"$orchestrator\""));
+    assert!(prepare.contains("target/debug/terlan-test-orchestrator --prepare-library-harness"));
+    assert!(prepare.contains("target/validation-tools/terlan-library-harness.json"));
     assert!(workflow.contains(
         "echo \"TERLAN_RUST_ORCHESTRATOR=$GITHUB_WORKSPACE/target/validation-tools/terlan-test-orchestrator\""
     ));
@@ -104,15 +106,18 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(prepare.contains("Restore exact candidate toolchain"));
     assert!(prepare.contains("needs: [changes]"));
     assert!(!prepare.contains("needs: [changes, source-preflight]"));
-    assert!(prepare.contains("Prime the union-feature library harness"));
+    assert!(prepare.contains("Prepare the union-feature library harness"));
     assert!(owners.contains("Require the exact prepared cache"));
     assert!(owners.contains("test \"$EXACT_CACHE_HIT\" = true"));
+    assert!(owners.contains(
+        "TERLAN_RUST_SUITE_PREPARED_HARNESS=$GITHUB_WORKSPACE/target/validation-tools/terlan-library-harness.json"
+    ));
     assert!(owners.contains("Upload completed owner evidence"));
     assert!(owners.contains("target: hosted-rust-contracts-check"));
     assert!(clippy.contains("Require every compiler suite owner"));
     assert!(clippy.contains("OWNER_RESULT: ${{ needs['rust-suite-owners'].result }}"));
     assert!(clippy.contains("cache-profile: compiler-suite-ready"));
-    assert!(!clippy.contains("Prime the union-feature library harness"));
+    assert!(!clippy.contains("Prepare the union-feature library harness"));
     assert!(!clippy.contains("Deny Rust warnings"));
     assert!(lint.contains("Deny Rust warnings"));
     assert!(lint.contains("cache-save: \"false\""));

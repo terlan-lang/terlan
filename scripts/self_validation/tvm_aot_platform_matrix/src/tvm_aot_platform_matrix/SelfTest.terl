@@ -215,6 +215,12 @@ self_test_assertions(
             "cache-profile: compiler-suite-ready",
             "cache-profile: omitted",
         );
+    let missing_prepared_harness =
+        String.replace(
+            normalized_ci,
+            "TERLAN_RUST_SUITE_PREPARED_HARNESS",
+            "TERLAN_RUST_SUITE_OMITTED_HARNESS",
+        );
     let isolated_platform_runner = String.append(platform_runner, "\ntarget/self-validation/tvm-aot-platform-cargo");
     if {
         not workflow_contract() -> false;
@@ -241,6 +247,7 @@ self_test_assertions(
         compiled_cache_text_valid(missing_compiled_cache) -> failure("compiled cache checker admitted incomplete inputs");
         not compiled_cache_preservation_text_valid(normalized_ci) -> failure("compiled cache preservation rejected valid input");
         compiled_cache_preservation_text_valid(missing_cache_preservation) -> failure("compiled cache preservation admitted incomplete inputs");
+        compiled_cache_preservation_text_valid(missing_prepared_harness) -> failure("compiled cache preservation admitted a missing prepared harness");
         not platform_runner_text_valid(platform_runner) -> failure("platform runner rejected the shared build target");
         platform_runner_text_valid(isolated_platform_runner) -> failure("platform runner admitted an isolated duplicate build target");
         not provenance_self_test() -> failure("provenance checker admitted invalid input");
