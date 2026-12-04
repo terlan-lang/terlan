@@ -242,6 +242,8 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
         and action.contains("allow-compatible-fallback:")
         and action.contains("classifier-required:")
         and action.contains("quality-programs-required:")
+        and action.contains("quality programs require the exact candidate compiler")
+        and action.contains("\"$ALLOW_COMPATIBLE_FALLBACK\" == true && \"$QUALITY_PROGRAMS_REQUIRED\" == true")
         and action.contains("default: \"false\"")
         and action.contains("!crates/**/*_test.rs")
         and action.contains("!crates/**/*_test/**/*.rs")

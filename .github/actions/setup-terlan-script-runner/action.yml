@@ -38,6 +38,17 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Validate compatible fallback scope
+      shell: bash
+      env:
+        ALLOW_COMPATIBLE_FALLBACK: ${{ inputs.allow-compatible-fallback }}
+        QUALITY_PROGRAMS_REQUIRED: ${{ inputs.quality-programs-required }}
+      run: |
+        if [[ "$ALLOW_COMPATIBLE_FALLBACK" == true && "$QUALITY_PROGRAMS_REQUIRED" == true ]]; then
+          echo "quality programs require the exact candidate compiler" >&2
+          exit 1
+        fi
+
     - name: Resolve script-runner cache identity
       id: identity
       shell: bash
