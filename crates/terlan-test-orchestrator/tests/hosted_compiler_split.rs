@@ -43,24 +43,47 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
         .split("  direct-aot-platform:\n")
         .next()
         .unwrap();
-    let lint = workflow
-        .split("  rust-lint:\n")
+    let prepare = workflow
+        .split("  rust-suite-prepare:\n")
+        .nth(1)
+        .unwrap()
+        .split("  rust-suite-owners:\n")
+        .next()
+        .unwrap();
+    let owners = workflow
+        .split("  rust-suite-owners:\n")
         .nth(1)
         .unwrap()
         .split("  clippy:\n")
         .next()
         .unwrap();
+    let lint = workflow
+        .split("  rust-lint:\n")
+        .nth(1)
+        .unwrap()
+        .split("  rust-suite-prepare:\n")
+        .next()
+        .unwrap();
     assert!(workflow.contains("Prime the union-feature library harness"));
-    assert!(workflow.contains("Validate every compiler suite from one harness"));
-    assert!(workflow.contains("TERLAN_VALIDATION_BOOTSTRAPPED=1 \\"));
-    assert!(workflow.contains("make --no-print-directory -j5 hosted-rust-suite-check"));
+    assert!(workflow.contains("Validate the disjoint compiler owner"));
+    assert!(workflow.contains("make --no-print-directory \"${{ matrix.target }}\""));
+    assert_eq!(
+        workflow
+            .matches("target: hosted-rust-library-shard-")
+            .count(),
+        8
+    );
     assert!(workflow.contains(
         "orchestrator=\"$GITHUB_WORKSPACE/target/validation-tools/terlan-test-orchestrator\""
     ));
     assert!(workflow
         .contains("target/debug/terlan-test-orchestrator --install-snapshot \"$orchestrator\""));
-    assert!(workflow.contains("echo \"TERLAN_RUST_ORCHESTRATOR=$orchestrator\""));
-    assert!(workflow.contains("echo \"TERLAN_CARGO_METADATA_OWNER=$orchestrator\""));
+    assert!(workflow.contains(
+        "echo \"TERLAN_RUST_ORCHESTRATOR=$GITHUB_WORKSPACE/target/validation-tools/terlan-test-orchestrator\""
+    ));
+    assert!(workflow.contains(
+        "echo \"TERLAN_CARGO_METADATA_OWNER=$GITHUB_WORKSPACE/target/validation-tools/terlan-test-orchestrator\""
+    ));
     assert!(!workflow.contains(
         "TERLAN_RUST_ORCHESTRATOR=$GITHUB_WORKSPACE/target/debug/terlan-test-orchestrator"
     ));
@@ -72,12 +95,19 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(workflow.contains("LINT_RESULT: ${{ needs['rust-lint'].result }}"));
     assert!(workflow.contains("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\""));
     assert!(suite.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8"));
+    assert!(suite.contains("+TERLAN_VALIDATION_BOOTSTRAPPED=1 \\"));
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=\"library-shard-$*\""));
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=workspace"));
     assert!(suite.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS=1"));
-    assert!(clippy.contains("Restore exact candidate toolchain"));
-    assert!(clippy.contains("Prime the union-feature library harness"));
+    assert!(prepare.contains("Restore exact candidate toolchain"));
+    assert!(prepare.contains("Prime the union-feature library harness"));
+    assert!(owners.contains("Require the exact prepared cache"));
+    assert!(owners.contains("test \"$EXACT_CACHE_HIT\" = true"));
+    assert!(owners.contains("Upload completed owner evidence"));
+    assert!(clippy.contains("Require every compiler suite owner"));
+    assert!(clippy.contains("OWNER_RESULT: ${{ needs['rust-suite-owners'].result }}"));
     assert!(clippy.contains("cache-profile: compiler-suite-ready"));
+    assert!(!clippy.contains("Prime the union-feature library harness"));
     assert!(!clippy.contains("Deny Rust warnings"));
     assert!(lint.contains("Deny Rust warnings"));
     assert!(lint.contains("cache-save: \"false\""));
