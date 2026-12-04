@@ -339,7 +339,10 @@ pub compiled_dependency_cache_survives_source_only_commits(): Bool ->
         and not action.contains("github.run_attempt")
         and action.contains("compiled-cache-paths:")
         and not action.contains("save-always:")
-        and not action.contains("terlan-rust-artifacts-v3-").
+        and action
+    .contains(
+        "terlan-rust-artifacts-v3-\${{ steps.compiled-cache-scope.outputs.value }}-\${{ runner.os }}-\${{ runner.arch }}-\${{ inputs.toolchain }}-\${{ inputs.cache-profile }}-\${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}-",
+    ).
 
 @test
 pub hosted_compiler_suite_reuses_one_harness(): Bool ->
@@ -349,7 +352,7 @@ pub hosted_compiler_suite_reuses_one_harness(): Bool ->
     } else {
         Err(_reason) -> false
     };
-    makefile.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4")
+    makefile.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8")
         and makefile
     .contains(
         "hosted-rust-suite-check: $(TERLAN_HOSTED_RUST_SHARD_TARGETS) hosted-rust-workspace-check",

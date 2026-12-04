@@ -6,7 +6,8 @@ use std::ffi::OsStr;
 pub(super) const COMPACT_PHASE_PLAN_ENV: &str = "TERLAN_TEST_COMPACT_PHASE_PLAN";
 pub(super) const SUITE_SCOPE_ENV: &str = "TERLAN_TEST_SUITE_SCOPE";
 pub(super) const PHASE_CONTRACT_FILTER: &str = "tests::run_phase_contract_fixtures_match_golden";
-pub(super) const LIBRARY_SHARD_COUNT: usize = 4;
+pub(super) const LIBRARY_SHARD_COUNT: usize = 8;
+pub(super) const COMPACT_LIBRARY_SHARD_COUNT: usize = 4;
 
 /// Selects the recorded production or compact acceptance plan from one strict setting.
 pub(super) fn selected_test_phases(
@@ -74,9 +75,16 @@ pub(super) fn selected_test_phases(
 
 /// Declares each correctness tier once, preserving execution order.
 pub(super) fn test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
+    test_phases_with_library_shards(coverage_owns_terlc, LIBRARY_SHARD_COUNT)
+}
+
+fn test_phases_with_library_shards(
+    coverage_owns_terlc: bool,
+    library_shard_count: usize,
+) -> Vec<TestPhase> {
     let mut phases = candidate_contract_phases();
     if !coverage_owns_terlc {
-        phases.extend(terlan_library_shards());
+        phases.extend(shard_phase(terlan_library_phase(), library_shard_count));
     }
     phases.extend(workspace_test_phases());
     phases
@@ -84,7 +92,7 @@ pub(super) fn test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
 
 /// Keeps synthetic acceptance workspaces on the canonical production plan.
 pub(super) fn compact_test_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
-    test_phases(coverage_owns_terlc)
+    test_phases_with_library_shards(coverage_owns_terlc, COMPACT_LIBRARY_SHARD_COUNT)
 }
 
 /// Owns every test compiled into the shared Terlan harness without replaying

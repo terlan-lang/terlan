@@ -16,8 +16,11 @@ pub(super) struct TestPlan {
     pub(super) selections: BTreeMap<&'static str, crate::test_execution::ExpectedTests>,
 }
 
-fn canonical_ownership_phases(coverage_owns_terlc: bool) -> Vec<TestPhase> {
-    crate::phase_plan::test_phases(coverage_owns_terlc)
+fn canonical_ownership_phases(
+    coverage_owns_terlc: bool,
+    compact_setting: Option<&std::ffi::OsStr>,
+) -> Result<Vec<TestPhase>, PhaseFailure> {
+    crate::phase_plan::selected_test_phases(coverage_owns_terlc, compact_setting, None)
 }
 
 /// Lists the compiled harness once per distinct all/ignored inventory query.
@@ -47,7 +50,9 @@ pub(super) fn prepare(
         |launched| {
             let harness = executables.verify_harness(control)?;
             let ignored = list(&harness, true, environment, control, launched)?;
-            let ownership_phases = canonical_ownership_phases(coverage_owns_terlc);
+            let compact_setting = environment.value(crate::phase_plan::COMPACT_PHASE_PLAN_ENV);
+            let ownership_phases =
+                canonical_ownership_phases(coverage_owns_terlc, compact_setting.as_deref())?;
             let expected = validate_with_ownership(
                 &all,
                 &ignored,
