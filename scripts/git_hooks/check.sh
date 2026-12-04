@@ -1065,6 +1065,7 @@ while IFS= read -r lane; do
   if [[ "$hosted_affected_rust_lanes" == skip ]]; then
     case "$lane" in
       cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-ir|runtime|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
+        if [[ "$lane" == workspace ]]; then workspace_lane_selected=true; fi
         echo "pre-commit: canonical hosted suites own affected Rust lane: $lane"
         continue
         ;;

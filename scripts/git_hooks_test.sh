@@ -493,6 +493,42 @@ refresh_early_toolchain
   grep -Fq 'canonical hosted suites own affected Rust lane: commands-doctor' \
     "$temporary/hosted-affected-rust.log"
 )
+# A skipped hosted workspace lane still owns proof runtime-oracle coverage.
+# Proof validation must not launch the complete canonical Rust suite again.
+cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+  'run scripts/git_hooks/scripts/Plan.terls -- changes.txt')
+    printf 'workspace\nproofs\n'
+    ;;
+  *) exit 98 ;;
+esac
+TERLC
+cat > "$temporary/early-bindings/bin/cargo" <<'CARGO'
+#!/usr/bin/env bash
+if [[ "${1:-}" == -Vv ]]; then printf 'cargo fixture 1\n'; exit 0; fi
+exit 42
+CARGO
+chmod +x "$temporary/early-bindings/cache/debug/terlc" \
+  "$temporary/early-bindings/bin/cargo"
+refresh_early_toolchain
+(
+  cd "$temporary/early-bindings"
+  status=0
+  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" \
+    TERLAN_HOSTED_AFFECTED_RUST_LANES=skip \
+    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
+    > "$temporary/hosted-proof-owner.log" 2>&1 || status=$?
+  test "$status" = 42
+  grep -Fq 'canonical hosted suites own affected Rust lane: workspace' \
+    "$temporary/hosted-proof-owner.log"
+  if grep -Fq 'canonical Rust suite required by proof runtime oracles' \
+    "$temporary/hosted-proof-owner.log"; then
+    echo 'Hosted proof validation replayed the canonical Rust suite' >&2
+    exit 1
+  fi
+)
 # Compiler-heavy Rust lanes must divide host capacity between the Rust test
 # harness and each test's bounded compiler workers instead of multiplying both.
 cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
