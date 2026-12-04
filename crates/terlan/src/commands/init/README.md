@@ -46,7 +46,7 @@ The generated `.gitignore` excludes compiler-owned output:
 
 ```text
 _build/
-.terlan/tmp/
+.terlan/
 ```
 
 The generated Makefile is intentionally small:
@@ -87,7 +87,7 @@ temporary handler artifacts while that bridge exists. It also creates one typed
 HTML template and a small `std.http.Router` example with an exact route,
 parameter route, and fallback route so generated projects exercise the intended
 web source surface from the start. The generated router uses the canonical
-receiver-chain style (`Router.new().get(...).fallback(...)`) rather than the
+receiver-chain style (`Router().get(...).fallback(...)`) rather than the
 older static-call helper style. It adds the minimal web asset contract:
 
 ```toml
@@ -131,8 +131,7 @@ generated directory, and watches source changes.
 
 - `main.rs`: routes the `init` verb here.
 - `terlc build`: consumes the generated `terlan.toml` and source modules.
-- `terlc clean`: removes generated `_build/`, `.terlan/tmp/`, and the root
-  `.terlan/interfaces.tic*` compiler cache files.
+- `terlc clean`: removes generated `_build/` and `.terlan/` compiler output.
 - `terlc serve`: serves the generated browser package for web-profile projects.
 - `terlc static serve`: renders and serves static-profile projects during local
   development.
