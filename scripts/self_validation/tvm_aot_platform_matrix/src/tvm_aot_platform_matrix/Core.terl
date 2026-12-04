@@ -836,7 +836,7 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
         and occurrences(normalized, "needs: [changes, source-preflight]\n    name: Compiler support validation") == 1
         and occurrences(
     normalized,
-    "needs: [changes, source-preflight, validation-support]\n    name: Compiler library shard ",
+    "needs: [changes, source-preflight, clippy, validation-support]\n    name: Compiler library shard ",
 ) == 1
         and occurrences(
     normalized,
@@ -844,7 +844,7 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
 ) == 1
         and occurrences(
     normalized,
-    "needs: [changes, source-preflight, validation-support]\n    name: Compiler workspace tests",
+    "needs: [changes, source-preflight, clippy, validation-support]\n    name: Compiler workspace tests",
 ) == 1
         and occurrences(
     normalized,
@@ -862,12 +862,14 @@ pub compiled_cache_text_valid(action: String): Bool ->
     [
         "outputs:",
         "compiled-cache-hit:",
-        "value: \${{ steps.compiled-rust-cache.outputs.cache-hit }}",
+        "value: \${{ steps.compiled-rust-cache.outputs.cache-hit || steps.compiled-rust-restore.outputs.cache-hit }}",
         "compiled-cache-key:",
         "value: \${{ steps.compiled-cache-key.outputs.value }}",
         "compiled-cache-paths:",
         "value: \${{ steps.compiled-cache-paths.outputs.value }}",
         "cache-build:",
+        "cache-save:",
+        "cache-save must be true or false",
         "cache-registry:",
         "if: inputs.cache-registry == 'true'",
         "cache-profile:",
@@ -877,6 +879,8 @@ pub compiled_cache_text_valid(action: String): Bool ->
         "id: compiled-cache-paths",
         "Cache compiled Rust artifacts",
         "id: compiled-rust-cache",
+        "Restore compiled Rust artifacts without saving",
+        "id: compiled-rust-restore",
         "path: \${{ steps.compiled-cache-paths.outputs.value }}",
         "target/debug/.fingerprint",
         "target/debug/build",
@@ -910,10 +914,11 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "id: rust",
         "cache-build: \"true\"",
         "cache-scope: ubuntu-24.04",
-        "name: Preserve failed support cache",
         "name: Preserve failed shard cache",
         "name: Preserve failed workspace cache",
         "name: Prime the union-feature library harness",
+        "cache-save: \"false\"",
+        "needs: [changes, source-preflight, clippy, validation-support]",
         "name: Verify compiler support cache",
         "TERLAN_COMPILED_CACHE_HIT: \${{ steps.rust.outputs.compiled-cache-hit }}",
         "test \"$TERLAN_COMPILED_CACHE_HIT\" = true",
@@ -933,9 +938,11 @@ pub compiled_cache_preservation_text_valid(workflow: String): Bool ->
         "key: \${{ steps.rust.outputs.compiled-cache-key }}",
     ],
 )
-        and occurrences(workflow, "cache-profile: compiler-suite-ready") == 4
+        and occurrences(workflow, "cache-profile: compiler-suite-ready") == 5
         and occurrences(workflow, "name: Verify compiler support cache") == 3
-        and occurrences(workflow, "uses: actions/cache/save@") == 3
+        and occurrences(workflow, "name: Prime the union-feature library harness") == 1
+        and occurrences(workflow, "uses: actions/cache/save@") == 2
+        and not workflow.contains("name: Preserve failed support cache")
         and workflow.contains("matrix:\n        shard: [1, 2, 3, 4]")
         and workflow.contains("TERLAN_TEST_SUITE_SCOPE: library-shard-\${{ matrix.shard }}")
         and workflow.contains("merge-multiple: true").
