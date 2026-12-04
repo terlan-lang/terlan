@@ -266,7 +266,7 @@ impl LaunchLedger {
                 observation["resolver_cache"]["verified"] != true
                     || observation["package_sources"]["verified"] != true
             })
-            || (self.inputs.metadata.is_some() && self.inputs.test_selections.is_none())
+            || (self.inputs.executables.has_harness() != self.inputs.test_selections.is_some())
             || self
                 .inputs
                 .test_selections
