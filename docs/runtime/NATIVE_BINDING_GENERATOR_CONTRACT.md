@@ -1,7 +1,7 @@
 # Native Binding Generator Contract
 
-The native binding generator exists to make curated native libraries usable from
-Terlan without exposing arbitrary C or C++ directly to source code.
+The native binding generator exists to make native libraries usable from Terlan
+without exposing unchecked native values directly to source code.
 
 ## Boundary Shape
 
@@ -15,10 +15,12 @@ Terlan package
 -> native library
 ```
 
-Bindings must start from a curated wrapper surface. This matches the practical
-model used by Python libraries through CPython extensions, pybind11, Cython,
-SWIG, or stable C ABI shims: the user-facing language surface is generated from
-an adapter contract, not guessed from every native implementation detail.
+C and C++ bindings must start from a curated wrapper surface. Rust bindings may
+start from the compiler's conservative rustdoc projection; anything outside
+that representation-safe subset still requires a curated adapter. This matches
+the practical model used by Python libraries through CPython extensions,
+pybind11, Cython, SWIG, or stable C ABI shims: unsafe ownership and lifecycle
+semantics are declared by an adapter contract, never guessed.
 
 The compiler-owned conformance fixture is deliberately package-neutral. It
 proves that an ordinary C++ project can expose a curated, metadata-described
@@ -36,6 +38,19 @@ The generator may accept these input shapes:
 - C header
 - C ABI shim
 - explicit binding manifest
+- a resolved Rust crate public API extracted through rustdoc JSON
+
+`terlc bind native --crate <name>[@version]` is crate-generic. Cargo owns
+registry resolution and rustdoc owns macro expansion, re-export resolution, and
+the public item graph. The generator does not contain a crate-name allowlist.
+It records the exact resolved version and emits a stable skipped-symbol report
+for every public callable outside the safe automatic projection.
+
+Automatic Rust projection is deliberately conservative. Primitive values,
+owned strings, copied string/slice views, lists, options, results, products, and
+opaque local nominal types can be represented. Unsafe and async functions,
+owned receivers, unconstrained generics, borrowed nominal returns, raw pointers,
+and external types require an explicit curated adapter contract.
 
 Every accepted input must declare module identity, function identity, arity,
 argument types, return type, blocking policy, resource policy, error mapping,
@@ -54,6 +69,7 @@ The generator must reject unsupported native shapes predictably:
 - guessed thread-affinity rules
 - unchecked native handles
 - untyped errors
+- silent omission of public Rust callables
 
 ## Generated Surface
 

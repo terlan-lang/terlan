@@ -444,32 +444,32 @@ fn run_cli_accepts_command_local_help_for_known_commands() {
     }
 }
 
-/// Verifies the reserved Rust binding command reaches the generator.
+/// Verifies the Rust binding command reaches generic crate validation.
 ///
 /// Inputs:
-/// - Synthetic `terlc bind native --crate polars --out ...` arguments.
+/// - Synthetic `terlc bind native --crate bad crate --out ...` arguments.
 ///
 /// Output:
 /// - Exit code assertion only.
 ///
 /// Transformation:
-/// - Runs the public dispatcher and confirms the P0.3 binding command
-///   shape is recognized and routed to the deterministic generator probe.
+/// - Runs the public dispatcher and confirms the binding command is routed to
+///   generic request validation without contacting a registry.
 #[test]
 fn run_cli_reserves_bind_native_generator_surface() {
-    let out_dir = make_temp_dir("bind_rust_generator_surface").join("polars");
+    let out_dir = make_temp_dir("bind_rust_generator_surface").join("invalid");
     assert_eq!(
         run_cli(vec![
             "bind".to_string(),
             "native".to_string(),
             "--crate".to_string(),
-            "polars".to_string(),
+            "bad crate".to_string(),
             "--out".to_string(),
             out_dir.to_string_lossy().to_string(),
         ]),
-        ExitCode::SUCCESS
+        ExitCode::from(1)
     );
-    assert!(out_dir.join("terlan.toml").exists());
+    assert!(!out_dir.exists());
 }
 
 /// Verifies the manifest-backed native binding command reaches the generator.

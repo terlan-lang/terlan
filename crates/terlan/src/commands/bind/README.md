@@ -15,13 +15,28 @@ This module owns `terlc bind`, the package-binding generator surface.
 The current binding command owns five deterministic generator surfaces:
 
 ```sh
-terlc bind native --crate polars --out packages/std/native/polars
+terlc bind native --crate <crate>[@version] --out generated/package
 terlc bind typescript --input bindings/Host.d.ts --namespace app.host --out generated/host
 terlc bind typescript --manifest bindings/inputs.json --out generated/package
 terlc bind js-dom --manifest std/js/manifests/std_js_dom_inputs.json --out generated/std-js
 terlc bind cpp --manifest cpp-project/native-binding.json --out generated/cpp-project
 terlc bind c --manifest c-project/native-binding.json --out generated/c-project
 ```
+
+The Rust target resolves arbitrary registry crates through Cargo, extracts the
+resolved crate's public API through rustdoc JSON, and records the exact selected
+version. It projects the representation-safe subset into Terlan declarations,
+opaque types, native metadata, and a Rust adapter crate. Every callable that
+cannot cross the boundary safely remains in `bindings/skipped-symbols.json`
+with a stable reason; it is never silently omitted. Polars and Tokenizers use
+this same path. Package-owned curated adapters may extend the generated safe
+surface without adding crate-specific compiler dispatch.
+
+The command-surface audit found no other binding target whose generic input was
+secretly dispatched through a concrete package allowlist. TypeScript consumes
+arbitrary declaration inputs, JS DOM consumes pinned manifests, and C/C++ both
+consume normalized package metadata. The generic Rust projection is exercised
+with package-neutral synthetic rustdoc graphs and the real Tokenizers crate.
 
 Framework packages own declaration manifests, version selection, convenience
 APIs, and compatibility policy. The compiler accepts any package through the

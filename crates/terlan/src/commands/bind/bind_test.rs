@@ -1,4 +1,6 @@
 use super::*;
+use std::fs;
+use std::path::Path;
 
 /// Verifies lowercase TypeScript legacy globals become valid Terlan type names.
 #[test]
@@ -36,7 +38,6 @@ fn temp_output_dir(name: &str) -> PathBuf {
     path.push(format!("terlan_bind_{name}_{}_{}", std::process::id(), now));
     path
 }
-
 /// Returns the repository root for bind-command integration tests.
 ///
 /// Inputs:
@@ -408,7 +409,6 @@ fn generate_js_dom_bindings_writes_fixture_outputs() {
 
     fs::remove_dir_all(out_dir).expect("remove generated bindings");
 }
-
 /// Verifies JS DOM generation refuses existing non-empty directories.
 ///
 /// Inputs:
@@ -436,105 +436,4 @@ fn generate_js_dom_bindings_refuses_non_empty_output_directory() {
     assert!(err.contains("refusing to generate into non-empty output directory"));
 
     fs::remove_dir_all(out_dir).expect("remove generated bindings");
-}
-
-/// Verifies the Polars generator writes the curated skeleton.
-///
-/// Inputs:
-/// - Temporary output directory that does not exist before generation.
-///
-/// Output:
-/// - Test assertions over generated files.
-///
-/// Transformation:
-/// - Runs the deterministic package writer and confirms the package
-///   manifest, Terlan source, interface summary, mapping metadata, package
-///   docs, example source, native ABI metadata, Rust manifest, and Rust
-///   stub exist with the current native error-conversion contract.
-#[test]
-fn generate_package_writes_polars_skeleton() {
-    let out_dir = temp_output_dir("polars_skeleton");
-
-    generate_package(&out_dir, POLARS_FILES).expect("package generation should succeed");
-
-    assert!(out_dir.join("terlan.toml").exists());
-    assert!(out_dir
-        .join("src/std/native/polars/DataFrame.terl")
-        .exists());
-    assert!(out_dir.join("bindings/polars.mapping.toml").exists());
-    assert!(out_dir.join("native/terlan-native.toml").exists());
-    assert!(out_dir.join("docs/std.native.polars.md").exists());
-    assert!(out_dir.join("examples/read_csv.terl").exists());
-    assert!(out_dir
-        .join("summaries/std.native.polars.DataFrame.typi")
-        .exists());
-    assert!(out_dir.join("native/rust/Cargo.toml").exists());
-    assert!(out_dir.join("native/rust/src/lib.rs").exists());
-    assert!(out_dir.join("native/rust/src/bridge.rs").exists());
-
-    let dataframe_source = fs::read_to_string(out_dir.join("src/std/native/polars/DataFrame.terl"))
-        .expect("read generated DataFrame source");
-    assert!(dataframe_source.contains("@example target rust"));
-
-    let mapping = fs::read_to_string(out_dir.join("bindings/polars.mapping.toml"))
-        .expect("read generated Polars mapping");
-    assert!(mapping.contains("conversion = \"code_message\""));
-
-    let native_abi = fs::read_to_string(out_dir.join("native/terlan-native.toml"))
-        .expect("read generated native ABI metadata");
-    assert!(native_abi.contains("bridge = \"supervised_actor\""));
-    assert!(native_abi.contains("worker = \"rust_thread_probe\""));
-    assert!(native_abi.contains("ownership = \"opaque_handles\""));
-    assert!(native_abi.contains("backpressure = \"credit\""));
-    assert!(native_abi.contains("handle_generation_tokens = true"));
-    assert!(native_abi.contains("[runtime.commands]"));
-    assert!(native_abi.contains("[runtime.beam]"));
-    assert!(native_abi.contains("supervision = \"std.vm.NativeBridge.NativeBridgeRuntime\""));
-    assert!(native_abi.contains("process = \"std.vm.Process.Process\""));
-    assert!(native_abi.contains("message = \"std.vm.Message.MessageCodec\""));
-    assert!(native_abi.contains("backpressure = \"std.vm.Backpressure.Backpressure\""));
-    assert!(native_abi.contains("credit = \"std.vm.Backpressure.Credit\""));
-    assert!(native_abi.contains("native_unavailable_code = \"native_unavailable\""));
-    assert!(native_abi.contains("[result_conversions.\"std.native.polars.DataFrame.read_csv\"]"));
-    assert!(native_abi.contains("[result_conversions.\"std.native.polars.DataFrame.select\"]"));
-
-    let rust_adapter = fs::read_to_string(out_dir.join("native/rust/src/lib.rs"))
-        .expect("read generated Rust adapter");
-    assert!(rust_adapter.contains("#![forbid(unsafe_code)]"));
-    assert!(rust_adapter.contains("fn adapter_error_converts_to_code_message_parts()"));
-    assert!(rust_adapter.contains("pub mod bridge;"));
-
-    let rust_bridge = fs::read_to_string(out_dir.join("native/rust/src/bridge.rs"))
-        .expect("read generated Rust bridge");
-    assert!(rust_bridge.contains("#![forbid(unsafe_code)]"));
-    assert!(rust_bridge.contains("SupervisedNativeWorker"));
-    assert!(rust_bridge.contains("stale_native_handle"));
-    assert!(rust_bridge.contains("NativeBoundary worker"));
-
-    fs::remove_dir_all(out_dir).expect("remove generated package");
-}
-
-/// Verifies generation refuses existing non-empty directories.
-///
-/// Inputs:
-/// - Temporary directory containing one placeholder file.
-///
-/// Output:
-/// - Test assertion over the refusal diagnostic.
-///
-/// Transformation:
-/// - Creates a non-empty output path and confirms generation stops before
-///   writing template files.
-#[test]
-fn generate_package_refuses_non_empty_output_directory() {
-    let out_dir = temp_output_dir("non_empty");
-    fs::create_dir_all(&out_dir).expect("create output dir");
-    fs::write(out_dir.join("existing.txt"), "existing").expect("write existing file");
-
-    let err = generate_package(&out_dir, POLARS_FILES)
-        .expect_err("non-empty output directory should fail");
-
-    assert!(err.contains("refusing to generate into non-empty output directory"));
-
-    fs::remove_dir_all(out_dir).expect("remove generated package");
 }
