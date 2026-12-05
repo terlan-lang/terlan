@@ -3,15 +3,39 @@
  */
 module self_host.ProjectedPatternAuthorityTest.
 
-import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
+import self_host.DeclarationPayloadSyntax.{StructFieldSyntax, StructSyntax, TypeDeclarationSyntax}.
+import self_host.ExpressionSyntax.{ExpressionParse, ExpressionSyntax, IntegerExpression}.
+import self_host.ModuleInterfaceSyntax.{ExportedStructField, ExportedSymbol, ModuleInterface}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedPatternAuthority.
-import self_host.ProjectedPatternAuthority.{FiniteSumContract, PatternAuthorityCatalog, PatternConstructorContract}.
-import self_host.Syntax.{ParseError, SyntaxSpan, TypeDeclaration}.
-import self_host.TypedModuleSyntax.{TypedDeclaration, TypedModule}.
+import self_host.ProjectedPatternAuthority.{FiniteSumContract, PatternAuthorityCatalog, PatternConstructorContract, PatternRecordContract}.
+import self_host.Syntax.{ParseError, StructDeclaration, SyntaxSpan, TypeDeclaration}.
+import self_host.TypeSyntax.{NamedType, TypeParse, TypeSyntax}.
+import self_host.TypedModuleSyntax.{StructPayload, TypePayload, TypedDeclaration, TypedDeclarationPayload, TypedModule, ValuedUnionPayload}.
+import self_host.ValuedUnionSyntax.{ValuedUnionArmSyntax, ValuedUnionSyntax}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.test.Test.{assert}.
+
+@pure
+type_parse(text: String): TypeParse ->
+    TypeParse(true, TypeSyntax(NamedType, text, [text]), "").
+
+@pure
+invalid_type_parse(): TypeParse ->
+    TypeParse(false, TypeSyntax(NamedType, "", []), "missing type").
+
+@pure
+expression_parse(value: String): ExpressionParse ->
+    ExpressionParse(true, ExpressionSyntax(IntegerExpression, value, [value]), "").
+
+@pure
+typed_declaration(
+    payload: TypedDeclarationPayload,
+    class: self_host.Syntax.DeclarationClass,
+    name: String,
+): TypedDeclaration ->
+    TypedDeclaration(true, payload, class, name, name, true, name, [], [], SyntaxSpan(0, 0), "").
 
 @pure
 node(
@@ -152,3 +176,162 @@ closed_subject_rejects_incompatible_literal_pattern(): Bool ->
     "sample",
 ) != [],
     ).
+
+@test
+local_declarations_build_complete_pattern_catalogs(): Bool ->
+    let union_type =
+        TypeDeclarationSyntax(
+            true,
+            "State",
+            ["T"],
+            true,
+            type_parse("Ready | Failed(String)"),
+            false,
+            true,
+            SyntaxSpan(0, 0),
+            "",
+        );
+    let record_type =
+        TypeDeclarationSyntax(
+            true,
+            "Box.",
+            ["T"],
+            true,
+            type_parse("{value: T, Atom[\"box\"]}"),
+            false,
+            true,
+            SyntaxSpan(0, 0),
+            "",
+        );
+    let valued_union =
+        ValuedUnionSyntax(
+            true,
+            "Direction",
+            type_parse("Atom"),
+            [
+                ValuedUnionArmSyntax(true, "Up", expression_parse("1"), ""),
+                ValuedUnionArmSyntax(true, "Down", expression_parse("2"), ""),
+            ],
+            true,
+            SyntaxSpan(0, 0),
+            "",
+        );
+    let model =
+        StructSyntax(
+            true,
+            "Model",
+            [
+                StructFieldSyntax(
+                    true,
+                    "value",
+                    type_parse("T"),
+                    false,
+                    expression_parse("0"),
+                    false,
+                    "",
+                ),
+                StructFieldSyntax(
+                    true,
+                    "raw",
+                    invalid_type_parse(),
+                    false,
+                    expression_parse("0"),
+                    false,
+                    "",
+                ),
+                StructFieldSyntax(
+                    true,
+                    "secret",
+                    type_parse("String"),
+                    false,
+                    expression_parse("0"),
+                    true,
+                    "",
+                ),
+            ],
+            ["T"],
+            [],
+            true,
+            SyntaxSpan(0, 0),
+            "",
+        );
+    let catalog =
+        ProjectedPatternAuthority.catalog(
+            TypedModule(
+                true,
+                "sample",
+                [
+                    typed_declaration(TypePayload(union_type), TypeDeclaration, "State"),
+                    typed_declaration(TypePayload(record_type), TypeDeclaration, "Box"),
+                    typed_declaration(
+                        ValuedUnionPayload(valued_union),
+                        TypeDeclaration,
+                        "Direction",
+                    ),
+                    typed_declaration(StructPayload(model), StructDeclaration, "Model"),
+                ],
+                [],
+            ),
+        );
+    case catalog.records {
+        [box, model_record] ->
+            List.length(catalog.constructors) == 4
+                and List.length(catalog.sums) == 2
+                and box.type_parameters == ["T"]
+                and List.length(box.fields) == 1
+                and model_record.type_parameters == ["T"]
+                and (case model_record.fields {
+    [value, raw] -> value.type_name == Some("T") and raw.type_name == None;
+    _ -> false
+});
+        _ -> false
+    }.
+
+@test
+imported_records_are_unshadowed_by_name(): Bool ->
+    let local_record = PatternRecordContract("LocalRecord", [], [ExportedStructField("local", Some("Int"))]);
+    let local = PatternAuthorityCatalog([], [], [local_record]);
+    let interface =
+        ModuleInterface(
+            "terlan.self-host.interface/v4",
+            "demo.Records",
+            [
+                ExportedSymbol(
+                    "LocalRecord",
+                    0,
+                    StructDeclaration,
+                    None,
+                    false,
+                    false,
+                    [],
+                    [],
+                    None,
+                    SyntaxSpan(0, 0),
+                    [ExportedStructField("remote", Some("String"))],
+                ),
+                ExportedSymbol(
+                    "RemoteRecord",
+                    0,
+                    StructDeclaration,
+                    None,
+                    false,
+                    false,
+                    [],
+                    [],
+                    None,
+                    SyntaxSpan(0, 0),
+                    [ExportedStructField("remote", Some("String"))],
+                ),
+            ],
+        );
+    let merged =
+        ProjectedPatternAuthority.catalog_from_visible_interfaces(
+            TypedModule(true, "sample", [], []),
+            [interface],
+        );
+    local.records == [local_record]
+        and (case merged.records {
+    [local_import, remote_import] ->
+        local_import.name == "LocalRecord" and remote_import.name == "RemoteRecord";
+    _ -> false
+}).
