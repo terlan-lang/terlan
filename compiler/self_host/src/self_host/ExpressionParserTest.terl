@@ -21,7 +21,7 @@ positive_expressions(): Bool ->
     let shift = ExpressionParser.parse("flags << width");
     let bit_not = ExpressionParser.parse("~flags");
     let bitwise_precedence = ExpressionParser.parse("flags | mask ^ bits & one << 2 + 1");
-    let quoted = ExpressionParser.parse("\"left\\\"right\"");
+    let quoted = ExpressionParser.parse("\"left|>right\"");
     let assignment = ExpressionParser.parse("values[index] = \"right\"");
     sequence.valid
         and sequence.syntax.class == SequenceExpression
