@@ -1,0 +1,63 @@
+/**
+ * Shared projected-pattern binding data contracts.
+ */
+module self_host.ProjectedPatternBindingSyntaxTest.
+
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedPatternBindingSyntax.{PatternAuthorityIndex, PatternFactIndex, PatternMergeIndex, PatternPlan, PatternPlanScan, PatternSeedCacheEntry, PatternSeedInput, PatternSite, PatternTypeSeed, RefutableSources}.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+authority(): PatternAuthorityIndex ->
+    PatternAuthorityIndex(
+        Map[String, List[self_host.ProjectedPatternAuthority.PatternConstructorContract]](),
+        Map[String, self_host.ProjectedPatternAuthority.PatternRecordContract](),
+        Map[String, String](),
+        Map[String, List[String]](),
+        Map[String, Option[String]](),
+        Map[String, Option[List[String]]](),
+    ).
+
+@test
+pub constructs_plan_and_seed_contracts(): Bool ->
+    let node = ProjectedExpressionNode("binding-pattern", "value", 4, 9, []);
+    let seed = PatternTypeSeed(1, 4, "Int");
+    let site = PatternSite(node, 1);
+    let indexed = authority();
+    let empty_plan = PatternPlan([site]);
+    let authority_plan = PatternPlan([site], indexed);
+    let cache = PatternSeedCacheEntry("case:Int", [seed]);
+    let scan = PatternPlanScan(2, [site]);
+    let sources = RefutableSources(["Int"], true);
+    let input = PatternSeedInput(node, 1, "Int", indexed);
+    seed.node_id == 1
+        and site.node_id == 1
+        and empty_plan.authority == None
+        and authority_plan.authority != None
+        and cache.key == "case:Int"
+        and scan.next_id == 2
+        and sources.complete
+        and input.source_type == "Int".
+
+@test
+pub constructs_merge_and_fact_indexes(): Bool ->
+    let seed = PatternTypeSeed(1, 4, "Int");
+    let fact = InferredTypeFact(1, Some("Int"), 4);
+    let merge =
+        PatternMergeIndex(
+            Map[Int, PatternTypeSeed](),
+            Map[Int, PatternTypeSeed](),
+            Map[Int, Bool](),
+        );
+    let facts =
+        PatternFactIndex(
+            Map[Int, String](),
+            Map[Int, InferredTypeFact](),
+            Map[Int, String](),
+            Map[Int, String](),
+            Map[Int, Int](),
+            Map[Int, Bool](),
+            [fact],
+        );
+    merge.seeds_by_node.get(seed.node_id) == None and facts.values == [fact].
