@@ -1,0 +1,88 @@
+/**
+ * Nested pattern-payload seed regressions.
+ */
+module self_host.ProjectedPatternPayloadSeedsTest.
+
+import self_host.ModuleInterfaceSyntax.ExportedStructField.
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedPatternAuthority.{PatternAuthorityCatalog, PatternConstructorContract, PatternRecordContract}.
+import self_host.ProjectedPatternAuthorityIndex.authority_index.
+import self_host.ProjectedPatternBindingSyntax.{PatternAuthorityIndex, PatternSeedInput, PatternTypeSeed}.
+import self_host.ProjectedPatternPayloadSeeds.pattern_seeds.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+
+node(
+    kind: String,
+    text: String,
+    start: Int,
+    children: List[ProjectedExpressionNode],
+): ProjectedExpressionNode ->
+    ProjectedExpressionNode(kind, text, start, start + 1, children).
+
+binding(name: String, start: Int): ProjectedExpressionNode ->
+    node("binding-pattern", name, start, []).
+
+authority(): PatternAuthorityIndex ->
+    authority_index(
+        PatternAuthorityCatalog(
+            [PatternConstructorContract("Wrap", 1, ["T"], [Some("T")], Some("Wrap"))],
+            [],
+            [
+                PatternRecordContract(
+                    "Pair",
+                    ["Left", "Right"],
+                    [
+                        ExportedStructField("left", Some("Left")),
+                        ExportedStructField("right", Some("Right")),
+                        ExportedStructField("hidden", None),
+                    ],
+                ),
+            ],
+        ),
+    ).
+
+seeds(
+    pattern: ProjectedExpressionNode,
+    node_id: Int,
+    source_type: String,
+): List[PatternTypeSeed] ->
+    pattern_seeds(PatternSeedInput(pattern, node_id, source_type, authority())).
+
+@test
+pub derives_direct_wrapped_and_list_payloads(): Bool ->
+    let direct = binding("value", 4);
+    let wrapped = node("pattern", "", 3, [direct]);
+    let list = node("list-pattern", "[]", 10, [binding("first", 11), binding("second", 12)]);
+    let cons = node("list-cons-pattern", "|", 20, [binding("head", 21), binding("tail", 22)]);
+    seeds(direct, 1, "Int") == [PatternTypeSeed(1, 4, "Int")]
+        and seeds(wrapped, 10, "Int") == [PatternTypeSeed(11, 4, "Int")]
+        and seeds(list, 20, "List[String]") == [PatternTypeSeed(21, 11, "String"), PatternTypeSeed(22, 12, "String")]
+        and seeds(cons, 30, "List[String]") == [PatternTypeSeed(31, 21, "String"), PatternTypeSeed(32, 22, "List[String]")]
+        and seeds(list, 20, "String") == [].
+
+@test
+pub derives_tuple_and_constructor_payloads(): Bool ->
+    let tuple = node("tuple-pattern", "{}", 30, [binding("left", 31), binding("right", 32)]);
+    let some = node("constructor-pattern", "Some", 40, [binding("value", 41)]);
+    let wrapped = node("constructor-pattern", "Wrap", 50, [binding("value", 51)]);
+    seeds(tuple, 40, "(Int, String)") == [PatternTypeSeed(41, 31, "Int"), PatternTypeSeed(42, 32, "String")]
+        and seeds(some, 50, "Option[Int]") == [PatternTypeSeed(51, 41, "Int")]
+        and seeds(wrapped, 60, "Wrap[String]") == [PatternTypeSeed(61, 51, "String")]
+        and seeds(node("constructor-pattern", "Missing", 60, []), 70, "Int") == [].
+
+@test
+pub derives_tagged_and_keyed_record_payloads(): Bool ->
+    let tag = node("constructor-pattern", "PairTag", 60, []);
+    let tagged =
+        node(
+            "tuple-pattern",
+            "{}",
+            60,
+            [tag, binding("left", 61), binding("right", 62), binding("hidden", 63)],
+        );
+    let left_field = node("keyed-field", "left", 70, [binding("left", 71)]);
+    let missing_field = node("keyed-field", "missing", 72, [binding("missing", 73)]);
+    let keyed = node("keyed-container-pattern", "{}", 70, [left_field, missing_field]);
+    seeds(tagged, 70, "Pair[Int, String]") == [PatternTypeSeed(72, 61, "Int"), PatternTypeSeed(73, 62, "String")]
+        and seeds(keyed, 80, "Pair[Int, String]") == [PatternTypeSeed(82, 71, "Int")].

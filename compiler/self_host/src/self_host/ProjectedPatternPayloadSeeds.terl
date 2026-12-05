@@ -1,0 +1,242 @@
+/**
+ * Derives type seeds for nested pattern payloads.
+ */
+module self_host.ProjectedPatternPayloadSeeds.
+
+import self_host.ModuleInterfaceSyntax.ExportedStructField.
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedPatternAuthority.PatternRecordContract.
+import self_host.ProjectedPatternAuthorityIndex.{cached_list_element_type, cached_tuple_element_types, find_constructor, find_record, optional_types, record_field_type, standard_constructor_payload_types}.
+import self_host.ProjectedPatternBindingSyntax.{PatternAuthorityIndex, PatternSeedInput, PatternTypeSeed}.
+import self_host.ProjectedPatternPayloadTypes.
+import self_host.ProjectedPatternPlanSupport.{append, node_size}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+
+keyed_field_seed(
+    field: ProjectedExpressionNode,
+    node_id: Int,
+    source_type: String,
+    record: PatternRecordContract,
+    catalog: PatternAuthorityIndex,
+): List[PatternTypeSeed] ->
+    case {field.children, record_field_type(field.text, record.fields)} {
+        {[pattern_node], Some(type_name)} ->
+            pattern_seeds(
+                PatternSeedInput(
+                    pattern_node,
+                    node_id + 1,
+                    ProjectedPatternPayloadTypes.instantiate_type(
+                        record.type_parameters,
+                        type_name,
+                        source_type,
+                    ),
+                    catalog,
+                ),
+            );
+        _ -> List[PatternTypeSeed]()
+    }.
+
+keyed_field_seeds(
+    values: List[ProjectedExpressionNode],
+    node_id: Int,
+    source_type: String,
+    record: PatternRecordContract,
+    catalog: PatternAuthorityIndex,
+): List[PatternTypeSeed] ->
+    case values {
+        [] -> List[PatternTypeSeed]();
+        [field | rest] ->
+            append(
+                keyed_field_seed(field, node_id, source_type, record, catalog),
+                keyed_field_seeds(rest, node_id + node_size(field), source_type, record, catalog),
+            )
+    }.
+
+record_payload_type(
+    value: ExportedStructField,
+    type_parameters: List[String],
+    source_type: String,
+): Option[String] ->
+    case value.type_name {
+        None -> None;
+        Some(type_name) ->
+            Some(
+                ProjectedPatternPayloadTypes.instantiate_type(
+                    type_parameters,
+                    type_name,
+                    source_type,
+                ),
+            )
+    }.
+
+record_payload_types(
+    values: List[ExportedStructField],
+    type_parameters: List[String],
+    source_type: String,
+): List[Option[String]] ->
+    case values {
+        [] -> List[Option[String]]();
+        [value | rest] ->
+            [record_payload_type(value, type_parameters, source_type) | record_payload_types(rest, type_parameters, source_type)]
+    }.
+
+tag_matches_record(tag: ProjectedExpressionNode): Bool ->
+    tag.kind == "constructor-pattern" and tag.children == [].
+
+tagged_record_pattern(
+    value: ProjectedExpressionNode,
+    source_type: String,
+    catalog: PatternAuthorityIndex,
+): Option[PatternRecordContract] ->
+    if {
+        value.kind != "tuple-pattern" -> None;
+        true -> when {
+            [tag | _payload] <- value.children;
+            Some(record) <- find_record(source_type, catalog)
+        } else {
+            _ -> None
+        };
+        if {
+            tag_matches_record(tag) and value.children.length() == record.fields.length() + 1 -> Some(record);
+            true -> None
+        }
+    }.
+
+tagged_record_pattern_seeds(
+    values: List[ProjectedExpressionNode],
+    node_id: Int,
+    source_type: String,
+    record: PatternRecordContract,
+    catalog: PatternAuthorityIndex,
+): List[PatternTypeSeed] ->
+    case values {
+        [] -> List[PatternTypeSeed]();
+        [tag | payload] ->
+            payload_pattern_seeds(
+                payload,
+                node_id + node_size(tag),
+                record_payload_types(record.fields, record.type_parameters, source_type),
+                catalog,
+            )
+    }.
+
+payload_pattern_seed(
+    pattern_node: ProjectedExpressionNode,
+    node_id: Int,
+    type_name: Option[String],
+    catalog: PatternAuthorityIndex,
+): List[PatternTypeSeed] ->
+    case type_name {
+        None -> [];
+        Some(name) -> pattern_seeds(PatternSeedInput(pattern_node, node_id, name, catalog))
+    }.
+
+payload_pattern_seeds(
+    patterns: List[ProjectedExpressionNode],
+    node_id: Int,
+    types: List[Option[String]],
+    catalog: PatternAuthorityIndex,
+): List[PatternTypeSeed] ->
+    case {patterns, types} {
+        {[], _} -> [];
+        {_, []} -> [];
+        {[pattern_node | pattern_rest], [type_name | type_rest]} ->
+            append(
+                payload_pattern_seed(pattern_node, node_id, type_name, catalog),
+                payload_pattern_seeds(
+                    pattern_rest,
+                    node_id + node_size(pattern_node),
+                    type_rest,
+                    catalog,
+                ),
+            )
+    }.
+
+pub pattern_seeds(input: PatternSeedInput): List[PatternTypeSeed] ->
+    let pattern_node = input.pattern_node;
+    let node_id = input.node_id;
+    let source_type = input.source_type;
+    let catalog = input.catalog;
+    if {
+        pattern_node.kind == "pattern" -> case pattern_node.children {
+            [child] -> pattern_seeds(PatternSeedInput(child, node_id + 1, source_type, catalog));
+            _ -> []
+        };
+        pattern_node.kind == "binding-pattern" or pattern_node.kind == "typed-pattern" -> [PatternTypeSeed(node_id, pattern_node.start_byte, source_type)];
+        pattern_node.kind == "list-cons-pattern" -> let cached_element = cached_list_element_type(source_type, catalog);
+        when {
+            [head, tail] <- pattern_node.children;
+            Some(element_type) <- cached_element
+        } else {
+            _ -> []
+        };
+        append(
+            pattern_seeds(PatternSeedInput(head, node_id + 1, element_type, catalog)),
+            pattern_seeds(
+                PatternSeedInput(tail, node_id + 1 + node_size(head), source_type, catalog),
+            ),
+        );
+        pattern_node.kind == "list-pattern" -> case cached_list_element_type(source_type, catalog) {
+            None -> [];
+            Some(element_type) ->
+                pattern_children_seeds(pattern_node.children, node_id + 1, element_type, catalog)
+        };
+        pattern_node.kind == "tuple-pattern" -> case cached_tuple_element_types(source_type, catalog) {
+            None ->
+                case tagged_record_pattern(pattern_node, source_type, catalog) {
+                    None -> [];
+                    Some(record) ->
+                        tagged_record_pattern_seeds(
+                            pattern_node.children,
+                            node_id + 1,
+                            source_type,
+                            record,
+                            catalog,
+                        )
+                };
+            Some(element_types) ->
+                payload_pattern_seeds(
+                    pattern_node.children,
+                    node_id + 1,
+                    optional_types(element_types),
+                    catalog,
+                )
+        };
+        pattern_node.kind == "constructor-pattern" -> case find_constructor(pattern_node.text, source_type, catalog) {
+            None ->
+                case standard_constructor_payload_types(pattern_node.text, source_type, catalog) {
+                    None -> [];
+                    Some(types) ->
+                        payload_pattern_seeds(pattern_node.children, node_id + 1, types, catalog)
+                };
+            Some(contract) ->
+                payload_pattern_seeds(
+                    pattern_node.children,
+                    node_id + 1,
+                    ProjectedPatternPayloadTypes.instantiate(contract, source_type),
+                    catalog,
+                )
+        };
+        pattern_node.kind == "keyed-container-pattern" -> case find_record(source_type, catalog) {
+            None -> List[PatternTypeSeed]();
+            Some(record) ->
+                keyed_field_seeds(pattern_node.children, node_id + 1, source_type, record, catalog)
+        };
+        true -> []
+    }.
+
+pattern_children_seeds(
+    values: List[ProjectedExpressionNode],
+    node_id: Int,
+    source_type: String,
+    catalog: PatternAuthorityIndex,
+): List[PatternTypeSeed] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            append(
+                pattern_seeds(PatternSeedInput(value, node_id, source_type, catalog)),
+                pattern_children_seeds(rest, node_id + node_size(value), source_type, catalog),
+            )
+    }.
