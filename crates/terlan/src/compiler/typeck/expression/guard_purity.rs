@@ -4,8 +4,9 @@ use crate::terlan_purity::{local_syntax_call_identity, syntax_expression_defers_
 
 use super::calls::infer_receiver_method_candidate;
 use super::{
-    apply_subst, expand_type_aliases, infer_syntax_expr, primitive_receiver_method_scheme,
-    ExprInferContext, SyntaxExprKind, SyntaxExprOutput, TemplateScheme, Type, TypeVarId,
+    apply_subst, check_syntax_pattern, expand_type_aliases, infer_syntax_expr,
+    primitive_receiver_method_scheme, refine_by_syntax_guard, ExprInferContext, SyntaxExprKind,
+    SyntaxExprOutput, TemplateScheme, Type, TypeVarId,
 };
 
 #[derive(Clone, Copy, Default)]
@@ -71,6 +72,9 @@ pub(in crate::compiler::typeck) fn collect_proven_pure_receiver_calls(
     subst: &HashMap<TypeVarId, Type>,
     calls: &mut Vec<usize>,
 ) {
+    if collect_proven_pure_let_receiver_calls(expr, locals, ctx, subst, calls) {
+        return;
+    }
     collect_proven_pure_module_call(expr, locals, ctx, subst, calls);
     if let Some((receiver, method)) = receiver_method_call_parts(expr) {
         let mut trial_subst = subst.clone();
@@ -161,6 +165,62 @@ pub(in crate::compiler::typeck) fn collect_proven_pure_receiver_calls(
         collect_proven_pure_receiver_calls(&after.trigger, locals, ctx, subst, calls);
         collect_proven_pure_receiver_calls(&after.body, locals, ctx, subst, calls);
     }
+}
+
+/// Collects receiver purity evidence with the lexical bindings introduced by a let.
+///
+/// Purity runs before ordinary body checking, so it must reproduce the let
+/// environment instead of treating bound values as `Dynamic`. Otherwise an
+/// unrelated impure method with the same name can taint a concrete pure call.
+fn collect_proven_pure_let_receiver_calls(
+    expr: &SyntaxExprOutput,
+    locals: &HashMap<String, Type>,
+    ctx: &ExprInferContext<'_>,
+    subst: &HashMap<TypeVarId, Type>,
+    calls: &mut Vec<usize>,
+) -> bool {
+    if expr.kind != SyntaxExprKind::Let
+        || expr.patterns.is_empty()
+        || expr.children.len() != expr.patterns.len() + 1
+    {
+        return false;
+    }
+
+    let mut scoped = locals.clone();
+    let mut trial_subst = subst.clone();
+    for (index, (pattern, value)) in expr.patterns.iter().zip(expr.children.iter()).enumerate() {
+        collect_proven_pure_receiver_calls(value, &scoped, ctx, &trial_subst, calls);
+        let mut errors = Vec::new();
+        let value_type = infer_syntax_expr(value, &scoped, ctx, &mut trial_subst, &mut errors);
+        let binding_type = apply_subst(&value_type, &trial_subst);
+        let _ = check_syntax_pattern(
+            pattern,
+            &binding_type,
+            ctx.aliases,
+            Some(ctx),
+            &mut scoped,
+            &mut trial_subst,
+        );
+        if let Some(guard) = expr.let_guards.get(index).and_then(Option::as_deref) {
+            collect_proven_pure_receiver_calls(guard, &scoped, ctx, &trial_subst, calls);
+            refine_by_syntax_guard(guard, &mut scoped, ctx.aliases, &mut trial_subst);
+        }
+    }
+
+    collect_proven_pure_receiver_calls(
+        &expr.children[expr.patterns.len()],
+        &scoped,
+        ctx,
+        &trial_subst,
+        calls,
+    );
+    for clause in &expr.clauses {
+        if let Some(guard) = clause.guard.as_deref() {
+            collect_proven_pure_receiver_calls(guard, locals, ctx, subst, calls);
+        }
+        collect_proven_pure_receiver_calls(&clause.body, locals, ctx, subst, calls);
+    }
+    true
 }
 
 /// Records selected and module-qualified calls whose concrete callback
