@@ -56,6 +56,16 @@ constructor FieldParse {
         FieldParse {valid: valid, field: field, message: message}
 }.
 
+struct FieldLookup {
+    values: List[StructuralField],
+    name: String,
+}.
+
+struct EvidenceRequest {
+    available: List[StructuralField],
+    required: List[StructuralField],
+}.
+
 @pure
 empty_field(): StructuralField ->
     StructuralField("", "").
@@ -151,22 +161,22 @@ pub parse(source: String): StructuralImplicationSyntax ->
     }.
 
 @pure
-find_field(values: List[StructuralField], name: String): StructuralField ->
-    case values {
+find_field(request: FieldLookup): StructuralField ->
+    case request.values {
         [] -> empty_field();
         [value | rest] ->
             if {
-                value.name == name -> value;
-                true -> find_field(rest, name)
+                value.name == request.name -> value;
+                true -> find_field(FieldLookup {values: rest, name: request.name})
             }
     }.
 
 @pure
-first_evidence_error(available: List[StructuralField], required: List[StructuralField]): String ->
-    case required {
+first_evidence_error(request: EvidenceRequest): String ->
+    case request.required {
         [] -> "";
         [value | rest] ->
-            let found = find_field(available, value.name);
+            let found = find_field(FieldLookup {values: request.available, name: value.name});
             if {
                 found.name == "" -> String.concat(["missing required structural field `", value.name, "`"]);
                 found.type_text != value.type_text -> String.concat(
@@ -179,7 +189,7 @@ first_evidence_error(available: List[StructuralField], required: List[Structural
                         found.type_text,
                     ],
                 );
-                true -> first_evidence_error(available, rest)
+                true -> first_evidence_error(EvidenceRequest {available: request.available, required: rest})
             }
     }.
 
@@ -188,5 +198,5 @@ first_evidence_error(available: List[StructuralField], required: List[Structural
  */
 @pure
 pub entails(available: List[StructuralField], required: List[StructuralField]): StructuralEvidence ->
-    let message = first_evidence_error(available, required);
+    let message = first_evidence_error(EvidenceRequest {available: available, required: required});
     StructuralEvidence(message == "", message).

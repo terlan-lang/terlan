@@ -1,11 +1,11 @@
-/** Contracts for self-hosted structural implication evidence. */
+/**
+ * Contracts for self-hosted structural implication evidence.
+ */
 module self_host.StructuralImplicationTest.
 
-import self_host.StructuralImplication.{StructuralField}.
-
-import std.collections.List.
 import self_host.StructuralImplication.
-
+import self_host.StructuralImplication.{StructuralField}.
+import std.collections.List.
 
 @pure
 parses_implication(): Bool ->
@@ -20,27 +20,29 @@ rejects_duplicate_requirement(): Bool ->
 @pure
 width_evidence_accepts_extra_fields(): Bool ->
     StructuralImplication.entails(
-        [StructuralField("age", "Int"), StructuralField("name", "String")],
-        [StructuralField("name", "String")],
-    ).valid.
+    [StructuralField("age", "Int"), StructuralField("name", "String")],
+    [StructuralField("name", "String")],
+).valid.
 
 @pure
 missing_field_is_rejected(): Bool ->
-    let evidence = StructuralImplication.entails(
-        [StructuralField("age", "Int")],
-        [StructuralField("name", "String")],
-    );
+    let evidence =
+        StructuralImplication.entails(
+            [StructuralField("age", "Int")],
+            [StructuralField("name", "String")],
+        );
     not evidence.valid and evidence.message == "missing required structural field `name`".
 
 @pure
 incompatible_field_is_rejected(): Bool ->
-    let evidence = StructuralImplication.entails(
-        [StructuralField("name", "Int")],
-        [StructuralField("name", "String")],
-    );
-    not evidence.valid
-        and evidence.message == "structural field `name` expects String, found Int".
+    let evidence =
+        StructuralImplication.entails(
+            [StructuralField("name", "Int")],
+            [StructuralField("name", "String")],
+        );
+    not evidence.valid and evidence.message == "structural field `name` expects String, found Int".
 
+@test
 pub self_test(): Bool ->
     parses_implication()
         and rejects_duplicate_requirement()
