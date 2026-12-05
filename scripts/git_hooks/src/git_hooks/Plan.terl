@@ -761,8 +761,7 @@ summary_compiler_inputs(paths: List[String]): Bool ->
 pub summaries(paths: List[String]): Bool ->
     workspace(paths)
         or summary_compiler_inputs(paths)
-        or affected(paths, "std/", ".terl")
-        or affected(paths, "std/", ".terli")
+        or stdlib_interface_source(paths)
         or affected(paths, "std/summaries/", "")
         or affected(paths, "std/js/manifests/", "")
         or affected(paths, "scripts/self_validation/stdlib_interfaces/", "")
@@ -805,14 +804,24 @@ stdlib_proof_input(paths: List[String]): Bool ->
     case paths {
         [] -> false;
         [path | rest] ->
-            String.starts_with(path, "std/")
-    and (String.ends_with(path, ".terli")
-    or String.ends_with(path, ".terl") and not String.ends_with(path, "Test.terl")
-    or String.ends_with(path, ".typi.deps")
+            stdlib_interface_source([path])
+                or String.starts_with(path, "std/")
+    and (String.ends_with(path, ".typi.deps")
     or String.ends_with(path, ".native_boundary.json")
     or String.starts_with(path, "std/js/manifests/")
     or path == "std/NATIVE_BOUNDARY_SECURITY.tsv")
                 or stdlib_proof_input(rest)
+    }.
+
+stdlib_interface_source(paths: List[String]): Bool ->
+    case paths {
+        [] -> false;
+        [path | rest] ->
+            String.starts_with(path, "std/")
+    and (String.ends_with(path, ".terli")
+    or String.ends_with(path, ".terl")
+    and (not String.ends_with(path, "Test.terl") or path == "std/test/Test.terl"))
+                or stdlib_interface_source(rest)
     }.
 
 pub lanes(paths: List[String]): List[String] ->
