@@ -290,6 +290,25 @@ binding_diagnostics(
             }
     }.
 
+deep_value(source: String, path: String, value: {Int, Int}): List[ReadabilityDiagnostic] ->
+    case value {
+        {start_byte, depth} ->
+            if {
+                depth > 8 and not property_test_source_path(path) -> [
+                    at_offset(
+                        source,
+                        path,
+                        start_byte,
+                        "TL0002",
+                        "readability.deep-expression",
+                        "warning",
+                        "deep expression tree should use let bindings, receiver methods, or a named helper",
+                    ),
+                ];
+                true -> []
+            }
+    }.
+
 deep_diagnostics(
     source: String,
     path: String,
@@ -297,19 +316,8 @@ deep_diagnostics(
 ): List[ReadabilityDiagnostic] ->
     case expressions {
         [] -> [];
-        [{start_byte, depth} | rest] ->
-            if {
-                depth > 8 and not property_test_source_path(path) -> [at_offset(
-    source,
-    path,
-    start_byte,
-    "TL0002",
-    "readability.deep-expression",
-    "warning",
-    "deep expression tree should use let bindings, receiver methods, or a named helper",
-) | deep_diagnostics(source, path, rest)];
-                true -> deep_diagnostics(source, path, rest)
-            }
+        [value | rest] ->
+            append(deep_value(source, path, value), deep_diagnostics(source, path, rest))
     }.
 
 grouped_diagnostics(
@@ -487,6 +495,16 @@ pub diagnostics(
         ),
     ).
 
+callback_value(
+    source: String,
+    path: String,
+    value: {Int, Bool, List[String]},
+): List[ReadabilityDiagnostic] ->
+    case value {
+        {start_byte, multi_expression, names} ->
+            callback_diagnostics(source, path, start_byte, multi_expression, names)
+    }.
+
 callback_list(
     source: String,
     path: String,
@@ -494,11 +512,18 @@ callback_list(
 ): List[ReadabilityDiagnostic] ->
     case values {
         [] -> [];
-        [{start_byte, multi_expression, names} | rest] ->
-            append(
-                callback_diagnostics(source, path, start_byte, multi_expression, names),
-                callback_list(source, path, rest),
-            )
+        [value | rest] ->
+            append(callback_value(source, path, value), callback_list(source, path, rest))
+    }.
+
+binding_value(
+    source: String,
+    path: String,
+    value: {Int, Bool, List[DestructureBinding]},
+): List[ReadabilityDiagnostic] ->
+    case value {
+        {start_byte, destructured, bindings} ->
+            binding_diagnostics(source, path, start_byte, destructured, bindings)
     }.
 
 binding_list(
@@ -508,9 +533,6 @@ binding_list(
 ): List[ReadabilityDiagnostic] ->
     case values {
         [] -> [];
-        [{start_byte, destructured, bindings} | rest] ->
-            append(
-                binding_diagnostics(source, path, start_byte, destructured, bindings),
-                binding_list(source, path, rest),
-            )
+        [value | rest] ->
+            append(binding_value(source, path, value), binding_list(source, path, rest))
     }.
