@@ -1,5 +1,6 @@
 module std.core.StringTest.
 
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Eq, Gt, Lt, Ordering}.
 import std.test.Test.{assert, assert_equal, each_result, row}.
@@ -123,11 +124,11 @@ pub byte_size_rows_count_utf8_bytes(): Bool ->
 
 @test
 pub direct_length_counts_unicode_scalars(): Bool ->
-    assert_equal(2, std.core.String.length("éx")).
+    assert_equal(2, "éx".length()).
 
 @test
 pub direct_byte_size_counts_utf8_bytes(): Bool ->
-    assert_equal(3, std.core.String.byte_size("éx")).
+    assert_equal(3, "éx".byte_size()).
 
 @test
 pub lowercase_converts_ascii_text(): Bool ->
@@ -182,7 +183,7 @@ pub codepoints_returns_unicode_scalar_numbers_in_order(): Bool ->
 
 @test
 pub codepoints_accepts_empty_string(): Bool ->
-    assert_equal([], "".codepoints()).
+    assert_equal(List[Int](), "".codepoints()).
 
 @test
 pub utf8_byte_at_reads_encoded_octets(): Bool ->

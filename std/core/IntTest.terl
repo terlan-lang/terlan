@@ -11,7 +11,7 @@ minimum_value(): Int ->
     -9_223_372_036_854_775_807 - 1.
 
 pub ordering_compare(left: Int, right: Int): Comparison ->
-    Ordering.compare(left, right).
+    left.compare(right).
 
 @test
 pub equal_accepts_matching_integers(): Bool ->

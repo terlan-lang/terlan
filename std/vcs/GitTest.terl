@@ -15,8 +15,8 @@ pub repository_identity_is_full_and_deterministic(): Bool ->
     case {source_tree_identity(root), source_tree_identity(root)} {
         {Ok(first), Ok(second)} ->
             assert(
-                String.length(first.revision) == 40
-                    and String.length(first.sha256) == 64
+                first.revision.length() == 40
+                    and first.sha256.length() == 64
                     and first.revision == second.revision
                     and first.clean == second.clean
                     and first.sha256 == second.sha256,

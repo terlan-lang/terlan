@@ -10,8 +10,8 @@ import std.io.File.{is_executable, read_text, set_executable, write_text}.
 pub unsupported_archive_format_is_a_typed_error(): Bool ->
     case create_temporary("terlan-archive-test.") {
         Ok(root) ->
-            let source = String.append(root, "/fixture.txt");
-            let destination = String.append(root, "/output");
+            let source = root.append("/fixture.txt");
+            let destination = root.append("/output");
             let _written = write_text(source, "not an archive");
             let rejected =
                 case Archive.extract(source, destination) {
@@ -31,14 +31,14 @@ pub deterministic_archive_creation_roundtrips_contents_and_mode(): Bool ->
     }.
 
 create_roundtrip_source(root: String): Bool ->
-    let source = String.append(root, "/source/bin");
+    let source = root.append("/source/bin");
     case create_all(source) {
         Ok(Unit) -> write_roundtrip_executable(root);
         Err(_reason) -> cleanup(root, false)
     }.
 
 write_roundtrip_executable(root: String): Bool ->
-    let executable = String.append(root, "/source/bin/terlc");
+    let executable = root.append("/source/bin/terlc");
     case write_text(executable, "release fixture") {
         Ok(Unit) -> enable_roundtrip_executable(root, executable);
         Err(_reason) -> cleanup(root, false)
@@ -51,22 +51,22 @@ enable_roundtrip_executable(root: String, executable: String): Bool ->
     }.
 
 create_roundtrip_archive(root: String): Bool ->
-    let source = String.append(root, "/source");
-    let archive = String.append(root, "/release.tar.gz");
+    let source = root.append("/source");
+    let archive = root.append("/release.tar.gz");
     case Archive.create(source, archive) {
         Ok(Unit) -> extract_roundtrip_archive(root, archive);
         Err(_reason) -> cleanup(root, false)
     }.
 
 extract_roundtrip_archive(root: String, archive: String): Bool ->
-    let destination = String.append(root, "/extracted");
+    let destination = root.append("/extracted");
     case Archive.extract(archive, destination) {
         Ok(Unit) -> inspect_roundtrip_archive(root, destination);
         Err(_reason) -> cleanup(root, false)
     }.
 
 inspect_roundtrip_archive(root: String, destination: String): Bool ->
-    let executable = String.append(destination, "/bin/terlc");
+    let executable = destination.append("/bin/terlc");
     case read_text(executable) {
         Ok("release fixture") -> inspect_roundtrip_mode(root, executable);
         _ -> cleanup(root, false)

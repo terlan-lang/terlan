@@ -68,8 +68,8 @@ pub removed_environment_is_absent_from_child(): Bool ->
     case Process.run(request) {
         Ok(output) ->
             output.status == 0
-                and not String.starts_with(output.stdout, "PATH=")
-                and not String.contains(output.stdout, "\nPATH=");
+                and not output.stdout.starts_with("PATH=")
+                and not output.stdout.contains("\nPATH=");
         _ -> false
     }.
 
@@ -170,7 +170,7 @@ pub bounded_batch_preserves_typed_command_failures(): Bool ->
         _ -> false
     };
     reason.code == SpawnFailed
-        and String.contains(reason.message, "cannot spawn child")
+        and reason.message.contains("cannot spawn child")
         and reason.program == "/terlan-process-test/nonexistent-program".
 
 @test
