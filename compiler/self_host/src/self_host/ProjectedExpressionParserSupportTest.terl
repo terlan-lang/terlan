@@ -1,0 +1,96 @@
+/**
+ * Shared expression-parser support contracts.
+ */
+module self_host.ProjectedExpressionParserSupportTest.
+
+import self_host.ProjectedExpressionParserSupport.
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectionSyntax.ProjectedCanonicalToken.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+
+token(terminal: String, text: String, start: Int): ProjectedCanonicalToken ->
+    ProjectedCanonicalToken(terminal, text, start, start + text.byte_size()).
+
+@test
+pub groups_balanced_nested_tokens_and_rejects_unclosed_groups(): Bool ->
+    let round =
+        ProjectedExpressionParserSupport.group(
+            token("punct", "(", 0),
+            [
+                token("punct", "[", 1),
+                token("int", "1", 2),
+                token("punct", "]", 3),
+                token("punct", ")", 4),
+            ],
+        );
+    let square = ProjectedExpressionParserSupport.group(token("punct", "[", 0), [token("punct", "]", 1)]);
+    let brace = ProjectedExpressionParserSupport.group(token("punct", "{", 0), [token("punct", "}", 1)]);
+    let invalid = ProjectedExpressionParserSupport.group(token("punct", "?", 0), []);
+    round.valid
+        and List.length(round.inner) == 3
+        and round.rest == []
+        and round.close != None
+        and square.valid
+        and brace.valid
+        and not invalid.valid
+        and ProjectedExpressionParserSupport.is_open("(")
+        and not ProjectedExpressionParserSupport.is_open("x")
+        and ProjectedExpressionParserSupport.reverse([1, 2, 3]) == [3, 2, 1].
+
+@test
+pub precedence_and_leaf_kinds_are_stable(): Bool ->
+    ProjectedExpressionParserSupport.precedence("or") == 3
+        and ProjectedExpressionParserSupport.precedence("and") == 4
+        and ProjectedExpressionParserSupport.precedence("==") == 5
+        and ProjectedExpressionParserSupport.precedence("+") == 6
+        and ProjectedExpressionParserSupport.precedence("*") == 7
+        and ProjectedExpressionParserSupport.precedence("?") == -1
+        and ProjectedExpressionParserSupport.leaf(token("expression-raw-macro", "html {}", 0)).kind == "html-raw-block"
+        and ProjectedExpressionParserSupport.leaf(token("expression-raw-macro", "sql {}", 0)).kind == "raw-macro"
+        and ProjectedExpressionParserSupport.leaf(token("var", "value", 0)).kind == "identifier"
+        and ProjectedExpressionParserSupport.leaf(token("upper-ident", "Value", 0)).kind == "constructor"
+        and ProjectedExpressionParserSupport.leaf(token("int", "1", 0)).kind == "integer"
+        and ProjectedExpressionParserSupport.leaf(token("float", "1.0", 0)).kind == "float"
+        and ProjectedExpressionParserSupport.leaf(token("string", "\"x\"", 0)).kind == "string"
+        and ProjectedExpressionParserSupport.leaf(token("other", "?", 0)).kind == "primary".
+
+@test
+pub child_and_node_helpers_preserve_structure(): Bool ->
+    let base = ProjectedExpressionParserSupport.node("identifier", "base", 1, 5, []);
+    let child = ProjectedExpressionParserSupport.node("integer", "1", 6, 7, []);
+    ProjectedExpressionParserSupport.optional_children(None) == []
+        and ProjectedExpressionParserSupport.optional_children(Some(child)) == [child]
+        and ProjectedExpressionParserSupport.postfix_children(base, None) == [base]
+        and ProjectedExpressionParserSupport.postfix_children(base, Some(child)) == [base, child].
+
+@test
+pub partitions_only_top_level_separators(): Bool ->
+    let values =
+        [
+            token("punct", "(", 0),
+            token("operator", ",", 1),
+            token("punct", ")", 2),
+            token("comma", ",", 3),
+            token("int", "1", 4),
+        ];
+    let by_text = ProjectedExpressionParserSupport.partition(values, ",");
+    let by_terminal = ProjectedExpressionParserSupport.partition_terminal(values, "comma");
+    let absent = ProjectedExpressionParserSupport.partition([token("string", ",", 0)], ",");
+    by_text.found
+        and List.length(by_text.left) == 3
+        and by_text.right == [token("int", "1", 4)]
+        and by_terminal.found
+        and absent.found == false
+        and ProjectedExpressionParserSupport.has_top_level(values, ",")
+        and ProjectedExpressionParserSupport.adjust_depth("(", "(", ")", 0) == 1
+        and ProjectedExpressionParserSupport.adjust_depth(")", "(", ")", 1) == 0
+        and ProjectedExpressionParserSupport.adjust_depth("x", "(", ")", 1) == 1.
+
+@test
+pub messages_reflect_validity_and_accumulated_nodes(): Bool ->
+    let value = ProjectedExpressionNode("integer", "1", 0, 1, []);
+    ProjectedExpressionParserSupport.node_list_message(true, "failed", "passed") == "passed"
+        and ProjectedExpressionParserSupport.node_list_message(false, "failed", "passed") == "failed"
+        and ProjectedExpressionParserSupport.empty_clause_message([], "empty") == "empty"
+        and ProjectedExpressionParserSupport.empty_clause_message([value], "empty") == "".
