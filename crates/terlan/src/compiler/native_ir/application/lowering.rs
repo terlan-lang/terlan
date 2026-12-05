@@ -718,10 +718,20 @@ pub(super) fn lower_selected_application(
         }
     }
     profile_validation::validate_profiles(started, &call_profiles, &native_function_labels)?;
-    let mut export_ids = HashSet::new();
-    let mut modules = Vec::new();
-    let mut lifted_functions = Vec::new();
-    for core in cores {
+    let module_candidate_indices = cores
+        .iter()
+        .map(|core| {
+            candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(index, candidate)| {
+                    (selected[index] && candidate.core.module == core.module).then_some(index)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    let lower_core = |core_index: usize| {
+        let core = cores[core_index];
         trace_native_aot(started, "module-start", &core.module);
         let resolver = &candidate_resolvers[&core.module];
         let identities = native_resolver(resolver, &candidate_to_native);
@@ -740,12 +750,12 @@ pub(super) fn lower_selected_application(
             &constructor_layouts[&core.module],
         );
         let suspending_names = resolved_names(resolver, &suspending);
+        let mut export_ids = HashSet::new();
         let mut functions = Vec::new();
         let mut continuations = Vec::<NativeContinuation>::new();
-        for (candidate_index, candidate) in candidates.iter().enumerate() {
-            if !selected[candidate_index] || candidate.core.module != core.module {
-                continue;
-            }
+        let mut lifted_functions = Vec::new();
+        for candidate_index in module_candidate_indices[core_index].iter().copied() {
+            let candidate = &candidates[candidate_index];
             let native_index = candidate_to_native[&candidate_index];
             dynamic_targets::validate_profiles(
                 &dynamic_call_profiles,
@@ -858,7 +868,7 @@ pub(super) fn lower_selected_application(
             }
             continuations.append(&mut function_continuations);
         }
-        if let Some(module) = assemble_native_module(
+        let module = assemble_native_module(
             ModuleAssemblyContext {
                 started,
                 core,
@@ -869,13 +879,78 @@ pub(super) fn lower_selected_application(
             },
             functions,
             continuations,
-        )? {
-            modules.push(module);
+        )?;
+        if module.is_some() {
             trace_native_aot(
                 started,
                 "module-lowered",
-                format_args!("module={} modules={}", core.module, modules.len()),
+                format_args!("module={} module-index={core_index}", core.module),
             );
+        }
+        let mut ordered_export_ids = export_ids.into_iter().collect::<Vec<_>>();
+        ordered_export_ids.sort_unstable();
+        Ok::<_, super::super::NativeIrError>((module, lifted_functions, ordered_export_ids))
+    };
+    let workers = crate::compiler_workers::limit(cores.len(), 16);
+    let chunk_size = cores.len().max(1).div_ceil(workers);
+    let chunk_results = std::thread::scope(|scope| {
+        let workers = (0..cores.len())
+            .step_by(chunk_size)
+            .enumerate()
+            .map(|(worker_index, start)| {
+                let end = (start + chunk_size).min(cores.len());
+                let lower_core = &lower_core;
+                crate::compiler_workers::spawn_scoped(
+                    scope,
+                    format!("terlc-native-emit-{worker_index}"),
+                    move || {
+                        let mut outputs = Vec::with_capacity(end - start);
+                        for core_index in start..end {
+                            outputs.push((core_index, lower_core(core_index)?));
+                        }
+                        Ok::<_, super::super::NativeIrError>(outputs)
+                    },
+                )
+                .map_err(|error| format!("error[native_ir.worker_start]: {error}"))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok::<_, String>(
+            workers
+                .into_iter()
+                .map(|handle| handle.join())
+                .collect::<Vec<_>>(),
+        )
+    })
+    .map_err(super::super::NativeIrError::from)?;
+    let mut export_ids = HashSet::new();
+    let mut modules = Vec::new();
+    let mut lifted_functions = Vec::new();
+    for chunk_result in chunk_results {
+        let outputs = match chunk_result {
+            Ok(Ok(outputs)) => outputs,
+            Ok(Err(error)) => return Err(error),
+            Err(_) => {
+                return Err(
+                    "error[native_ir.application_emission_worker_panic]: native module emission worker panicked"
+                        .to_string()
+                        .into(),
+                )
+            }
+        };
+        for (core_index, (module, mut local_lifted, local_export_ids)) in outputs {
+            for id in local_export_ids {
+                if !export_ids.insert(id) {
+                    return Err(format!(
+                        "error[native_ir.export_identity]: module `{}` duplicates export identity {id}",
+                        cores[core_index].module,
+                    )
+                    .into());
+                }
+            }
+            lifted_functions.append(&mut local_lifted);
+            if let Some(module) = module {
+                modules.push(module);
+            }
         }
     }
     finalize_native_application(
