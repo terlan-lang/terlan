@@ -53,10 +53,7 @@ pub unit(
 ): IncrementalUnit ->
     IncrementalUnit(
         module_name,
-        Hash.sha256_domain_framed(
-            UNIT_DOMAIN,
-            List(module_name, source, interface_identity, target),
-        ),
+        Hash.sha256_domain_framed(UNIT_DOMAIN, [module_name, source, interface_identity, target]),
         dependencies,
     ).
 
