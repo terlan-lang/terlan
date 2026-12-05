@@ -1,0 +1,44 @@
+/**
+ * Catalog-aware projected type assignability contracts.
+ */
+module self_host.ProjectedTypeAssignabilityTest.
+
+import self_host.ProjectedPatternAuthority.{FiniteSumContract, PatternAuthorityCatalog, PatternConstructorContract}.
+import self_host.ProjectedTypeAssignability.
+
+catalog(): PatternAuthorityCatalog ->
+    PatternAuthorityCatalog(
+        [
+            PatternConstructorContract("Other", 0),
+            PatternConstructorContract("Ready", 0),
+            PatternConstructorContract("Failed", 0),
+            PatternConstructorContract("Loaded", 1),
+        ],
+        [
+            FiniteSumContract("demo.OtherState", ["Other"]),
+            FiniteSumContract("demo.State", ["demo.Ready", "demo.Failed"]),
+            FiniteSumContract("demo.PayloadState", ["Loaded"]),
+            FiniteSumContract("demo.EmptyState", []),
+        ],
+    ).
+
+@test
+pub accepts_dynamic_equivalent_and_sum_member_types(): Bool ->
+    let authority = catalog();
+    ProjectedTypeAssignability.matches("Dynamic", "Anything", authority)
+        and ProjectedTypeAssignability.matches("List[Int]", "List[Int]", authority)
+        and ProjectedTypeAssignability.matches("demo.State", "Ready", authority).
+
+@test
+pub accepts_zero_arity_sums_as_atom_types(): Bool ->
+    let authority = catalog();
+    ProjectedTypeAssignability.matches("Atom[\"state\"]", "demo.State", authority)
+        and ProjectedTypeAssignability.matches("Atom[\"state\"]", "Failed", authority).
+
+@test
+pub rejects_payload_empty_and_unknown_atom_sums(): Bool ->
+    let authority = catalog();
+    not ProjectedTypeAssignability.matches("Atom[\"state\"]", "demo.PayloadState", authority)
+        and not ProjectedTypeAssignability.matches("Atom[\"state\"]", "demo.EmptyState", authority)
+        and not ProjectedTypeAssignability.matches("Atom[\"state\"]", "Missing", authority)
+        and not ProjectedTypeAssignability.matches("demo.State", "Missing", authority).

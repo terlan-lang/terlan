@@ -1,0 +1,107 @@
+/**
+ * Catalog-aware assignability beyond structural type spelling equivalence.
+ */
+module self_host.ProjectedTypeAssignability.
+
+import self_host.ProjectedPatternAuthority.{FiniteSumContract, PatternAuthorityCatalog, PatternConstructorContract}.
+import self_host.ProjectedTypeEquivalence.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Int, String}.
+
+@pure
+last(values: List[String], current: String): String ->
+    case values {
+        [] -> current;
+        [value | rest] -> last(rest, value)
+    }.
+
+@pure
+without_arguments(value: String): String ->
+    case String.split(String.trim(value), "[") {
+        [name | _rest] -> name;
+        [] -> value
+    }.
+
+@pure
+base(value: String): String ->
+    let name = without_arguments(value);
+    last(String.split(name, "."), name).
+
+@pure
+contains(values: List[String], name: String): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] -> base(value) == base(name) or contains(rest, name)
+    }.
+
+@pure
+sum(name: String, values: List[FiniteSumContract]): Option[FiniteSumContract] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            if {
+                base(value.name) == base(name) -> Some(value);
+                true -> sum(name, rest)
+            }
+    }.
+
+@pure
+member_sum(name: String, values: List[FiniteSumContract]): Option[FiniteSumContract] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            if {
+                contains(value.members, name) -> Some(value);
+                true -> member_sum(name, rest)
+            }
+    }.
+
+@pure
+constructor_arity(name: String, values: List[PatternConstructorContract]): Option[Int] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            if {
+                base(value.name) == base(name) -> Some(value.arity);
+                true -> constructor_arity(name, rest)
+            }
+    }.
+
+@pure
+zero_arity_members(values: List[String], constructors: List[PatternConstructorContract]): Bool ->
+    case values {
+        [] -> false;
+        [value] -> constructor_arity(value, constructors) == Some(0);
+        [value | rest] ->
+            constructor_arity(value, constructors) == Some(0)
+                and zero_arity_members(rest, constructors)
+    }.
+
+@pure
+atom_sum(name: String, catalog: PatternAuthorityCatalog): Bool ->
+    case sum(name, catalog.sums) {
+        Some(value) -> zero_arity_members(value.members, catalog.constructors);
+        None ->
+            case member_sum(name, catalog.sums) {
+                Some(value) -> zero_arity_members(value.members, catalog.constructors);
+                None -> false
+            }
+    }.
+
+@pure
+sum_member(expected: String, actual: String, catalog: PatternAuthorityCatalog): Bool ->
+    case sum(expected, catalog.sums) {
+        Some(value) -> contains(value.members, actual);
+        None -> false
+    }.
+
+/**
+ * Returns whether an actual value can satisfy an expected type contract.
+ */
+@pure
+pub matches(expected: String, actual: String, catalog: PatternAuthorityCatalog): Bool ->
+    expected == "Dynamic"
+        or ProjectedTypeEquivalence.matches(expected, actual)
+        or sum_member(expected, actual, catalog)
+        or base(expected) == "Atom" and atom_sum(actual, catalog).
