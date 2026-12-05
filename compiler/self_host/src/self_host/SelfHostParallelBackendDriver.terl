@@ -6,7 +6,7 @@ module self_host.SelfHostParallelBackendDriver.
 import self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
 import self_host.SelfHostWorkerOrchestrator.{WorkerSchedulerState}.
 import self_host.SelfHostWorkerPlan.{WorkerBatch}.
-import self_host.{ProjectedInterfaceCatalog, SelfHostWorkerOrchestrator}.
+import self_host.{ProjectedBackendCatalog, ProjectedInterfaceCatalog, SelfHostPackageCache, SelfHostWorkerOrchestrator}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -21,6 +21,8 @@ pub struct BackendWorkerJob {
     input: String,
     output: String,
     diagnostics: String,
+    cache_root: Option[String],
+    cache_key: Option[String],
 }.
 
 pub constructor BackendWorkerJob {
@@ -30,8 +32,28 @@ pub constructor BackendWorkerJob {
             input: input,
             output: output,
             diagnostics: diagnostics,
+            cache_root: None,
+            cache_key: None,
+        };
+
+    (identity: String, input: String, output: String, diagnostics: String, cache_root: Option[String], cache_key: Option[String]): BackendWorkerJob ->
+        BackendWorkerJob {
+            identity: identity,
+            input: input,
+            output: output,
+            diagnostics: diagnostics,
+            cache_root: cache_root,
+            cache_key: cache_key,
         }
 }.
+
+@pure
+valid_cache_configuration(value: BackendWorkerJob): Bool ->
+    case {value.cache_root, value.cache_key} {
+        {None, None} -> true;
+        {Some(root), Some(key)} -> root != "" and key != "";
+        _ -> false
+    }.
 
 pub struct BackendWorkerCommand {
     job: BackendWorkerJob,
@@ -52,6 +74,16 @@ pub struct BackendWorkerReply {
 pub constructor BackendWorkerReply {
     (identity: String, success: Bool): BackendWorkerReply ->
         BackendWorkerReply {identity: identity, success: success}
+}.
+
+pub impl ActorMessage[BackendWorkerCommand] for BackendWorkerCommand {
+    message(value: BackendWorkerCommand): BackendWorkerCommand ->
+        value.
+}.
+
+pub impl ActorMessage[BackendWorkerReply] for BackendWorkerReply {
+    message(value: BackendWorkerReply): BackendWorkerReply ->
+        value.
 }.
 
 struct ActiveBackendWorker {
@@ -116,6 +148,7 @@ valid_paths(values: List[BackendWorkerJob]): Bool ->
                 and value.output != ""
                 and value.diagnostics != ""
                 and value.output != value.diagnostics
+                and valid_cache_configuration(value)
                 and valid_paths(rest)
     }.
 
@@ -208,6 +241,32 @@ cancel_active(values: List[ActiveBackendWorker]): Unit ->
             cancel_active(rest)
     }.
 
+spawn_backend_worker(): std.vm.Process.Process[BackendWorkerCommand] ->
+    let entry = Process.entry[BackendWorkerCommand](BACKEND_WORKER_ENTRY);
+    Process.spawn[BackendWorkerCommand](entry).
+
+send_backend_command(
+    process: std.vm.Process.Process[BackendWorkerCommand],
+    command: BackendWorkerCommand,
+)[ActorMessage[BackendWorkerCommand]]: Unit ->
+    let message = Message.wrap[BackendWorkerCommand](command);
+    Process.send[BackendWorkerCommand](process, message).
+
+receive_backend_reply(): BackendWorkerReply ->
+    let message = Process.receive[BackendWorkerReply]();
+    Message.unwrap[BackendWorkerReply](message).
+
+receive_backend_command(): BackendWorkerCommand ->
+    let message = Process.receive[BackendWorkerCommand]();
+    Message.unwrap[BackendWorkerCommand](message).
+
+send_backend_reply(
+    process: std.vm.Process.Process[BackendWorkerReply],
+    reply: BackendWorkerReply,
+)[ActorMessage[BackendWorkerReply]]: Unit ->
+    let message = Message.wrap[BackendWorkerReply](reply);
+    Process.send[BackendWorkerReply](process, message).
+
 spawn_workers(
     modules: List[String],
     jobs: List[BackendWorkerJob],
@@ -220,18 +279,10 @@ spawn_workers(
             case job(identity, jobs) {
                 None -> Err("worker batch names an unknown backend job");
                 Some(value) ->
-                    let process =
-                        Process.spawn[BackendWorkerCommand](
-                            Process.entry[BackendWorkerCommand](BACKEND_WORKER_ENTRY),
-                        );
+                    let process = spawn_backend_worker();
                     let _linked = Process.link[BackendWorkerCommand](process);
-                    let _sent =
-                        Process.send[BackendWorkerCommand](
-                            process,
-                            Message.wrap[BackendWorkerCommand](
-                                BackendWorkerCommand(value, catalog, reply_to),
-                            ),
-                        );
+                    let command = BackendWorkerCommand(value, catalog, reply_to);
+                    let _sent = send_backend_command(process, command);
                     case spawn_workers(rest, jobs, catalog, reply_to) {
                         Err(reason) ->
                             let _cancelled = Process.cancel[BackendWorkerCommand](process);
@@ -267,14 +318,7 @@ collect_batch(
 ): Bool ->
     case active {
         [] -> run_state(state, jobs, catalog);
-        [_ | _] ->
-            collect_reply(
-                Message.unwrap[BackendWorkerReply](Process.receive[BackendWorkerReply]()),
-                state,
-                active,
-                jobs,
-                catalog,
-            )
+        [_ | _] -> collect_reply(receive_backend_reply(), state, active, jobs, catalog)
     }.
 
 collect_reply(
@@ -324,16 +368,21 @@ pub run(values: List[BackendWorkerJob], catalog: InterfaceCatalog, worker_limit:
  */
 @target.vm {process_mailbox: true}
 pub spawn_7001(): Unit ->
-    let command = Message.unwrap[BackendWorkerCommand](Process.receive[BackendWorkerCommand]());
-    let success =
-        ProjectedInterfaceCatalog.write_backend_catalog(
+    let command = receive_backend_command();
+    let compiled =
+        ProjectedBackendCatalog.write_backend_catalog(
             command.job.input,
             command.catalog,
             command.job.output,
             command.job.diagnostics,
         );
-    Process.send[BackendWorkerReply](
-        command.reply_to,
-        Message.wrap[BackendWorkerReply](BackendWorkerReply(command.job.identity, success)),
-    );
+    let success =
+        case {command.job.cache_root, command.job.cache_key} {
+            {Some(root), Some(key)} ->
+                compiled and SelfHostPackageCache.publish_backend(root, key, command.job.output);
+            {None, None} -> compiled;
+            _ -> false
+        };
+    let reply = BackendWorkerReply(command.job.identity, success);
+    send_backend_reply(command.reply_to, reply);
     Unit.
