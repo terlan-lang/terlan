@@ -96,20 +96,13 @@ clause_message(
     }.
 
 @pure
-lower_clause(source: String): ConstructorClauseSyntax ->
-    let normalized = String.trim(source);
-    let colon = Delimited.top_level_byte(normalized, 58);
-    let arrow = Delimited.top_level_pair(normalized, 45, 62);
-    let parameters_closed =
-        if {
-            colon <= 0 -> false;
-            true -> normalized.utf8_byte_at(colon - 1) == 41
-        };
-    let opened = String.starts_with(normalized, "(");
-    let parameter_text = clause_parameter_text(normalized, parameters_closed, colon);
-    let parameters = ParameterParser.parse_all(parameter_text);
-    let return_type = clause_return_type(normalized, colon, arrow);
-    let body = clause_body(normalized, arrow);
+finish_clause(
+    opened: Bool,
+    parameters_closed: Bool,
+    parameters: List[ParameterSyntax],
+    return_type: TypeParse,
+    body: ExpressionParse,
+): ConstructorClauseSyntax ->
     let valid =
         opened
             and parameters_closed
@@ -130,6 +123,27 @@ lower_clause(source: String): ConstructorClauseSyntax ->
             body.valid,
             body.message,
         ),
+    ).
+
+@pure
+lower_clause(source: String): ConstructorClauseSyntax ->
+    let normalized = String.trim(source);
+    let colon = Delimited.top_level_byte(normalized, 58);
+    let arrow = Delimited.top_level_pair(normalized, 45, 62);
+    let parameters_closed =
+        if {
+            colon <= 0 -> false;
+            true -> normalized.utf8_byte_at(colon - 1) == 41
+        };
+    let opened = String.starts_with(normalized, "(");
+    let parameter_text = clause_parameter_text(normalized, parameters_closed, colon);
+    let parameters = ParameterParser.parse_all(parameter_text);
+    finish_clause(
+        opened,
+        parameters_closed,
+        parameters,
+        clause_return_type(normalized, colon, arrow),
+        clause_body(normalized, arrow),
     ).
 
 @pure
