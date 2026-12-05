@@ -1,0 +1,49 @@
+/**
+ * Positive and negative constant-lowering contracts.
+ */
+module self_host.ConstantLoweringTest.
+
+import self_host.{ConstantLowering, DeclarationLowering, Parser}.
+
+@test
+pub typed_constant_is_lowered(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Constant.\npub const LIMIT: Int = 42.\n"),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let constant = ConstantLowering.lower(declaration);
+            constant.valid
+                and constant.name == "LIMIT"
+                and constant.annotation.syntax.text == "Int"
+                and constant.value.valid
+                and constant.is_public;
+        _ -> false
+    }.
+
+@test
+pub incomplete_constant_is_rejected(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Constant.\nconst LIMIT = 42.\n"),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let constant = ConstantLowering.lower(declaration);
+            not constant.valid and constant.message == "constant declaration is incomplete";
+        _ -> false
+    }.
+
+@test
+pub non_constant_declaration_is_rejected(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Constant.\npub type Limit = Int.\n"),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let constant = ConstantLowering.lower(declaration);
+            not constant.valid and constant.message == "declaration is not a constant";
+        _ -> false
+    }.
