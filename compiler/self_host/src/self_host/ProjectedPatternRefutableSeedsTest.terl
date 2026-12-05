@@ -1,0 +1,87 @@
+/**
+ * Direct and grouped refutable-binding seed regressions.
+ */
+module self_host.ProjectedPatternRefutableSeedsTest.
+
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedPatternAuthority.PatternAuthorityCatalog.
+import self_host.ProjectedPatternAuthorityIndex.authority_index.
+import self_host.ProjectedPatternBindingSyntax.{PatternAuthorityIndex, PatternSeedCacheEntry, PatternTypeSeed}.
+import self_host.ProjectedPatternFactIndex.pattern_fact_index.
+import self_host.ProjectedPatternRefutableSeeds.{binding_seeds, let_refutable_seeds}.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import std.collections.{List, Map}.
+import std.core.Option.Some.
+
+node(
+    kind: String,
+    text: String,
+    start: Int,
+    children: List[ProjectedExpressionNode],
+): ProjectedExpressionNode ->
+    ProjectedExpressionNode(kind, text, start, start + 1, children).
+
+binding(start: Int, source_start: Int): ProjectedExpressionNode ->
+    node(
+        "binding",
+        "<-",
+        start,
+        [node("binding-pattern", "value", start + 1, []), node("call", "load", source_start, [])],
+    ).
+
+authority(): PatternAuthorityIndex ->
+    authority_index(PatternAuthorityCatalog([], [])).
+
+@test
+pub direct_binding_seeds_and_reuses_source_type(): Bool ->
+    let value = binding(20, 30);
+    let facts = pattern_fact_index([InferredTypeFact(2, Some("Int"), 30)]);
+    let cache = Map[Int, PatternSeedCacheEntry]();
+    binding_seeds(value, 0, facts, authority(), cache) == [PatternTypeSeed(1, 21, "Int")]
+        and binding_seeds(value, 0, facts, authority(), cache) == [PatternTypeSeed(1, 21, "Int")].
+
+@test
+pub grouped_bindings_type_their_shared_fallback(): Bool ->
+    let first = binding(20, 30);
+    let second = binding(40, 50);
+    let failure = node("binding-pattern", "failure", 70, []);
+    let pattern = node("constructor-pattern", "Err", 69, [failure]);
+    let fallback = node("fallback", "else", 60, [node("clause", "->", 68, [pattern])]);
+    let value = node("let-refutable", "when", 10, [first, second, fallback]);
+    let facts =
+        pattern_fact_index(
+            [
+                InferredTypeFact(3, Some("Result[Int, String]"), 30),
+                InferredTypeFact(6, Some("Result[Int, String]"), 50),
+            ],
+        );
+    let cache = Map[Int, PatternSeedCacheEntry]();
+    let_refutable_seeds(value, 0, facts, authority(), cache) == [PatternTypeSeed(10, 70, "String")]
+        and let_refutable_seeds(value, 0, facts, authority(), cache) == [PatternTypeSeed(10, 70, "String")].
+
+@test
+pub grouped_bindings_reject_incomplete_or_mixed_sources(): Bool ->
+    let first = binding(20, 30);
+    let second = binding(40, 50);
+    let fallback = node("fallback", "else", 60, []);
+    let facts =
+        pattern_fact_index(
+            [
+                InferredTypeFact(3, Some("Result[Int, String]"), 30),
+                InferredTypeFact(6, Some("Option[Int]"), 50),
+            ],
+        );
+    let_refutable_seeds(
+    node("let-refutable", "when", 10, [first, second, fallback]),
+    0,
+    facts,
+    authority(),
+    Map[Int, PatternSeedCacheEntry](),
+) == []
+        and let_refutable_seeds(
+    node("let-refutable", "when", 10, [first]),
+    0,
+    facts,
+    authority(),
+    Map[Int, PatternSeedCacheEntry](),
+) == [].

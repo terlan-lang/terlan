@@ -1,0 +1,111 @@
+/**
+ * Derives seeds for direct and grouped refutable pattern bindings.
+ */
+module self_host.ProjectedPatternRefutableSeeds.
+
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedPatternBindingSyntax.{PatternAuthorityIndex, PatternFactIndex, PatternSeedCacheEntry, PatternSeedInput, PatternTypeSeed, RefutableSources}.
+import self_host.ProjectedPatternCaseSeeds.{clauses_seeds, subject_type}.
+import self_host.ProjectedPatternPayloadSeeds.pattern_seeds.
+import self_host.ProjectedPatternPlanSupport.node_size.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+pub binding_seeds(
+    value: ProjectedExpressionNode,
+    node_id: Int,
+    facts: PatternFactIndex,
+    catalog: PatternAuthorityIndex,
+    cache: Map[Int, PatternSeedCacheEntry],
+): List[PatternTypeSeed] ->
+    when {
+        [pattern_node, source] <- value.children;
+        Some(source_type) <- subject_type(source, node_id + 1 + node_size(pattern_node), facts)
+    } else {
+        _ -> List[PatternTypeSeed]()
+    };
+    (let key = String.concat(["binding:", source_type]);
+case cache.get(node_id) {
+    Some(entry) where entry.key == key -> entry.seeds;
+    _ ->
+        let seeds = pattern_seeds(PatternSeedInput(pattern_node, node_id + 1, source_type, catalog));
+        let _cached = cache.put(node_id, PatternSeedCacheEntry(key, seeds));
+        seeds
+}).
+
+refutable_source_types(
+    values: List[ProjectedExpressionNode],
+    node_id: Int,
+    facts: PatternFactIndex,
+): RefutableSources ->
+    case values {
+        [] -> RefutableSources([], false);
+        [value | rest] ->
+            if {
+                value.kind == "fallback" -> RefutableSources([], true);
+                value.kind != "binding" -> refutable_source_types(rest, node_id + node_size(value), facts);
+                true -> case value.children {
+                    [pattern_node, source] ->
+                        let remaining = refutable_source_types(rest, node_id + node_size(value), facts);
+                        case subject_type(source, node_id + 1 + node_size(pattern_node), facts) {
+                            Some(source_type) ->
+                                RefutableSources(
+                                    [source_type | remaining.values],
+                                    remaining.complete,
+                                );
+                            None -> RefutableSources(remaining.values, false)
+                        };
+                    _ -> RefutableSources([], false)
+                }
+            }
+    }.
+
+same_source_type(values: List[String], current: Option[String]): Option[String] ->
+    case values {
+        [] -> current;
+        [value | rest] ->
+            case current {
+                None -> same_source_type(rest, Some(value));
+                Some(name) where name == value -> same_source_type(rest, current);
+                Some(_) -> None
+            }
+    }.
+
+refutable_fallback_seeds(
+    values: List[ProjectedExpressionNode],
+    node_id: Int,
+    source_type: String,
+    catalog: PatternAuthorityIndex,
+): List[PatternTypeSeed] ->
+    case values {
+        [] -> List[PatternTypeSeed]();
+        [value | rest] ->
+            if {
+                value.kind == "fallback" -> clauses_seeds(value.children, node_id + 1, source_type, catalog);
+                true -> refutable_fallback_seeds(rest, node_id + node_size(value), source_type, catalog)
+            }
+    }.
+
+pub let_refutable_seeds(
+    value: ProjectedExpressionNode,
+    node_id: Int,
+    facts: PatternFactIndex,
+    catalog: PatternAuthorityIndex,
+    cache: Map[Int, PatternSeedCacheEntry],
+): List[PatternTypeSeed] ->
+    let sources = refutable_source_types(value.children, node_id + 1, facts);
+    when {
+        true <- sources.complete;
+        Some(source_type) <- same_source_type(sources.values, None)
+    } else {
+        _ -> List[PatternTypeSeed]()
+    };
+    (let key = String.concat(["let-refutable:", source_type]);
+case cache.get(node_id) {
+    Some(entry) where entry.key == key -> entry.seeds;
+    _ ->
+        let seeds = refutable_fallback_seeds(value.children, node_id + 1, source_type, catalog);
+        let _cached = cache.put(node_id, PatternSeedCacheEntry(key, seeds));
+        seeds
+}).

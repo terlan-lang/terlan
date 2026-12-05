@@ -25,7 +25,7 @@ clause_seeds(
         [] -> []
     }.
 
-clauses_seeds(
+pub clauses_seeds(
     values: List[ProjectedExpressionNode],
     node_id: Int,
     source_type: String,
@@ -105,7 +105,7 @@ tuple_subject_type(
         }
     }.
 
-subject_type(
+pub subject_type(
     value: ProjectedExpressionNode,
     node_id: Int,
     facts: PatternFactIndex,
