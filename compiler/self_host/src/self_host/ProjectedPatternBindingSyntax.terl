@@ -1,0 +1,155 @@
+/**
+ * Shared data contracts for projected pattern binding plans.
+ */
+module self_host.ProjectedPatternBindingSyntax.
+
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedPatternAuthority.{PatternConstructorContract, PatternRecordContract}.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+
+pub struct PatternTypeSeed {
+    node_id: Int,
+    byte_offset: Int,
+    type_name: String,
+}.
+
+pub constructor PatternTypeSeed {
+    (node_id: Int, byte_offset: Int, type_name: String): PatternTypeSeed ->
+        PatternTypeSeed {node_id: node_id, byte_offset: byte_offset, type_name: type_name}
+}.
+
+pub struct PatternSite {
+    node: ProjectedExpressionNode,
+    node_id: Int,
+}.
+
+pub constructor PatternSite {
+    (node: ProjectedExpressionNode, node_id: Int): PatternSite ->
+        PatternSite {node: node, node_id: node_id}
+}.
+
+pub struct PatternAuthorityIndex {
+    constructors_by_name: Map[String, List[PatternConstructorContract]],
+    records_by_name: Map[String, PatternRecordContract],
+    type_bases: Map[String, String],
+    generic_arguments_by_type: Map[String, List[String]],
+    list_elements_by_type: Map[String, Option[String]],
+    tuple_elements_by_type: Map[String, Option[List[String]]],
+}.
+
+pub constructor PatternAuthorityIndex {
+    (constructors_by_name: Map[String, List[PatternConstructorContract]], records_by_name: Map[String, PatternRecordContract], type_bases: Map[String, String], generic_arguments_by_type: Map[String, List[String]], list_elements_by_type: Map[String, Option[String]], tuple_elements_by_type: Map[String, Option[List[String]]]): PatternAuthorityIndex ->
+        PatternAuthorityIndex {
+            constructors_by_name: constructors_by_name,
+            records_by_name: records_by_name,
+            type_bases: type_bases,
+            generic_arguments_by_type: generic_arguments_by_type,
+            list_elements_by_type: list_elements_by_type,
+            tuple_elements_by_type: tuple_elements_by_type,
+        }
+}.
+
+pub struct PatternSeedCacheEntry {
+    key: String,
+    seeds: List[PatternTypeSeed],
+}.
+
+pub constructor PatternSeedCacheEntry {
+    (key: String, seeds: List[PatternTypeSeed]): PatternSeedCacheEntry ->
+        PatternSeedCacheEntry {key: key, seeds: seeds}
+}.
+
+pub struct PatternPlan {
+    sites: List[PatternSite],
+    authority: Option[PatternAuthorityIndex],
+    seed_cache: Map[Int, PatternSeedCacheEntry],
+}.
+
+pub constructor PatternPlan {
+    (sites: List[PatternSite]): PatternPlan ->
+        PatternPlan {sites: sites, authority: None, seed_cache: Map[Int, PatternSeedCacheEntry]()};
+
+    (sites: List[PatternSite], authority: PatternAuthorityIndex): PatternPlan ->
+        PatternPlan {
+            sites: sites,
+            authority: Some(authority),
+            seed_cache: Map[Int, PatternSeedCacheEntry](),
+        }
+}.
+
+pub struct PatternPlanScan {
+    next_id: Int,
+    sites: List[PatternSite],
+}.
+
+pub constructor PatternPlanScan {
+    (next_id: Int, sites: List[PatternSite]): PatternPlanScan ->
+        PatternPlanScan {next_id: next_id, sites: sites}
+}.
+
+pub struct RefutableSources {
+    values: List[String],
+    complete: Bool,
+}.
+
+pub constructor RefutableSources {
+    (values: List[String], complete: Bool): RefutableSources ->
+        RefutableSources {values: values, complete: complete}
+}.
+
+pub struct PatternSeedInput {
+    pattern_node: ProjectedExpressionNode,
+    node_id: Int,
+    source_type: String,
+    catalog: PatternAuthorityIndex,
+}.
+
+pub constructor PatternSeedInput {
+    (pattern_node: ProjectedExpressionNode, node_id: Int, source_type: String, catalog: PatternAuthorityIndex): PatternSeedInput ->
+        PatternSeedInput {
+            pattern_node: pattern_node,
+            node_id: node_id,
+            source_type: source_type,
+            catalog: catalog,
+        }
+}.
+
+pub struct PatternMergeIndex {
+    seeds_by_node: Map[Int, PatternTypeSeed],
+    seeds_by_offset: Map[Int, PatternTypeSeed],
+    fact_nodes: Map[Int, Bool],
+}.
+
+pub constructor PatternMergeIndex {
+    (seeds_by_node: Map[Int, PatternTypeSeed], seeds_by_offset: Map[Int, PatternTypeSeed], fact_nodes: Map[Int, Bool]): PatternMergeIndex ->
+        PatternMergeIndex {
+            seeds_by_node: seeds_by_node,
+            seeds_by_offset: seeds_by_offset,
+            fact_nodes: fact_nodes,
+        }
+}.
+
+pub struct PatternFactIndex {
+    by_node: Map[Int, String],
+    by_offset: Map[Int, InferredTypeFact],
+    declared_by_offset: Map[Int, String],
+    lexical_by_offset: Map[Int, String],
+    reference_nodes: Map[Int, Int],
+    fact_nodes: Map[Int, Bool],
+    values: List[InferredTypeFact],
+}.
+
+pub constructor PatternFactIndex {
+    (by_node: Map[Int, String], by_offset: Map[Int, InferredTypeFact], declared_by_offset: Map[Int, String], lexical_by_offset: Map[Int, String], reference_nodes: Map[Int, Int], fact_nodes: Map[Int, Bool], values: List[InferredTypeFact]): PatternFactIndex ->
+        PatternFactIndex {
+            by_node: by_node,
+            by_offset: by_offset,
+            declared_by_offset: declared_by_offset,
+            lexical_by_offset: lexical_by_offset,
+            reference_nodes: reference_nodes,
+            fact_nodes: fact_nodes,
+            values: values,
+        }
+}.

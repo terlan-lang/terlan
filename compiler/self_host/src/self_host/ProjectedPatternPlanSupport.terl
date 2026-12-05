@@ -1,0 +1,37 @@
+/**
+ * Shared list and node-numbering operations for pattern plans.
+ */
+module self_host.ProjectedPatternPlanSupport.
+
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import std.collections.List.
+
+pub append[T](left: List[T], right: List[T]): List[T] ->
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
+
+pub reverse_at[T](values: List[T], output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
+
+pub reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
+
+pub prepend_reversed[T](values: List[T], output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] -> prepend_reversed(rest, [value | output])
+    }.
+
+pub node_size(value: ProjectedExpressionNode): Int ->
+    1 + nodes_size(value.children).
+
+pub nodes_size(values: List[ProjectedExpressionNode]): Int ->
+    case values {
+        [] -> 0;
+        [value | rest] -> node_size(value) + nodes_size(rest)
+    }.
