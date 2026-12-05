@@ -73,23 +73,25 @@ append_diagnostic(
     }.
 
 @pure
+compile_one(compiled: BackendModule, rest: List[String], state: BundleState): BundleState ->
+    let duplicate = compiled.module_name != "" and contains_module(state.modules, compiled.module_name);
+    let interfaces = append_interface(compiled, duplicate, state.interfaces);
+    let diagnostics = append_diagnostic(compiled, duplicate, state.diagnostics);
+    compile_at(
+        rest,
+        BundleState(
+            state.valid and compiled.valid and not duplicate,
+            [compiled | state.modules],
+            interfaces,
+            diagnostics,
+        ),
+    ).
+
+@pure
 compile_at(values: List[String], state: BundleState): BundleState ->
     case values {
         [] -> state;
-        [source | rest] ->
-            let compiled = Compiler.compile(source);
-            let duplicate = compiled.module_name != "" and contains_module(state.modules, compiled.module_name);
-            let interfaces = append_interface(compiled, duplicate, state.interfaces);
-            let diagnostics = append_diagnostic(compiled, duplicate, state.diagnostics);
-            compile_at(
-                rest,
-                BundleState(
-                    state.valid and compiled.valid and not duplicate,
-                    [compiled | state.modules],
-                    interfaces,
-                    diagnostics,
-                ),
-            )
+        [source | rest] -> compile_one(Compiler.compile(source), rest, state)
     }.
 
 /**
