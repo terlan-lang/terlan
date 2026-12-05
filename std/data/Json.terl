@@ -548,21 +548,12 @@ json_hex_digit(value: Int): String ->
 
 @pure
 json_control_escape(value: Int): String ->
-    String.append(
-        "\\u00",
-        String.append(json_hex_digit(value / 16), json_hex_digit(value - value / 16 * 16)),
-    ).
+    "\\u00".append(json_hex_digit(value / 16)).append(json_hex_digit(value - value / 16 * 16)).
 
 @pure
 json_escape_at(value: String, index: Int, start: Int, output: String): String ->
     if {
-        index == value.byte_size() -> String.append(
-            "\"",
-            String.append(
-                output,
-                String.append(value.utf8_slice(start, value.byte_size() - start), "\""),
-            ),
-        );
+        index == value.byte_size() -> "\"".append(output).append(value.utf8_slice(start, value.byte_size() - start)).append("\"");
         true -> let byte = value.utf8_byte_at(index);
         if {
             byte != 34 and byte != 92 and byte >= 32 -> json_escape_at(value, index + 1, start, output);
@@ -573,12 +564,7 @@ json_escape_at(value: String, index: Int, start: Int, output: String): String ->
                     byte == 92 -> "\\\\";
                     true -> json_control_escape(byte)
                 };
-            json_escape_at(
-                value,
-                index + 1,
-                index + 1,
-                String.append(output, String.append(prefix, escaped)),
-            )
+            json_escape_at(value, index + 1, index + 1, output.append(prefix.append(escaped)))
         }
     }.
 
