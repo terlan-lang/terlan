@@ -1,80 +1,66 @@
-/** Tooling-document projection for structural readability rules. */
+/**
+ * Tooling-document projection for structural readability rules.
+ */
 module self_host.SelfHostLintReadabilityDocument.
 
-import std.core.Option.{None, Some}.
 import self_host.ProjectedBodySyntax.ProjectedBody.
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.SelfHostLintReadability.
 import self_host.SelfHostToolingDocument.ToolingDocument.
+import std.core.Option.{None, Some}.
 
-first_children(
-    values: List[ProjectedExpressionNode],
-    depth: Int,
-): Option[{Int, Int}] ->
+first_children(values: List[ProjectedExpressionNode], depth: Int): List[{Int, Int}] ->
     case values {
-        [] -> None;
+        [] -> [];
         [value | rest] ->
             case first_deep(value, depth) {
-                Some(found) -> Some(found);
-                None -> first_children(rest, depth)
+                [found] -> [found];
+                _ -> first_children(rest, depth)
             }
     }.
 
-skip_pattern_child(
-    values: List[ProjectedExpressionNode],
-    depth: Int,
-): Option[{Int, Int}] ->
+skip_pattern_child(values: List[ProjectedExpressionNode], depth: Int): List[{Int, Int}] ->
     case values {
-        [] -> None;
+        [] -> [];
         [_pattern | expressions] -> first_children(expressions, depth)
     }.
 
-lambda_body(
-    values: List[ProjectedExpressionNode],
-    depth: Int,
-): Option[{Int, Int}] ->
+lambda_body(values: List[ProjectedExpressionNode], depth: Int): List[{Int, Int}] ->
     case values {
         [_parameters, body] -> first_deep(body, depth);
-        _ -> None
+        _ -> []
     }.
 
-let_children(
-    values: List[ProjectedExpressionNode],
-    depth: Int,
-): Option[{Int, Int}] ->
+let_children(values: List[ProjectedExpressionNode], depth: Int): List[{Int, Int}] ->
     case values {
         [_pattern, bound, continuation] ->
             case first_deep(bound, depth) {
-                Some(found) -> Some(found);
-                None -> first_deep(continuation, depth)
+                [found] -> [found];
+                _ -> first_deep(continuation, depth)
             };
         _ -> first_children(values, depth)
     }.
 
-/** Finds the first expression deeper than the native threshold of eight. */
-first_deep(
-    value: ProjectedExpressionNode,
-    depth: Int,
-): Option[{Int, Int}] ->
+/**
+ * Finds the first expression deeper than the native threshold of eight.
+ */
+first_deep(value: ProjectedExpressionNode, depth: Int): List[{Int, Int}] ->
     if {
-        value.kind == "clause"
-            or value.kind == "binding" ->
-            skip_pattern_child(value.children, depth);
-        value.kind == "named-argument" ->
-            first_children(value.children, depth);
+        value.kind == "clause" or value.kind == "binding" -> skip_pattern_child(value.children, depth);
+        value.kind == "named-argument" -> first_children(value.children, depth);
         value.kind == "parameters"
             or value.kind == "parameter"
             or value.kind == "patterns"
-            or value.kind == "pattern" -> None;
-        depth > 8 -> Some({value.start_byte, depth});
+            or value.kind == "pattern" -> [];
+        depth > 8 -> [{value.start_byte, depth}];
         value.kind == "lambda" -> lambda_body(value.children, depth + 1);
         value.kind == "let" -> let_children(value.children, depth + 1);
         true -> first_children(value.children, depth + 1)
     }.
 
-body_fact(value: ProjectedBody): Option[{Int, Int}] ->
+body_fact(value: ProjectedBody): List[{Int, Int}] ->
     case value.expression.node {
-        None -> None;
+        None -> [];
         Some(expression) -> first_deep(expression, 1)
     }.
 
@@ -83,20 +69,23 @@ body_facts(values: List[ProjectedBody]): List[{Int, Int}] ->
         [] -> [];
         [value | rest] ->
             case body_fact(value) {
-                None -> body_facts(rest);
-                Some(found) -> [found | body_facts(rest)]
+                [found] -> [found | body_facts(rest)];
+                _ -> body_facts(rest)
             }
     }.
 
-/** Produces at most one depth finding for each callable body. */
+/**
+ * Produces at most one depth finding for each callable body.
+ */
 pub deep_expression_facts(value: ToolingDocument): List[{Int, Int}] ->
     if {
-        value.valid and value.frontend.bodies.valid ->
-            body_facts(value.frontend.bodies.values);
+        value.valid and value.frontend.bodies.valid -> body_facts(value.frontend.bodies.values);
         true -> []
     }.
 
-/** Runs TL0002 from the Terlan-owned tooling document. */
+/**
+ * Runs TL0002 from the Terlan-owned tooling document.
+ */
 @pure
 pub diagnostics(
     path: String,

@@ -93,6 +93,13 @@ message(lexical_valid: Bool, frontend: ProjectedFrontendModule): String ->
         true -> "ok"
     }.
 
+@pure
+document_message(lossless: Bool, lexical_valid: Bool, frontend: ProjectedFrontendModule): String ->
+    if {
+        lossless -> message(lexical_valid, frontend);
+        true -> "tooling token reconstruction is not lossless"
+    }.
+
 /**
  * Lexes and projects source exactly once while retaining every source byte.
  */
@@ -110,10 +117,7 @@ pub build(source: String): ToolingDocument ->
         lexed.tokens,
         tokens,
         frontend,
-        if {
-            lossless -> message(lexed.valid, frontend);
-            true -> "tooling token reconstruction is not lossless"
-        },
+        document_message(lossless, lexed.valid, frontend),
     ).
 
 /**
