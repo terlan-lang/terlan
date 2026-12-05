@@ -158,6 +158,36 @@ pub(super) fn lower_owned_expr_with_yields(
         }
     }
 
+    if let Some(inner) = suspending_short_circuit_identity_cast(expr, suspending_functions) {
+        return lower_owned_expr_with_yields(
+            inner,
+            YieldLoweringScope {
+                param_names,
+                params,
+                param_types,
+                param_core_types,
+                completion,
+            },
+            &YieldLoweringEnvironment {
+                functions,
+                function_types,
+                function_core_types,
+                constructors,
+                suspending_functions,
+                terminal_profiles,
+                dynamic_profiles,
+                module,
+                function,
+                arity,
+                return_type,
+            },
+            &mut YieldLoweringState {
+                ordinal,
+                stable_ids,
+            },
+        );
+    }
+
     let is_terminal = |name: &str, call_arity: usize| {
         functions
             .get(&(name.to_string(), call_arity))
@@ -840,6 +870,32 @@ pub(super) fn lower_owned_expr_with_yields(
         }
     };
     Ok((complete(value, completion, params)?, Vec::new()))
+}
+
+/// Removes only the checked identity cast that can wrap an effectful Boolean
+/// short circuit. The established short-circuit lowerer then retains source
+/// ordering and continuation captures without treating the cast as a lexical
+/// barrier.
+fn suspending_short_circuit_identity_cast(
+    expr: &CoreExpr,
+    suspending_functions: &HashSet<(String, usize)>,
+) -> Option<CoreExpr> {
+    let CoreExpr::Cast {
+        expr: inner,
+        target_type: CoreType::Bool,
+    } = expr
+    else {
+        return None;
+    };
+    let CoreExpr::BinaryOp { operator, .. } = inner.as_ref() else {
+        return None;
+    };
+    if !matches!(operator.as_str(), "and" | "or")
+        || (!contains_process_yield(inner) && !expr_calls_suspending(inner, suspending_functions))
+    {
+        return None;
+    }
+    Some(inner.as_ref().clone())
 }
 #[path = "control/prepared_call.rs"]
 mod prepared_call;

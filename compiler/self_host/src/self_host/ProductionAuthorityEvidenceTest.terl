@@ -7,7 +7,7 @@ import self_host.ProductionAuthorityEvidence.
 import std.core.String.
 
 @pure
-complete(schema: String, tooling: String, extra: String): String ->
+pub complete(schema: String, tooling: String, extra: String): String ->
     String.concat(
         [
             "schema\t",
