@@ -1,0 +1,212 @@
+/**
+ * Fact selection and lexical-type indexing for projected pattern plans.
+ */
+module self_host.ProjectedPatternFactIndex.
+
+import self_host.ProjectedBindingSyntax.BindingReference.
+import self_host.ProjectedPatternBindingSyntax.PatternFactIndex.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+pub type_base(value: String): String ->
+    let text = String.trim(value);
+    type_base_at(text, 0, 0).
+
+type_base_at(value: String, index: Int, start: Int): String ->
+    if {
+        index == value.byte_size() -> value.utf8_slice(start, index - start);
+        value.utf8_byte_at(index) == 91 -> value.utf8_slice(start, index - start);
+        value.utf8_byte_at(index) == 46 -> type_base_at(value, index + 1, index + 1);
+        true -> type_base_at(value, index + 1, start)
+    }.
+
+pub preferred_fact_type(current: String, candidate: String): String ->
+    if {
+        current == candidate -> current;
+        current == "_" -> candidate;
+        candidate == "_" -> current;
+        type_base(current) == type_base(candidate) and candidate.byte_size() > current.byte_size() -> candidate;
+        true -> current
+    }.
+
+candidate_is_preferred(current: String, candidate: String): Bool ->
+    preferred_fact_type(current, candidate) == candidate and current != candidate.
+
+pub selected_offset_fact(
+    current: Option[InferredTypeFact],
+    candidate: InferredTypeFact,
+    candidate_type: String,
+): InferredTypeFact ->
+    when {
+        Some(value) <- current;
+        Some(current_type) <- value.type_name
+    } else {
+        _ -> candidate
+    };
+    if {
+        current_type == candidate_type -> if {
+            value.node_id < candidate.node_id -> candidate;
+            true -> value
+        };
+        current_type != "_" and candidate_type == "_" -> value;
+        current_type == "_" and candidate_type != "_" -> candidate;
+        candidate_is_preferred(current_type, candidate_type) -> candidate;
+        candidate_is_preferred(candidate_type, current_type) -> value;
+        value.node_id < candidate.node_id -> candidate;
+        true -> value
+    }.
+
+insert_declared_fact(
+    value: InferredTypeFact,
+    type_name: String,
+    declared_by_offset: Map[Int, String],
+): Map[Int, String] ->
+    let _inserted = declared_by_offset.put(value.byte_offset, type_name);
+    declared_by_offset.
+
+index_declared_fact(
+    value: InferredTypeFact,
+    type_name: String,
+    declared_by_offset: Map[Int, String],
+): Map[Int, String] ->
+    if {
+        value.node_id < 0 and declared_by_offset.get(value.byte_offset) == None -> insert_declared_fact(value, type_name, declared_by_offset);
+        true -> declared_by_offset
+    }.
+
+index_facts(
+    values: List[InferredTypeFact],
+    by_node: Map[Int, String],
+    by_offset: Map[Int, InferredTypeFact],
+    declared_by_offset: Map[Int, String],
+    reference_nodes: Map[Int, Int],
+    fact_nodes: Map[Int, Bool],
+): PatternFactIndex ->
+    case values {
+        [] ->
+            PatternFactIndex(
+                by_node,
+                by_offset,
+                declared_by_offset,
+                Map[Int, String](),
+                reference_nodes,
+                fact_nodes,
+                values,
+            );
+        [value | rest] ->
+            let _fact_node_inserted = fact_nodes.put(value.node_id, true);
+            let current_reference =
+                case reference_nodes.get(value.byte_offset) {
+                    None -> -1;
+                    Some(node_id) -> node_id
+                };
+            let _reference_inserted =
+                reference_nodes
+                    .put(
+                        value.byte_offset,
+                        if {
+                            value.node_id > current_reference -> value.node_id;
+                            true -> current_reference
+                        },
+                    );
+            case value.type_name {
+                None ->
+                    index_facts(
+                        rest,
+                        by_node,
+                        by_offset,
+                        declared_by_offset,
+                        reference_nodes,
+                        fact_nodes,
+                    );
+                Some(type_name) ->
+                    let selected_node_type =
+                        case by_node.get(value.node_id) {
+                            None -> type_name;
+                            Some(current) -> preferred_fact_type(current, type_name)
+                        };
+                    let selected = selected_offset_fact(by_offset.get(value.byte_offset), value, type_name);
+                    let _node_inserted = by_node.put(value.node_id, selected_node_type);
+                    let _offset_inserted = by_offset.put(value.byte_offset, selected);
+                    index_facts(
+                        rest,
+                        by_node,
+                        by_offset,
+                        index_declared_fact(value, type_name, declared_by_offset),
+                        reference_nodes,
+                        fact_nodes,
+                    )
+            }
+    }.
+
+pub pattern_fact_index(values: List[InferredTypeFact]): PatternFactIndex ->
+    let indexed =
+        index_facts(
+            values,
+            Map[Int, String](),
+            Map[Int, InferredTypeFact](),
+            Map[Int, String](),
+            Map[Int, Int](),
+            Map[Int, Bool](),
+        );
+    PatternFactIndex(
+        indexed.by_node,
+        indexed.by_offset,
+        indexed.declared_by_offset,
+        Map[Int, String](),
+        indexed.reference_nodes,
+        indexed.fact_nodes,
+        values,
+    ).
+
+pub fact_type(node_id: Int, index: PatternFactIndex): Option[String] ->
+    index.by_node.get(node_id).
+
+pub fact_type_at_offset(byte_offset: Int, index: PatternFactIndex): Option[String] ->
+    case index.by_offset.get(byte_offset) {
+        None -> None;
+        Some(value) -> value.type_name
+    }.
+
+pub lexical_declaration_type(declaration_offset: Int, facts: PatternFactIndex): Option[String] ->
+    case facts.declared_by_offset.get(declaration_offset) {
+        Some(type_name) -> Some(type_name);
+        None -> fact_type_at_offset(declaration_offset, facts)
+    }.
+
+lexical_types_at(
+    values: List[BindingReference],
+    facts: PatternFactIndex,
+    output: Map[Int, String],
+): Map[Int, String] ->
+    case values {
+        [] -> output;
+        [value | rest] ->
+            when {
+                Some(declaration_offset) <- value.declaration_offset;
+                Some(type_name) <- lexical_declaration_type(declaration_offset, facts)
+            } else {
+                _ -> lexical_types_at(rest, facts, output)
+            };
+            if {
+                type_name != "_" -> let _inserted = output.put(value.byte_offset, type_name);
+                lexical_types_at(rest, facts, output);
+                true -> lexical_types_at(rest, facts, output)
+            }
+    }.
+
+pub with_lexical_types(
+    facts: PatternFactIndex,
+    references: List[BindingReference],
+): PatternFactIndex ->
+    PatternFactIndex(
+        facts.by_node,
+        facts.by_offset,
+        facts.declared_by_offset,
+        lexical_types_at(references, facts, Map[Int, String]()),
+        facts.reference_nodes,
+        facts.fact_nodes,
+        facts.values,
+    ).

@@ -1,0 +1,63 @@
+/**
+ * Fact-selection and lexical-index regressions for projected pattern plans.
+ */
+module self_host.ProjectedPatternFactIndexTest.
+
+import self_host.ProjectedBindingSyntax.BindingReference.
+import self_host.ProjectedPatternFactIndex.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import std.core.Option.{None, Some}.
+
+@test
+pub type_selection_prefers_concrete_specializations(): Bool ->
+    ProjectedPatternFactIndex.type_base("  pkg.Box[Int]  ") == "Box"
+        and ProjectedPatternFactIndex.preferred_fact_type("_", "Int") == "Int"
+        and ProjectedPatternFactIndex.preferred_fact_type("Int", "_") == "Int"
+        and ProjectedPatternFactIndex.preferred_fact_type("Box", "Box[String]") == "Box[String]"
+        and ProjectedPatternFactIndex.preferred_fact_type("Int", "String") == "Int".
+
+@test
+pub offset_selection_prefers_specific_and_recent_facts(): Bool ->
+    let unknown = InferredTypeFact(1, None, 10);
+    let generic = InferredTypeFact(2, Some("Box"), 10);
+    let concrete = InferredTypeFact(3, Some("Box[Int]"), 10);
+    let recent = InferredTypeFact(4, Some("Box[Int]"), 10);
+    ProjectedPatternFactIndex.selected_offset_fact(None, generic, "Box") == generic
+        and ProjectedPatternFactIndex.selected_offset_fact(Some(unknown), generic, "Box") == generic
+        and ProjectedPatternFactIndex.selected_offset_fact(Some(generic), concrete, "Box[Int]") == concrete
+        and ProjectedPatternFactIndex.selected_offset_fact(Some(concrete), recent, "Box[Int]") == recent.
+
+@test
+pub fact_index_preserves_declarations_and_best_types(): Bool ->
+    let declared = InferredTypeFact(-1, Some("List[Int]"), 5);
+    let general = InferredTypeFact(1, Some("List"), 10);
+    let concrete = InferredTypeFact(2, Some("List[String]"), 10);
+    let absent = InferredTypeFact(3, None, 20);
+    let facts = ProjectedPatternFactIndex.pattern_fact_index([declared, general, concrete, absent]);
+    ProjectedPatternFactIndex.fact_type(-1, facts) == Some("List[Int]")
+        and ProjectedPatternFactIndex.fact_type_at_offset(10, facts) == Some("List[String]")
+        and ProjectedPatternFactIndex.fact_type_at_offset(99, facts) == None
+        and ProjectedPatternFactIndex.lexical_declaration_type(5, facts) == Some("List[Int]")
+        and ProjectedPatternFactIndex.lexical_declaration_type(10, facts) == Some("List[String]")
+        and facts.reference_nodes.get(10) == Some(2)
+        and facts.fact_nodes.get(3) == Some(true).
+
+@test
+pub lexical_rebasing_indexes_only_resolved_concrete_references(): Bool ->
+    let concrete = InferredTypeFact(-1, Some("Int"), 5);
+    let unknown = InferredTypeFact(-2, Some("_"), 6);
+    let facts = ProjectedPatternFactIndex.pattern_fact_index([concrete, unknown]);
+    let enriched =
+        ProjectedPatternFactIndex.with_lexical_types(
+            facts,
+            [
+                BindingReference("value", 20, Some(5)),
+                BindingReference("unknown", 21, Some(6)),
+                BindingReference("missing", 22, Some(99)),
+                BindingReference("unbound", 23, None),
+            ],
+        );
+    enriched.lexical_by_offset.get(20) == Some("Int")
+        and enriched.lexical_by_offset.get(21) == None
+        and enriched.lexical_by_offset.get(22) == None
+        and enriched.lexical_by_offset.get(23) == None.
