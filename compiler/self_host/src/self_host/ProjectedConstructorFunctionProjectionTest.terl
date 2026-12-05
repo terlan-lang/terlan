@@ -1,0 +1,102 @@
+/**
+ * Constructor-clause function projection contracts.
+ */
+module self_host.ProjectedConstructorFunctionProjectionTest.
+
+import self_host.BackendSyntax.BackendDeclaration.
+import self_host.ConstructorSyntax.{ConstructorClauseSyntax, ConstructorSyntax}.
+import self_host.ExpressionSyntax.{ExpressionParse, ExpressionSyntax, IntegerExpression}.
+import self_host.ProjectedBodySyntax.ProjectedBody.
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionResult.
+import self_host.Syntax.{ConstructorDeclaration, FunctionDeclaration, SyntaxSpan}.
+import self_host.TypeSyntax.{NamedType, TypeParse, TypeSyntax}.
+import self_host.TypedModuleSyntax.{ConstructorPayload, FunctionPayload}.
+import self_host.{FunctionSyntax, ProjectedConstructorFunctionProjection}.
+import std.collections.List.
+import std.core.Option.None.
+
+type_parse(): TypeParse ->
+    TypeParse(true, TypeSyntax(NamedType, "Widget", ["Widget"]), "").
+
+expression_parse(value: String): ExpressionParse ->
+    ExpressionParse(true, ExpressionSyntax(IntegerExpression, value, [value]), "").
+
+clause(value: String): ConstructorClauseSyntax ->
+    ConstructorClauseSyntax(true, [], type_parse(), expression_parse(value), "").
+
+body(head: String, span: SyntaxSpan): ProjectedBody ->
+    ProjectedBody(head, span, ProjectedExpressionResult(true, None, [], "")).
+
+constructor_declaration(
+    clauses: List[ConstructorClauseSyntax],
+    span: SyntaxSpan,
+): BackendDeclaration ->
+    BackendDeclaration(
+        ConstructorDeclaration,
+        "Widget",
+        "demo.Widget.Widget",
+        true,
+        "constructor Widget",
+        ConstructorPayload(ConstructorSyntax(true, "Widget", clauses, true, span, "")),
+        [],
+        [],
+        span,
+    ).
+
+function_declaration(span: SyntaxSpan): BackendDeclaration ->
+    BackendDeclaration(
+        FunctionDeclaration,
+        "run/0",
+        "demo.Widget.run/0",
+        true,
+        "pub run(): Widget -> 1",
+        FunctionPayload(
+            FunctionSyntax(
+                true,
+                "run",
+                "",
+                [],
+                [],
+                type_parse(),
+                true,
+                expression_parse("1"),
+                true,
+                false,
+                span,
+                "",
+            ),
+        ),
+        [],
+        [],
+        span,
+    ).
+
+@test
+pub projects_matching_constructor_clauses_in_order(): Bool ->
+    let span = SyntaxSpan(10, 40);
+    case ProjectedConstructorFunctionProjection.project(
+        constructor_declaration([clause("1"), clause("2")], span),
+        [body("other", SyntaxSpan(0, 5)), body("first", span), body("second", span)],
+    ) {
+        [first, second] ->
+            first.function.name == "Widget"
+                and first.function.is_public
+                and first.function.body.syntax.text == "1"
+                and first.body.declaration_head == "first"
+                and second.function.body.syntax.text == "2"
+                and second.body.declaration_head == "second";
+        _ -> false
+    }.
+
+@test
+pub empty_and_exhausted_constructor_inputs_project_nothing(): Bool ->
+    let span = SyntaxSpan(10, 40);
+    ProjectedConstructorFunctionProjection.project(
+    constructor_declaration([], span),
+    [body("value", span)],
+) == []
+        and ProjectedConstructorFunctionProjection.project(constructor_declaration([clause("1")], span), []) == [].
+
+@test
+pub non_constructor_declarations_project_nothing(): Bool ->
+    ProjectedConstructorFunctionProjection.project(function_declaration(SyntaxSpan(10, 40)), []) == [].

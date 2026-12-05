@@ -1,0 +1,84 @@
+/**
+ * Projects declared constructor clauses onto the ordinary function-planning contract.
+ */
+module self_host.ProjectedConstructorFunctionProjection.
+
+import self_host.BackendSyntax.{BackendDeclaration}.
+import self_host.ConstructorSyntax.{ConstructorClauseSyntax, ConstructorSyntax}.
+import self_host.FunctionSyntax.
+import self_host.ProjectedBodySyntax.{ProjectedBody}.
+import self_host.Syntax.{SyntaxSpan}.
+import self_host.TypeSyntax.{TypeParse}.
+import self_host.TypedModuleSyntax.{ConstructorPayload}.
+import std.collections.List.
+
+pub struct ConstructorFunctionProjection {
+    function: FunctionSyntax,
+    body: ProjectedBody,
+}.
+
+pub constructor ConstructorFunctionProjection {
+    (function: FunctionSyntax, body: ProjectedBody): ConstructorFunctionProjection ->
+        ConstructorFunctionProjection {function: function, body: body}
+}.
+
+clause_function(
+    constructor_value: ConstructorSyntax,
+    clause: ConstructorClauseSyntax,
+): FunctionSyntax ->
+    FunctionSyntax(
+        valid = clause.valid,
+        name = constructor_value.name,
+        parameters = "",
+        typed_parameters = clause.parameters,
+        constraints = List[TypeParse](),
+        return_type = clause.return_type,
+        has_body = true,
+        body = clause.body,
+        is_public = constructor_value.is_public,
+        is_const = false,
+        span = constructor_value.span,
+        message = clause.message,
+    ).
+
+same_span(left: SyntaxSpan, right: SyntaxSpan): Bool ->
+    left.start_byte == right.start_byte and left.end_byte == right.end_byte.
+
+declaration_bodies(span: SyntaxSpan, values: List[ProjectedBody]): List[ProjectedBody] ->
+    case values {
+        [] -> List[ProjectedBody]();
+        [value | rest] ->
+            if {
+                same_span(span, value.span) -> [value | declaration_bodies(span, rest)];
+                true -> declaration_bodies(span, rest)
+            }
+    }.
+
+clause_projections(
+    constructor_value: ConstructorSyntax,
+    clauses: List[ConstructorClauseSyntax],
+    bodies: List[ProjectedBody],
+): List[ConstructorFunctionProjection] ->
+    case clauses {
+        [] -> List[ConstructorFunctionProjection]();
+        [clause | rest] ->
+            case bodies {
+                [] -> List[ConstructorFunctionProjection]();
+                [body | remaining] ->
+                    [ConstructorFunctionProjection(clause_function(constructor_value, clause), body) | clause_projections(constructor_value, rest, remaining)]
+            }
+    }.
+
+pub project(
+    declaration: BackendDeclaration,
+    bodies: List[ProjectedBody],
+): List[ConstructorFunctionProjection] ->
+    case declaration.payload {
+        ConstructorPayload(constructor_value) ->
+            clause_projections(
+                constructor_value,
+                constructor_value.clauses,
+                declaration_bodies(declaration.span, bodies),
+            );
+        _ -> List[ConstructorFunctionProjection]()
+    }.
