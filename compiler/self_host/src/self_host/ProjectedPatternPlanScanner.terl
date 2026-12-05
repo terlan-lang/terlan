@@ -1,0 +1,111 @@
+/**
+ * Indexes reusable fact-dependent pattern sites across projected bodies.
+ */
+module self_host.ProjectedPatternPlanScanner.
+
+import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedPatternAuthority.PatternAuthorityCatalog.
+import self_host.ProjectedPatternAuthorityIndex.authority_index.
+import self_host.ProjectedPatternBindingSyntax.{PatternAuthorityIndex, PatternFactIndex, PatternPlan, PatternPlanScan, PatternSeedCacheEntry, PatternSite, PatternTypeSeed}.
+import self_host.ProjectedPatternCaseSeeds.case_seeds.
+import self_host.ProjectedPatternPlanSupport.{prepend_reversed, reverse}.
+import self_host.ProjectedPatternRefutableSeeds.{binding_seeds, let_refutable_seeds}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+
+scan_plan_children_at(
+    values: List[ProjectedExpressionNode],
+    next_id: Int,
+    output: List[PatternSite],
+): PatternPlanScan ->
+    case values {
+        [] -> PatternPlanScan(next_id, output);
+        [value | rest] ->
+            let current = scan_plan_node_at(value, next_id, output);
+            scan_plan_children_at(rest, current.next_id, current.sites)
+    }.
+
+node_seeds(
+    value: ProjectedExpressionNode,
+    node_id: Int,
+    facts: PatternFactIndex,
+    catalog: PatternAuthorityIndex,
+    cache: Map[Int, PatternSeedCacheEntry],
+): List[PatternTypeSeed] ->
+    if {
+        value.kind == "case" -> case_seeds(value, node_id, facts, catalog, cache);
+        value.kind == "let-refutable" -> let_refutable_seeds(value, node_id, facts, catalog, cache);
+        value.kind == "binding" -> binding_seeds(value, node_id, facts, catalog, cache);
+        true -> []
+    }.
+
+pattern_site(value: ProjectedExpressionNode, node_id: Int): List[PatternSite] ->
+    if {
+        value.kind == "case" or value.kind == "let-refutable" or value.kind == "binding" -> [PatternSite(value, node_id)];
+        true -> List[PatternSite]()
+    }.
+
+scan_plan_node_at(
+    value: ProjectedExpressionNode,
+    node_id: Int,
+    output: List[PatternSite],
+): PatternPlanScan ->
+    scan_plan_children_at(
+        value.children,
+        node_id + 1,
+        prepend_reversed(pattern_site(value, node_id), output),
+    ).
+
+scan_plan_bodies_at(
+    values: List[ProjectedBody],
+    next_id: Int,
+    output: List[PatternSite],
+): PatternPlanScan ->
+    case values {
+        [] -> PatternPlanScan(next_id, output);
+        [value | rest] ->
+            case value.expression.node {
+                None -> scan_plan_bodies_at(rest, next_id, output);
+                Some(node) ->
+                    let current = scan_plan_node_at(node, next_id, output);
+                    scan_plan_bodies_at(rest, current.next_id, current.sites)
+            }
+    }.
+
+plan_seeds_at(
+    values: List[PatternSite],
+    facts: PatternFactIndex,
+    catalog: PatternAuthorityIndex,
+    cache: Map[Int, PatternSeedCacheEntry],
+    output: List[PatternTypeSeed],
+): List[PatternTypeSeed] ->
+    case values {
+        [] -> reverse(output);
+        [value | rest] ->
+            plan_seeds_at(
+                rest,
+                facts,
+                catalog,
+                cache,
+                prepend_reversed(
+                    node_seeds(value.node, value.node_id, facts, catalog, cache),
+                    output,
+                ),
+            )
+    }.
+
+pub plan_seeds(
+    plan: PatternPlan,
+    facts: PatternFactIndex,
+    catalog: PatternAuthorityIndex,
+): List[PatternTypeSeed] ->
+    plan_seeds_at(plan.sites, facts, catalog, plan.seed_cache, List[PatternTypeSeed]()).
+
+pub plan(bodies: ProjectedBodies): PatternPlan ->
+    let scanned = scan_plan_bodies_at(bodies.values, 0, List[PatternSite]());
+    PatternPlan(reverse(scanned.sites)).
+
+pub plan_with_catalog(bodies: ProjectedBodies, catalog: PatternAuthorityCatalog): PatternPlan ->
+    let scanned = scan_plan_bodies_at(bodies.values, 0, List[PatternSite]());
+    PatternPlan(reverse(scanned.sites), authority_index(catalog)).
