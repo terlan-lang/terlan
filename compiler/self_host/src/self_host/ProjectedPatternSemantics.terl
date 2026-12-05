@@ -150,6 +150,24 @@ clause_unreachable(state: CoverageState, clause: ProjectedPatternClause, key: St
     state.catch_all or not clause.has_guard and key != "" and contains(state.covered, key).
 
 @pure
+covered_after_clause(
+    state: CoverageState,
+    clause: ProjectedPatternClause,
+    key: String,
+): List[String] ->
+    if {
+        clause.has_guard -> state.covered;
+        true -> next_covered(state, key)
+    }.
+
+@pure
+unreachable_after_clause(state: CoverageState, unreachable: Bool, index: Int): Int ->
+    if {
+        unreachable -> already_unreachable(state, index);
+        true -> state.unreachable_clause
+    }.
+
+@pure
 advance_coverage(
     state: CoverageState,
     clause: ProjectedPatternClause,
@@ -158,19 +176,8 @@ advance_coverage(
     let key = covered_key(clause.pattern);
     let unreachable = clause_unreachable(state, clause, key);
     let catch_all = state.catch_all or not clause.has_guard and irrefutable(clause.pattern);
-    let covered =
-        if {
-            clause.has_guard -> state.covered;
-            true -> next_covered(state, key)
-        };
-    CoverageState(
-        catch_all,
-        covered,
-        if {
-            unreachable -> already_unreachable(state, index);
-            true -> state.unreachable_clause
-        },
-    ).
+    let covered = covered_after_clause(state, clause, key);
+    CoverageState(catch_all, covered, unreachable_after_clause(state, unreachable, index)).
 
 @pure
 coverage_state(
