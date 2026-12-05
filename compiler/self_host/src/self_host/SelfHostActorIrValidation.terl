@@ -40,24 +40,27 @@ contains_id(id: String, values: List[ActorContinuation]): Bool ->
     }.
 
 @pure
+duplicate_id_diagnostic(
+    value: ActorContinuation,
+    rest: List[ActorContinuation],
+): List[ActorIrDiagnostic] ->
+    if {
+        contains_id(value.id, rest) -> [
+            ActorIrDiagnostic(
+                "duplicate-continuation-id",
+                value.source_function,
+                value.entry_block,
+                "continuation identifiers must be unique within a module",
+            ),
+        ];
+        true -> List[ActorIrDiagnostic]()
+    }.
+
+@pure
 duplicate_ids(values: List[ActorContinuation]): List[ActorIrDiagnostic] ->
     case values {
         [] -> List[ActorIrDiagnostic]();
-        [value | rest] ->
-            append(
-                if {
-                    contains_id(value.id, rest) -> [
-                        ActorIrDiagnostic(
-                            "duplicate-continuation-id",
-                            value.source_function,
-                            value.entry_block,
-                            "continuation identifiers must be unique within a module",
-                        ),
-                    ];
-                    true -> List[ActorIrDiagnostic]()
-                },
-                duplicate_ids(rest),
-            )
+        [value | rest] -> append(duplicate_id_diagnostic(value, rest), duplicate_ids(rest))
     }.
 
 @pure
