@@ -206,6 +206,10 @@ jobs:
             --script-eval -- \
             "$BASE_REVISION" "$HEAD_REVISION" "$GITHUB_OUTPUT"
 
+      - name: Prepare exact candidate toolchain
+        if: ${{ steps.classify.outputs.compiler == 'true' && !startsWith(github.head_ref || github.ref_name, 'release-validation/') }}
+        uses: ./.github/actions/setup-terlan-script-runner
+
   source-preflight:
     needs: changes
     uses: ./.github/workflows/source-preflight.yml

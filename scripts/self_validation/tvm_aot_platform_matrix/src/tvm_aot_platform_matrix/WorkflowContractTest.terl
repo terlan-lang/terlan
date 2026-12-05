@@ -390,6 +390,11 @@ pub hosted_compiler_suite_reuses_one_harness(): Bool ->
         and workflow.contains("name: Prepare compiler Rust suite")
         and workflow
     .contains("name: Prepare compiler Rust suite\n    runs-on: ubuntu-24.04\n    needs: [changes]")
+        and occurrences(workflow, "name: Prepare exact candidate toolchain") == 1
+        and workflow
+    .contains(
+        "name: Prepare exact candidate toolchain\n        if: \${{ steps.classify.outputs.compiler == 'true' && !startsWith(github.head_ref || github.ref_name, 'release-validation/') }}\n        uses: ./.github/actions/setup-terlan-script-runner",
+    )
         and workflow.contains("name: Compiler Rust owner (\${{ matrix.scope }})")
         and occurrences(workflow, "target: hosted-rust-library-shard-") == 14
         and workflow.contains("target: hosted-rust-contracts-check")
