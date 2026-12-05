@@ -57,6 +57,53 @@ rewrite_operands(values: List[String], aliases: List[ReceiverAlias]): List[Strin
     }.
 
 @pure
+rewrite_typed_operands(
+    values: List[String],
+    types: List[Option[String]],
+    aliases: List[ReceiverAlias],
+): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] ->
+            case types {
+                [Some(_type_name) | remaining] ->
+                    [alias_value(value, aliases) | rewrite_typed_operands(rest, remaining, aliases)];
+                [None | remaining] -> [value | rewrite_typed_operands(rest, remaining, aliases)];
+                [] -> [value | rewrite_typed_operands(rest, List[Option[String]](), aliases)]
+            }
+    }.
+
+@pure
+rewrite_struct_operands(values: List[String], aliases: List[ReceiverAlias]): List[String] ->
+    case values {
+        [field | [value | rest]] ->
+            [field | [alias_value(value, aliases) | rewrite_struct_operands(rest, aliases)]];
+        _ -> values
+    }.
+
+@pure
+rewrite_first_operand(values: List[String], aliases: List[ReceiverAlias]): List[String] ->
+    case values {
+        [value | rest] -> [alias_value(value, aliases) | rest];
+        [] -> List[String]()
+    }.
+
+@pure
+rewrite_record_access_operands(values: List[String], aliases: List[ReceiverAlias]): List[String] ->
+    case values {
+        [field | [source | rest]] -> [field | [alias_value(source, aliases) | rest]];
+        _ -> values
+    }.
+
+@pure
+rewrite_record_update_operands(values: List[String], aliases: List[ReceiverAlias]): List[String] ->
+    case values {
+        [source | [field | [replacement | rest]]] ->
+            [alias_value(source, aliases) | [field | [alias_value(replacement, aliases) | rest]]];
+        _ -> values
+    }.
+
+@pure
 local_mutable_operands(values: List[String], aliases: List[ReceiverAlias]): List[String] ->
     case values {
         [callee | [place | rest]] -> [callee | [place | rewrite_operands(rest, aliases)]];
@@ -76,7 +123,13 @@ normalized_operands(value: SemanticInstructionPlan, aliases: List[ReceiverAlias]
     if {
         value.opcode == "call-local-mut-receiver" -> local_mutable_operands(value.operands, aliases);
         value.opcode == "call-import-mut-receiver" -> import_mutable_operands(value.operands, aliases);
-        true -> rewrite_operands(value.operands, aliases)
+        value.opcode == "put-struct" -> rewrite_struct_operands(value.operands, aliases);
+        value.opcode == "get-map-elements" -> rewrite_record_access_operands(value.operands, aliases);
+        value.opcode == "update-struct-field" -> rewrite_record_update_operands(value.operands, aliases);
+        value.opcode == "prepare-pattern"
+            or value.opcode == "get-pattern-binding"
+            or value.opcode == "get-tuple-element" -> rewrite_first_operand(value.operands, aliases);
+        true -> rewrite_typed_operands(value.operands, value.operand_types, aliases)
     }.
 
 @pure
@@ -131,6 +184,7 @@ thread_instructions(
                     value.operand_types,
                     value.resolved_type,
                     value.continuation_ordinal,
+                    value.try_region,
                 );
             let remaining = thread_instructions(rest, next_aliases(normalized, aliases));
             InstructionThread([normalized | remaining.instructions], remaining.aliases)
@@ -218,6 +272,13 @@ source_returns_unit(value: SemanticFunctionPlan): Bool ->
     }.
 
 @pure
+normalized_return_type(command: Bool, value: SemanticFunctionPlan): Option[String] ->
+    if {
+        command -> first_parameter_type(value);
+        true -> value.resolved_return_type
+    }.
+
+@pure
 normalize_function(
     value: SemanticFunctionPlan,
     targets: List[MutableTarget],
@@ -232,10 +293,7 @@ normalize_function(
         mutable,
         command,
         value.parameters,
-        if {
-            command -> first_parameter_type(value);
-            true -> value.resolved_return_type
-        },
+        normalized_return_type(command, value),
         normalize_blocks(value.blocks),
         value.native_symbol,
     ).
