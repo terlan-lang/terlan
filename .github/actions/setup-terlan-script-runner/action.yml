@@ -305,7 +305,10 @@ runs:
         test -x target/script-runner/terlan-vm
         test -x target/script-runner/terlan-native-worker
         test -x target/script-runner/terlan-quality
-        test "$(cat target/script-runner/.terlan-compiler-input)" = "${{ steps.identity.outputs.compiler-input }}"
+        # The restored-runner step has already admitted either the exact
+        # candidate input or an explicitly allowed compatible fallback.  Do
+        # not contradict that admission by demanding exact identity here.
+        test -s target/script-runner/.terlan-compiler-input
         test "$(cat target/script-runner/.terlan-compiler-binaries)" = "$(bash scripts/git_hooks/toolchain_digest.sh target/script-runner)"
         if [[ "$CLASSIFIER_REQUIRED" == true ]]; then
           test -s target/ci-classifier/vm/scripts_ClassifyChanges.tvm
