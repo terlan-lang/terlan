@@ -24,7 +24,7 @@ binding(name: String): ProjectedExpressionNode ->
 constructor_node(name: String, children: List[ProjectedExpressionNode]): ProjectedExpressionNode ->
     node("constructor-pattern", name, children).
 
-@pure
+@test
 finite_sum_is_exhaustive(): Bool ->
     let coverage =
         ProjectedPatternSemantics.analyze(
@@ -41,7 +41,7 @@ finite_sum_is_exhaustive(): Bool ->
         and coverage.missing_constructors == []
         and coverage.unreachable_clause == -1.
 
-@pure
+@test
 guarded_constructor_is_not_total(): Bool ->
     let coverage =
         ProjectedPatternSemantics.analyze(
@@ -56,7 +56,7 @@ guarded_constructor_is_not_total(): Bool ->
         );
     not coverage.exhaustive and coverage.missing_constructors == ["Some"].
 
-@pure
+@test
 catch_all_makes_later_clause_unreachable(): Bool ->
     let coverage =
         ProjectedPatternSemantics.analyze(
@@ -71,7 +71,7 @@ catch_all_makes_later_clause_unreachable(): Bool ->
         );
     coverage.exhaustive and coverage.unreachable_clause == 1.
 
-@pure
+@test
 duplicate_binding_is_rejected(): Bool ->
     let coverage =
         ProjectedPatternSemantics.analyze(
@@ -85,7 +85,7 @@ duplicate_binding_is_rejected(): Bool ->
         );
     coverage.duplicate_binding == "value".
 
-@pure
+@test
 projected_case_uses_real_clause_shape(): Bool ->
     let subject = node("name", "option", List[ProjectedExpressionNode]());
     let body = node("literal", "0", List[ProjectedExpressionNode]());
@@ -109,7 +109,7 @@ projected_case_uses_real_clause_shape(): Bool ->
         and not result.coverage.exhaustive
         and result.coverage.missing_constructors == ["Some"].
 
-@pure
+@test
 malformed_case_is_rejected(): Bool ->
     let result =
         ProjectedPatternSemantics.analyze_case(
@@ -118,7 +118,7 @@ malformed_case_is_rejected(): Bool ->
         );
     not result.valid and result.message == "case expression has no clauses".
 
-@pure
+@test
 projected_wrapper_is_semantically_transparent(): Bool ->
     let wrapped = node("pattern", "", [binding("value")]);
     let coverage =
@@ -128,6 +128,19 @@ projected_wrapper_is_semantically_transparent(): Bool ->
         );
     coverage.exhaustive.
 
+@test
+typed_and_capture_patterns_expose_binding_names(): Bool ->
+    let pattern =
+        node(
+            "tuple-pattern",
+            "",
+            [
+                node("typed-pattern", "value: Int", List[ProjectedExpressionNode]()),
+                node("string-capture-segment", "rest: String", List[ProjectedExpressionNode]()),
+            ],
+        );
+    ProjectedPatternSemantics.binding_names(pattern) == ["value", "rest"].
+
 pub self_test(): Bool ->
     finite_sum_is_exhaustive()
         and guarded_constructor_is_not_total()
@@ -135,4 +148,5 @@ pub self_test(): Bool ->
         and duplicate_binding_is_rejected()
         and projected_case_uses_real_clause_shape()
         and malformed_case_is_rejected()
-        and projected_wrapper_is_semantically_transparent().
+        and projected_wrapper_is_semantically_transparent()
+        and typed_and_capture_patterns_expose_binding_names().
