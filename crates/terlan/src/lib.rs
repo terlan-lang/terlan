@@ -174,6 +174,7 @@ mod commands;
     feature = "editor-lsp"
 ))]
 mod compiler_timings;
+mod compiler_workers;
 
 #[cfg(any(not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use cli_dispatch::run_cli;

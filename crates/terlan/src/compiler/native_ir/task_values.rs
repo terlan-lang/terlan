@@ -4,6 +4,7 @@ use crate::terlan_typeck::{
     visit_core_expr_mut, CoreCaseClause, CoreExpr, CoreIntrinsicId, CoreModule, CorePattern,
     CorePrimitiveIntrinsic, CoreTupleTypeElem, CoreType,
 };
+use std::thread;
 
 const TASK: &str = "std.core.Task.Task";
 const COMPLETED: &str = "$aot.completed_task";
@@ -51,8 +52,7 @@ pub(super) fn result(value: CoreType) -> CoreType {
     }
 }
 
-/// Lowers completed task values, not async scheduling, through existing storage.
-pub(super) fn lower(cores: &mut [CoreModule]) -> super::NativeIrResult<()> {
+fn lower_modules(cores: &mut [CoreModule]) -> Option<&'static str> {
     let mut error = None;
     for core in cores {
         for function in &mut core.functions {
@@ -110,7 +110,49 @@ pub(super) fn lower(cores: &mut [CoreModule]) -> super::NativeIrResult<()> {
             }
         }
     }
-    error.map_or(Ok(()), |error| Err(error.into()))
+    error
+}
+
+/// Lowers completed task values, not async scheduling, through existing storage.
+pub(super) fn lower(cores: &mut [CoreModule]) -> super::NativeIrResult<()> {
+    let workers = crate::compiler_workers::limit(cores.len(), 16);
+    if workers == 1 {
+        return lower_modules(cores).map_or(Ok(()), |error| Err(error.into()));
+    }
+    let chunk_size = cores.len().div_ceil(workers);
+    let outcomes = thread::scope(|scope| {
+        let workers = cores
+            .chunks_mut(chunk_size)
+            .enumerate()
+            .map(|(worker_index, chunk)| {
+                crate::compiler_workers::spawn_scoped(
+                    scope,
+                    format!("terlc-native-task-{worker_index}"),
+                    move || lower_modules(chunk),
+                )
+                .map_err(|error| format!("error[native_ir.worker_start]: {error}"))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok::<_, String>(
+            workers
+                .into_iter()
+                .map(|worker| worker.join())
+                .collect::<Vec<_>>(),
+        )
+    })?;
+    let mut error = None;
+    for outcome in outcomes {
+        match outcome {
+            Ok(Some(reason)) => error = Some(reason),
+            Ok(None) => {}
+            Err(_) => {
+                return Err(
+                    "error[native_ir.task_worker_panic]: Task lowering worker panicked".into(),
+                )
+            }
+        }
+    }
+    error.map_or(Ok(()), |reason| Err(reason.into()))
 }
 
 #[cfg(test)]

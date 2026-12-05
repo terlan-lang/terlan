@@ -175,6 +175,62 @@ impl NativeModule {
     pub(crate) fn lower_owned_application(
         mut normalized_cores: Vec<CoreModule>,
     ) -> Result<Vec<Self>, String> {
+        fn for_each_module(
+            modules: &mut [CoreModule],
+            operation: impl Fn(&mut CoreModule) -> Result<(), String> + Sync,
+        ) -> Result<(), String> {
+            if modules.is_empty() {
+                return Ok(());
+            }
+            let workers = crate::compiler_workers::limit(modules.len(), 16);
+            if workers == 1 {
+                for module in modules {
+                    operation(module)?;
+                }
+                return Ok(());
+            }
+            let chunk_size = modules.len().div_ceil(workers);
+            let results = std::thread::scope(|scope| {
+                let workers = modules
+                    .chunks_mut(chunk_size)
+                    .enumerate()
+                    .map(|(worker_index, chunk)| {
+                        let operation = &operation;
+                        crate::compiler_workers::spawn_scoped(
+                            scope,
+                            format!("terlc-native-normalize-{worker_index}"),
+                            move || {
+                                for module in chunk {
+                                    operation(module)?;
+                                }
+                                Ok(())
+                            },
+                        )
+                        .map_err(|error| format!("error[native_ir.worker_start]: {error}"))
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
+                Ok::<_, String>(
+                    workers
+                        .into_iter()
+                        .map(|handle| handle.join())
+                        .collect::<Vec<_>>(),
+                )
+            })?;
+            for result in results {
+                match result {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => return Err(error),
+                    Err(_) => {
+                        return Err(
+                            "error[native_ir.application_worker_panic]: module-local native lowering worker panicked"
+                                .to_string(),
+                        )
+                    }
+                }
+            }
+            Ok(())
+        }
+
         let mut timings = ApplicationLoweringTimings::begin();
         normalized_cores.sort_by(|left, right| left.module.cmp(&right.module));
         if let Some(duplicate) = normalized_cores
@@ -190,15 +246,17 @@ impl NativeModule {
         timings.mark("selected-imports-and-admission");
         // Expose constructor-chain bases before resolving executable bodies or
         // expanding transparent aliases, just as for direct constructor calls.
-        normalized_cores
-            .iter_mut()
-            .for_each(super::constructor_chain::lower_constructor_chains);
+        for_each_module(&mut normalized_cores, |core| {
+            super::constructor_chain::lower_constructor_chains(core);
+            Ok(())
+        })?;
         source_constructors::lower(&mut normalized_cores)?;
-        for core in &mut normalized_cores {
+        for_each_module(&mut normalized_cores, |core| {
             for function in &mut core.functions {
                 function.source = Some(function.source_declaration(&core.module));
             }
-        }
+            Ok(())
+        })?;
         timings.mark("source-constructors");
         super::nominal_identity::qualify_application_nominal_types(&mut normalized_cores);
         super::atom_alias_values::lower_atom_alias_values(&mut normalized_cores);
@@ -211,14 +269,13 @@ impl NativeModule {
         let deferred_overloads = overloads::resolve_typed_overloads(&mut normalized_cores)?;
         timings.mark("early-calls-receivers-and-overloads");
         let native_aliases = native_package_aliases(&normalized_cores);
-        for core in &mut normalized_cores {
-            lower_compiler_native_declarations(core)?;
-        }
+        for_each_module(&mut normalized_cores, lower_compiler_native_declarations)?;
         canonicalize_native_package_types(&mut normalized_cores, &native_aliases, false)?;
         timings.mark("native-package-canonicalization");
-        normalized_cores.iter_mut().for_each(
-            super::collection_intrinsic_specialization::annotate_function_result_constructors,
-        );
+        for_each_module(&mut normalized_cores, |core| {
+            super::collection_intrinsic_specialization::annotate_function_result_constructors(core);
+            Ok(())
+        })?;
         transparent_aliases::expand_transparent_aliases(&mut normalized_cores);
         super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(
             &mut normalized_cores,
@@ -228,10 +285,11 @@ impl NativeModule {
             super::specialization_budget::SpecializationBudget::default();
         let comprehension_templates =
             super::generic_specialization::application_callable_templates(&normalized_cores);
-        for core in &mut normalized_cores {
+        for_each_module(&mut normalized_cores, |core| {
             super::list_comprehension::lower_list_comprehensions(core, &comprehension_templates)?;
             super::template_values::lower_template_values(core)?;
-        }
+            Ok(())
+        })?;
         timings.mark("list-and-template-lowering");
         // Generated deferred collectors introduce checked Effect applications.
         // Resolve those new witnesses before result-only generic inference;
@@ -294,9 +352,10 @@ impl NativeModule {
         super::open_std_pruning::prune_unreachable_open_std_functions(&mut normalized_cores);
         timings.mark("first-open-std-pruning");
         structural_patterns::scalar_replace(&mut normalized_cores)?;
-        for core in &mut normalized_cores {
-            super::case_lowering::lower_scalar_cases(core)?;
-        }
+        for_each_module(
+            &mut normalized_cores,
+            super::case_lowering::lower_scalar_cases,
+        )?;
         timings.mark("first-scalar-case-lowering");
         normalize_application_remote_calls(&mut normalized_cores, false);
         timings.mark("first-remote-call-normalization");
@@ -316,14 +375,16 @@ impl NativeModule {
         // only after the first target-owned normalization pass. Re-run the
         // idempotent template lowering so newly specialized template calls
         // cannot leak into final NativeIR as open stdlib calls.
-        for core in &mut normalized_cores {
-            super::template_values::lower_template_values(core)?;
-        }
+        for_each_module(
+            &mut normalized_cores,
+            super::template_values::lower_template_values,
+        )?;
         normalize_application_remote_calls(&mut normalized_cores, false);
         structural_patterns::scalar_replace(&mut normalized_cores)?;
-        for core in &mut normalized_cores {
-            super::case_lowering::lower_scalar_cases(core)?;
-        }
+        for_each_module(
+            &mut normalized_cores,
+            super::case_lowering::lower_scalar_cases,
+        )?;
         normalize_application_remote_calls(&mut normalized_cores, false);
         mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
         super::callee_scalar_replacement::specialize_projection_callees_with_budget(
@@ -343,14 +404,15 @@ impl NativeModule {
         // Close those generated types before admitting managed image layouts.
         transparent_aliases::expand_generated_transparent_aliases(&mut normalized_cores);
         super::open_std_pruning::prune_unreachable_open_std_functions(&mut normalized_cores);
-        for core in &mut normalized_cores {
+        for_each_module(&mut normalized_cores, |core| {
             // Specialization may clone a typed constructor-chain expression
             // after the early normalization pass. Native admission is a hard
             // boundary, so eliminate any such late chain before coverage and
             // ABI analysis rather than relying on an interpreter fallback.
             super::constructor_chain::lower_constructor_chains(core);
             core.termination = crate::terlan_typeck::analyze_core_termination(core);
-        }
+            Ok(())
+        })?;
         struct_instances::retain(&mut normalized_cores, &mut specialization_budget)?;
         timings.mark("late-normalization-and-struct-retention");
         let ordered_cores = normalized_cores.iter().collect::<Vec<_>>();

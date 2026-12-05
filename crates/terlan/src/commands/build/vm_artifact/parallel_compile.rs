@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::thread;
 use std::time::Instant;
 
 use crate::CliState;
@@ -12,9 +11,6 @@ use super::compile::{compile_vm_module, CompiledVmModule};
 
 /// Maximum number of frontend workers admitted by one application build.
 const MAX_FRONTEND_WORKERS: usize = 8;
-
-/// Stack reserved for recursive syntax and native-lowering visitors.
-const FRONTEND_WORKER_STACK_BYTES: usize = 8 * 1024 * 1024;
 
 /// Failure produced by one bounded indexed task set.
 #[derive(Debug, Eq, PartialEq)]
@@ -47,19 +43,14 @@ pub(super) fn compile_vm_modules(
     match run_indexed_bounded(paths, worker_limit, |path| {
         let started = Instant::now();
         if state.timings {
-            eprintln!(
-                "terlc timing: vm.frontend.start: {} {}",
-                path.display(),
-                crate::compiler_timings::memory_fields()
-            );
+            eprintln!("terlc timing: vm.frontend.start: {}", path.display());
         }
         let result = compile_vm_module(&path.to_string_lossy(), state);
         if state.timings {
             eprintln!(
-                "terlc timing: vm.frontend.finish: {}: {}ms {}",
+                "terlc timing: vm.frontend.finish: {}: {}ms",
                 path.display(),
-                started.elapsed().as_millis(),
-                crate::compiler_timings::memory_fields()
+                started.elapsed().as_millis()
             );
         }
         result
@@ -75,15 +66,7 @@ pub(super) fn compile_vm_modules(
 
 /// Returns the shared host-bound worker ceiling for compiler-owned build work.
 pub(crate) fn bounded_worker_limit() -> usize {
-    let available = thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(1);
-    std::env::var("TERLAN_BUILD_JOBS")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .filter(|value| *value > 0)
-        .unwrap_or(available)
-        .min(MAX_FRONTEND_WORKERS)
+    crate::compiler_workers::limit(usize::MAX, MAX_FRONTEND_WORKERS)
 }
 
 /// Executes indexed work concurrently while preserving deterministic outcomes.
@@ -119,16 +102,15 @@ where
     }
     let worker_count = worker_limit.max(1).min(inputs.len());
     let first_failure = AtomicUsize::new(usize::MAX);
-    thread::scope(|scope| {
+    std::thread::scope(|scope| {
         let mut workers = Vec::with_capacity(worker_count);
-        let mut worker_panicked = false;
         for worker_index in 0..worker_count {
             let operation = &operation;
             let first_failure = &first_failure;
-            let worker = thread::Builder::new()
-                .name(format!("terlan-frontend-{worker_index}"))
-                .stack_size(FRONTEND_WORKER_STACK_BYTES)
-                .spawn_scoped(scope, move || {
+            let worker = crate::compiler_workers::spawn_scoped(
+                scope,
+                format!("terlan-frontend-{worker_index}"),
+                move || {
                     let mut outcomes = Vec::new();
                     for index in (worker_index..inputs.len()).step_by(worker_count) {
                         if index > first_failure.load(Ordering::Acquire) {
@@ -143,19 +125,18 @@ where
                         }
                     }
                     outcomes
-                });
+                },
+            );
             match worker {
                 Ok(worker) => workers.push(worker),
-                Err(_) => {
-                    worker_panicked = true;
-                    break;
-                }
+                Err(_) => return Err(ParallelTaskError::WorkerPanicked),
             }
         }
 
         let mut indexed = std::iter::repeat_with(|| None)
             .take(inputs.len())
             .collect::<Vec<_>>();
+        let mut worker_panicked = false;
         for worker in workers {
             match worker.join() {
                 Ok(outcomes) => {
