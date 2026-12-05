@@ -577,19 +577,21 @@ pub(super) fn lower_selected_application(
                         }
                         let entries = profile
                             .refresh_recursive_component_contract(&recursive_component_natives);
-                        for member in &recursive_component_natives {
-                            super::super::call_composition::refresh_recursive_call_contract(
-                                &mut native.body,
-                                *member,
+                        let recursive_component_natives = recursive_component_natives
+                            .iter()
+                            .copied()
+                            .collect::<HashSet<_>>();
+                        super::super::call_composition::refresh_recursive_call_contracts(
+                            &mut native.body,
+                            &recursive_component_natives,
+                            &entries,
+                        );
+                        for continuation in &mut continuations {
+                            super::super::call_composition::refresh_recursive_call_contracts(
+                                &mut continuation.body,
+                                &recursive_component_natives,
                                 &entries,
                             );
-                            for continuation in &mut continuations {
-                                super::super::call_composition::refresh_recursive_call_contract(
-                                    &mut continuation.body,
-                                    *member,
-                                    &entries,
-                                );
-                            }
                         }
                     }
                     let dynamic_signature = super::super::call_composition::DynamicCallSignature {
