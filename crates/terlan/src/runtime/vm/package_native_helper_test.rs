@@ -71,6 +71,13 @@ fn package_helper_decodes_optional_owned_resource_replies() {
                         if field == "value" && name == "Tensor"
                 )
     ));
+    assert!(matches!(
+        decode_payload(&["ok_some_int", "42"]).expect("optional integer"),
+        ReplValue::Record { name, fields }
+            if name == "Some"
+                && matches!(fields.as_slice(), [(field, ReplValue::Int(42))] if field == "value")
+    ));
+    assert!(decode_payload(&["ok_some_int", "not-an-int"]).is_err());
 }
 
 #[test]
@@ -127,6 +134,30 @@ fn package_helper_decodes_typed_result_envelopes() {
                         if field == "value" && handle_name == "DataFrame"
                 )
     ));
+
+    assert!(matches!(
+        decode_payload(&["result_ok_none"]).expect("result optional none"),
+        ReplValue::Record { ref name, ref fields }
+            if name == "Ok"
+                && matches!(
+                    fields.as_slice(),
+                    [(field, ReplValue::Record { name: option_name, fields: option_fields })]
+                        if field == "value" && option_name == "None" && option_fields.is_empty()
+                )
+    ));
+    assert!(matches!(
+        decode_payload(&["result_ok_some_int", "42"]).expect("result optional integer"),
+        ReplValue::Record { ref name, ref fields }
+            if name == "Ok"
+                && matches!(
+                    fields.as_slice(),
+                    [(field, ReplValue::Record { name: option_name, fields: option_fields })]
+                        if field == "value"
+                            && option_name == "Some"
+                            && matches!(option_fields.as_slice(), [(value_field, ReplValue::Int(42))] if value_field == "value")
+                )
+    ));
+    assert!(decode_payload(&["result_ok_some_int", "not-an-int"]).is_err());
 
     let bytes = decode_payload(&["result_ok_bytes", &STANDARD.encode([0_u8, 127, 255])])
         .expect("result Bytes");

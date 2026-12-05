@@ -1,8 +1,11 @@
 //! Metadata-driven Rust crate binding generation.
 #![forbid(unsafe_code)]
 
+mod generics;
+mod helper;
 mod inventory;
 mod resolution;
+mod visibility;
 
 use std::path::Path;
 
