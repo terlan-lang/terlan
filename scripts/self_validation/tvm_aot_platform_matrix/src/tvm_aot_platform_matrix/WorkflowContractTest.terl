@@ -269,6 +269,14 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
         and action.contains("Compile current change classifier")
         and action.contains("inputs.classifier-required == 'true'")
         and action.contains("scripts_ClassifyChanges.tvm")
+        and action
+    .contains(
+        "name: Compact candidate script runner\n      if: \${{ steps.restored.outputs.usable != 'true' }}",
+    )
+        and action
+    .contains(
+        "name: Record candidate script runner digest\n      if: \${{ steps.restored.outputs.usable != 'true' }}",
+    )
         and action.contains("classifier-image=")
         and action.contains("terlan-ci-programs-v3-")
         and action.contains("inputs.quality-programs-required == 'true'")
