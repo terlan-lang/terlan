@@ -1,0 +1,225 @@
+/**
+ * Derives pattern seeds from typed case subjects and clauses.
+ */
+module self_host.ProjectedPatternCaseSeeds.
+
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedPatternAuthorityIndex.{cached_list_element_type, cached_tuple_element_types, find_constructor, find_record, standard_constructor_payload_types}.
+import self_host.ProjectedPatternBindingSyntax.{PatternAuthorityIndex, PatternFactIndex, PatternSeedCacheEntry, PatternSeedInput, PatternTypeSeed}.
+import self_host.ProjectedPatternFactIndex.{fact_type, fact_type_at_offset, preferred_fact_type}.
+import self_host.ProjectedPatternPayloadSeeds.{pattern_seeds, tagged_record_pattern}.
+import self_host.ProjectedPatternPlanSupport.{append, node_size}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+clause_seeds(
+    clause: ProjectedExpressionNode,
+    node_id: Int,
+    source_type: String,
+    catalog: PatternAuthorityIndex,
+): List[PatternTypeSeed] ->
+    case clause.children {
+        [pattern_node | _rest] ->
+            pattern_seeds(PatternSeedInput(pattern_node, node_id + 1, source_type, catalog));
+        [] -> []
+    }.
+
+clauses_seeds(
+    values: List[ProjectedExpressionNode],
+    node_id: Int,
+    source_type: String,
+    catalog: PatternAuthorityIndex,
+): List[PatternTypeSeed] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            append(
+                clause_seeds(value, node_id, source_type, catalog),
+                clauses_seeds(rest, node_id + node_size(value), source_type, catalog),
+            )
+    }.
+
+typed_children(
+    values: List[ProjectedExpressionNode],
+    node_id: Int,
+    facts: PatternFactIndex,
+): Option[List[String]] ->
+    case values {
+        [] -> Some(List[String]());
+        [value | rest] ->
+            if {
+                value.kind == "sequence" and value.text == "," -> when {
+                    Some(nested) <- typed_children(value.children, node_id + 1, facts);
+                    Some(remaining) <- typed_children(rest, node_id + node_size(value), facts)
+                } else {
+                    _ -> None
+                };
+                Some(append_type_names(nested, remaining));
+                true -> let type_name =
+                    case fact_type(node_id, facts) {
+                        Some(name) where name != "_" -> Some(name);
+                        _ ->
+                            case facts.lexical_by_offset.get(value.start_byte) {
+                                Some(name) where name != "_" -> Some(name);
+                                _ ->
+                                    case fact_type_at_offset(value.start_byte, facts) {
+                                        Some(name) where name != "_" -> Some(name);
+                                        _ -> None
+                                    }
+                            }
+                    };
+                when {
+                    Some(name) <- type_name;
+                    Some(types) <- typed_children(rest, node_id + node_size(value), facts)
+                } else {
+                    _ -> None
+                };
+                Some([name | types])
+            }
+    }.
+
+append_type_names(left: List[String], right: List[String]): List[String] ->
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append_type_names(rest, right)]
+    }.
+
+join_types(values: List[String]): String ->
+    case values {
+        [] -> "";
+        [value] -> value;
+        [value | rest] -> String.concat([value, ", ", join_types(rest)])
+    }.
+
+tuple_subject_type(
+    value: ProjectedExpressionNode,
+    node_id: Int,
+    facts: PatternFactIndex,
+): Option[String] ->
+    if {
+        value.kind != "tuple" and value.kind != "tuple-or-group" -> None;
+        true -> case typed_children(value.children, node_id + 1, facts) {
+            None -> None;
+            Some(types) -> Some(String.concat(["{", join_types(types), "}"]))
+        }
+    }.
+
+subject_type(
+    value: ProjectedExpressionNode,
+    node_id: Int,
+    facts: PatternFactIndex,
+): Option[String] ->
+    case tuple_subject_type(value, node_id, facts) {
+        Some(type_name) -> Some(type_name);
+        None ->
+            case fact_type(node_id, facts) {
+                Some(type_name) where type_name != "_" -> Some(type_name);
+                _ -> None
+            }
+    }.
+
+pattern_accepts_type(
+    value: ProjectedExpressionNode,
+    type_name: String,
+    catalog: PatternAuthorityIndex,
+): Bool ->
+    if {
+        value.kind == "pattern" -> case value.children {
+            [child] -> pattern_accepts_type(child, type_name, catalog);
+            _ -> false
+        };
+        value.kind == "list-pattern" or value.kind == "list-cons-pattern" -> cached_list_element_type(type_name, catalog) != None;
+        value.kind == "tuple-pattern" -> cached_tuple_element_types(type_name, catalog) != None
+            or tagged_record_pattern(value, type_name, catalog) != None;
+        value.kind == "constructor-pattern" -> find_constructor(value.text, type_name, catalog) != None
+            or standard_constructor_payload_types(value.text, type_name, catalog) != None;
+        value.kind == "keyed-container-pattern" -> find_record(type_name, catalog) != None;
+        true -> true
+    }.
+
+clauses_accept_type(
+    values: List[ProjectedExpressionNode],
+    type_name: String,
+    catalog: PatternAuthorityIndex,
+): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            case value.children {
+                [pattern | _body] ->
+                    if {
+                        pattern_accepts_type(pattern, type_name, catalog) -> true;
+                        true -> clauses_accept_type(rest, type_name, catalog)
+                    };
+                [] -> clauses_accept_type(rest, type_name, catalog)
+            }
+    }.
+
+accepted_type(
+    value: Option[String],
+    clauses: List[ProjectedExpressionNode],
+    catalog: PatternAuthorityIndex,
+): Option[String] ->
+    case value {
+        None -> None;
+        Some(type_name) ->
+            if {
+                clauses_accept_type(clauses, type_name, catalog) -> Some(type_name);
+                true -> None
+            }
+    }.
+
+compatible_offset_type(
+    facts: PatternFactIndex,
+    byte_offset: Int,
+    clauses: List[ProjectedExpressionNode],
+    catalog: PatternAuthorityIndex,
+): Option[String] ->
+    case facts.by_offset.get(byte_offset) {
+        None -> None;
+        Some(value) -> accepted_type(value.type_name, clauses, catalog)
+    }.
+
+pub case_subject_type(
+    subject: ProjectedExpressionNode,
+    node_id: Int,
+    clauses: List[ProjectedExpressionNode],
+    facts: PatternFactIndex,
+    catalog: PatternAuthorityIndex,
+): Option[String] ->
+    let direct =
+        case accepted_type(subject_type(subject, node_id, facts), clauses, catalog) {
+            Some(type_name) -> Some(type_name);
+            None -> accepted_type(tuple_subject_type(subject, node_id, facts), clauses, catalog)
+        };
+    let offset = compatible_offset_type(facts, subject.start_byte, clauses, catalog);
+    case {direct, offset} {
+        {Some(direct_type), Some(offset_type)} ->
+            Some(preferred_fact_type(direct_type, offset_type));
+        {Some(direct_type), None} -> Some(direct_type);
+        {None, Some(offset_type)} -> Some(offset_type);
+        {None, None} -> None
+    }.
+
+pub case_seeds(
+    value: ProjectedExpressionNode,
+    node_id: Int,
+    facts: PatternFactIndex,
+    catalog: PatternAuthorityIndex,
+    cache: Map[Int, PatternSeedCacheEntry],
+): List[PatternTypeSeed] ->
+    when {
+        [subject | clauses] <- value.children;
+        Some(source_type) <- case_subject_type(subject, node_id + 1, clauses, facts, catalog)
+    } else {
+        _ -> []
+    };
+    (let key = String.concat(["case:", source_type]);
+case cache.get(node_id) {
+    Some(entry) where entry.key == key -> entry.seeds;
+    _ ->
+        let seeds = clauses_seeds(clauses, node_id + 1 + node_size(subject), source_type, catalog);
+        let _cached = cache.put(node_id, PatternSeedCacheEntry(key, seeds));
+        seeds
+}).

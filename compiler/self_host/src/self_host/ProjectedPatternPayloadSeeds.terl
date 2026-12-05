@@ -84,7 +84,7 @@ record_payload_types(
 tag_matches_record(tag: ProjectedExpressionNode): Bool ->
     tag.kind == "constructor-pattern" and tag.children == [].
 
-tagged_record_pattern(
+pub tagged_record_pattern(
     value: ProjectedExpressionNode,
     source_type: String,
     catalog: PatternAuthorityIndex,

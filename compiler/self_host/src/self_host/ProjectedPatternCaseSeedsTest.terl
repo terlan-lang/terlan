@@ -1,0 +1,63 @@
+/**
+ * Typed case-subject and clause-seed regressions.
+ */
+module self_host.ProjectedPatternCaseSeedsTest.
+
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedPatternAuthority.PatternAuthorityCatalog.
+import self_host.ProjectedPatternAuthorityIndex.authority_index.
+import self_host.ProjectedPatternBindingSyntax.{PatternAuthorityIndex, PatternSeedCacheEntry, PatternTypeSeed}.
+import self_host.ProjectedPatternCaseSeeds.{case_seeds, case_subject_type}.
+import self_host.ProjectedPatternFactIndex.pattern_fact_index.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import std.collections.{List, Map}.
+import std.core.Option.Some.
+
+node(
+    kind: String,
+    text: String,
+    start: Int,
+    children: List[ProjectedExpressionNode],
+): ProjectedExpressionNode ->
+    ProjectedExpressionNode(kind, text, start, start + 1, children).
+
+authority(): PatternAuthorityIndex ->
+    authority_index(PatternAuthorityCatalog([], [])).
+
+@test
+pub richer_offset_fact_types_standard_constructor_payload(): Bool ->
+    let subject = node("call", "load", 10, []);
+    let binding = node("binding-pattern", "value", 25, []);
+    let pattern = node("constructor-pattern", "Some", 20, [binding]);
+    let clause = node("clause", "->", 20, [pattern]);
+    let expression = node("case", "case", 5, [subject, clause]);
+    let facts =
+        pattern_fact_index(
+            [InferredTypeFact(1, Some("Option"), 10), InferredTypeFact(99, Some("Option[Int]"), 10)],
+        );
+    let cache = Map[Int, PatternSeedCacheEntry]();
+    case_subject_type(subject, 1, [clause], facts, authority()) == Some("Option[Int]")
+        and case_seeds(expression, 0, facts, authority(), cache) == [PatternTypeSeed(4, 25, "Int")]
+        and case_seeds(expression, 0, facts, authority(), cache) == [PatternTypeSeed(4, 25, "Int")].
+
+@test
+pub tuple_sequence_subject_types_every_pattern_binding(): Bool ->
+    let first = node("identifier", "first", 12, []);
+    let second = node("identifier", "second", 13, []);
+    let sequence = node("sequence", ",", 11, [first, second]);
+    let subject = node("tuple", "{}", 10, [sequence]);
+    let pattern =
+        node(
+            "tuple-pattern",
+            "{}",
+            20,
+            [node("binding-pattern", "left", 21, []), node("binding-pattern", "right", 22, [])],
+        );
+    let clause = node("clause", "->", 20, [pattern]);
+    let expression = node("case", "case", 5, [subject, clause]);
+    let facts =
+        pattern_fact_index(
+            [InferredTypeFact(3, Some("Int"), 12), InferredTypeFact(4, Some("String"), 13)],
+        );
+    case_subject_type(subject, 1, [clause], facts, authority()) == Some("{Int, String}")
+        and case_seeds(expression, 0, facts, authority(), Map[Int, PatternSeedCacheEntry]()) == [PatternTypeSeed(7, 21, "Int"), PatternTypeSeed(8, 22, "String")].
