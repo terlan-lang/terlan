@@ -4,7 +4,13 @@ use crate::terlan_hir::resolve_syntax_module_output;
 use crate::terlan_syntax::parse_module_as_syntax_output;
 use crate::terlan_typeck::{lower_syntax_module_output_to_core, type_check_syntax_module_output};
 
-use super::{emit_native_application_object, NativeModule};
+use super::{
+    emit_native_application_object,
+    native_object_test_support::{
+        assert_managed_native_object_invocations, NativeObjectInvocation,
+    },
+    status, NativeModule,
+};
 
 /// A synchronous guard prefix after suspension must retain its terminal union ABI.
 #[test]
@@ -434,6 +440,87 @@ pub evaluate(): Bool ->
         .expect("lower grouped results around one irrefutable List binding");
     emit_native_application_object("suspending_irrefutable_group_source", &modules)
         .expect("emit grouped irrefutable binding object");
+}
+
+#[test]
+fn nested_short_circuit_resolves_suspending_operands() {
+    let syntax = parse_module_as_syntax_output(
+        r#"
+module suspending_nested_short_circuit_source.
+
+@compiler.native {probe.exists}
+exists(): Bool.
+
+pub every(enabled: Bool): Bool ->
+    (enabled and not exists() and true) as Bool.
+
+pub any(enabled: Bool): Bool ->
+    (enabled or exists() or false) as Bool.
+"#,
+    )
+    .expect("parse nested short-circuit fixture");
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
+    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let modules = NativeModule::lower_application(&[&core])
+        .expect("lower nested short circuit around one suspending operand");
+    emit_native_application_object("suspending_nested_short_circuit_source", &modules)
+        .expect("emit nested short-circuit native object");
+}
+
+#[test]
+fn nested_short_circuit_preserves_values_across_suspension() {
+    let syntax = parse_module_as_syntax_output(
+        r#"
+module suspending_short_circuit_execution_source.
+
+import std.vm.Process.
+
+delayed(value: Bool): Bool ->
+    let _yielded = Process.yield_now();
+    value.
+
+pub evaluate(first: Bool, second: Bool, third: Bool): Bool ->
+    (not delayed(first) and not delayed(second) and delayed(third)) as Bool.
+"#,
+    )
+    .expect("parse executable short-circuit fixture");
+    let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&syntax);
+    let resolved =
+        crate::terlan_hir::resolve_syntax_module_output_with_interfaces(&syntax, &interfaces)
+            .module;
+    let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
+    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let modules =
+        NativeModule::lower_application(&[&core]).expect("lower executable nested short circuit");
+    let export_id = modules
+        .iter()
+        .flat_map(|module| &module.functions)
+        .find(|function| function.name == "evaluate")
+        .expect("evaluate export")
+        .export_id;
+    let object = emit_native_application_object("suspending_short_circuit_execution", &modules)
+        .expect("emit executable nested short circuit");
+    let cases = [
+        ([0, 0, 1], 1),
+        ([1, 0, 1], 0),
+        ([0, 1, 1], 0),
+        ([0, 0, 0], 0),
+    ]
+    .map(|(arguments, expected)| NativeObjectInvocation {
+        export_id,
+        arguments: arguments.to_vec(),
+        expected_status: status::OK,
+        expected_result: Some(expected),
+    });
+    assert_managed_native_object_invocations(
+        "suspending-short-circuit-execution",
+        &modules,
+        &object,
+        &cases,
+    );
 }
 
 #[test]
