@@ -9,21 +9,29 @@ compiler_package_roots() {
     if [[ -d scripts ]]; then printf 'scripts\n'; else printf '.\n'; fi
     return
   fi
-  cargo metadata --locked --format-version 1 --features terlan/validation-union \
+  cargo metadata --locked --no-deps --format-version 1 \
     | jq -r '
       . as $metadata
-      | ($metadata.packages[] | select(.name == "terlan") | .id) as $root
+      | ($metadata.packages[] | select(.name == "terlan") | .name) as $root
       | def expand:
-          . as $ids
-          | reduce ($metadata.resolve.nodes[]
-              | select(.id as $id | $ids | index($id))
-              | .deps[].pkg) as $dependency
-              ($ids; if index($dependency) then . else . + [$dependency] end);
+          . as $names
+          | [
+              $names[],
+              ($metadata.packages[]
+                | select(
+                    .source == null
+                    and (.name as $name | $names | index($name))
+                  )
+                | .dependencies[]
+                | select(.path != null)
+                | .name)
+            ]
+          | unique;
         [$root]
       | until((expand) == .; expand)
-      | . as $ids
+      | . as $names
       | $metadata.packages[]
-      | select(.source == null and (.id as $id | $ids | index($id)))
+      | select(.source == null and (.name as $name | $names | index($name)))
       | .manifest_path
     ' \
     | while IFS= read -r manifest; do
@@ -44,7 +52,7 @@ compiler_source_is_test_only() {
 }
 
 {
-  printf '%s\n' terlan-staged-compiler-input-v4
+  printf '%s\n' terlan-staged-compiler-input-v5
   git ls-files -s -z -- \
     Cargo.toml Cargo.lock rust-toolchain.toml .cargo
   while IFS= read -r package_root; do

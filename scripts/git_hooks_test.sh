@@ -251,7 +251,7 @@ printf 'std/core/Int.terl\nREADME.md\n' > "$temporary/early-bindings/changes.txt
 (
   cd "$temporary/early-bindings"
   {
-    printf '%s\n' terlan-staged-compiler-input-v4
+    printf '%s\n' terlan-staged-compiler-input-v5
     git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo
     git ls-files -s -z -- scripts \
       ':(exclude)crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop'
@@ -1176,7 +1176,7 @@ git -C "$temporary/report-handoff" add .
 (
   cd "$temporary/report-handoff"
   {
-    printf '%s\n' terlan-staged-compiler-input-v4
+    printf '%s\n' terlan-staged-compiler-input-v5
     git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo
     git ls-files -s -z -- scripts \
       ':(exclude)crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop'

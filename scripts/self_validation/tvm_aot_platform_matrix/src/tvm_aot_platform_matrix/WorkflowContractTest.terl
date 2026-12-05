@@ -247,6 +247,7 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
         and action.contains("\"$ALLOW_COMPATIBLE_FALLBACK\" == true && \"$QUALITY_PROGRAMS_REQUIRED\" == true")
         and action.contains("default: \"false\"")
         and compiler_identity.contains("*_test.rs|*_test_support.rs|*_test_fixture.rs")
+        and compiler_identity.contains("cargo metadata --locked --no-deps --format-version 1")
         and action.contains("compiler_input=$(bash scripts/git_hooks/compiler_input_key.sh")
         and action.contains("target/script-runner/terlan-native-worker")
         and action.contains("target/script-runner/terlan-quality")
