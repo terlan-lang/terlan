@@ -1,0 +1,62 @@
+/**
+ * Selects and rebases global inferred facts for one projected function body.
+ */
+module self_host.ProjectedFunctionFacts.
+
+import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Int}.
+
+node_children_size(values: List[ProjectedExpressionNode]): Int ->
+    case values {
+        [] -> 0;
+        [value | rest] -> node_size(value) + node_children_size(rest)
+    }.
+
+node_size(value: ProjectedExpressionNode): Int ->
+    1 + node_children_size(value.children).
+
+smaller(current: Option[Int], value: Int): Option[Int] ->
+    case current {
+        None -> Some(value);
+        Some(existing) ->
+            if {
+                value < existing -> Some(value);
+                true -> current
+            }
+    }.
+
+root_id_at(byte_offset: Int, values: List[InferredTypeFact], current: Option[Int]): Option[Int] ->
+    case values {
+        [] -> current;
+        [value | rest] ->
+            let next =
+                if {
+                    value.byte_offset == byte_offset and value.node_id >= 0 -> smaller(current, value.node_id);
+                    true -> current
+                };
+            root_id_at(byte_offset, rest, next)
+    }.
+
+root_id(byte_offset: Int, values: List[InferredTypeFact]): Int ->
+    case root_id_at(byte_offset, values, None) {
+        Some(value) -> value;
+        None -> 0
+    }.
+
+rebase_at(values: List[InferredTypeFact], start: Int, end: Int): List[InferredTypeFact] ->
+    case values {
+        [] -> List[InferredTypeFact]();
+        [value | rest] ->
+            if {
+                value.node_id >= start and value.node_id < end -> [InferredTypeFact(value.node_id - start, value.type_name, value.byte_offset) | rebase_at(rest, start, end)];
+                value.node_id < 0 -> [value | rebase_at(rest, start, end)];
+                true -> rebase_at(rest, start, end)
+            }
+    }.
+
+pub rebase(body: ProjectedExpressionNode, values: List[InferredTypeFact]): List[InferredTypeFact] ->
+    let start = root_id(body.start_byte, values);
+    rebase_at(values, start, start + node_size(body)).
