@@ -1,20 +1,25 @@
-/** Positive and negative multi-module compilation contracts. */
+/**
+ * Positive and negative multi-module compilation contracts.
+ */
 module self_host.CompilationBundleTest.
 
 import self_host.CompilationBundle.
 
 @pure
 positive_bundle(): Bool ->
-    CompilationBundle.compile([
+    CompilationBundle.compile(
+    [
         "module demo.First.\npub first(): Int -> 1.\n",
         "module demo.Second.\npub second(): Int -> 2.\n",
-    ]).valid.
+    ],
+).valid.
 
 @pure
 duplicate_bundle(): Bool ->
-    not CompilationBundle.compile([
-        "module demo.Same.\npub first(): Int -> 1.\n",
-        "module demo.Same.\npub second(): Int -> 2.\n",
-    ]).valid.
+    not CompilationBundle.compile(
+    ["module demo.Same.\npub first(): Int -> 1.\n", "module demo.Same.\npub second(): Int -> 2.\n"],
+).valid.
 
-pub self_test(): Bool -> positive_bundle() and duplicate_bundle().
+@test
+pub self_test(): Bool ->
+    positive_bundle() and duplicate_bundle().
