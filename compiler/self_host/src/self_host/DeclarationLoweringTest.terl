@@ -1,16 +1,19 @@
-/** Positive and negative declaration-lowering contracts. */
+/**
+ * Positive and negative declaration-lowering contracts.
+ */
 module self_host.DeclarationLoweringTest.
 
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
-import self_host.Syntax.{FunctionDeclaration, TypeDeclaration}.
-
+import self_host.Syntax.{FunctionDeclaration, ImportDeclaration, NativeDeclaration, StructDeclaration, TypeDeclaration}.
+import self_host.{DeclarationLowering, DeclarationSyntax, Parser}.
 import std.collections.List.
 import std.core.String.
-import self_host.DeclarationLowering.
-import self_host.Parser.
 
 @pure
-expected_declaration_end(state: DeclarationSyntax, run: DeclarationSyntax, values: List[DeclarationSyntax]): Bool ->
+expected_declaration_end(
+    state: DeclarationSyntax,
+    run: DeclarationSyntax,
+    values: List[DeclarationSyntax],
+): Bool ->
     case values {
         [] ->
             state.class == TypeDeclaration
@@ -39,14 +42,43 @@ expected_declarations(values: List[DeclarationSyntax]): Bool ->
 positive_lowering(): Bool ->
     let source = "module demo.Typed.\npub type State = Ready | Failed(String).\npub run(value: String): String -> value.\n";
     let lowered = DeclarationLowering.lower(Parser.parse_surface(source));
-    lowered.valid
-        and lowered.name == "demo.Typed"
-        and expected_declarations(lowered.declarations).
+    lowered.valid and lowered.name == "demo.Typed" and expected_declarations(lowered.declarations).
 
 @pure
 negative_lowering_preserves_errors(): Bool ->
     let lowered = DeclarationLowering.lower(Parser.parse_surface("pub run(): Int -> 1.\n"));
     not lowered.valid and List.length(lowered.errors) > 0.
 
+@test
+pub compact_struct_name_stops_at_body(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Compact.\npub struct Point{x: Int,}.\n"),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            lowered.valid and declaration.class == StructDeclaration and declaration.name == "Point";
+        _ -> false
+    }.
+
+@test
+pub native_and_selected_import_names_are_stable(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface(
+                "module demo.Native.\nimport std.core.Option.{Some}.\nnative Backend.\n",
+            ),
+        );
+    case lowered.declarations {
+        [selected_import, native_declaration] ->
+            lowered.valid
+                and selected_import.class == ImportDeclaration
+                and selected_import.name == "std.core.Option"
+                and native_declaration.class == NativeDeclaration
+                and native_declaration.name == "Backend";
+        _ -> false
+    }.
+
+@test
 pub self_test(): Bool ->
     positive_lowering() and negative_lowering_preserves_errors().

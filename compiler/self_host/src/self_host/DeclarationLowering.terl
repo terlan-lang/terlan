@@ -25,6 +25,7 @@ first_separator_at(source: String, index: Int): Int ->
             or source.utf8_byte_at(index) == 10
             or source.utf8_byte_at(index) == 40
             or source.utf8_byte_at(index) == 91
+            or source.utf8_byte_at(index) == 123
             or source.utf8_byte_at(index) == 61
             or source.utf8_byte_at(index) == 46 -> index;
         true -> first_separator_at(source, index + 1)
