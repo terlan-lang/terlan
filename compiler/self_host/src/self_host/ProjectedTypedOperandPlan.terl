@@ -4,7 +4,7 @@
 module self_host.ProjectedTypedOperandPlan.
 
 import self_host.SelfHostIrSyntax.{IrParameter}.
-import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan, SemanticRegionPlan, SemanticTryRegionPlan}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Float, Int, String}.
@@ -91,6 +91,81 @@ operand_types(values: List[String], bindings: List[OperandTypeBinding]): List[Op
     }.
 
 @pure
+operand_types_with_evidence(
+    values: List[String],
+    evidence: List[Option[String]],
+    bindings: List[OperandTypeBinding],
+): List[Option[String]] ->
+    case values {
+        [] -> List[Option[String]]();
+        [value | rest] ->
+            case evidence {
+                [Some(type_name) | evidence_rest] ->
+                    [Some(type_name) | operand_types_with_evidence(rest, evidence_rest, bindings)];
+                [None | evidence_rest] ->
+                    [operand_type(value, bindings) | operand_types_with_evidence(rest, evidence_rest, bindings)];
+                [] -> [operand_type(value, bindings) | operand_types(rest, bindings)]
+            }
+    }.
+
+@pure
+region_bindings(
+    value: SemanticRegionPlan,
+    parent_bindings: List[OperandTypeBinding],
+): List[OperandTypeBinding] ->
+    append(
+        parameter_bindings(value.parameters),
+        append(block_bindings(value.blocks), parent_bindings),
+    ).
+
+@pure
+annotate_region(
+    value: SemanticRegionPlan,
+    parent_bindings: List[OperandTypeBinding],
+): SemanticRegionPlan ->
+    let bindings = region_bindings(value, parent_bindings);
+    SemanticRegionPlan(
+        value.label,
+        value.parameters,
+        blocks(value.blocks, bindings),
+        value.result,
+        value.resolved_type,
+    ).
+
+@pure
+annotate_regions(
+    values: List[SemanticRegionPlan],
+    parent_bindings: List[OperandTypeBinding],
+): List[SemanticRegionPlan] ->
+    case values {
+        [] -> List[SemanticRegionPlan]();
+        [value | rest] ->
+            [annotate_region(value, parent_bindings) | annotate_regions(rest, parent_bindings)]
+    }.
+
+@pure
+annotate_try_region(
+    value: SemanticTryRegionPlan,
+    parent_bindings: List[OperandTypeBinding],
+): SemanticTryRegionPlan ->
+    SemanticTryRegionPlan(
+        annotate_region(value.protected, parent_bindings),
+        annotate_region(value.success, parent_bindings),
+        annotate_region(value.failure, parent_bindings),
+        annotate_regions(value.cleanup, parent_bindings),
+    ).
+
+@pure
+annotate_optional_try_region(
+    value: Option[SemanticTryRegionPlan],
+    parent_bindings: List[OperandTypeBinding],
+): Option[SemanticTryRegionPlan] ->
+    case value {
+        None -> None;
+        Some(region) -> Some(annotate_try_region(region, parent_bindings))
+    }.
+
+@pure
 instructions(
     values: List[SemanticInstructionPlan],
     bindings: List[OperandTypeBinding],
@@ -102,9 +177,10 @@ instructions(
     value.opcode,
     value.result,
     value.operands,
-    operand_types(value.operands, bindings),
+    operand_types_with_evidence(value.operands, value.operand_types, bindings),
     value.resolved_type,
     value.continuation_ordinal,
+    annotate_optional_try_region(value.try_region, bindings),
 ) | instructions(rest, bindings)]
     }.
 
@@ -120,7 +196,7 @@ blocks(
     }.
 
 @pure
-function(value: SemanticFunctionPlan): SemanticFunctionPlan ->
+annotate_function(value: SemanticFunctionPlan): SemanticFunctionPlan ->
     let bindings = append(parameter_bindings(value.parameters), block_bindings(value.blocks));
     SemanticFunctionPlan(
         value.module_name,
@@ -139,7 +215,7 @@ function(value: SemanticFunctionPlan): SemanticFunctionPlan ->
 functions(values: List[SemanticFunctionPlan]): List[SemanticFunctionPlan] ->
     case values {
         [] -> List[SemanticFunctionPlan]();
-        [value | rest] -> [function(value) | functions(rest)]
+        [value | rest] -> [annotate_function(value) | functions(rest)]
     }.
 
 /**
