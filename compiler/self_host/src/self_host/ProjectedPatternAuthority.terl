@@ -188,9 +188,22 @@ constructor_payload_types(value: TypeDeclarationSyntax): List[Option[String]] ->
     }.
 
 @pure
+declaration_type_name(value: String): String ->
+    let name = String.trim(value);
+    if {
+        String.ends_with(name, ".") -> name.utf8_slice(0, name.byte_size() - 1);
+        true -> name
+    }.
+
+@pure
 type_constructor(value: TypeDeclarationSyntax): PatternConstructorContract ->
     let parameters = constructor_payload_types(value);
-    PatternConstructorContract(value.name, parameters.length(), value.type_parameters, parameters).
+    PatternConstructorContract(
+        declaration_type_name(value.name),
+        parameters.length(),
+        value.type_parameters,
+        parameters,
+    ).
 
 @pure
 type_members(value: TypeDeclarationSyntax): List[String] ->
@@ -366,14 +379,15 @@ struct_record_fields(values: List[StructFieldSyntax]): List[ExportedStructField]
         [value | rest] ->
             if {
                 value.is_private -> struct_record_fields(rest);
-                true -> [ExportedStructField(
-    value.name,
+                true -> [ExportedStructField(value.name, struct_record_field_type(value)) | struct_record_fields(rest)]
+            }
+    }.
+
+@pure
+struct_record_field_type(value: StructFieldSyntax): Option[String] ->
     if {
         value.annotation.valid -> Some(value.annotation.syntax.text);
         true -> None
-    },
-) | struct_record_fields(rest)]
-            }
     }.
 
 @pure
@@ -384,7 +398,7 @@ declaration_records(value: TypedDeclaration): List[PatternRecordContract] ->
             [
                 PatternRecordContract(
                     layout.name,
-                    List[String](),
+                    layout.type_parameters,
                     struct_record_fields(layout.fields),
                 ),
             ];
@@ -459,6 +473,13 @@ interface_constructors(values: List[ExportedSymbol]): List[PatternConstructorCon
     interface_constructors_at(values, values).
 
 @pure
+sum_members(value: FiniteSumContract, member: String): List[String] ->
+    if {
+        contains(value.members, member) -> value.members;
+        true -> append(value.members, [member])
+    }.
+
+@pure
 add_sum_member(
     owner: String,
     member: String,
@@ -468,13 +489,7 @@ add_sum_member(
         [] -> [FiniteSumContract(owner, [member])];
         [value | rest] ->
             if {
-                value.name == owner -> [FiniteSumContract(
-    owner,
-    if {
-        contains(value.members, member) -> value.members;
-        true -> append(value.members, [member])
-    },
-) | rest];
+                value.name == owner -> [FiniteSumContract(owner, sum_members(value, member)) | rest];
                 true -> [value | add_sum_member(owner, member, rest)]
             }
     }.
@@ -594,8 +609,30 @@ declarations_expose(
     }.
 
 @pure
-visible_symbols(
+owned_by(value: ExportedSymbol, owner: String): Bool ->
+    case value.owner {
+        None -> false;
+        Some(name) -> name == owner
+    }.
+
+@pure
+exposed_owner(
+    owner: String,
     values: List[ExportedSymbol],
+    module_name: String,
+    declarations: List[TypedDeclaration],
+): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            owned_by(value, owner) and declarations_expose(declarations, module_name, value)
+                or exposed_owner(owner, rest, module_name, declarations)
+    }.
+
+@pure
+visible_symbols_at(
+    values: List[ExportedSymbol],
+    symbols: List[ExportedSymbol],
     module_name: String,
     declarations: List[TypedDeclaration],
 ): List[ExportedSymbol] ->
@@ -603,10 +640,19 @@ visible_symbols(
         [] -> List[ExportedSymbol]();
         [value | rest] ->
             if {
-                declarations_expose(declarations, module_name, value) -> [value | visible_symbols(rest, module_name, declarations)];
-                true -> visible_symbols(rest, module_name, declarations)
+                declarations_expose(declarations, module_name, value)
+                    or value.owner == None and exposed_owner(value.name, symbols, module_name, declarations) -> [value | visible_symbols_at(rest, symbols, module_name, declarations)];
+                true -> visible_symbols_at(rest, symbols, module_name, declarations)
             }
     }.
+
+@pure
+visible_symbols(
+    values: List[ExportedSymbol],
+    module_name: String,
+    declarations: List[TypedDeclaration],
+): List[ExportedSymbol] ->
+    visible_symbols_at(values, values, module_name, declarations).
 
 @pure
 visible_interfaces(
@@ -1089,16 +1135,24 @@ pub case_diagnostics(
     }.
 
 @pure
+local_node_diagnostics(
+    value: ProjectedExpressionNode,
+    catalog: PatternAuthorityCatalog,
+    head: String,
+): List[ProjectedPatternSemanticDiagnostic] ->
+    if {
+        value.kind == "case" -> case_diagnostics(value, catalog, head);
+        true -> List[ProjectedPatternSemanticDiagnostic]()
+    }.
+
+@pure
 node_diagnostics(
     value: ProjectedExpressionNode,
     catalog: PatternAuthorityCatalog,
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     append(
-        if {
-            value.kind == "case" -> case_diagnostics(value, catalog, head);
-            true -> List[ProjectedPatternSemanticDiagnostic]()
-        },
+        local_node_diagnostics(value, catalog, head),
         nodes_diagnostics(value.children, catalog, head),
     ).
 
