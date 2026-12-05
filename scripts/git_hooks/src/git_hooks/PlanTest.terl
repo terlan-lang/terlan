@@ -74,6 +74,11 @@ pub proof_manifest_changes_are_checked_without_grammar_edits(): Bool ->
         and Plan.proofs(["crates/terlan/src/backends/wasm/README.md"]).
 
 @test
+pub standard_test_changes_avoid_proofs_and_workspace(): Bool ->
+    not Plan.proofs(["std/core/IntTest.terl"])
+        and Plan.execution_lanes(["std/core/IntTest.terl"]) == ["shell", "summaries", "terlan"].
+
+@test
 pub proof_runner_changes_execute_proof_checks(): Bool ->
     Plan.lanes(["scripts/git_hooks/proofs.sh"]) == ["shell", "proofs", "release-contract"].
 
