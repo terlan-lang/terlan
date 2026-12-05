@@ -8,6 +8,20 @@ use object::{Object, ObjectSection, ObjectSymbol};
 mod fixture_directory;
 use fixture_directory::FixtureDirectory;
 
+#[path = "support/aot_program.rs"]
+mod program;
+
+#[path = "direct_aot/condition.rs"]
+mod condition;
+#[path = "direct_aot/condition_expr.rs"]
+mod condition_expr;
+#[path = "direct_aot/multi_stage_call.rs"]
+mod multi_stage_call;
+#[path = "direct_aot/non_tail_call.rs"]
+mod non_tail_call;
+#[path = "direct_aot/tail_call.rs"]
+mod tail_call;
+
 #[path = "support/direct_aot_managed.rs"]
 mod managed_suite;
 use managed_suite::assert_direct_managed_execution;

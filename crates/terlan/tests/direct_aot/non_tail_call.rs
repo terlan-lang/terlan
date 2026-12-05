@@ -1,5 +1,4 @@
-#[path = "support/aot_program.rs"]
-mod program;
+use super::program;
 
 #[test]
 fn native_aot_wraps_terminal_non_tail_calls_in_caller_continuations() {
@@ -7,10 +6,10 @@ fn native_aot_wraps_terminal_non_tail_calls_in_caller_continuations() {
     // continuation identities, suspension counts, and invalid resume authority.
     program::assert_program(
         "direct_non_tail_calls",
-        include_str!("fixtures/direct_non_tail_calls.terl"),
+        include_str!("../fixtures/direct_non_tail_calls.terl"),
         &[(
             "direct_scalar_calls",
-            include_str!("fixtures/direct_scalar_calls.terl"),
+            include_str!("../fixtures/direct_scalar_calls.terl"),
         )],
         &[
             "branch_yield(true) == 41",
