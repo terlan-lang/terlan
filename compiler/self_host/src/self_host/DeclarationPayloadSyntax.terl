@@ -99,6 +99,8 @@ pub struct StructSyntax {
     valid: Bool,
     name: String,
     fields: List[self_host.DeclarationPayloadSyntax.StructFieldSyntax],
+    type_parameters: List[String],
+    included_types: List[String],
     is_public: Bool,
     span: SyntaxSpan,
     message: String,
@@ -110,6 +112,32 @@ pub constructor StructSyntax {
             valid: valid,
             name: name,
             fields: fields,
+            type_parameters: List[String](),
+            included_types: List[String](),
+            is_public: is_public,
+            span: span,
+            message: message,
+        };
+
+    (valid: Bool, name: String, fields: List[self_host.DeclarationPayloadSyntax.StructFieldSyntax], included_types: List[String], is_public: Bool, span: SyntaxSpan, message: String): StructSyntax ->
+        StructSyntax {
+            valid: valid,
+            name: name,
+            fields: fields,
+            type_parameters: List[String](),
+            included_types: included_types,
+            is_public: is_public,
+            span: span,
+            message: message,
+        };
+
+    (valid: Bool, name: String, fields: List[self_host.DeclarationPayloadSyntax.StructFieldSyntax], type_parameters: List[String], included_types: List[String], is_public: Bool, span: SyntaxSpan, message: String): StructSyntax ->
+        StructSyntax {
+            valid: valid,
+            name: name,
+            fields: fields,
+            type_parameters: type_parameters,
+            included_types: included_types,
             is_public: is_public,
             span: span,
             message: message,
