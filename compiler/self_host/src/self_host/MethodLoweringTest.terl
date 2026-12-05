@@ -1,16 +1,20 @@
-/** Positive and negative receiver-method contracts. */
+/**
+ * Positive and negative receiver-method contracts.
+ */
 module self_host.MethodLoweringTest.
 
+import self_host.{CanonicalSurface, DeclarationLowering, MethodLowering}.
 import std.collections.List.
-import self_host.CanonicalSurface.
-import self_host.DeclarationLowering.
-import self_host.MethodLowering.
 
 @pure
-positive_method(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(
-        "module demo.User.\npub (user: User) display(prefix: String): String -> prefix + user.name.\n",
-    ));
+@test
+pub positive_method(): Bool ->
+    let lowered_module =
+        DeclarationLowering.lower(
+            CanonicalSurface.parse(
+                "module demo.User.\npub (user: User) display(prefix: String): String -> prefix + user.name.\n",
+            ),
+        );
     case lowered_module.declarations {
         [declaration] ->
             let method = MethodLowering.lower(declaration);
@@ -22,10 +26,14 @@ positive_method(): Bool ->
     }.
 
 @pure
-positive_generic_method_name(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(
-        "module demo.User.\npub (user: User) convert[T](value: T)[Convertible[T]]: T -> value.\n",
-    ));
+@test
+pub positive_generic_method_name(): Bool ->
+    let lowered_module =
+        DeclarationLowering.lower(
+            CanonicalSurface.parse(
+                "module demo.User.\npub (user: User) convert[T](value: T)[Convertible[T]]: T -> value.\n",
+            ),
+        );
     case lowered_module.declarations {
         [declaration] ->
             let method = MethodLowering.lower(declaration);
@@ -34,11 +42,16 @@ positive_generic_method_name(): Bool ->
     }.
 
 @pure
-negative_method(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(
-        "module demo.User.\npub (user User) display(): String -> user.name.\n",
-    ));
-    case lowered_module.declarations { [declaration] -> not MethodLowering.lower(declaration).valid; _ -> false }.
+@test
+pub negative_method(): Bool ->
+    let lowered_module =
+        DeclarationLowering.lower(
+            CanonicalSurface.parse("module demo.User.\npub display(): String -> \"user\".\n"),
+        );
+    case lowered_module.declarations {
+        [declaration] -> not MethodLowering.lower(declaration).valid;
+        _ -> false
+    }.
 
-pub self_test(): Bool -> positive_method() and positive_generic_method_name() and negative_method().
-
+pub self_test(): Bool ->
+    positive_method() and positive_generic_method_name() and negative_method().

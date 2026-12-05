@@ -54,7 +54,7 @@ failure(source: DeclarationSyntax, message: String): MethodSyntax ->
         "",
         ParameterParser.parse(""),
         ParameterParser.parse_all(""),
-        List[self_host.TypeSyntax.TypeParse](),
+        List[TypeParse](),
         TypeParser.parse(""),
         false,
         ExpressionParser.parse(""),
