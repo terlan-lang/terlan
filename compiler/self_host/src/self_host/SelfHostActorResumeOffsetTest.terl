@@ -1,0 +1,49 @@
+/**
+ * Actor resume edges preserve and validate caller frame suffix offsets.
+ */
+module self_host.SelfHostActorResumeOffsetTest.
+
+import self_host.SelfHostActorIrSyntax.{ActorContinuation, ActorIrPlan, ActorResumeEdge, ActorSuspensionSite}.
+import self_host.SelfHostActorIrValidation.
+import std.core.Option.{None, Some}.
+
+plan(caller_value_start: Int): ActorIrPlan ->
+    let completion =
+        ActorContinuation(
+            "completion",
+            "sample.ActorResume",
+            "caller",
+            0,
+            "composed-completion",
+            true,
+            Some(0),
+            ["suffix"],
+            ["Bool"],
+            ["suffix", "result"],
+            ["Bool", "Bool"],
+            "Bool",
+            "resume",
+        );
+    let site =
+        ActorSuspensionSite(
+            "caller",
+            0,
+            0,
+            "entry",
+            "result",
+            "sample.ActorResume",
+            "callee",
+            0,
+            ["prefix", "suffix"],
+            [ActorResumeEdge(None, "callee-entry", 0, "completion", caller_value_start)],
+            "completion",
+        );
+    ActorIrPlan([completion], [site]).
+
+@test
+pub nonzero_caller_suffix_offset_is_admitted(): Bool ->
+    SelfHostActorIrValidation.valid(plan(1)).
+
+@test
+pub caller_suffix_offset_beyond_value_vector_is_rejected(): Bool ->
+    not SelfHostActorIrValidation.valid(plan(3)).
