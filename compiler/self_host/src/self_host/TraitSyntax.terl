@@ -1,14 +1,14 @@
-/** Typed syntax for trait contracts and members. */
+/**
+ * Typed syntax for trait contracts and members.
+ */
 module self_host.TraitSyntax.
 
 import self_host.ExpressionSyntax.{ExpressionParse}.
-import self_host.ParameterSyntax.{ParameterSyntax}.
+import self_host.ParameterSyntax.
 import self_host.Syntax.{SyntaxSpan}.
 import self_host.TypeSyntax.{TypeParse}.
-
 import std.collections.List.
 import std.core.String.
-
 
 pub struct TraitConstantSyntax {
     valid: Bool,
@@ -31,32 +31,32 @@ pub constructor TraitConstantSyntax {
         }
 }.
 
-
 pub struct TraitMethodSyntax {
     valid: Bool,
     name: String,
     parameters: List[ParameterSyntax],
     constraints: List[TypeParse],
     return_type: TypeParse,
+    pure: Bool,
     has_default: Bool,
     default_body: ExpressionParse,
     message: String,
 }.
 
 pub constructor TraitMethodSyntax {
-    (valid: Bool, name: String, parameters: List[ParameterSyntax], constraints: List[TypeParse], return_type: TypeParse, has_default: Bool, default_body: ExpressionParse, message: String): TraitMethodSyntax ->
+    (valid: Bool, name: String, parameters: List[ParameterSyntax], constraints: List[TypeParse], return_type: TypeParse, pure: Bool, has_default: Bool, default_body: ExpressionParse, message: String): TraitMethodSyntax ->
         TraitMethodSyntax {
             valid: valid,
             name: name,
             parameters: parameters,
             constraints: constraints,
             return_type: return_type,
+            pure: pure,
             has_default: has_default,
             default_body: default_body,
             message: message,
         }
 }.
-
 
 pub struct TraitSyntax {
     valid: Bool,
@@ -84,5 +84,3 @@ pub constructor TraitSyntax {
             message: message,
         }
 }.
-
-

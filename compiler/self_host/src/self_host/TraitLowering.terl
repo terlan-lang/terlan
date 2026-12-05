@@ -3,6 +3,7 @@
  */
 module self_host.TraitLowering.
 
+import self_host.CallableConstraintSyntax.{CallableConstraints}.
 import self_host.CanonicalToken.{CanonicalLexOutput}.
 import self_host.ExpressionSyntax.{ExpressionParse}.
 import self_host.Syntax.{TraitDeclaration}.
@@ -18,6 +19,17 @@ struct Members {
     constants: List[TraitConstantSyntax],
     methods: List[TraitMethodSyntax],
     message: String,
+}.
+
+struct PreparedMethodSource {
+    source: String,
+    pure: Bool,
+    leading: Bool,
+}.
+
+constructor PreparedMethodSource {
+    (source: String, pure: Bool, leading: Bool): PreparedMethodSource ->
+        PreparedMethodSource {source: source, pure: pure, leading: leading}
 }.
 
 constructor Members {
@@ -39,6 +51,62 @@ strip_terminal_dot(source: String): String ->
         String.ends_with(value, ".") -> String.trim(value.utf8_slice(0, value.byte_size() - 1));
         true -> value
     }.
+
+@pure
+annotation_path(source: String): String ->
+    let value = String.trim(source);
+    let payload = value.utf8_slice(1, value.byte_size() - 1);
+    case String.split(payload, "(") {
+        [] -> "";
+        [path | _rest] -> String.trim(path)
+    }.
+
+@pure
+method_metadata_trivia(source: String): Bool ->
+    source == ""
+        or String.starts_with(source, "//")
+        or String.starts_with(source, "%")
+        or String.starts_with(source, "/*")
+        or String.starts_with(source, "*")
+        or source == "*/".
+
+@pure
+append_method_source(source: String, line: String): String ->
+    if {
+        source == "" -> line;
+        true -> String.append(source, String.append("\n", line))
+    }.
+
+@pure
+prepare_method_lines(values: List[String], state: PreparedMethodSource): PreparedMethodSource ->
+    case values {
+        [] -> state;
+        [line | rest] ->
+            let normalized = String.trim(line);
+            if {
+                state.leading and String.starts_with(normalized, "@") -> prepare_method_lines(
+                    rest,
+                    PreparedMethodSource(
+                        state.source,
+                        state.pure or annotation_path(normalized) == "pure",
+                        true,
+                    ),
+                );
+                state.leading and method_metadata_trivia(normalized) -> prepare_method_lines(rest, state);
+                true -> prepare_method_lines(
+                    rest,
+                    PreparedMethodSource(
+                        append_method_source(state.source, line),
+                        state.pure,
+                        false,
+                    ),
+                )
+            }
+    }.
+
+@pure
+prepare_method(source: String): PreparedMethodSource ->
+    prepare_method_lines(String.split(source, "\n"), PreparedMethodSource("", false, true)).
 
 @pure
 word_end(source: String, index: Int): Int ->
@@ -248,29 +316,66 @@ method_body_message(arrow: Int, body: ExpressionParse): String ->
     }.
 
 @pure
+method_close(value: String, open: Int): Int ->
+    if {
+        open < 0 -> -1;
+        true -> matching_parenthesis(value, open + 1, 1)
+    }.
+
+@pure
+method_parameters_closed(open: Int, close: Int, colon: Int): Bool ->
+    if {
+        open < 0 -> false;
+        colon <= open -> false;
+        true -> close > open and close < colon
+    }.
+
+@pure
+method_constraints(
+    value: String,
+    close: Int,
+    colon: Int,
+    parameters_closed: Bool,
+): CallableConstraints ->
+    if {
+        parameters_closed -> CallableConstraintParser.parse(value.utf8_slice(close + 1, colon - close - 1));
+        true -> CallableConstraintParser.parse("")
+    }.
+
+@pure
+trait_method_message(
+    open: Int,
+    parameters_closed: Bool,
+    parameters: List[ParameterSyntax],
+    constraints: CallableConstraints,
+    return_type: TypeParse,
+    arrow: Int,
+    body: ExpressionParse,
+): String ->
+    if {
+        open <= 0 or not parameters_closed -> "trait method signature is incomplete";
+        true -> method_parameter_and_constraint_message(
+            parameters,
+            constraints.valid,
+            constraints.message,
+            return_type,
+            arrow,
+            body,
+        )
+    }.
+
+@pure
 trait_method(source: String): TraitMethodSyntax ->
-    let value = strip_terminal_dot(source);
+    let prepared = prepare_method(source);
+    let value = strip_terminal_dot(prepared.source);
     let open = Delimited.top_level_byte(value, 40);
-    let close =
-        if {
-            open < 0 -> -1;
-            true -> matching_parenthesis(value, open + 1, 1)
-        };
+    let close = method_close(value, open);
     let colon = Delimited.top_level_byte(value, 58);
     let arrow = Delimited.top_level_pair(value, 45, 62);
-    let parameters_closed =
-        if {
-            open < 0 -> false;
-            colon <= open -> false;
-            true -> close > open and close < colon
-        };
+    let parameters_closed = method_parameters_closed(open, close, colon);
     let parameter_text = method_parameter_text(value, open, close, parameters_closed);
     let parameters = ParameterParser.parse_all(parameter_text);
-    let constraints =
-        if {
-            parameters_closed -> CallableConstraintParser.parse(value.utf8_slice(close + 1, colon - close - 1));
-            true -> CallableConstraintParser.parse("")
-        };
+    let constraints = method_constraints(value, close, colon, parameters_closed);
     let return_end = method_return_end(value, arrow);
     let return_type = method_return_type(value, colon, return_end);
     let body = method_body(value, arrow);
@@ -287,19 +392,18 @@ trait_method(source: String): TraitMethodSyntax ->
         parameters,
         constraints.values,
         return_type,
+        prepared.pure,
         arrow >= 0,
         body,
-        if {
-            open <= 0 or not parameters_closed -> "trait method signature is incomplete";
-            true -> method_parameter_and_constraint_message(
-                parameters,
-                constraints.valid,
-                constraints.message,
-                return_type,
-                arrow,
-                body,
-            )
-        },
+        trait_method_message(
+            open,
+            parameters_closed,
+            parameters,
+            constraints,
+            return_type,
+            arrow,
+            body,
+        ),
     ).
 
 @pure
