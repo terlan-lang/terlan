@@ -805,7 +805,13 @@ stdlib_proof_input(paths: List[String]): Bool ->
     case paths {
         [] -> false;
         [path | rest] ->
-            String.starts_with(path, "std/") and not String.ends_with(path, ".native_boundary.rs")
+            String.starts_with(path, "std/")
+    and (String.ends_with(path, ".terli")
+    or String.ends_with(path, ".terl") and not String.ends_with(path, "Test.terl")
+    or String.ends_with(path, ".typi.deps")
+    or String.ends_with(path, ".native_boundary.json")
+    or String.starts_with(path, "std/js/manifests/")
+    or path == "std/NATIVE_BOUNDARY_SECURITY.tsv")
                 or stdlib_proof_input(rest)
     }.
 
