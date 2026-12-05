@@ -6,7 +6,7 @@ module self_host.SelfHostAnalysisResourcesManifest.
 import self_host.SelfHostAnalysisResources.{AnalysisResourceLimits, AnalysisResourceUsage}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
-import std.core.{Int, String}.
+import std.core.{Bool, Int, String}.
 
 pub struct AnalysisResourceObservation {
     usage: AnalysisResourceUsage,
@@ -26,6 +26,11 @@ struct MetricObservation {
 constructor MetricObservation {
     (used: Int, limit: Int): MetricObservation ->
         MetricObservation {used: used, limit: limit}
+}.
+
+struct ParsedMetric {
+    valid: Bool,
+    observation: MetricObservation,
 }.
 
 @pure
@@ -61,6 +66,13 @@ metric(line: String, expected: String): Option[MetricObservation] ->
     }.
 
 @pure
+parsed_metric(line: String, expected: String): ParsedMetric ->
+    case metric(line, expected) {
+        Some(value) -> ParsedMetric {valid: true, observation: value};
+        None -> ParsedMetric {valid: false, observation: MetricObservation(0, 0)}
+    }.
+
+@pure
 meaningful(lines: List[String]): List[String] ->
     case lines {
         [] -> [];
@@ -79,62 +91,43 @@ meaningful(lines: List[String]): List[String] ->
 pub decode(source: String): Option[AnalysisResourceObservation] ->
     case meaningful(String.split(source, "\n")) {
         ["schema\tterlan.self-host.analysis-resources-observation/v1", modules_line, tokens_line, syntax_nodes_line, type_constraints_line, core_instructions_line, actor_continuations_line, native_bytes_line] ->
-            when {
-                Some(modules) <- metric(modules_line, "modules")
-            } else {
-                None -> None
+            let modules = parsed_metric(modules_line, "modules");
+            let tokens = parsed_metric(tokens_line, "tokens");
+            let syntax_nodes = parsed_metric(syntax_nodes_line, "syntax-nodes");
+            let type_constraints = parsed_metric(type_constraints_line, "type-constraints");
+            let core_instructions = parsed_metric(core_instructions_line, "core-instructions");
+            let actor_continuations = parsed_metric(actor_continuations_line, "actor-continuations");
+            let native_bytes = parsed_metric(native_bytes_line, "native-bytes");
+            if {
+                not modules.valid
+                    or not tokens.valid
+                    or not syntax_nodes.valid
+                    or not type_constraints.valid
+                    or not core_instructions.valid
+                    or not actor_continuations.valid
+                    or not native_bytes.valid -> None;
+                true -> Some(
+                    AnalysisResourceObservation(
+                        AnalysisResourceUsage(
+                            modules.observation.used,
+                            tokens.observation.used,
+                            syntax_nodes.observation.used,
+                            type_constraints.observation.used,
+                            core_instructions.observation.used,
+                            actor_continuations.observation.used,
+                            native_bytes.observation.used,
+                        ),
+                        AnalysisResourceLimits(
+                            modules.observation.limit,
+                            tokens.observation.limit,
+                            syntax_nodes.observation.limit,
+                            type_constraints.observation.limit,
+                            core_instructions.observation.limit,
+                            actor_continuations.observation.limit,
+                            native_bytes.observation.limit,
+                        ),
+                    ),
+                )
             };
-            (when {
-    Some(tokens) <- metric(tokens_line, "tokens")
-} else {
-    None -> None
-};
-(when {
-    Some(syntax_nodes) <- metric(syntax_nodes_line, "syntax-nodes")
-} else {
-    None -> None
-};
-(when {
-    Some(type_constraints) <- metric(type_constraints_line, "type-constraints")
-} else {
-    None -> None
-};
-(when {
-    Some(core_instructions) <- metric(core_instructions_line, "core-instructions")
-} else {
-    None -> None
-};
-(when {
-    Some(actor_continuations) <- metric(actor_continuations_line, "actor-continuations")
-} else {
-    None -> None
-};
-(when {
-    Some(native_bytes) <- metric(native_bytes_line, "native-bytes")
-} else {
-    None -> None
-};
-Some(
-    AnalysisResourceObservation(
-        AnalysisResourceUsage(
-            modules.used,
-            tokens.used,
-            syntax_nodes.used,
-            type_constraints.used,
-            core_instructions.used,
-            actor_continuations.used,
-            native_bytes.used,
-        ),
-        AnalysisResourceLimits(
-            modules.limit,
-            tokens.limit,
-            syntax_nodes.limit,
-            type_constraints.limit,
-            core_instructions.limit,
-            actor_continuations.limit,
-            native_bytes.limit,
-        ),
-    ),
-)))))));
         _ -> None
     }.
