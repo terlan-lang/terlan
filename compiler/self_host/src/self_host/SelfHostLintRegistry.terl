@@ -421,17 +421,16 @@ pub valid(): Bool ->
     let values = rules();
     unique(ids(values)) and all_valid(values).
 
+projection_count(value: LintRuleAuthority, count: Int): Int ->
+    if {
+        value.projection_required -> count + 1;
+        true -> count
+    }.
+
 count_projection(values: List[LintRuleAuthority], count: Int): Int ->
     case values {
         [] -> count;
-        [value | rest] ->
-            count_projection(
-                rest,
-                if {
-                    value.projection_required -> count + 1;
-                    true -> count
-                },
-            )
+        [value | rest] -> count_projection(rest, projection_count(value, count))
     }.
 
 /**
