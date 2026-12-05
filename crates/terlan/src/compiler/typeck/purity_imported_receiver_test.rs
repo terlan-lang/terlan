@@ -1,5 +1,6 @@
 use super::test_support::{
-    check_syntax_output_with_interface, check_syntax_output_with_std_interfaces,
+    check_syntax_output_with_interface, check_syntax_output_with_interfaces,
+    check_syntax_output_with_std_interfaces,
 };
 
 #[test]
@@ -359,6 +360,40 @@ pub type Other.\n\
 pub (box: Box) value(): Int.\n\
 pub (other: Other) value(): Int.\n\
 ",
+    );
+
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
+}
+
+#[test]
+fn accepts_let_bound_pure_receiver_despite_impure_name_collision() {
+    let diagnostics = check_syntax_output_with_interfaces(
+        "\
+module purity.let_bound_receiver_collision.\n\
+\n\
+import std.core.String.\n\
+import provider.Box.\n\
+\n\
+@pure\n\
+pub render(value: String): String ->\n\
+    let prefix = value;\n\
+    prefix.append(\"!\").\n\
+",
+        &[
+            "\
+module std.core.String.\n\
+\n\
+@pure\n\
+pub (value: String) append(right: String): String.\n\
+",
+            "\
+module provider.Box.\n\
+\n\
+pub type Box.\n\
+\n\
+pub (box: Box) append(value: String): Box.\n\
+",
+        ],
     );
 
     assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:?}");
