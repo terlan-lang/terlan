@@ -1,0 +1,51 @@
+/**
+ * Function-local inferred-fact selection and rebasing contracts.
+ */
+module self_host.ProjectedFunctionFactsTest.
+
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedFunctionFacts.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import std.core.Option.{None, Some}.
+
+@test
+pub selects_smallest_root_and_rebases_local_facts(): Bool ->
+    let body =
+        ProjectedExpressionNode(
+            "binary",
+            "+",
+            10,
+            20,
+            [
+                ProjectedExpressionNode("integer", "1", 11, 12, []),
+                ProjectedExpressionNode("integer", "2", 15, 16, []),
+            ],
+        );
+    let selected =
+        ProjectedFunctionFacts.rebase(
+            body,
+            [
+                InferredTypeFact(7, Some("Int"), 10),
+                InferredTypeFact(5, Some("Int"), 10),
+                InferredTypeFact(6, Some("Int"), 10),
+                InferredTypeFact(4, Some("String"), 9),
+                InferredTypeFact(8, Some("String"), 21),
+                InferredTypeFact(-1, None, 0),
+            ],
+        );
+    case selected {
+        [root, left, right, global] ->
+            root.node_id == 2 and left.node_id == 0 and right.node_id == 1 and global.node_id == -1;
+        _ -> false
+    }.
+
+@test
+pub missing_root_defaults_to_zero(): Bool ->
+    let body = ProjectedExpressionNode("integer", "1", 30, 31, []);
+    case ProjectedFunctionFacts.rebase(
+        body,
+        [InferredTypeFact(0, Some("Int"), 99), InferredTypeFact(1, Some("String"), 31)],
+    ) {
+        [value] -> value.node_id == 0 and value.type_name == Some("Int");
+        _ -> false
+    }.
