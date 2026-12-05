@@ -53,6 +53,7 @@ module_with_parameters(values: List[IrBlock], parameters: List[IrParameter]): Ir
                 0,
                 false,
                 false,
+                ["T"],
                 parameters,
                 "Int",
                 values,
@@ -86,6 +87,7 @@ pub dead_edge_repairs_and_simplifies_phi(): Bool ->
         _ -> false
     };
     List.length(function.blocks) == 3
+        and function.type_parameters == ["T"]
         and block_named(function.blocks, "dead") == None
         and entry.terminator.opcode == "jump"
         and entry.terminator.targets == ["live"]

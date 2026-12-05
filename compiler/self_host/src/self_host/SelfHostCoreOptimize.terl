@@ -287,7 +287,7 @@ optimize_try_region(value: Option[IrTryRegion]): Option[IrTryRegion] ->
     }.
 
 @pure
-function(value: IrFunction): IrFunction ->
+optimize_function(value: IrFunction): IrFunction ->
     IrFunction(
         value.module_name,
         value.name,
@@ -295,6 +295,7 @@ function(value: IrFunction): IrFunction ->
         value.capture_count,
         value.receiver_mutable,
         value.receiver_command,
+        value.type_parameters,
         value.parameters,
         value.return_type,
         blocks(value.blocks),
@@ -305,7 +306,7 @@ function(value: IrFunction): IrFunction ->
 functions(values: List[IrFunction]): List[IrFunction] ->
     case values {
         [] -> List[IrFunction]();
-        [value | rest] -> [function(value) | functions(rest)]
+        [value | rest] -> [optimize_function(value) | functions(rest)]
     }.
 
 /**
