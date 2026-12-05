@@ -2,9 +2,11 @@ module self_host.ProjectedTypedOperandPlanTest.
 
 import self_host.ProjectedTypedOperandPlan.{annotate}.
 import self_host.SelfHostIrSyntax.{IrParameter}.
-import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan, SemanticTerminatorPlan}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan, SemanticRegionPlan, SemanticTerminatorPlan, SemanticTryRegionPlan}.
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
+
+import type self_host.SelfHostIrSyntax.{IrStructLayout}.
 
 @test
 pub operand_types_are_derived_from_parameters_ssa_results_and_literals(): Bool ->
@@ -13,7 +15,7 @@ pub operand_types_are_derived_from_parameters_ssa_results_and_literals(): Bool -
     let plan =
         SemanticModulePlan(
             "sample.Typed",
-            List[self_host.SelfHostIrSyntax.IrStructLayout](),
+            List[IrStructLayout](),
             [
                 SemanticFunctionPlan(
                     "sample.Typed",
@@ -42,3 +44,145 @@ pub operand_types_are_derived_from_parameters_ssa_results_and_literals(): Bool -
     };
     left.operand_types == [Some("Int"), Some("Int")]
         and right.operand_types == [Some("Int"), Some("String")].
+
+@pure
+typed_region(value: SemanticRegionPlan, expected: List[Option[String]]): Bool ->
+    when {
+        [block] <- value.blocks;
+        [instruction] <- block.instructions
+    } else {
+        _ -> false
+    };
+    instruction.operand_types == expected.
+
+@test
+pub operand_types_are_derived_inside_try_regions(): Bool ->
+    let protected =
+        SemanticRegionPlan(
+            "protected",
+            List[IrParameter](),
+            [
+                SemanticBlockPlan(
+                    "entry",
+                    [
+                        SemanticInstructionPlan(
+                            "move",
+                            Some("protected_result"),
+                            ["value"],
+                            Some("Dynamic"),
+                        ),
+                    ],
+                    SemanticTerminatorPlan("return", ["protected_result"], List[String]()),
+                ),
+            ],
+            "protected_result",
+            Some("Dynamic"),
+        );
+    let success =
+        SemanticRegionPlan(
+            "success",
+            [IrParameter("result", "Dynamic")],
+            [
+                SemanticBlockPlan(
+                    "entry",
+                    [
+                        SemanticInstructionPlan(
+                            "move",
+                            Some("success_result"),
+                            ["result"],
+                            Some("Dynamic"),
+                        ),
+                    ],
+                    SemanticTerminatorPlan("return", ["success_result"], List[String]()),
+                ),
+            ],
+            "success_result",
+            Some("Dynamic"),
+        );
+    let failure =
+        SemanticRegionPlan(
+            "failure",
+            [IrParameter("reason", "Dynamic")],
+            [
+                SemanticBlockPlan(
+                    "entry",
+                    [
+                        SemanticInstructionPlan(
+                            "move",
+                            Some("failure_result"),
+                            ["reason"],
+                            Some("Dynamic"),
+                        ),
+                    ],
+                    SemanticTerminatorPlan("return", ["failure_result"], List[String]()),
+                ),
+            ],
+            "failure_result",
+            Some("Dynamic"),
+        );
+    let cleanup =
+        SemanticRegionPlan(
+            "cleanup",
+            List[IrParameter](),
+            [
+                SemanticBlockPlan(
+                    "entry",
+                    [
+                        SemanticInstructionPlan(
+                            "load-literal",
+                            Some("cleanup_result"),
+                            ["0"],
+                            Some("Int"),
+                        ),
+                    ],
+                    SemanticTerminatorPlan("return", ["cleanup_result"], List[String]()),
+                ),
+            ],
+            "cleanup_result",
+            Some("Int"),
+        );
+    let try_instruction =
+        SemanticInstructionPlan(
+            "try-region",
+            Some("try_result"),
+            List[String](),
+            List[Option[String]](),
+            Some("Dynamic"),
+            None,
+            Some(SemanticTryRegionPlan(protected, success, failure, [cleanup])),
+        );
+    let plan =
+        SemanticModulePlan(
+            "sample.TypedTry",
+            List[IrStructLayout](),
+            [
+                SemanticFunctionPlan(
+                    "sample.TypedTry",
+                    "typed_try",
+                    1,
+                    [IrParameter("value", "Dynamic")],
+                    Some("Dynamic"),
+                    [
+                        SemanticBlockPlan(
+                            "entry",
+                            [try_instruction],
+                            SemanticTerminatorPlan("return", ["try_result"], List[String]()),
+                        ),
+                    ],
+                    None,
+                ),
+            ],
+        );
+    when {
+        [function] <- annotate(plan).functions;
+        [block] <- function.blocks;
+        [instruction] <- block.instructions;
+        Some(region) <- instruction.try_region;
+        [cleanup_region] <- region.cleanup
+    } else {
+        _ -> false
+    };
+    typed_region(region.protected, [Some("Dynamic")])
+        and typed_region(region.success, [Some("Dynamic")])
+        and typed_region(region.failure, [Some("Dynamic")])
+        and typed_region(cleanup_region, [Some("Int")]).
