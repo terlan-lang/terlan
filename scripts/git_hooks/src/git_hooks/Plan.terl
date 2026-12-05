@@ -45,10 +45,7 @@ pub js_bindings(paths: List[String]): Bool ->
 pub negative_api(paths: List[String]): Bool ->
     syntax_authority(paths)
         or compiler(paths)
-        or affected(paths, "std/core/", "")
-        or affected(paths, "std/io/", "")
-        or affected(paths, "std/test/", "")
-        or affected(paths, "std/vm/", "")
+        or stdlib_negative_api_source(paths)
         or affected(paths, "scripts/self_validation/StdlibValidation.terls", "")
         or affected(paths, "scripts/self_validation/StdlibValidationMain.terl", "").
 
@@ -57,8 +54,7 @@ pub artifact_budget(paths: List[String]): Bool ->
         or affected(paths, "scripts/build_artifact_budget", "").
 
 pub release_manifest(paths: List[String]): Bool ->
-    affected(paths, "std/", ".terl")
-        or affected(paths, "std/", ".terli")
+    stdlib_interface_source(paths)
         or affected(paths, "scripts/self_validation/release_manifest/", "")
         or affected(paths, "tests/std/RELEASE_API_TESTS.tsv", "").
 
@@ -822,6 +818,18 @@ stdlib_interface_source(paths: List[String]): Bool ->
     or String.ends_with(path, ".terl")
     and (not String.ends_with(path, "Test.terl") or path == "std/test/Test.terl"))
                 or stdlib_interface_source(rest)
+    }.
+
+stdlib_negative_api_source(paths: List[String]): Bool ->
+    case paths {
+        [] -> false;
+        [path | rest] ->
+            stdlib_interface_source([path])
+    and (String.starts_with(path, "std/core/")
+    or String.starts_with(path, "std/io/")
+    or String.starts_with(path, "std/test/")
+    or String.starts_with(path, "std/vm/"))
+                or stdlib_negative_api_source(rest)
     }.
 
 pub lanes(paths: List[String]): List[String] ->

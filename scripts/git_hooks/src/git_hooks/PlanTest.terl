@@ -77,6 +77,9 @@ pub proof_manifest_changes_are_checked_without_grammar_edits(): Bool ->
 pub standard_test_changes_avoid_proofs_and_workspace(): Bool ->
     not Plan.proofs(["std/core/IntTest.terl"])
         and not Plan.summaries(["std/core/IntTest.terl"])
+        and not Plan.negative_api(["std/core/IntTest.terl"])
+        and not Plan.release_manifest(["std/core/IntTest.terl"])
+        and Plan.preflight_lanes(["std/core/IntTest.terl"]) == ["terlan-format"]
         and Plan.execution_lanes(["std/core/IntTest.terl"]) == ["shell", "terlan"]
         and Plan.summaries(["std/test/Test.terl"])
         and Plan.proofs(["std/test/Test.terl"]).
