@@ -12,13 +12,13 @@ pub opaque type Unknown.
 /**
  * Returns the value when JavaScript identifies it as a string.
  */
-pub as_string(value: Unknown): Option[JsString] ->
+pub (value: Unknown) as_string(): Option[JsString] ->
     native.
 
 /**
  * Returns the value when JavaScript identifies it as a boolean.
  */
-pub as_bool(value: Unknown): Option[Bool] ->
+pub (value: Unknown) as_bool(): Option[Bool] ->
     native.
 
 /**

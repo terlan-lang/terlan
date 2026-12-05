@@ -6,8 +6,8 @@
 //! behavior.
 //!
 //! This module exposes conversion traits, receiver methods on the intrinsic
-//! `String` type, and module functions for operations that naturally consume
-//! collections. Public operations lower through compiler-owned intrinsics so
+//! `String` type, and collection transformations that produce strings. Public
+//! operations lower through compiler-owned intrinsics so
 //! portable Terlan source never depends on runtime-private modules,
 //! JavaScript prototype methods, Rust crate APIs, or platform-specific
 //! encodings.
@@ -478,6 +478,12 @@ pub (value: String) utf8_find_any_byte(start: Int, candidates: String): Int.
 @pure
 pub (value: String) utf8_slice(start: Int, length: Int): String.
 
+/// Enables receiver-oriented concatenation for a list of strings.
+
+pub trait ConcatStrings[Source] {
+    concat(values: Source): String.
+}.
+
 /// Describes explicit conversion from one type into another type.
 ///
 /// Input: a value of type `From`.
@@ -496,6 +502,12 @@ pub (value: String) utf8_slice(start: Int, length: Int): String.
 
 pub trait Convertable[From, To] {
     convert(value: From): To.
+}.
+
+/// Enables receiver-oriented joining for a list of strings.
+
+pub trait JoinStrings[Source] {
+    join(values: Source, separator: String): String.
 }.
 
 /// Describes values that can be parsed from a `String`.
@@ -535,6 +547,12 @@ pub trait Parse[T] {
 
 pub trait Show[T] {
     to_string(value: T): String.
+}.
+
+pub impl ConcatStrings[List[String]] for List[String] {
+}.
+
+pub impl JoinStrings[List[String]] for List[String] {
 }.
 
 pub impl Parse[String] for String {

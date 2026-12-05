@@ -3,12 +3,17 @@
  */
 module std.core.StringJoinTest.
 
-import std.core.String.
+import std.collections.List.
+import std.core.String.{ConcatStrings, JoinStrings}.
 
 @test
 pub separator_is_placed_only_between_values(): Bool ->
-    String.join(["alpha", "beta", "gamma"], ", ") == "alpha, beta, gamma".
+    ["alpha", "beta", "gamma"].join(", ") == "alpha, beta, gamma".
 
 @test
 pub empty_and_singleton_lists_are_stable(): Bool ->
-    String.join([], ",") == "" and String.join(["alpha"], ",") == "alpha".
+    List[String]().join(",") == "" and ["alpha"].join(",") == "alpha".
+
+@test
+pub concatenation_is_receiver_oriented(): Bool ->
+    ["alpha", "beta"].concat() == "alphabeta" and List[String]().concat() == "".

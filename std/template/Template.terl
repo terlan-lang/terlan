@@ -53,6 +53,21 @@ pub empty(): Html ->
  * template-specific loop syntax or accepting untrusted strings.
  */
 pub join(fragments: List[Html]): Html ->
+    join_html(fragments).
+
+/**
+ * Enables receiver-oriented composition for a list of trusted fragments.
+ */
+pub trait JoinHtml[Source] {
+    join(fragments: Source): Html.
+}.
+
+pub impl JoinHtml[List[Html]] for List[Html] {
+    join(fragments: List[Html]): Html ->
+        join_html(fragments).
+}.
+
+join_html(fragments: List[Html]): Html ->
     Html(join_strings([to_string(fragment) | fragment <- fragments], "")).
 
 /**
