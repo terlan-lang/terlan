@@ -1,20 +1,21 @@
-/** Admits extracted documentation examples through the self-hosted frontend. */
+/**
+ * Admits extracted documentation examples through the self-hosted frontend.
+ */
 module self_host.SelfHostDocumentationDoctestCompile.
 
-import self_host.CanonicalLexer.
-import self_host.ProjectedFrontend.
 import self_host.SelfHostDocumentationDoctest.{DoctestExtraction}.
+import self_host.{CanonicalLexer, ProjectedFrontend}.
 import std.collections.List.
 
 pub struct DoctestAdmission {
     valid: Bool,
     count: Int,
-    message: String,
+    reason: String,
 }.
 
 pub constructor DoctestAdmission {
-    (valid: Bool, count: Int, message: String): DoctestAdmission ->
-        DoctestAdmission { valid: valid, count: count, message: message }
+    (valid: Bool, count: Int, reason: String): DoctestAdmission ->
+        DoctestAdmission {valid: valid, count: count, reason: reason}
 }.
 
 admit_blocks(blocks: List[String], count: Int): DoctestAdmission ->
@@ -23,19 +24,18 @@ admit_blocks(blocks: List[String], count: Int): DoctestAdmission ->
         [source | rest] ->
             let lexed = CanonicalLexer.lex(source);
             if {
-                not List.is_empty(lexed.errors) ->
-                    DoctestAdmission(false, count, "documentation example has lexical errors");
-                true ->
-                    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-                    if {
-                        not frontend.surface.valid ->
-                            DoctestAdmission(false, count, "documentation example has syntax errors");
-                        true -> admit_blocks(rest, count + 1)
-                    }
+                not List.is_empty(lexed.errors) -> DoctestAdmission(false, count, "documentation example has lexical errors");
+                true -> let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+                if {
+                    not frontend.surface.valid -> DoctestAdmission(false, count, "documentation example has syntax errors");
+                    true -> admit_blocks(rest, count + 1)
+                }
             }
     }.
 
-/** Requires every extracted example to pass the self-hosted lexical and syntax frontend. */
+/**
+ * Requires every extracted example to pass the self-hosted lexical and syntax frontend.
+ */
 pub admit(extraction: DoctestExtraction): DoctestAdmission ->
     if {
         not extraction.valid -> DoctestAdmission(false, 0, extraction.message);
