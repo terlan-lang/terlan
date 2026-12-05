@@ -58,7 +58,11 @@ pub evaluate(evidence: AuthorityEvidence): AuthorityDecision ->
     let state11 = record(state10, ActorProfileCatalogGate, evidence.actor_profile_catalog);
     let state12 = record(state11, ActorProfileFixedPointGate, evidence.actor_profile_fixed_point);
     let state13 = record(state12, BootstrapFixedPointGate, fixed_point);
-    let transferable = state13.failed == [];
+    let transferable =
+        case state13.failed {
+            [] -> true;
+            [_ | _] -> false
+        };
     AuthorityDecision(
         transferable,
         reverse(state13.passed),
