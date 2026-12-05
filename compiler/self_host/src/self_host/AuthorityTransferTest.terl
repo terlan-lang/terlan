@@ -1,22 +1,68 @@
-/** Positive and negative authority-transfer contracts. */
+/**
+ * Positive and negative authority-transfer contracts.
+ */
 module self_host.AuthorityTransferTest.
 
 import self_host.AuthoritySyntax.{AuthorityEvidence}.
-
 import self_host.AuthorityTransfer.
 
 @pure
-all_gates_pass(): Bool ->
-    AuthorityTransfer.evaluate(AuthorityEvidence(true, true, true, true, true, true, true, "sha256:fixed", "sha256:fixed")).transferable.
+complete_evidence(
+    native_image_consumer: Bool,
+    stage0_artifact_hash: String,
+    stage1_artifact_hash: String,
+    stage0_actor_hash: String,
+    stage1_actor_hash: String,
+): AuthorityEvidence ->
+    AuthorityEvidence(
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        native_image_consumer,
+        true,
+        true,
+        true,
+        true,
+        true,
+        stage0_artifact_hash,
+        stage1_artifact_hash,
+        stage0_actor_hash,
+        stage1_actor_hash,
+    ).
 
 @pure
-hash_mismatch_retains_rust(): Bool ->
-    let decision = AuthorityTransfer.evaluate(AuthorityEvidence(true, true, true, true, true, true, true, "sha256:stage0", "sha256:stage1"));
+@test
+pub all_gates_pass(): Bool ->
+    AuthorityTransfer.evaluate(
+    complete_evidence(true, "sha256:fixed", "sha256:fixed", "sha256:actor", "sha256:actor"),
+).transferable.
+
+@pure
+@test
+pub hash_mismatch_retains_rust(): Bool ->
+    let decision =
+        AuthorityTransfer.evaluate(
+            complete_evidence(
+                true,
+                "sha256:stage0",
+                "sha256:stage1",
+                "sha256:actor",
+                "sha256:actor",
+            ),
+        );
     not decision.transferable and decision.retain_rust_frontend.
 
 @pure
-missing_native_consumer_retains_rust(): Bool ->
-    let decision = AuthorityTransfer.evaluate(AuthorityEvidence(true, true, true, true, true, true, false, "sha256:fixed", "sha256:fixed"));
+@test
+pub missing_native_consumer_retains_rust(): Bool ->
+    let decision =
+        AuthorityTransfer.evaluate(
+            complete_evidence(false, "sha256:fixed", "sha256:fixed", "sha256:actor", "sha256:actor"),
+        );
     not decision.transferable and decision.retain_rust_frontend.
 
-pub self_test(): Bool -> all_gates_pass() and hash_mismatch_retains_rust() and missing_native_consumer_retains_rust().
+pub self_test(): Bool ->
+    all_gates_pass() and hash_mismatch_retains_rust() and missing_native_consumer_retains_rust().
