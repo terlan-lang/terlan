@@ -8,42 +8,7 @@ use crate::terlan_typeck::{
 };
 
 use super::super::{native_type, NativeConstructorLayouts, NativeExpr, NativeType};
-
-/// Shared grouped-let fallbacks span different closed unions and scalar guards.
-/// Disjoint arms must not project fields or lower unreachable bindings. Unknown
-/// and nominal types stay conservative: a missing layout is not disjointness.
-pub(super) fn type_excludes_pattern(pattern: &CorePattern, core_type: Option<&CoreType>) -> bool {
-    if let CorePattern::Alias { pattern, .. } = pattern {
-        return type_excludes_pattern(pattern, core_type);
-    }
-    match (pattern, core_type) {
-        (_, Some(CoreType::Union(variants))) => variants
-            .iter()
-            .all(|ty| type_excludes_pattern(pattern, Some(ty))),
-        (CorePattern::Atom(expected), Some(CoreType::AtomLiteral(actual))) => expected != actual,
-        (CorePattern::Atom(_), Some(CoreType::Tuple(_))) => true,
-        (CorePattern::Tuple(patterns), Some(CoreType::Tuple(elements))) => {
-            patterns.len() != elements.len()
-                || patterns.iter().zip(elements).any(|(pattern, element)| {
-                    type_excludes_pattern(pattern, Some(tuple_element_type(element)))
-                })
-        }
-        (
-            CorePattern::Tuple(_),
-            Some(
-                CoreType::Bool
-                | CoreType::Int
-                | CoreType::Float
-                | CoreType::Number
-                | CoreType::String
-                | CoreType::Binary
-                | CoreType::Atom
-                | CoreType::AtomLiteral(_),
-            ),
-        ) => true,
-        _ => false,
-    }
-}
+pub(super) use super::type_disjoint::type_excludes_pattern;
 
 pub(super) fn native_core_type(
     ty: &CoreType,

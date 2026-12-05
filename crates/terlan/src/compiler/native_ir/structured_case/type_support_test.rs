@@ -65,6 +65,25 @@ fn tuple_arity_and_aliases_use_the_same_disjointness_proof() {
 }
 
 #[test]
+fn tuple_fallbacks_are_disjoint_from_concrete_non_product_values() {
+    for ty in [
+        CoreType::List(Box::new(CoreType::Int)),
+        CoreType::Struct {
+            name: "Encoding".into(),
+            fields: vec![],
+        },
+        CoreType::Map(vec![]),
+        CoreType::Arrow {
+            params: vec![CoreType::Int],
+            return_type: Box::new(CoreType::Int),
+        },
+        CoreType::Never,
+    ] {
+        assert!(type_excludes_pattern(&error_pattern(), Some(&ty)));
+    }
+}
+
+#[test]
 fn singleton_atom_patterns_are_disjoint_from_products_but_not_unknowns() {
     let pattern = CorePattern::Atom("none".into());
     assert!(type_excludes_pattern(

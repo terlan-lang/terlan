@@ -405,27 +405,39 @@ pub type Ok[T] = {Atom["ok"], value: T}.
 pub type Err[E] = {Atom["error"], reason: E}.
 pub type Result[T, E] = Ok[T] | Err[E].
 
+pub struct Tokenizer {
+    id: Int,
+}.
+
+pub struct Encoding {
+    id: Int,
+}.
+
+pub struct NativeError {
+    code: Int,
+}.
+
 @compiler.native {probe.encode}
-encode(): Result[Int, String].
+pub (tokenizer: Tokenizer) encode(prompt: String): Result[Encoding, NativeError].
 
 @compiler.native {probe.ids}
-ids(value: Int): List[Int].
+pub (encoding: Encoding) get_ids(): List[Int].
 
 @compiler.native {probe.decode}
-decode(values: List[Int]): Result[String, String].
+pub (tokenizer: Tokenizer) decode(values: List[Int]): Result[String, NativeError].
 
-round_trip(): Result[{List[Int], String}, String] ->
+round_trip(tokenizer: Tokenizer, prompt: String): Result[{List[Int], String}, NativeError] ->
     when {
-        Ok(encoded) <- encode();
-        values <- ids(encoded);
-        Ok(decoded) <- decode(values)
+        Ok(encoding) <- tokenizer.encode(prompt);
+        values <- encoding.get_ids();
+        Ok(decoded) <- tokenizer.decode(values)
     } else {
         Err(reason) -> Err(reason)
     };
     Ok({values, decoded}).
 
-pub evaluate(): Bool ->
-    case round_trip() {
+pub evaluate(tokenizer: Tokenizer, prompt: String): Bool ->
+    case round_trip(tokenizer, prompt) {
         Ok({_values, _decoded}) -> true;
         Err(_) -> false
     }.

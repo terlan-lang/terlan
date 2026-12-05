@@ -30,6 +30,7 @@ mod string;
 #[path = "structured_case/suspending.rs"]
 mod suspending;
 mod tagged_union;
+mod type_disjoint;
 #[path = "structured_case/type_support.rs"]
 mod type_support;
 #[cfg(test)]
