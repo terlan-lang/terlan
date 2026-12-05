@@ -1,5 +1,4 @@
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use crate::CliCommand;
@@ -41,8 +40,7 @@ struct BindCArgs {
 mod c_abi_binding_generator;
 mod cpp_binding_generator;
 mod native_helper_transport;
-mod polars_probe;
-mod polars_probe_files;
+mod rust_binding_generator;
 mod ts_dom_manifest;
 mod ts_dom_module_mapping;
 mod ts_generated_artifact;
@@ -53,7 +51,7 @@ mod ts_type_mapping;
 pub(crate) mod type_projection;
 mod typescript;
 
-use polars_probe::{GeneratedFile, POLARS_FILES};
+use rust_binding_generator::{generate_rust_crate_bindings, RustBindingRequest};
 use ts_dom_generator::{generate_js_dom_bindings, generate_js_dom_bindings_from_manifest};
 
 mod ts_dom_generator;
@@ -68,12 +66,12 @@ use cpp_binding_generator::generate_cpp_bindings;
 ///
 /// Output:
 /// - `ExitCode::SUCCESS` when the selected generator writes package files.
-/// - `ExitCode::from(1)` for unsupported crates or filesystem failures.
+/// - `ExitCode::from(1)` for crate resolution, metadata, or filesystem failures.
 /// - `ExitCode::from(2)` for malformed arguments or unsupported targets.
 ///
 /// Transformation:
 /// - Routes Rust native packages, C ABI manifests, C++ manifests, and pinned
-///   TypeScript inputs to separate generators without fetching dependencies.
+///   TypeScript inputs to their metadata-driven generators.
 pub(crate) fn run(cmd: CliCommand) -> ExitCode {
     if cmd.args.is_empty() {
         eprintln!("terlc bind requires a target");
@@ -227,20 +225,19 @@ fn run_c(args: &[String]) -> ExitCode {
     }
 }
 
-/// Executes the reserved Rust native-package generator surface.
+/// Executes the Rust native-package generator surface.
 ///
 /// Inputs:
 /// - `args`: command-local arguments after `terlc bind native`.
 ///
 /// Output:
-/// - `ExitCode::SUCCESS` when a supported crate skeleton is written.
-/// - `ExitCode::from(1)` for unsupported crates or filesystem failures.
+/// - `ExitCode::SUCCESS` when a crate binding package is written.
+/// - `ExitCode::from(1)` for crate resolution, metadata, or filesystem failures.
 /// - `ExitCode::from(2)` when required arguments are missing or malformed.
 ///
 /// Transformation:
-/// - Parses Rust binding options and runs the current deterministic P0.3
-///   generator probe. No Cargo metadata, network, or Rust source inspection
-///   occurs here.
+/// - Resolves every Rust crate through Cargo/rustdoc metadata before generating
+///   a deterministic binding surface and explicit unsupported-item inventory.
 fn run_native(args: &[String]) -> ExitCode {
     let options = match parse_bind_native_args(args) {
         Ok(options) => options,
@@ -251,86 +248,25 @@ fn run_native(args: &[String]) -> ExitCode {
         }
     };
 
-    match options.crate_name.as_str() {
-        "polars" => match generate_package(&options.out_dir, POLARS_FILES) {
-            Ok(()) => {
-                println!(
-                    "generated Rust binding skeleton for crate `polars` at {}",
-                    options.out_dir.display()
-                );
-                ExitCode::SUCCESS
-            }
-            Err(message) => {
-                eprintln!("{message}");
-                ExitCode::from(1)
-            }
-        },
-        other => {
-            eprintln!("unsupported native binding crate `{other}`; supported crates: polars");
+    match RustBindingRequest::parse(&options.crate_name)
+        .and_then(|request| generate_rust_crate_bindings(&request, &options.out_dir))
+    {
+        Ok(summary) => {
+            println!(
+                "generated {} Rust bindings and recorded {} unsupported items for crate `{}@{}` at {}",
+                summary.binding_count,
+                summary.unsupported_count,
+                summary.crate_name,
+                summary.crate_version,
+                options.out_dir.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("{message}");
             ExitCode::from(1)
         }
     }
-}
-
-/// Writes a generated package skeleton.
-///
-/// Inputs:
-/// - `out_dir`: destination package directory.
-/// - `files`: relative paths and file contents to materialize.
-///
-/// Output:
-/// - `Ok(())` when all files are written.
-/// - `Err(String)` when the destination would overwrite existing content or a
-///   filesystem operation fails.
-///
-/// Transformation:
-/// - Refuses non-empty destinations, creates parent directories, and writes
-///   deterministic template files without consulting package registries.
-fn generate_package(out_dir: &Path, files: &[GeneratedFile]) -> Result<(), String> {
-    if out_dir.exists() {
-        let mut entries = fs::read_dir(out_dir).map_err(|err| {
-            format!(
-                "failed to read output directory `{}`: {err}",
-                out_dir.display()
-            )
-        })?;
-        if entries
-            .next()
-            .transpose()
-            .map_err(|err| {
-                format!(
-                    "failed to inspect output directory `{}`: {err}",
-                    out_dir.display()
-                )
-            })?
-            .is_some()
-        {
-            return Err(format!(
-                "refusing to generate into non-empty output directory `{}`",
-                out_dir.display()
-            ));
-        }
-    } else {
-        fs::create_dir_all(out_dir).map_err(|err| {
-            format!(
-                "failed to create output directory `{}`: {err}",
-                out_dir.display()
-            )
-        })?;
-    }
-
-    for file in files {
-        let path = out_dir.join(file.path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|err| {
-                format!("failed to create directory `{}`: {err}", parent.display())
-            })?;
-        }
-        fs::write(&path, file.contents)
-            .map_err(|err| format!("failed to write generated file `{}`: {err}", path.display()))?;
-    }
-
-    Ok(())
 }
 
 /// Parses `terlc bind native` command-local arguments.
@@ -339,7 +275,7 @@ fn generate_package(out_dir: &Path, files: &[GeneratedFile]) -> Result<(), Strin
 /// - `args`: command-local arguments after the `native` target.
 ///
 /// Output:
-/// - `Ok(BindNativeArgs)` when `--crate <name>` and `--out <dir>` are present
+/// - `Ok(BindNativeArgs)` when `--crate <name>[@version]` and `--out <dir>` are present
 ///   exactly once.
 /// - `Err(String)` with a user-facing diagnostic for malformed input.
 ///
@@ -388,7 +324,7 @@ fn parse_bind_native_args(args: &[String]) -> Result<BindNativeArgs, String> {
 
     Ok(BindNativeArgs {
         crate_name: crate_name
-            .ok_or_else(|| "terlc bind native requires --crate <name>".to_string())?,
+            .ok_or_else(|| "terlc bind native requires --crate <name>[@version]".to_string())?,
         out_dir: out_dir.ok_or_else(|| "terlc bind native requires --out <dir>".to_string())?,
     })
 }
@@ -572,7 +508,7 @@ fn parse_bind_c_args(args: &[String]) -> Result<BindCArgs, String> {
 fn print_usage() {
     eprintln!("terlc bind typescript --input <file.d.ts> --namespace <module.prefix> --out <dir>");
     eprintln!("terlc bind typescript --manifest <path> --out <dir>");
-    eprintln!("terlc bind native --crate <crate-name> --out <dir>");
+    eprintln!("terlc bind native --crate <crate>[@version] --out <dir>");
     eprintln!("terlc bind js-dom --manifest <path> --out <dir>");
     eprintln!("terlc bind cpp --manifest <path> --out <dir>");
     eprintln!("terlc bind c --manifest <path> --out <dir>");
