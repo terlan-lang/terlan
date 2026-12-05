@@ -50,6 +50,26 @@ positive_native_signature(): Bool ->
     }.
 
 @pure
+positive_inferred_pattern_clause(): Bool ->
+    let lowered_module =
+        DeclarationLowering.lower(
+            Parser.parse_surface(
+                "module demo.Function.\npub choose(0) -> \"zero\";\nchoose(_) -> \"other\".\n",
+            ),
+        );
+    case lowered_module.declarations {
+        [declaration] ->
+            let function = FunctionLowering.lower(declaration);
+            function.valid
+                and function.name == "choose"
+                and function.parameters == "0"
+                and List.length(function.typed_parameters) == 1
+                and function.return_type.syntax.text == "Dynamic"
+                and function.has_body;
+        _ -> false
+    }.
+
+@pure
 negative_function(): Bool ->
     let lowered_module =
         DeclarationLowering.lower(
@@ -62,5 +82,21 @@ negative_function(): Bool ->
         _ -> false
     }.
 
+@pure
+non_function_declaration_is_rejected(): Bool ->
+    let lowered_module =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Function.\npub struct User { name: String }.\n"),
+        );
+    case lowered_module.declarations {
+        [declaration] -> not FunctionLowering.lower(declaration).valid;
+        _ -> false
+    }.
+
+@test
 pub self_test(): Bool ->
-    positive_function() and positive_native_signature() and negative_function().
+    positive_function()
+        and positive_native_signature()
+        and positive_inferred_pattern_clause()
+        and negative_function()
+        and non_function_declaration_is_rejected().

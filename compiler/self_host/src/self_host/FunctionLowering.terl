@@ -4,6 +4,7 @@
 module self_host.FunctionLowering.
 
 import self_host.Syntax.{ConstFunctionDeclaration, FunctionDeclaration}.
+import self_host.TypeSyntax.{TypeParse}.
 import self_host.{CallableConstraintParser, DeclarationSyntax, Delimited, ExpressionParser, FunctionSyntax, ParameterParser, TypeParser}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
@@ -23,7 +24,7 @@ failure(source: DeclarationSyntax, message: String): FunctionSyntax ->
         source.name,
         "",
         ParameterParser.parse_all(""),
-        List[self_host.TypeSyntax.TypeParse](),
+        List[TypeParse](),
         TypeParser.parse(""),
         false,
         ExpressionParser.parse(""),
@@ -62,6 +63,54 @@ validation_message(
         true -> ""
     }.
 
+@pure
+first_clause_body(source: String): String ->
+    case Delimited.split_top_level(source, 59) {
+        [value | _rest] -> String.trim(value);
+        [] -> ""
+    }.
+
+@pure
+lower_inferred(
+    source: DeclarationSyntax,
+    value: String,
+    open: Int,
+    close: Int,
+    arrow: Int,
+): FunctionSyntax ->
+    let parameters = String.trim(value.utf8_slice(open + 1, close - open - 1));
+    let typed_parameters = ParameterParser.parse_all(parameters);
+    let return_type = TypeParser.parse("Dynamic");
+    let body =
+        ExpressionParser.parse(
+            first_clause_body(
+                String.trim(value.utf8_slice(arrow + 2, value.byte_size() - arrow - 2)),
+            ),
+        );
+    FunctionSyntax(
+        ParameterParser.all_valid(typed_parameters) and body.valid,
+        source.name,
+        parameters,
+        typed_parameters,
+        List[TypeParse](),
+        return_type,
+        true,
+        body,
+        source.is_public,
+        source.class == ConstFunctionDeclaration,
+        source.span,
+        validation_message(
+            ParameterParser.all_valid(typed_parameters),
+            ParameterParser.first_error(typed_parameters),
+            true,
+            "",
+            true,
+            "",
+            body.valid,
+            body.message,
+        ),
+    ).
+
 /**
  * Lowers one function declaration through nested type/expression parsers.
  */
@@ -78,11 +127,9 @@ pub lower(source: DeclarationSyntax): FunctionSyntax ->
     let arrow = Delimited.top_level_pair(value, 45, 62);
     if {
         source.class != FunctionDeclaration and source.class != ConstFunctionDeclaration -> failure(source, "declaration is not a function");
-        open < 0
-            or close < 0
-            or colon < 0
-            or not (open < close and close < colon)
-            or arrow >= 0 and colon >= arrow -> failure(source, "function signature is incomplete");
+        open < 0 or close < 0 or not (open < close) -> failure(source, "function signature is incomplete");
+        colon < 0 and arrow > close -> lower_inferred(source, value, open, close, arrow);
+        colon < 0 or not (close < colon) or arrow >= 0 and colon >= arrow -> failure(source, "function signature is incomplete");
         true -> let parameters = String.trim(value.utf8_slice(open + 1, close - open - 1));
         let typed_parameters = ParameterParser.parse_all(parameters);
         let constraints = CallableConstraintParser.parse(value.utf8_slice(close + 1, colon - close - 1));
