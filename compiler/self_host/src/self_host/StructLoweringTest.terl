@@ -1,0 +1,67 @@
+/**
+ * Generic, included, and invalid struct-lowering contracts.
+ */
+module self_host.StructLoweringTest.
+
+import self_host.{DeclarationLowering, Parser, StructLowering}.
+
+@test
+pub generic_included_struct_is_lowered(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface(
+                "module demo.Struct.\npub struct Envelope[Item] includes Audited, Versioned { value: Item, #hidden: Int = 0, }.\n",
+            ),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let value = StructLowering.lower(declaration);
+            value.valid
+                and value.name == "Envelope"
+                and value.type_parameters == ["Item"]
+                and value.included_types == ["Audited", "Versioned"]
+                and value.fields.length() == 2
+                and value.is_public;
+        _ -> false
+    }.
+
+@test
+pub duplicate_struct_fields_are_rejected(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface(
+                "module demo.Struct.\nstruct User { name: String, name: String, }.\n",
+            ),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let value = StructLowering.lower(declaration);
+            not value.valid and value.message == "duplicate field `name` in struct declaration";
+        _ -> false
+    }.
+
+@test
+pub malformed_struct_field_is_rejected(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Struct.\nstruct User { name, }.\n"),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let value = StructLowering.lower(declaration);
+            not value.valid and value.message == "struct field is missing its type annotation";
+        _ -> false
+    }.
+
+@test
+pub non_struct_declaration_is_rejected(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Struct.\npub type User = String.\n"),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let value = StructLowering.lower(declaration);
+            not value.valid and value.message == "declaration is not a struct";
+        _ -> false
+    }.

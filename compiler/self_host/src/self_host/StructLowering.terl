@@ -20,6 +20,52 @@ drop_terminal_empty(values: List[String]): List[String] ->
     }.
 
 @pure
+last_string(values: List[String], current: String): String ->
+    case values {
+        [] -> current;
+        [value | rest] -> last_string(rest, value)
+    }.
+
+@pure
+trimmed_nonempty(values: List[String]): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] ->
+            let normalized = String.trim(value);
+            if {
+                normalized == "" -> trimmed_nonempty(rest);
+                true -> [normalized | trimmed_nonempty(rest)]
+            }
+    }.
+
+@pure
+included_types(source: DeclarationSyntax, open: Int): List[String] ->
+    if {
+        open < 0 -> List[String]();
+        true -> let header = String.trim(source.body.utf8_slice(0, open));
+        case String.split(header, " includes ") {
+            [_only] -> List[String]();
+            [_prefix | names] ->
+                trimmed_nonempty(Delimited.split_top_level(last_string(names, ""), 44));
+            _ -> List[String]()
+        }
+    }.
+
+@pure
+struct_type_parameters(source: DeclarationSyntax, open: Int): List[String] ->
+    if {
+        open < 0 -> List[String]();
+        true -> let header = String.trim(source.body.utf8_slice(0, open));
+        when {
+            [_prefix, tail] <- String.split(header, "[");
+            [parameters | _rest] <- String.split(tail, "]")
+        } else {
+            _ -> List[String]()
+        };
+        trimmed_nonempty(Delimited.split_top_level(parameters, 44))
+    }.
+
+@pure
 field_name(source: String, colon: Int): String ->
     let name = String.trim(source.utf8_slice(0, colon));
     if {
@@ -293,6 +339,8 @@ pub lower(source: DeclarationSyntax): StructSyntax ->
         supported and body_valid and fields_valid(fields) and duplicate_field == "",
         source.name,
         fields,
+        struct_type_parameters(source, open),
+        included_types(source, open),
         source.is_public,
         source.span,
         struct_message(supported, body_valid, fields, duplicate_field),
