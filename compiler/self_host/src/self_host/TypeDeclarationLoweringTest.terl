@@ -1,0 +1,54 @@
+/**
+ * Transparent and opaque type-declaration lowering contracts.
+ */
+module self_host.TypeDeclarationLoweringTest.
+
+import self_host.{DeclarationLowering, Parser, TypeDeclarationLowering}.
+
+@test
+pub generic_transparent_type_is_lowered(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Type.\npub type Box[Item] = {Item}.\n"),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let value = TypeDeclarationLowering.lower(declaration);
+            value.valid
+                and value.name == "Box"
+                and value.type_parameters == ["Item"]
+                and value.has_representation
+                and value.representation.valid
+                and not value.is_opaque;
+        _ -> false
+    }.
+
+@test
+pub generic_opaque_type_is_lowered_without_representation(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Type.\npub opaque type Handle[Resource].\n"),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let value = TypeDeclarationLowering.lower(declaration);
+            value.valid
+                and value.name == "Handle"
+                and value.type_parameters == ["Resource"]
+                and not value.has_representation
+                and value.is_opaque;
+        _ -> false
+    }.
+
+@test
+pub non_type_declaration_is_rejected(): Bool ->
+    let lowered =
+        DeclarationLowering.lower(
+            Parser.parse_surface("module demo.Type.\nconst LIMIT: Int = 1.\n"),
+        );
+    case lowered.declarations {
+        [declaration] ->
+            let value = TypeDeclarationLowering.lower(declaration);
+            not value.valid and value.message == "declaration is not a type";
+        _ -> false
+    }.

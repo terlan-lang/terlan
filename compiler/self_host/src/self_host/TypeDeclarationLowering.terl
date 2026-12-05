@@ -79,25 +79,32 @@ declaration_message(
     }.
 
 @pure
+parsed_representation(
+    source: DeclarationSyntax,
+    assignment: Int,
+): self_host.TypeSyntax.TypeParse ->
+    if {
+        assignment < 0 -> TypeParser.parse("");
+        true -> TypeParser.parse(representation_text(source.body, assignment))
+    }.
+
+@pure
+parameter_end(source: DeclarationSyntax, assignment: Int): Int ->
+    if {
+        assignment < 0 -> source.body.byte_size();
+        true -> assignment
+    }.
+
+@pure
 pub lower(source: DeclarationSyntax): TypeDeclarationSyntax ->
     let supported = source.class == TypeDeclaration or source.class == OpaqueTypeDeclaration;
     let assignment = Delimited.top_level_assignment(source.body);
-    let representation =
-        if {
-            assignment < 0 -> TypeParser.parse("");
-            true -> TypeParser.parse(representation_text(source.body, assignment))
-        };
+    let representation = parsed_representation(source, assignment);
     let valid = supported and (assignment < 0 or representation.valid);
     TypeDeclarationSyntax(
         valid,
         source.name,
-        type_parameters(
-            source.body,
-            if {
-                assignment < 0 -> source.body.byte_size();
-                true -> assignment
-            },
-        ),
+        type_parameters(source.body, parameter_end(source, assignment)),
         assignment >= 0,
         representation,
         source.class == OpaqueTypeDeclaration,
