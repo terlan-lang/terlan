@@ -507,6 +507,6 @@ pub parse(source: String): ExpressionParse ->
     let parts = parts_for(normalized, class);
     if {
         normalized == "" -> invalid(source, "expression is empty");
-        String.contains(normalized, "|>") -> invalid(source, "unsupported expression operator");
+        Delimited.top_level_text(normalized, "|>") >= 0 -> invalid(source, "unsupported expression operator");
         true -> parse_balanced(source, normalized, class, parts)
     }.
