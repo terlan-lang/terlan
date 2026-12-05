@@ -1,13 +1,13 @@
-/** Shared policy used by self-hosted documentation validation. */
+/**
+ * Shared policy used by self-hosted documentation validation.
+ */
 module self_host.SelfHostDocumentationValidation.
 
 import self_host.SelfHostDocumentation.{DocumentationItem, DocumentationModule}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import std.core.{Bool}.
-import std.core.Int.
-import std.core.String.
+import std.core.{Bool, Int, String}.
 
 append[T](left: List[T], right: List[T]): List[T] ->
     case left {
@@ -21,24 +21,22 @@ link_parts(parts: List[String], first: Bool): List[String] ->
         [part | rest] ->
             if {
                 first -> link_parts(rest, false);
-                true ->
-                    case String.split(part, ")") {
-                        [target | _tail] -> [target | link_parts(rest, false)];
-                        _ -> link_parts(rest, false)
-                    }
+                true -> case String.split(part, ")") {
+                    [target | _tail] -> [target | link_parts(rest, false)];
+                    _ -> link_parts(rest, false)
+                }
             }
     }.
 
 link_lines(lines: List[String]): List[String] ->
     case lines {
         [] -> [];
-        [line | rest] -> append(
-            link_parts(String.split(line, "](#"), true),
-            link_lines(rest),
-        )
+        [line | rest] -> append(link_parts(String.split(line, "](#"), true), link_lines(rest))
     }.
 
-/** Extracts local Markdown link targets from one documentation block. */
+/**
+ * Extracts local Markdown link targets from one documentation block.
+ */
 pub local_link_targets(docs: String): List[String] ->
     link_lines(String.split(docs, "\n")).
 
@@ -67,7 +65,9 @@ fence_lines(lines: List[String], open: Bool): List[Option[String]] ->
             }
     }.
 
-/** Extracts ordered opening and closing fence events from one documentation block. */
+/**
+ * Extracts ordered opening and closing fence events from one documentation block.
+ */
 pub fence_events(docs: String): List[Option[String]] ->
     fence_lines(String.split(docs, "\n"), false).
 
@@ -81,7 +81,10 @@ whitespace(character: String): Bool ->
     }.
 
 arity_result(commas: Int, content: Bool): Int ->
-    if { content -> commas + 1; true -> 0 }.
+    if {
+        content -> commas + 1;
+        true -> 0
+    }.
 
 callable_arity_at(
     characters: List[String],
@@ -99,68 +102,31 @@ callable_arity_at(
             if {
                 not started and character == "{" -> None;
                 not started and hyphen and character == ">" -> None;
-                not started and character == "(" ->
-                    callable_arity_at(rest, true, 1, 0, false, false, false, false);
-                not started -> callable_arity_at(
-                    rest,
-                    false,
-                    0,
-                    0,
-                    false,
-                    false,
-                    false,
-                    character == "-",
-                );
-                quoted and escaped -> callable_arity_at(
-                    rest, true, depth, commas, true, true, false, false,
-                );
-                quoted and character == "\\" -> callable_arity_at(
-                    rest, true, depth, commas, true, true, true, false,
-                );
-                quoted and character == "\"" -> callable_arity_at(
-                    rest, true, depth, commas, true, false, false, false,
-                );
-                quoted -> callable_arity_at(
-                    rest, true, depth, commas, true, true, false, false,
-                );
-                character == "\"" -> callable_arity_at(
-                    rest, true, depth, commas, true, true, false, false,
-                );
-                character == "(" or character == "[" or character == "{" ->
-                    callable_arity_at(
-                        rest, true, depth + 1, commas, true, false, false, false,
-                    );
+                not started and character == "(" -> callable_arity_at(rest, true, 1, 0, false, false, false, false);
+                not started -> callable_arity_at(rest, false, 0, 0, false, false, false, character == "-");
+                quoted and escaped -> callable_arity_at(rest, true, depth, commas, true, true, false, false);
+                quoted and character == "\\" -> callable_arity_at(rest, true, depth, commas, true, true, true, false);
+                quoted and character == "\"" -> callable_arity_at(rest, true, depth, commas, true, false, false, false);
+                quoted -> callable_arity_at(rest, true, depth, commas, true, true, false, false);
+                character == "\"" -> callable_arity_at(rest, true, depth, commas, true, true, false, false);
+                character == "(" or character == "[" or character == "{" -> callable_arity_at(rest, true, depth + 1, commas, true, false, false, false);
                 character == ")" and depth == 1 -> Some(arity_result(commas, content));
-                character == ")" or character == "]" or character == "}" ->
-                    callable_arity_at(
-                        rest, true, depth - 1, commas, true, false, false, false,
-                    );
-                character == "," and depth == 1 -> callable_arity_at(
-                    rest, true, depth, commas + 1, content, false, false, false,
-                );
-                whitespace(character) -> callable_arity_at(
-                    rest, true, depth, commas, content, false, false, false,
-                );
-                true -> callable_arity_at(
-                    rest, true, depth, commas, true, false, false, false,
-                )
+                character == ")" or character == "]" or character == "}" -> callable_arity_at(rest, true, depth - 1, commas, true, false, false, false);
+                character == "," and depth == 1 -> callable_arity_at(rest, true, depth, commas + 1, content, false, false, false);
+                whitespace(character) -> callable_arity_at(rest, true, depth, commas, content, false, false, false);
+                true -> callable_arity_at(rest, true, depth, commas, true, false, false, false)
             }
     }.
 
-/** Returns callable arity from a source-shaped declaration signature. */
+/**
+ * Returns callable arity from a source-shaped declaration signature.
+ */
 pub callable_arity(signature: String): Option[Int] ->
-    callable_arity_at(
-        String.characters(signature),
-        false,
-        0,
-        0,
-        false,
-        false,
-        false,
-        false,
-    ).
+    callable_arity_at(String.characters(signature), false, 0, 0, false, false, false, false).
 
-/** Returns whether `language` is accepted on an opening documentation fence. */
+/**
+ * Returns whether `language` is accepted on an opening documentation fence.
+ */
 pub allowed_fence_language(language: String): Bool ->
     case language {
         "" -> true;
@@ -170,19 +136,23 @@ pub allowed_fence_language(language: String): Bool ->
         _ -> false
     }.
 
-/** Returns whether `target` is one of the canonical local anchors. */
+/**
+ * Returns whether `target` is one of the canonical local anchors.
+ */
 pub resolves_local_anchor(target: String, anchors: List[String]): Bool ->
     case anchors {
         [] -> false;
-        [target | _] -> true;
-        [_ | remaining] -> resolves_local_anchor(target, remaining)
+        [anchor | remaining] ->
+            if {
+                anchor == target -> true;
+                true -> resolves_local_anchor(target, remaining)
+            }
     }.
 
-/** Validates local-link targets after documentation extraction. */
-pub validate_local_anchors(
-    targets: List[String],
-    anchors: List[String]
-): Result[Bool, String] ->
+/**
+ * Validates local-link targets after documentation extraction.
+ */
+pub validate_local_anchors(targets: List[String], anchors: List[String]): Result[Bool, String] ->
     case targets {
         [] -> Ok(true);
         [target | remaining] ->
@@ -192,14 +162,12 @@ pub validate_local_anchors(
             }
     }.
 
-/** Validates an extracted stream of opening and closing fence languages.
+/**
+ * Validates an extracted stream of opening and closing fence languages.
  *
  * Opening fences carry their language. Closing fences carry `None`.
  */
-validate_fence_stream(
-    fences: List[Option[String]],
-    open: Bool
-): Result[Bool, String] ->
+validate_fence_stream(fences: List[Option[String]], open: Bool): Result[Bool, String] ->
     case fences {
         [] ->
             case open {
@@ -222,15 +190,19 @@ validate_fence_stream(
             }
     }.
 
-/** Validates an extracted documentation-fence stream from its initial state. */
+/**
+ * Validates an extracted documentation-fence stream from its initial state.
+ */
 pub validate_fences(fences: List[Option[String]]): Result[Bool, String] ->
     validate_fence_stream(fences, false).
 
-/** Validates all documentation references and code fences in one pass boundary. */
+/**
+ * Validates all documentation references and code fences in one pass boundary.
+ */
 pub validate(
     targets: List[String],
     anchors: List[String],
-    fences: List[Option[String]]
+    fences: List[Option[String]],
 ): Result[Bool, String] ->
     case validate_local_anchors(targets, anchors) {
         Err(message) -> Err(message);
@@ -246,26 +218,14 @@ item_anchors(items: List[DocumentationItem]): List[String] ->
                 None -> [item.name | remaining];
                 Some(arity) ->
                     let value = Int.to_string(arity);
-                    [
-                        item.name
-                        | [
-                            String.concat([item.name, "/", value])
-                            | [
-                                String.concat([item.name, "-", value])
-                                | remaining
-                            ]
-                        ]
-                    ]
+                    [item.name | [String.concat([item.name, "/", value]) | [String.concat([item.name, "-", value]) | remaining]]]
             }
     }.
 
 validate_document(docs: String, anchors: List[String]): Result[Bool, String] ->
     validate(local_link_targets(docs), anchors, fence_events(docs)).
 
-validate_items(
-    items: List[DocumentationItem],
-    anchors: List[String],
-): Result[Bool, String] ->
+validate_items(items: List[DocumentationItem], anchors: List[String]): Result[Bool, String] ->
     case items {
         [] -> Ok(true);
         [item | rest] ->
@@ -275,14 +235,15 @@ validate_items(
             }
     }.
 
-/** Validates normalized module and declaration documentation independently. */
+/**
+ * Validates normalized module and declaration documentation independently.
+ */
 pub validate_module(documentation: DocumentationModule): Result[Bool, String] ->
     if {
         not documentation.valid -> Err(documentation.message);
-        true ->
-            let anchors = [documentation.module_name | item_anchors(documentation.items)];
-            case validate_document(documentation.module_docs, anchors) {
-                Err(message) -> Err(message);
-                Ok(_) -> validate_items(documentation.items, anchors)
-            }
+        true -> let anchors = [documentation.module_name | item_anchors(documentation.items)];
+        case validate_document(documentation.module_docs, anchors) {
+            Err(message) -> Err(message);
+            Ok(_) -> validate_items(documentation.items, anchors)
+        }
     }.
