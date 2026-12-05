@@ -49,8 +49,15 @@ pub(super) fn selected_test_phases(
         Some(value) if value == OsStr::new("workspace-support") && coverage_owns_terlc => {
             Ok(vec![workspace_support_phase()])
         }
-        Some(value) if value == OsStr::new("workspace-integration") && coverage_owns_terlc => {
-            Ok(vec![workspace_integration_phase()])
+        Some(value)
+            if value == OsStr::new("workspace-integration-terlan") && coverage_owns_terlc =>
+        {
+            Ok(vec![workspace_terlan_integration_phase()])
+        }
+        Some(value)
+            if value == OsStr::new("workspace-integration-support") && coverage_owns_terlc =>
+        {
+            Ok(vec![workspace_support_integration_phase()])
         }
         Some(value) if value == OsStr::new("workspace-platform") && coverage_owns_terlc => {
             Ok(workspace_platform_phases())
@@ -61,7 +68,8 @@ pub(super) fn selected_test_phases(
                 Some(
                     "workspace"
                         | "workspace-support"
-                        | "workspace-integration"
+                        | "workspace-integration-terlan"
+                        | "workspace-integration-support"
                         | "workspace-platform"
                 )
             ) =>
@@ -543,6 +551,30 @@ fn workspace_integration_phase() -> TestPhase {
     }
 }
 
+fn workspace_terlan_integration_phase() -> TestPhase {
+    TestPhase {
+        name: "workspace Terlan integration targets",
+        tier: ValidationTier::Integration,
+        executor: PhaseExecutor::CargoNative,
+        args: workspace_terlan_integration_arguments(),
+        environment: Vec::new(),
+        shard: None,
+        test_threads: None,
+    }
+}
+
+fn workspace_support_integration_phase() -> TestPhase {
+    TestPhase {
+        name: "workspace support integration targets",
+        tier: ValidationTier::Integration,
+        executor: PhaseExecutor::CargoNative,
+        args: workspace_support_integration_arguments(),
+        environment: Vec::new(),
+        shard: None,
+        test_threads: None,
+    }
+}
+
 const UNION_FEATURES: &str = "terlan/validation-union";
 
 pub(super) fn cargo_test_arguments(selection: &[&'static str]) -> Vec<&'static str> {
@@ -574,6 +606,16 @@ pub(super) fn workspace_support_arguments() -> Vec<&'static str> {
 /// Runs every integration target without selecting any package library or binary target.
 pub(super) fn workspace_integration_arguments() -> Vec<&'static str> {
     cargo_test_arguments(&["--workspace", "--test", "*"])
+}
+
+/// Runs Terlan's integration targets without serializing independent tools behind them.
+pub(super) fn workspace_terlan_integration_arguments() -> Vec<&'static str> {
+    cargo_test_arguments(&["-p", "terlan", "--test", "*"])
+}
+
+/// Runs non-Terlan integration targets in their own hosted owner.
+pub(super) fn workspace_support_integration_arguments() -> Vec<&'static str> {
+    cargo_test_arguments(&["--workspace", "--exclude", "terlan", "--test", "*"])
 }
 
 /// Keeps Rustdoc execution independent of the native Cargo runner.

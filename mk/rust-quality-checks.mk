@@ -41,7 +41,7 @@ TERLAN_HOSTED_RUST_REPORT_DIR ?= $(CURDIR)/target/quality/rust-test-suite-hosted
 TERLAN_HOSTED_RUST_RECEIPT_DIR ?= $(CURDIR)/target/validation-results/rust-phases
 TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14
 TERLAN_HOSTED_RUST_SHARD_TARGETS := $(addprefix hosted-rust-library-shard-,$(TERLAN_HOSTED_RUST_SHARDS))
-TERLAN_HOSTED_RUST_WORKSPACE_SCOPES := support integration platform
+TERLAN_HOSTED_RUST_WORKSPACE_SCOPES := support integration-terlan integration-support platform
 TERLAN_HOSTED_RUST_WORKSPACE_TARGETS := $(addprefix hosted-rust-workspace-,$(addsuffix -check,$(TERLAN_HOSTED_RUST_WORKSPACE_SCOPES)))
 
 .PHONY: hosted-rust-suite-check hosted-rust-contracts-check $(TERLAN_HOSTED_RUST_WORKSPACE_TARGETS) $(TERLAN_HOSTED_RUST_SHARD_TARGETS)
