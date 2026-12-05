@@ -1,0 +1,41 @@
+/**
+ * Pattern-seed fact and diagnostic merge regressions.
+ */
+module self_host.ProjectedPatternFactMergeTest.
+
+import self_host.ProjectedBindingSyntax.BindingReference.
+import self_host.ProjectedPatternBindingSyntax.PatternTypeSeed.
+import self_host.ProjectedPatternFactIndex.{fact_type, pattern_fact_index}.
+import self_host.ProjectedPatternFactMerge.{index_pattern_seed_facts, index_seeds, lexical_reference_seeds, merge_resolution, reference_seeds}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
+import std.collections.Map.
+import std.core.Option.{None, Some}.
+
+@test
+pub lexical_and_declaration_references_receive_seed_types(): Bool ->
+    let facts = pattern_fact_index([InferredTypeFact(-1, Some("Int"), 5), InferredTypeFact(10, None, 20)]);
+    let references = [BindingReference("value", 20, Some(5))];
+    let lexical = lexical_reference_seeds(references, facts);
+    let declarations = index_seeds([PatternTypeSeed(1, 5, "Int")], Map[Int, PatternTypeSeed]());
+    lexical == [PatternTypeSeed(10, 20, "Int")]
+        and reference_seeds(references, declarations, facts.reference_nodes) == [PatternTypeSeed(10, 20, "Int")]
+        and fact_type(10, index_pattern_seed_facts(lexical, facts)) == Some("Int").
+
+@test
+pub resolution_merge_adds_missing_facts_and_clears_resolved_diagnostics(): Bool ->
+    let original = InferredTypeFact(1, None, 10);
+    let retained = TypeConstraintDiagnostic("other", "retained", 99);
+    let resolution =
+        TypeConstraintResolution(
+            [original],
+            [TypeConstraintDiagnostic("unknown-type-constraint", "resolved", 10), retained],
+        );
+    let facts = pattern_fact_index([original]);
+    let merged =
+        merge_resolution(
+            [PatternTypeSeed(1, 10, "Int"), PatternTypeSeed(2, 20, "String")],
+            facts,
+            resolution,
+        );
+    merged.facts == [InferredTypeFact(2, Some("String"), 20), InferredTypeFact(1, Some("Int"), 10)]
+        and merged.diagnostics == [retained].
