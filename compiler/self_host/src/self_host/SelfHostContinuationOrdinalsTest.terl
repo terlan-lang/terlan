@@ -1,0 +1,105 @@
+/**
+ * Continuation ordinal assignment preserves explicit control evidence.
+ */
+module self_host.SelfHostContinuationOrdinalsTest.
+
+import self_host.SelfHostContinuationOrdinals.
+import self_host.SelfHostIrSyntax.{IrParameter, IrStructLayout}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan, SemanticRegionPlan, SemanticTerminatorPlan, SemanticTryRegionPlan}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+
+region(label: String): SemanticRegionPlan ->
+    SemanticRegionPlan(
+        label,
+        List[IrParameter](),
+        [
+            SemanticBlockPlan(
+                "entry",
+                List[SemanticInstructionPlan](),
+                SemanticTerminatorPlan("return", ["value"], List[String]()),
+            ),
+        ],
+        "value",
+        Some("Dynamic"),
+    ).
+
+try_region(): SemanticTryRegionPlan ->
+    SemanticTryRegionPlan(
+        region("protected"),
+        region("success"),
+        region("failure"),
+        List[SemanticRegionPlan](),
+    ).
+
+instruction(
+    opcode: String,
+    ordinal: Option[Int],
+    nested: Option[SemanticTryRegionPlan],
+): SemanticInstructionPlan ->
+    SemanticInstructionPlan(
+        opcode,
+        Some("result"),
+        ["callee"],
+        [None],
+        Some("Dynamic"),
+        ordinal,
+        nested,
+    ).
+
+plan(values: List[SemanticInstructionPlan]): SemanticModulePlan ->
+    SemanticModulePlan(
+        "sample.Continuation",
+        List[IrStructLayout](),
+        [
+            SemanticFunctionPlan(
+                "sample.Continuation",
+                "run",
+                0,
+                List[IrParameter](),
+                Some("Dynamic"),
+                [
+                    SemanticBlockPlan(
+                        "entry",
+                        values,
+                        SemanticTerminatorPlan("return", ["result"], List[String]()),
+                    ),
+                ],
+                None,
+            ),
+        ],
+    ).
+
+@test
+pub missing_ordinals_are_assigned_without_erasing_try_regions(): Bool ->
+    let nested = try_region();
+    let value =
+        plan(
+            [
+                instruction("call-local", Some(7), Some(nested)),
+                instruction("call-value", None, None),
+                instruction("move", None, None),
+            ],
+        );
+    when {
+        Ok(assigned) <- SelfHostContinuationOrdinals.assign(value);
+        [function] <- assigned.functions;
+        [block] <- function.blocks;
+        [explicit, automatic, ordinary] <- block.instructions
+    } else {
+        _ -> false
+    };
+    explicit.continuation_ordinal == Some(7)
+        and explicit.try_region == Some(nested)
+        and automatic.continuation_ordinal == Some(0)
+        and ordinary.continuation_ordinal == None.
+
+@test
+pub invalid_explicit_ordinals_are_rejected(): Bool ->
+    let duplicate = plan([instruction("call-local", Some(3), None), instruction("call-import", Some(3), None)]);
+    let negative = plan([instruction("call-local", Some(-1), None)]);
+    case {SelfHostContinuationOrdinals.assign(duplicate), SelfHostContinuationOrdinals.assign(negative)} {
+        {Err(_), Err(_)} -> true;
+        _ -> false
+    }.
