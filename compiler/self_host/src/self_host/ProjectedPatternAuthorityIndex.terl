@@ -1,0 +1,189 @@
+/**
+ * Cached constructor, record, and type-shape authority for pattern plans.
+ */
+module self_host.ProjectedPatternAuthorityIndex.
+
+import self_host.Delimited.
+import self_host.ModuleInterfaceSyntax.ExportedStructField.
+import self_host.ProjectedPatternAuthority.{PatternAuthorityCatalog, PatternConstructorContract, PatternRecordContract}.
+import self_host.ProjectedPatternBindingSyntax.PatternAuthorityIndex.
+import self_host.ProjectedPatternFactIndex.type_base.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+pub cached_type_base(value: String, catalog: PatternAuthorityIndex): String ->
+    case catalog.type_bases.get(value) {
+        Some(cached) -> cached;
+        None ->
+            let resolved = type_base(value);
+            let _inserted = catalog.type_bases.put(value, resolved);
+            resolved
+    }.
+
+generic_open_at(value: String, index: Int): Int ->
+    if {
+        index == value.byte_size() -> -1;
+        value.utf8_byte_at(index) == 91 -> index;
+        true -> generic_open_at(value, index + 1)
+    }.
+
+generic_arguments(value: String): List[String] ->
+    let text = String.trim(value);
+    let opening = generic_open_at(text, 0);
+    if {
+        opening < 0 or not String.ends_with(text, "]") -> List[String]();
+        true -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
+    }.
+
+pub cached_generic_arguments(value: String, catalog: PatternAuthorityIndex): List[String] ->
+    case catalog.generic_arguments_by_type.get(value) {
+        Some(cached) -> cached;
+        None ->
+            let resolved = generic_arguments(value);
+            let _inserted = catalog.generic_arguments_by_type.put(value, resolved);
+            resolved
+    }.
+
+list_element_type(value: String): Option[String] ->
+    let opening = Delimited.top_level_byte(value, 91);
+    if {
+        type_base(value) != "List" or opening < 0 or not String.ends_with(value, "]") -> None;
+        true -> Some(String.trim(value.utf8_slice(opening + 1, value.byte_size() - opening - 2)))
+    }.
+
+pub cached_list_element_type(value: String, catalog: PatternAuthorityIndex): Option[String] ->
+    case catalog.list_elements_by_type.get(value) {
+        Some(cached) -> cached;
+        None ->
+            let resolved = list_element_type(value);
+            let _inserted = catalog.list_elements_by_type.put(value, resolved);
+            resolved
+    }.
+
+tuple_element_types(value: String): Option[List[String]] ->
+    let text = String.trim(value);
+    let size = text.byte_size();
+    if {
+        size < 2 -> None;
+        text.utf8_byte_at(0) == 40 and text.utf8_byte_at(size - 1) == 41
+            or text.utf8_byte_at(0) == 123 and text.utf8_byte_at(size - 1) == 125 -> Some(Delimited.split_top_level(text.utf8_slice(1, size - 2), 44));
+        true -> None
+    }.
+
+pub cached_tuple_element_types(value: String, catalog: PatternAuthorityIndex): Option[List[String]] ->
+    case catalog.tuple_elements_by_type.get(value) {
+        Some(cached) -> cached;
+        None ->
+            let resolved = tuple_element_types(value);
+            let _inserted = catalog.tuple_elements_by_type.put(value, resolved);
+            resolved
+    }.
+
+index_constructor_catalog(
+    values: List[PatternConstructorContract],
+    output: Map[String, List[PatternConstructorContract]],
+): Map[String, List[PatternConstructorContract]] ->
+    case values {
+        [] -> output;
+        [value | rest] ->
+            let indexed = index_constructor_catalog(rest, output);
+            let matching =
+                case indexed.get(value.name) {
+                    None -> List[PatternConstructorContract]();
+                    Some(constructors) -> constructors
+                };
+            let _inserted = indexed.put(value.name, [value | matching]);
+            indexed
+    }.
+
+index_record_catalog(
+    values: List[PatternRecordContract],
+    output: Map[String, PatternRecordContract],
+): Map[String, PatternRecordContract] ->
+    case values {
+        [] -> output;
+        [value | rest] ->
+            let indexed = index_record_catalog(rest, output);
+            let _inserted = indexed.put(type_base(value.name), value);
+            indexed
+    }.
+
+pub authority_index(catalog: PatternAuthorityCatalog): PatternAuthorityIndex ->
+    PatternAuthorityIndex(
+        index_constructor_catalog(
+            catalog.constructors,
+            Map[String, List[PatternConstructorContract]](),
+        ),
+        index_record_catalog(catalog.records, Map[String, PatternRecordContract]()),
+        Map[String, String](),
+        Map[String, List[String]](),
+        Map[String, Option[String]](),
+        Map[String, Option[List[String]]](),
+    ).
+
+pub optional_types(values: List[String]): List[Option[String]] ->
+    case values {
+        [] -> List[Option[String]]();
+        [value | rest] -> [Some(String.trim(value)) | optional_types(rest)]
+    }.
+
+constructor_owner_matches(
+    value: PatternConstructorContract,
+    subject_type: String,
+    catalog: PatternAuthorityIndex,
+): Bool ->
+    case value.owner {
+        None -> true;
+        Some(owner) -> cached_type_base(owner, catalog) == cached_type_base(subject_type, catalog)
+    }.
+
+find_matching_constructor(
+    subject_type: String,
+    values: List[PatternConstructorContract],
+    catalog: PatternAuthorityIndex,
+): Option[PatternConstructorContract] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            if {
+                constructor_owner_matches(value, subject_type, catalog) -> Some(value);
+                true -> find_matching_constructor(subject_type, rest, catalog)
+            }
+    }.
+
+pub find_constructor(
+    name: String,
+    subject_type: String,
+    catalog: PatternAuthorityIndex,
+): Option[PatternConstructorContract] ->
+    case catalog.constructors_by_name.get(name) {
+        None -> None;
+        Some(values) -> find_matching_constructor(subject_type, values, catalog)
+    }.
+
+pub standard_constructor_payload_types(
+    name: String,
+    source_type: String,
+    catalog: PatternAuthorityIndex,
+): Option[List[Option[String]]] ->
+    case {cached_type_base(source_type, catalog), cached_generic_arguments(source_type, catalog)} {
+        {"Option", [value]} where name == "Some" -> Some([Some(String.trim(value))]);
+        {"Option", [_value]} where name == "None" -> Some(List[Option[String]]());
+        {"Result", [value, _error]} where name == "Ok" -> Some([Some(String.trim(value))]);
+        {"Result", [_value, error]} where name == "Err" -> Some([Some(String.trim(error))]);
+        _ -> None
+    }.
+
+pub find_record(name: String, catalog: PatternAuthorityIndex): Option[PatternRecordContract] ->
+    catalog.records_by_name.get(cached_type_base(name, catalog)).
+
+pub record_field_type(name: String, values: List[ExportedStructField]): Option[String] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            if {
+                value.name == name -> value.type_name;
+                true -> record_field_type(name, rest)
+            }
+    }.

@@ -1,0 +1,82 @@
+/**
+ * Authority-index and cached type-shape regressions for pattern plans.
+ */
+module self_host.ProjectedPatternAuthorityIndexTest.
+
+import self_host.ModuleInterfaceSyntax.ExportedStructField.
+import self_host.ProjectedPatternAuthority.{PatternAuthorityCatalog, PatternConstructorContract, PatternRecordContract}.
+import self_host.ProjectedPatternAuthorityIndex.
+import self_host.ProjectedPatternBindingSyntax.PatternAuthorityIndex.
+import std.core.Option.{None, Some}.
+
+authority(): PatternAuthorityIndex ->
+    ProjectedPatternAuthorityIndex.authority_index(
+        PatternAuthorityCatalog(
+            [
+                PatternConstructorContract("Value", 1, [], [Some("Int")], Some("First")),
+                PatternConstructorContract("Value", 1, [], [Some("String")], Some("Second")),
+                PatternConstructorContract("Any", 0),
+            ],
+            [],
+            [
+                PatternRecordContract(
+                    "demo.Pair",
+                    ["Left", "Right"],
+                    [
+                        ExportedStructField("left", Some("Left")),
+                        ExportedStructField("right", Some("Right")),
+                    ],
+                ),
+            ],
+        ),
+    ).
+
+@test
+pub caches_nominal_generic_list_and_tuple_shapes(): Bool ->
+    let index = authority();
+    ProjectedPatternAuthorityIndex.cached_type_base("demo.Pair[Int, String]", index) == "Pair"
+        and ProjectedPatternAuthorityIndex.cached_type_base("demo.Pair[Int, String]", index) == "Pair"
+        and ProjectedPatternAuthorityIndex.cached_generic_arguments("Pair[Int, List[String]]", index) == ["Int", "List[String]"]
+        and ProjectedPatternAuthorityIndex.cached_generic_arguments("Pair[Int, List[String]]", index) == ["Int", "List[String]"]
+        and ProjectedPatternAuthorityIndex.cached_generic_arguments("Pair", index) == []
+        and ProjectedPatternAuthorityIndex.cached_list_element_type("List[ String ]", index) == Some("String")
+        and ProjectedPatternAuthorityIndex.cached_list_element_type("List[ String ]", index) == Some("String")
+        and ProjectedPatternAuthorityIndex.cached_list_element_type("String", index) == None
+        and ProjectedPatternAuthorityIndex.cached_tuple_element_types("(Int, List[String])", index) == Some(["Int", "List[String]"])
+        and ProjectedPatternAuthorityIndex.cached_tuple_element_types("{Int, String}", index) == Some(["Int", "String"])
+        and ProjectedPatternAuthorityIndex.cached_tuple_element_types("Int", index) == None.
+
+@test
+pub indexes_owned_constructors_and_records(): Bool ->
+    let index = authority();
+    let first = ProjectedPatternAuthorityIndex.find_constructor("Value", "First", index);
+    let second = ProjectedPatternAuthorityIndex.find_constructor("Value", "Second", index);
+    ProjectedPatternAuthorityIndex.find_constructor("Missing", "First", index) == None
+        and ProjectedPatternAuthorityIndex.find_constructor("Any", "Unknown", index) != None
+        and (case {first, second} {
+    {Some(left), Some(right)} -> left.owner == Some("First") and right.owner == Some("Second");
+    _ -> false
+})
+        and ProjectedPatternAuthorityIndex.find_record("Pair[Int, String]", index) != None.
+
+@test
+pub resolves_standard_payloads_and_record_fields(): Bool ->
+    let index = authority();
+    let fields = [ExportedStructField("value", Some("Int")), ExportedStructField("hidden", None)];
+    ProjectedPatternAuthorityIndex.standard_constructor_payload_types("Some", "Option[Int]", index) == Some([Some("Int")])
+        and ProjectedPatternAuthorityIndex.standard_constructor_payload_types("None", "Option[Int]", index) == Some([])
+        and ProjectedPatternAuthorityIndex.standard_constructor_payload_types(
+    "Ok",
+    "Result[Int, String]",
+    index,
+) == Some([Some("Int")])
+        and ProjectedPatternAuthorityIndex.standard_constructor_payload_types(
+    "Err",
+    "Result[Int, String]",
+    index,
+) == Some([Some("String")])
+        and ProjectedPatternAuthorityIndex.standard_constructor_payload_types("Other", "Option[Int]", index) == None
+        and ProjectedPatternAuthorityIndex.optional_types([" Int ", "String"]) == [Some("Int"), Some("String")]
+        and ProjectedPatternAuthorityIndex.record_field_type("value", fields) == Some("Int")
+        and ProjectedPatternAuthorityIndex.record_field_type("hidden", fields) == None
+        and ProjectedPatternAuthorityIndex.record_field_type("missing", fields) == None.
