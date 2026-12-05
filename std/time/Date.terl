@@ -41,7 +41,7 @@ pub new(year: Int, month: Int, day: Int): Option[Date] ->
  * Parses an exact `YYYY-MM-DD` date.
  */
 pub parse_iso(source: String): Option[Date] ->
-    case String.split(source, "-") {
+    case source.split("-") {
         [year_source, month_source, day_source] ->
             when {
                 Some(year_value) <- Int.from_string(year_source);
@@ -63,13 +63,11 @@ pub parse_iso(source: String): Option[Date] ->
  */
 @pure
 pub (date: Date) to_iso(): String ->
-    String.append(
-        padded_year(date.year),
-        String.append(
-            "-",
-            String.append(padded_pair(date.month), String.append("-", padded_pair(date.day))),
-        ),
-    ).
+    padded_year(date.year)
+        .append("-")
+        .append(padded_pair(date.month))
+        .append("-")
+        .append(padded_pair(date.day)).
 
 /**
  * Returns today's date in UTC through the package-owned wall clock.
@@ -123,16 +121,16 @@ leap_year(year_value: Int): Bool ->
 @pure
 padded_pair(value: Int): String ->
     if {
-        value < 10 -> String.append("0", Int.to_string(value));
+        value < 10 -> "0".append(Int.to_string(value));
         true -> Int.to_string(value)
     }.
 
 @pure
 padded_year(value: Int): String ->
     if {
-        value < 10 -> String.append("000", Int.to_string(value));
-        value < 100 -> String.append("00", Int.to_string(value));
-        value < 1_000 -> String.append("0", Int.to_string(value));
+        value < 10 -> "000".append(Int.to_string(value));
+        value < 100 -> "00".append(Int.to_string(value));
+        value < 1_000 -> "0".append(Int.to_string(value));
         true -> Int.to_string(value)
     }.
 
