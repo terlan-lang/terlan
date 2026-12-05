@@ -76,7 +76,10 @@ pub proof_manifest_changes_are_checked_without_grammar_edits(): Bool ->
 @test
 pub standard_test_changes_avoid_proofs_and_workspace(): Bool ->
     not Plan.proofs(["std/core/IntTest.terl"])
-        and Plan.execution_lanes(["std/core/IntTest.terl"]) == ["shell", "summaries", "terlan"].
+        and not Plan.summaries(["std/core/IntTest.terl"])
+        and Plan.execution_lanes(["std/core/IntTest.terl"]) == ["shell", "terlan"]
+        and Plan.summaries(["std/test/Test.terl"])
+        and Plan.proofs(["std/test/Test.terl"]).
 
 @test
 pub proof_runner_changes_execute_proof_checks(): Bool ->
