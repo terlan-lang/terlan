@@ -202,6 +202,7 @@ runs:
         rm -f "$output"
 
     - name: Compact candidate script runner
+      if: ${{ steps.restored.outputs.usable != 'true' }}
       shell: bash
       run: |
         case "$RUNNER_OS" in
@@ -228,6 +229,7 @@ runs:
         test -s target/script-runner/terlan-quality
 
     - name: Record candidate script runner digest
+      if: ${{ steps.restored.outputs.usable != 'true' }}
       shell: bash
       run: >-
         bash scripts/git_hooks/toolchain_digest.sh target/script-runner
