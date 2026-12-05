@@ -1,0 +1,216 @@
+/**
+ * Applies projected pattern seeds to inferred facts and diagnostics.
+ */
+module self_host.ProjectedPatternFactMerge.
+
+import self_host.ProjectedBindingSyntax.BindingReference.
+import self_host.ProjectedPatternBindingSyntax.{PatternFactIndex, PatternTypeSeed}.
+import self_host.ProjectedPatternFactIndex.{lexical_declaration_type, preferred_fact_type, selected_offset_fact}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Some}.
+
+struct PatternMergeIndex {
+    seeds_by_node: Map[Int, PatternTypeSeed],
+    seeds_by_offset: Map[Int, PatternTypeSeed],
+    fact_nodes: Map[Int, Bool],
+}.
+
+constructor PatternMergeIndex {
+    (seeds_by_node: Map[Int, PatternTypeSeed], seeds_by_offset: Map[Int, PatternTypeSeed], fact_nodes: Map[Int, Bool]): PatternMergeIndex ->
+        PatternMergeIndex {
+            seeds_by_node: seeds_by_node,
+            seeds_by_offset: seeds_by_offset,
+            fact_nodes: fact_nodes,
+        }
+}.
+
+append[T](left: List[T], right: List[T]): List[T] ->
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
+
+pub index_seeds(
+    values: List[PatternTypeSeed],
+    index: Map[Int, PatternTypeSeed],
+): Map[Int, PatternTypeSeed] ->
+    case values {
+        [] -> index;
+        [value | rest] ->
+            case index.get(value.byte_offset) {
+                None ->
+                    let _inserted = index.put(value.byte_offset, value);
+                    index_seeds(rest, index);
+                Some(_) -> index_seeds(rest, index)
+            }
+    }.
+
+reference_seed(
+    value: BindingReference,
+    declarations: Map[Int, PatternTypeSeed],
+    reference_nodes: Map[Int, Int],
+): List[PatternTypeSeed] ->
+    when {
+        Some(declaration_offset) <- value.declaration_offset;
+        Some(seed) <- declarations.get(declaration_offset);
+        Some(node_id) <- reference_nodes.get(value.byte_offset);
+        true <- node_id >= 0
+    } else {
+        _ -> List[PatternTypeSeed]()
+    };
+    [PatternTypeSeed(node_id, value.byte_offset, seed.type_name)].
+
+pub reference_seeds(
+    values: List[BindingReference],
+    declarations: Map[Int, PatternTypeSeed],
+    reference_nodes: Map[Int, Int],
+): List[PatternTypeSeed] ->
+    case values {
+        [] -> List[PatternTypeSeed]();
+        [value | rest] ->
+            append(
+                reference_seed(value, declarations, reference_nodes),
+                reference_seeds(rest, declarations, reference_nodes),
+            )
+    }.
+
+lexical_reference_seed(value: BindingReference, facts: PatternFactIndex): List[PatternTypeSeed] ->
+    when {
+        Some(declaration_offset) <- value.declaration_offset;
+        Some(type_name) <- lexical_declaration_type(declaration_offset, facts);
+        true <- type_name != "_";
+        Some(node_id) <- facts.reference_nodes.get(value.byte_offset);
+        true <- node_id >= 0
+    } else {
+        _ -> List[PatternTypeSeed]()
+    };
+    [PatternTypeSeed(node_id, value.byte_offset, type_name)].
+
+pub lexical_reference_seeds(
+    values: List[BindingReference],
+    facts: PatternFactIndex,
+): List[PatternTypeSeed] ->
+    case values {
+        [] -> List[PatternTypeSeed]();
+        [value | rest] ->
+            append(lexical_reference_seed(value, facts), lexical_reference_seeds(rest, facts))
+    }.
+
+pub index_pattern_seed_facts(
+    values: List[PatternTypeSeed],
+    facts: PatternFactIndex,
+): PatternFactIndex ->
+    case values {
+        [] -> facts;
+        [value | rest] ->
+            let fact = InferredTypeFact(value.node_id, Some(value.type_name), value.byte_offset);
+            let selected_node_type =
+                case facts.by_node.get(value.node_id) {
+                    None -> value.type_name;
+                    Some(current) -> preferred_fact_type(current, value.type_name)
+                };
+            let selected_offset = selected_offset_fact(facts.by_offset.get(value.byte_offset), fact, value.type_name);
+            let by_node = facts.by_node;
+            let by_offset = facts.by_offset;
+            let _node_inserted = by_node.put(value.node_id, selected_node_type);
+            let _offset_inserted = by_offset.put(value.byte_offset, selected_offset);
+            index_pattern_seed_facts(
+                rest,
+                PatternFactIndex(
+                    by_node,
+                    by_offset,
+                    facts.declared_by_offset,
+                    facts.lexical_by_offset,
+                    facts.reference_nodes,
+                    facts.fact_nodes,
+                    facts.values,
+                ),
+            )
+    }.
+
+insert_pattern_seed(
+    index: Map[Int, PatternTypeSeed],
+    key: Int,
+    value: PatternTypeSeed,
+): Map[Int, PatternTypeSeed] ->
+    let _inserted = index.put(key, value);
+    index.
+
+pattern_merge_index_at(
+    seeds: List[PatternTypeSeed],
+    by_node: Map[Int, PatternTypeSeed],
+    by_offset: Map[Int, PatternTypeSeed],
+    fact_nodes: Map[Int, Bool],
+): PatternMergeIndex ->
+    case seeds {
+        [] -> PatternMergeIndex(by_node, by_offset, fact_nodes);
+        [value | rest] ->
+            let next_by_node =
+                if {
+                    value.node_id < 0 -> by_node;
+                    true -> insert_pattern_seed(by_node, value.node_id, value)
+                };
+            let next_by_offset =
+                case by_offset.get(value.byte_offset) {
+                    None -> insert_pattern_seed(by_offset, value.byte_offset, value);
+                    Some(_) -> by_offset
+                };
+            pattern_merge_index_at(rest, next_by_node, next_by_offset, fact_nodes)
+    }.
+
+merge_facts(values: List[InferredTypeFact], index: PatternMergeIndex): List[InferredTypeFact] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            case index.seeds_by_node.get(value.node_id) {
+                None -> [value | merge_facts(rest, index)];
+                Some(seed) where seed.byte_offset == value.byte_offset ->
+                    [InferredTypeFact(value.node_id, Some(seed.type_name), value.byte_offset) | merge_facts(rest, index)];
+                Some(_) -> [value | merge_facts(rest, index)]
+            }
+    }.
+
+merge_diagnostics(
+    values: List[TypeConstraintDiagnostic],
+    index: PatternMergeIndex,
+): List[TypeConstraintDiagnostic] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            if {
+                value.code == "unknown-type-constraint"
+                    and index.seeds_by_offset.get(value.byte_offset) != None -> merge_diagnostics(rest, index);
+                true -> [value | merge_diagnostics(rest, index)]
+            }
+    }.
+
+missing_seed_facts(
+    values: List[PatternTypeSeed],
+    index: PatternMergeIndex,
+): List[InferredTypeFact] ->
+    case values {
+        [] -> List[InferredTypeFact]();
+        [value | rest] ->
+            if {
+                index.fact_nodes.get(value.node_id) != None -> missing_seed_facts(rest, index);
+                true -> [InferredTypeFact(value.node_id, Some(value.type_name), value.byte_offset) | missing_seed_facts(rest, index)]
+            }
+    }.
+
+pub merge_resolution(
+    seeds: List[PatternTypeSeed],
+    facts: PatternFactIndex,
+    value: TypeConstraintResolution,
+): TypeConstraintResolution ->
+    let index =
+        pattern_merge_index_at(
+            seeds,
+            Map[Int, PatternTypeSeed](),
+            Map[Int, PatternTypeSeed](),
+            facts.fact_nodes,
+        );
+    TypeConstraintResolution(
+        append(missing_seed_facts(seeds, index), merge_facts(value.facts, index)),
+        merge_diagnostics(value.diagnostics, index),
+    ).
