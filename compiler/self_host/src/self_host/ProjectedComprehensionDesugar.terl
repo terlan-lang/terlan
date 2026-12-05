@@ -9,7 +9,17 @@ import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedEx
 import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.core.String.
+import std.core.{Int, String}.
+
+struct GeneratorBody {
+    parameter: ProjectedExpressionNode,
+    matching: ProjectedExpressionNode,
+}.
+
+constructor GeneratorBody {
+    (parameter: ProjectedExpressionNode, matching: ProjectedExpressionNode): GeneratorBody ->
+        GeneratorBody {parameter: parameter, matching: matching}
+}.
 
 typed(name: String): String ->
     "$type:" + name.
@@ -65,17 +75,14 @@ filter_body(
         ],
     ).
 
-generator_name(value: ProjectedExpressionNode): String ->
-    "_comprehension_" + value.start_byte.to_string().
-
 generator_body(
     generator: ProjectedExpressionNode,
     pattern: ProjectedExpressionNode,
     body: ProjectedExpressionNode,
     element_type: String,
     list_type: String,
-): {ProjectedExpressionNode, ProjectedExpressionNode} ->
-    let name = generator_name(generator);
+): GeneratorBody ->
+    let name = "_comprehension_" + Int.to_string(generator.start_byte);
     let parameter =
         ProjectedExpressionNode(
             "typed-pattern",
@@ -107,7 +114,7 @@ generator_body(
                 ),
             ],
         );
-    {parameter, matching}.
+    GeneratorBody(parameter, matching).
 
 generator_call(
     generator: ProjectedExpressionNode,
@@ -118,32 +125,30 @@ generator_call(
     list_type: String,
 ): ProjectedExpressionNode ->
     let element_type = list_element_type(known_type(source, facts));
-    case generator_body(generator, pattern, body, element_type, list_type) {
-        {parameter, matching} ->
-            let parameters =
-                ProjectedExpressionNode(
-                    "parameters",
-                    "",
-                    generator.start_byte,
-                    generator.start_byte,
-                    [parameter],
-                );
-            let callback =
-                ProjectedExpressionNode(
-                    "lambda",
-                    typed("(" + element_type + ") -> " + list_type),
-                    generator.start_byte,
-                    matching.end_byte,
-                    [parameters, matching],
-                );
-            ProjectedExpressionNode(
-                "list-flat-map",
-                typed(list_type),
-                generator.start_byte,
-                body.end_byte,
-                [source, callback],
-            )
-    }.
+    let generated = generator_body(generator, pattern, body, element_type, list_type);
+    let parameters =
+        ProjectedExpressionNode(
+            "parameters",
+            "",
+            generator.start_byte,
+            generator.start_byte,
+            [generated.parameter],
+        );
+    let callback =
+        ProjectedExpressionNode(
+            "lambda",
+            typed("(" + element_type + ") -> " + list_type),
+            generator.start_byte,
+            generated.matching.end_byte,
+            [parameters, generated.matching],
+        );
+    ProjectedExpressionNode(
+        "list-flat-map",
+        typed(list_type),
+        generator.start_byte,
+        body.end_byte,
+        [source, callback],
+    ).
 
 lower_qualifiers(
     values: List[ProjectedExpressionNode],

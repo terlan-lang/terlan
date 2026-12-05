@@ -46,10 +46,10 @@ pub generator_patterns_and_filters_become_ordinary_control_flow(): Bool ->
 };
 accepted.kind == "clause"
     and rejected.kind == "clause"
-    and case accepted.children {
+    and (case accepted.children {
     [_pattern, filtered] -> filtered.kind == "if";
     _ -> false
-});
+}));
         _ -> false
     }.
 
