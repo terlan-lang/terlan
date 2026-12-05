@@ -1,5 +1,4 @@
-#[path = "support/aot_program.rs"]
-mod program;
+use super::program;
 
 #[test]
 fn native_aot_composes_non_linear_scalar_conditions_in_evaluation_order() {
@@ -7,10 +6,10 @@ fn native_aot_composes_non_linear_scalar_conditions_in_evaluation_order() {
     // asserts ordered captures, exact suspension counts, and resume authority.
     program::assert_program(
         "direct_condition_expr",
-        include_str!("fixtures/direct_condition_expr.terl"),
+        include_str!("../fixtures/direct_condition_expr.terl"),
         &[(
             "direct_scalar_calls",
-            include_str!("fixtures/direct_scalar_calls.terl"),
+            include_str!("../fixtures/direct_scalar_calls.terl"),
         )],
         &[
             "yield_comparison_condition(11) == 51",

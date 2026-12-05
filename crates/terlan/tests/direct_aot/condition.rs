@@ -1,5 +1,4 @@
-#[path = "support/aot_program.rs"]
-mod program;
+use super::program;
 
 #[test]
 fn native_aot_composes_suspending_conditions_with_enclosing_control_flow() {
@@ -7,7 +6,7 @@ fn native_aot_composes_suspending_conditions_with_enclosing_control_flow() {
     // by the private compiled backend against this same focused source fixture.
     program::assert_program(
         "direct_conditions",
-        include_str!("fixtures/direct_conditions.terl"),
+        include_str!("../fixtures/direct_conditions.terl"),
         &[],
         &[
             "yield_condition(true) == 31",

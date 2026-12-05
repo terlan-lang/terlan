@@ -1,5 +1,4 @@
-#[path = "support/aot_program.rs"]
-mod program;
+use super::program;
 
 #[test]
 fn native_aot_wraps_bounded_linear_multi_stage_callees() {
@@ -7,7 +6,7 @@ fn native_aot_wraps_bounded_linear_multi_stage_callees() {
     // continuation identities, suspension counts, and invalid resume authority.
     program::assert_program(
         "direct_multi_stage_calls",
-        include_str!("fixtures/direct_multi_stage_calls.terl"),
+        include_str!("../fixtures/direct_multi_stage_calls.terl"),
         &[],
         &[
             "yielded_add_twice(1) == 3",
