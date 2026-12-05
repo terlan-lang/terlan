@@ -589,7 +589,7 @@ scan_one_symbol(
         [character | rest] ->
             let width = String.byte_size(character);
             if {
-                String.contains(". , ; : ( ) [ ] { } + - * / = ! < > | @", character) -> scan(
+                String.contains(". , ; : ( ) [ ] { } + - * / = ! < > | # ? $ @", character) -> scan(
                     rest,
                     byte + width,
                     line,
