@@ -360,7 +360,10 @@ pub hosted_compiler_suite_reuses_one_harness(): Bool ->
         Err(_reason) -> false
     };
     makefile.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14")
-        and makefile.contains("TERLAN_HOSTED_RUST_WORKSPACE_SCOPES := support integration platform")
+        and makefile
+    .contains(
+        "TERLAN_HOSTED_RUST_WORKSPACE_SCOPES := support integration-terlan integration-support platform",
+    )
         and makefile
     .contains(
         "hosted-rust-suite-check: hosted-rust-contracts-check $(TERLAN_HOSTED_RUST_SHARD_TARGETS) $(TERLAN_HOSTED_RUST_WORKSPACE_TARGETS)",
@@ -380,6 +383,8 @@ pub hosted_compiler_suite_reuses_one_harness(): Bool ->
         and workflow.contains("name: Compiler Rust owner (\${{ matrix.scope }})")
         and occurrences(workflow, "target: hosted-rust-library-shard-") == 14
         and workflow.contains("target: hosted-rust-contracts-check")
+        and workflow.contains("target: hosted-rust-workspace-integration-terlan-check")
+        and workflow.contains("target: hosted-rust-workspace-integration-support-check")
         and workflow.contains("name: Require the exact prepared cache")
         and workflow.contains("test \"$EXACT_CACHE_HIT\" = true")
         and workflow.contains("name: Validate the disjoint compiler owner")

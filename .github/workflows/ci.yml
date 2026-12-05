@@ -426,9 +426,12 @@ jobs:
           - scope: workspace-support
             target: hosted-rust-workspace-support-check
             report: workspace-support.json
-          - scope: workspace-integration
-            target: hosted-rust-workspace-integration-check
-            report: workspace-integration.json
+          - scope: workspace-integration-terlan
+            target: hosted-rust-workspace-integration-terlan-check
+            report: workspace-integration-terlan.json
+          - scope: workspace-integration-support
+            target: hosted-rust-workspace-integration-support-check
+            report: workspace-integration-support.json
           - scope: workspace-platform
             target: hosted-rust-workspace-platform-check
             report: workspace-platform.json

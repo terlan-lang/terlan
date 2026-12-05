@@ -192,18 +192,23 @@ fn hosted_workspace_scope_excludes_every_library_owner() {
 fn hosted_workspace_scopes_are_disjoint_canonical_owners() {
     for (scope, expected) in [
         ("workspace-support", "workspace support unit targets"),
-        ("workspace-integration", "workspace integration targets"),
+        (
+            "workspace-integration-terlan",
+            "workspace Terlan integration targets",
+        ),
+        (
+            "workspace-integration-support",
+            "workspace support integration targets",
+        ),
         ("workspace-platform", "workspace support doctests"),
     ] {
         let phases =
             super::phase_plan::selected_test_phases(true, None, Some(std::ffi::OsStr::new(scope)))
                 .unwrap();
         assert_eq!(phases[0].name, expected);
-        assert!(!phases.iter().any(|phase| {
-            phase.name.starts_with("Terlan library")
-                || phase.name == "workspace support unit targets" && scope != "workspace-support"
-                || phase.name == "workspace integration targets" && scope != "workspace-integration"
-        }));
+        if scope != "workspace-platform" {
+            assert_eq!(phases.len(), 1);
+        }
     }
 }
 
@@ -333,6 +338,22 @@ fn workspace_execution_separates_owned_units_from_integration_targets() {
             + 1,
         MAX_CARGO_PHASES
     );
+}
+
+#[test]
+fn hosted_workspace_integration_owners_partition_packages() {
+    let terlan = super::phase_plan::workspace_terlan_integration_arguments();
+    let support = super::phase_plan::workspace_support_integration_arguments();
+
+    assert!(terlan.windows(2).any(|args| args == ["-p", "terlan"]));
+    assert!(!terlan.contains(&"--workspace"));
+    assert!(terlan.windows(2).any(|args| args == ["--test", "*"]));
+
+    assert!(support.contains(&"--workspace"));
+    assert!(support
+        .windows(2)
+        .any(|args| args == ["--exclude", "terlan"]));
+    assert!(support.windows(2).any(|args| args == ["--test", "*"]));
 }
 
 #[test]
