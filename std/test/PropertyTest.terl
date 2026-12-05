@@ -12,9 +12,6 @@ import std.test.Gen.{case_count, classify, collect, cover, discard_report, eleme
 import std.test.Shrink.{shrink_int}.
 import std.test.Test.{assert_equal, assert_false, lifecycle}.
 
-missing_int(): std.core.Option[Int] ->
-    None.
-
 /**
  * Verifies a property passes for every generated value.
  *
@@ -130,7 +127,7 @@ pub shrink_failure_reports_smaller_failing_case(): Bool ->
 pub shrink_report_records_minimal_failure_and_path(): Bool ->
     assert_equal({false, Some(0), [0]}, shrink_report(elements([42]), (value) -> value < 0, shrink_int))
         and assert_equal(
-    {true, missing_int(), List[Int]()},
+    {true, None, List[Int]()},
     shrink_report(elements([1]), (value) -> value > 0, shrink_int),
 ).
 

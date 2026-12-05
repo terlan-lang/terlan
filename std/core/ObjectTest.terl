@@ -13,13 +13,13 @@ pub constructor_uses_map_backing(): Bool ->
 @test
 pub get_reads_string_keyed_member(): Bool ->
     let payload = Object({"status", "ok"});
-    assert(payload.get("status") == Some("ok")).
+    assert_equal(Some("ok"), payload.get("status")).
 
 @test
 pub put_updates_string_keyed_member(): Bool ->
-    let payload = Object[String]();
+    let payload = Object();
     payload.put("status", "ok");
-    assert(payload.get("status") == Some("ok")).
+    assert_equal(Some("ok"), payload.get("status")).
 
 @test
 pub clear_removes_members(): Bool ->
