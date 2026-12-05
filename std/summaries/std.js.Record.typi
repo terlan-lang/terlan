@@ -45,7 +45,7 @@ pub opaque type WriteIndex[Shape, Key].
 
 /// Provides the same JavaScript record as an object.
 
-pub as_object[Value](record: Record[Value]): std.js.Object.
+pub (record: Record[Value]) as_object(): std.js.Object.
 
 /// Constructs a record from key-value pairs. Later entries replace earlier ones.
 

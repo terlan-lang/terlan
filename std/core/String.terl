@@ -7,8 +7,8 @@
  * behavior.
  *
  * This module exposes conversion traits, receiver methods on the intrinsic
- * `String` type, and module functions for operations that naturally consume
- * collections. Public operations lower through compiler-owned intrinsics so
+ * `String` type, and collection transformations that produce strings. Public
+ * operations lower through compiler-owned intrinsics so
  * portable Terlan source never depends on runtime-private modules,
  * JavaScript prototype methods, Rust crate APIs, or platform-specific
  * encodings.
@@ -379,6 +379,21 @@ pub (left: String) append(right: String): String ->
 pub concat(values: List[String]): String -> "".
 
 /**
+ * Enables receiver-oriented concatenation for a list of strings.
+ */
+pub trait ConcatStrings[Source] {
+    concat(values: Source): String.
+}.
+
+pub impl ConcatStrings[List[String]] for List[String] {
+    concat(values: List[String]): String ->
+        case values {
+            [] -> "";
+            [first | rest] -> join_after(first, rest, "")
+        }.
+}.
+
+/**
  * Returns whether a `String` contains a pattern.
  *
  * Input: a source `String` and a pattern `String`.
@@ -725,6 +740,21 @@ pub join(values: List[String], separator: String): String ->
         [] -> "";
         [first | rest] -> join_after(first, rest, separator)
     }.
+
+/**
+ * Enables receiver-oriented joining for a list of strings.
+ */
+pub trait JoinStrings[Source] {
+    join(values: Source, separator: String): String.
+}.
+
+pub impl JoinStrings[List[String]] for List[String] {
+    join(values: List[String], separator: String): String ->
+        case values {
+            [] -> "";
+            [first | rest] -> join_after(first, rest, separator)
+        }.
+}.
 
 /**
  * Completes a string join after the first value has initialized the output.

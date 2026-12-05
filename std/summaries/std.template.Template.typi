@@ -54,3 +54,12 @@ pub (fragment: Html) to_string(): String.
 /// an explicit escape hatch and should be rare in ordinary application code.
 
 pub trusted(value: String): Html.
+
+/// Enables receiver-oriented composition for a list of trusted fragments.
+
+pub trait JoinHtml[Source] {
+    join(fragments: Source): Html.
+}.
+
+pub impl JoinHtml[std.collections.List[Html]] for std.collections.List[Html] {
+}.

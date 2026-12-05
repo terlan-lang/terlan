@@ -9,11 +9,11 @@ pub opaque type Unknown.
 
 /// Returns the value when JavaScript identifies it as a boolean.
 
-pub as_bool(value: Unknown): Option[Bool].
+pub (value: Unknown) as_bool(): Option[Bool].
 
 /// Returns the value when JavaScript identifies it as a string.
 
-pub as_string(value: Unknown): Option[std.js.String.JsString].
+pub (value: Unknown) as_string(): Option[std.js.String.JsString].
 
 /// Provides a boolean as an unknown JavaScript value.
 

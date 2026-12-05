@@ -158,5 +158,5 @@ pub (record: Record[Value]) put(key: JsString, value: Value): Unit ->
 /**
  * Provides the same JavaScript record as an object.
  */
-pub as_object[Value](record: Record[Value]): Object ->
+pub (record: Record[Value]) as_object(): Object ->
     native.

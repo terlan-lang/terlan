@@ -42,13 +42,20 @@ pub check(): Bool ->
 fn unknown_boolean_conversion_preserves_the_javascript_value() {
     let javascript = compiled(
         r#"module tests.js.UnknownBool.
+import std.js.Record.
+import std.js.Record.{as_object}.
 import std.js.Unknown.
+import std.js.Unknown.{as_bool, as_string}.
 import type std.js.Unknown.{Unknown}.
-pub read(value: Unknown): std.core.Option[Bool] -> Unknown.as_bool(value).
+pub read(value: Unknown): std.core.Option[Bool] -> value.as_bool().
+pub read_text(value: Unknown): std.core.Option[std.js.String.JsString] -> value.as_string().
 pub box(value: Bool): Unknown -> Unknown.from_bool(value).
+pub object(): Unknown ->
+    let record = Record.from_entries[Bool]([{"ready", true}]);
+    Unknown.from_object(record.as_object()).
 "#,
     );
-    execute(&javascript, "if (box(false) !== false || read(false)[1] !== false || read('false') !== 'none') throw new Error('boolean changed');");
+    execute(&javascript, "if (box(false) !== false || read(false)[1] !== false || read('false') !== 'none' || read_text('ready')[1] !== 'ready' || read_text(false) !== 'none' || object().ready !== true) throw new Error('unknown or record conversion changed');");
 }
 
 #[test]
