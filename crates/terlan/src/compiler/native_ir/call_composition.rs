@@ -19,7 +19,7 @@ pub(super) use analysis::*;
 #[cfg(test)]
 pub(super) use contracts::validate_call_then_contracts;
 pub(super) use contracts::{
-    close_call_contracts, refresh_recursive_call_contract,
+    close_call_contracts, refresh_recursive_call_contracts,
     validate_call_then_contracts_with_destinations,
 };
 pub(super) use region::composed_call_region;

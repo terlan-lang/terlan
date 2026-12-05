@@ -675,7 +675,11 @@ fn recursive_contract_preserves_non_tail_caller_completion_frames() {
         values: vec![NativeExpr::Param(1)],
     };
 
-    super::call_composition::refresh_recursive_call_contract(&mut body, 4, &[(20, 2)]);
+    super::call_composition::refresh_recursive_call_contracts(
+        &mut body,
+        &HashSet::from([4]),
+        &[(20, 2)],
+    );
 
     let NativeExpr::CallThen { resumes, .. } = body else {
         panic!("call-then shape must be preserved");
@@ -685,6 +689,48 @@ fn recursive_contract_preserves_non_tail_caller_completion_frames() {
     assert_eq!(resumes[0].callee_capture_count, 2);
     assert_eq!(resumes[0].continuation_id, 90);
     assert_eq!(resumes[0].caller_value_start, 0);
+}
+
+#[test]
+fn recursive_component_contracts_refresh_multiple_targets_together() {
+    let call = |function| NativeExpr::CallThen {
+        function,
+        args: vec![NativeExpr::Param(0)],
+        resumes: Vec::new(),
+        completion_continuation_id: function as u64 + 90,
+        completion_function: None,
+        values: vec![NativeExpr::Param(1)],
+    };
+    let mut body = NativeExpr::If {
+        clauses: vec![
+            (NativeExpr::Bool(true), call(4)),
+            (NativeExpr::Bool(false), call(5)),
+            (NativeExpr::Bool(true), call(6)),
+        ],
+    };
+
+    super::call_composition::refresh_recursive_call_contracts(
+        &mut body,
+        &HashSet::from([4, 5]),
+        &[(20, 2)],
+    );
+
+    let NativeExpr::If { clauses } = body else {
+        panic!("conditional shape must be preserved");
+    };
+    for (index, (_, branch)) in clauses.iter().enumerate() {
+        let NativeExpr::CallThen { resumes, .. } = branch else {
+            panic!("call-then shape must be preserved");
+        };
+        if index < 2 {
+            assert_eq!(resumes.len(), 1);
+            assert_eq!(resumes[0].callee_continuation_id, 20);
+            assert_eq!(resumes[0].callee_capture_count, 2);
+            assert_eq!(resumes[0].continuation_id, index as u64 + 94);
+        } else {
+            assert!(resumes.is_empty());
+        }
+    }
 }
 
 #[test]

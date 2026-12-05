@@ -1,6 +1,6 @@
 //! Closure and validation of composed-call continuation contracts.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{walk_native_expr, ComposedCallProfile, DynamicCallProfiles, DynamicCallSignature};
 use crate::compiler::native_ir::NativeExpr;
@@ -20,16 +20,21 @@ impl ComposedCallProfile {
         entries.sort_unstable();
         entries.dedup();
         let continuations = std::sync::Arc::make_mut(&mut self.continuations);
+        // Wide recursive profiles are merged repeatedly during convergence.
+        // Index identities once so merging remains linear in profile width.
+        let mut continuation_indexes = HashMap::new();
+        for (index, continuation) in continuations.iter().enumerate() {
+            continuation_indexes.entry(continuation.id).or_insert(index);
+        }
         for continuation in other.continuations.iter() {
-            if let Some(existing) = continuations
-                .iter_mut()
-                .find(|existing| existing.id == continuation.id)
-            {
+            if let Some(index) = continuation_indexes.get(&continuation.id).copied() {
+                let existing = &mut continuations[index];
                 // Completion is a profile-local role. An identity exposed by
                 // any member is outward in the merged component.
                 existing.completion_result &= continuation.completion_result;
                 merge_expr_contracts(&mut existing.body, &continuation.body);
             } else {
+                continuation_indexes.insert(continuation.id, continuations.len());
                 continuations.push(continuation.clone());
             }
         }
@@ -64,10 +69,9 @@ impl ComposedCallProfile {
         for function in functions {
             tail_entries.insert(*function, entries.clone());
         }
+        let functions = functions.iter().copied().collect::<HashSet<_>>();
         for continuation in std::sync::Arc::make_mut(&mut self.continuations) {
-            for function in functions {
-                refresh_recursive_call_contract(&mut continuation.body, *function, &entries);
-            }
+            refresh_recursive_call_contracts(&mut continuation.body, &functions, &entries);
         }
         entries
     }
@@ -258,9 +262,10 @@ fn merge_expr_slices(existing: &mut [NativeExpr], other: &[NativeExpr]) {
     }
 }
 
-pub(in crate::compiler::native_ir) fn refresh_recursive_call_contract(
+/// Refreshes every recursive target in one expression traversal.
+pub(in crate::compiler::native_ir) fn refresh_recursive_call_contracts(
     expr: &mut NativeExpr,
-    function: usize,
+    functions: &HashSet<usize>,
     entries: &[(u64, usize)],
 ) {
     if let NativeExpr::CallThen {
@@ -279,7 +284,7 @@ pub(in crate::compiler::native_ir) fn refresh_recursive_call_contract(
             && resumes
                 .iter()
                 .all(|resume| resume.continuation_id == resume.callee_continuation_id);
-        if *target == function {
+        if functions.contains(target) {
             for (callee_continuation_id, callee_capture_count) in entries {
                 if resumes
                     .iter()
@@ -306,23 +311,23 @@ pub(in crate::compiler::native_ir) fn refresh_recursive_call_contract(
         | NativeExpr::TailCall { args, .. }
         | NativeExpr::ContinuationTailCall { args, .. } => {
             for arg in args {
-                refresh_recursive_call_contract(arg, function, entries);
+                refresh_recursive_call_contracts(arg, functions, entries);
             }
         }
         NativeExpr::MakeClosure { captures, .. } => {
             for capture in captures {
-                refresh_recursive_call_contract(capture, function, entries);
+                refresh_recursive_call_contracts(capture, functions, entries);
             }
         }
         NativeExpr::Construct { fields, .. } => {
             for field in fields {
-                refresh_recursive_call_contract(field, function, entries);
+                refresh_recursive_call_contracts(field, functions, entries);
             }
         }
         NativeExpr::InvokeClosure { callee, args, .. } => {
-            refresh_recursive_call_contract(callee, function, entries);
+            refresh_recursive_call_contracts(callee, functions, entries);
             for arg in args {
-                refresh_recursive_call_contract(arg, function, entries);
+                refresh_recursive_call_contracts(arg, functions, entries);
             }
         }
         NativeExpr::InvokeClosureThen {
@@ -331,9 +336,9 @@ pub(in crate::compiler::native_ir) fn refresh_recursive_call_contract(
             values,
             ..
         } => {
-            refresh_recursive_call_contract(callee, function, entries);
+            refresh_recursive_call_contracts(callee, functions, entries);
             for value in args.iter_mut().chain(values) {
-                refresh_recursive_call_contract(value, function, entries);
+                refresh_recursive_call_contracts(value, functions, entries);
             }
         }
         NativeExpr::CallThen { args, values, .. }
@@ -343,7 +348,7 @@ pub(in crate::compiler::native_ir) fn refresh_recursive_call_contract(
             ..
         } => {
             for value in args.iter_mut().chain(values) {
-                refresh_recursive_call_contract(value, function, entries);
+                refresh_recursive_call_contracts(value, functions, entries);
             }
         }
         NativeExpr::Neg(value)
@@ -351,21 +356,21 @@ pub(in crate::compiler::native_ir) fn refresh_recursive_call_contract(
         | NativeExpr::FloatFloor(value)
         | NativeExpr::FloatCeil(value)
         | NativeExpr::IntToFloat(value)
-        | NativeExpr::Not(value) => refresh_recursive_call_contract(value, function, entries),
+        | NativeExpr::Not(value) => refresh_recursive_call_contracts(value, functions, entries),
         NativeExpr::Binary { left, right, .. } => {
-            refresh_recursive_call_contract(left, function, entries);
-            refresh_recursive_call_contract(right, function, entries);
+            refresh_recursive_call_contracts(left, functions, entries);
+            refresh_recursive_call_contracts(right, functions, entries);
         }
         NativeExpr::Let { bindings, body } => {
             for binding in bindings {
-                refresh_recursive_call_contract(binding, function, entries);
+                refresh_recursive_call_contracts(binding, functions, entries);
             }
-            refresh_recursive_call_contract(body, function, entries);
+            refresh_recursive_call_contracts(body, functions, entries);
         }
         NativeExpr::If { clauses } => {
             for (condition, body) in clauses {
-                refresh_recursive_call_contract(condition, function, entries);
-                refresh_recursive_call_contract(body, function, entries);
+                refresh_recursive_call_contracts(condition, functions, entries);
+                refresh_recursive_call_contracts(body, functions, entries);
             }
         }
         NativeExpr::Try {
@@ -374,11 +379,11 @@ pub(in crate::compiler::native_ir) fn refresh_recursive_call_contract(
             failure,
             cleanup,
         } => {
-            refresh_recursive_call_contract(protected, function, entries);
-            refresh_recursive_call_contract(success, function, entries);
-            refresh_recursive_call_contract(failure, function, entries);
+            refresh_recursive_call_contracts(protected, functions, entries);
+            refresh_recursive_call_contracts(success, functions, entries);
+            refresh_recursive_call_contracts(failure, functions, entries);
             for value in cleanup {
-                refresh_recursive_call_contract(value, function, entries);
+                refresh_recursive_call_contracts(value, functions, entries);
             }
         }
         NativeExpr::Unit
