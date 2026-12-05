@@ -48,8 +48,9 @@ pub(crate) fn lower_structured_case(
         .filter_map(|parameter| {
             parameter
                 .core_ty
-                .as_ref()
-                .map(|ty| (parameter.name.clone(), ty.clone()))
+                .clone()
+                .or_else(|| crate::terlan_typeck::core_type_from_text(&parameter.ty))
+                .map(|ty| (parameter.name.clone(), ty))
         })
         .collect::<HashMap<_, _>>();
     if let Some(body) = super::boundary::lower_managed_result(

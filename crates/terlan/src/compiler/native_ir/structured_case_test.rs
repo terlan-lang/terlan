@@ -18,6 +18,21 @@ fn lower(source: &str) -> Vec<NativeModule> {
     NativeModule::lower_application(&[&core]).expect("structured case NativeIR")
 }
 
+fn lower_without_parameter_payload(source: &str, function_name: &str) -> Vec<NativeModule> {
+    let syntax = parse_module_as_syntax_output(source).expect("parse structured case source");
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let mut core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let function = core
+        .functions
+        .iter_mut()
+        .find(|function| function.name == function_name)
+        .unwrap_or_else(|| panic!("missing {function_name}"));
+    for parameter in &mut function.params {
+        parameter.core_ty = None;
+    }
+    NativeModule::lower_application(&[&core]).expect("structured case parameter fallback")
+}
+
 fn contains_managed_operation(expr: &NativeExpr, magic: &[u8; 4], tag: u8) -> bool {
     match expr {
         NativeExpr::ManagedOperation { encoded, args } => {
@@ -165,6 +180,31 @@ fn structural_union_list_patterns_select_the_concrete_list_semantic() {
         .iter()
         .flat_map(|module| &module.functions)
         .any(|function| function.name == "leaf_or"));
+}
+
+#[test]
+fn list_patterns_recover_checked_parameter_contracts_after_payload_loss() {
+    let modules = lower_without_parameter_payload(
+        "module structured_list_parameter_fallback.\n\n\
+         import std.core.Option.{None, Some}.\n\n\
+         pub descend(values: List[Int], next: Option[Int]): Bool ->\n\
+             case values {\n\
+                 [] -> true;\n\
+                 [_value | remaining] -> case remaining {\n\
+                     [] -> true;\n\
+                     [_next | _tail] -> case next {\n\
+                         None -> false;\n\
+                         Some(value) -> descend(remaining, Some(value))\n\
+                     }\n\
+                 }\n\
+             }.\n",
+        "descend",
+    );
+
+    assert!(modules
+        .iter()
+        .flat_map(|module| &module.functions)
+        .any(|function| function.name == "descend"));
 }
 
 #[test]

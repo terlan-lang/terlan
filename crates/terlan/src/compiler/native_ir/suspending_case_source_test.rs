@@ -390,6 +390,53 @@ pub evaluate(enabled: Bool): Result[Int, String] ->
 }
 
 #[test]
+fn grouped_fallible_bindings_do_not_match_fallbacks_against_irrefutable_values() {
+    let syntax = parse_module_as_syntax_output(
+        r#"
+module suspending_irrefutable_group_source.
+
+pub type Ok[T] = {Atom["ok"], value: T}.
+pub type Err[E] = {Atom["error"], reason: E}.
+pub type Result[T, E] = Ok[T] | Err[E].
+
+@compiler.native {probe.encode}
+encode(): Result[Int, String].
+
+@compiler.native {probe.ids}
+ids(value: Int): List[Int].
+
+@compiler.native {probe.decode}
+decode(values: List[Int]): Result[String, String].
+
+round_trip(): Result[{List[Int], String}, String] ->
+    when {
+        Ok(encoded) <- encode();
+        values <- ids(encoded);
+        Ok(decoded) <- decode(values)
+    } else {
+        Err(reason) -> Err(reason)
+    };
+    Ok({values, decoded}).
+
+pub evaluate(): Bool ->
+    case round_trip() {
+        Ok({_values, _decoded}) -> true;
+        Err(_) -> false
+    }.
+"#,
+    )
+    .expect("parse grouped irrefutable binding fixture");
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
+    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let modules = NativeModule::lower_application(&[&core])
+        .expect("lower grouped results around one irrefutable List binding");
+    emit_native_application_object("suspending_irrefutable_group_source", &modules)
+        .expect("emit grouped irrefutable binding object");
+}
+
+#[test]
 fn exhaustive_valued_union_arms_compose_suspending_native_calls() {
     let syntax = parse_module_as_syntax_output(
         r#"

@@ -13,6 +13,8 @@ use calls::{
 #[path = "core_expr_lowering/name_case.rs"]
 mod name_case;
 use name_case::{starts_with_ascii_lowercase, starts_with_ascii_uppercase};
+#[path = "core_expr_lowering/grouped_let.rs"]
+mod grouped_let;
 #[path = "core_expr_lowering/lambda.rs"]
 mod lambda;
 
@@ -47,7 +49,7 @@ pub(crate) fn core_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr>
         SyntaxExprKind::Index => core_index_expr_from_syntax(expr),
         SyntaxExprKind::IndexAssign => core_index_assign_expr_from_syntax(expr),
         SyntaxExprKind::ListComprehension => core_list_comprehension_expr_from_syntax(expr),
-        SyntaxExprKind::Let => core_let_expr_from_syntax(expr),
+        SyntaxExprKind::Let => grouped_let::lower(expr),
         SyntaxExprKind::Sequence => core_sequence_expr_from_syntax(expr),
         SyntaxExprKind::Map => core_map_expr_fields_from_syntax(expr).map(CoreExpr::Map),
         SyntaxExprKind::BinaryLayout => core_binary_layout_expr_from_syntax(expr),
@@ -651,92 +653,6 @@ fn core_list_comprehension_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<C
             .map(core_expr_from_syntax)
             .collect::<Option<Vec<_>>>()?,
         lift: expr.comprehension_lift.clone(),
-    })
-}
-
-/// Converts a syntax-output let expression into typed Core.
-///
-/// Inputs:
-/// - `expr`: syntax-output let expression whose patterns are binding patterns
-///   and whose children are binding values plus a required final body.
-///
-/// Output:
-/// - `Some(CoreExpr::Let)` for ordinary bindings or nested `CoreExpr::Case`
-///   nodes for a refutable group with shared fallback clauses.
-/// - `None` when the syntax-output shape is malformed or any child remains
-///   unsupported.
-///
-/// Transformation:
-/// - Pairs each binding pattern with its value child and lowers the final child
-///   as the explicit result expression. A shared `else` lowers each binding to
-///   one case whose success branch continues to the next binding and whose
-///   failure branches reuse the shared clauses.
-fn core_let_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
-    if !matches!(expr.kind, SyntaxExprKind::Let)
-        || expr.patterns.is_empty()
-        || expr.children.len() != expr.patterns.len() + 1
-    {
-        return None;
-    }
-
-    let bindings = expr
-        .patterns
-        .iter()
-        .zip(expr.children.iter())
-        .enumerate()
-        .map(|(index, (pattern, value))| {
-            Some((
-                CoreLetBinding {
-                    pattern: core_pattern_from_syntax(pattern)?,
-                    value: core_expr_from_syntax(value)?,
-                },
-                match expr.let_guards.get(index).and_then(Option::as_deref) {
-                    Some(guard) => Some(core_expr_from_syntax(guard)?),
-                    None => None,
-                },
-            ))
-        })
-        .collect::<Option<Vec<_>>>()?;
-
-    let body = core_expr_from_syntax(expr.children.get(expr.patterns.len())?)?;
-
-    if !expr.clauses.is_empty() {
-        let fallback_clauses = expr
-            .clauses
-            .iter()
-            .map(core_case_clause_from_syntax)
-            .collect::<Option<Vec<_>>>()?;
-        return bindings
-            .into_iter()
-            .rev()
-            .try_fold(body, |continuation, (binding, guard)| {
-                if matches!(&binding.pattern, CorePattern::Wildcard) && guard.is_none() {
-                    return Some(CoreExpr::Let {
-                        bindings: vec![binding],
-                        body: Box::new(continuation),
-                    });
-                }
-                let mut clauses = Vec::with_capacity(fallback_clauses.len() + 1);
-                clauses.push(CoreCaseClause {
-                    pattern: binding.pattern,
-                    guard,
-                    body: continuation,
-                });
-                clauses.extend(fallback_clauses.iter().cloned());
-                Some(CoreExpr::Case {
-                    scrutinee: Box::new(binding.value),
-                    clauses,
-                })
-            });
-    }
-
-    let bindings = bindings
-        .into_iter()
-        .map(|(binding, guard)| guard.is_none().then_some(binding))
-        .collect::<Option<Vec<_>>>()?;
-    Some(CoreExpr::Let {
-        bindings,
-        body: Box::new(body),
     })
 }
 

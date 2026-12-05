@@ -1,6 +1,7 @@
 // The release LSP product intentionally links only a compiler-front-end slice
 // of this monolithic crate. Full compiler builds continue to enforce dead-code
 // lints; the reduced product may leave backend-only helpers unreachable.
+#![recursion_limit = "256"]
 #![cfg_attr(
     all(
         feature = "editor-lsp",

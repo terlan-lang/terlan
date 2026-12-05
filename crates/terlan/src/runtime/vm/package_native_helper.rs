@@ -720,6 +720,13 @@ fn decode_payload(fields: &[&str]) -> VmRuntimeResult<ReplValue> {
                 fields: vec![("value".to_string(), value)],
             })
         }
+        ["ok_some_int", value] => value
+            .parse::<i64>()
+            .map(ReplValue::Int)
+            .map(option_some)
+            .map_err(|error| {
+                VmRuntimeError::message(format!("error[native_helper_protocol]: {error}"))
+            }),
         ["ok_handles"] => Ok(ReplValue::List(Vec::new())),
         ["ok_handles", handles] => decode_handles(handles).map(ReplValue::List),
         ["ok_tuple_handles", handles] => decode_handles(handles).map(ReplValue::Tuple),
@@ -751,6 +758,15 @@ fn decode_payload(fields: &[&str]) -> VmRuntimeResult<ReplValue> {
         ["result_ok_handle", owner, id, generation, type_name] => {
             decode_handle(owner, id, generation, type_name).map(result_ok)
         }
+        ["result_ok_none"] => Ok(result_ok(option_none())),
+        ["result_ok_some_int", value] => value
+            .parse::<i64>()
+            .map(ReplValue::Int)
+            .map(option_some)
+            .map(result_ok)
+            .map_err(|error| {
+                VmRuntimeError::message(format!("error[native_helper_protocol]: {error}"))
+            }),
         ["result_ok_string_rows"] => Ok(result_ok(ReplValue::List(Vec::new()))),
         ["result_ok_string_rows", rows] => {
             decode_string_rows(rows).map(ReplValue::List).map(result_ok)
@@ -788,6 +804,20 @@ fn decode_payload(fields: &[&str]) -> VmRuntimeResult<ReplValue> {
             fields.join(" ")
         )
         .into()),
+    }
+}
+
+fn option_none() -> ReplValue {
+    ReplValue::Record {
+        name: "None".to_string(),
+        fields: Vec::new(),
+    }
+}
+
+fn option_some(value: ReplValue) -> ReplValue {
+    ReplValue::Record {
+        name: "Some".to_string(),
+        fields: vec![("value".to_string(), value)],
     }
 }
 
