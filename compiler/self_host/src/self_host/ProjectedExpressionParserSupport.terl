@@ -1,0 +1,363 @@
+/**
+ * Token grouping, precedence, leaves, and shared records for expression parsing.
+ */
+module self_host.ProjectedExpressionParserSupport.
+
+import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
+import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Int, String}.
+
+pub struct GroupSlice {
+    valid: Bool,
+    inner: List[ProjectedCanonicalToken],
+    rest: List[ProjectedCanonicalToken],
+    close: Option[ProjectedCanonicalToken],
+}.
+
+pub constructor GroupSlice {
+    (valid: Bool, inner: List[ProjectedCanonicalToken], rest: List[ProjectedCanonicalToken], close: Option[ProjectedCanonicalToken]): GroupSlice ->
+        GroupSlice {valid: valid, inner: inner, rest: rest, close: close}
+}.
+
+reverse_at[T](values: List[T], output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
+
+@pure
+pub reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
+
+@pure
+pub is_open(text: String): Bool ->
+    text == "(" or text == "[" or text == "{".
+
+@pure
+is_close(text: String): Bool ->
+    text == ")" or text == "]" or text == "}".
+
+@pure
+expected_close(text: String): String ->
+    if {
+        text == "(" -> ")";
+        true -> expected_non_round_close(text)
+    }.
+
+@pure
+expected_non_round_close(text: String): String ->
+    if {
+        text == "[" -> "]";
+        true -> expected_brace_close(text)
+    }.
+
+@pure
+expected_brace_close(text: String): String ->
+    if {
+        text == "{" -> "}";
+        true -> ""
+    }.
+
+@pure
+pub adjust_depth(text: String, opening: String, closing: String, depth: Int): Int ->
+    if {
+        text == opening -> depth + 1;
+        true -> reduce_depth(text, closing, depth)
+    }.
+
+@pure
+reduce_depth(text: String, closing: String, depth: Int): Int ->
+    if {
+        text == closing -> depth - 1;
+        true -> depth
+    }.
+
+@pure
+adjust_group_depth(text: String, depth: Int): Int ->
+    if {
+        is_open(text) -> depth + 1;
+        true -> reduce_group_depth(text, depth)
+    }.
+
+@pure
+reduce_group_depth(text: String, depth: Int): Int ->
+    if {
+        is_close(text) -> depth - 1;
+        true -> depth
+    }.
+
+@pure
+group_at(
+    values: List[ProjectedCanonicalToken],
+    close_text: String,
+    depth: Int,
+    output: List[ProjectedCanonicalToken],
+): GroupSlice ->
+    case values {
+        [] ->
+            GroupSlice(
+                valid = false,
+                inner = reverse(output),
+                rest = List[ProjectedCanonicalToken](),
+                close = None,
+            );
+        [value | rest] where value.text == close_text and depth == 1 ->
+            GroupSlice(valid = true, inner = reverse(output), rest = rest, close = Some(value));
+        [value | rest] ->
+            group_at(rest, close_text, adjust_group_depth(value.text, depth), [value | output])
+    }.
+
+@pure
+pub group(opening: ProjectedCanonicalToken, values: List[ProjectedCanonicalToken]): GroupSlice ->
+    group_at(values, expected_close(opening.text), 1, List[ProjectedCanonicalToken]()).
+
+@pure
+pub precedence(text: String): Int ->
+    logical_or_precedence(text).
+
+@pure
+logical_or_precedence(text: String): Int ->
+    if {
+        text == "or" -> 3;
+        true -> logical_and_precedence(text)
+    }.
+
+@pure
+logical_and_precedence(text: String): Int ->
+    if {
+        text == "and" -> 4;
+        true -> comparison_precedence(text)
+    }.
+
+@pure
+comparison_precedence(text: String): Int ->
+    if {
+        text == "=="
+            or text == "!="
+            or text == "<"
+            or text == ">"
+            or text == "<="
+            or text == ">="
+            or text == "in" -> 5;
+        true -> additive_precedence(text)
+    }.
+
+@pure
+additive_precedence(text: String): Int ->
+    if {
+        text == "+" or text == "-" or text == ".." -> 6;
+        true -> multiplicative_precedence(text)
+    }.
+
+@pure
+multiplicative_precedence(text: String): Int ->
+    if {
+        text == "*" or text == "/" or text == "div" or text == "rem" -> 7;
+        true -> -1
+    }.
+
+@pure
+pub leaf(token: ProjectedCanonicalToken): ProjectedExpressionNode ->
+    ProjectedExpressionNode(
+        leaf_kind(token),
+        token.text,
+        token.start_byte,
+        token.end_byte,
+        List[ProjectedExpressionNode](),
+    ).
+
+@pure
+leaf_kind(token: ProjectedCanonicalToken): String ->
+    if {
+        token.terminal == "expression-raw-macro" and String.starts_with(token.text, "html") -> "html-raw-block";
+        true -> leaf_raw_kind(token)
+    }.
+
+@pure
+leaf_raw_kind(token: ProjectedCanonicalToken): String ->
+    if {
+        token.terminal == "expression-raw-macro" -> "raw-macro";
+        true -> leaf_variable_kind(token)
+    }.
+
+@pure
+leaf_variable_kind(token: ProjectedCanonicalToken): String ->
+    if {
+        token.terminal == "atom" or token.terminal == "var" -> "identifier";
+        true -> leaf_constructor_kind(token)
+    }.
+
+@pure
+leaf_constructor_kind(token: ProjectedCanonicalToken): String ->
+    if {
+        token.terminal == "upper-ident" -> "constructor";
+        true -> leaf_int_kind(token)
+    }.
+
+@pure
+leaf_int_kind(token: ProjectedCanonicalToken): String ->
+    if {
+        token.terminal == "int" -> "integer";
+        true -> leaf_float_kind(token)
+    }.
+
+@pure
+leaf_float_kind(token: ProjectedCanonicalToken): String ->
+    if {
+        token.terminal == "float" -> "float";
+        true -> leaf_string_kind(token)
+    }.
+
+@pure
+leaf_string_kind(token: ProjectedCanonicalToken): String ->
+    if {
+        token.terminal == "string" -> "string";
+        true -> leaf_atom_kind(token)
+    }.
+
+@pure
+leaf_atom_kind(token: ProjectedCanonicalToken): String ->
+    if {
+        token.terminal == "atom" -> "atom";
+        true -> "primary"
+    }.
+
+@pure
+pub optional_children(value: Option[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
+    case value {
+        Some(node_value) -> [node_value];
+        None -> List[ProjectedExpressionNode]()
+    }.
+
+@pure
+pub postfix_children(
+    base: ProjectedExpressionNode,
+    value: Option[ProjectedExpressionNode],
+): List[ProjectedExpressionNode] ->
+    case value {
+        Some(node_value) -> [base, node_value];
+        None -> [base]
+    }.
+
+@pure
+pub node(
+    kind: String,
+    text: String,
+    start_byte: Int,
+    end_byte: Int,
+    children: List[ProjectedExpressionNode],
+): ProjectedExpressionNode ->
+    ProjectedExpressionNode(kind, text, start_byte, end_byte, children).
+
+pub struct TokenPartition {
+    found: Bool,
+    left: List[ProjectedCanonicalToken],
+    right: List[ProjectedCanonicalToken],
+}.
+
+pub constructor TokenPartition {
+    (found: Bool, left: List[ProjectedCanonicalToken], right: List[ProjectedCanonicalToken]): TokenPartition ->
+        TokenPartition {found: found, left: left, right: right}
+}.
+
+pub struct NodeListParse {
+    valid: Bool,
+    nodes: List[ProjectedExpressionNode],
+    message: String,
+}.
+
+pub constructor NodeListParse {
+    (valid: Bool, nodes: List[ProjectedExpressionNode], message: String): NodeListParse ->
+        NodeListParse {valid: valid, nodes: nodes, message: message}
+}.
+
+@pure
+partition_at(
+    values: List[ProjectedCanonicalToken],
+    separator: String,
+    round: Int,
+    square: Int,
+    brace: Int,
+    output: List[ProjectedCanonicalToken],
+): TokenPartition ->
+    case values {
+        [] ->
+            TokenPartition(
+                found = false,
+                left = reverse(output),
+                right = List[ProjectedCanonicalToken](),
+            );
+        [value | rest] where value.text == separator
+    and value.terminal != "string"
+    and value.terminal != "atom"
+    and round == 0
+    and square == 0
+    and brace == 0 ->
+            TokenPartition(found = true, left = reverse(output), right = rest);
+        [value | rest] ->
+            partition_at(
+                rest,
+                separator,
+                adjust_depth(value.text, "(", ")", round),
+                adjust_depth(value.text, "[", "]", square),
+                adjust_depth(value.text, "{", "}", brace),
+                [value | output],
+            )
+    }.
+
+@pure
+pub partition(values: List[ProjectedCanonicalToken], separator: String): TokenPartition ->
+    partition_at(values, separator, 0, 0, 0, List[ProjectedCanonicalToken]()).
+
+@pure
+partition_terminal_at(
+    values: List[ProjectedCanonicalToken],
+    separator: String,
+    round: Int,
+    square: Int,
+    brace: Int,
+    output: List[ProjectedCanonicalToken],
+): TokenPartition ->
+    case values {
+        [] ->
+            TokenPartition(
+                found = false,
+                left = reverse(output),
+                right = List[ProjectedCanonicalToken](),
+            );
+        [value | rest] where value.terminal == separator and round == 0 and square == 0 and brace == 0 ->
+            TokenPartition(found = true, left = reverse(output), right = rest);
+        [value | rest] ->
+            partition_terminal_at(
+                rest,
+                separator,
+                adjust_depth(value.text, "(", ")", round),
+                adjust_depth(value.text, "[", "]", square),
+                adjust_depth(value.text, "{", "}", brace),
+                [value | output],
+            )
+    }.
+
+@pure
+pub partition_terminal(values: List[ProjectedCanonicalToken], separator: String): TokenPartition ->
+    partition_terminal_at(values, separator, 0, 0, 0, List[ProjectedCanonicalToken]()).
+
+@pure
+pub has_top_level(values: List[ProjectedCanonicalToken], separator: String): Bool ->
+    partition(values, separator).found.
+
+@pure
+pub node_list_message(valid: Bool, failure: String, success: String): String ->
+    if {
+        valid -> success;
+        true -> failure
+    }.
+
+@pure
+pub empty_clause_message(output: List[ProjectedExpressionNode], message: String): String ->
+    if {
+        output == [] -> message;
+        true -> ""
+    }.
