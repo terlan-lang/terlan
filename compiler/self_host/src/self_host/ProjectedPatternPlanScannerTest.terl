@@ -1,0 +1,68 @@
+/**
+ * Pattern-plan traversal and seed-integration regressions.
+ */
+module self_host.ProjectedPatternPlanScannerTest.
+
+import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
+import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
+import self_host.ProjectedPatternAuthority.PatternAuthorityCatalog.
+import self_host.ProjectedPatternAuthorityIndex.authority_index.
+import self_host.ProjectedPatternBindingSyntax.{PatternSite, PatternTypeSeed}.
+import self_host.ProjectedPatternFactIndex.pattern_fact_index.
+import self_host.ProjectedPatternPlanScanner.{plan, plan_seeds, plan_with_catalog}.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import self_host.Syntax.SyntaxSpan.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+
+node(
+    kind: String,
+    text: String,
+    start: Int,
+    children: List[ProjectedExpressionNode],
+): ProjectedExpressionNode ->
+    ProjectedExpressionNode(kind, text, start, start + 1, children).
+
+body(value: ProjectedExpressionNode): ProjectedBody ->
+    ProjectedBody("run/0", SyntaxSpan(0, 100), ProjectedExpressionResult(true, Some(value), [], "")).
+
+site_kinds(values: List[PatternSite]): List[String] ->
+    case values {
+        [] -> [];
+        [value | rest] -> [value.node.kind | site_kinds(rest)]
+    }.
+
+@test
+pub scans_only_fact_dependent_pattern_sites_in_source_order(): Bool ->
+    let binding = node("binding", "<-", 20, []);
+    let refutable = node("let-refutable", "when", 30, []);
+    let case_expression = node("case", "case", 40, []);
+    let root = node("group", "", 0, [binding, node("literal", "1", 25, []), refutable, case_expression]);
+    let bodies =
+        ProjectedBodies(
+            true,
+            [
+                ProjectedBody(
+                    "empty/0",
+                    SyntaxSpan(0, 0),
+                    ProjectedExpressionResult(true, None, [], ""),
+                ),
+                body(root),
+            ],
+        );
+    let basic = plan(bodies);
+    let indexed = plan_with_catalog(bodies, PatternAuthorityCatalog([], []));
+    site_kinds(basic.sites) == ["binding", "let-refutable", "case"]
+        and basic.authority == None
+        and indexed.authority != None.
+
+@test
+pub planned_case_seeds_reuse_typed_subject_authority(): Bool ->
+    let subject = node("call", "load", 10, []);
+    let binding = node("binding-pattern", "value", 25, []);
+    let pattern = node("constructor-pattern", "Some", 20, [binding]);
+    let clause = node("clause", "->", 20, [pattern]);
+    let expression = node("case", "case", 5, [subject, clause]);
+    let facts = pattern_fact_index([InferredTypeFact(1, Some("Option[Int]"), 10)]);
+    let planned = plan(ProjectedBodies(true, [body(expression)]));
+    plan_seeds(planned, facts, authority_index(PatternAuthorityCatalog([], []))) == [PatternTypeSeed(4, 25, "Int")].
