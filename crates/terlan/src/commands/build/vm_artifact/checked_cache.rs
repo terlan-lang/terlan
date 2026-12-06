@@ -52,14 +52,24 @@ fn retention_root(cache_dir: &Path, source_path: &Path, identity: &str) -> PathB
 /// from the source path lets that package publish its checked CoreIR once and
 /// lets every consumer reuse it. Interface generations remain in the
 /// consumer's cache because they describe the consumer's resolved graph.
-fn shared_checked_cache_root(cache_dir: &Path, source_path: &Path) -> PathBuf {
-    source_path
+pub(super) fn shared_checked_cache_root(cache_dir: &Path, source_path: &Path) -> PathBuf {
+    let repository = source_path
         .parent()
         .unwrap_or(source_path)
         .ancestors()
-        .find(|ancestor| ancestor.join(".git").exists())
-        .map(|workspace| workspace.join(".terlan/compiler-cache"))
-        .unwrap_or_else(|| cache_dir.to_path_buf())
+        .find(|ancestor| ancestor.join(".git").exists());
+    let Some(repository) = repository else {
+        return cache_dir.to_path_buf();
+    };
+    if let Some(package_cache) = repository.ancestors().find(|ancestor| {
+        ancestor.file_name().is_some_and(|name| name == ".terlan")
+            && repository
+                .strip_prefix(ancestor)
+                .is_ok_and(|relative| relative.starts_with("packages"))
+    }) {
+        return package_cache.join("compiler-cache");
+    }
+    repository.join(".terlan/compiler-cache")
 }
 
 /// Lossless compiler-private implementation payload retained between builds.
