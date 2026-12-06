@@ -661,10 +661,30 @@ source_roots = ["src"]
         "module app.Unused.\npub invalid(): Int -> \"not an int\".\n",
     )
     .expect("write invalid unimported project source");
+    let reachable_state = CliState {
+        out_dir: root.join("reachable-out"),
+        cache_dir: Some(root.join(".terlan-reachable")),
+        ..CliState::default()
+    };
+    let reachable_exit_code = run(command(), reachable_state);
+    let coverage_command = || CliCommand {
+        verb: Some("test".to_string()),
+        args: vec![
+            root.join("tests").to_string_lossy().into_owned(),
+            "--coverage".to_string(),
+            "--coverage-threshold".to_string(),
+            "0".to_string(),
+        ],
+    };
+    let coverage_state = CliState {
+        out_dir: root.join("coverage-out"),
+        cache_dir: Some(root.join(".terlan-coverage")),
+        ..CliState::default()
+    };
     assert_eq!(
-        run(command(), state.clone()),
+        run(coverage_command(), coverage_state),
         ExitCode::from(1),
-        "directory tests must validate every project implementation"
+        "directory coverage must validate every project implementation"
     );
     fs::write(
         &unused_source,
@@ -709,6 +729,7 @@ source_roots = ["src"]
     let _ = fs::remove_dir_all(&root);
 
     assert_eq!(exit_code, ExitCode::SUCCESS);
+    assert_eq!(reachable_exit_code, ExitCode::SUCCESS);
     assert_eq!(cached_exit_code, ExitCode::SUCCESS);
     assert_eq!(changed_exit_code, ExitCode::SUCCESS);
 }

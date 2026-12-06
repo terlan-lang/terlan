@@ -253,6 +253,12 @@ pub(super) fn run_terlan_vm_test_files(
     )
 }
 
+/// Selects complete-project compilation only when declaration coverage needs
+/// to account for every package-owned declaration in a directory run.
+pub(super) fn requires_complete_project(coverage: bool, directory_input: bool) -> bool {
+    coverage && directory_input
+}
+
 struct SuiteTestModule {
     module_name: String,
     core: crate::terlan_typeck::CoreModule,
@@ -749,5 +755,18 @@ fn run_terlan_vm_test_file_group(
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+#[cfg(test)]
+mod complete_project_policy_test {
+    use super::requires_complete_project;
+
+    #[test]
+    fn only_directory_coverage_requires_every_project_module() {
+        assert!(!requires_complete_project(false, false));
+        assert!(!requires_complete_project(false, true));
+        assert!(!requires_complete_project(true, false));
+        assert!(requires_complete_project(true, true));
     }
 }

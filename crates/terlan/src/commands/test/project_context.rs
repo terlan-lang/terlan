@@ -68,8 +68,8 @@ pub(super) fn run_js_test_directory(
 ///
 /// Transformation:
 /// - Recursively discovers `*Test.terl` or legacy `*_test.terl` files in
-///   deterministic order, then compiles the complete directory as shared
-///   project suites instead of rebuilding the project once per test file.
+///   deterministic order, then compiles their combined reachable closure as
+///   one suite. Coverage runs additionally compile every package declaration.
 pub(super) fn run_terlan_vm_test_directory(args: &TestArgs, state: CliState) -> ExitCode {
     if args.emit_test_manifest.is_some() || args.emit_test_result_manifest.is_some() {
         eprintln!(
@@ -92,7 +92,13 @@ pub(super) fn run_terlan_vm_test_directory(args: &TestArgs, state: CliState) -> 
         return ExitCode::from(1);
     }
 
-    run_terlan_vm_test_files(args, state, files, true, &[])
+    run_terlan_vm_test_files(
+        args,
+        state,
+        files,
+        super::suite::requires_complete_project(args.coverage, true),
+        &[],
+    )
 }
 
 /// Prepares manifest source roots for one test file.
