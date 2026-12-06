@@ -1,6 +1,65 @@
 //! Adjacent behavioral tests; module identity and assertions are preserved.
 
 use super::*;
+use crate::support::test_fs;
+use std::fs;
+
+#[test]
+fn imported_source_closure_skips_already_compiled_project_modules() {
+    let root = test_fs::temp_dir("std_source", "present_project_modules");
+    let source_root = root.join("src");
+    let module_root = source_root.join("app");
+    let cache = root.join("cache");
+    let provider_path = module_root.join("Provider.terl");
+    let consumer_path = module_root.join("Consumer.terl");
+    fs::create_dir_all(&module_root).expect("create project module root");
+    fs::write(
+        root.join("terlan.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.0.0\"\n\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n",
+    )
+    .expect("write project manifest");
+    fs::write(
+        &provider_path,
+        "module app.Provider.\n\npub value(): Int -> 42.\n",
+    )
+    .expect("write provider");
+    fs::write(
+        &consumer_path,
+        "module app.Consumer.\n\nimport app.Provider.{value}.\n\npub answer(): Int -> value().\n",
+    )
+    .expect("write consumer");
+    let state = CliState {
+        incremental: true,
+        cache_dir: Some(cache),
+        out_dir: root.join("build"),
+        ..CliState::default()
+    };
+    crate::commands::build::prepare_source_interfaces(
+        &source_root,
+        &state,
+        vec![provider_path.clone(), consumer_path.clone()],
+    )
+    .expect("prepare project interfaces");
+    let provider =
+        compile_vm_module(&provider_path.to_string_lossy(), &state).expect("compile provider once");
+    let consumer =
+        compile_vm_module(&consumer_path.to_string_lossy(), &state).expect("compile consumer once");
+
+    let imported = compile_imported_std_source_modules(
+        &[&consumer.compiled.core, &provider.compiled.core],
+        &consumer_path,
+        &state,
+    )
+    .expect("compile only missing providers");
+    fs::remove_dir_all(&root).expect("remove project fixture");
+
+    assert!(
+        imported
+            .iter()
+            .all(|module| module.compiled.core.module != "app.Provider"),
+        "an implementation already in the application must not be compiled twice"
+    );
+}
 
 #[test]
 fn type_only_error_provider_retains_its_canonical_layout() {
