@@ -73,7 +73,10 @@ pub(super) fn run_path_batch(args: &TestArgs, state: CliState, paths: &[String])
         }
     }
 
-    let exhaustive_project = paths.iter().any(|path| Path::new(path).is_dir());
+    let exhaustive_project = super::suite::requires_complete_project(
+        args.coverage,
+        paths.iter().any(|path| Path::new(path).is_dir()),
+    );
     let mut outcome = match args.target {
         TestTarget::TerlanVm => super::suite::run_terlan_vm_test_files(
             args,
