@@ -6,7 +6,7 @@ use crate::terlan_typeck::CoreModule;
 /// managed matching control flow.
 pub(super) fn scalar_replace(cores: &mut [CoreModule]) -> Result<(), super::super::NativeIrError> {
     let layouts = super::super::constructors::native_application_constructor_layouts(cores)?;
-    for core in cores {
+    crate::compiler_workers::for_each_mut("native-ir-structural-patterns", cores, 16, |core| {
         let layouts = &layouts[&core.module];
         for function in &mut core.functions {
             for clause in &mut function.clauses {
@@ -17,6 +17,7 @@ pub(super) fn scalar_replace(cores: &mut [CoreModule]) -> Result<(), super::supe
                 }
             }
         }
-    }
-    Ok(())
+        Ok(())
+    })
+    .map_err(Into::into)
 }
