@@ -526,6 +526,28 @@ fn profile_follows_continuation_identities_after_storage_reordering() {
 }
 
 #[test]
+fn profile_finds_outward_identity_without_copying_terminal_graph() {
+    let terminal = ComposedCallProfile {
+        continuations: std::sync::Arc::new(vec![ComposedContinuationProfile {
+            id: 20,
+            source_span: None,
+            params: vec![NativeType::Int],
+            body: NativeExpr::Int(7),
+            completion_result: false,
+        }]),
+        entries: std::sync::Arc::new(vec![20]),
+        tail_entries: std::sync::Arc::new(HashMap::new()),
+    };
+
+    let profile = ComposedCallProfile::new(&suspend(20), &[], &HashMap::from([(7, terminal)]))
+        .expect("outward identity uses the terminal profile index");
+
+    assert_eq!(profile.entries.as_slice(), [20]);
+    assert_eq!(profile.continuations.len(), 1);
+    assert_eq!(profile.continuations[0].id, 20);
+}
+
+#[test]
 fn profile_admits_a_callee_that_can_complete_or_suspend() {
     let body = NativeExpr::If {
         clauses: vec![
