@@ -109,6 +109,18 @@ pub check(): Bool -> Task.done(42).result() == Ok(42).
 }
 
 #[test]
+fn type_only_task_import_retains_completed_operations() {
+    check(
+        r#"
+module completed_task_type_import.
+import type std.core.Task.
+import std.core.Result.{Ok}.
+pub check(): Bool -> Task.done(42).result() == Ok(42).
+"#,
+    );
+}
+
+#[test]
 fn normalized_case_conditions_preserve_short_circuiting_without_tasks() {
     check(
         r#"
