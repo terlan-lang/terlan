@@ -577,6 +577,10 @@ impl ComposedCallProfile {
         dynamic: Option<&DynamicCallProfiles>,
     ) -> super::NativeIrResult<Self> {
         let mut continuation_pool = continuations.to_vec();
+        let mut continuation_ids = continuation_pool
+            .iter()
+            .map(|continuation| continuation.id)
+            .collect::<HashSet<_>>();
         let mut tail_entries = HashMap::new();
         let mut pending_targets = direct_tail_targets(function_body);
         pending_targets.extend(
@@ -624,13 +628,9 @@ impl ComposedCallProfile {
                 let continuation = by_id.get(entry).copied().ok_or_else(|| {
                     format!("tail target {target} advertises absent continuation {entry}")
                 })?;
-                if continuation_pool
-                    .iter()
-                    .any(|existing| existing.id == *entry)
-                {
-                    continue;
+                if continuation_ids.insert(*entry) {
+                    continuation_pool.push(opaque_profile_entry(continuation));
                 }
-                continuation_pool.push(opaque_profile_entry(continuation));
             }
         }
         // `CallThen` also exposes callee-owned continuation identities.  Add
@@ -644,14 +644,12 @@ impl ComposedCallProfile {
         );
         outward_ids.sort_unstable();
         outward_ids.dedup();
-        for id in outward_ids {
-            if continuation_pool
-                .iter()
-                .any(|continuation| continuation.id == id)
-            {
-                continue;
-            }
-            let source = terminal_profiles
+        let missing_ids = outward_ids
+            .into_iter()
+            .filter(|id| !continuation_ids.contains(id))
+            .collect::<Vec<_>>();
+        let available_by_id = (!missing_ids.is_empty()).then(|| {
+            terminal_profiles
                 .values()
                 .flat_map(|profile| profile.continuations.iter())
                 .chain(dynamic.into_iter().flat_map(|profiles| {
@@ -660,10 +658,17 @@ impl ComposedCallProfile {
                         .flatten()
                         .flat_map(|target| target.profile.continuations.iter())
                 }))
-                .find(|continuation| continuation.id == id)
+                .map(|continuation| (continuation.id, continuation))
+                .collect::<HashMap<_, _>>()
+        });
+        for id in missing_ids {
+            let source = available_by_id
+                .as_ref()
+                .and_then(|available| available.get(&id).copied())
                 .ok_or_else(|| {
                     format!("outward continuation {id} has no available suspension profile")
                 })?;
+            continuation_ids.insert(id);
             continuation_pool.push(NativeContinuation {
                 id,
                 source_module: String::new(),

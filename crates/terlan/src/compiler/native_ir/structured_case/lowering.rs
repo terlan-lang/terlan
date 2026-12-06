@@ -794,17 +794,35 @@ pub(in crate::compiler::native_ir) fn lower_lexical_expr_as(
                     core_types,
                     environment,
                 )?;
-                let body = if matches!(&clause.body, CoreExpr::If { .. }) {
-                    lower_lexical_expr_as(
-                        &clause.body,
-                        expected,
-                        params,
-                        param_types,
-                        core_types,
-                        environment,
-                    )?
-                } else {
-                    super::super::collection_values::lower_typed_value(
+                let body = match &clause.body {
+                    CoreExpr::If { .. } | CoreExpr::Case { .. } | CoreExpr::Let { .. } => {
+                        lower_lexical_expr_as(
+                            &clause.body,
+                            expected,
+                            params,
+                            param_types,
+                            core_types,
+                            environment,
+                        )?
+                    }
+                    CoreExpr::Cast {
+                        expr: inner,
+                        target_type,
+                    } if matches!(
+                        inner.as_ref(),
+                        CoreExpr::If { .. } | CoreExpr::Case { .. } | CoreExpr::Let { .. }
+                    ) =>
+                    {
+                        lower_lexical_expr_as(
+                            inner,
+                            target_type,
+                            params,
+                            param_types,
+                            core_types,
+                            environment,
+                        )?
+                    }
+                    _ => super::super::collection_values::lower_typed_value(
                         &clause.body,
                         expected,
                         params,
@@ -812,7 +830,7 @@ pub(in crate::compiler::native_ir) fn lower_lexical_expr_as(
                         environment.functions,
                         environment.function_types,
                         environment.constructors,
-                    )?
+                    )?,
                 };
                 Ok((condition, body))
             })

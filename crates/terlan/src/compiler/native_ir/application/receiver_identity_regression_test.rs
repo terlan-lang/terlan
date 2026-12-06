@@ -139,3 +139,85 @@ pub constructor PermitRetry {
 "#,
     ]);
 }
+
+#[test]
+fn imported_validated_list_keeps_type_across_nested_option_case() {
+    check_sources(&[
+        r#"
+module imported_list_option.Consumer.
+import imported_list_option.Bar.{Bar}.
+import imported_list_option.Instrument.{Instrument}.
+import imported_list_option.Marker.{valid_bars}.
+import std.collections.List.{List}.
+pub check(): Bool ->
+    valid_bars(
+        [Bar(Instrument(7), 0, 10), Bar(Instrument(7), 1, 11)],
+        Instrument(7),
+        0,
+    ).
+"#,
+        r#"
+module imported_list_option.Contract.
+pub trait Validate[T] { validate(value: T): Bool. }.
+"#,
+        r#"
+module imported_list_option.Bar.
+import imported_list_option.Timestamp.{Timestamp}.
+import type imported_list_option.Contract.{Validate}.
+import type imported_list_option.Instrument.{Instrument}.
+import type imported_list_option.Timestamp.{Timestamp}.
+pub struct Bar implements Validate[Bar] {
+    instrument: Instrument,
+    sequence: Int,
+    timestamp: Timestamp,
+}.
+pub constructor Bar {
+    (instrument: Instrument, sequence: Int, timestamp: Int): Bar ->
+        Bar {instrument: instrument, sequence: sequence, timestamp: Timestamp(timestamp)}
+}.
+pub (bar: Bar) validate(): Bool -> bar.sequence >= 0.
+"#,
+        r#"
+module imported_list_option.Instrument.
+import type imported_list_option.Contract.{Validate}.
+pub struct Instrument implements Validate[Instrument] { value: Int }.
+pub constructor Instrument { (value: Int): Instrument -> Instrument {value: value} }.
+pub (instrument: Instrument) validate(): Bool -> instrument.value >= 0.
+"#,
+        r#"
+module imported_list_option.Timestamp.
+pub struct Timestamp { value: Int }.
+pub constructor Timestamp { (value: Int): Timestamp -> Timestamp {value: value} }.
+"#,
+        r#"
+module imported_list_option.Marker.
+import std.core.Option.{None, Option, Some}.
+import type imported_list_option.Bar.{Bar}.
+import type imported_list_option.Instrument.{Instrument}.
+import type std.collections.List.{List}.
+pub checked_next(value: Int): Option[Int] -> Some(value + 1).
+pub valid_bars(bars: List[Bar], instrument: Instrument, expected: Int): Bool ->
+    case bars {
+        [] -> true;
+        [bar] ->
+            bar.validate()
+                and bar.instrument == instrument
+                and bar.sequence == expected;
+        [bar | remaining] ->
+            bar.validate()
+                and bar.instrument == instrument
+                and bar.sequence == expected
+                and (case remaining {
+                    [] -> true;
+                    [next | _tail] -> next.timestamp.value > bar.timestamp.value
+                })
+                and (case checked_next(expected) {
+                    None -> false;
+                    Some(next) -> valid_bars(remaining, instrument, next)
+                })
+    }.
+"#,
+        include_str!("../../../../../../std/core/Option.terl"),
+        include_str!("../../../../../../std/collections/List.terl"),
+    ]);
+}

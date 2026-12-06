@@ -208,6 +208,37 @@ fn list_patterns_recover_checked_parameter_contracts_after_payload_loss() {
 }
 
 #[test]
+fn recursive_nominal_list_keeps_type_across_receiver_and_option_cases() {
+    let modules = lower(
+        "module structured_nominal_list_option.\n\n\
+         import std.core.Option.{None, Option, Some}.\n\
+         import type std.collections.List.{List}.\n\n\
+         pub trait Validate[T] { validate(value: T): Bool. }.\n\n\
+         pub struct Bar implements Validate[Bar] { sequence: Int }.\n\n\
+         pub (bar: Bar) validate(): Bool -> bar.sequence >= 0.\n\n\
+         pub checked_next(value: Int): Option[Int] -> Some(value + 1).\n\n\
+         pub valid_bars(bars: List[Bar], expected: Int): Bool ->\n\
+             case bars {\n\
+                 [] -> true;\n\
+                 [bar] -> bar.validate() and bar.sequence == expected;\n\
+                 [bar | remaining] ->\n\
+                     bar.validate()\n\
+                         and bar.sequence == expected\n\
+                         and (case remaining { [] -> true; [_next | _tail] -> true })\n\
+                         and (case checked_next(expected) {\n\
+                             None -> false;\n\
+                             Some(next) -> valid_bars(remaining, next)\n\
+                         })\n\
+             }.\n",
+    );
+
+    assert!(modules
+        .iter()
+        .flat_map(|module| &module.functions)
+        .any(|function| function.name == "valid_bars"));
+}
+
+#[test]
 fn none_pattern_accepts_immediate_and_managed_zero_field_option_variants() {
     let modules = lower(
         "module structured_option_source.\n\n\
