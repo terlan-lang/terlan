@@ -159,6 +159,35 @@ fn build_command_for_run_preserves_explicit_target() {
     );
 }
 
+/// Verifies source-backed runs always reuse verified checked dependencies.
+///
+/// Inputs:
+/// - A default non-incremental CLI state with explicit output and cache roots.
+///
+/// Output:
+/// - An incremental build state preserving every unrelated caller option.
+///
+/// Transformation:
+/// - Applies the run-specific state normalization used before build delegation.
+#[test]
+fn source_run_enables_verified_incremental_builds() {
+    let state = CliState {
+        out_dir: PathBuf::from("custom-output"),
+        cache_dir: Some(PathBuf::from("custom-cache")),
+        ..CliState::default()
+    };
+
+    let build_state = incremental_run_state(&state);
+
+    assert!(build_state.incremental);
+    assert_eq!(build_state.out_dir, state.out_dir);
+    assert_eq!(build_state.cache_dir, state.cache_dir);
+    assert!(
+        !state.incremental,
+        "normalization must not mutate caller state"
+    );
+}
+
 /// Verifies named project scripts are expanded to concrete source paths before build.
 ///
 /// Inputs:

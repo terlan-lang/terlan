@@ -681,6 +681,9 @@ run_commands_test_lane() {
     && run_compiler_heavy_rust_tests \
     tests::help_test::top_level_usage_hides_internal_scratch_commands -- --exact
 }
+run_commands_run_lane() {
+  run_terlan_rust_tests commands::run::
+}
 run_commands_vm_artifact_lane() {
   run_compiler_heavy_rust_tests commands::build::vm_artifact:: \
     && run_compiler_heavy_rust_tests \
@@ -749,6 +752,7 @@ run_affected_rust_lane() {
   affected_rust_lane_supported=true
   case "$lane" in
     commands-test) run_commands_test_lane ;;
+    commands-run) run_commands_run_lane ;;
     commands)
       ensure_native_test_companions
       run_compiler_heavy_rust_tests commands::
@@ -1079,7 +1083,7 @@ while IFS= read -r lane; do
   fi
   if [[ "$hosted_affected_rust_lanes" == skip ]]; then
     case "$lane" in
-      cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-reachability|native-ir|runtime|quality|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
+      cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-run|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-reachability|native-ir|runtime|quality|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
         if [[ "$lane" == workspace ]]; then workspace_lane_selected=true; fi
         echo "pre-commit: canonical hosted suites own affected Rust lane: $lane"
         continue
@@ -1280,7 +1284,7 @@ while IFS= read -r lane; do
         if [[ -f "$path" && ( "$path" == *.sh || "$path" == .githooks/* ) ]]; then bash -n "$path"; fi
       done < "$changes"
       ;;
-    clippy|cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-reachability|native-ir|runtime|quality|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
+    clippy|cli-integration|core-contracts|phase|commands|commands-emit-js|commands-test|commands-run|commands-vm-artifact|commands-clean|commands-doctor|commands-init|rust-boundary-audit|native-construction|native-reachability|native-ir|runtime|quality|syntax|compiler|workspace|dependencies|native-planning|process-owner|type-fuzz|test-orchestrator)
       echo "pre-commit: duplicate affected Rust lane remained scheduled: $lane" >&2
       exit 1
       ;;

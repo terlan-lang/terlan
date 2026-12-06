@@ -171,7 +171,7 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
     let source_path = run_source_path(&cmd.args);
     let source_is_directory = source_path.is_dir();
     let build_cmd = build_command_for_run(cmd, run_target);
-    let build_status = crate::commands::build::run(build_cmd, state.clone());
+    let build_status = crate::commands::build::run(build_cmd, incremental_run_state(&state));
     if build_status != ExitCode::SUCCESS {
         return build_status;
     }
@@ -190,6 +190,18 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// Enables verified compiler-artifact reuse for every source-backed run.
+///
+/// Running a program is an iterative operation: unchanged project, standard,
+/// and third-party package modules must reuse their checked implementations.
+/// Cache entries remain content-addressed and revalidate compiler, source,
+/// dependency-interface, policy, and target identities before admission.
+fn incremental_run_state(state: &CliState) -> CliState {
+    let mut state = state.clone();
+    state.incremental = true;
+    state
 }
 
 /// Separates compiler/run arguments from arguments owned by the Terlan program.

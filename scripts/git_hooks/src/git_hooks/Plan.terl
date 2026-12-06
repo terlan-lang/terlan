@@ -373,6 +373,7 @@ pub commands(paths: List[String]): Bool ->
         or commands_build(paths)
         or commands_vm_artifact(paths)
         or commands_emit_js(paths)
+        or commands_run(paths)
         or affected(paths, "crates/terlan/src/commands/test/", ".rs")
         or affected(paths, "crates/terlan/src/commands/clean/", ".rs")
         or affected(paths, "crates/terlan/src/commands/doctor/", ".rs")
@@ -380,6 +381,9 @@ pub commands(paths: List[String]): Bool ->
 
 pub commands_emit_js(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/commands/emit_js/", ".rs").
+
+pub commands_run(paths: List[String]): Bool ->
+    affected(paths, "crates/terlan/src/commands/run/", ".rs").
 
 pub commands_build(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/commands/build/", ".rs")
@@ -455,7 +459,11 @@ pub command_lanes(paths: List[String]): List[String] ->
                                 selected(
                                     affected(paths, "crates/terlan/src/commands/init/", ".rs"),
                                     "commands-init",
-                                    selected(other_commands(paths), "commands", List[String]()),
+                                    selected(
+                                        commands_run(paths),
+                                        "commands-run",
+                                        selected(other_commands(paths), "commands", List[String]()),
+                                    ),
                                 ),
                             ),
                         ),
@@ -479,6 +487,7 @@ other_commands(paths: List[String]): Bool ->
     and not String.starts_with(path, "crates/terlan/src/commands/clean/")
     and not String.starts_with(path, "crates/terlan/src/commands/doctor/")
     and not String.starts_with(path, "crates/terlan/src/commands/init/")
+    and not String.starts_with(path, "crates/terlan/src/commands/run/")
     and not String.starts_with(path, "crates/terlan/src/commands/emit_js/")
                 or other_commands(rest)
     }.
@@ -1041,6 +1050,7 @@ test_lane_is_superseded(values: List[String], lane: String): Bool ->
 
 workspace_test_subset(lane: String): Bool ->
     lane == "commands-test"
+        or lane == "commands-run"
         or lane == "commands-clean"
         or lane == "commands-doctor"
         or lane == "commands-init"
@@ -1064,6 +1074,7 @@ workspace_test_subset(lane: String): Bool ->
 
 command_test_subset(lane: String): Bool ->
     lane == "commands-test"
+        or lane == "commands-run"
         or lane == "commands-build-cache"
         or lane == "commands-build"
         or lane == "commands-vm-artifact"
@@ -1092,6 +1103,7 @@ test_lane_priority(): List[String] ->
         "commands-build",
         "commands-vm-artifact",
         "commands-test",
+        "commands-run",
         "commands-clean",
         "commands-doctor",
         "commands-init",

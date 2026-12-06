@@ -564,6 +564,39 @@ refresh_early_toolchain
   grep -Fq 'compiler-heavy Rust shape: tests=2 builds=3' \
     "$temporary/compiler-heavy-rust.log"
 )
+# Run-command changes own their focused Rust tests instead of the catch-all
+# commands suite.
+cat > "$temporary/early-bindings/cache/debug/terlc" <<'TERLC'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+  'run scripts/git_hooks/scripts/Plan.terls -- changes.txt')
+    printf 'commands-run\n'
+    ;;
+  *) exit 98 ;;
+esac
+TERLC
+cat > "$temporary/early-bindings/bin/cargo" <<'CARGO'
+#!/usr/bin/env bash
+if [[ "${1:-}" == -Vv ]]; then printf 'cargo fixture 1\n'; exit 0; fi
+printf 'cargo:%s\n' "$*" >> "$HOOK_ORDER_CALLS"
+if [[ "${1:-}" == test ]]; then printf 'running 1 test\n'; fi
+CARGO
+chmod +x "$temporary/early-bindings/cache/debug/terlc" \
+  "$temporary/early-bindings/bin/cargo"
+refresh_early_toolchain
+(
+  cd "$temporary/early-bindings"
+  calls="$temporary/commands-run.calls"
+  : > "$calls"
+  PATH="$PWD/bin:$PATH" CARGO_TARGET_DIR="$PWD/cache" HOOK_ORDER_CALLS="$calls" \
+    TERLAN_TEST_FORCE_RERUN=1 \
+    bash "$(dirname "$driver")/git_hooks/check.sh" changes.txt unused \
+    > "$temporary/commands-run.log" 2>&1
+  grep -Fqx 'cargo:test --profile dev --locked -p terlan --lib --features validation-union commands::run::' "$calls"
+  grep -Fq 'early affected Rust lane passed: commands-run' \
+    "$temporary/commands-run.log"
+)
 # Native generation drift must stop before optimized builds. The real planner
 # separately tests the changed-path classification; this checks execution order
 # and failure propagation through the actual hook checker.
