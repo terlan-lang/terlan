@@ -48,7 +48,14 @@ pub(super) fn compile_imported_std_source_modules(
     state: &CliState,
 ) -> Result<Vec<CompiledVmModule>, BuildOneError> {
     let mut modules = Vec::new();
-    let mut seen = BTreeSet::new();
+    // The application frontend already compiled every root supplied here.
+    // Seed traversal with those identities so their imports can discover
+    // missing providers without compiling present project or dependency
+    // implementations a second time and discarding them afterward.
+    let mut seen = roots
+        .iter()
+        .map(|core| core.module.clone())
+        .collect::<BTreeSet<_>>();
     let mut pending = roots
         .iter()
         .flat_map(|core| imported_implementation_modules(core))
