@@ -469,13 +469,18 @@ fn checked_cache_location(
     (identity, directory)
 }
 
-/// Returns the current compiler identity embedded into checked cache entries.
+/// Returns the frontend identity embedded into checked cache entries.
+///
+/// Checked syntax and CoreIR depend on the frontend revision, while native
+/// build features, target details, and code generation revisions belong to the
+/// downstream native cache. Keeping those identities separate lets an
+/// independently compiled dependency retain its checked artifact across
+/// backend-only compiler builds.
 fn compiler_identity() -> String {
     format!(
-        "terlc-{}-{}-{}-{CHECKED_CACHE_SCHEMA}",
+        "terlc-{}-{}-{CHECKED_CACHE_SCHEMA}",
         env!("CARGO_PKG_VERSION"),
-        env!("TERLAN_CHECKED_FRONTEND_REVISION_SHA256"),
-        env!("TERLAN_NATIVE_BUILD_POLICY_SHA256")
+        env!("TERLAN_CHECKED_FRONTEND_REVISION_SHA256")
     )
 }
 
