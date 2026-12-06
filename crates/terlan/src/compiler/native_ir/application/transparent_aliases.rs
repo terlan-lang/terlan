@@ -30,27 +30,31 @@ struct AliasScope<'a> {
     defer_inferred_constructors: bool,
 }
 
-pub(in crate::compiler::native_ir) fn expand_transparent_aliases(cores: &mut [CoreModule]) {
-    expand_aliases(cores, true, true);
+pub(in crate::compiler::native_ir) fn expand_transparent_aliases(
+    cores: &mut [CoreModule],
+) -> Result<(), String> {
+    expand_aliases(cores, true, true)
 }
 
 /// Expands newly generated aliases while retaining generic constructors whose
 /// result still depends on application-wide specialization.
-pub(super) fn expand_pre_specialization_transparent_aliases(cores: &mut [CoreModule]) {
-    expand_aliases(cores, false, true);
+pub(super) fn expand_pre_specialization_transparent_aliases(
+    cores: &mut [CoreModule],
+) -> Result<(), String> {
+    expand_aliases(cores, false, true)
 }
 
 /// Expands aliases introduced after the initial application-wide pass without
 /// unrolling recursive storage aliases by another structural layer.
-pub(super) fn expand_generated_transparent_aliases(cores: &mut [CoreModule]) {
-    expand_aliases(cores, false, false);
+pub(super) fn expand_generated_transparent_aliases(cores: &mut [CoreModule]) -> Result<(), String> {
+    expand_aliases(cores, false, false)
 }
 
 fn expand_aliases(
     cores: &mut [CoreModule],
     expand_recursive: bool,
     defer_inferred_constructors: bool,
-) {
+) -> Result<(), String> {
     let mut aliases = cores
         .iter()
         .flat_map(|core| {
@@ -88,7 +92,7 @@ fn expand_aliases(
         .collect::<HashMap<_, _>>();
     mark_recursive_aliases(&mut aliases);
     let nominal_parameters = super::super::generic_specialization::nominal_parameter_catalog(cores);
-    for core in cores.iter_mut() {
+    crate::compiler_workers::for_each_mut("native-alias-expansion", cores, 16, |core| {
         let module = core.module.clone();
         let imports = core
             .imports
@@ -248,7 +252,8 @@ fn expand_aliases(
                 }
             }
         }
-    }
+        Ok(())
+    })
 }
 
 fn resolve(

@@ -39,7 +39,9 @@ pub(super) struct FunctionSignature {
 
 pub(super) type FunctionTypes = HashMap<(String, String, usize), FunctionSignature>;
 
-pub(super) fn specialize_collection_intrinsic_results(cores: &mut [CoreModule]) {
+pub(super) fn specialize_collection_intrinsic_results(
+    cores: &mut [CoreModule],
+) -> Result<(), String> {
     let mut function_types = cores
         .iter()
         .flat_map(|core| {
@@ -83,7 +85,7 @@ pub(super) fn specialize_collection_intrinsic_results(cores: &mut [CoreModule]) 
             }
         }
     }
-    for core in cores {
+    crate::compiler_workers::for_each_mut("native-collection-specialization", cores, 16, |core| {
         for function in &mut core.functions {
             let parameter_types = function
                 .params
@@ -121,7 +123,8 @@ pub(super) fn specialize_collection_intrinsic_results(cores: &mut [CoreModule]) 
                 }
             }
         }
-    }
+        Ok(())
+    })
 }
 
 pub(super) fn specialize_expr(

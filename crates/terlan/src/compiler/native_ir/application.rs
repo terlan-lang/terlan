@@ -179,56 +179,7 @@ impl NativeModule {
             modules: &mut [CoreModule],
             operation: impl Fn(&mut CoreModule) -> Result<(), String> + Sync,
         ) -> Result<(), String> {
-            if modules.is_empty() {
-                return Ok(());
-            }
-            let workers = crate::compiler_workers::limit(modules.len(), 16);
-            if workers == 1 {
-                for module in modules {
-                    operation(module)?;
-                }
-                return Ok(());
-            }
-            let chunk_size = modules.len().div_ceil(workers);
-            let results = std::thread::scope(|scope| {
-                let workers = modules
-                    .chunks_mut(chunk_size)
-                    .enumerate()
-                    .map(|(worker_index, chunk)| {
-                        let operation = &operation;
-                        crate::compiler_workers::spawn_scoped(
-                            scope,
-                            format!("terlc-native-normalize-{worker_index}"),
-                            move || {
-                                for module in chunk {
-                                    operation(module)?;
-                                }
-                                Ok(())
-                            },
-                        )
-                        .map_err(|error| format!("error[native_ir.worker_start]: {error}"))
-                    })
-                    .collect::<Result<Vec<_>, String>>()?;
-                Ok::<_, String>(
-                    workers
-                        .into_iter()
-                        .map(|handle| handle.join())
-                        .collect::<Vec<_>>(),
-                )
-            })?;
-            for result in results {
-                match result {
-                    Ok(Ok(())) => {}
-                    Ok(Err(error)) => return Err(error),
-                    Err(_) => {
-                        return Err(
-                            "error[native_ir.application_worker_panic]: module-local native lowering worker panicked"
-                                .to_string(),
-                        )
-                    }
-                }
-            }
-            Ok(())
+            crate::compiler_workers::for_each_mut("native-ir-application", modules, 16, operation)
         }
 
         let mut timings = ApplicationLoweringTimings::begin();
@@ -277,11 +228,11 @@ impl NativeModule {
             Ok(())
         })?;
         timings.mark("function-result-constructor-annotation");
-        transparent_aliases::expand_transparent_aliases(&mut normalized_cores);
+        transparent_aliases::expand_transparent_aliases(&mut normalized_cores)?;
         timings.mark("transparent-alias-expansion");
         super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(
             &mut normalized_cores,
-        );
+        )?;
         timings.mark("early-collection-specialization");
         let mut specialization_budget =
             super::specialization_budget::SpecializationBudget::default();
@@ -296,7 +247,7 @@ impl NativeModule {
         // Generated deferred collectors introduce checked Effect applications.
         // Resolve those new witnesses before result-only generic inference;
         // otherwise a no-argument producer can be specialized with an open T.
-        transparent_aliases::expand_pre_specialization_transparent_aliases(&mut normalized_cores);
+        transparent_aliases::expand_pre_specialization_transparent_aliases(&mut normalized_cores)?;
         timings.mark("generated-alias-expansion");
         normalize_application_calls(&mut normalized_cores, RemoteCallPhase::BeforeSpecialization);
         timings.mark("pre-specialization");
@@ -333,12 +284,12 @@ impl NativeModule {
         // signatures and intrinsic payloads after the first alias pass. Run
         // the idempotent resolver again so every generated mailbox boundary
         // and continuation uses the same concrete structural identity.
-        transparent_aliases::expand_generated_transparent_aliases(&mut normalized_cores);
+        transparent_aliases::expand_generated_transparent_aliases(&mut normalized_cores)?;
         // Concrete producer signatures are available only after specialization;
         // refresh dependent run results before choosing an Effect runner ABI.
         super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(
             &mut normalized_cores,
-        );
+        )?;
         super::effect_execution::lower(&mut normalized_cores, &mut specialization_budget)?;
         for core in &mut normalized_cores {
             super::higher_order_specialization::specialize_higher_order_helpers_with_budget(
@@ -377,7 +328,7 @@ impl NativeModule {
         timings.mark("second-remote-call-normalization");
         super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(
             &mut normalized_cores,
-        );
+        )?;
         super::task_values::lower(&mut normalized_cores)?;
         timings.mark("task-value-lowering");
         // Generic specialization can make collection receiver types concrete
@@ -411,7 +362,7 @@ impl NativeModule {
         // Late receiver specialization and contextual constructor annotations
         // introduce fresh Option/collection aliases after generic expansion.
         // Close those generated types before admitting managed image layouts.
-        transparent_aliases::expand_generated_transparent_aliases(&mut normalized_cores);
+        transparent_aliases::expand_generated_transparent_aliases(&mut normalized_cores)?;
         super::open_std_pruning::prune_unreachable_open_std_functions(&mut normalized_cores);
         for_each_module(&mut normalized_cores, |core| {
             // Specialization may clone a typed constructor-chain expression

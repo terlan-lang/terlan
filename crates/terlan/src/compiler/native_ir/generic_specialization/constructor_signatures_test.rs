@@ -88,7 +88,8 @@ pub type Command[T] =
     );
     let mut cores = [core];
     super::super::super::nominal_identity::qualify_application_nominal_types(&mut cores);
-    super::super::super::application::transparent_aliases::expand_transparent_aliases(&mut cores);
+    super::super::super::application::transparent_aliases::expand_transparent_aliases(&mut cores)
+        .expect("expand aliases");
     let mut templates = CallableTemplates::new(&cores);
     collect(&cores, &mut templates);
     let expression = CoreExpr::ConstructorCall {
