@@ -276,11 +276,13 @@ impl NativeModule {
             super::collection_intrinsic_specialization::annotate_function_result_constructors(core);
             Ok(())
         })?;
+        timings.mark("function-result-constructor-annotation");
         transparent_aliases::expand_transparent_aliases(&mut normalized_cores);
+        timings.mark("transparent-alias-expansion");
         super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(
             &mut normalized_cores,
         );
-        timings.mark("early-alias-and-collection-specialization");
+        timings.mark("early-collection-specialization");
         let mut specialization_budget =
             super::specialization_budget::SpecializationBudget::default();
         let comprehension_templates =
