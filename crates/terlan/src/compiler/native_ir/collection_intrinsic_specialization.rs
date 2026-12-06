@@ -1,6 +1,6 @@
 //! Restores concrete generic collection result types before NativeIR lowering.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::terlan_typeck::{
     core_primitive_intrinsic_return_type, core_type_from_text, CoreEffectSet, CoreExpr,
@@ -41,6 +41,24 @@ pub(super) type FunctionTypes = HashMap<(String, String, usize), FunctionSignatu
 
 pub(super) fn specialize_collection_intrinsic_results(
     cores: &mut [CoreModule],
+) -> Result<(), String> {
+    specialize_collection_intrinsic_results_selected(cores, None)
+}
+
+/// Refreshes only functions rewritten after the full specialization pass.
+pub(super) fn specialize_selected_collection_intrinsic_results(
+    cores: &mut [CoreModule],
+    selected: &HashSet<(String, String, usize)>,
+) -> Result<(), String> {
+    if selected.is_empty() {
+        return Ok(());
+    }
+    specialize_collection_intrinsic_results_selected(cores, Some(selected))
+}
+
+fn specialize_collection_intrinsic_results_selected(
+    cores: &mut [CoreModule],
+    selected: Option<&HashSet<(String, String, usize)>>,
 ) -> Result<(), String> {
     let mut function_types = cores
         .iter()
@@ -87,6 +105,11 @@ pub(super) fn specialize_collection_intrinsic_results(
     }
     crate::compiler_workers::for_each_mut("native-collection-specialization", cores, 16, |core| {
         for function in &mut core.functions {
+            if selected.is_some_and(|selected| {
+                !selected.contains(&(core.module.clone(), function.name.clone(), function.arity))
+            }) {
+                continue;
+            }
             let parameter_types = function
                 .params
                 .iter()
