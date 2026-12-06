@@ -8,7 +8,9 @@ use crate::support::test_fs;
 use crate::validation::target_profile::TargetProfileCheckOptions;
 use crate::CliState;
 
-use super::checked_cache::{checked_cache_file_for_test, load_checked_implementation};
+use super::checked_cache::{
+    checked_cache_file_for_test, load_checked_implementation, shared_checked_cache_root,
+};
 use super::compile::{compile_vm_module, CompiledVmModule};
 
 /// Compiles one fixture through the VM checked-artifact frontend.
@@ -269,6 +271,23 @@ fn checked_cache_reuses_dependency_across_repository_boundaries() {
     );
 
     fs::remove_dir_all(consumer_root).expect("remove consumer repository");
+    fixture.remove();
+}
+
+/// Immutable fetched packages share artifacts outside their Git checkout.
+#[test]
+fn checked_cache_uses_the_consumer_cache_for_fetched_packages() {
+    let fixture = CheckedCacheFixture::new("immutable_fetched_package");
+    let package_cache = fixture.root.join("consumer/.terlan");
+    let repository = package_cache.join("packages/git/revision");
+    let source = repository.join("src/provider/Value.terl");
+    fs::create_dir_all(repository.join(".git")).expect("package repository marker");
+    fs::create_dir_all(source.parent().expect("source parent")).expect("package source root");
+
+    assert_eq!(
+        shared_checked_cache_root(&fixture.cache, &source),
+        package_cache.join("compiler-cache")
+    );
     fixture.remove();
 }
 
