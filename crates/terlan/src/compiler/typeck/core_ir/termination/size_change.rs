@@ -12,19 +12,25 @@ pub(super) fn call_reachability(
         .enumerate()
         .map(|(index, key)| (key.clone(), index))
         .collect::<BTreeMap<_, _>>();
-    let mut reachable = vec![vec![false; keys.len()]; keys.len()];
+    let mut adjacency = vec![Vec::new(); keys.len()];
     for (caller, fact) in facts.iter().enumerate() {
         for edge in &fact.calls {
             if let Some(callee) = indices.get(&(edge.callee.clone(), edge.callee_arity)) {
-                reachable[caller][*callee] = true;
+                adjacency[caller].push(*callee);
             }
         }
+        adjacency[caller].sort_unstable();
+        adjacency[caller].dedup();
     }
-    for via in 0..keys.len() {
-        for from in 0..keys.len() {
-            for to in 0..keys.len() {
-                reachable[from][to] |= reachable[from][via] && reachable[via][to];
+
+    let mut reachable = vec![vec![false; keys.len()]; keys.len()];
+    for start in 0..keys.len() {
+        let mut pending = adjacency[start].clone();
+        while let Some(next) = pending.pop() {
+            if std::mem::replace(&mut reachable[start][next], true) {
+                continue;
             }
+            pending.extend(adjacency[next].iter().copied());
         }
     }
     reachable
@@ -158,4 +164,48 @@ pub(super) fn edge_order(
         .then_with(|| left.callee.cmp(&right.callee))
         .then_with(|| left.callee_arity.cmp(&right.callee_arity))
         .then_with(|| left.argument_relations.cmp(&right.argument_relations))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sparse package call graph must not require cubic closure work.
+    #[test]
+    fn sparse_call_reachability_scales_with_edges() {
+        const FUNCTIONS: usize = 1_024;
+        let keys = (0..FUNCTIONS)
+            .map(|index| (format!("function_{index}"), 0))
+            .collect::<Vec<_>>();
+        let mut facts = (0..FUNCTIONS)
+            .map(|_| FunctionFacts::default())
+            .collect::<Vec<_>>();
+        for index in 0..FUNCTIONS - 1 {
+            facts[index]
+                .calls
+                .push(edge(&keys[index], &keys[index + 1]));
+        }
+        facts[FUNCTIONS - 1]
+            .calls
+            .push(edge(&keys[FUNCTIONS - 1], &keys[FUNCTIONS - 1]));
+
+        let reachable = call_reachability(&keys, &facts);
+
+        assert!(reachable[0][FUNCTIONS - 1]);
+        assert!(reachable[FUNCTIONS - 1][FUNCTIONS - 1]);
+        assert!(!reachable[FUNCTIONS - 1][0]);
+        assert!(!reachable[0][0]);
+    }
+
+    fn edge(caller: &(String, usize), callee: &(String, usize)) -> CoreRecursiveCallEvidence {
+        CoreRecursiveCallEvidence {
+            caller: caller.0.clone(),
+            caller_arity: caller.1,
+            callee: callee.0.clone(),
+            callee_arity: callee.1,
+            argument_relations: Vec::new(),
+            tail_position: true,
+            productivity_boundaries: Vec::new(),
+        }
+    }
 }
