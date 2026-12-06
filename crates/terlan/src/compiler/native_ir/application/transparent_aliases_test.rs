@@ -354,7 +354,7 @@ pub direct(value: String | Bool): String | Bool -> value.
         &syntax, &resolved,
     )];
     super::super::super::nominal_identity::qualify_application_nominal_types(&mut cores);
-    expand_transparent_aliases(&mut cores);
+    expand_transparent_aliases(&mut cores).expect("expand aliases");
     let [first, second] = cores[0].functions.as_slice() else {
         panic!("expected the two equivalent functions");
     };
@@ -462,9 +462,10 @@ pub generic[T](plan: Effect[T]): T -> Effect.run(plan).
         .iter()
         .all(|function| function.name != "run"));
     super::super::super::nominal_identity::qualify_application_nominal_types(&mut cores);
-    expand_transparent_aliases(&mut cores);
+    expand_transparent_aliases(&mut cores).expect("expand aliases");
     for _ in 0..2 {
-        super::super::super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(&mut cores);
+        super::super::super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(&mut cores)
+            .expect("specialize collections");
         for function in &cores[0].functions {
             let mut body = function.clauses[0].body.core_expr.as_ref().unwrap();
             if let CoreExpr::Let { body: nested, .. } = body {
@@ -506,7 +507,8 @@ pub generic[T](plan: Effect[T]): T -> Effect.run(plan).
             panic!("expected intrinsic");
         };
         call.return_type = CoreType::Dynamic;
-        super::super::super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(&mut invalid);
+        super::super::super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(&mut invalid)
+            .expect("specialize collections");
         let Some(CoreExpr::Intrinsic(call)) = invalid[0].functions[index].clauses[0]
             .body
             .core_expr

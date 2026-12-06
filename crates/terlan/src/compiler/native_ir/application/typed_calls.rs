@@ -13,7 +13,7 @@ pub(crate) fn resolve_typed_source_calls(cores: &mut [CoreModule]) -> NativeIrRe
     super::mutable_receivers::resolve_typed_mutable_receiver_calls(cores)?;
     super::normalize_application_remote_calls(cores, false);
     let deferred = super::overloads::resolve_typed_overloads(cores)?;
-    super::transparent_aliases::expand_transparent_aliases(cores);
+    super::transparent_aliases::expand_transparent_aliases(cores)?;
     let nominal_parameters = generic_specialization::nominal_parameter_catalog(cores);
     let source_templates = cores
         .iter()
