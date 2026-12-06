@@ -319,7 +319,14 @@ impl NativeModule {
             &mut normalized_cores,
             &mut specialization_budget,
         )?;
-        timings.mark("deferred-overload-specialization");
+        // Deferred overload selection has now converted every reachable
+        // provider call into an exact implementation. Retire the other
+        // provider bodies before the remaining whole-application passes so a
+        // third-party package contributes only its reachable linked closure.
+        // The later pruning pass remains necessary because effect and
+        // higher-order specialization can introduce additional adapters.
+        super::open_std_pruning::prune_unreachable_open_std_functions(&mut normalized_cores);
+        timings.mark("deferred-overload-specialization-and-pruning");
         // Generic specialization substitutes concrete arguments into cloned
         // signatures and intrinsic payloads after the first alias pass. Run
         // the idempotent resolver again so every generated mailbox boundary
