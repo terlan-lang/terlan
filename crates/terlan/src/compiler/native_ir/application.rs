@@ -70,6 +70,49 @@ struct ApplicationLoweringTimings {
     previous: Instant,
 }
 
+type ApplicationFunctionIdentity = (String, String, usize);
+type ApplicationFunctionBodies = HashMap<ApplicationFunctionIdentity, Vec<Option<CoreExpr>>>;
+
+fn application_function_bodies(cores: &[CoreModule]) -> ApplicationFunctionBodies {
+    cores
+        .iter()
+        .flat_map(|core| {
+            core.functions.iter().map(|function| {
+                (
+                    (core.module.clone(), function.name.clone(), function.arity),
+                    function
+                        .clauses
+                        .iter()
+                        .map(|clause| clause.body.core_expr.clone())
+                        .collect(),
+                )
+            })
+        })
+        .collect()
+}
+
+fn changed_application_function_bodies(
+    cores: &[CoreModule],
+    baseline: &ApplicationFunctionBodies,
+) -> HashSet<ApplicationFunctionIdentity> {
+    cores
+        .iter()
+        .flat_map(|core| {
+            core.functions.iter().filter_map(|function| {
+                let identity = (core.module.clone(), function.name.clone(), function.arity);
+                let unchanged = baseline.get(&identity).is_some_and(|bodies| {
+                    bodies.len() == function.clauses.len()
+                        && bodies
+                            .iter()
+                            .zip(&function.clauses)
+                            .all(|(body, clause)| body == &clause.body.core_expr)
+                });
+                (!unchanged).then_some(identity)
+            })
+        })
+        .collect()
+}
+
 impl ApplicationLoweringTimings {
     fn begin() -> Self {
         let started = Instant::now();
@@ -311,6 +354,7 @@ impl NativeModule {
         // must still fail normal native admission.
         super::open_std_pruning::prune_unreachable_open_std_functions(&mut normalized_cores);
         timings.mark("first-open-std-pruning");
+        let late_collection_baseline = application_function_bodies(&normalized_cores);
         structural_patterns::scalar_replace(&mut normalized_cores)?;
         for_each_module(
             &mut normalized_cores,
@@ -326,8 +370,11 @@ impl NativeModule {
         timings.mark("static-callable-normalization");
         normalize_application_remote_calls(&mut normalized_cores, false);
         timings.mark("second-remote-call-normalization");
-        super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(
+        let late_collection_functions =
+            changed_application_function_bodies(&normalized_cores, &late_collection_baseline);
+        super::collection_intrinsic_specialization::specialize_selected_collection_intrinsic_results(
             &mut normalized_cores,
+            &late_collection_functions,
         )?;
         timings.mark("late-collection-specialization");
         // Task result layouts require the concrete collection identities
