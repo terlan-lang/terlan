@@ -39,16 +39,23 @@ fn retention_budget() -> Budget {
     }
 }
 
-fn retention_root(cache_dir: &Path, identity: &str) -> PathBuf {
-    shared_checked_cache_root(cache_dir)
+fn retention_root(cache_dir: &Path, source_path: &Path, identity: &str) -> PathBuf {
+    shared_checked_cache_root(cache_dir, source_path)
         .join("checked-v2")
         .join(&identity[..1])
 }
 
-/// Shares immutable checked payloads within one source-control workspace.
-fn shared_checked_cache_root(cache_dir: &Path) -> PathBuf {
-    let search_root = cache_dir.parent().unwrap_or(cache_dir);
-    search_root
+/// Stores immutable checked payloads with the workspace that owns the source.
+///
+/// A path dependency is an independently compiled package even when a
+/// consumer resolves its implementation sources locally. Selecting the cache
+/// from the source path lets that package publish its checked CoreIR once and
+/// lets every consumer reuse it. Interface generations remain in the
+/// consumer's cache because they describe the consumer's resolved graph.
+fn shared_checked_cache_root(cache_dir: &Path, source_path: &Path) -> PathBuf {
+    source_path
+        .parent()
+        .unwrap_or(source_path)
         .ancestors()
         .find(|ancestor| ancestor.join(".git").exists())
         .map(|workspace| workspace.join(".terlan/compiler-cache"))
@@ -102,9 +109,11 @@ pub(super) fn load_checked_implementation(
         return Ok(None);
     };
     let source_sha256 = native_cache::sha256_hex(source.as_bytes());
-    let (identity, directory) = checked_cache_location(cache_dir, &source_sha256, state);
+    let source_path = Path::new(path);
+    let (identity, directory) =
+        checked_cache_location(cache_dir, source_path, &source_sha256, state);
     let cache = RetainedCache::open(
-        &retention_root(cache_dir, &identity),
+        &retention_root(cache_dir, source_path, &identity),
         CacheFamily::CheckedImplementations,
         BTreeSet::from([identity.clone()]),
         retention_budget(),
@@ -355,7 +364,8 @@ pub(super) fn publish_checked_implementation(
     };
 
     let source_sha256 = native_cache::sha256_hex(source.as_bytes());
-    let (identity, _) = checked_cache_location(cache_dir, &source_sha256, state);
+    let source_path = Path::new(path);
+    let (identity, _) = checked_cache_location(cache_dir, source_path, &source_sha256, state);
     let cached = CheckedImplementationCache {
         schema: CHECKED_CACHE_SCHEMA.to_string(),
         compiler: compiler_identity(),
@@ -377,7 +387,7 @@ pub(super) fn publish_checked_implementation(
         ));
     }
     let cache = RetainedCache::open(
-        &retention_root(cache_dir, &identity),
+        &retention_root(cache_dir, source_path, &identity),
         CacheFamily::CheckedImplementations,
         BTreeSet::from([identity.clone()]),
         retention_budget(),
@@ -452,6 +462,7 @@ pub(super) fn publish_checked_dependency_manifest(
 /// Returns the content identity and directory for one checked source profile.
 fn checked_cache_location(
     cache_dir: &Path,
+    source_path: &Path,
     source_sha256: &str,
     state: &CliState,
 ) -> (String, PathBuf) {
@@ -463,7 +474,7 @@ fn checked_cache_location(
         )
         .as_bytes(),
     );
-    let directory = retention_root(cache_dir, &identity)
+    let directory = retention_root(cache_dir, source_path, &identity)
         .join("entries")
         .join(&identity);
     (identity, directory)
@@ -502,9 +513,13 @@ fn compilation_policy_identity(state: &CliState) -> String {
 /// - Reuses production content-addressing so corruption tests target the same
 ///   entry that normal compilation would load.
 #[cfg(test)]
-pub(super) fn checked_cache_file_for_test(source: &str, state: &CliState) -> Option<PathBuf> {
+pub(super) fn checked_cache_file_for_test(
+    path: &Path,
+    source: &str,
+    state: &CliState,
+) -> Option<PathBuf> {
     let cache_dir = state.cache_dir.as_deref()?;
     let source_sha256 = native_cache::sha256_hex(source.as_bytes());
-    let (_, directory) = checked_cache_location(cache_dir, &source_sha256, state);
+    let (_, directory) = checked_cache_location(cache_dir, path, &source_sha256, state);
     Some(directory.join(CHECKED_CACHE_FILE))
 }
