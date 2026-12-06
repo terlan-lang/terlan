@@ -78,19 +78,29 @@ pub(in crate::commands::build::vm_artifact) fn compile_owned_rooted_native_appli
     mut cores: Vec<CoreModule>,
     input: RootedNativeApplicationInput<'_>,
 ) -> Result<Option<CompiledNativeApplicationImage>, BuildOneError> {
+    let trace_timings = crate::compiler_timings::native_enabled();
     let reuse = super::super::core_reuse::CoreReuse::for_input(
         native_cache_root,
         image_stem,
         &cores.iter().collect::<Vec<_>>(),
         &input,
     );
-    if let Some(image) = load_rooted_reuse(
-        reuse.as_ref(),
-        vm_dir,
-        crate::compiler_timings::native_enabled(),
-    )? {
+    if let Some(image) = load_rooted_reuse(reuse.as_ref(), vm_dir, trace_timings)? {
         return Ok(Some(image));
     }
+    let started = Instant::now();
+    let mut previous = started;
+    let mut mark = |phase: &str| {
+        if trace_timings {
+            let now = Instant::now();
+            eprintln!(
+                "terlc native-aot: rooted.{phase}: +{}ms total={}ms",
+                now.duration_since(previous).as_millis(),
+                now.duration_since(started).as_millis(),
+            );
+            previous = now;
+        }
+    };
     let RootedNativeApplicationInput {
         roots,
         debug_inputs,
@@ -99,13 +109,12 @@ pub(in crate::commands::build::vm_artifact) fn compile_owned_rooted_native_appli
     } = input;
     crate::compiler::native_ir::resolve_typed_mutable_receiver_calls(&mut cores)
         .map_err(|error| BuildOneError::Message(error.to_string()))?;
+    mark("owned-mutable-receivers");
     crate::compiler::native_ir::prune_application_to_function_roots(&mut cores, roots)
         .map_err(|error| BuildOneError::Message(error.to_string()))?;
-    crate::compiler::native_ir::resolve_typed_mutable_receiver_calls(&mut cores)
-        .map_err(|error| BuildOneError::Message(error.to_string()))?;
-    crate::compiler::native_ir::prune_application_to_function_roots(&mut cores, roots)
-        .map_err(|error| BuildOneError::Message(error.to_string()))?;
-    release_frontend_binding_evidence(&mut cores, crate::compiler_timings::native_enabled());
+    mark("owned-root-pruning");
+    release_frontend_binding_evidence(&mut cores, trace_timings);
+    mark("owned-release-evidence");
     let application_identity = application_identity(roots)?;
     let image = compile_native_application_image_with_identity(NativeApplicationCompileRequest {
         vm_dir,
