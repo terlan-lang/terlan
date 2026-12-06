@@ -3,12 +3,17 @@
 use super::*;
 
 fn check(source: &str) {
-    super::super::source_constructor_test::check_sources(&[
-        source,
+    check_sources(&[source]);
+}
+
+fn check_sources(sources: &[&str]) {
+    let mut sources = sources.to_vec();
+    sources.extend([
         include_str!("../../../../../std/core/Task.terl"),
         include_str!("../../../../../std/core/Result.terl"),
         include_str!("../../../../../std/core/Error.terl"),
     ]);
+    super::super::source_constructor_test::check_sources(&sources);
 }
 
 #[test]
@@ -118,6 +123,23 @@ import std.core.Result.{Ok}.
 pub check(): Bool -> Task.done(42).result() == Ok(42).
 "#,
     );
+}
+
+#[test]
+fn generic_task_provider_lowers_before_application_specialization() {
+    check_sources(&[
+        r#"
+module completed_task_generic_consumer.
+import app.TaskProvider.{complete}.
+import std.core.Result.{Ok}.
+pub check(): Bool -> complete(42).result() == Ok(42).
+"#,
+        r#"
+module app.TaskProvider.
+import std.core.Task.
+pub complete[T](value: T): Task[T] -> Task.done(value).
+"#,
+    ]);
 }
 
 #[test]

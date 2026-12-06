@@ -329,6 +329,9 @@ impl NativeModule {
         super::collection_intrinsic_specialization::specialize_collection_intrinsic_results(
             &mut normalized_cores,
         )?;
+        timings.mark("late-collection-specialization");
+        // Task result layouts require the concrete collection identities
+        // established by the closing specialization pass above.
         super::task_values::lower(&mut normalized_cores)?;
         timings.mark("task-value-lowering");
         // Generic specialization can make collection receiver types concrete
