@@ -244,6 +244,34 @@ fn checked_cache_reuses_dependencies_across_workspace_packages() {
     fixture.remove();
 }
 
+/// A path dependency owns its checked artifact independently of its consumer.
+#[test]
+fn checked_cache_reuses_dependency_across_repository_boundaries() {
+    let fixture = CheckedCacheFixture::new("repository_dependency_reuse");
+    fs::create_dir_all(fixture.root.join(".git")).expect("provider repository marker");
+    fixture.prepare_interfaces();
+    assert!(!fixture.compile_dependency().checked_cache_reused);
+
+    let consumer_root = fixture.root.with_extension("consumer");
+    fs::create_dir_all(consumer_root.join(".git")).expect("consumer repository marker");
+    let consumer_state = CliState {
+        cache_dir: Some(consumer_root.join(".terlan")),
+        out_dir: consumer_root.join("build"),
+        ..fixture.state.clone()
+    };
+    prepare_source_root_interfaces(&fixture.source_root, &consumer_state)
+        .expect("prepare consumer interfaces");
+    let compiled = compile_fixture_module(&fixture.dependency, &consumer_state)
+        .expect("compile dependency from separate consumer repository");
+    assert!(
+        compiled.checked_cache_reused,
+        "consumer must reuse the artifact owned by the dependency repository"
+    );
+
+    fs::remove_dir_all(consumer_root).expect("remove consumer repository");
+    fixture.remove();
+}
+
 /// Proves poisoned and interface-only entries cannot execute as implementations.
 #[test]
 fn checked_cache_rejects_poisoned_or_missing_implementation_payloads() {
@@ -251,7 +279,7 @@ fn checked_cache_rejects_poisoned_or_missing_implementation_payloads() {
     fixture.prepare_interfaces();
     assert!(!fixture.compile_dependency().checked_cache_reused);
     let source = fs::read_to_string(&fixture.dependency).expect("read dependency source");
-    let checked_file = checked_cache_file_for_test(&source, &fixture.state)
+    let checked_file = checked_cache_file_for_test(&fixture.dependency, &source, &fixture.state)
         .expect("resolve checked cache payload");
 
     fs::write(&checked_file, b"not checked CoreIR").expect("poison checked payload");
@@ -306,7 +334,8 @@ fn checked_cache_retention_preserves_the_current_reader_under_entry_pressure() {
     fixture.prepare_interfaces();
     assert!(!fixture.compile_dependency().checked_cache_reused);
     let source = fs::read_to_string(&fixture.dependency).unwrap();
-    let checked = checked_cache_file_for_test(&source, &fixture.state).unwrap();
+    let checked =
+        checked_cache_file_for_test(&fixture.dependency, &source, &fixture.state).unwrap();
     let generation = checked.parent().unwrap();
     let entries = generation.parent().unwrap();
     let bucket = entries.parent().unwrap();
@@ -347,7 +376,8 @@ fn checked_cache_retention_errors_are_not_silently_reclassified_as_misses() {
     let fixture = CheckedCacheFixture::new("retention_unowned_file");
     assert!(!fixture.compile_dependency().checked_cache_reused);
     let source = fs::read_to_string(&fixture.dependency).unwrap();
-    let checked = checked_cache_file_for_test(&source, &fixture.state).unwrap();
+    let checked =
+        checked_cache_file_for_test(&fixture.dependency, &source, &fixture.state).unwrap();
     let unowned = checked.parent().unwrap().join("source.terl");
     fs::write(&unowned, b"do not adopt this source").unwrap();
     let result = compile_fixture_module(&fixture.dependency, &fixture.state);
