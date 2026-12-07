@@ -274,12 +274,16 @@ pub(super) fn check_syntax_declared_implements(
     let mut receiver_methods = collect_syntax_receiver_method_signatures(module);
     for signature in receiver_methods.values_mut() {
         signature.params.iter_mut().for_each(|parameter| {
-            *parameter =
-                crate::terlan_hir::qualify_syntax_type_text(parameter, &imported_type_refs);
+            *parameter = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                parameter,
+                &imported_type_refs,
+                &signature.generic_params,
+            );
         });
-        signature.return_type = crate::terlan_hir::qualify_syntax_type_text(
+        signature.return_type = crate::terlan_hir::qualify_syntax_type_text_with_binders(
             &signature.return_type,
             &imported_type_refs,
+            &signature.generic_params,
         );
     }
     let mut inheritance_cache: HashMap<String, Option<HashMap<String, TraitMethodSignature>>> =
@@ -310,7 +314,11 @@ pub(super) fn check_syntax_declared_implements(
                 .type_args
                 .iter()
                 .map(|argument| {
-                    crate::terlan_hir::qualify_syntax_type_text(argument, &imported_type_refs)
+                    crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                        argument,
+                        &imported_type_refs,
+                        type_params,
+                    )
                 })
                 .collect();
 
@@ -436,13 +444,15 @@ fn collect_syntax_positive_trait_impl_keys(
         {
             let implemented_type = declared_type_text(type_name, type_params);
             for trait_ref in implements {
-                let trait_ref_text = crate::terlan_hir::qualify_syntax_type_text(
+                let trait_ref_text = crate::terlan_hir::qualify_syntax_type_text_with_binders(
                     &trait_ref.text,
                     imported_type_refs,
+                    type_params,
                 );
-                let for_type_text = crate::terlan_hir::qualify_syntax_type_text(
+                let for_type_text = crate::terlan_hir::qualify_syntax_type_text_with_binders(
                     &implemented_type,
                     imported_type_refs,
+                    type_params,
                 );
                 let Some(target) = parse_trait_instance_from_text(&trait_ref_text) else {
                     continue;
@@ -457,6 +467,7 @@ fn collect_syntax_positive_trait_impl_keys(
 
         let SyntaxDeclarationPayload::TraitImpl {
             trait_ref,
+            generic_params,
             for_type,
             is_negative: false,
             ..
@@ -465,10 +476,16 @@ fn collect_syntax_positive_trait_impl_keys(
             continue;
         };
 
-        let trait_ref =
-            crate::terlan_hir::qualify_syntax_type_text(&trait_ref.text, imported_type_refs);
-        let for_type =
-            crate::terlan_hir::qualify_syntax_type_text(&for_type.text, imported_type_refs);
+        let trait_ref = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+            &trait_ref.text,
+            imported_type_refs,
+            generic_params,
+        );
+        let for_type = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+            &for_type.text,
+            imported_type_refs,
+            generic_params,
+        );
         let Some(target) = parse_trait_instance_from_text(&trait_ref) else {
             continue;
         };

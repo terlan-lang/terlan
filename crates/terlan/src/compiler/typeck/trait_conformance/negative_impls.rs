@@ -37,6 +37,7 @@ pub(crate) fn check_syntax_negative_trait_impls(
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::TraitImpl {
             trait_ref,
+            generic_params,
             for_type,
             is_negative: true,
             ..
@@ -99,8 +100,11 @@ pub(crate) fn check_syntax_negative_trait_impls(
             });
         }
 
-        let for_type =
-            crate::terlan_hir::qualify_syntax_type_text(&for_type.text, &imported_type_refs);
+        let for_type = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+            &for_type.text,
+            &imported_type_refs,
+            generic_params,
+        );
         let target = ParsedTraitInstance {
             name: target.name,
             type_args: vec![normalize_trait_type_text(&for_type)],
@@ -153,6 +157,7 @@ pub(crate) fn collect_visible_negative_trait_impl_type_args(
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::TraitImpl {
             trait_ref,
+            generic_params,
             for_type,
             is_negative: true,
             ..
@@ -163,8 +168,11 @@ pub(crate) fn collect_visible_negative_trait_impl_type_args(
         let Some(target) = parse_trait_instance_from_text(&trait_ref.text) else {
             continue;
         };
-        let target_text =
-            crate::terlan_hir::qualify_syntax_type_text(&for_type.text, &imported_type_refs);
+        let target_text = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+            &for_type.text,
+            &imported_type_refs,
+            generic_params,
+        );
         if let Some(target_type) = parse_negative_trait_bound_type(&target_text, alias_names) {
             insert_negative_trait_bound_fact(&mut facts, target.name, target_type);
         }
@@ -451,9 +459,16 @@ pub(crate) fn syntax_trait_impl_to_parsed(
     };
 
     (!*is_negative).then_some(())?;
-    let trait_ref =
-        crate::terlan_hir::qualify_syntax_type_text(&trait_ref.text, imported_type_refs);
-    let for_type = crate::terlan_hir::qualify_syntax_type_text(&for_type.text, imported_type_refs);
+    let trait_ref = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+        &trait_ref.text,
+        imported_type_refs,
+        generic_params,
+    );
+    let for_type = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+        &for_type.text,
+        imported_type_refs,
+        generic_params,
+    );
     let target = parse_trait_instance_from_text(&trait_ref)?;
     Some(ParsedTraitImpl {
         target,
@@ -461,7 +476,7 @@ pub(crate) fn syntax_trait_impl_to_parsed(
         for_type: Some(normalize_trait_type_text(&for_type)),
         methods: methods
             .iter()
-            .map(|method| syntax_impl_method_signature(method, imported_type_refs))
+            .map(|method| syntax_impl_method_signature(method, imported_type_refs, generic_params))
             .collect(),
     })
 }
@@ -470,6 +485,7 @@ pub(crate) fn syntax_trait_impl_to_parsed(
 fn syntax_impl_method_signature(
     method: &SyntaxImplMethodOutput,
     imported_type_refs: &HashMap<String, String>,
+    generic_params: &[String],
 ) -> ParsedMethodSignature {
     ParsedMethodSignature {
         name: method.name.clone(),
@@ -477,17 +493,23 @@ fn syntax_impl_method_signature(
             .params
             .iter()
             .map(|param| {
-                normalize_trait_type_text(&crate::terlan_hir::qualify_syntax_type_text(
-                    &param.annotation.text,
-                    imported_type_refs,
-                ))
+                normalize_trait_type_text(
+                    &crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                        &param.annotation.text,
+                        imported_type_refs,
+                        generic_params,
+                    ),
+                )
             })
             .collect(),
         mutable_params: method.params.iter().map(|param| param.is_mutable).collect(),
-        return_type: normalize_trait_type_text(&crate::terlan_hir::qualify_syntax_type_text(
-            &method.return_type.text,
-            imported_type_refs,
-        )),
+        return_type: normalize_trait_type_text(
+            &crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                &method.return_type.text,
+                imported_type_refs,
+                generic_params,
+            ),
+        ),
         span: method.span.into(),
     }
 }
