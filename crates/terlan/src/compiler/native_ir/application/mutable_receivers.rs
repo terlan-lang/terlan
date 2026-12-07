@@ -660,22 +660,9 @@ fn resolve_expr(
             }) else {
                 return Ok(());
             };
-            let method = function.rsplit('.').next().unwrap_or(function);
-            let identity = (method.to_string(), args.len());
-            let qualified_receiver_target = targets.get(&identity).and_then(|candidates| {
-                candidates.iter().find(|target| {
-                    callable_identity(target, module) == *function
-                        || format!("{}.{}", target.module, target.function) == *function
-                })
-            });
-            let stale_receiver_target = qualified_receiver_target
-                .is_some_and(|target| !target_selection::receiver_matches(target, &receiver_type));
-            if stale_receiver_target
-                || (!function.contains('.')
-                    && !functions.contains_key(&(function.clone(), args.len())))
-            {
+            if !function.contains('.') && !functions.contains_key(&(function.clone(), args.len())) {
                 let target = receiver_call_target(
-                    method,
+                    function,
                     &args[1..],
                     type_args,
                     &receiver_type,
