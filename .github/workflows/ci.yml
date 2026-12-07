@@ -784,7 +784,9 @@ jobs:
     name: Compiler support validation
     runs-on: ubuntu-24.04
     if: ${{ needs.changes.outputs.compiler == 'true' && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
-    timeout-minutes: 15
+    # Toolchain restoration takes about two minutes before validation starts.
+    # The validation command owns its separate fifteen-minute hard ceiling.
+    timeout-minutes: 18
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -841,6 +843,9 @@ jobs:
           # this support job replay it.
           TERLAN_HOSTED_AFFECTED_RUST_LANES: skip
           TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip
+          # Full phase tracing emits hundreds of thousands of hosted log lines.
+          # Focused failure reproductions turn it back on when diagnostics need it.
+          TERLAN_HOOK_TIMINGS: "0"
         run: |
           base="$BASE_REVISION"
           if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]] ||
@@ -853,6 +858,7 @@ jobs:
           test -s target/ci/changed-paths.txt
           CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" \
             TERLAN_HOOK_MODE=full \
+            timeout --kill-after=10s 900s \
             bash scripts/git_hooks/check.sh target/ci/changed-paths.txt "$base"
           git diff --exit-code
 
