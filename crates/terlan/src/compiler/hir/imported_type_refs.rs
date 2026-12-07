@@ -267,6 +267,43 @@ pub(crate) fn qualify_syntax_type_text(
     qualified
 }
 
+/// Qualifies imported type heads without rewriting declared generic binders.
+///
+/// Binder names have lexical precedence over imports. Filtering the reference
+/// map before ordinary qualification makes that precedence explicit for every
+/// interface-generation caller and keeps the original text transformation
+/// shared with non-generic declarations.
+pub(crate) fn qualify_syntax_type_text_with_binders(
+    text: &str,
+    imported_type_refs: &HashMap<String, String>,
+    generic_params: &[String],
+) -> String {
+    if generic_params.is_empty() {
+        return qualify_syntax_type_text(text, imported_type_refs);
+    }
+    let binders = generic_params
+        .iter()
+        .filter_map(|param| {
+            let name = param
+                .trim()
+                .trim_start_matches(['-', '+'])
+                .chars()
+                .take_while(|ch| *ch == '_' || ch.is_ascii_alphanumeric())
+                .collect::<String>();
+            (!name.is_empty()).then_some(name)
+        })
+        .collect::<Vec<_>>();
+    let visible = imported_type_refs
+        .iter()
+        .filter(|(name, _)| {
+            let root = name.trim_end_matches('.').split('.').next().unwrap_or(name);
+            !binders.iter().any(|binder| binder == root)
+        })
+        .map(|(name, target)| (name.clone(), target.clone()))
+        .collect();
+    qualify_syntax_type_text(text, &visible)
+}
+
 /// Builds the fully qualified target for one imported type-like reference.
 ///
 /// Inputs:
