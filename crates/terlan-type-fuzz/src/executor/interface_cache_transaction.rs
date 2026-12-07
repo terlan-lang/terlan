@@ -468,17 +468,17 @@ mod tests {
             cases: 22,
             oracle: Oracle::Check,
             out_dir: batch_root.path().join("cases"),
-            case_timeout_ms: 1_000,
-            total_timeout_ms: 10_000,
-            cpu_limit_ms: 1_000,
             ..RunOptions::default()
         };
-        assert!(super::super::artifacts::generate_run(
+        let error = super::super::artifacts::generate_run(
             &options,
             &permissive_compiler(batch_root.path()),
             "test",
         )
-        .unwrap_err()
-        .contains("invalid interface build ended as passed"));
+        .unwrap_err();
+        assert!(
+            error.contains("invalid interface build ended as passed"),
+            "unexpected propagation failure: {error}"
+        );
     }
 }
