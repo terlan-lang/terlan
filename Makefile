@@ -1671,12 +1671,12 @@ binding-shadowing-safety-check:
 
 # Verifies the JSON VM-IR artifact format is fully rejected in favor of native TVM images
 no-tvm-json-runtime-check:
-	$(EXACT_CARGO_TEST) --locked -p terlan --test tvm_transition_rejection -- --exact no_tvm_json_artifact_rejections
+	$(EXACT_CARGO_TEST) --locked -p terlan --test integration tvm_transition_rejection::no_tvm_json_artifact_rejections -- --exact
 
 
 # Verifies the legacy VM-IR interpreter path is fully rejected
 no-vmir-interpreter-check:
-	$(EXACT_CARGO_TEST) --locked -p terlan --test tvm_transition_rejection -- --exact no_vmir_interpreter_rejections
+	$(EXACT_CARGO_TEST) --locked -p terlan --test integration tvm_transition_rejection::no_vmir_interpreter_rejections -- --exact
 
 
 # Verifies every command rejects the runtime fallback and cleans up its legacy sidecars
@@ -1691,7 +1691,7 @@ runtime-aot-only-check:
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::debug::debug_test::native_debug_session_rejects_stale_source_map -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::debug::debug_test::debug_args_reject_runtime_fallback_selection -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::vm::vm_test::vm_native_reload_ignores_renamed_json_and_cleans_legacy_sidecars -- --exact
-	$(RUST_TEST) -p terlan --test tvm_transition_rejection
+	$(RUST_TEST) -p terlan --test integration tvm_transition_rejection::
 
 
 # Runs the quality gate for typed template render mode, including editor link tooling

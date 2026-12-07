@@ -66,10 +66,10 @@ begin_shutdown advance_shutdown_clock charge_child_memory pending_lifecycle_coun
             "Makefile",
             r#"
 vm-supervision-restart-check: vm-supervision-primitives-check
-	bash scripts/run_exact_cargo_test.sh -p terlan --test vm_supervision_runtime product_parent_strategy_restarts_failed_and_sibling_supervisor_subtrees -- --exact
-	bash scripts/run_exact_cargo_test.sh -p terlan --test vm_supervision_runtime product_native_boundary_worker_crash_uses_vm_backoff_and_restart -- --exact
-	bash scripts/run_exact_cargo_test.sh -p terlan --test vm_supervision_runtime product_handler_pool_memory_exhaustion_restarts_the_group -- --exact
-	bash scripts/run_exact_cargo_test.sh -p terlan --test vm_supervision_runtime product_in_flight_shutdown_timeout_cancels_old_actor_and_restarts -- --exact
+	bash scripts/run_exact_cargo_test.sh -p terlan --test integration vm_supervision_runtime::product_parent_strategy_restarts_failed_and_sibling_supervisor_subtrees -- --exact
+	bash scripts/run_exact_cargo_test.sh -p terlan --test integration vm_supervision_runtime::product_native_boundary_worker_crash_uses_vm_backoff_and_restart -- --exact
+	bash scripts/run_exact_cargo_test.sh -p terlan --test integration vm_supervision_runtime::product_handler_pool_memory_exhaustion_restarts_the_group -- --exact
+	bash scripts/run_exact_cargo_test.sh -p terlan --test integration vm_supervision_runtime::product_in_flight_shutdown_timeout_cancels_old_actor_and_restarts -- --exact
 	bash scripts/run_exact_cargo_test.sh -p terlan --bin terlan-vm runtime::vm::actor::tests::actor_relationship_test::actor_unlinked_child_termination_preserves_parent_mailbox_progress -- --exact
 	bash scripts/run_exact_cargo_test.sh -p terlan --bin terlan-vm runtime::vm::supervision::supervision_test::restart_fixtures::supervision_system_starts_child_and_exposes_inspection_snapshot -- --exact
 	bash scripts/run_exact_cargo_test.sh -p terlan --bin terlan-vm runtime::vm::supervision::supervision_test::restart_fixtures::supervision_system_restarts_only_failed_child_for_one_for_one_policy -- --exact

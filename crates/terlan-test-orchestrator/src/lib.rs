@@ -57,6 +57,7 @@ mod selected_compiler;
 mod shutdown;
 mod source_inventory;
 mod suite_inputs;
+mod suite_temporary_root;
 mod test_execution;
 mod test_inventory;
 mod test_program_snapshot;
@@ -314,6 +315,14 @@ pub fn run_cli() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    let temporary_root = match suite_temporary_root::SuiteTemporaryRoot::create(&environment) {
+        Ok(root) => root,
+        Err(error) => {
+            eprintln!("[rust-test-suite] {}: {}", error.outcome, error.detail);
+            return ExitCode::from(1);
+        }
+    };
+    let environment = environment.with_temporary_root(temporary_root.path());
     let test_threads = environment
         .value("TERLAN_TEST_THREADS")
         .and_then(|value| value.into_string().ok())

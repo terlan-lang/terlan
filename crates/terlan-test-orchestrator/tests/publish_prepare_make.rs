@@ -1,8 +1,6 @@
 //! Execute the production preparation recipe with fixture-owned external services.
 #![cfg(unix)]
 
-mod support;
-
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -279,7 +277,7 @@ fn fixture() -> Fixture {
         preparation_goal_guard(&source),
     );
     let recipe =
-        "\t@TERLAN_PREPARE_STAGE=$@ \"$(FIXTURE_CHILD)\" --exact preparation_leaf --nocapture\n";
+        "\t@TERLAN_PREPARE_STAGE=$@ \"$(FIXTURE_CHILD)\" --exact publish_prepare_make::preparation_leaf --nocapture\n";
     for stage in [
         "publish-source-preflight",
         "terlan-compiler-bootstrap",
@@ -304,7 +302,7 @@ fn fixture() -> Fixture {
     make.push_str("release-version-metadata-check source-extension-check terlan-release-promotion-bootstrap: terlan-compiler-bootstrap\n");
     for suffix in ["check", "refresh"] {
         make.push_str(&format!(
-            "release-readiness-attestation-{suffix}:\n\t@TERLAN_PREPARE_STAGE=readiness \"$(FIXTURE_CHILD)\" --exact preparation_leaf --nocapture\nrelease-staged-distribution-verification-{suffix}: release-readiness-attestation-{suffix}\n\t@TERLAN_PREPARE_STAGE=distribution \"$(FIXTURE_CHILD)\" --exact preparation_leaf --nocapture\n"
+            "release-readiness-attestation-{suffix}:\n\t@TERLAN_PREPARE_STAGE=readiness \"$(FIXTURE_CHILD)\" --exact publish_prepare_make::preparation_leaf --nocapture\nrelease-staged-distribution-verification-{suffix}: release-readiness-attestation-{suffix}\n\t@TERLAN_PREPARE_STAGE=distribution \"$(FIXTURE_CHILD)\" --exact publish_prepare_make::preparation_leaf --nocapture\n"
         ));
     }
     make.push_str(

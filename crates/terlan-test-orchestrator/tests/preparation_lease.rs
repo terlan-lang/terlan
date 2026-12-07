@@ -1,8 +1,6 @@
 //! Exercise the actual Make lease wrapper, including inherited kernel locks.
 #![cfg(target_os = "linux")]
 
-mod support;
-
 use std::fs::{self, File};
 use std::io::Write;
 use std::os::unix::fs::{symlink, DirBuilderExt, MetadataExt, PermissionsExt};
@@ -79,7 +77,7 @@ fn fixture() -> Fixture {
         .lines()
         .find(|line| line.starts_with("TERLAN_PREPARATION_OWNER = "))
         .unwrap();
-    fs::write(fixture.0.join("Makefile"), format!("{wrapper}\n.PHONY: a b\na b:\n\t@TERLAN_LEASE_STAGE=$@ $(TERLAN_PREPARATION_OWNER) \"$(FIXTURE_CHILD)\" --exact lease_child --nocapture\n")).unwrap();
+    fs::write(fixture.0.join("Makefile"), format!("{wrapper}\n.PHONY: a b\na b:\n\t@TERLAN_LEASE_STAGE=$@ $(TERLAN_PREPARATION_OWNER) \"$(FIXTURE_CHILD)\" --exact preparation_lease::lease_child --nocapture\n")).unwrap();
     fixture
 }
 
@@ -233,7 +231,7 @@ fn hosted_input_restore_preserves_the_inherited_preparation_descriptor() {
         r#"#!/bin/sh
 set -eu
 test "$*" = 'rev-parse HEAD'
-TERLAN_LEASE_STAGE=download-git "$FIXTURE_CHILD" --exact lease_child >/dev/null
+TERLAN_LEASE_STAGE=download-git "$FIXTURE_CHILD" --exact preparation_lease::lease_child >/dev/null
 printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
 "#,
     )

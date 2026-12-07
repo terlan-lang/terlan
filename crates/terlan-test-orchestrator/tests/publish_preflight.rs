@@ -1,8 +1,6 @@
 //! Run the production publication preflight against disposable local Git remotes.
 #![cfg(unix)]
 
-mod support;
-
 use std::fs;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};

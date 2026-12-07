@@ -26,7 +26,7 @@ tvm-native-image-format-check: terlan-vm-artifact-format-check
 # Checks the direct AOT backend and native-image transitions on the local shard
 tvm-direct-aot-backend-check: terlan-vm-artifact-format-check
 	$(RUST_TEST) -p terlan --lib runtime::vm::pure_native::direct_backend::direct_backend_test
-	$(EXACT_CARGO_TEST) --locked -p terlan --test direct_aot_local_shard native_image_transitions_execute_on_the_local_shard -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --test integration direct_aot_local_shard::native_image_transitions_execute_on_the_local_shard -- --exact
 
 
 # Checks native-IR lowering coverage via Rust tests
@@ -92,7 +92,7 @@ tvm-aot-typed-lifecycle-check:
 
 # Checks managed continuation handling via the AOT continuation test suite
 tvm-aot-managed-continuation-check:
-	$(RUST_TEST) -p terlan --test managed_continuation_aot
+	$(RUST_TEST) -p terlan --test integration managed_continuation_aot::
 
 
 # Checks that parked native continuations remain thread-neutral and Send/Sync
@@ -113,7 +113,7 @@ tvm-aot-multicore-readiness-check: tvm-aot-thread-neutral-continuation-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::memory::memory_test::limits_and_accounting::memory_accounted_mailbox_send_receive_and_pressure_are_atomic -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::vm::actor::tests::actor_test::actor_message_wakeup_is_deduplicated_and_missing_target_is_side_effect_free -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib runtime::native_image::managed::managed_test::actor_local_collection_budget_cannot_pause_or_mutate_another_heap -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --test direct_aot_local_shard native_image_transitions_execute_on_the_local_shard -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --test integration direct_aot_local_shard::native_image_transitions_execute_on_the_local_shard -- --exact
 	@rg -q 'struct PureNativeExecutionContext' crates/terlan/src/runtime/vm/pure_native.rs
 	@rg -q 'struct PureNativeExecutionRuntime' crates/terlan/src/runtime/vm/pure_native/execution_runtime.rs
 	@rg -q 'continuations: BTreeMap<u64, PendingNativeContinuation>' crates/terlan/src/runtime/vm/pure_native/execution_runtime.rs
@@ -380,7 +380,7 @@ tvm-native-image-loader-check: tvm-direct-aot-backend-check
 
 # Checks the native-image loader rejects unsupported transitions
 tvm-aot-consumer-check: tvm-native-image-loader-check
-	$(RUST_TEST) -p terlan --test tvm_transition_rejection
+	$(RUST_TEST) -p terlan --test integration tvm_transition_rejection::
 
 
 # Checks that the test command consumes native images without evaluator fallback
@@ -932,8 +932,8 @@ tvm-aot-http-checked-coreir-reference-record: | terlan-benchmark-release-bootstr
 tvm-single-image-artifact-check: tvm-native-image-format-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::build::vm_artifact::native_cache_test::native_cache_rejects_poisoned_keys_target_drift_and_incomplete_publications -- --exact
 	$(RUST_TEST) -p terlan --lib commands::build::vm_artifact::native_reuse::native_reuse_test
-	$(EXACT_CARGO_TEST) --locked -p terlan --test direct_aot_package package_build_emits_one_tvm_image_with_qualified_module_exports -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --test direct_aot_cache native_aot_cache_verifies_and_recovers_every_required_file -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --test integration direct_aot_package::package_build_emits_one_tvm_image_with_qualified_module_exports -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --test integration direct_aot_cache::native_aot_cache_verifies_and_recovers_every_required_file -- --exact
 
 
 # Verifies native build policy selection and incremental image cache reuse
@@ -942,13 +942,13 @@ tvm-aot-compilation-time-check: tvm-single-image-artifact-check
 	$(RUST_TEST) -p terlan --lib compiler::native_ir::codegen_policy_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::build::build_test::tests::args_test::parse_build_args_selects_explicit_native_release_policy -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::build::build_test::tests::args_test::build_command_rejects_release_policy_for_non_vm_target -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --test direct_aot_cache native_codegen_policies_publish_and_reuse_distinct_cache_entries -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --test integration direct_aot_cache::native_codegen_policies_publish_and_reuse_distinct_cache_entries -- --exact
 	$(RUST_TEST) -p terlan --lib commands::build::vm_artifact::parallel_compile_test
 	$(RUST_TEST) -p terlan --lib commands::build::source_roots_test
 	$(RUST_TEST) -p terlan --lib commands::build::vm_artifact::checked_cache_test
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib commands::build::build_test::tests::parallel_compilation_test::parallel_frontend_compilation_preserves_one_application_link -- --exact
-	$(POLICY_CARGO_TEST) --locked --release -p terlan --test direct_aot_cache vm_aot_timings_report_compile_and_native_artifact_phases -- --exact
-	$(POLICY_CARGO_TEST) --locked --release -p terlan --test direct_aot_cache unchanged_repl_generation_reuses_native_image_without_relinking -- --exact
+	$(POLICY_CARGO_TEST) --locked --release -p terlan --test integration direct_aot_cache::vm_aot_timings_report_compile_and_native_artifact_phases -- --exact
+	$(POLICY_CARGO_TEST) --locked --release -p terlan --test integration direct_aot_cache::unchanged_repl_generation_reuses_native_image_without_relinking -- --exact
 
 .PHONY: tvm-aot-shard-ownership-check
 # Verifies execution shards own actor state locally with no global locks or worker transport
@@ -1104,7 +1104,7 @@ tvm-aot-runtime-transition-focused-check: tvm-native-image-format-check
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_process_test::syntax_output_lowering_canonicalizes_process_receive_int_transition -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_process_test::syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions -- --exact
 	$(EXACT_CARGO_TEST) --locked -p terlan --lib compiler::typeck::core_intrinsic_process_test::syntax_output_lowering_keeps_entry_operation_and_erases_value_descriptors -- --exact
-	$(EXACT_CARGO_TEST) --locked -p terlan --test direct_aot_local_shard native_image_transitions_execute_on_the_local_shard -- --exact
+	$(EXACT_CARGO_TEST) --locked -p terlan --test integration direct_aot_local_shard::native_image_transitions_execute_on_the_local_shard -- --exact
 
 
 # Runs the quality gate for the native worker runtime
@@ -1119,10 +1119,10 @@ vm-io-reactor-runtime-check: vm-native-worker-runtime-check no-default-tokio-run
 
 # Verifies supervisor restart strategies handle crashes, backpressure, and shutdown deadlines
 vm-supervision-restart-check: vm-supervision-primitives-check vm-timer-deadline-check
-	$(EXACT_CARGO_TEST) -p terlan --test vm_supervision_runtime product_parent_strategy_restarts_failed_and_sibling_supervisor_subtrees -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --test vm_supervision_runtime product_native_boundary_worker_crash_uses_vm_backoff_and_restart -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --test vm_supervision_runtime product_handler_pool_memory_exhaustion_restarts_the_group -- --exact
-	$(EXACT_CARGO_TEST) -p terlan --test vm_supervision_runtime product_in_flight_shutdown_timeout_cancels_old_actor_and_restarts -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --test integration vm_supervision_runtime::product_parent_strategy_restarts_failed_and_sibling_supervisor_subtrees -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --test integration vm_supervision_runtime::product_native_boundary_worker_crash_uses_vm_backoff_and_restart -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --test integration vm_supervision_runtime::product_handler_pool_memory_exhaustion_restarts_the_group -- --exact
+	$(EXACT_CARGO_TEST) -p terlan --test integration vm_supervision_runtime::product_in_flight_shutdown_timeout_cancels_old_actor_and_restarts -- --exact
 	$(RUST_TEST) -p terlan --lib runtime::vm::supervision::source::source_test
 	$(TERLC) test tests/language/VmSupervisorPolicyTest.terl tests/language/VmSupervisorRuntimeTest.terl
 	$(EXACT_CARGO_TEST) -p terlan --lib runtime::vm::actor::tests::actor_relationship_test::actor_unlinked_child_termination_preserves_parent_mailbox_progress -- --exact

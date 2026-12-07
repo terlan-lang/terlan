@@ -8,7 +8,7 @@ use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use terlan_process_owner::ProcessControl;
 
-mod support;
+use crate::support;
 
 #[cfg(target_os = "linux")]
 #[path = "hosted_release_make/download_scratch.rs"]

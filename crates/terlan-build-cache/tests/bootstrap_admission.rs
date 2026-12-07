@@ -9,7 +9,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-mod support;
+use crate::support;
 
 struct Fixture(PathBuf);
 impl Drop for Fixture {

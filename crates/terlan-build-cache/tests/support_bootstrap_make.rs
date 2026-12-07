@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use terlan_process_owner::{OwnedChild, ProcessControl};
 
-mod support;
+use crate::support;
 
 struct Fixture(PathBuf);
 

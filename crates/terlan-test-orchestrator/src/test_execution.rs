@@ -132,7 +132,7 @@ pub(super) fn run(
             launched,
         );
     }
-    let mut command = environment.test_command(executable);
+    let mut command = environment.temporary_test_command(executable);
     let doctests = phase.args.contains(&"--doc");
     if let (Some(_), Some(expected)) = (phase.shard, expected.as_ref()) {
         command
@@ -256,7 +256,7 @@ fn run_exact_harness(
     control: ProcessControl<'_>,
     launched: &mut dyn FnMut(u32) -> Result<(), String>,
 ) -> Result<Vec<u8>, PhaseFailure> {
-    let mut command = environment.test_command(executable);
+    let mut command = environment.temporary_test_command(executable);
     command.args(expected.passed.iter().chain(&expected.ignored));
     if phase.args.contains(&"--ignored") {
         command.arg("--ignored");

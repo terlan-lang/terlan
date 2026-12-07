@@ -78,7 +78,9 @@ echo 'running 1 test'
                 if target == "lalrpop-parser-parity-check" {
                     assert!(call.ends_with("compiler::syntax:: -- --test-threads=1"));
                 } else {
-                    assert!(call.contains("--release -p terlan --test direct_aot_cache"));
+                    assert!(
+                        call.contains("--release -p terlan --test integration direct_aot_cache::")
+                    );
                     assert!(call.ends_with("-- --exact"));
                 }
             }

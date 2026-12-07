@@ -1268,9 +1268,9 @@ while IFS= read -r lane; do
       ;;
     bootstrap)
       if [[ $(uname -s) == Linux ]]; then
-        cargo test --profile dev --locked -p terlan-build-cache --test support_bootstrap_make
-        cargo test --profile dev --locked -p terlan-test-orchestrator --test hosted_release_make
-        cargo test --profile dev --locked -p terlan-test-orchestrator --test publish_preflight
+        cargo test --profile dev --locked -p terlan-build-cache --test integration support_bootstrap_make::
+        cargo test --profile dev --locked -p terlan-test-orchestrator --test integration hosted_release_make::
+        cargo test --profile dev --locked -p terlan-test-orchestrator --test integration publish_preflight::
       else
         echo 'pre-commit: Linux bootstrap integration tests require a Linux host'
       fi

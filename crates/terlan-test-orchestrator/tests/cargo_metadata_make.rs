@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use terlan_process_owner::ProcessControl;
 
-mod support;
+use crate::support;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
