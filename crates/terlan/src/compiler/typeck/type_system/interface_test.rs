@@ -1,4 +1,5 @@
 use super::*;
+use crate::terlan_hir::ParamSignature;
 
 #[test]
 fn provider_local_aliases_keep_precedence_with_ambiguous_dependency_names() {
@@ -145,4 +146,47 @@ fn signature_expansion_preserves_generic_ids_and_dependency_environments() {
     )]);
     let other = InterfaceSignatureContext::new(&interface, &other_aliases);
     assert_eq!(other.parse(&signature).unwrap().ret, Type::Bool);
+}
+
+#[test]
+fn constructor_generic_binder_shadows_global_alias() {
+    let interface = ModuleInterface {
+        module: "provider.GenericValue".into(),
+        ..Default::default()
+    };
+    let signature = ConstructorSignature {
+        name: "GenericValue".into(),
+        type_params: vec!["State".into()],
+        params: vec![ParamSignature {
+            name: "value".into(),
+            annotation: "State".into(),
+            is_mutable: false,
+            default: None,
+            default_text: None,
+        }],
+        vararg: None,
+        return_type: "State".into(),
+        body: "value".into(),
+        min_arity: 1,
+        varargs: false,
+        public: true,
+        docs: Vec::new(),
+    };
+    let aliases = HashMap::from([(
+        "std.vm.Fault.State".into(),
+        TypeAlias {
+            params: Vec::new(),
+            param_variance: Vec::new(),
+            bounds: Vec::new(),
+            constructor_param_names: Vec::new(),
+            body: Type::LiteralAtom("fault_state".into()),
+            is_opaque: false,
+        },
+    )]);
+
+    let schemes = parse_interface_constructor_schemes(Some(&[signature]), &interface, &aliases)
+        .expect("public constructor scheme");
+
+    assert_eq!(schemes[0].fixed_params, vec![Type::Var(0)]);
+    assert_eq!(schemes[0].ret, Type::Var(0));
 }
