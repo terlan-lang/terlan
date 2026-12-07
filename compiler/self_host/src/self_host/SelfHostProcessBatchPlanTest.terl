@@ -24,3 +24,17 @@ pub single_worker_receives_the_complete_shard(): Bool ->
 @test
 pub uneven_process_batches_never_exceed_worker_limit(): Bool ->
     SelfHostProcessBatchPlan.width(397, 8) == 50.
+
+@test
+pub sorted_work_is_distributed_across_process_shards(): Bool ->
+    case SelfHostProcessBatchPlan.shards([1, 2, 3, 4, 5, 6, 7, 8], 3) {
+        [[1, 4, 7], [2, 5, 8], [3, 6]] -> true;
+        _ -> false
+    }.
+
+@test
+pub process_shards_reject_invalid_worker_limits(): Bool ->
+    case SelfHostProcessBatchPlan.shards([1, 2], 0) {
+        [] -> true;
+        _ -> false
+    }.
