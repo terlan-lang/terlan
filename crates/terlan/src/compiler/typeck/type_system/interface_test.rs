@@ -1,5 +1,6 @@
 use super::*;
 use crate::terlan_hir::ParamSignature;
+use crate::terlan_syntax::span::Span;
 
 #[test]
 fn provider_local_aliases_keep_precedence_with_ambiguous_dependency_names() {
@@ -189,4 +190,38 @@ fn constructor_generic_binder_shadows_global_alias() {
 
     assert_eq!(schemes[0].fixed_params, vec![Type::Var(0)]);
     assert_eq!(schemes[0].ret, Type::Var(0));
+}
+
+#[test]
+fn symbol_generic_ids_follow_declared_order() {
+    let parameter = |name: &str, annotation: &str| ParamSignature {
+        name: name.into(),
+        annotation: annotation.into(),
+        is_mutable: false,
+        default: None,
+        default_text: None,
+    };
+    let symbol = FunctionSymbol {
+        name: "transition".into(),
+        arity: 2,
+        generic_params: vec!["State".into(), "Observation".into()],
+        params: vec![
+            parameter("observation", "Observation"),
+            parameter("state", "State"),
+        ],
+        return_type: "State".into(),
+        generic_bounds: Vec::new(),
+        receiver_method: false,
+        receiver_mutable: false,
+        public: true,
+        exported: true,
+        pure: true,
+        docs: Vec::new(),
+        span: Span::new(0, 0),
+    };
+
+    let scheme = parse_symbol_scheme(&symbol).expect("generic symbol scheme");
+
+    assert_eq!(scheme.params, vec![Type::Var(1), Type::Var(0)]);
+    assert_eq!(scheme.ret, Type::Var(0));
 }
