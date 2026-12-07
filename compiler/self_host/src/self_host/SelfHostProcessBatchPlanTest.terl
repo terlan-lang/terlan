@@ -10,13 +10,17 @@ pub invalid_process_batch_inputs_are_rejected(): Bool ->
     SelfHostProcessBatchPlan.width(0, 4) == 0 and SelfHostProcessBatchPlan.width(4, 0) == 0.
 
 @test
-pub small_process_batches_use_one_job(): Bool ->
+pub one_job_per_worker_uses_single_job_shards(): Bool ->
     SelfHostProcessBatchPlan.width(4, 4) == 1.
 
 @test
-pub oversubscribed_process_batches_remain_independent(): Bool ->
-    SelfHostProcessBatchPlan.width(5, 2) == 1.
+pub oversubscribed_process_batches_are_balanced(): Bool ->
+    SelfHostProcessBatchPlan.width(5, 2) == 3.
 
 @test
-pub single_worker_processes_one_job_at_a_time(): Bool ->
-    SelfHostProcessBatchPlan.width(20, 1) == 1.
+pub single_worker_receives_the_complete_shard(): Bool ->
+    SelfHostProcessBatchPlan.width(20, 1) == 20.
+
+@test
+pub uneven_process_batches_never_exceed_worker_limit(): Bool ->
+    SelfHostProcessBatchPlan.width(397, 8) == 50.

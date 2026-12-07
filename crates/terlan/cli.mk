@@ -1391,10 +1391,11 @@ self-host-phase4-batch-evidence:
 		compiler/self_host/scripts/stage_evidence_batch.sh "$(SOURCES_MANIFEST)" "$(OUTPUT)"
 
 .PHONY: self-host-phase5-core-ir-evidence
-self-host-phase5-core-ir-evidence: target/debug/terlan-self-host-parity target/debug/terlan-self-host-abi1
+self-host-phase5-core-ir-evidence: self-host-phase8-bootstrap-evidence target/debug/terlan-self-host-parity target/debug/terlan-self-host-abi1
+	@test -x "$(TERLAN_SELF_HOST_AUTHORITY_IMAGE)"
 	@compiler/self_host/scripts/phase5_core_ir_evidence.sh \
-		"$(TERLAN_SELF_HOST_IMAGE)" \
-		target/quality/self-host/package/interfaces.manifest \
+		"$(TERLAN_SELF_HOST_AUTHORITY_IMAGE)" \
+		target/bootstrap/terlc2/package/interfaces.manifest \
 		target/quality/self-host/evidence/phase5/core-ir
 
 .PHONY: self-host-core-ir-differential-check
@@ -1418,9 +1419,10 @@ self-host-closure-lowering-check: self-host-phase5-core-ir-evidence
 	@rg -q '^multi_capture[[:space:]]+3$$' target/quality/self-host/evidence/phase5/core-ir/summary.tsv
 
 .PHONY: self-host-actor-lowering-check
-self-host-actor-lowering-check:
+self-host-actor-lowering-check: self-host-phase8-bootstrap-evidence
+	@test -x "$(TERLAN_SELF_HOST_AUTHORITY_IMAGE)"
 	@compiler/self_host/scripts/phase5_actor_continuation_evidence.sh \
-		"$(TERLAN_SELF_HOST_IMAGE)" \
+		"$(TERLAN_SELF_HOST_AUTHORITY_IMAGE)" \
 		target/quality/self-host/evidence/phase5/actor-lowering
 
 .PHONY: self-host-phase5-implemented-gates-check
@@ -1518,6 +1520,7 @@ self-host-fast-check:
 
 SELF_HOST_RELEASE_BOOTSTRAP_STAMP := target/quality/self-host/release-bootstrap.stamp
 SELF_HOST_RELEASE_BOOTSTRAP_INPUTS := Cargo.toml Cargo.lock rust-toolchain.toml $(shell find crates std -type f \( -name '*.rs' -o -name 'Cargo.toml' \) -print)
+TERLAN_SELF_HOST_AUTHORITY_IMAGE ?= target/bootstrap/terlc2/bin/terlan-self-host
 
 .PHONY: self-host-release-bootstrap
 self-host-release-bootstrap: $(SELF_HOST_RELEASE_BOOTSTRAP_STAMP)
@@ -1539,7 +1542,8 @@ $(SELF_HOST_RELEASE_BOOTSTRAP_STAMP):
 
 .PHONY: self-host-phase8-bootstrap-evidence
 self-host-phase8-bootstrap-evidence: self-host-release-bootstrap target/debug/terlan-self-host-core-image
-	@compiler/self_host/scripts/fast_native_seed_image.sh target/quality/self-host
+	@TERLAN_SELF_HOST_TRACE=1 \
+		compiler/self_host/scripts/fast_native_seed_image.sh target/quality/self-host
 	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
 		compiler/self_host/scripts/bootstrap_stages.sh
 
@@ -1582,7 +1586,8 @@ self-host-release-corpus-check: self-host-phase8-bootstrap-evidence target/debug
 
 .PHONY: self-host-phase8-bootstrap-resilience-evidence
 self-host-phase8-bootstrap-resilience-evidence: self-host-release-bootstrap target/debug/terlan-self-host-core-image
-	@compiler/self_host/scripts/fast_native_seed_image.sh target/quality/self-host
+	@TERLAN_SELF_HOST_TRACE=1 \
+		compiler/self_host/scripts/fast_native_seed_image.sh target/quality/self-host
 	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
 		compiler/self_host/scripts/phase8_bootstrap_resilience.sh
 
@@ -1626,7 +1631,7 @@ self-host-production-evidence-materialize: \
 	target/debug/terlan-self-host-core-object \
 	target/debug/terlan-self-host-native \
 	target/release/terlan-vm
-	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_AUTHORITY_IMAGE)" \
 		compiler/self_host/scripts/materialize_production_evidence.sh
 
 .PHONY: self-host-authority-transfer-check
@@ -1647,9 +1652,9 @@ self-host-authority-transfer-check: \
 	target/debug/terlan-self-host-core-object \
 	target/debug/terlan-self-host-native \
 	target/release/terlan-vm
-	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_AUTHORITY_IMAGE)" \
 		compiler/self_host/scripts/materialize_production_evidence.sh
-	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_AUTHORITY_IMAGE)" \
 		compiler/self_host/scripts/production_authority.sh \
 		target/quality/self-host/package/sources.manifest
 

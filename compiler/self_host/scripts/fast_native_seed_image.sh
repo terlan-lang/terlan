@@ -28,6 +28,11 @@ cache=${TERLAN_SELF_HOST_BUILD_CACHE:-$repo_root/target/cache/terlan-self-host/c
 source_root="$repo_root/compiler/self_host/src/self_host"
 generated_root="$project/src/self_host"
 entry_profile=${TERLAN_SELF_HOST_ENTRY_PROFILE:-package}
+trace=${TERLAN_SELF_HOST_TRACE:-1}
+if [[ $trace != 0 && $trace != 1 ]]; then
+    printf 'TERLAN_SELF_HOST_TRACE must be 0 or 1\n' >&2
+    exit 2
+fi
 if [[ -n ${TERLAN_SELF_HOST_SELECTIVE_STAGING+x} ]]; then
     selective_staging=$TERLAN_SELF_HOST_SELECTIVE_STAGING
 elif [[ $entry_profile == full ]]; then
@@ -230,7 +235,7 @@ environment=("TERLAN_VM=$runtime" "TERLAN_VM_RUNNER=$runtime")
 if [[ ${TERLAN_SELF_HOST_LOW_MEMORY:-0} == 1 ]]; then
     environment+=("TERLAN_BUILD_LOW_MEMORY=1")
 fi
-if [[ ${TERLAN_SELF_HOST_TRACE:-0} == 1 ]]; then
+if [[ $trace == 1 ]]; then
     compiler_args=(--timings "${compiler_args[@]}")
     environment+=("TERLAN_NATIVE_AOT_TIMINGS=1" "TERLAN_NATIVE_AOT_PROFILE_TRACE=1")
 fi

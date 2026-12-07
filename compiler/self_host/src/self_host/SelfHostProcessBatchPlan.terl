@@ -6,11 +6,11 @@ module self_host.SelfHostProcessBatchPlan.
 import std.core.Int.
 
 /**
- * Keeps every process independently publishable and restartable.
+ * Balances all jobs across at most worker_limit independently validated shards.
  */
 @pure
 pub width(job_count: Int, worker_limit: Int): Int ->
     if {
         job_count <= 0 or worker_limit <= 0 -> 0;
-        true -> 1
+        true -> (job_count + worker_limit - 1) / worker_limit
     }.
