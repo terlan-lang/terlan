@@ -215,6 +215,22 @@ pub(crate) fn memory_fields() -> String {
     memory_fields_for(terlan_native_planning::process_memory())
 }
 
+/// Formats one optional compiler phase boundary with stable resource fields.
+pub(crate) fn timing_line(
+    enabled: bool,
+    prefix: &str,
+    phase: &str,
+    elapsed_ms: u128,
+    total_ms: u128,
+) -> Option<String> {
+    enabled.then(|| {
+        format!(
+            "{prefix}.{phase}: +{elapsed_ms}ms total={total_ms}ms {}",
+            memory_fields()
+        )
+    })
+}
+
 fn memory_fields_for(memory: terlan_native_planning::ProcessMemory) -> String {
     let mib = |bytes: Option<u64>| {
         bytes.map_or_else(

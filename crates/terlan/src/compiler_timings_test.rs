@@ -88,3 +88,15 @@ fn memory_fields_are_stable_for_available_and_missing_samples() {
     );
     assert!(super::memory_fields().starts_with("rss="));
 }
+
+#[test]
+fn timing_lines_are_optional_and_always_report_memory() {
+    assert_eq!(
+        super::timing_line(false, "terlc timing: typecheck", "body", 3, 5),
+        None
+    );
+    let line = super::timing_line(true, "terlc native-aot: application", "closure", 13, 21)
+        .expect("enabled timing line");
+    assert!(line.starts_with("terlc native-aot: application.closure: +13ms total=21ms rss="));
+    assert!(line.contains(" peak-rss="));
+}

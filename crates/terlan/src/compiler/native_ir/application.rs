@@ -124,15 +124,17 @@ impl ApplicationLoweringTimings {
 
     fn mark(&mut self, phase: &str) {
         crate::compiler_timings::phase_completed(format!("native-application.after.{phase}"));
-        if self.enabled {
-            let now = Instant::now();
-            eprintln!(
-                "terlc native-aot: application.{phase}: +{}ms total={}ms",
-                now.duration_since(self.previous).as_millis(),
-                now.duration_since(self.started).as_millis(),
-            );
-            self.previous = now;
+        let now = Instant::now();
+        if let Some(line) = crate::compiler_timings::timing_line(
+            self.enabled,
+            "terlc native-aot: application",
+            phase,
+            now.duration_since(self.previous).as_millis(),
+            now.duration_since(self.started).as_millis(),
+        ) {
+            eprintln!("{line}");
         }
+        self.previous = now;
     }
 }
 
