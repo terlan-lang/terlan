@@ -30,7 +30,7 @@ pub(super) fn check_trait_impl_methods(
             &method.name,
             trait_inheritance_cache,
         );
-        let scheme = function_decl_to_scheme(
+        let Some(scheme) = function_decl_to_scheme(
             &method
                 .params
                 .iter()
@@ -45,7 +45,14 @@ pub(super) fn check_trait_impl_methods(
                 imported_type_aliases: ctx.imported_type_aliases,
                 local_aliases: ctx.local_aliases,
             },
-        );
+        ) else {
+            diagnostics.push(Diagnostic {
+                span: method.span.into(),
+                message: format!("invalid type signature for impl method {}", method.name),
+                severity: DiagSeverity::Error,
+            });
+            continue;
+        };
 
         check_callable_alias_implications(
             &method.params,

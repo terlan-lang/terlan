@@ -146,7 +146,7 @@ pub(crate) fn infer_trait_method_call_from_current_bounds(
         }
 
         let bounds: Vec<FunctionBound> =
-            parse_generic_bounds(&method_sig.generic_bounds, &method_vars, ctx.alias_names)
+            parse_generic_bounds(&method_sig.generic_bounds, &method_vars, ctx.alias_names)?
                 .into_iter()
                 .map(|method_bound| FunctionBound {
                     trait_name: method_bound.trait_name,

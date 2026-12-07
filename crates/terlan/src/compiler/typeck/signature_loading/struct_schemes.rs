@@ -54,7 +54,10 @@ pub(in super::super) fn collect_imported_struct_schemes(
             // layout or a Dynamic stand-in for an invalid field annotation.
             continue;
         };
-        let bounds = parse_structural_implication_bounds(generic_params, &vars, alias_names);
+        let Some(bounds) = parse_structural_implication_bounds(generic_params, &vars, alias_names)
+        else {
+            continue;
+        };
 
         out.insert(
             local_name.clone(),
@@ -104,8 +107,7 @@ pub(in super::super) fn collect_syntax_struct_schemes(
                     environment.alias_names,
                     &mut vars,
                     &mut next_var,
-                )
-                .unwrap_or(Type::Dynamic);
+                )?;
                 let ty = expand_imported_aliases_except_named(
                     &ty,
                     environment.imported_type_aliases,
@@ -113,11 +115,17 @@ pub(in super::super) fn collect_syntax_struct_schemes(
                     environment.local_aliases,
                 );
                 let ty = qualify_type_names(&ty, environment.imported_type_names);
-                (field.name.clone(), ty)
+                Some((field.name.clone(), ty))
             })
-            .collect();
-        let bounds =
-            parse_structural_implication_bounds(generic_params, &vars, environment.alias_names);
+            .collect::<Option<Vec<_>>>();
+        let Some(fields) = fields else {
+            continue;
+        };
+        let Some(bounds) =
+            parse_structural_implication_bounds(generic_params, &vars, environment.alias_names)
+        else {
+            continue;
+        };
 
         out.insert(
             name.clone(),

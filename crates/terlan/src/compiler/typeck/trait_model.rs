@@ -925,23 +925,28 @@ fn collect_trait_method_candidates(
             continue;
         }
 
-        let mut specialized_bounds: Vec<FunctionBound> =
+        let Some(parsed_bounds) =
             parse_generic_bounds(&method_sig.generic_bounds, &method_vars, alias_names)
-                .into_iter()
-                .map(|bound| FunctionBound {
-                    trait_name: bound.trait_name,
-                    trait_args: bound
-                        .trait_args
-                        .into_iter()
-                        .map(|arg| substitute_type_vars(&arg, &substitution))
-                        .collect(),
-                })
-                .collect();
-        specialized_bounds.extend(parse_structural_implication_bounds(
-            &impl_decl.generic_params,
-            &arg_vars,
-            alias_names,
-        ));
+        else {
+            continue;
+        };
+        let mut specialized_bounds: Vec<FunctionBound> = parsed_bounds
+            .into_iter()
+            .map(|bound| FunctionBound {
+                trait_name: bound.trait_name,
+                trait_args: bound
+                    .trait_args
+                    .into_iter()
+                    .map(|arg| substitute_type_vars(&arg, &substitution))
+                    .collect(),
+            })
+            .collect();
+        let Some(structural_bounds) =
+            parse_structural_implication_bounds(&impl_decl.generic_params, &arg_vars, alias_names)
+        else {
+            continue;
+        };
+        specialized_bounds.extend(structural_bounds);
 
         let specialized = FunctionScheme {
             skip_inference: Vec::new(),

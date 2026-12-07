@@ -215,9 +215,11 @@ pub(super) fn imported_type_aliases(resolved: &ResolvedModule) -> HashMap<String
                 .iter()
                 .chain(interface.opaque_types.iter())
             {
-                aliases
-                    .entry(name.clone())
-                    .or_insert_with(|| interface_identity_type_alias(interface, name));
+                if !aliases.contains_key(name) {
+                    if let Some(alias) = interface_identity_type_alias(interface, name) {
+                        aliases.insert(name.clone(), alias);
+                    }
+                }
             }
             aliases
                 .into_iter()
@@ -244,9 +246,11 @@ pub(super) fn imported_type_aliases(resolved: &ResolvedModule) -> HashMap<String
             .chain(interface.opaque_types.iter())
         {
             let qualified_name = format!("{}.{}", interface.module, name);
-            aliases
-                .entry(qualified_name)
-                .or_insert_with(|| interface_identity_type_alias(interface, name));
+            if !aliases.contains_key(&qualified_name) {
+                if let Some(alias) = interface_identity_type_alias(interface, name) {
+                    aliases.insert(qualified_name, alias);
+                }
+            }
         }
     }
     for (local_name, imported) in &resolved.imported_types {
@@ -254,10 +258,9 @@ pub(super) fn imported_type_aliases(resolved: &ResolvedModule) -> HashMap<String
             continue;
         };
         if interface.opaque_types.contains(&imported.source_name) {
-            aliases.insert(
-                local_name.clone(),
-                interface_identity_type_alias(interface, &imported.source_name),
-            );
+            if let Some(alias) = interface_identity_type_alias(interface, &imported.source_name) {
+                aliases.insert(local_name.clone(), alias);
+            }
             continue;
         }
         let interface_aliases = interface_type_aliases(interface);
@@ -331,7 +334,7 @@ fn normalize_imported_provider_alias(
 ///   `std.collections.Iterator.Iterator[T]` into an identity alias. This lets
 ///   import-erased interface summaries resolve globally unique type names
 ///   without exposing or expanding the provider representation.
-fn interface_identity_type_alias(interface: &ModuleInterface, name: &str) -> TypeAlias {
+fn interface_identity_type_alias(interface: &ModuleInterface, name: &str) -> Option<TypeAlias> {
     let generic_params = interface.type_params.get(name).cloned().unwrap_or_default();
     let params = generic_params
         .iter()
@@ -347,10 +350,10 @@ fn interface_identity_type_alias(interface: &ModuleInterface, name: &str) -> Typ
         &generic_params,
         &vars,
         &interface_type_names(interface),
-    );
+    )?;
     let body_args = params.iter().map(|param| Type::Var(*param)).collect();
 
-    TypeAlias {
+    Some(TypeAlias {
         param_variance: interface
             .type_params
             .get(name)
@@ -365,7 +368,7 @@ fn interface_identity_type_alias(interface: &ModuleInterface, name: &str) -> Typ
         },
         constructor_param_names: Vec::new(),
         is_opaque: true,
-    }
+    })
 }
 
 /// Collects module-name aliases available to remote-call type inference.
@@ -717,21 +720,27 @@ pub(super) fn collect_syntax_type_aliases(
                 next_var += 1;
             }
 
-            let body = normalize_union(
-                variants
-                    .iter()
-                    .filter_map(|variant| {
-                        parse_type_expr(&variant.text, &alias_names, &mut vars, &mut next_var)
-                    })
-                    .collect(),
-            );
+            let Some(parsed_variants) = variants
+                .iter()
+                .map(|variant| {
+                    parse_type_expr(&variant.text, &alias_names, &mut vars, &mut next_var)
+                })
+                .collect::<Option<Vec<_>>>()
+            else {
+                continue;
+            };
+            let body = normalize_union(parsed_variants);
+            let Some(bounds) = parse_structural_implication_bounds(params, &vars, &alias_names)
+            else {
+                continue;
+            };
 
             aliases.insert(
                 name.clone(),
                 TypeAlias {
                     params: type_params,
                     param_variance: type_param_variances(params),
-                    bounds: parse_structural_implication_bounds(params, &vars, &alias_names),
+                    bounds,
                     body,
                     constructor_param_names: alias_constructor_param_names_from_variants(
                         &variants
