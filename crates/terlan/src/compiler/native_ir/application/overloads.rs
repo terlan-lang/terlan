@@ -9,7 +9,10 @@ mod callable_lookup;
 mod selected_imports;
 mod trait_methods;
 mod type_scoring;
-use callable_lookup::{local_overload_candidates, lookup_call_return};
+use callable_lookup::{
+    collect_callable_signatures, local_overload_candidates, lookup_call_return,
+    specialize_callable_result, CallableSignatures,
+};
 pub(crate) use selected_imports::resolve as resolve_selected_imports;
 use type_scoring::{argument_contract, expand_alias, type_match_score};
 
@@ -24,6 +27,7 @@ struct OverloadCandidate {
     internal_name: String,
     parameters: Vec<CoreType>,
     result: CoreType,
+    generic_params: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -48,7 +52,7 @@ fn rewrite_application(
         return Ok(());
     }
     let aliases = collect_alias_bodies(cores);
-    let returns = collect_return_types(cores);
+    let returns = collect_callable_signatures(cores);
     for core in cores {
         for function in &mut core.functions {
             // A bound such as Show[T] is evidence of an implementation, not a
@@ -126,7 +130,8 @@ fn collect_alias_bodies(cores: &[CoreModule]) -> AliasBodies {
 fn collect_overload_groups(
     cores: &[CoreModule],
 ) -> Result<HashMap<OverloadKey, Vec<OverloadCandidate>>, String> {
-    let mut declarations = HashMap::<OverloadKey, Vec<(Vec<CoreType>, CoreType)>>::new();
+    let mut declarations =
+        HashMap::<OverloadKey, Vec<(Vec<CoreType>, CoreType, Vec<String>)>>::new();
     for core in cores {
         for function in &core.functions {
             let Some(parameters) = function
@@ -143,7 +148,11 @@ fn collect_overload_groups(
             declarations
                 .entry((core.module.clone(), function.name.clone(), function.arity))
                 .or_default()
-                .push((parameters, result));
+                .push((
+                    parameters,
+                    result,
+                    super::super::generic_specialization::generic_parameters(function),
+                ));
         }
     }
 
@@ -161,16 +170,19 @@ fn collect_overload_groups(
         let candidates = signatures
             .into_iter()
             .enumerate()
-            .map(|(index, (parameters, result))| OverloadCandidate {
-                module: module.clone(),
-                selected_import: false,
-                private_trait_impl: false,
-                generic_trait_method: false,
-                arity,
-                internal_name: format!("{name}__terlan_overload_{index}"),
-                parameters,
-                result,
-            })
+            .map(
+                |(index, (parameters, result, generic_params))| OverloadCandidate {
+                    module: module.clone(),
+                    selected_import: false,
+                    private_trait_impl: false,
+                    generic_trait_method: false,
+                    arity,
+                    internal_name: format!("{name}__terlan_overload_{index}"),
+                    parameters,
+                    result,
+                    generic_params,
+                },
+            )
             .collect();
         groups.insert((module, name, arity), candidates);
     }
@@ -226,30 +238,13 @@ fn rename_overload_declarations(
     Ok(())
 }
 
-/// Collects return types after overload declarations have unique identities.
-fn collect_return_types(cores: &[CoreModule]) -> HashMap<OverloadKey, CoreType> {
-    cores
-        .iter()
-        .flat_map(|core| {
-            core.functions.iter().filter_map(move |function| {
-                function.core_return_type.clone().map(|result| {
-                    (
-                        (core.module.clone(), function.name.clone(), function.arity),
-                        result,
-                    )
-                })
-            })
-        })
-        .collect()
-}
-
 /// Rewrites nested calls and returns the best retained expression type.
 fn rewrite_expr(
     expr: &mut CoreExpr,
     current_module: &str,
     environment: &mut HashMap<String, CoreType>,
     groups: &HashMap<OverloadKey, Vec<OverloadCandidate>>,
-    returns: &HashMap<OverloadKey, CoreType>,
+    returns: &CallableSignatures,
     aliases: &AliasBodies,
 ) -> Result<Option<CoreType>, String> {
     let inferred = match expr {
@@ -332,7 +327,12 @@ fn rewrite_expr(
                     current_module,
                     aliases,
                 )?;
-                let result = Some(selected.result.clone());
+                let result = Some(specialize_callable_result(
+                    &selected.parameters,
+                    &selected.result,
+                    &selected.generic_params,
+                    &argument_types,
+                ));
                 if crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic(
                     &selected.module,
                     &selected.internal_name,
@@ -353,7 +353,13 @@ fn rewrite_expr(
                 }
                 result
             } else {
-                lookup_call_return(current_module, function, args.len(), returns)
+                lookup_call_return(
+                    current_module,
+                    function,
+                    args.len(),
+                    &argument_types,
+                    returns,
+                )
             }
         }
         CoreExpr::RemoteCall {
@@ -379,11 +385,23 @@ fn rewrite_expr(
                 )?;
                 function.clone_from(&selected.internal_name);
                 module.clone_from(&selected.module);
-                Some(selected.result.clone())
+                Some(specialize_callable_result(
+                    &selected.parameters,
+                    &selected.result,
+                    &selected.generic_params,
+                    &argument_types,
+                ))
             } else {
                 returns
                     .get(&(module.clone(), function.clone(), args.len()))
-                    .cloned()
+                    .map(|signature| {
+                        specialize_callable_result(
+                            &signature.parameters,
+                            &signature.result,
+                            &signature.generic_params,
+                            &argument_types,
+                        )
+                    })
             }
         }
         CoreExpr::Let { bindings, body } => {
@@ -720,7 +738,7 @@ fn rewrite_items(
     current_module: &str,
     environment: &mut HashMap<String, CoreType>,
     groups: &HashMap<OverloadKey, Vec<OverloadCandidate>>,
-    returns: &HashMap<OverloadKey, CoreType>,
+    returns: &CallableSignatures,
     aliases: &AliasBodies,
 ) -> Result<Vec<Option<CoreType>>, String> {
     items
@@ -735,7 +753,7 @@ fn rewrite_fields(
     current_module: &str,
     environment: &mut HashMap<String, CoreType>,
     groups: &HashMap<OverloadKey, Vec<OverloadCandidate>>,
-    returns: &HashMap<OverloadKey, CoreType>,
+    returns: &CallableSignatures,
     aliases: &AliasBodies,
 ) -> Result<(), String> {
     for field in fields {

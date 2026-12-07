@@ -857,6 +857,124 @@ pub (output: Output) value(): Int -> output.value.
     ]);
 }
 
+/// A concrete declaration-site producer must specialize its nested generic
+/// result before a receiver projection feeds a second trait dispatch. Other
+/// visible providers must not leave the projected payload binder open.
+#[test]
+fn imported_generic_result_projection_specializes_following_trait_dispatch() {
+    super::super::super::source_constructor_test::check_sources(&[
+        r#"
+module composed.Consumer.
+import composed.Contract.{Decide, Stream}.
+import composed.Provider.{Control, Input, Model, ModelState, Policy}.
+import std.core.Result.{Err, Ok}.
+pub check(): Bool ->
+    case Stream.observe(Model(), ModelState(1), Input(41)) {
+        Err(_reason) -> false;
+        Ok(transition) ->
+            case Decide.transition(
+                Policy(),
+                Control(0),
+                transition.observation(),
+            ) {
+                Err(_reason) -> false;
+                Ok(control) -> control.value() == 41
+            }
+    }.
+"#,
+        r#"
+module composed.Contract.
+import type composed.Values.{Transition}.
+import type std.core.Result.{Result}.
+pub trait Stream[Model, ModelState, Input, Observation, Failure] {
+    observe(
+        model: Model,
+        state: ModelState,
+        input: Input,
+    ): Result[Transition[ModelState, Observation], Failure].
+}.
+pub trait Decide[Policy, Control, Observation, Failure] {
+    transition(
+        policy: Policy,
+        control: Control,
+        observation: Observation,
+    ): Result[Control, Failure].
+}.
+"#,
+        r#"
+module composed.Values.
+pub struct Transition[State, Observation] {
+    state: State,
+    observation: Observation,
+}.
+pub constructor Transition[State, Observation] {
+    (state: State, observation: Observation): Transition[State, Observation] ->
+        Transition {state: state, observation: observation}
+}.
+pub (transition: Transition[State, Observation]) observation(): Observation ->
+    transition.observation.
+"#,
+        r#"
+module composed.Provider.
+import composed.Contract.
+import composed.Values.{Transition}.
+import std.core.Result.{Ok}.
+import type composed.Contract.{Decide, Stream}.
+import type composed.Values.{Transition}.
+import type std.core.Result.{Result}.
+pub struct Model implements Stream[Model, ModelState, Input, Observation, Int] {}.
+pub struct ModelState { value: Int }.
+pub struct Input { value: Int }.
+pub struct Observation { value: Int }.
+pub struct Policy implements Decide[Policy, Control, Observation, Int] {}.
+pub struct Control { value: Int }.
+pub constructor Model { (): Model -> Model {} }.
+pub constructor ModelState { (value: Int): ModelState -> ModelState {value: value} }.
+pub constructor Input { (value: Int): Input -> Input {value: value} }.
+pub constructor Observation { (value: Int): Observation -> Observation {value: value} }.
+pub constructor Policy { (): Policy -> Policy {} }.
+pub constructor Control { (value: Int): Control -> Control {value: value} }.
+pub (model: Model) observe(
+    state: ModelState,
+    input: Input,
+): Result[Transition[ModelState, Observation], Int] ->
+    Ok(Transition(state, Observation(input.value))).
+pub (policy: Policy) transition(
+    _control: Control,
+    observation: Observation,
+): Result[Control, Int] ->
+    Ok(Control(observation.value)).
+pub (control: Control) value(): Int -> control.value.
+"#,
+        r#"
+module composed.OtherProvider.
+import composed.Contract.
+import composed.Values.{Transition}.
+import std.core.Result.{Ok}.
+import type composed.Contract.{Decide, Stream}.
+import type composed.Values.{Transition}.
+import type std.core.Result.{Result}.
+pub struct OtherModel implements Stream[OtherModel, OtherState, OtherInput, OtherObservation, Int] {}.
+pub struct OtherState { value: Int }.
+pub struct OtherInput { value: Int }.
+pub struct OtherObservation { value: Int }.
+pub struct OtherPolicy implements Decide[OtherPolicy, OtherControl, OtherObservation, Int] {}.
+pub struct OtherControl { value: Int }.
+pub (model: OtherModel) observe(
+    state: OtherState,
+    _input: OtherInput,
+): Result[Transition[OtherState, OtherObservation], Int] ->
+    Ok(Transition(state, OtherObservation {value: 0})).
+pub (policy: OtherPolicy) transition(
+    control: OtherControl,
+    _observation: OtherObservation,
+): Result[OtherControl, Int] ->
+    Ok(control).
+"#,
+        include_str!("../../../../../../std/core/Result.terl"),
+    ]);
+}
+
 /// Generic provider binders cannot capture same-named helper output binders.
 #[test]
 fn imported_generic_provider_specializes_result_layout() {
