@@ -743,14 +743,19 @@ pub(super) fn collect_imported_struct_fields(
                     &provider_type_names,
                     &mut vars,
                     &mut next_var,
-                )
-                .unwrap_or(Type::Dynamic);
+                )?;
                 let ty = expand_type_aliases(&ty, &provider_aliases);
                 let ty = qualify_type_names(&ty, &qualified_names);
                 let ty = expand_type_aliases(&ty, &global_aliases);
-                (field.name.clone(), ty)
+                Some((field.name.clone(), ty))
             })
-            .collect::<HashMap<_, _>>();
+            .collect::<Option<HashMap<_, _>>>();
+        let Some(field_types) = field_types else {
+            // A partial field map changes the provider's nominal contract.
+            // Reject the complete imported struct instead of substituting
+            // Dynamic for metadata that failed to parse.
+            continue;
+        };
 
         out.insert(local_name.clone(), field_types);
     }
