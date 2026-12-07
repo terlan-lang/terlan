@@ -192,6 +192,6 @@ pub within_intensity(restart_count: Int, restart_limit: Int): Bool.
 
 pub trait Supervised[P] {
     child_spec(value: P): ChildSpec[P].
-    start(supervisor: Supervisor, spec: ChildSpec[P]): Result[P, Error].
+    start(supervisor: Supervisor, spec: ChildSpec[P]): Result[P, std.core.Error].
     stop(supervisor: Supervisor, value: P): Unit.
 }.

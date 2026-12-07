@@ -73,15 +73,15 @@ pub boolean_constructor(): BooleanConstructor.
 
 /// Converts a checked function to a reference accepted by a never-rest signature.
 
-pub from_function[Value]<std.js.Callable[Value]>(callback: Value): VariadicCallable[NeverArguments].
+pub from_function[Value](callback: Value)[std.js.Callable[Value]]: VariadicCallable[NeverArguments].
 
 /// Converts a checked function to a reference accepted by an any-rest signature.
 
-pub from_function_with_any_arguments[Value]<std.js.Callable[Value]>(callback: Value): VariadicCallable[AnyArguments].
+pub from_function_with_any_arguments[Value](callback: Value)[std.js.Callable[Value]]: VariadicCallable[AnyArguments].
 
 /// Preserves a parameterless callback and its result type as a never-rest function.
 
-pub from_nullary_function[Result]<std.js.Callable[() -> Result]>(callback: () -> Result): VariadicFunction[NeverArguments, Result].
+pub from_nullary_function[Result](callback: () -> Result)[std.js.Callable[() -> Result]]: VariadicFunction[NeverArguments, Result].
 
 /// Collects the supplied JavaScript arguments into a typed host array.
 

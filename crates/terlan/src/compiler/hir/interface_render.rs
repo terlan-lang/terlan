@@ -314,15 +314,18 @@ impl ModuleInterface {
                     .skip(1)
                     .map(render_param_signature)
                     .collect::<Vec<_>>();
+                let head_bounds = render_head_generic_bounds(&function.generic_bounds);
+                let post_bounds = render_post_generic_bounds(&function.generic_bounds);
                 out.push_str(&format!(
-                    "pub ({}{}: {}) {}{}{}({}): {}.\n\n",
+                    "pub ({}{}: {}) {}{}{}({}){}: {}.\n\n",
                     receiver_mut,
                     receiver.name,
                     normalize_type_text(&receiver.annotation),
                     function.name,
                     render_type_params(Some(&function.generic_params)),
-                    render_generic_bounds(&function.generic_bounds),
+                    head_bounds,
                     params.join(", "),
+                    post_bounds,
                     normalize_type_text(&function.return_type)
                 ));
                 continue;
@@ -332,12 +335,15 @@ impl ModuleInterface {
                 .iter()
                 .map(render_param_signature)
                 .collect::<Vec<_>>();
+            let head_bounds = render_head_generic_bounds(&function.generic_bounds);
+            let post_bounds = render_post_generic_bounds(&function.generic_bounds);
             out.push_str(&format!(
-                "pub {}{}{}({}): {}.\n\n",
+                "pub {}{}{}({}){}: {}.\n\n",
                 function.name,
                 render_type_params(Some(&function.generic_params)),
-                render_generic_bounds(&function.generic_bounds),
+                head_bounds,
                 params.join(", "),
+                post_bounds,
                 normalize_type_text(&function.return_type)
             ));
         }
@@ -393,15 +399,15 @@ impl ModuleInterface {
                     .iter()
                     .map(render_param_signature)
                     .collect::<Vec<_>>();
+                let head_bounds = render_head_generic_bounds(&method.generic_bounds);
+                let post_bounds = render_post_generic_bounds(&method.generic_bounds);
                 out.push_str(&format!(
-                    "    {}{}{}",
+                    "    {}{}{}({}){}: {}",
                     method_name,
                     render_type_params(Some(&method.generic_params)),
-                    render_generic_bounds(&method.generic_bounds)
-                ));
-                out.push_str(&format!(
-                    "({}): {}",
+                    head_bounds,
                     params.join(", "),
+                    post_bounds,
                     normalize_type_text(&method.return_type)
                 ));
                 if method.has_default {
@@ -604,23 +610,53 @@ fn render_type_params(params: Option<&Vec<String>>) -> String {
     }
 }
 
-/// Renders callable generic bounds for interface declarations.
+/// Renders declaration-head callable constraints for interface declarations.
 ///
 /// Inputs:
 /// - `bounds`: preserved callable constraint texts.
 ///
 /// Output:
-/// - Empty text for no bounds, otherwise `<...>` with comma-separated bounds.
+/// - Empty text for no head constraints, otherwise `<...>`.
 ///
 /// Transformation:
-/// - Keeps generated interface summaries source-like so function and method
-///   constraints round-trip through the parser.
-fn render_generic_bounds(bounds: &[String]) -> String {
+/// - Retains `T: Trait` constraints in their parser-supported head position.
+fn render_head_generic_bounds(bounds: &[String]) -> String {
+    let bounds = bounds
+        .iter()
+        .filter(|bound| is_head_generic_bound(bound))
+        .cloned()
+        .collect::<Vec<_>>();
     if bounds.is_empty() {
         String::new()
     } else {
         format!("<{}>", normalize_type_text(&bounds.join(", ")))
     }
+}
+
+/// Renders ordinary trait constraints after callable parameters.
+fn render_post_generic_bounds(bounds: &[String]) -> String {
+    let bounds = bounds
+        .iter()
+        .filter(|bound| !is_head_generic_bound(bound))
+        .cloned()
+        .collect::<Vec<_>>();
+    if bounds.is_empty() {
+        String::new()
+    } else {
+        format!("[{}]", normalize_type_text(&bounds.join(", ")))
+    }
+}
+
+/// Distinguishes `T: Trait` head constraints from post-parameter trait refs.
+fn is_head_generic_bound(bound: &str) -> bool {
+    let Some((subject, _)) = bound.split_once(':') else {
+        return false;
+    };
+    let subject = subject.trim();
+    !subject.is_empty()
+        && subject
+            .chars()
+            .all(|character| character == '_' || character.is_ascii_alphanumeric())
 }
 
 /// Appends Terlan doc comments to rendered interface text.

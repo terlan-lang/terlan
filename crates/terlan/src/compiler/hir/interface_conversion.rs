@@ -15,7 +15,7 @@ pub(super) fn syntax_module_output_to_prepared_interface(
     let mut private_types = HashSet::new();
     let mut opaque_types = HashSet::new();
     let imported_type_refs = collect_syntax_callable_type_refs(module);
-    let type_params = collect_syntax_type_params(module);
+    let type_params = collect_syntax_type_params(module, &imported_type_refs);
     let type_bodies = collect_syntax_type_bodies(module, &imported_type_refs);
     let type_variant_docs = collect_syntax_type_variant_docs(module);
     let struct_fields = collect_syntax_struct_fields(module, &imported_type_refs);
@@ -27,7 +27,7 @@ pub(super) fn syntax_module_output_to_prepared_interface(
     let mut expression_macros = HashMap::new();
     let mut valued_unions = HashMap::new();
     let mut associated_constants = HashMap::new();
-    let traits = collect_syntax_trait_signatures(module);
+    let traits = collect_syntax_trait_signatures(module, &imported_type_refs);
     let trait_conformances = collect_syntax_trait_conformances(module);
     let constructors = collect_syntax_constructor_signatures(module, &imported_type_refs);
     for declaration in &module.declarations {
@@ -43,7 +43,11 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                     name.clone(),
                     ConstantSignature {
                         name: name.clone(),
-                        annotation: normalize_type_text(&annotation.text),
+                        annotation: qualify_syntax_type_text_with_binders(
+                            &normalize_type_text(&annotation.text),
+                            &imported_type_refs,
+                            &[],
+                        ),
                         value: value.clone(),
                         fingerprint: interface_fingerprint(&value_text),
                         value_text,
@@ -64,8 +68,16 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                     key,
                     ConstFunctionSignature {
                         name: name.clone(),
-                        params: syntax_param_signatures(params),
-                        return_type: normalize_type_text(&return_type.text),
+                        params: qualify_param_signatures(
+                            syntax_param_signatures(params),
+                            &imported_type_refs,
+                            &[],
+                        ),
+                        return_type: qualify_syntax_type_text_with_binders(
+                            &normalize_type_text(&return_type.text),
+                            &imported_type_refs,
+                            &[],
+                        ),
                         body: body.clone(),
                         fingerprint: interface_fingerprint(&body_text),
                         body_text,
@@ -75,6 +87,7 @@ pub(super) fn syntax_module_output_to_prepared_interface(
             }
             SyntaxDeclarationPayload::Type {
                 name,
+                params,
                 is_public,
                 is_opaque,
                 representation,
@@ -91,7 +104,11 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                             name.clone(),
                             ValuedUnionSignature {
                                 name: name.clone(),
-                                representation: normalize_type_text(&representation.text),
+                                representation: qualify_syntax_type_text_with_binders(
+                                    &normalize_type_text(&representation.text),
+                                    &imported_type_refs,
+                                    params,
+                                ),
                                 arms: valued_arms
                                     .iter()
                                     .map(|arm| {
@@ -145,8 +162,16 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                             key.clone(),
                             ExpressionMacroSignature {
                                 name: name.clone(),
-                                params: syntax_param_signatures(params),
-                                return_type: normalize_type_text(&return_type.text),
+                                params: qualify_param_signatures(
+                                    syntax_param_signatures(params),
+                                    &imported_type_refs,
+                                    generic_params,
+                                ),
+                                return_type: qualify_syntax_type_text_with_binders(
+                                    &normalize_type_text(&return_type.text),
+                                    &imported_type_refs,
+                                    generic_params,
+                                ),
                                 template,
                                 fingerprint: interface_fingerprint(&template_text),
                                 docs: declaration.docs.clone(),
@@ -156,7 +181,10 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                 }
                 let signature = FunctionSignature {
                     name: name.clone(),
-                    generic_params: generic_params.clone(),
+                    generic_params: qualify_generic_parameter_texts(
+                        generic_params,
+                        &imported_type_refs,
+                    ),
                     params: qualify_param_signatures(
                         syntax_param_signatures(params),
                         &imported_type_refs,
@@ -167,7 +195,11 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                         &imported_type_refs,
                         generic_params,
                     ),
-                    generic_bounds: generic_bounds.clone(),
+                    generic_bounds: qualify_generic_bound_texts(
+                        generic_bounds,
+                        &imported_type_refs,
+                        generic_params,
+                    ),
                     receiver_method: false,
                     receiver_mutable: false,
                     public: *is_public,
@@ -201,14 +233,21 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                 let key = (name.clone(), signature_params.len());
                 let signature = FunctionSignature {
                     name: name.clone(),
-                    generic_params: generic_params.clone(),
+                    generic_params: qualify_generic_parameter_texts(
+                        generic_params,
+                        &imported_type_refs,
+                    ),
                     params: signature_params,
                     return_type: qualify_syntax_type_text_with_binders(
                         &normalize_type_text(&return_type.text),
                         &imported_type_refs,
                         generic_params,
                     ),
-                    generic_bounds: generic_bounds.clone(),
+                    generic_bounds: qualify_generic_bound_texts(
+                        generic_bounds,
+                        &imported_type_refs,
+                        generic_params,
+                    ),
                     receiver_method: true,
                     receiver_mutable: receiver.is_mutable,
                     public: *is_public,
@@ -271,13 +310,21 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                             .iter()
                             .map(|(param_name, annotation)| ParamSignature {
                                 name: param_name.clone(),
-                                annotation: annotation.clone(),
+                                annotation: qualify_syntax_type_text_with_binders(
+                                    annotation,
+                                    &imported_type_refs,
+                                    &[],
+                                ),
                                 is_mutable: false,
                                 default: None,
                                 default_text: None,
                             })
                             .collect(),
-                        return_type: native_sig.return_type.clone(),
+                        return_type: qualify_syntax_type_text_with_binders(
+                            &native_sig.return_type,
+                            &imported_type_refs,
+                            &[],
+                        ),
                         generic_bounds: Vec::new(),
                         receiver_method: false,
                         receiver_mutable: false,
@@ -350,6 +397,7 @@ pub(super) fn interface_fingerprint(text: &str) -> String {
 /// span-free interface signatures.
 pub(super) fn collect_syntax_trait_signatures(
     module: &SyntaxModuleOutput,
+    imported_type_refs: &HashMap<String, String>,
 ) -> HashMap<String, TraitSignature> {
     let mut traits = HashMap::new();
 
@@ -372,23 +420,47 @@ pub(super) fn collect_syntax_trait_signatures(
 
         let mut method_signatures = HashMap::new();
         for method in methods {
+            let mut method_binders = params.clone();
+            method_binders.extend(method.generic_params.iter().cloned());
             method_signatures.insert(
                 method.name.clone(),
                 TraitMethodSignature {
-                    generic_params: method.generic_params.clone(),
+                    generic_params: method
+                        .generic_params
+                        .iter()
+                        .map(|param| {
+                            qualify_syntax_type_text_with_binders(
+                                param,
+                                imported_type_refs,
+                                &method_binders,
+                            )
+                        })
+                        .collect(),
                     params: method
                         .params
                         .iter()
                         .map(|param| ParamSignature {
                             name: param.name.clone(),
-                            annotation: normalize_type_text(&param.annotation.text),
+                            annotation: qualify_syntax_type_text_with_binders(
+                                &normalize_type_text(&param.annotation.text),
+                                imported_type_refs,
+                                &method_binders,
+                            ),
                             is_mutable: param.is_mutable,
                             default: canonical_param_default(param),
                             default_text: param.default_text.clone(),
                         })
                         .collect(),
-                    return_type: normalize_type_text(&method.return_type.text),
-                    generic_bounds: method.generic_bounds.clone(),
+                    return_type: qualify_syntax_type_text_with_binders(
+                        &normalize_type_text(&method.return_type.text),
+                        imported_type_refs,
+                        &method_binders,
+                    ),
+                    generic_bounds: qualify_generic_bound_texts(
+                        &method.generic_bounds,
+                        imported_type_refs,
+                        &method_binders,
+                    ),
                     has_default: method.default_body.is_some(),
                     pure: method.is_pure,
                     docs: method.docs.clone(),
@@ -402,7 +474,11 @@ pub(super) fn collect_syntax_trait_signatures(
                 (
                     constant.name.clone(),
                     TraitConstantSignature {
-                        annotation: normalize_type_text(&constant.annotation.text),
+                        annotation: qualify_syntax_type_text_with_binders(
+                            &normalize_type_text(&constant.annotation.text),
+                            imported_type_refs,
+                            params,
+                        ),
                         default_text: constant
                             .default
                             .as_ref()
@@ -418,8 +494,17 @@ pub(super) fn collect_syntax_trait_signatures(
             name.clone(),
             TraitSignature {
                 name: name.clone(),
-                type_params: params.clone(),
-                super_traits: super_traits.clone(),
+                type_params: qualify_generic_parameter_texts(params, imported_type_refs),
+                super_traits: super_traits
+                    .iter()
+                    .map(|super_trait| {
+                        qualify_syntax_type_text_with_binders(
+                            super_trait,
+                            imported_type_refs,
+                            params,
+                        )
+                    })
+                    .collect(),
                 methods: method_signatures,
                 constants: constant_signatures,
                 docs: declaration.docs.clone(),
@@ -532,6 +617,7 @@ pub(super) fn collect_syntax_constructor_signatures(
 /// order, including structural implication text on generic structs.
 pub(super) fn collect_syntax_type_params(
     module: &SyntaxModuleOutput,
+    imported_type_refs: &HashMap<String, String>,
 ) -> HashMap<String, Vec<String>> {
     let mut params = HashMap::new();
     for declaration in &module.declarations {
@@ -551,7 +637,10 @@ pub(super) fn collect_syntax_type_params(
             _ => None,
         };
         if let Some((name, type_params)) = entry {
-            params.insert(name.clone(), type_params.clone());
+            params.insert(
+                name.clone(),
+                qualify_generic_parameter_texts(type_params, imported_type_refs),
+            );
         }
     }
     params
@@ -751,6 +840,35 @@ pub(super) fn qualify_param_signatures(
         );
     }
     params
+}
+
+/// Qualifies dependency types embedded in generic parameter declarations while
+/// preserving every declared binder's lexical identity and declaration order.
+fn qualify_generic_parameter_texts(
+    generic_params: &[String],
+    imported_type_refs: &HashMap<String, String>,
+) -> Vec<String> {
+    generic_params
+        .iter()
+        .map(|param| {
+            qualify_syntax_type_text_with_binders(param, imported_type_refs, generic_params)
+        })
+        .collect()
+}
+
+/// Qualifies dependency types inside callable bounds without allowing an
+/// imported type with the same short name to replace a declared binder.
+fn qualify_generic_bound_texts(
+    generic_bounds: &[String],
+    imported_type_refs: &HashMap<String, String>,
+    generic_params: &[String],
+) -> Vec<String> {
+    generic_bounds
+        .iter()
+        .map(|bound| {
+            qualify_syntax_type_text_with_binders(bound, imported_type_refs, generic_params)
+        })
+        .collect()
 }
 
 mod symbols;

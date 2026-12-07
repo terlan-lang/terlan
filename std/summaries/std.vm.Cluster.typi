@@ -506,7 +506,7 @@ pub (membership: Membership) restart(peer: Profile, tick: Int): Membership.
 /// Transformation: uses the VM distributed transport session to assign message
 /// identity, validate target capability, and produce a bounded frame.
 
-pub (session: Session) send[Payload]<SendAcrossNode[Payload]>(capability: String, payload: Payload): SendResult.
+pub (session: Session) send[Payload](capability: String, payload: Payload)[SendAcrossNode[Payload]]: SendResult.
 
 /// Sends one message with an explicit closed delivery policy.
 ///
@@ -516,7 +516,7 @@ pub (session: Session) send[Payload]<SendAcrossNode[Payload]>(capability: String
 /// Transformation: `NeedsAck` retains the frame message id in the VM-owned
 /// session snapshot until `acknowledge` consumes it.
 
-pub (session: Session) send_with[Payload]<SendAcrossNode[Payload]>(capability: String, payload: Payload, delivery: Delivery): SendResult.
+pub (session: Session) send_with[Payload](capability: String, payload: Payload, delivery: Delivery)[SendAcrossNode[Payload]]: SendResult.
 
 /// Returns the current transport session lifecycle state.
 ///
