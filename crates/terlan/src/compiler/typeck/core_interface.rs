@@ -244,35 +244,37 @@ pub(crate) fn lower_core_functions(interface: &ModuleInterface) -> Vec<CoreFunct
         .function_overloads
         .iter()
         .flat_map(|((name, arity), signatures)| {
-            signatures.iter().map(move |signature| CoreFunction {
-                receiver_method: signature.receiver_method,
-                receiver_mutable: signature.receiver_mutable,
-                receiver_command: signature.receiver_mutable
-                    && super::declarations::is_unit_type_text(&signature.return_type),
-                trait_method: None,
-                source: None,
-                name: name.clone(),
-                arity: *arity,
-                public: signature.public,
-                generic_params: signature.generic_params.clone(),
-                generic_bounds: signature
-                    .generic_bounds
-                    .iter()
-                    .filter_map(|bound| core_type_from_text(bound))
-                    .collect(),
-                native_operation: None,
-                params: signature
-                    .params
-                    .iter()
-                    .map(|param| CoreParam {
-                        name: param.name.clone(),
-                        ty: param.annotation.clone(),
-                        core_ty: core_type_from_text(&param.annotation),
-                    })
-                    .collect(),
-                return_type: signature.return_type.clone(),
-                core_return_type: core_type_from_text(&signature.return_type),
-                clauses: Vec::new(),
+            signatures.iter().filter_map(move |signature| {
+                let generic_bounds = core_generic_bounds_from_texts(
+                    &signature.generic_bounds,
+                    &signature.generic_params,
+                )?;
+                Some(CoreFunction {
+                    receiver_method: signature.receiver_method,
+                    receiver_mutable: signature.receiver_mutable,
+                    receiver_command: signature.receiver_mutable
+                        && super::declarations::is_unit_type_text(&signature.return_type),
+                    trait_method: None,
+                    source: None,
+                    name: name.clone(),
+                    arity: *arity,
+                    public: signature.public,
+                    generic_params: signature.generic_params.clone(),
+                    generic_bounds,
+                    native_operation: None,
+                    params: signature
+                        .params
+                        .iter()
+                        .map(|param| CoreParam {
+                            name: param.name.clone(),
+                            ty: param.annotation.clone(),
+                            core_ty: core_type_from_text(&param.annotation),
+                        })
+                        .collect(),
+                    return_type: signature.return_type.clone(),
+                    core_return_type: core_type_from_text(&signature.return_type),
+                    clauses: Vec::new(),
+                })
             })
         })
         .collect::<Vec<_>>();
@@ -280,35 +282,37 @@ pub(crate) fn lower_core_functions(interface: &ModuleInterface) -> Vec<CoreFunct
         functions = interface
             .functions
             .iter()
-            .map(|((name, arity), signature)| CoreFunction {
-                receiver_method: signature.receiver_method,
-                receiver_mutable: signature.receiver_mutable,
-                receiver_command: signature.receiver_mutable
-                    && super::declarations::is_unit_type_text(&signature.return_type),
-                trait_method: None,
-                source: None,
-                name: name.clone(),
-                arity: *arity,
-                public: signature.public,
-                generic_params: signature.generic_params.clone(),
-                generic_bounds: signature
-                    .generic_bounds
-                    .iter()
-                    .filter_map(|bound| core_type_from_text(bound))
-                    .collect(),
-                native_operation: None,
-                params: signature
-                    .params
-                    .iter()
-                    .map(|param| CoreParam {
-                        name: param.name.clone(),
-                        ty: param.annotation.clone(),
-                        core_ty: core_type_from_text(&param.annotation),
-                    })
-                    .collect(),
-                return_type: signature.return_type.clone(),
-                core_return_type: core_type_from_text(&signature.return_type),
-                clauses: Vec::new(),
+            .filter_map(|((name, arity), signature)| {
+                let generic_bounds = core_generic_bounds_from_texts(
+                    &signature.generic_bounds,
+                    &signature.generic_params,
+                )?;
+                Some(CoreFunction {
+                    receiver_method: signature.receiver_method,
+                    receiver_mutable: signature.receiver_mutable,
+                    receiver_command: signature.receiver_mutable
+                        && super::declarations::is_unit_type_text(&signature.return_type),
+                    trait_method: None,
+                    source: None,
+                    name: name.clone(),
+                    arity: *arity,
+                    public: signature.public,
+                    generic_params: signature.generic_params.clone(),
+                    generic_bounds,
+                    native_operation: None,
+                    params: signature
+                        .params
+                        .iter()
+                        .map(|param| CoreParam {
+                            name: param.name.clone(),
+                            ty: param.annotation.clone(),
+                            core_ty: core_type_from_text(&param.annotation),
+                        })
+                        .collect(),
+                    return_type: signature.return_type.clone(),
+                    core_return_type: core_type_from_text(&signature.return_type),
+                    clauses: Vec::new(),
+                })
             })
             .collect();
     }

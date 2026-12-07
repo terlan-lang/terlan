@@ -33,8 +33,8 @@ pub use termination::{
     CoreTerminationState,
 };
 pub(crate) use types::{
-    atom_type_literal_payload, core_type_contract_text, core_type_from_body_variants,
-    core_type_from_text,
+    atom_type_literal_payload, core_generic_bounds_from_texts, core_type_contract_text,
+    core_type_from_body_variants, core_type_from_text,
 };
 pub use types::{CoreMapTypeField, CoreStructTypeField, CoreTupleTypeElem, CoreType};
 

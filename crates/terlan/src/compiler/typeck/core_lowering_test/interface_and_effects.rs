@@ -173,6 +173,91 @@ pub value(): Int ->\n\
     );
 }
 
+/// Head and post-parameter constraints must have one canonical Core identity.
+#[test]
+fn core_lowering_preserves_all_generic_trait_constraints() {
+    let module = parse_module_as_syntax_output(
+        r#"
+module core_generic_bounds.
+
+pub trait Equal[T] {
+    equal(left: T, right: T): Bool.
+}.
+
+pub trait Show[T] {
+    show(value: T): String.
+}.
+
+pub head[A]<A: Equal + Show>(value: A): A ->
+    value.
+
+pub post[A](value: A)[Equal[A], Show[A]]: A ->
+    value.
+"#,
+    )
+    .expect("parse generic-bound fixture");
+    let resolved = resolve_syntax_module_output(&module).module;
+    let core = lower_syntax_module_output_to_core(&module, &resolved);
+    let expected = vec![
+        CoreType::Apply {
+            constructor: "Equal".to_string(),
+            args: vec![CoreType::Named("A".to_string())],
+        },
+        CoreType::Apply {
+            constructor: "Show".to_string(),
+            args: vec![CoreType::Named("A".to_string())],
+        },
+    ];
+
+    for name in ["head", "post"] {
+        let function = core
+            .functions
+            .iter()
+            .find(|function| function.name == name)
+            .unwrap_or_else(|| panic!("missing {name} Core function"));
+        assert_eq!(function.generic_bounds, expected, "function {name}");
+    }
+}
+
+/// An unsupported constraint must remove its callable instead of weakening it.
+#[test]
+fn interface_core_lowering_rejects_partial_generic_bounds() {
+    let module = parse_module_as_syntax_output(
+        r#"
+module core_invalid_bound.
+
+pub trait Show[T] {
+    show(value: T): String.
+}.
+
+pub identity[A](value: A)[Show[A]]: A ->
+    value.
+"#,
+    )
+    .expect("parse generic-bound interface fixture");
+    let mut interface = syntax_module_output_to_interface(&module);
+    let key = ("identity".to_string(), 1);
+    interface
+        .functions
+        .get_mut(&key)
+        .expect("identity function signature")
+        .generic_bounds = vec!["Show[List[A]".to_string()];
+    for signature in interface
+        .function_overloads
+        .get_mut(&key)
+        .expect("identity overload signatures")
+    {
+        signature.generic_bounds = vec!["Show[List[A]".to_string()];
+    }
+
+    assert!(
+        core_interface::lower_core_functions(&interface)
+            .iter()
+            .all(|function| function.name != "identity"),
+        "malformed constraint retained a weakened callable"
+    );
+}
+
 /// Verifies receiver-method implementations survive the syntax-to-CoreIR
 /// callable ABI normalization.
 #[test]

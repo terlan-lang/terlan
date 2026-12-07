@@ -359,6 +359,64 @@ pub(crate) fn core_type_from_text(text: &str) -> Option<CoreType> {
     }
 }
 
+/// Converts callable constraint text into typed Core trait applications.
+///
+/// Inputs:
+/// - `bounds`: checked declaration constraints in head (`T: Trait`) or
+///   post-parameter (`Trait[T]`) form.
+/// - `generic_params`: declaration-order generic binders visible to the
+///   constraints.
+///
+/// Output:
+/// - Every constraint as a typed Core payload, with one application per
+///   top-level `+` constraint.
+/// - `None` when any constraint cannot be preserved exactly.
+///
+/// Transformation:
+/// - Normalizes `T: Trait` to `Trait[T]`, while retaining explicit trait
+///   arguments and already canonical post-parameter constraints unchanged.
+/// - Rejects the complete bound set instead of silently weakening a callable
+///   when one constraint is malformed or unsupported.
+pub(crate) fn core_generic_bounds_from_texts(
+    bounds: &[String],
+    generic_params: &[String],
+) -> Option<Vec<CoreType>> {
+    let generic_names = generic_params
+        .iter()
+        .map(|parameter| super::super::variance::normalize_type_param_name(parameter))
+        .collect::<Vec<_>>();
+    let mut lowered = Vec::new();
+
+    for bound in bounds {
+        let Some((subject, traits)) = bound.split_once(':') else {
+            lowered.push(core_type_from_text(bound)?);
+            continue;
+        };
+        let subject = subject.trim();
+        if !generic_names.iter().any(|name| name == subject) {
+            lowered.push(core_type_from_text(bound)?);
+            continue;
+        }
+        let trait_refs = super::super::type_system::split_top_level_plus(traits.trim());
+        if trait_refs.is_empty() {
+            return None;
+        }
+        for trait_ref in trait_refs {
+            let trait_type = core_type_from_text(&trait_ref)?;
+            lowered.push(match trait_type {
+                CoreType::Named(constructor) => CoreType::Apply {
+                    constructor,
+                    args: vec![CoreType::Named(subject.to_string())],
+                },
+                CoreType::Apply { .. } => trait_type,
+                _ => return None,
+            });
+        }
+    }
+
+    Some(lowered)
+}
+
 /// Removes one balanced grouping pair only when it encloses the complete type.
 fn strip_outer_type_parentheses(text: &str) -> Option<&str> {
     if !text.starts_with('(') || !text.ends_with(')') {

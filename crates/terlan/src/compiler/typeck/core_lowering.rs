@@ -840,31 +840,32 @@ fn core_syntax_functions(module: &SyntaxModuleOutput) -> Vec<CoreFunction> {
                 is_public,
                 is_macro: false,
                 ..
-            } => Some(CoreFunction {
-                receiver_method: false,
-                receiver_mutable: false,
-                receiver_command: false,
-                trait_method: None,
-                source: Some(CoreFunctionSource {
-                    module: module.module_name.clone(),
-                    function: name.clone(),
+            } => {
+                let generic_bounds =
+                    core_generic_bounds_from_texts(generic_bounds, generic_params)?;
+                Some(CoreFunction {
+                    receiver_method: false,
+                    receiver_mutable: false,
+                    receiver_command: false,
+                    trait_method: None,
+                    source: Some(CoreFunctionSource {
+                        module: module.module_name.clone(),
+                        function: name.clone(),
+                        arity: params.len(),
+                        declaration_span: Some(declaration.span.into()),
+                    }),
+                    name: name.clone(),
                     arity: params.len(),
-                    declaration_span: Some(declaration.span.into()),
-                }),
-                name: name.clone(),
-                arity: params.len(),
-                public: *is_public,
-                generic_params: generic_params.clone(),
-                generic_bounds: generic_bounds
-                    .iter()
-                    .filter_map(|bound| core_type_from_text(bound))
-                    .collect(),
-                native_operation: None,
-                params: params.iter().map(core_syntax_param).collect(),
-                return_type: return_type.text.clone(),
-                core_return_type: core_type_from_text(&return_type.text),
-                clauses: Vec::new(),
-            }),
+                    public: *is_public,
+                    generic_params: generic_params.clone(),
+                    generic_bounds,
+                    native_operation: None,
+                    params: params.iter().map(core_syntax_param).collect(),
+                    return_type: return_type.text.clone(),
+                    core_return_type: core_type_from_text(&return_type.text),
+                    clauses: Vec::new(),
+                })
+            }
             SyntaxDeclarationPayload::Method {
                 receiver,
                 name,
@@ -875,6 +876,8 @@ fn core_syntax_functions(module: &SyntaxModuleOutput) -> Vec<CoreFunction> {
                 is_public,
                 ..
             } => {
+                let generic_bounds =
+                    core_generic_bounds_from_texts(generic_bounds, generic_params)?;
                 let internal_return = super::declarations::mutable_receiver_internal_return_type(
                     receiver,
                     return_type,
@@ -898,10 +901,7 @@ fn core_syntax_functions(module: &SyntaxModuleOutput) -> Vec<CoreFunction> {
                     arity: core_params.len(),
                     public: *is_public,
                     generic_params: generic_params.clone(),
-                    generic_bounds: generic_bounds
-                        .iter()
-                        .filter_map(|bound| core_type_from_text(bound))
-                        .collect(),
+                    generic_bounds,
                     native_operation: None,
                     params: core_params,
                     return_type: internal_return.to_string(),
