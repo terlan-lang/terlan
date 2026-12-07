@@ -82,7 +82,6 @@ report_input_key() {
       generated_report=docs/quality/RUST_DEPENDENCY_IMPACT.json
       paths+=(
         docs/quality/RUST_DEPENDENCY_IMPACT.json
-        docs/quality/RUST_DUPLICATE_DEPENDENCY_CLASSIFICATION.tsv
         docs/quality/RUST_STRUCTURE_TIMINGS_CLOSEOUT.json
       )
       ;;

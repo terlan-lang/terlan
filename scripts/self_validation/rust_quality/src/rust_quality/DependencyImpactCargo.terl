@@ -3,7 +3,7 @@
  */
 module rust_quality.DependencyImpactCargo.
 
-import rust_quality.{CargoMetadata, DependencyClassifications, SourceInventory}.
+import rust_quality.{CargoMetadata, SourceInventory}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
@@ -12,12 +12,22 @@ import std.core.{Int, String}.
 import std.data.Json.
 
 import type rust_quality.CargoMetadata.GraphNode.
-import type rust_quality.DependencyClassifications.Duplicate.
 import type std.core.Option.
 import type std.data.Json.
 
 struct PackageVersions {
     name: String,
+    versions: List[String],
+}.
+
+pub struct Duplicate {
+    /**
+     * Crate name present at multiple resolved versions.
+     */
+    name: String,
+    /**
+     * Versions selected for the duplicated crate.
+     */
     versions: List[String],
 }.
 
@@ -419,7 +429,7 @@ duplicates_at(values: List[PackageVersions], output: List[Duplicate]): List[Dupl
             duplicates_at(
                 rest,
                 if {
-                    List.length(value.versions) > 1 -> [DependencyClassifications.duplicate(value.name, value.versions) | output];
+                    List.length(value.versions) > 1 -> [Duplicate(name = value.name, versions = value.versions) | output];
                     true -> output
                 },
             )

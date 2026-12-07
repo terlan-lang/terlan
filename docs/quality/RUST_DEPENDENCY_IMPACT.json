@@ -38,15 +38,16 @@
     },
     {
       "domain": "commands",
-      "reference_sites": 3,
+      "reference_sites": 20,
       "source_domains": [
+        "compiler",
         "root:cli_usage",
         "root:self_host_native_backend"
       ]
     },
     {
       "domain": "compiler",
-      "reference_sites": 32,
+      "reference_sites": 38,
       "source_domains": [
         "commands",
         "root:self_host_native_backend"
@@ -54,7 +55,7 @@
     },
     {
       "domain": "formal_pipeline",
-      "reference_sites": 85,
+      "reference_sites": 100,
       "source_domains": [
         "commands",
         "lsp",
@@ -118,6 +119,11 @@
     },
     {
       "domain": "root:compiler_timings",
+      "reference_sites": 0,
+      "source_domains": []
+    },
+    {
+      "domain": "root:compiler_workers",
       "reference_sites": 0,
       "source_domains": []
     },
@@ -188,7 +194,7 @@
     },
     {
       "domain": "runtime",
-      "reference_sites": 75,
+      "reference_sites": 82,
       "source_domains": [
         "commands",
         "compiler",
@@ -198,7 +204,7 @@
     },
     {
       "domain": "self_host_ir",
-      "reference_sites": 9,
+      "reference_sites": 11,
       "source_domains": [
         "commands",
         "compiler",
@@ -212,9 +218,10 @@
     },
     {
       "domain": "support",
-      "reference_sites": 98,
+      "reference_sites": 191,
       "source_domains": [
         "commands",
+        "compiler",
         "formal_pipeline",
         "formal_pipeline_test",
         "root:formal_pipeline",
@@ -236,9 +243,10 @@
   ],
   "domain_change_blast_radius": [
     {
-      "dependent_count": 3,
+      "dependent_count": 4,
       "dependent_domains": [
         "commands",
+        "compiler",
         "root:cli_usage",
         "root:self_host_native_backend"
       ],
@@ -260,8 +268,9 @@
       "domain": "build_support"
     },
     {
-      "dependent_count": 2,
+      "dependent_count": 3,
       "dependent_domains": [
+        "compiler",
         "root:cli_usage",
         "root:self_host_native_backend"
       ],
@@ -354,6 +363,11 @@
       "dependent_count": 0,
       "dependent_domains": [],
       "domain": "root:compiler_timings"
+    },
+    {
+      "dependent_count": 0,
+      "dependent_domains": [],
+      "domain": "root:compiler_workers"
     },
     {
       "dependent_count": 0,
@@ -465,9 +479,10 @@
       "domain": "support"
     },
     {
-      "dependent_count": 3,
+      "dependent_count": 4,
       "dependent_domains": [
         "commands",
+        "compiler",
         "root:cli_usage",
         "root:self_host_native_backend"
       ],
@@ -480,227 +495,15 @@
     }
   ],
   "domain_cycle_policy": {
-    "cycles": [],
+    "cycles": [
+      [
+        "commands",
+        "compiler",
+        "commands"
+      ]
+    ],
     "maximum_cycles": 0
   },
-  "duplicate_dependency_classifications": [
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "base64",
-      "owner": "dependency-health",
-      "rationale": "ureq uses base64 0.23 while ACME, certificate, and native encoding consumers retain base64 0.22",
-      "versions": "0.22.1,0.23.1"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "bitflags",
-      "owner": "dependency-health",
-      "rationale": "defmt retains bitflags 1 while current workspace and protocol crates use bitflags 2",
-      "versions": "1.3.2,2.13.1"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "block-buffer",
-      "owner": "dependency-health",
-      "rationale": "sha1 and sha2 currently select different digest generations",
-      "versions": "0.10.4,0.12.1"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "cpufeatures",
-      "owner": "dependency-health",
-      "rationale": "sha1 and sha2 currently select different cpufeatures generations",
-      "versions": "0.2.17,0.3.0"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "crypto-common",
-      "owner": "dependency-health",
-      "rationale": "digest generations require their matching crypto-common generation",
-      "versions": "0.1.7,0.2.2"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "darling",
-      "owner": "dependency-health",
-      "rationale": "derive_builder and bon/instability currently select different darling generations",
-      "versions": "0.20.11,0.23.0"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "darling_core",
-      "owner": "dependency-health",
-      "rationale": "darling generations require their matching core generation",
-      "versions": "0.20.11,0.23.0"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "darling_macro",
-      "owner": "dependency-health",
-      "rationale": "darling generations require their matching macro generation",
-      "versions": "0.20.11,0.23.0"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "digest",
-      "owner": "dependency-health",
-      "rationale": "sha1 and sha2 currently select different digest generations",
-      "versions": "0.10.7,0.11.3"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "foldhash",
-      "owner": "dependency-health",
-      "rationale": "hashbrown generations require different foldhash generations",
-      "versions": "0.1.5,0.2.0"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "getrandom",
-      "owner": "dependency-health",
-      "rationale": "ring and workspace consumers currently span three getrandom APIs",
-      "versions": "0.2.17,0.3.4,0.4.3"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "hashbrown",
-      "owner": "dependency-health",
-      "rationale": "Foundations, parser, and code-generation dependencies span supported hashbrown generations",
-      "versions": "0.12.3,0.14.5,0.15.5,0.16.1,0.17.1"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "indexmap",
-      "owner": "dependency-health",
-      "rationale": "Foundations schema dependencies retain indexmap 1 while workspace consumers use indexmap 2",
-      "versions": "1.9.3,2.14.0"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "itertools",
-      "owner": "dependency-health",
-      "rationale": "macOS libproc build-time bindgen, editor tooling, and LALRPOP currently span three itertools APIs",
-      "versions": "0.13.0,0.14.0,0.15.0"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "libloading",
-      "owner": "dependency-health",
-      "rationale": "macOS libproc build-time clang-sys requires libloading 0.8 while the AOT loader uses 0.9",
-      "versions": "0.8.9,0.9.0"
-    },
-    {
-      "classification": "platform-compatibility",
-      "milestone": "0.0.9",
-      "name": "linux-raw-sys",
-      "owner": "dependency-health",
-      "rationale": "rustix generations retain matching Linux syscall bindings",
-      "versions": "0.12.1,0.4.15"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "object",
-      "owner": "dependency-health",
-      "rationale": "psm build tooling retains object 0.37 and Cranelift retains object 0.39 while native image handling uses object 0.41",
-      "versions": "0.37.3,0.39.1,0.41.0"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "phf_shared",
-      "owner": "dependency-health",
-      "rationale": "web atom generation uses PHF 0.13 while LALRPOP string caches use PHF 0.14",
-      "versions": "0.13.1,0.14.0"
-    },
-    {
-      "classification": "platform-compatibility",
-      "milestone": "0.0.9",
-      "name": "r-efi",
-      "owner": "dependency-health",
-      "rationale": "getrandom generations retain matching UEFI bindings",
-      "versions": "5.3.0,6.0.0"
-    },
-    {
-      "classification": "platform-compatibility",
-      "milestone": "0.0.9",
-      "name": "rustix",
-      "owner": "dependency-health",
-      "rationale": "transitive consumers currently support different rustix APIs",
-      "versions": "0.38.44,1.1.6"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "schemars",
-      "owner": "dependency-health",
-      "rationale": "Foundations settings dependencies currently span two schema APIs",
-      "versions": "0.9.0,1.2.2"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "shlex",
-      "owner": "dependency-health",
-      "rationale": "macOS libproc build-time bindgen requires shlex 1 while the pinned C compiler helper uses shlex 2",
-      "versions": "1.3.0,2.0.1"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "string_cache",
-      "owner": "dependency-health",
-      "rationale": "LALRPOP uses string_cache 0.11 while web atom generation retains string_cache 0.9",
-      "versions": "0.11.0,0.9.0"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "syn",
-      "owner": "dependency-health",
-      "rationale": "Foundations and workspace procedural macros currently span three syn APIs",
-      "versions": "1.0.109,2.0.119,3.0.9"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "thiserror",
-      "owner": "dependency-health",
-      "rationale": "instant-acme retains thiserror 1 while newer protocol dependencies use 2",
-      "versions": "1.0.69,2.0.21"
-    },
-    {
-      "classification": "transitive-upgrade-blocked",
-      "milestone": "0.0.9",
-      "name": "thiserror-impl",
-      "owner": "dependency-health",
-      "rationale": "thiserror generations require their matching derive implementation",
-      "versions": "1.0.69,2.0.21"
-    },
-    {
-      "classification": "platform-compatibility",
-      "milestone": "0.0.9",
-      "name": "windows-sys",
-      "owner": "dependency-health",
-      "rationale": "cross-platform transitive dependencies retain supported Windows API generations",
-      "versions": "0.52.0,0.61.2"
-    }
-  ],
   "incremental_scenarios": [
     {
       "cq6_ms": 36780,
@@ -744,13 +547,8 @@
       "abi1_evidence_producers",
       "direct_aot",
       "direct_aot_cache",
-      "direct_aot_condition",
-      "direct_aot_condition_expr",
       "direct_aot_local_shard",
-      "direct_aot_multi_stage_call",
-      "direct_aot_non_tail_call",
       "direct_aot_package",
-      "direct_aot_tail_call",
       "managed_continuation_aot",
       "tvm_transition_rejection",
       "vm_supervision_runtime"
@@ -764,12 +562,12 @@
     },
     {
       "from": "commands",
-      "reference_sites": 27,
+      "reference_sites": 29,
       "to": "compiler"
     },
     {
       "from": "commands",
-      "reference_sites": 83,
+      "reference_sites": 98,
       "to": "formal_pipeline"
     },
     {
@@ -779,17 +577,17 @@
     },
     {
       "from": "commands",
-      "reference_sites": 50,
+      "reference_sites": 53,
       "to": "runtime"
     },
     {
       "from": "commands",
-      "reference_sites": 3,
+      "reference_sites": 4,
       "to": "self_host_ir"
     },
     {
       "from": "commands",
-      "reference_sites": 82,
+      "reference_sites": 115,
       "to": "support"
     },
     {
@@ -799,13 +597,23 @@
     },
     {
       "from": "compiler",
-      "reference_sites": 20,
+      "reference_sites": 16,
+      "to": "commands"
+    },
+    {
+      "from": "compiler",
+      "reference_sites": 24,
       "to": "runtime"
     },
     {
       "from": "compiler",
-      "reference_sites": 5,
+      "reference_sites": 6,
       "to": "self_host_ir"
+    },
+    {
+      "from": "compiler",
+      "reference_sites": 59,
+      "to": "support"
     },
     {
       "from": "formal_pipeline",
@@ -834,17 +642,17 @@
     },
     {
       "from": "root:formal_pipeline",
-      "reference_sites": 11,
+      "reference_sites": 12,
       "to": "support"
     },
     {
       "from": "root:self_host_native_backend",
-      "reference_sites": 2,
+      "reference_sites": 3,
       "to": "commands"
     },
     {
       "from": "root:self_host_native_backend",
-      "reference_sites": 5,
+      "reference_sites": 9,
       "to": "compiler"
     },
     {
@@ -886,13 +694,13 @@
     },
     {
       "name": "benchmark",
-      "physical_lines": 11241,
-      "rust_files": 32
+      "physical_lines": 11357,
+      "rust_files": 33
     },
     {
       "name": "bin",
-      "physical_lines": 1202,
-      "rust_files": 12
+      "physical_lines": 1631,
+      "rust_files": 14
     },
     {
       "name": "build_support",
@@ -901,32 +709,32 @@
     },
     {
       "name": "commands",
-      "physical_lines": 144203,
-      "rust_files": 430
+      "physical_lines": 176816,
+      "rust_files": 488
     },
     {
       "name": "compiler",
-      "physical_lines": 190533,
-      "rust_files": 539
+      "physical_lines": 211414,
+      "rust_files": 574
     },
     {
       "name": "formal_pipeline",
-      "physical_lines": 1294,
+      "physical_lines": 1296,
       "rust_files": 9
     },
     {
       "name": "formal_pipeline_test",
-      "physical_lines": 2221,
+      "physical_lines": 2223,
       "rust_files": 5
     },
     {
       "name": "html",
-      "physical_lines": 5741,
+      "physical_lines": 5751,
       "rust_files": 14
     },
     {
       "name": "lsp",
-      "physical_lines": 16373,
+      "physical_lines": 16374,
       "rust_files": 28
     },
     {
@@ -941,13 +749,13 @@
     },
     {
       "name": "quality",
-      "physical_lines": 49189,
+      "physical_lines": 49161,
       "rust_files": 146
     },
     {
       "name": "root:",
-      "physical_lines": 101750,
-      "rust_files": 536
+      "physical_lines": 114865,
+      "rust_files": 578
     },
     {
       "name": "root:accelerator_contract",
@@ -956,17 +764,22 @@
     },
     {
       "name": "root:cli_dispatch",
-      "physical_lines": 117,
+      "physical_lines": 118,
       "rust_files": 1
     },
     {
       "name": "root:cli_usage",
-      "physical_lines": 204,
+      "physical_lines": 214,
       "rust_files": 1
     },
     {
       "name": "root:compiler_timings",
-      "physical_lines": 45,
+      "physical_lines": 64,
+      "rust_files": 1
+    },
+    {
+      "name": "root:compiler_workers",
+      "physical_lines": 156,
       "rust_files": 1
     },
     {
@@ -976,12 +789,12 @@
     },
     {
       "name": "root:formal_pipeline",
-      "physical_lines": 846,
+      "physical_lines": 876,
       "rust_files": 1
     },
     {
       "name": "root:lib",
-      "physical_lines": 750,
+      "physical_lines": 846,
       "rust_files": 1
     },
     {
@@ -996,27 +809,27 @@
     },
     {
       "name": "root:self_host_backend",
-      "physical_lines": 325,
+      "physical_lines": 404,
       "rust_files": 1
     },
     {
       "name": "root:self_host_ir",
-      "physical_lines": 553,
+      "physical_lines": 749,
       "rust_files": 1
     },
     {
       "name": "root:self_host_native_backend",
-      "physical_lines": 307,
+      "physical_lines": 409,
       "rust_files": 1
     },
     {
       "name": "root:self_host_variant_adapter",
-      "physical_lines": 170,
+      "physical_lines": 179,
       "rust_files": 1
     },
     {
       "name": "root:self_host_variant_ir",
-      "physical_lines": 359,
+      "physical_lines": 606,
       "rust_files": 1
     },
     {
@@ -1036,12 +849,12 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 145013,
-      "rust_files": 489
+      "physical_lines": 145480,
+      "rust_files": 490
     },
     {
       "name": "self_host_ir",
-      "physical_lines": 500,
+      "physical_lines": 507,
       "rust_files": 1
     },
     {
@@ -1051,12 +864,12 @@
     },
     {
       "name": "support",
-      "physical_lines": 1446,
-      "rust_files": 6
+      "physical_lines": 3553,
+      "rust_files": 8
     },
     {
       "name": "validation",
-      "physical_lines": 9025,
+      "physical_lines": 9030,
       "rust_files": 24
     },
     {
@@ -1164,7 +977,6 @@
     {
       "name": "itertools",
       "versions": [
-        "0.13.0",
         "0.14.0",
         "0.15.0"
       ]
@@ -1173,7 +985,7 @@
       "name": "libloading",
       "versions": [
         "0.8.9",
-        "0.9.0"
+        "0.9.1"
       ]
     },
     {
@@ -1220,13 +1032,6 @@
       ]
     },
     {
-      "name": "shlex",
-      "versions": [
-        "1.3.0",
-        "2.0.1"
-      ]
-    },
-    {
       "name": "string_cache",
       "versions": [
         "0.11.0",
@@ -1238,7 +1043,7 @@
       "versions": [
         "1.0.109",
         "2.0.119",
-        "3.0.9"
+        "3.0.10"
       ]
     },
     {
@@ -1263,7 +1068,7 @@
       ]
     }
   ],
-  "schema_version": 4,
+  "schema_version": 5,
   "test_cross_domain_edges": [
     {
       "from": "backends",
@@ -1277,12 +1082,12 @@
     },
     {
       "from": "commands",
-      "reference_sites": 7,
+      "reference_sites": 8,
       "to": "compiler"
     },
     {
       "from": "commands",
-      "reference_sites": 19,
+      "reference_sites": 23,
       "to": "formal_pipeline"
     },
     {
@@ -1297,12 +1102,12 @@
     },
     {
       "from": "commands",
-      "reference_sites": 22,
+      "reference_sites": 23,
       "to": "support"
     },
     {
       "from": "commands",
-      "reference_sites": 30,
+      "reference_sites": 36,
       "to": "validation"
     },
     {
@@ -1312,12 +1117,12 @@
     },
     {
       "from": "compiler",
-      "reference_sites": 16,
+      "reference_sites": 13,
       "to": "runtime"
     },
     {
       "from": "compiler",
-      "reference_sites": 1,
+      "reference_sites": 2,
       "to": "self_host_ir"
     },
     {
@@ -1337,7 +1142,7 @@
     },
     {
       "from": "runtime",
-      "reference_sites": 24,
+      "reference_sites": 30,
       "to": "support"
     },
     {
@@ -1364,13 +1169,13 @@
     },
     {
       "name": "commands",
-      "physical_lines": 56003,
-      "rust_files": 245
+      "physical_lines": 65775,
+      "rust_files": 250
     },
     {
       "name": "compiler",
-      "physical_lines": 57822,
-      "rust_files": 261
+      "physical_lines": 61007,
+      "rust_files": 268
     },
     {
       "name": "formal_pipeline",
@@ -1399,12 +1204,12 @@
     },
     {
       "name": "quality",
-      "physical_lines": 27963,
-      "rust_files": 125
+      "physical_lines": 27573,
+      "rust_files": 124
     },
     {
       "name": "root:compiler_timings_test",
-      "physical_lines": 7,
+      "physical_lines": 23,
       "rust_files": 1
     },
     {
@@ -1419,17 +1224,17 @@
     },
     {
       "name": "root:self_host_backend_test",
-      "physical_lines": 117,
+      "physical_lines": 118,
       "rust_files": 1
     },
     {
       "name": "root:self_host_ir_struct_layout_abi_test",
-      "physical_lines": 46,
+      "physical_lines": 47,
       "rust_files": 1
     },
     {
       "name": "root:self_host_ir_test",
-      "physical_lines": 173,
+      "physical_lines": 256,
       "rust_files": 1
     },
     {
@@ -1449,22 +1254,22 @@
     },
     {
       "name": "runtime",
-      "physical_lines": 84538,
-      "rust_files": 376
+      "physical_lines": 85238,
+      "rust_files": 377
     },
     {
       "name": "support",
-      "physical_lines": 367,
+      "physical_lines": 437,
       "rust_files": 8
     },
     {
       "name": "tests",
-      "physical_lines": 10477,
+      "physical_lines": 10474,
       "rust_files": 25
     },
     {
       "name": "validation",
-      "physical_lines": 7263,
+      "physical_lines": 7266,
       "rust_files": 20
     },
     {
@@ -3200,6 +3005,33 @@
           "kind": "normal",
           "name": "serde_json",
           "optional": false
+        },
+        {
+          "default_features": true,
+          "external": true,
+          "features": [],
+          "kind": "normal",
+          "name": "tempfile",
+          "optional": false
+        },
+        {
+          "default_features": true,
+          "external": false,
+          "features": [],
+          "kind": "normal",
+          "name": "terlan-process-owner",
+          "optional": false
+        },
+        {
+          "default_features": false,
+          "external": true,
+          "features": [
+            "parse",
+            "serde"
+          ],
+          "kind": "normal",
+          "name": "toml",
+          "optional": false
         }
       ],
       "package": "terlan-type-fuzz"
@@ -3326,7 +3158,8 @@
       "reverse_dependents": [
         "terlan",
         "terlan-build-cache",
-        "terlan-test-orchestrator"
+        "terlan-test-orchestrator",
+        "terlan-type-fuzz"
       ]
     },
     {
@@ -3397,7 +3230,9 @@
       ]
     },
     {
-      "direct_dependencies": [],
+      "direct_dependencies": [
+        "terlan-process-owner"
+      ],
       "name": "terlan-type-fuzz",
       "reverse_dependents": [
         "terlan"
