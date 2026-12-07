@@ -8,10 +8,6 @@ use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use terlan_process_owner::ProcessControl;
 
-#[path = "support/copy.rs"]
-mod copy_support;
-mod support;
-
 struct Fixture(PathBuf);
 
 impl Drop for Fixture {
@@ -38,7 +34,7 @@ fn fixture() -> Fixture {
 fn cold_refresh_plan_needs_no_prebuilt_executables() {
     let fixture = fixture();
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    copy_support::copy_make_sources(&fixture.0);
+    crate::support::copy_make_sources(&fixture.0);
     for path in [
         "Cargo.toml",
         "tree-sitter-terlan/package.json",
@@ -115,7 +111,7 @@ fn executing_refresh_still_requires_live_coverage_owner() {
 /// Renaming or duplicating a report graph must not conceal its isolated Cargo work.
 #[test]
 fn refresh_plan_counts_report_owner_and_rejects_missing_or_repeated_work() {
-    let source = support::read_make_sources();
+    let source = crate::support::read_make_sources();
     let start = source
         .find("\npublish-evidence-refresh-plan-check:\n")
         .unwrap()

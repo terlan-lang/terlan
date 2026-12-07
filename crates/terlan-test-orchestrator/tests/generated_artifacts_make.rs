@@ -9,7 +9,7 @@ use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use terlan_process_owner::ProcessControl;
 
-mod support;
+use crate::support;
 
 const GATES: [&str; 5] = [
     "stdlib-summary-drift-check",
@@ -126,12 +126,12 @@ fn fixture() -> Fixture {
     }
     for phase in ["self-test", "record", "finalize"] {
         let operation = format!("release-generated-artifacts-{phase}");
-        make = make.replace(&format!("$(TERLAN_TVM_PLATFORM_MATRIX) {operation}"), &format!("@TERLAN_ARTIFACT_PHASE={operation} \"$(FIXTURE_CHILD)\" --exact artifact_gate_child --nocapture"));
+        make = make.replace(&format!("$(TERLAN_TVM_PLATFORM_MATRIX) {operation}"), &format!("@TERLAN_ARTIFACT_PHASE={operation} \"$(FIXTURE_CHILD)\" --exact generated_artifacts_make::artifact_gate_child --nocapture"));
     }
     make.push_str("\n.PHONY: terlan-tvm-platform-matrix-bootstrap check-gates release-evidence-compose publication-source publication-evidence\nterlan-tvm-platform-matrix-bootstrap:\ncheck-gates publication-source: $(RELEASE_GENERATED_ARTIFACT_FRESHNESS_GATES)\nrelease-evidence-compose publication-evidence: release-generated-artifacts-check\n");
-    make.push_str(".PHONY: editor-node-tools-check\neditor-node-tools-check:\n\t@TERLAN_ARTIFACT_PHASE=$@ \"$(FIXTURE_CHILD)\" --exact artifact_gate_child --nocapture\n");
+    make.push_str(".PHONY: editor-node-tools-check\neditor-node-tools-check:\n\t@TERLAN_ARTIFACT_PHASE=$@ \"$(FIXTURE_CHILD)\" --exact generated_artifacts_make::artifact_gate_child --nocapture\n");
     for gate in GATES {
-        make.push_str(&format!(".PHONY: {gate}\n{gate}:\n\t@TERLAN_ARTIFACT_PHASE=$@ \"$(FIXTURE_CHILD)\" --exact artifact_gate_child --nocapture\n"));
+        make.push_str(&format!(".PHONY: {gate}\n{gate}:\n\t@TERLAN_ARTIFACT_PHASE=$@ \"$(FIXTURE_CHILD)\" --exact generated_artifacts_make::artifact_gate_child --nocapture\n"));
     }
     fs::write(fixture.0.join("Makefile"), make).unwrap();
     let inventory: serde_json::Value = serde_json::from_slice(

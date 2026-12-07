@@ -25,9 +25,9 @@ rm -f "$fragment_dir/x86_64.json" "$fragment_dir/aarch64.json"
     TERLAN_ABI1_TARGET_TRIPLE="x86_64-unknown-linux-gnu" \
     TERLAN_ABI1_REVISION="$revision" \
     "$cargo" test --locked --release -p terlan \
-      --test abi1_evidence_producers \
+      --test integration \
       --target x86_64-unknown-linux-gnu \
-      abi1_cross_target_probe -- --exact
+      abi1_evidence_producers::abi1_cross_target_probe -- --exact
 )
 
 (
@@ -38,9 +38,9 @@ rm -f "$fragment_dir/x86_64.json" "$fragment_dir/aarch64.json"
     TERLAN_ABI1_REVISION="$revision" \
     CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER="$runner" \
     "$cargo" test --locked --release -p terlan \
-      --test abi1_evidence_producers \
+      --test integration \
       --target aarch64-unknown-linux-gnu \
-      abi1_cross_target_probe -- --exact
+      abi1_evidence_producers::abi1_cross_target_probe -- --exact
 )
 
 test -s "$fragment_dir/x86_64.json"

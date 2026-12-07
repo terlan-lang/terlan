@@ -45,6 +45,7 @@ pub(super) struct ExecutionEnvironment {
     directory: PathBuf,
     test_path: OsString,
     account_home: Option<PathBuf>,
+    temporary_root: Option<PathBuf>,
 }
 
 impl ExecutionEnvironment {
@@ -80,6 +81,12 @@ impl ExecutionEnvironment {
         )?;
         normalized.account_home = self.account_home;
         Ok(normalized)
+    }
+
+    /// Routes test children without changing the admitted Cargo metadata environment.
+    pub(super) fn with_temporary_root(mut self, root: &Path) -> Self {
+        self.temporary_root = Some(root.to_path_buf());
+        self
     }
 
     fn with_certificates(
@@ -141,6 +148,7 @@ impl ExecutionEnvironment {
             directory: std::fs::canonicalize(directory).map_err(failure)?,
             test_path: OsString::new(),
             account_home: None,
+            temporary_root: None,
         };
         let inherited = snapshot.value("PATH").unwrap_or_default();
         snapshot.test_path = env::join_paths(
@@ -175,6 +183,17 @@ impl ExecutionEnvironment {
                 || key.as_encoded_bytes().starts_with(b"TERLAN_HOSTED_")
             {
                 command.env_remove(key);
+            }
+        }
+        command
+    }
+
+    /// Contains compiler-harness fixtures without changing Cargo environment identity.
+    pub(super) fn temporary_test_command(&self, program: &Path) -> Command {
+        let mut command = self.test_command(program);
+        if let Some(root) = &self.temporary_root {
+            for key in ["TMPDIR", "TMP", "TEMP"] {
+                command.env(key, root);
             }
         }
         command

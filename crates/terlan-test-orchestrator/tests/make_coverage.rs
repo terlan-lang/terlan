@@ -1,8 +1,6 @@
 //! Real Cargo/Make acceptance: passed test bodies are not replayed by gate requests.
 #![cfg(unix)]
 
-mod support;
-
 use serde_json::Value;
 use sha2::Digest;
 use std::collections::BTreeMap;

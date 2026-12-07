@@ -322,7 +322,7 @@ fn workspace_execution_separates_owned_units_from_integration_targets() {
     assert!(integration
         .args
         .windows(2)
-        .any(|args| args == ["--test", "*"]));
+        .any(|args| args == ["--test", "integration"]));
     assert!(!integration.args.contains(&"--lib"));
     assert!(!integration.args.contains(&"--bins"));
     assert!(!integration.args.contains(&"--features"));
@@ -347,13 +347,17 @@ fn hosted_workspace_integration_owners_partition_packages() {
 
     assert!(terlan.windows(2).any(|args| args == ["-p", "terlan"]));
     assert!(!terlan.contains(&"--workspace"));
-    assert!(terlan.windows(2).any(|args| args == ["--test", "*"]));
+    assert!(terlan
+        .windows(2)
+        .any(|args| args == ["--test", "integration"]));
 
     assert!(support.contains(&"--workspace"));
     assert!(support
         .windows(2)
         .any(|args| args == ["--exclude", "terlan"]));
-    assert!(support.windows(2).any(|args| args == ["--test", "*"]));
+    assert!(support
+        .windows(2)
+        .any(|args| args == ["--test", "integration"]));
 }
 
 #[test]
@@ -366,7 +370,9 @@ fn harness_preparation_builds_only_the_library_before_workspace_targets() {
     assert!(!harness.contains(&"--workspace"));
     assert!(!harness.contains(&"--tests"));
     assert!(workspace.contains(&"--workspace"));
-    assert!(workspace.windows(2).any(|args| args == ["--test", "*"]));
+    assert!(workspace
+        .windows(2)
+        .any(|args| args == ["--test", "integration"]));
     assert!(!workspace.contains(&"--lib"));
     assert_eq!(
         harness

@@ -656,7 +656,7 @@ release_contract_body=$(sed -n '/^run_release_contract_lane() {/,/^}/p' \
 bootstrap_body=$(sed -n '/^    bootstrap)/,/^      ;;/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 publication_test_pattern='cargo '
-publication_test_pattern+='test --profile dev --locked -p terlan-test-orchestrator --test publish_preflight'
+publication_test_pattern+='test --profile dev --locked -p terlan-test-orchestrator --test integration publish_preflight::'
 grep -Fq "$publication_test_pattern" <<< "$bootstrap_body"
 grep -Fq 'ensure_quality_tools' <<< "$release_contract_body"
 grep -Fq 'reuse latest validation quality tool' \

@@ -112,7 +112,7 @@ expected_command(name: String): String ->
         "lsp-edit" ->
             "cargo check --locked -p terlan --bin terlan-lsp --features editor-lsp --target-dir ./target/cq0-timings --timings";
         "focused-test" ->
-            "cargo test --locked -p terlan --test direct_aot_memory --no-run --target-dir ./target/cq0-timings --timings";
+            "cargo test --locked -p terlan --test integration --no-run --target-dir ./target/cq0-timings --timings";
         "full-test" ->
             "cargo test --locked -p terlan --all-targets --no-run --target-dir ./target/cq0-timings --timings";
         _ -> ""
@@ -576,7 +576,7 @@ record_scenarios(root: String): List[Scenario] ->
             name = "focused-test",
             arguments = target_arguments(
                 root,
-                ["test", "--locked", "-p", "terlan", "--test", "direct_aot_memory", "--no-run"],
+                ["test", "--locked", "-p", "terlan", "--test", "integration", "--no-run"],
             ),
             edited_file = "",
         ),

@@ -7,9 +7,14 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 publish = false
+autotests = false
 
 [lints]
 workspace = true
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
 
 [dependencies]
 serde.workspace = true

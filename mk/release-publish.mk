@@ -458,8 +458,8 @@ release-preparation-process-containment-check:
 .PHONY: release-preparation-candidate-acceptance-check
 # Checks release-preparation candidate acceptance across cold/warm/resume/retry
 release-preparation-candidate-acceptance-check:
-	$(CARGO) test --locked -p terlan-test-orchestrator --test publish_prepare_make \
-		full_candidate_rehearsal_covers_cold_warm_resume_and_upload_retry -- --exact --nocapture
+	$(CARGO) test --locked -p terlan-test-orchestrator --test integration \
+		publish_prepare_make::full_candidate_rehearsal_covers_cold_warm_resume_and_upload_retry -- --exact --nocapture
 
 
 # Checks release-preparation recovery via the preparation-candidate self-test
@@ -532,8 +532,8 @@ release-preparation-contract-check: | terlan-release-promotion-bootstrap terlan-
 release-preparation-aot-coverage-check: | terlan-compiler-bootstrap
 	@test "$$(uname -s)/$$(uname -m)" = Linux/x86_64 || { echo 'AOT coverage acceptance requires Linux x86_64' >&2; exit 1; }
 	TERLAN_COVERAGE_AOT_TOOLS="$(CURDIR)/target/debug" \
-		timeout 1200s $(CARGO) test -p terlan-test-orchestrator --test make_coverage \
-		release_refresh_keeps_shared_gate_nodes_inside_one_live_make_graph -- --exact --nocapture
+		timeout 1200s $(CARGO) test -p terlan-test-orchestrator --test integration \
+		make_coverage::release_refresh_keeps_shared_gate_nodes_inside_one_live_make_graph -- --exact --nocapture
 
 
 # Fails publication prep unless the working tree is clean

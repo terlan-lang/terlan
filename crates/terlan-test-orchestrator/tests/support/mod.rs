@@ -3,6 +3,9 @@
 use std::fs;
 
 mod common;
+mod copy;
+
+pub use copy::copy_make_sources;
 
 /// Reads the root Makefile and every literal source it includes, in include order.
 pub fn read_make_sources() -> String {
