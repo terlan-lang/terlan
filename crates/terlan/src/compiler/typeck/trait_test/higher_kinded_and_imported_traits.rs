@@ -528,6 +528,25 @@ pub trait Inspect[Value, State] {}.
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
+/// A trait method binder shadows an imported provider type of the same name.
+#[test]
+fn declared_method_binder_shadows_imported_type() {
+    let diagnostics = check_syntax_output_with_interface(
+        r#"module collision.MethodConsumer.
+import collision.MethodProvider.{Convert, State}.
+pub struct Holder implements Convert[Holder] {}.
+pub (holder: Holder) convert[State](state: State): State -> state.
+"#,
+        r#"module collision.MethodProvider.
+pub opaque type State.
+pub trait Convert[Owner] {
+    convert[State](owner: Owner, state: State): State.
+}.
+"#,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
 /// Declared conformance binders shadow provider types with the same names.
 #[test]
 fn imported_conformance_binders_shadow_provider_types() {

@@ -108,6 +108,13 @@ pub(super) fn check_parsed_trait_impl_signature(
             continue;
         };
 
+        let qualification_binders = impl_decl
+            .generic_params
+            .iter()
+            .chain(expected.generic_params.iter())
+            .cloned()
+            .collect::<Vec<_>>();
+
         let specialized_params = expected
             .params
             .iter()
@@ -117,16 +124,21 @@ pub(super) fn check_parsed_trait_impl_signature(
                     &trait_signature.type_params,
                     &impl_decl.target.type_args,
                 );
-                crate::terlan_hir::qualify_syntax_type_text(&specialized, type_refs)
+                crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                    &specialized,
+                    type_refs,
+                    &qualification_binders,
+                )
             })
             .collect::<Vec<_>>();
-        let specialized_return = crate::terlan_hir::qualify_syntax_type_text(
+        let specialized_return = crate::terlan_hir::qualify_syntax_type_text_with_binders(
             &specialize_trait_type_text(
                 &expected.return_type,
                 &trait_signature.type_params,
                 &impl_decl.target.type_args,
             ),
             type_refs,
+            &qualification_binders,
         );
 
         if specialized_params.len() != method.params.len() {

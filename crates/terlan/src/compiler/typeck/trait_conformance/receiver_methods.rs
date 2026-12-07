@@ -61,6 +61,7 @@ pub(super) fn receiver_owner_type_name_from_text(text: &str) -> Option<String> {
 ///   parameters map to ordinary method arguments.
 pub(super) struct DeclaredMethodConformance<'a> {
     pub(super) type_name: &'a str,
+    pub(super) type_params: &'a [String],
     pub(super) implemented_trait: &'a ParsedTraitInstance,
     pub(super) trait_signature: &'a ParsedTraitSignature,
     pub(super) method_name: &'a str,
@@ -76,6 +77,7 @@ pub(super) fn check_declared_implements_method(
 ) {
     let DeclaredMethodConformance {
         type_name,
+        type_params,
         implemented_trait,
         trait_signature,
         method_name,
@@ -84,8 +86,16 @@ pub(super) fn check_declared_implements_method(
         imported_type_refs,
         fallback_span,
     } = conformance;
-    let canonical_type_name =
-        crate::terlan_hir::qualify_syntax_type_text(type_name, imported_type_refs);
+    let qualification_binders = type_params
+        .iter()
+        .chain(expected_method.generic_params.iter())
+        .cloned()
+        .collect::<Vec<_>>();
+    let canonical_type_name = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+        type_name,
+        imported_type_refs,
+        &qualification_binders,
+    );
     let specialized_params = expected_method
         .params
         .iter()
@@ -95,7 +105,11 @@ pub(super) fn check_declared_implements_method(
                 &trait_signature.type_params,
                 &implemented_trait.type_args,
             );
-            crate::terlan_hir::qualify_syntax_type_text(&specialized, imported_type_refs)
+            crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                &specialized,
+                imported_type_refs,
+                &qualification_binders,
+            )
         })
         .collect::<Vec<_>>();
     let specialized_return = specialize_trait_type_text(
@@ -103,8 +117,11 @@ pub(super) fn check_declared_implements_method(
         &trait_signature.type_params,
         &implemented_trait.type_args,
     );
-    let specialized_return =
-        crate::terlan_hir::qualify_syntax_type_text(&specialized_return, imported_type_refs);
+    let specialized_return = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+        &specialized_return,
+        imported_type_refs,
+        &qualification_binders,
+    );
 
     if specialized_params.is_empty() {
         diagnostics.push(Diagnostic {
