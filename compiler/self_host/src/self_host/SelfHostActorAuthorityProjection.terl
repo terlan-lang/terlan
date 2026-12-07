@@ -270,7 +270,7 @@ project_analysis(
         Err(reason) -> Err(reason);
         Ok(inputs) ->
             Ok(
-                SelfHostActorProjection.function(
+                SelfHostActorProjection.project_function(
                     ActorFunctionRequest(function, inputs.split_requests, inputs.callees),
                 ),
             )

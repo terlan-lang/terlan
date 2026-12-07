@@ -105,16 +105,23 @@ write_backend_source(
 ): Bool ->
     let lexed = CanonicalLexer.lex(source);
     let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    let backend = ProjectedCoreBackendCompile.compile(frontend, interfaces, "terlan-vm");
-    write_backend_result(
-        lexed.valid,
-        frontend.valid,
-        frontend.message,
-        backend.diagnostics,
-        backend.json,
-        output,
-        diagnostics_output,
-    ).
+    if {
+        not lexed.valid -> write_failure(diagnostics_output, "canonical lexer rejected backend source");
+        not frontend.valid -> write_failure(
+            diagnostics_output,
+            String.concat(["projected frontend rejected backend source: ", frontend.message]),
+        );
+        true -> let backend = ProjectedCoreBackendCompile.compile(frontend, interfaces, "terlan-vm");
+        write_backend_result(
+            true,
+            true,
+            frontend.message,
+            backend.diagnostics,
+            backend.json,
+            output,
+            diagnostics_output,
+        )
+    }.
 
 read_backend_source(
     source_path: String,

@@ -235,12 +235,16 @@ pub constructor IrStructField {
 
 pub struct IrStructLayout {
     name: String,
+    type_parameters: List[String],
     fields: List[self_host.SelfHostIrSyntax.IrStructField],
 }.
 
 pub constructor IrStructLayout {
     (name: String, fields: List[self_host.SelfHostIrSyntax.IrStructField]): IrStructLayout ->
-        IrStructLayout {name: name, fields: fields}
+        IrStructLayout {name: name, type_parameters: List[String](), fields: fields};
+
+    (name: String, type_parameters: List[String], fields: List[self_host.SelfHostIrSyntax.IrStructField]): IrStructLayout ->
+        IrStructLayout {name: name, type_parameters: type_parameters, fields: fields}
 }.
 
 pub struct IrModule {

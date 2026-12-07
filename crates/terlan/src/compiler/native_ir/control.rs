@@ -46,7 +46,7 @@ pub(super) struct YieldLoweringScope<'a> {
 pub(super) struct YieldLoweringEnvironment<'a> {
     pub(super) functions: &'a HashMap<(String, usize), usize>,
     pub(super) function_types: &'a HashMap<(String, usize), NativeType>,
-    pub(super) function_core_types: &'a HashMap<(String, usize), CoreType>,
+    pub(super) function_core_types: &'a super::NativeFunctionCoreTypes,
     pub(super) constructors: &'a NativeConstructorLayouts,
     pub(super) suspending_functions: &'a HashSet<(String, usize)>,
     pub(super) terminal_profiles: &'a HashMap<usize, ComposedCallProfile>,
@@ -813,7 +813,7 @@ pub(super) fn lower_owned_expr_with_yields(
         .or_else(|| function_core_types.get(&(format!("{module}.{function}"), arity)));
     let expected_core = match completion {
         Some(target) => target.result_core_type.as_ref(),
-        None => declared_return,
+        None => declared_return.map(Arc::as_ref),
     };
     let typed_value = expected_core
         .map(|expected_core| {

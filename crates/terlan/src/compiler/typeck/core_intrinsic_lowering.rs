@@ -533,25 +533,7 @@ pub(crate) fn core_intrinsic_expr_from_parts(
 ) -> Option<CoreExpr> {
     if let Some(intrinsic) = core_primitive_intrinsic(module, function, args.len()) {
         let return_type = core_primitive_intrinsic_return_type(&intrinsic);
-        let effects = match intrinsic {
-            CorePrimitiveIntrinsic::VmEffectRun
-            | CorePrimitiveIntrinsic::VmDebuggerBreak
-            | CorePrimitiveIntrinsic::VmProcessYield
-            | CorePrimitiveIntrinsic::VmProcessSendInt
-            | CorePrimitiveIntrinsic::VmProcessReceiveInt
-            | CorePrimitiveIntrinsic::VmProcessSendString
-            | CorePrimitiveIntrinsic::VmProcessReceiveString
-            | CorePrimitiveIntrinsic::VmProcessSendBytes
-            | CorePrimitiveIntrinsic::VmProcessReceiveBytes
-            | CorePrimitiveIntrinsic::VmProcessSendBinary
-            | CorePrimitiveIntrinsic::VmProcessReceiveBinary
-            | CorePrimitiveIntrinsic::VmProcessSendAtom
-            | CorePrimitiveIntrinsic::VmProcessReceiveAtom
-            | CorePrimitiveIntrinsic::VmProcessSleep
-            | CorePrimitiveIntrinsic::VmProcessFail
-            | CorePrimitiveIntrinsic::VmProcessSchedule => core_vm_effect_execution_set(),
-            _ => core_pure_effect_set(),
-        };
+        let effects = core_primitive_intrinsic_effects(&intrinsic);
 
         return Some(CoreExpr::Intrinsic(CoreIntrinsicCall {
             id: CoreIntrinsicId::Primitive(intrinsic),
@@ -571,6 +553,31 @@ pub(crate) fn core_intrinsic_expr_from_parts(
         effects: core_io_effect_set(),
         span,
     }))
+}
+
+/// Effects are determined by intrinsic identity for both qualified and receiver calls.
+pub(crate) fn core_primitive_intrinsic_effects(
+    intrinsic: &CorePrimitiveIntrinsic,
+) -> CoreEffectSet {
+    match intrinsic {
+        CorePrimitiveIntrinsic::VmEffectRun
+        | CorePrimitiveIntrinsic::VmDebuggerBreak
+        | CorePrimitiveIntrinsic::VmProcessYield
+        | CorePrimitiveIntrinsic::VmProcessSendInt
+        | CorePrimitiveIntrinsic::VmProcessReceiveInt
+        | CorePrimitiveIntrinsic::VmProcessSendString
+        | CorePrimitiveIntrinsic::VmProcessReceiveString
+        | CorePrimitiveIntrinsic::VmProcessSendBytes
+        | CorePrimitiveIntrinsic::VmProcessReceiveBytes
+        | CorePrimitiveIntrinsic::VmProcessSendBinary
+        | CorePrimitiveIntrinsic::VmProcessReceiveBinary
+        | CorePrimitiveIntrinsic::VmProcessSendAtom
+        | CorePrimitiveIntrinsic::VmProcessReceiveAtom
+        | CorePrimitiveIntrinsic::VmProcessSleep
+        | CorePrimitiveIntrinsic::VmProcessFail
+        | CorePrimitiveIntrinsic::VmProcessSchedule => core_vm_effect_execution_set(),
+        _ => core_pure_effect_set(),
+    }
 }
 
 /// Returns the Core return type for a primitive intrinsic.

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::self_host_ir::{
     BackendEnvelope, IrFunction, IrInstruction, IrRegion, IrStructField, IrTryRegion,
@@ -29,6 +29,14 @@ struct CallableSignature {
     type_parameters: Vec<String>,
     parameters: Vec<String>,
     result: String,
+}
+
+struct ProjectionRepairCatalogs<'a> {
+    current_module: &'a str,
+    layouts: &'a BTreeMap<String, ProjectionLayout>,
+    signatures: &'a HashMap<FunctionIdentity, CallableSignature>,
+    known_nominals: &'a BTreeSet<String>,
+    variants: Option<&'a crate::self_host_variant_ir::VariantCatalog>,
 }
 
 fn substitute_type(
@@ -352,6 +360,12 @@ fn rewrite_call(
             &instruction.type_name,
             known_nominals,
         )
+        .map_err(|error| {
+            format!(
+                "{error}; caller module `{current_module}`, result {:?}, operands {:?}",
+                instruction.result, instruction.operands
+            )
+        })
         .map(|values| values.map(|values| (identity.clone(), values)))
     };
     let resolved = if module.is_empty() || unresolved_local {
@@ -403,11 +417,41 @@ fn rewrite_call(
         }
     } else {
         let identity = (module.clone(), name.clone(), arity);
-        templates
+        let exact = templates
             .get(&identity)
             .map(|template| resolve(&identity, template))
             .transpose()?
-            .flatten()
+            .flatten();
+        if exact.is_some() {
+            exact
+        } else {
+            let mut matches = templates
+                .iter()
+                .filter(|((owner, candidate, candidate_arity), _)| {
+                    owner.rsplit('.').next() == Some(module.as_str())
+                        && candidate == &name
+                        && *candidate_arity == arity
+                })
+                .filter_map(|(identity, template)| resolve(identity, template).transpose())
+                .collect::<Result<Vec<_>, _>>()?;
+            match matches.len() {
+                0 => None,
+                1 => matches.pop(),
+                _ => {
+                    let owners = matches
+                        .iter()
+                        .map(|((owner, _, _), _)| owner.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    return Err(adapter_error(
+                        "generic-specialization",
+                        format!(
+                            "generic call `{module}.{name}/{arity}` in `{current_module}` has multiple signature-compatible owners: {owners}",
+                        ),
+                    ));
+                }
+            }
+        }
     };
     let Some((identity, substitutions)) = resolved else {
         if module == current_module && instruction.opcode == "call-import" {
@@ -451,7 +495,23 @@ fn rewrite_call(
         instruction.operand_types[argument_start + index] =
             Some(substitute_type(&parameter.type_name, &substitutions)?);
     }
-    instruction.type_name = substitute_type(&template.function.return_type, &substitutions)?;
+    instruction.type_name = if matches!(
+        instruction.opcode.as_str(),
+        "call-local-mut-receiver" | "call-import-mut-receiver"
+    ) {
+        let receiver = template.function.parameters.first().ok_or_else(|| {
+            adapter_error(
+                "generic-specialization",
+                format!(
+                    "mutable callable `{}/{}` has no receiver parameter",
+                    template.function.name, template.function.arity
+                ),
+            )
+        })?;
+        substitute_type(&receiver.type_name, &substitutions)?
+    } else {
+        substitute_type(&template.function.return_type, &substitutions)?
+    };
     match instruction.opcode.as_str() {
         "call-local" if resolved_module != current_module => {
             instruction.opcode = "call-import".into();
@@ -573,630 +633,15 @@ fn rewrite_instruction_calls(
     Ok(())
 }
 
-fn projection_layouts(envelopes: &[BackendEnvelope]) -> BTreeMap<String, ProjectionLayout> {
-    envelopes
-        .iter()
-        .flat_map(|envelope| envelope.module.structs.iter())
-        .map(|layout| {
-            let field_order = layout
-                .fields
-                .iter()
-                .map(|field| field.name().to_owned())
-                .collect();
-            let fields = layout
-                .fields
-                .iter()
-                .filter_map(|field| match field {
-                    IrStructField::Typed { name, type_name } => {
-                        Some((name.clone(), type_name.clone()))
-                    }
-                    IrStructField::Legacy(_) => None,
-                })
-                .collect();
-            (
-                layout.name.clone(),
-                ProjectionLayout {
-                    type_parameters: layout.type_parameters.clone(),
-                    field_order,
-                    fields,
-                },
-            )
-        })
-        .collect()
-}
-
-fn callable_signatures(
-    envelopes: &[BackendEnvelope],
-) -> HashMap<FunctionIdentity, CallableSignature> {
-    envelopes
-        .iter()
-        .flat_map(|envelope| {
-            envelope.module.functions.iter().map(|function| {
-                (
-                    (
-                        envelope.module.name.clone(),
-                        function.name.clone(),
-                        function.arity,
-                    ),
-                    CallableSignature {
-                        type_parameters: function.type_parameters.clone(),
-                        parameters: function
-                            .parameters
-                            .iter()
-                            .map(|parameter| parameter.type_name.clone())
-                            .collect(),
-                        result: function.return_type.clone(),
-                    },
-                )
-            })
-        })
-        .collect()
-}
-
-fn call_identity<'a>(
-    instruction: &'a IrInstruction,
-    current_module: &str,
-) -> Option<(FunctionIdentity, usize, &'a [String])> {
-    match instruction.opcode.as_str() {
-        "call-local" => {
-            let (callee, arguments) = instruction.operands.split_first()?;
-            Some((
-                (current_module.to_owned(), callee.clone(), arguments.len()),
-                1,
-                arguments,
-            ))
-        }
-        "call-import" => {
-            let [module, callee, arguments @ ..] = instruction.operands.as_slice() else {
-                return None;
-            };
-            Some((
-                (module.clone(), callee.clone(), arguments.len()),
-                2,
-                arguments,
-            ))
-        }
-        "call-local-mut-receiver" => {
-            let [callee, _place, arguments @ ..] = instruction.operands.as_slice() else {
-                return None;
-            };
-            Some((
-                (current_module.to_owned(), callee.clone(), arguments.len()),
-                2,
-                arguments,
-            ))
-        }
-        "call-import-mut-receiver" => {
-            let [module, callee, _place, arguments @ ..] = instruction.operands.as_slice() else {
-                return None;
-            };
-            Some((
-                (module.clone(), callee.clone(), arguments.len()),
-                3,
-                arguments,
-            ))
-        }
-        _ => None,
-    }
-}
-
-fn repair_declared_call_type(
-    instruction: &mut IrInstruction,
-    current_module: &str,
-    signatures: &HashMap<FunctionIdentity, CallableSignature>,
-) -> bool {
-    let Some((identity, argument_offset, _arguments)) = call_identity(instruction, current_module)
-    else {
-        return false;
-    };
-    let Some(signature) = signatures.get(&identity) else {
-        return false;
-    };
-    if !signature.type_parameters.is_empty() {
-        return false;
-    }
-    let mut changed = false;
-    if instruction.type_name != signature.result {
-        instruction.type_name.clone_from(&signature.result);
-        changed = true;
-    }
-    for (index, parameter_type) in signature.parameters.iter().enumerate() {
-        if let Some(slot) = instruction.operand_types.get_mut(argument_offset + index) {
-            if slot.as_ref() != Some(parameter_type) {
-                *slot = Some(parameter_type.clone());
-                changed = true;
-            }
-        }
-    }
-    changed
-}
-
-fn repair_operator_type(instruction: &mut IrInstruction) -> bool {
-    if matches!(instruction.opcode.as_str(), "binary-and" | "binary-or") {
-        let mut changed = false;
-        if instruction.type_name != "Bool" {
-            instruction.type_name = "Bool".to_owned();
-            changed = true;
-        }
-        for operand_type in instruction.operand_types.iter_mut().take(2) {
-            if operand_type.as_deref() != Some("Bool") {
-                *operand_type = Some("Bool".to_owned());
-                changed = true;
-            }
-        }
-        return changed;
-    }
-    let comparison = matches!(
-        instruction.opcode.as_str(),
-        "equal"
-            | "equal-exact"
-            | "binary-=="
-            | "not-equal-exact"
-            | "binary-!="
-            | "less-small"
-            | "binary-<"
-            | "less-equal-small"
-            | "binary-<="
-            | "greater-small"
-            | "binary->"
-            | "greater-equal-small"
-            | "binary->="
-    );
-    if comparison {
-        if matches!(
-            instruction.opcode.as_str(),
-            "equal" | "equal-exact" | "binary-==" | "not-equal-exact" | "binary-!="
-        ) {
-            let left = instruction
-                .operand_types
-                .first()
-                .and_then(Option::as_ref)
-                .cloned();
-            let right = instruction
-                .operand_types
-                .get(1)
-                .and_then(Option::as_ref)
-                .cloned();
-            match (left, right) {
-                (Some(left), Some(right)) if left == "List" && right.starts_with("List[") => {
-                    instruction.operand_types[0] = Some(right);
-                }
-                (Some(left), Some(right)) if right == "List" && left.starts_with("List[") => {
-                    instruction.operand_types[1] = Some(left);
-                }
-                _ => {}
-            }
-        }
-        if instruction.type_name != "Bool" {
-            instruction.type_name = "Bool".to_owned();
-            return true;
-        }
-        return false;
-    }
-    let arithmetic = matches!(
-        instruction.opcode.as_str(),
-        "add-small"
-            | "binary-+"
-            | "subtract-small"
-            | "sub-small"
-            | "binary--"
-            | "multiply-small"
-            | "mul-small"
-            | "binary-*"
-            | "divide-small"
-            | "div-small"
-            | "binary-/"
-            | "remainder-small"
-            | "rem-small"
-            | "binary-%"
-    );
-    if arithmetic {
-        if let (Some(Some(left)), Some(Some(right))) = (
-            instruction.operand_types.first(),
-            instruction.operand_types.get(1),
-        ) {
-            if left == right && &instruction.type_name != left {
-                instruction.type_name.clone_from(left);
-                return true;
-            }
-        }
-    }
-    false
-}
-
-fn repair_record_constructor(
-    instruction: &mut IrInstruction,
-    layouts: &BTreeMap<String, ProjectionLayout>,
-) -> bool {
-    if instruction.opcode != "put-variant" {
-        return false;
-    }
-    let constructor = instruction
-        .type_name
-        .split_once('[')
-        .map_or(instruction.type_name.as_str(), |(name, _)| name)
-        .trim();
-    let Some(layout) = layouts.get(constructor) else {
-        return false;
-    };
-    let payloads = instruction
-        .operands
-        .iter()
-        .skip(1)
-        .cloned()
-        .collect::<Vec<_>>();
-    let payload_types = instruction
-        .operand_types
-        .iter()
-        .skip(1)
-        .cloned()
-        .collect::<Vec<_>>();
-    if payloads.len() != layout.field_order.len() || payload_types.len() != payloads.len() {
-        return false;
-    }
-    instruction.opcode = "put-struct".to_owned();
-    instruction.operands = layout
-        .field_order
-        .iter()
-        .cloned()
-        .zip(payloads)
-        .flat_map(|(field, value)| [field, value])
-        .collect();
-    instruction.operand_types = payload_types
-        .into_iter()
-        .flat_map(|value_type| [Some("String".to_owned()), value_type])
-        .collect();
-    true
-}
-
-fn repair_list_constructor(
-    instruction: &mut IrInstruction,
-    corrected: &HashMap<String, String>,
-) -> bool {
-    let concrete = if instruction.opcode == "put-list-cons" {
-        instruction
-            .operand_types
-            .get(1)
-            .and_then(Option::as_ref)
-            .filter(|type_name| type_name.starts_with("List["))
-            .cloned()
-    } else if instruction.opcode == "put-list" {
-        if instruction.operands.is_empty() {
-            instruction
-                .result
-                .as_ref()
-                .and_then(|result| corrected.get(result))
-                .filter(|type_name| type_name.starts_with("List["))
-                .cloned()
-        } else {
-            let mut elements = instruction.operand_types.iter().filter_map(Option::as_ref);
-            elements.next().and_then(|first| {
-                elements
-                    .all(|candidate| candidate == first)
-                    .then(|| format!("List[{first}]"))
-            })
-        }
-    } else {
-        None
-    };
-    if let Some(concrete) = concrete {
-        if instruction.type_name != concrete {
-            instruction.type_name = concrete;
-            return true;
-        }
-    }
-    false
-}
-
-fn is_value_operand(opcode: &str, index: usize) -> bool {
-    match opcode {
-        "load-literal" | "load-atom" => false,
-        "call-local" => index > 0,
-        "call-import" => index > 1,
-        "call-local-mut-receiver" => index > 1,
-        "call-import-mut-receiver" => index > 2,
-        "make-closure" => index > 0,
-        "get-map-elements" => index == 1,
-        "update-struct-field" => matches!(index, 0 | 2),
-        "put-struct" => index % 2 == 1,
-        "put-variant" => index > 0,
-        "get-tuple-element" => index == 0,
-        "prepare-pattern" | "get-pattern-binding" | "pattern-matched" => index == 0,
-        "phi" => index % 2 == 1,
-        _ => true,
-    }
-}
-
-fn refines_bare_type(bare: &str, concrete: &str) -> bool {
-    !bare.contains('[') && concrete.starts_with(&format!("{bare}["))
-}
-
-fn repair_expected_result_type(
-    instruction: &mut IrInstruction,
-    corrected: &HashMap<String, String>,
-) -> bool {
-    let expected = instruction
-        .result
-        .as_ref()
-        .and_then(|result| corrected.get(result))
-        .cloned()
-        .unwrap_or_else(|| instruction.type_name.clone());
-    let mut changed = false;
-    if refines_bare_type(&instruction.type_name, &expected) {
-        instruction.type_name = expected.clone();
-        changed = true;
-    }
-    if instruction.opcode == "phi" {
-        for (index, type_name) in instruction.operand_types.iter_mut().enumerate() {
-            if index % 2 == 1
-                && type_name.as_ref().is_some_and(|actual| {
-                    actual == &expected || refines_bare_type(actual, &expected)
-                })
-            {
-                *type_name = Some(expected.clone());
-                changed = true;
-            }
-        }
-    }
-    changed
-}
-
-fn projected_field_type(
-    layouts: &BTreeMap<String, ProjectionLayout>,
-    source_type: &str,
-    field_name: &str,
-) -> Result<Option<String>, String> {
-    let constructor = source_type
-        .split_once('[')
-        .map_or(source_type, |(name, _)| name)
-        .trim();
-    let Some(layout) = layouts.get(constructor) else {
-        return Ok(None);
-    };
-    let Some(field_type) = layout.fields.get(field_name) else {
-        return Ok(None);
-    };
-    if layout.type_parameters.is_empty() {
-        return Ok(Some(field_type.clone()));
-    }
-    let template = format!("{}[{}]", constructor, layout.type_parameters.join(", "));
-    let mut substitutions = BTreeMap::new();
-    if super::super::self_host_managed_layouts::unify_type(
-        &template,
-        source_type,
-        &layout.type_parameters,
-        &mut substitutions,
-    )
-    .is_err()
-    {
-        return Ok(None);
-    }
-    substitute_type(field_type, &substitutions).map(Some)
-}
-
-fn repair_projection_instruction(
-    instruction: &mut IrInstruction,
-    current_module: &str,
-    layouts: &BTreeMap<String, ProjectionLayout>,
-    signatures: &HashMap<FunctionIdentity, CallableSignature>,
-    corrected: &mut HashMap<String, String>,
-    pattern_sources: &mut HashMap<String, String>,
-) -> Result<bool, String> {
-    let mut changed = false;
-    let opcode = instruction.opcode.clone();
-    for (index, (operand, type_name)) in instruction
-        .operands
-        .iter()
-        .zip(&mut instruction.operand_types)
-        .enumerate()
-    {
-        if !is_value_operand(&opcode, index) {
-            continue;
-        }
-        if let Some(expected) = corrected.get(operand) {
-            if type_name.as_ref() != Some(expected) {
-                *type_name = Some(expected.clone());
-                changed = true;
-            }
-        }
-    }
-    changed |= repair_declared_call_type(instruction, current_module, signatures);
-    changed |= repair_operator_type(instruction);
-    changed |= repair_list_constructor(instruction, corrected);
-    changed |= repair_record_constructor(instruction, layouts);
-    changed |= repair_expected_result_type(instruction, corrected);
-    for (index, (operand, type_name)) in instruction
-        .operands
-        .iter()
-        .zip(&instruction.operand_types)
-        .enumerate()
-    {
-        if !is_value_operand(&instruction.opcode, index) {
-            continue;
-        }
-        if let Some(expected) = type_name.as_ref() {
-            if corrected
-                .get(operand)
-                .is_some_and(|actual| refines_bare_type(actual, expected))
-            {
-                corrected.insert(operand.clone(), expected.clone());
-                changed = true;
-            }
-        }
-    }
-    if instruction.opcode == "get-map-elements" {
-        if let (Some(field_name), Some(source_type)) = (
-            instruction.operands.first(),
-            instruction.operand_types.get(1).and_then(Option::as_deref),
-        ) {
-            if let Some(field_type) = projected_field_type(layouts, source_type, field_name)? {
-                if instruction.type_name != field_type {
-                    instruction.type_name = field_type;
-                    changed = true;
-                }
-            }
-        }
-    } else if instruction.opcode == "move" {
-        if let Some(source_type) = instruction.operand_types.first().and_then(Option::as_ref) {
-            if &instruction.type_name != source_type {
-                instruction.type_name.clone_from(source_type);
-                changed = true;
-            }
-        }
-    } else if instruction.opcode == "phi" {
-        let mut value_types = instruction
-            .operand_types
-            .iter()
-            .enumerate()
-            .filter_map(|(index, type_name)| (index % 2 == 1).then_some(type_name.as_ref()))
-            .collect::<Option<Vec<_>>>();
-        if let Some(types) = value_types.as_mut() {
-            if let Some(first) = types.first() {
-                if types.iter().all(|value| *value == *first) && instruction.type_name != **first {
-                    instruction.type_name.clone_from(first);
-                    changed = true;
-                }
-            }
-        }
-    }
-    if instruction.opcode == "prepare-pattern" {
-        if let (Some(result), Some(source_type)) = (
-            instruction.result.as_ref(),
-            instruction.operand_types.first().and_then(Option::as_ref),
-        ) {
-            if pattern_sources.get(result) != Some(source_type) {
-                pattern_sources.insert(result.clone(), source_type.clone());
-                changed = true;
-            }
-        }
-    } else if instruction.opcode == "get-pattern-binding" {
-        if let Some(source_type) = instruction
-            .operands
-            .first()
-            .and_then(|environment| pattern_sources.get(environment))
-        {
-            if instruction.operands.get(2) != Some(source_type) {
-                if let Some(binding_source) = instruction.operands.get_mut(2) {
-                    binding_source.clone_from(source_type);
-                    changed = true;
-                }
-            }
-        }
-    }
-    if let Some(result) = &instruction.result {
-        if corrected.get(result) != Some(&instruction.type_name) {
-            corrected.insert(result.clone(), instruction.type_name.clone());
-            changed = true;
-        }
-    }
-    if let Some(region) = &mut instruction.try_region {
-        changed |= repair_projection_region(
-            &mut region.protected,
-            current_module,
-            layouts,
-            signatures,
-            corrected,
-            pattern_sources,
-        )?;
-        changed |= repair_projection_region(
-            &mut region.success,
-            current_module,
-            layouts,
-            signatures,
-            corrected,
-            pattern_sources,
-        )?;
-        changed |= repair_projection_region(
-            &mut region.failure,
-            current_module,
-            layouts,
-            signatures,
-            corrected,
-            pattern_sources,
-        )?;
-        for cleanup in &mut region.cleanup {
-            changed |= repair_projection_region(
-                cleanup,
-                current_module,
-                layouts,
-                signatures,
-                corrected,
-                pattern_sources,
-            )?;
-        }
-    }
-    Ok(changed)
-}
-
-fn repair_projection_region(
-    region: &mut IrRegion,
-    current_module: &str,
-    layouts: &BTreeMap<String, ProjectionLayout>,
-    signatures: &HashMap<FunctionIdentity, CallableSignature>,
-    corrected: &mut HashMap<String, String>,
-    pattern_sources: &mut HashMap<String, String>,
-) -> Result<bool, String> {
-    let mut changed = false;
-    for block in &mut region.blocks {
-        for instruction in &mut block.instructions {
-            changed |= repair_projection_instruction(
-                instruction,
-                current_module,
-                layouts,
-                signatures,
-                corrected,
-                pattern_sources,
-            )?;
-        }
-    }
-    Ok(changed)
-}
-
-fn repair_projection_types(envelopes: &mut [BackendEnvelope]) -> Result<(), String> {
-    let layouts = projection_layouts(envelopes);
-    let signatures = callable_signatures(envelopes);
-    for envelope in envelopes {
-        let current_module = envelope.module.name.clone();
-        for function in &mut envelope.module.functions {
-            let mut corrected = function
-                .parameters
-                .iter()
-                .map(|parameter| (parameter.name.clone(), parameter.type_name.clone()))
-                .collect::<HashMap<_, _>>();
-            for block in &function.blocks {
-                if block.terminator.opcode == "return" {
-                    if let Some(value) = block.terminator.operands.first() {
-                        corrected.insert(value.clone(), function.return_type.clone());
-                    }
-                }
-            }
-            let mut pattern_sources = HashMap::new();
-            for _ in 0..64 {
-                let mut changed = false;
-                for block in &mut function.blocks {
-                    for instruction in &mut block.instructions {
-                        changed |= repair_projection_instruction(
-                            instruction,
-                            &current_module,
-                            &layouts,
-                            &signatures,
-                            &mut corrected,
-                            &mut pattern_sources,
-                        )?;
-                    }
-                }
-                if !changed {
-                    break;
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
+#[path = "generic_specialization/call_types.rs"]
+mod call_types;
+#[path = "generic_specialization/projection_types.rs"]
+mod projection_types;
+use projection_types::*;
 pub(super) fn specialize_application(
     envelopes: &[BackendEnvelope],
     variant_nominals: &BTreeMap<String, String>,
+    variants: Option<&crate::self_host_variant_ir::VariantCatalog>,
 ) -> Result<Vec<BackendEnvelope>, String> {
     let mut known_nominals = BTreeSet::new();
     let mut canonical_nominals = variant_nominals.clone();
@@ -1229,6 +674,11 @@ pub(super) fn specialize_application(
     for ambiguous in ambiguous_nominals {
         canonical_nominals.remove(&ambiguous);
     }
+    for alias in ["std.collections.List", "std.collections.List.List"] {
+        canonical_nominals.insert(alias.to_owned(), "List".to_owned());
+        known_nominals.insert(alias.to_owned());
+    }
+    known_nominals.insert("List".to_owned());
     let canonical_closed_nominals = canonical_nominals
         .iter()
         .flat_map(|(short, qualified)| [short.clone(), qualified.clone()])
@@ -1279,7 +729,7 @@ pub(super) fn specialize_application(
             layout.type_parameters = inferred.into_iter().collect();
         }
     }
-    repair_projection_types(&mut output)?;
+    repair_projection_types(&mut output, &known_nominals, variants)?;
     let callables = output
         .iter()
         .flat_map(|envelope| {
@@ -1366,6 +816,6 @@ pub(super) fn specialize_application(
             queue.push((target_module, function_index));
         }
     }
-    repair_projection_types(&mut output)?;
+    repair_projection_types(&mut output, &known_nominals, variants)?;
     Ok(output)
 }

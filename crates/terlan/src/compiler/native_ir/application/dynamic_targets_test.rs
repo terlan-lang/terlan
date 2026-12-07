@@ -60,3 +60,36 @@ fn validation_rejects_an_unprofiled_closed_world_target() {
     assert!(error.contains("missing continuation"));
     assert!(error.contains("(11, \"known\")"));
 }
+
+#[test]
+fn returned_remote_function_survives_callable_factory_wrappers() {
+    let expression = CoreExpr::Cast {
+        expr: Box::new(CoreExpr::RemoteFunRef {
+            module: "validation.Callbacks".to_string(),
+            function: "configure".to_string(),
+            arity: 1,
+        }),
+        target_type: CoreType::Arrow {
+            params: vec![CoreType::Int],
+            return_type: Box::new(CoreType::Int),
+        },
+    };
+
+    assert_eq!(
+        returned_remote_function(&expression),
+        Some(("validation.Callbacks", "configure", 1)),
+    );
+}
+
+#[test]
+fn returned_local_function_survives_callable_factory_wrappers() {
+    let expression = CoreExpr::Cast {
+        expr: Box::new(CoreExpr::Var("configure".to_string())),
+        target_type: CoreType::Arrow {
+            params: vec![CoreType::Int],
+            return_type: Box::new(CoreType::Int),
+        },
+    };
+
+    assert_eq!(returned_local_function(&expression), Some("configure"));
+}

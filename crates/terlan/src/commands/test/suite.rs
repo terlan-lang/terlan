@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -273,6 +273,14 @@ struct RunnableTestModule {
     result_fingerprint: Option<String>,
 }
 
+fn module_test_batches(batch: &[(usize, usize)]) -> Vec<(usize, Vec<usize>)> {
+    let mut modules = BTreeMap::<usize, Vec<usize>>::new();
+    for &(module_index, test_index) in batch {
+        modules.entry(module_index).or_default().push(test_index);
+    }
+    modules.into_iter().collect()
+}
+
 #[derive(Debug)]
 struct TestCacheError(String);
 
@@ -447,7 +455,7 @@ fn run_terlan_vm_test_file_group(
     files: &[PathBuf],
     exhaustive_project: bool,
     support_files: &[PathBuf],
-    coverage: Option<&mut DeclarationCoverage>,
+    mut coverage: Option<&mut DeclarationCoverage>,
 ) -> ExitCode {
     let Some(first_file) = files.first() else {
         return ExitCode::SUCCESS;
@@ -605,15 +613,6 @@ fn run_terlan_vm_test_file_group(
             Ok(modules) => modules,
             Err(exit_code) => return exit_code,
         };
-    let test_roots = test_modules
-        .iter()
-        .flat_map(|module| {
-            module
-                .tests
-                .iter()
-                .map(|test| (module.module_name.clone(), test.name.clone(), 0))
-        })
-        .collect::<Vec<_>>();
     let package = test_modules[0]
         .module_name
         .split('.')
@@ -663,91 +662,132 @@ fn run_terlan_vm_test_file_group(
         .clone()
         .unwrap_or_else(|| state.out_dir.join(".terlan"))
         .join("native-aot");
-    let native_image = match super::planning_facts::timed(state.timings, "native-image", || {
-        let test_roots = if args.benchmark {
-            Ok(test_roots)
-        } else {
-            crate::compiler::native_ir::instrument_test_assertions(
-                &mut application_cores,
-                &test_roots,
-            )
-            .map_err(|error| error.to_string())
-        }?;
-        compile_test_native_image_owned(
-            &test_aot_workspace,
-            &native_cache_root,
-            &module_stem,
-            application_cores,
-            &test_roots,
-            &debug_inputs,
-            true,
-        )
-    }) {
-        Ok(image) => image,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-    };
-
+    let test_cases = runnable_modules
+        .iter()
+        .enumerate()
+        .flat_map(|(module_index, module)| {
+            module
+                .tests
+                .iter()
+                .enumerate()
+                .map(move |(test_index, _)| (module_index, test_index))
+        })
+        .collect::<Vec<_>>();
+    // Explicit multi-file commands are already partitioned to one source file
+    // per invocation above. Keep declarations from that file together so
+    // overlapping compiler paths produce one native image rather than one
+    // duplicate image per declaration.
+    let test_batches = vec![test_cases];
     let output_style = TestOutputStyle::from_diagnostic_format(state.diagnostic_format);
     let mut failed = false;
-    let mut covered_callables = BTreeSet::new();
-    for module in &runnable_modules {
-        let report = match super::planning_facts::timed(state.timings, "execution", || {
-            run_discovered_terlan_vm_tests(
-                &module.module_name,
-                &module.tests,
-                native_image.as_deref(),
-                &native_helper_environment,
-                args.benchmark
-                    .then_some((args.benchmark_warmup, args.benchmark_samples)),
-                false,
+    let mut module_success = vec![true; runnable_modules.len()];
+    for (batch_index, batch) in test_batches.into_iter().enumerate() {
+        let test_roots = batch
+            .iter()
+            .map(|(module_index, test_index)| {
+                let module = &runnable_modules[*module_index];
+                let test = &module.tests[*test_index];
+                (module.module_name.clone(), test.name.clone(), 0)
+            })
+            .collect::<Vec<_>>();
+        let mut image_cores = application_cores.clone();
+        let image_stem = format!("{module_stem}_{batch_index}");
+        let native_image = match super::planning_facts::timed(state.timings, "native-image", || {
+            if !args.benchmark {
+                crate::compiler::native_ir::instrument_test_assertions(
+                    &mut image_cores,
+                    &test_roots,
+                )
+                .map_err(|error| error.to_string())?;
+            }
+            compile_test_native_image_owned(
+                &test_aot_workspace,
+                &native_cache_root,
+                &image_stem,
+                image_cores,
+                &test_roots,
+                &debug_inputs,
+                true,
             )
         }) {
-            Ok(report) => report,
+            Ok(image) => image,
             Err(message) => {
                 eprintln!("{message}");
                 failed = true;
                 continue;
             }
         };
-        covered_callables.extend(&report.covered_callables);
-        if args.benchmark {
-            print_benchmark_report(&report, output_style);
-        } else {
-            print_runtime_test_report(&report, output_style);
-        }
-        if !report.is_success() {
-            failed = true;
-        } else if let Some(fingerprint) = module.result_fingerprint.as_deref() {
-            if let Err(message) = store_cached_test_result(&cache_root, "terlan-vm", fingerprint) {
-                eprintln!("{message}");
+        let mut covered_callables = BTreeSet::new();
+        for (module_index, test_indices) in module_test_batches(&batch) {
+            let module = &runnable_modules[module_index];
+            let selected_tests = test_indices
+                .into_iter()
+                .map(|test_index| module.tests[test_index].clone())
+                .collect::<Vec<_>>();
+            let report = match super::planning_facts::timed(state.timings, "execution", || {
+                run_discovered_terlan_vm_tests(
+                    &module.module_name,
+                    &selected_tests,
+                    native_image.as_deref(),
+                    &native_helper_environment,
+                    args.benchmark
+                        .then_some((args.benchmark_warmup, args.benchmark_samples)),
+                    false,
+                )
+            }) {
+                Ok(report) => report,
+                Err(message) => {
+                    eprintln!("{message}");
+                    failed = true;
+                    module_success[module_index] = false;
+                    continue;
+                }
+            };
+            covered_callables.extend(&report.covered_callables);
+            if args.benchmark {
+                print_benchmark_report(&report, output_style);
+            } else {
+                print_runtime_test_report(&report, output_style);
+            }
+            if !report.is_success() {
                 failed = true;
+                module_success[module_index] = false;
+            }
+        }
+        if let Some(coverage) = coverage.as_deref_mut() {
+            let Some(native_image) = native_image.as_deref() else {
+                eprintln!("error[test.coverage.image]: VM tests did not produce a native image");
+                return ExitCode::from(1);
+            };
+            let standalone_root = [PathBuf::from(&args.path)];
+            let coverage_source_roots = if args.coverage_sources.is_empty() {
+                project_context
+                    .as_ref()
+                    .map_or(standalone_root.as_slice(), |context| {
+                        context.coverage_source_roots.as_slice()
+                    })
+            } else {
+                args.coverage_sources.as_slice()
+            };
+            if let Err(message) = super::planning_facts::timed(state.timings, "coverage", || {
+                coverage.record_image(native_image, coverage_source_roots, &covered_callables)
+            }) {
+                eprintln!("{message}");
+                return ExitCode::from(1);
             }
         }
     }
 
-    if let Some(coverage) = coverage {
-        let Some(native_image) = native_image.as_deref() else {
-            eprintln!("error[test.coverage.image]: VM tests did not produce a native image");
-            return ExitCode::from(1);
-        };
-        let standalone_root = [PathBuf::from(&args.path)];
-        let coverage_source_roots = if args.coverage_sources.is_empty() {
-            project_context
-                .as_ref()
-                .map_or(standalone_root.as_slice(), |context| {
-                    context.coverage_source_roots.as_slice()
-                })
-        } else {
-            args.coverage_sources.as_slice()
-        };
-        if let Err(message) = super::planning_facts::timed(state.timings, "coverage", || {
-            coverage.record_image(native_image, coverage_source_roots, &covered_callables)
-        }) {
-            eprintln!("{message}");
-            return ExitCode::from(1);
+    for (module_index, module) in runnable_modules.iter().enumerate() {
+        if module_success[module_index] {
+            if let Some(fingerprint) = module.result_fingerprint.as_deref() {
+                if let Err(message) =
+                    store_cached_test_result(&cache_root, "terlan-vm", fingerprint)
+                {
+                    eprintln!("{message}");
+                    failed = true;
+                }
+            }
         }
     }
 
@@ -768,5 +808,19 @@ mod complete_project_policy_test {
         assert!(!requires_complete_project(false, true));
         assert!(!requires_complete_project(true, false));
         assert!(requires_complete_project(true, true));
+    }
+}
+
+#[cfg(test)]
+mod suite_batching_test {
+    use super::module_test_batches;
+
+    #[test]
+    fn groups_test_indices_by_module_without_reordering_them() {
+        assert!(module_test_batches(&[]).is_empty());
+        assert_eq!(
+            module_test_batches(&[(2, 4), (0, 3), (2, 1), (0, 5)]),
+            vec![(0, vec![3, 5]), (2, vec![4, 1])]
+        );
     }
 }

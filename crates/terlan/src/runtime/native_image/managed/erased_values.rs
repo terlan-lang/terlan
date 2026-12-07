@@ -1,6 +1,6 @@
 //! Typed existential storage for actor-owned deferred values.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::runtime::native_image::TvmBoundaryType;
 
@@ -19,7 +19,11 @@ pub struct ManagedErasedValue;
 
 /// Returns the shared identity of type-tagged, actor-owned value envelopes.
 pub fn managed_erased_value_semantic_id() -> Result<SemanticTypeId, ManagedMemoryError> {
-    SemanticTypeId::from_canonical("terlan.runtime.ErasedValue.v1")
+    static IDENTITY: OnceLock<SemanticTypeId> = OnceLock::new();
+    Ok(*IDENTITY.get_or_init(|| {
+        SemanticTypeId::from_canonical("terlan.runtime.ErasedValue.v1")
+            .expect("constant erased-value identity is valid")
+    }))
 }
 
 impl ActorHeap {

@@ -47,31 +47,85 @@ canonical_type(value: String, resolution: ProjectedTypeResolution): Result[Strin
 canonical_optional(
     value: Option[String],
     resolution: ProjectedTypeResolution,
+    context: String,
 ): Result[Option[String], String] ->
     case value {
         None -> Ok(None);
         Some(type_name) ->
-            case canonical_type(type_name, resolution) {
-                Err(message) -> Err(message);
+            let canonical_input =
+                if {
+                    type_name == "" -> "Dynamic";
+                    true -> type_name
+                };
+            case canonical_type(canonical_input, resolution) {
+                Err(message) -> Err(String.concat([context, ": ", message]));
                 Ok(canonical) -> Ok(Some(canonical))
             }
+    }.
+
+@pure
+canonical_required(
+    value: Option[String],
+    resolution: ProjectedTypeResolution,
+    context: String,
+): Result[Option[String], String] ->
+    case value {
+        None ->
+            case canonical_type("Dynamic", resolution) {
+                Err(message) -> Err(String.concat([context, ": ", message]));
+                Ok(canonical) -> Ok(Some(canonical))
+            };
+        Some(_type_name) -> canonical_optional(value, resolution, context)
+    }.
+
+@pure
+canonical_instruction_result(
+    value: SemanticInstructionPlan,
+    resolution: ProjectedTypeResolution,
+): Result[Option[String], String] ->
+    let context = String.concat(["instruction ", value.opcode, " result"]);
+    case value.result {
+        None -> canonical_optional(value.resolved_type, resolution, context);
+        Some(_name) -> canonical_required(value.resolved_type, resolution, context)
     }.
 
 @pure
 canonical_optional_types(
     values: List[Option[String]],
     resolution: ProjectedTypeResolution,
+    context: String,
 ): Result[List[Option[String]], String] ->
     case values {
         [] -> Ok(List[Option[String]]());
         [value | rest] ->
-            case canonical_optional(value, resolution) {
+            case canonical_required(value, resolution, context) {
                 Err(message) -> Err(message);
                 Ok(canonical) ->
-                    case canonical_optional_types(rest, resolution) {
+                    case canonical_optional_types(rest, resolution, context) {
                         Err(message) -> Err(message);
                         Ok(output) -> Ok([canonical | output])
                     }
+            }
+    }.
+
+@pure
+parameter_type(value: String): String ->
+    if {
+        value == "" -> "Dynamic";
+        true -> value
+    }.
+
+@pure
+canonical_return_type(
+    value: Option[String],
+    resolution: ProjectedTypeResolution,
+): Result[Option[String], String] ->
+    case value {
+        None -> Ok(None);
+        Some(type_name) ->
+            case canonical_type(parameter_type(type_name), resolution) {
+                Err(message) -> Err(String.concat(["function return: ", message]));
+                Ok(canonical) -> Ok(Some(canonical))
             }
     }.
 
@@ -83,8 +137,8 @@ parameters(
     case values {
         [] -> Ok(List[IrParameter]());
         [value | rest] ->
-            case canonical_type(value.type_name, resolution) {
-                Err(message) -> Err(message);
+            case canonical_type(parameter_type(value.type_name), resolution) {
+                Err(message) -> Err(String.concat(["parameter ", value.name, ": ", message]));
                 Ok(type_name) ->
                     case parameters(rest, resolution) {
                         Err(message) -> Err(message);
@@ -101,10 +155,14 @@ instructions(
     case values {
         [] -> Ok(List[SemanticInstructionPlan]());
         [value | rest] ->
-            case canonical_optional(value.resolved_type, resolution) {
+            case canonical_instruction_result(value, resolution) {
                 Err(message) -> Err(message);
                 Ok(resolved_type) ->
-                    case canonical_optional_types(value.operand_types, resolution) {
+                    case canonical_optional_types(
+                        value.operand_types,
+                        resolution,
+                        String.concat(["instruction ", value.opcode, " operand"]),
+                    ) {
                         Err(message) -> Err(message);
                         Ok(operand_types) ->
                             case instructions(rest, resolution) {
@@ -118,6 +176,7 @@ instructions(
     operand_types,
     resolved_type,
     value.continuation_ordinal,
+    value.try_region,
 ) | output],
                                     )
                             }
@@ -157,7 +216,7 @@ functions(
             case parameters(value.parameters, resolution) {
                 Err(message) -> Err(message);
                 Ok(function_parameters) ->
-                    case canonical_optional(value.resolved_return_type, resolution) {
+                    case canonical_return_type(value.resolved_return_type, resolution) {
                         Err(message) -> Err(message);
                         Ok(return_type) ->
                             case blocks(value.blocks, resolution) {
@@ -174,6 +233,7 @@ functions(
     value.capture_count,
     value.receiver_mutable,
     value.receiver_command,
+    value.type_parameters,
     function_parameters,
     return_type,
     function_blocks,
@@ -195,7 +255,7 @@ struct_fields(
         [] -> Ok(List[IrStructField]());
         [value | rest] ->
             case canonical_type(value.type_name, resolution) {
-                Err(message) -> Err(message);
+                Err(message) -> Err(String.concat(["struct field ", value.name, ": ", message]));
                 Ok(type_name) ->
                     case struct_fields(rest, resolution) {
                         Err(message) -> Err(message);
@@ -217,7 +277,8 @@ structs(
                 Ok(fields) ->
                     case structs(rest, resolution) {
                         Err(message) -> Err(message);
-                        Ok(output) -> Ok([IrStructLayout(value.name, fields) | output])
+                        Ok(output) ->
+                            Ok([IrStructLayout(value.name, value.type_parameters, fields) | output])
                     }
             }
     }.

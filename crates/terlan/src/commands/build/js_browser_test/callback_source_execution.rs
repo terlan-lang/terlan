@@ -44,6 +44,7 @@ pub recovery(prefix: String): (Failure) -> Outgoing ->
         &source,
         r#"module app.Http.
 import app.Policy.{gate, decorate, recovery}.
+import std.http.Router as Routing.
 import std.http.{Request, Response}.
 import std.core.Option.{Some, None}.
 import type std.http.Request.Request.
@@ -52,8 +53,8 @@ import type std.http.Router.Router.
 pub router(): Router ->
     let recover = recovery("captured");
     let prefix = "/";
-    let _discarded = Router().get("/ghost", home);
-    Router().use(gate).map_response(decorate)
+    let _discarded = Routing.new().get("/ghost", home);
+    Routing.new().use(gate).map_response(decorate)
         .get(prefix + "home", home).get(prefix + "blocked", home)
         .get(prefix + "echo/{id:Int}", (request) -> case request.param("id") {
             Some(id) -> Response.text(id);

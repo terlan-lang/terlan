@@ -5,7 +5,7 @@ module self_host.BackendHandoff.
 
 import self_host.BackendSyntax.{BackendDeclaration, BackendModule}.
 import self_host.ModuleInterface.
-import self_host.SemanticSyntax.{SemanticModule, SemanticSymbol}.
+import self_host.SemanticSyntax.{SemanticDiagnostic, SemanticModule, SemanticSymbol}.
 import self_host.TypedModuleSyntax.{TypedDeclaration}.
 import std.collections.List.
 import std.core.String.
@@ -39,6 +39,22 @@ render_symbols(values: List[SemanticSymbol]): String ->
             )
     }.
 
+@pure
+render_diagnostics(values: List[SemanticDiagnostic]): String ->
+    case values {
+        [] -> "";
+        [value | rest] ->
+            String.concat([value.symbol_name, ": ", value.message, "\n", render_diagnostics(rest)])
+    }.
+
+@pure
+semantic_message(source: SemanticModule): String ->
+    if {
+        source.valid -> "";
+        source.diagnostics == [] -> "semantic analysis failed";
+        true -> render_diagnostics(source.diagnostics)
+    }.
+
 /**
  * Produces the v1 textual contract consumed by native backend implementations.
  */
@@ -57,8 +73,5 @@ pub lower(source: SemanticModule): BackendModule ->
             "schema terlan.self-host.backend/v1.\nmodule ",
             String.append(source.name, String.append(".\n", render_symbols(source.symbols))),
         ),
-        if {
-            source.valid -> "";
-            true -> "semantic analysis failed"
-        },
+        semantic_message(source),
     ).

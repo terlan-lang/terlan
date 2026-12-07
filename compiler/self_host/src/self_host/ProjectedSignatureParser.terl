@@ -5,6 +5,7 @@ module self_host.ProjectedSignatureParser.
 
 import self_host.ProjectedParserSyntax.{ProjectedSurfaceDeclaration}.
 import self_host.ProjectedSignatureSyntax.{ProjectedCallableSignature, ProjectedParameterTree, ProjectedSignatureDocument, ProjectedTypeConstructorArity, ProjectedTypeDeclarationTree}.
+import self_host.ProjectedTypeSyntax.{ProjectedTypeNode}.
 import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
 import self_host.Syntax.{ConstFunctionDeclaration, ConstructorDeclaration, FunctionDeclaration, MethodDeclaration, OpaqueTypeDeclaration, StructDeclaration, TypeDeclaration}.
 import self_host.{Parser, ProjectedPatternParser, ProjectedTypeParser, StructuredExpressionParser}.
@@ -31,9 +32,29 @@ struct GroupSlice {
     rest: List[ProjectedCanonicalToken],
 }.
 
+struct DeclarationTokenSlice {
+    tokens: List[ProjectedCanonicalToken],
+    rest: List[ProjectedCanonicalToken],
+}.
+
+struct DeclarationTokens {
+    declaration: ProjectedSurfaceDeclaration,
+    tokens: List[ProjectedCanonicalToken],
+}.
+
 constructor GroupSlice {
     (valid: Bool, inner: List[ProjectedCanonicalToken], close: Option[ProjectedCanonicalToken], rest: List[ProjectedCanonicalToken]): GroupSlice ->
         GroupSlice {valid: valid, inner: inner, close: close, rest: rest}
+}.
+
+constructor DeclarationTokenSlice {
+    (tokens: List[ProjectedCanonicalToken], rest: List[ProjectedCanonicalToken]): DeclarationTokenSlice ->
+        DeclarationTokenSlice {tokens: tokens, rest: rest}
+}.
+
+constructor DeclarationTokens {
+    (declaration: ProjectedSurfaceDeclaration, tokens: List[ProjectedCanonicalToken]): DeclarationTokens ->
+        DeclarationTokens {declaration: declaration, tokens: tokens}
 }.
 
 @pure
@@ -69,6 +90,60 @@ declaration_tokens(
             [value | declaration_tokens(rest, declaration)];
         [_value | rest] -> declaration_tokens(rest, declaration)
     }.
+
+@pure
+declaration_token_slice_at(
+    values: List[ProjectedCanonicalToken],
+    declaration: ProjectedSurfaceDeclaration,
+    output: List[ProjectedCanonicalToken],
+): DeclarationTokenSlice ->
+    case values {
+        [] -> DeclarationTokenSlice(reverse(output), List[ProjectedCanonicalToken]());
+        [value | _] where value.start_byte > declaration.span.end_byte ->
+            DeclarationTokenSlice(reverse(output), values);
+        [value | rest] where in_span(value, declaration) and not is_trivia(value) ->
+            declaration_token_slice_at(rest, declaration, [value | output]);
+        [_value | rest] -> declaration_token_slice_at(rest, declaration, output)
+    }.
+
+@pure
+declaration_tokens_at(
+    all_tokens: List[ProjectedCanonicalToken],
+    cursor: List[ProjectedCanonicalToken],
+    declarations: List[ProjectedSurfaceDeclaration],
+    covered_end: Int,
+    output: List[DeclarationTokens],
+): List[DeclarationTokens] ->
+    case declarations {
+        [] -> reverse(output);
+        [value | rest] ->
+            let overlapping = value.span.start_byte < covered_end;
+            let sliced =
+                if {
+                    overlapping -> declaration_token_slice_at(all_tokens, value, List[ProjectedCanonicalToken]());
+                    true -> declaration_token_slice_at(cursor, value, List[ProjectedCanonicalToken]())
+                };
+            declaration_tokens_at(
+                all_tokens,
+                if {
+                    overlapping -> cursor;
+                    true -> sliced.rest
+                },
+                rest,
+                if {
+                    overlapping -> covered_end;
+                    true -> value.span.end_byte
+                },
+                [DeclarationTokens(value, sliced.tokens) | output],
+            )
+    }.
+
+@pure
+indexed_declaration_tokens(
+    tokens: List[ProjectedCanonicalToken],
+    declarations: List[ProjectedSurfaceDeclaration],
+): List[DeclarationTokens] ->
+    declaration_tokens_at(tokens, tokens, declarations, -1, List[DeclarationTokens]()).
 
 @pure
 close_parens(text: String, current: Int): Int ->
@@ -312,16 +387,55 @@ parameter_message(
     }.
 
 @pure
+parameter_pattern_tokens(values: List[ProjectedCanonicalToken]): List[ProjectedCanonicalToken] ->
+    case values {
+        [modifier | rest] where modifier.text == "mut" or modifier.text == "..." ->
+            parameter_pattern_tokens(rest);
+        _ -> values
+    }.
+
+@pure
+parameter_is_varargs(values: List[ProjectedCanonicalToken]): Bool ->
+    case values {
+        [] -> false;
+        [modifier | rest] where modifier.text == "mut" -> parameter_is_varargs(rest);
+        [modifier | _rest] -> modifier.text == "..."
+    }.
+
+@pure
+parameter_annotation(
+    value: Option[ProjectedTypeNode],
+    is_varargs: Bool,
+): Option[ProjectedTypeNode] ->
+    case value {
+        None -> None;
+        Some(node) ->
+            if {
+                is_varargs -> Some(
+                    ProjectedTypeNode(
+                        "generic-type",
+                        "List",
+                        node.start_byte,
+                        node.end_byte,
+                        [node],
+                    ),
+                );
+                true -> Some(node)
+            }
+    }.
+
+@pure
 parameter(values: List[ProjectedCanonicalToken]): ProjectedParameterTree ->
     let default_value = split(values, "=");
     let parameter_source = parameter_tokens(default_value, values);
     let annotation = split(parameter_source, ":");
-    let pattern = ProjectedPatternParser.parse(annotation.left);
+    let pattern = ProjectedPatternParser.parse(parameter_pattern_tokens(annotation.left));
     let parsed_type = ProjectedTypeParser.parse(annotation.right);
+    let is_varargs = parameter_is_varargs(annotation.left);
     ProjectedParameterTree(
         pattern.valid and (not annotation.found or parsed_type.valid),
         pattern.node,
-        parsed_type.node,
+        parameter_annotation(parsed_type.node, is_varargs),
         parameter_default(default_value),
         parameter_message(
             pattern.valid,
@@ -492,7 +606,7 @@ function_signature(
     tokens: List[ProjectedCanonicalToken],
     declaration: ProjectedSurfaceDeclaration,
 ): ProjectedCallableSignature ->
-    let signature = before_body_arrow(declaration_tokens(tokens, declaration));
+    let signature = without_terminal_dot(before_body_arrow(declaration_tokens(tokens, declaration)));
     let opening_split = split(signature, "(");
     case opening_split.separator {
         Some(opening) ->
@@ -524,7 +638,7 @@ method_signature(
     tokens: List[ProjectedCanonicalToken],
     declaration: ProjectedSurfaceDeclaration,
 ): ProjectedCallableSignature ->
-    let signature = before_body_arrow(declaration_tokens(tokens, declaration));
+    let signature = without_terminal_dot(before_body_arrow(declaration_tokens(tokens, declaration)));
     let receiver_open = split(signature, "(");
     case receiver_open.separator {
         Some(opening) ->
@@ -573,6 +687,143 @@ method_signature(
                 declaration.span,
                 "method signature is missing receiver",
             )
+    }.
+
+@pure
+constructor_name_part(value: String): String ->
+    case String.split(value, "[") {
+        [] -> "";
+        [name | _rest] -> name
+    }.
+
+@pure
+constructor_name_text(declaration: ProjectedSurfaceDeclaration): String ->
+    let head = Parser.declaration_head(declaration.text);
+    let without_public =
+        if {
+            String.starts_with(head, "pub ") -> head.utf8_slice(4, head.byte_size() - 4);
+            true -> head
+        };
+    let tail =
+        if {
+            String.starts_with(without_public, "constructor ") -> without_public.utf8_slice(12, without_public.byte_size() - 12);
+            true -> ""
+        };
+    case String.split(tail, " ") {
+        [] -> "";
+        [name | _rest] -> constructor_name_part(name)
+    }.
+
+@pure
+constructor_clause_signature(
+    declaration: ProjectedSurfaceDeclaration,
+    name: ProjectedCanonicalToken,
+    type_parameters: List[String],
+    values: List[ProjectedCanonicalToken],
+): ProjectedCallableSignature ->
+    let opening_split = split(values, "(");
+    case opening_split.separator {
+        Some(opening) ->
+            let params = group(opening, opening_split.right);
+            callable_after_params(
+                declaration,
+                name.text,
+                name.start_byte,
+                type_parameters,
+                parameters_at(params.inner, List[ProjectedParameterTree]()),
+                before_body_arrow(params.rest),
+            );
+        None ->
+            ProjectedCallableSignature(
+                false,
+                Parser.declaration_head(declaration.text),
+                "",
+                declaration.span.start_byte,
+                type_parameters,
+                List[ProjectedParameterTree](),
+                None,
+                None,
+                declaration.span,
+                "constructor clause is missing parameter list",
+            )
+    }.
+
+@pure
+constructor_signatures_at(
+    values: List[ProjectedCanonicalToken],
+    declaration: ProjectedSurfaceDeclaration,
+    name: ProjectedCanonicalToken,
+    type_parameters: List[String],
+    output: List[ProjectedCallableSignature],
+): List[ProjectedCallableSignature] ->
+    if {
+        values == [] -> reverse(output);
+        true -> let clause = split(values, ";");
+        let next_output =
+            if {
+                clause.left == [] -> output;
+                true -> [constructor_clause_signature(declaration, name, type_parameters, clause.left) | output]
+            };
+        if {
+            clause.found -> constructor_signatures_at(clause.right, declaration, name, type_parameters, next_output);
+            true -> reverse(next_output)
+        }
+    }.
+
+@pure
+constructor_signatures(
+    tokens: List[ProjectedCanonicalToken],
+    declaration: ProjectedSurfaceDeclaration,
+): List[ProjectedCallableSignature] ->
+    let values = without_terminal_dot(declaration_tokens(tokens, declaration));
+    let opening_split = split(values, "{");
+    let name = constructor_name_text(declaration);
+    case opening_split.separator {
+        Some(opening) ->
+            let clauses = group(opening, opening_split.right);
+            if {
+                name != "" -> constructor_signatures_at(
+                    clauses.inner,
+                    declaration,
+                    ProjectedCanonicalToken(
+                        "var",
+                        name,
+                        declaration.span.start_byte,
+                        declaration.span.start_byte,
+                    ),
+                    generic_parameter_names(split(opening_split.left, "[")),
+                    List[ProjectedCallableSignature](),
+                );
+                true -> [
+                    ProjectedCallableSignature(
+                        false,
+                        Parser.declaration_head(declaration.text),
+                        "",
+                        declaration.span.start_byte,
+                        List[String](),
+                        List[ProjectedParameterTree](),
+                        None,
+                        None,
+                        declaration.span,
+                        "constructor declaration is missing its name",
+                    ),
+                ]
+            };
+        None ->
+            [
+                ProjectedCallableSignature(
+                    false,
+                    Parser.declaration_head(declaration.text),
+                    "",
+                    declaration.span.start_byte,
+                    List[String](),
+                    List[ProjectedParameterTree](),
+                    None,
+                    None,
+                    declaration.span,
+                    "constructor declaration is missing clause block",
+                ),
+            ]
     }.
 
 @pure
@@ -656,8 +907,15 @@ missing_representation_message(
 @pure
 last_text(values: List[ProjectedCanonicalToken], fallback: String): String ->
     case values {
-        [] -> fallback;
+        [] -> without_terminal_dot_text(fallback);
         [value | rest] -> last_text(rest, value.text)
+    }.
+
+@pure
+without_terminal_dot_text(value: String): String ->
+    if {
+        String.ends_with(value, ".") -> value.utf8_slice(0, value.byte_size() - 1);
+        true -> value
     }.
 
 @pure
@@ -736,46 +994,53 @@ type_declaration(
 
 @pure
 non_method_callable(
-    tokens: List[ProjectedCanonicalToken],
-    value: ProjectedSurfaceDeclaration,
-    rest: List[ProjectedSurfaceDeclaration],
+    value: DeclarationTokens,
+    rest: List[DeclarationTokens],
 ): List[ProjectedCallableSignature] ->
     if {
-        value.class == FunctionDeclaration or value.class == ConstFunctionDeclaration -> [function_signature(tokens, value) | callables_at(tokens, rest)];
-        true -> callables_at(tokens, rest)
+        value.declaration.class == ConstructorDeclaration -> append_callable_signatures(
+            constructor_signatures(value.tokens, value.declaration),
+            callables_at(rest),
+        );
+        value.declaration.class == FunctionDeclaration
+            or value.declaration.class == ConstFunctionDeclaration -> [function_signature(value.tokens, value.declaration) | callables_at(rest)];
+        true -> callables_at(rest)
+    }.
+
+@pure
+append_callable_signatures(
+    left: List[ProjectedCallableSignature],
+    right: List[ProjectedCallableSignature],
+): List[ProjectedCallableSignature] ->
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append_callable_signatures(rest, right)]
     }.
 
 @pure
 callable_declaration(
-    tokens: List[ProjectedCanonicalToken],
-    value: ProjectedSurfaceDeclaration,
-    rest: List[ProjectedSurfaceDeclaration],
+    value: DeclarationTokens,
+    rest: List[DeclarationTokens],
 ): List[ProjectedCallableSignature] ->
     if {
-        value.class == MethodDeclaration -> [method_signature(tokens, value) | callables_at(tokens, rest)];
-        true -> non_method_callable(tokens, value, rest)
+        value.declaration.class == MethodDeclaration -> [method_signature(value.tokens, value.declaration) | callables_at(rest)];
+        true -> non_method_callable(value, rest)
     }.
 
 @pure
-callables_at(
-    tokens: List[ProjectedCanonicalToken],
-    declarations: List[ProjectedSurfaceDeclaration],
-): List[ProjectedCallableSignature] ->
+callables_at(declarations: List[DeclarationTokens]): List[ProjectedCallableSignature] ->
     case declarations {
         [] -> List[ProjectedCallableSignature]();
-        [value | rest] -> callable_declaration(tokens, value, rest)
+        [value | rest] -> callable_declaration(value, rest)
     }.
 
 @pure
-types_at(
-    tokens: List[ProjectedCanonicalToken],
-    declarations: List[ProjectedSurfaceDeclaration],
-): List[ProjectedTypeDeclarationTree] ->
+types_at(declarations: List[DeclarationTokens]): List[ProjectedTypeDeclarationTree] ->
     case declarations {
         [] -> List[ProjectedTypeDeclarationTree]();
-        [value | rest] where value.class == TypeDeclaration or value.class == OpaqueTypeDeclaration ->
-            [type_declaration(tokens, value) | types_at(tokens, rest)];
-        [_value | rest] -> types_at(tokens, rest)
+        [value | rest] where value.declaration.class == TypeDeclaration or value.declaration.class == OpaqueTypeDeclaration ->
+            [type_declaration(value.tokens, value.declaration) | types_at(rest)];
+        [_value | rest] -> types_at(rest)
     }.
 
 @pure
@@ -825,15 +1090,12 @@ type_constructor_entry(
     ProjectedTypeConstructorArity(name, generic_parameter_count(generic_head)).
 
 @pure
-type_constructors_at(
-    tokens: List[ProjectedCanonicalToken],
-    declarations: List[ProjectedSurfaceDeclaration],
-): List[ProjectedTypeConstructorArity] ->
+type_constructors_at(declarations: List[DeclarationTokens]): List[ProjectedTypeConstructorArity] ->
     case declarations {
         [] -> List[ProjectedTypeConstructorArity]();
-        [value | rest] where is_type_constructor_declaration(value) ->
-            [type_constructor_entry(tokens, value) | type_constructors_at(tokens, rest)];
-        [_value | rest] -> type_constructors_at(tokens, rest)
+        [value | rest] where is_type_constructor_declaration(value.declaration) ->
+            [type_constructor_entry(value.tokens, value.declaration) | type_constructors_at(rest)];
+        [_value | rest] -> type_constructors_at(rest)
     }.
 
 /**
@@ -844,11 +1106,12 @@ pub parse(
     tokens: List[ProjectedCanonicalToken],
     declarations: List[ProjectedSurfaceDeclaration],
 ): ProjectedSignatureDocument ->
-    let callables = callables_at(tokens, declarations);
-    let types = types_at(tokens, declarations);
+    let indexed = indexed_declaration_tokens(tokens, declarations);
+    let callables = callables_at(indexed);
+    let types = types_at(indexed);
     ProjectedSignatureDocument(
         all_callables_valid(callables) and all_types_valid(types),
         callables,
         types,
-        type_constructors_at(tokens, declarations),
+        type_constructors_at(indexed),
     ).

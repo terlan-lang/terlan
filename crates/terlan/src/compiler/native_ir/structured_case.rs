@@ -48,7 +48,8 @@ use tagged_union::{
     TaggedUnionPattern,
 };
 pub(super) use type_support::{
-    canonical_atom_union, canonical_control_type, control_types_equivalent, merge_control_types,
+    canonical_atom_union, canonical_control_type, control_type_covers, control_types_equivalent,
+    merge_control_types,
 };
 use type_support::{
     list_element_type, list_variant_type, map_key, map_types, native_core_type,
@@ -61,7 +62,7 @@ const MAX_STRUCTURED_PATTERN_BINDINGS: usize = 128;
 pub(super) fn core_expr_type(
     expr: &CoreExpr,
     types: &HashMap<String, CoreType>,
-    functions: &HashMap<(String, usize), CoreType>,
+    functions: &super::NativeFunctionCoreTypes,
 ) -> Option<CoreType> {
     type_support::core_expr_type(expr, types, functions)
 }
@@ -69,7 +70,7 @@ pub(super) fn core_expr_type(
 pub(super) fn core_expr_type_with_constructors(
     expr: &CoreExpr,
     types: &HashMap<String, CoreType>,
-    functions: &HashMap<(String, usize), CoreType>,
+    functions: &super::NativeFunctionCoreTypes,
     constructors: &NativeConstructorLayouts,
 ) -> Option<CoreType> {
     type_support::core_expr_type_with_constructors(expr, types, functions, constructors)

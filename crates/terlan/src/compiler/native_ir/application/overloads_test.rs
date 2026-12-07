@@ -105,6 +105,54 @@ pub (adapter: Adapter) available(): Bool -> adapter.enabled.
     ]);
 }
 
+/// A selected foreign receiver must not capture a same-named String receiver.
+#[test]
+fn selected_receiver_provider_does_not_capture_string_receiver() {
+    let sources = [
+        r#"
+module receiver_collision.Caller.
+import receiver_collision.Foreign.{expression, foreign_map, put, replace}.
+import std.collections.Map.
+import std.core.{String}.
+import std.core.Option.{Some}.
+clean(value: String): String -> value.replace("q", "Q").
+pub check(): Bool ->
+    let values = Map[Int, String]();
+    values.put(1, "retained");
+    let foreign = expression().replace(expression(), expression());
+    let _used = foreign;
+    clean("quoted") != "" and values.get(1) == Some("retained").
+"#,
+        r#"
+module receiver_collision.Foreign.
+pub opaque type Expression = String.
+pub struct ForeignMap { value: String }.
+pub expression(): Expression -> "expression".
+pub foreign_map(): ForeignMap -> ForeignMap { value: "" }.
+pub (mut map: ForeignMap) put(_key: Int, _value: String): Unit -> map.
+pub (expression: Expression) replace(
+    _old: Expression,
+    _new: Expression,
+): Expression -> expression.
+"#,
+    ];
+    let cores = super::super::super::source_constructor_test::checked_source_cores(&sources);
+    let contract = cores[0].contract_text();
+    assert!(
+        contract.contains("RemoteCall(receiver_collision.Foreign:replace"),
+        "checked foreign receiver provider was not retained: {contract}"
+    );
+    assert!(
+        !contract.contains("RemoteCall(__receiver__:replace"),
+        "checked receiver provider became deferred: {contract}"
+    );
+    assert!(
+        contract.contains("MutableReceiverCall(Var(values).put"),
+        "mutable provider collision lost receiver mutation: {contract}"
+    );
+    super::super::super::source_constructor_test::check_sources(&sources);
+}
+
 /// Explicit import families keep the ABI selected by argument types, including
 /// lexical bindings and typed parameters, rather than failing as module imports.
 #[test]

@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Instant;
 
 use crate::commands::artifacts::{
     collect_syntax_dependency_hashes, fingerprint, DependencyManifest,
@@ -126,8 +125,8 @@ pub(super) fn run_with_roots(
         inputs.push((file, source, syntax));
     }
     let dependencies = match resolved_roots.map_or_else(
-        || super::dependencies::source_interfaces(root, state.timings),
-        |roots| super::dependencies::interfaces_from_roots(roots, state.timings),
+        || super::dependencies::source_interfaces(root),
+        super::dependencies::interfaces_from_roots,
     ) {
         Ok(dependencies) => dependencies,
         Err(message) => {
@@ -315,12 +314,8 @@ pub(super) fn run_selected(
         }
     };
 
-    let interface_started = Instant::now();
     let mut inputs = Vec::new();
     let mut source_roots = Vec::new();
-    let mut discovered = 0_usize;
-    let mut reused = 0_usize;
-    let mut parsed = 0_usize;
     for relative_root in &manifest.source_roots {
         let root = project_root.join(relative_root);
         let root = match root.canonicalize() {
@@ -340,8 +335,6 @@ pub(super) fn run_selected(
                 return ExitCode::from(1);
             }
         };
-        discovered += files.len();
-        let source_root_cache = root.join(".terlan");
         for file in files {
             let source = match crate::support::read_file(&file.to_string_lossy()) {
                 Ok(source) => source,
@@ -350,35 +343,20 @@ pub(super) fn run_selected(
                     return ExitCode::from(1);
                 }
             };
-            let syntax_result = if selected.contains(&file) {
-                parse_source_as_syntax_output(&file.to_string_lossy(), &source).map_err(|error| {
-                    format!("cannot parse project source {}: {error:?}", file.display())
-                })
-            } else {
-                super::dependencies::current_interface_or_source(
-                    &root,
-                    &file,
-                    &source,
-                    [cache_dir.as_path(), source_root_cache.as_path()],
-                )
-            };
-            let syntax = match syntax_result {
+            let syntax = match parse_source_as_syntax_output(&file.to_string_lossy(), &source) {
                 Ok(syntax) => syntax,
-                Err(message) => {
-                    eprintln!("{message}");
+                Err(error) => {
+                    eprintln!(
+                        "{}",
+                        crate::formal_pipeline::render_source_parse_error(
+                            &file.to_string_lossy(),
+                            &error,
+                            state.diagnostic_format,
+                        )
+                    );
                     return ExitCode::from(1);
                 }
             };
-            if !selected.contains(&file)
-                && file
-                    .extension()
-                    .is_some_and(|extension| extension == "terl")
-                && syntax.source_kind == SyntaxSourceKind::Interface
-            {
-                reused += 1;
-            } else {
-                parsed += 1;
-            }
             if let Err(message) = validate_module_layout(&root, &file, &syntax.module_name) {
                 crate::support::emit_diagnostic(
                     "module_layout_error",
@@ -400,8 +378,6 @@ pub(super) fn run_selected(
         .map(|(path, _, _)| path.clone())
         .collect::<HashSet<_>>();
     for selected_path in selected.iter().filter(|path| !known_paths.contains(*path)) {
-        discovered += 1;
-        parsed += 1;
         let source = match crate::support::read_file(&selected_path.to_string_lossy()) {
             Ok(source) => source,
             Err(message) => {
@@ -414,8 +390,12 @@ pub(super) fn run_selected(
             Ok(syntax) => syntax,
             Err(error) => {
                 eprintln!(
-                    "cannot parse selected source {}: {error:?}",
-                    selected_path.display()
+                    "{}",
+                    crate::formal_pipeline::render_source_parse_error(
+                        &selected_path.to_string_lossy(),
+                        &error,
+                        state.diagnostic_format,
+                    )
                 );
                 return ExitCode::from(1);
             }
@@ -423,17 +403,8 @@ pub(super) fn run_selected(
         inputs.push((selected_path.clone(), source, syntax));
     }
 
-    if state.timings {
-        eprintln!(
-            "terlc timing: check.project-interfaces: discovered={discovered} loaded={} reused={reused} parsed={parsed} elapsed={}ms {}",
-            inputs.len(),
-            interface_started.elapsed().as_millis(),
-            crate::compiler_timings::memory_fields()
-        );
-    }
-
     let dependencies = match source_roots.first() {
-        Some(root) => match super::dependencies::source_interfaces(root, state.timings) {
+        Some(root) => match super::dependencies::source_interfaces(root) {
             Ok(dependencies) => dependencies,
             Err(message) => {
                 eprintln!("{message}");
@@ -487,48 +458,55 @@ pub(super) fn run_selected(
             (*path).clone(),
         )
     });
-    let worker_count = std::thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(1)
-        .min(4)
-        .min(selected_inputs.len().max(1));
-    let compiled = std::thread::scope(|scope| {
+    let worker_count = crate::compiler_workers::limit(selected_inputs.len(), 4);
+    let compiled = std::thread::scope(|scope| -> Result<_, String> {
         let mut workers = Vec::new();
         for worker in 0..worker_count {
             let selected_inputs = &selected_inputs;
             let source_graph = &source_graph;
             let cache_dir = &cache_dir;
             let state = &state;
-            workers.push(scope.spawn(move || {
-                let mut compiled = Vec::new();
-                for index in (worker..selected_inputs.len()).step_by(worker_count) {
-                    let (file, source, _) = selected_inputs[index];
-                    compiled.push((
-                        index,
-                        compile_syntax_module_with_interfaces(
-                            &file.to_string_lossy(),
-                            source,
-                            state.diagnostic_format,
-                            crate::formal_pipeline::InterfaceInputs {
-                                cache_dir: Some(cache_dir),
-                                source_graph: Some(source_graph),
-                            },
-                            state.native_policy,
-                            target,
-                            TargetProfileCheckOptions::default(),
-                        ),
-                    ));
-                }
-                compiled
-            }));
+            workers.push(crate::compiler_workers::spawn_scoped(
+                scope,
+                format!("terlc-check-{worker}"),
+                move || {
+                    let mut compiled = Vec::new();
+                    for index in (worker..selected_inputs.len()).step_by(worker_count) {
+                        let (file, source, _) = selected_inputs[index];
+                        compiled.push((
+                            index,
+                            compile_syntax_module_with_interfaces(
+                                &file.to_string_lossy(),
+                                source,
+                                state.diagnostic_format,
+                                crate::formal_pipeline::InterfaceInputs {
+                                    cache_dir: Some(cache_dir),
+                                    source_graph: Some(source_graph),
+                                },
+                                state.native_policy,
+                                target,
+                                TargetProfileCheckOptions::default(),
+                            ),
+                        ));
+                    }
+                    compiled
+                },
+            )?);
         }
         let mut compiled = Vec::with_capacity(selected_inputs.len());
         for worker in workers {
             compiled.extend(worker.join().expect("selected check worker"));
         }
         compiled.sort_by_key(|(index, _)| *index);
-        compiled
+        Ok(compiled)
     });
+    let compiled = match compiled {
+        Ok(compiled) => compiled,
+        Err(error) => {
+            eprintln!("cannot start selected check worker: {error}");
+            return ExitCode::from(1);
+        }
+    };
     for ((file, source, syntax), (_, result)) in selected_inputs.into_iter().zip(compiled) {
         let manifest = manifests.map(|root| {
             let name = if file

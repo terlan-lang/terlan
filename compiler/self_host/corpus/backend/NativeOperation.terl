@@ -1,0 +1,5 @@
+/** Native declarations lower to deterministic ABI-1 native operations. */
+module self_host_probe.NativeOperation.
+
+@compiler.intrinsic
+identity(value: Int): Int -> value.

@@ -64,5 +64,5 @@ native_backend_is_downstream = true
 explicitly_run = true
 common_semantic_parity = true
 supplemental_type_evidence = true
-retained_image = "target/quality/self-host-phase3-image-21/bin/terlan-self-host-semantic-evidence"
-artifact_root = "target/quality/self-host-phase3-evidence-21"
+retained_image = "target/quality/self-host/bin/terlan-self-host-semantic-evidence"
+artifact_root = "target/quality/self-host/evidence/phase3"

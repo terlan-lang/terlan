@@ -323,6 +323,12 @@ pub(super) fn binary_expression(
             ),
         ));
     }
+    if operator == NativeBinaryOperator::Add && left_type == NativeType::StringRef {
+        return Ok(NativeExpr::ManagedOperation {
+            encoded: Arc::from(encode_string_append_operation()),
+            args: vec![left, right],
+        });
+    }
     let boolean_operator = left_type == NativeType::Bool
         && matches!(
             operator,
@@ -457,16 +463,18 @@ pub(super) fn invoke_call(
         .iter()
         .map(|argument| value_operand(argument, values))
         .collect::<Result<Vec<_>, _>>()?;
-    if typed_args
+    let actual_parameters = typed_args
         .iter()
         .map(|(_, value_type)| *value_type)
-        .ne(target.parameters.iter().copied())
-    {
+        .collect::<Vec<_>>();
+    if actual_parameters != target.parameters {
         return Err(adapter_error(
             "call",
             format!(
-                "local call `{callee}/{}` has incompatible arguments",
-                arguments.len()
+                "local call `{callee}/{}` has incompatible arguments: expected {:?}, found {:?}",
+                arguments.len(),
+                target.parameters,
+                actual_parameters,
             ),
         ));
     }
@@ -488,6 +496,25 @@ pub(super) fn imported_call(
 ) -> Result<NativeExpr, String> {
     match instruction.operands.as_slice() {
         [module_name, callee, arguments @ ..] => {
+            if module_name.rsplit('.').next() == Some("Bytes") && callee == "from_list" {
+                return bytes_from_list_call(instruction, arguments, result_type, values);
+            }
+            if module_name.rsplit('.').next() == Some("Map") && callee == "to_map" {
+                return map_from_entry_list_call(instruction, arguments, result_type, values);
+            }
+            if callee == "new"
+                && arguments.is_empty()
+                && matches!(module_name.rsplit('.').next(), Some("List" | "Map"))
+            {
+                let (expression, constructor_type) = empty_collection_call(instruction, values)?;
+                if constructor_type != result_type {
+                    return Err(adapter_error(
+                        "collection_construct",
+                        "empty imported collection constructor disagrees with its declared result type",
+                    ));
+                }
+                return Ok(expression);
+            }
             let module_name = resolve_import_module(
                 module_name,
                 current_module,
@@ -513,6 +540,139 @@ pub(super) fn imported_call(
     }
 }
 
+pub(super) fn bytes_from_list_call(
+    instruction: &IrInstruction,
+    arguments: &[String],
+    result_type: NativeType,
+    values: &ValueCatalog,
+) -> Result<NativeExpr, String> {
+    let [values_name] = arguments else {
+        return Err(adapter_error(
+            "bytes_from_list",
+            format!(
+                "Bytes.from_list requires one list argument, found {}",
+                arguments.len()
+            ),
+        ));
+    };
+    if result_type != NativeType::BytesRef {
+        return Err(adapter_error(
+            "bytes_from_list",
+            "Bytes.from_list result is not Bytes",
+        ));
+    }
+    let declared_type = instruction
+        .operand_types
+        .get(instruction.operands.len() - arguments.len())
+        .and_then(Option::as_deref)
+        .ok_or_else(|| {
+            adapter_error(
+                "bytes_from_list",
+                "Bytes.from_list argument has no declared type",
+            )
+        })
+        .and_then(native_type)?;
+    let NativeType::ManagedRef(list_semantic) = declared_type else {
+        return Err(adapter_error(
+            "bytes_from_list",
+            "Bytes.from_list declared argument is not a managed List",
+        ));
+    };
+    let (values, values_type) = value_operand(values_name, values)?;
+    let values = if values_type == declared_type {
+        values
+    } else if values_type == native_type("List[Never]")? {
+        NativeExpr::ManagedOperation {
+            encoded: Arc::from(encode_list_from_elements_operation(list_semantic)),
+            args: Vec::new(),
+        }
+    } else {
+        return Err(adapter_error(
+            "bytes_from_list",
+            "Bytes.from_list argument disagrees with its declared List type",
+        ));
+    };
+    Ok(NativeExpr::ManagedOperation {
+        encoded: Arc::from(encode_bytes_from_list_operation(list_semantic)),
+        args: vec![values],
+    })
+}
+
+fn map_from_entry_list_call(
+    instruction: &IrInstruction,
+    arguments: &[String],
+    result_type: NativeType,
+    values: &ValueCatalog,
+) -> Result<NativeExpr, String> {
+    let [entries_name] = arguments else {
+        return Err(adapter_error(
+            "map_from_entries",
+            format!(
+                "Map.to_map requires one entry-list argument, found {}",
+                arguments.len()
+            ),
+        ));
+    };
+    map_type_arguments(&instruction.type_name)?;
+    let NativeType::ManagedRef(map_semantic) = result_type else {
+        return Err(adapter_error(
+            "map_from_entries",
+            "Map.to_map result is not a managed Map",
+        ));
+    };
+    let (entries, entries_type) = value_operand(entries_name, values)?;
+    let declared_entries = instruction
+        .operand_types
+        .last()
+        .and_then(Option::as_deref)
+        .ok_or_else(|| {
+            adapter_error(
+                "map_from_entries",
+                "Map.to_map entry list has no declared type",
+            )
+        })?;
+    if native_type(declared_entries)? != entries_type {
+        return Err(adapter_error(
+            "map_from_entries",
+            "Map.to_map entry-list type disagrees with its SSA producer",
+        ));
+    }
+    let source = declared_entries.trim();
+    let opening = source.find('[').ok_or_else(|| {
+        adapter_error(
+            "map_from_entries",
+            format!("Map.to_map argument `{source}` is not a List type"),
+        )
+    })?;
+    if source[..opening].trim().rsplit('.').next() != Some("List") || !source.ends_with(']') {
+        return Err(adapter_error(
+            "map_from_entries",
+            format!("Map.to_map argument `{source}` is not a List type"),
+        ));
+    }
+    let pair_name = source[opening + 1..source.len() - 1].trim();
+    let NativeType::ManagedRef(list_semantic) = entries_type else {
+        return Err(adapter_error(
+            "map_from_entries",
+            "Map.to_map entry list is not a managed List",
+        ));
+    };
+    let NativeType::ManagedRef(pair_semantic) = native_type(pair_name)? else {
+        return Err(adapter_error(
+            "map_from_entries",
+            format!("Map.to_map element `{pair_name}` is not a managed key/value pair"),
+        ));
+    };
+    Ok(NativeExpr::ManagedOperation {
+        encoded: Arc::from(encode_map_from_entry_list_operation(
+            map_semantic,
+            list_semantic,
+            pair_semantic,
+        )),
+        args: vec![entries],
+    })
+}
+
 pub(super) fn local_mutable_call(
     instruction: &IrInstruction,
     module_name: &str,
@@ -521,7 +681,7 @@ pub(super) fn local_mutable_call(
     functions: &FunctionCatalog,
 ) -> Result<NativeExpr, String> {
     match instruction.operands.as_slice() {
-        [callee, _place, arguments @ ..] => invoke_call(
+        [callee, _place, arguments @ ..] => invoke_mutable_call(
             module_name,
             callee,
             arguments,
@@ -545,7 +705,7 @@ pub(super) fn imported_mutable_call(
 ) -> Result<NativeExpr, String> {
     match instruction.operands.as_slice() {
         [module_name, callee, _place, arguments @ ..] => {
-            let module_name = resolve_import_module(
+            let module_name = resolve_import_mutable_module(
                 module_name,
                 current_module,
                 callee,
@@ -554,7 +714,7 @@ pub(super) fn imported_mutable_call(
                 values,
                 functions,
             )?;
-            invoke_call(
+            invoke_mutable_call(
                 &module_name,
                 callee,
                 arguments,
@@ -570,6 +730,156 @@ pub(super) fn imported_mutable_call(
     }
 }
 
+fn invoke_mutable_call(
+    module_name: &str,
+    callee: &str,
+    arguments: &[String],
+    receiver_type: NativeType,
+    values: &ValueCatalog,
+    functions: &FunctionCatalog,
+) -> Result<NativeExpr, String> {
+    let target = functions
+        .get(&(module_name.to_owned(), callee.to_owned(), arguments.len()))
+        .ok_or_else(|| {
+            adapter_error(
+                "call",
+                format!(
+                    "local callable `{callee}/{}` is not in this ABI module",
+                    arguments.len()
+                ),
+            )
+        })?;
+    if target.result == receiver_type {
+        return invoke_call(
+            module_name,
+            callee,
+            arguments,
+            receiver_type,
+            values,
+            functions,
+        );
+    }
+    if target.result != NativeType::Unit {
+        return Err(adapter_error(
+            "call",
+            format!(
+                "mutable call `{callee}/{}` returns neither its receiver nor Unit",
+                arguments.len()
+            ),
+        ));
+    }
+    let receiver_name = arguments.first().ok_or_else(|| {
+        adapter_error(
+            "call",
+            format!("mutable call `{callee}/0` has no receiver argument"),
+        )
+    })?;
+    let (receiver, actual_receiver_type) = value_operand(receiver_name, values)?;
+    if actual_receiver_type != receiver_type {
+        return Err(adapter_error(
+            "call",
+            format!(
+                "mutable call `{callee}/{}` continuation does not preserve its receiver type",
+                arguments.len()
+            ),
+        ));
+    }
+    let command = invoke_call(
+        module_name,
+        callee,
+        arguments,
+        NativeType::Unit,
+        values,
+        functions,
+    )?;
+    Ok(NativeExpr::Let {
+        bindings: vec![command],
+        body: Box::new(receiver),
+    })
+}
+
+fn resolve_import_mutable_module(
+    requested_module: &str,
+    current_module: &str,
+    callee: &str,
+    arguments: &[String],
+    receiver_type: NativeType,
+    values: &ValueCatalog,
+    functions: &FunctionCatalog,
+) -> Result<String, String> {
+    let argument_types = arguments
+        .iter()
+        .map(|argument| value_operand(argument, values).map(|(_, value_type)| value_type))
+        .collect::<Result<Vec<_>, _>>()?;
+    let matches_signature = |target: &LocalFunction| {
+        (target.result == receiver_type || target.result == NativeType::Unit)
+            && target.parameters == argument_types
+    };
+    if !requested_module.is_empty()
+        && functions
+            .get(&(
+                requested_module.to_owned(),
+                callee.to_owned(),
+                arguments.len(),
+            ))
+            .is_some_and(matches_signature)
+    {
+        return Ok(requested_module.to_owned());
+    }
+    if requested_module.is_empty()
+        && functions
+            .get(&(
+                current_module.to_owned(),
+                callee.to_owned(),
+                arguments.len(),
+            ))
+            .is_some_and(matches_signature)
+    {
+        return Ok(current_module.to_owned());
+    }
+    let mut candidates = functions
+        .iter()
+        .filter(|((module, name, arity), target)| {
+            import_module_matches(module, requested_module)
+                && name == callee
+                && *arity == arguments.len()
+                && matches_signature(target)
+        })
+        .map(|((module, _, _), _)| module)
+        .collect::<Vec<_>>();
+    if candidates.is_empty() {
+        candidates = functions
+            .iter()
+            .filter(|((_module, name, arity), target)| {
+                name == callee && *arity == arguments.len() && matches_signature(target)
+            })
+            .map(|((module, _, _), _)| module)
+            .collect();
+    }
+    match candidates.as_slice() {
+        [module] => Ok((*module).clone()),
+        [] => Err(adapter_error(
+            "call",
+            format!(
+                "mutable callable `{callee}/{}` has no signature-compatible owner",
+                arguments.len()
+            ),
+        )),
+        _ => Err(adapter_error(
+            "call",
+            format!(
+                "mutable callable `{callee}/{}` has ambiguous signature-compatible owners: {}",
+                arguments.len(),
+                candidates
+                    .into_iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )),
+    }
+}
+
 fn resolve_import_module(
     requested_module: &str,
     current_module: &str,
@@ -579,9 +889,6 @@ fn resolve_import_module(
     values: &ValueCatalog,
     functions: &FunctionCatalog,
 ) -> Result<String, String> {
-    if !requested_module.is_empty() {
-        return Ok(requested_module.to_owned());
-    }
     let argument_types = arguments
         .iter()
         .map(|argument| value_operand(argument, values).map(|(_, value_type)| value_type))
@@ -589,32 +896,68 @@ fn resolve_import_module(
     let matches_signature = |target: &LocalFunction| {
         target.result == result_type && target.parameters == argument_types
     };
-    if functions
-        .get(&(
-            current_module.to_owned(),
-            callee.to_owned(),
-            arguments.len(),
-        ))
-        .is_some_and(matches_signature)
+    if !requested_module.is_empty()
+        && functions
+            .get(&(
+                requested_module.to_owned(),
+                callee.to_owned(),
+                arguments.len(),
+            ))
+            .is_some_and(matches_signature)
+    {
+        return Ok(requested_module.to_owned());
+    }
+    if requested_module.is_empty()
+        && functions
+            .get(&(
+                current_module.to_owned(),
+                callee.to_owned(),
+                arguments.len(),
+            ))
+            .is_some_and(matches_signature)
     {
         return Ok(current_module.to_owned());
     }
-    let candidates = functions
+    let mut candidates = functions
         .iter()
-        .filter(|((_, name, arity), target)| {
-            name == callee && *arity == arguments.len() && matches_signature(target)
+        .filter(|((module, name, arity), target)| {
+            import_module_matches(module, requested_module)
+                && name == callee
+                && *arity == arguments.len()
+                && matches_signature(target)
         })
         .map(|((module, _, _), _)| module)
         .collect::<Vec<_>>();
+    if candidates.is_empty() {
+        candidates = functions
+            .iter()
+            .filter(|((_module, name, arity), target)| {
+                name == callee && *arity == arguments.len() && matches_signature(target)
+            })
+            .map(|((module, _, _), _)| module)
+            .collect::<Vec<_>>();
+    }
     match candidates.as_slice() {
         [module] => Ok((*module).clone()),
-        [] => Err(adapter_error(
-            "call",
-            format!(
-                "callable `{callee}/{}` has no signature-compatible owner",
-                arguments.len()
-            ),
-        )),
+        [] => {
+            let available = functions
+                .iter()
+                .filter(|((_module, name, arity), _target)| {
+                    name == callee && *arity == arguments.len()
+                })
+                .map(|((module, _, _), target)| {
+                    format!("{module}({:?}) -> {:?}", target.parameters, target.result)
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            Err(adapter_error(
+                "call",
+                format!(
+                    "callable `{callee}/{}` has no signature-compatible owner for ({argument_types:?}) -> {result_type:?}; available: {available}",
+                    arguments.len()
+                ),
+            ))
+        }
         _ => Err(adapter_error(
             "call",
             format!(
@@ -630,185 +973,12 @@ fn resolve_import_module(
     }
 }
 
-pub(super) fn managed_instruction_operands(
-    instruction: &IrInstruction,
-    values: &ValueCatalog,
-) -> Result<Option<Vec<NativeExpr>>, String> {
-    if !matches!(
-        instruction.opcode.as_str(),
-        "put-array"
-            | "put-list"
-            | "put-list-cons"
-            | "put-tuple"
-            | "put-variant"
-            | "get-tuple-element"
-    ) {
-        return Ok(None);
-    }
-    if instruction.operand_types.len() != instruction.operands.len() {
-        return Err(adapter_error(
-            "managed_operand_types",
-            format!(
-                "opcode `{}` requires one ABI-1.3 type slot per operand",
-                instruction.opcode
-            ),
-        ));
-    }
-    let mut args = Vec::with_capacity(instruction.operands.len());
-    for (index, operand) in instruction.operands.iter().enumerate() {
-        if instruction.opcode == "put-variant" && index == 0 {
-            if instruction.operand_types[index].is_some() || operand.trim().is_empty() {
-                return Err(adapter_error(
-                    "variant_constructor",
-                    "put-variant constructor metadata must be nonempty and untyped",
-                ));
-            }
-            continue;
-        }
-        if instruction.opcode == "get-tuple-element" && index == 1 {
-            let value = operand.parse::<i64>().map_err(|_| {
-                adapter_error(
-                    "tuple_projection_index",
-                    format!("tuple index `{operand}` is not a non-negative integer"),
-                )
-            })?;
-            if value < 0 {
-                return Err(adapter_error(
-                    "tuple_projection_index",
-                    format!("tuple index `{operand}` is negative"),
-                ));
-            }
-            args.push(NativeExpr::Int(value));
-            continue;
-        }
-        let (value, actual_type) = value_operand(operand, values)?;
-        let expected_type = instruction.operand_types[index]
-            .as_deref()
-            .ok_or_else(|| {
-                adapter_error(
-                    "managed_operand_type",
-                    format!(
-                        "opcode `{}` operand {index} has no resolved type",
-                        instruction.opcode
-                    ),
-                )
-            })
-            .and_then(native_type)?;
-        if actual_type != expected_type {
-            return Err(adapter_error(
-                "managed_operand_type",
-                format!(
-                    "opcode `{}` operand {index} type evidence disagrees with its SSA producer",
-                    instruction.opcode
-                ),
-            ));
-        }
-        args.push(value);
-    }
-    Ok(Some(args))
+fn import_module_matches(module: &str, requested_module: &str) -> bool {
+    requested_module.is_empty()
+        || module == requested_module
+        || module.rsplit('.').next() == Some(requested_module)
 }
 
-pub(super) fn closure_type(
-    parameters: &[NativeType],
-    result: NativeType,
-) -> Result<NativeType, String> {
-    let parameters = parameters
-        .iter()
-        .copied()
-        .map(NativeType::boundary_type)
-        .collect::<Vec<_>>();
-    ManagedClosureDescriptor::semantic_id_for_signature(&parameters, &[result.boundary_type()])
-        .map(NativeType::ManagedRef)
-        .map_err(|error| adapter_error("closure_signature", error.to_string()))
-}
-
-pub(super) fn make_closure(
-    instruction: &IrInstruction,
-    module_name: &str,
-    values: &ValueCatalog,
-    functions: &FunctionCatalog,
-) -> Result<(NativeExpr, NativeType), String> {
-    let (callee, captures) = instruction
-        .operands
-        .split_first()
-        .ok_or_else(|| adapter_error("closure", "make-closure has no callable identity"))?;
-    let candidates = functions
-        .iter()
-        .filter(|((module, name, _arity), target)| {
-            module == module_name && name == callee && target.capture_count == captures.len()
-        })
-        .collect::<Vec<_>>();
-    if candidates.len() != 1 {
-        return Err(adapter_error(
-            "closure_target",
-            format!(
-                "callable `{module_name}.{callee}` is absent or overloaded without an ABI signature"
-            ),
-        ));
-    }
-    let (identity, target) = candidates[0];
-    let capture_values = captures
-        .iter()
-        .map(|capture| value_operand(capture, values))
-        .collect::<Result<Vec<_>, _>>()?;
-    if capture_values
-        .iter()
-        .map(|(_, capture_type)| *capture_type)
-        .ne(target.parameters[..target.capture_count].iter().copied())
-    {
-        return Err(adapter_error(
-            "closure_captures",
-            "captured values disagree with the lifted callable prefix",
-        ));
-    }
-    let result_type = closure_type(&target.parameters[target.capture_count..], target.result)?;
-    let callable_id = stable_export_id(module_name, callee, identity.2);
-    let encoded = encode_closure_allocation(callable_id)
-        .map_err(|error| adapter_error("closure_allocation", error.to_string()))?;
-    Ok((
-        NativeExpr::MakeClosure {
-            encoded: Arc::from(encoded),
-            captures: capture_values
-                .into_iter()
-                .map(|(capture, _)| capture)
-                .collect(),
-        },
-        result_type,
-    ))
-}
-
-pub(super) fn call_value(
-    instruction: &IrInstruction,
-    result_type: NativeType,
-    values: &ValueCatalog,
-) -> Result<NativeExpr, String> {
-    let (callee_name, arguments) = instruction
-        .operands
-        .split_first()
-        .ok_or_else(|| adapter_error("closure_call", "call-value has no callee"))?;
-    let (callee, callee_type) = value_operand(callee_name, values)?;
-    let typed_args = arguments
-        .iter()
-        .map(|argument| value_operand(argument, values))
-        .collect::<Result<Vec<_>, _>>()?;
-    let parameter_types = typed_args
-        .iter()
-        .map(|(_, argument_type)| *argument_type)
-        .collect::<Vec<_>>();
-    let expected_closure = closure_type(&parameter_types, result_type)?;
-    if callee_type != expected_closure {
-        return Err(adapter_error(
-            "closure_call",
-            "call-value callee signature disagrees with its typed arguments or result",
-        ));
-    }
-    Ok(NativeExpr::InvokeClosure {
-        callee: Box::new(callee),
-        args: typed_args
-            .into_iter()
-            .map(|(argument, _)| argument)
-            .collect(),
-        parameter_types,
-        result_type,
-    })
-}
+#[path = "expressions/call_values.rs"]
+mod call_values;
+pub(super) use call_values::*;

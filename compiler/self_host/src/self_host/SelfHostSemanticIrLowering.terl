@@ -325,6 +325,7 @@ lower_function(value: SemanticFunctionPlan): IrFunction ->
         capture_count = value.capture_count,
         receiver_mutable = value.receiver_mutable,
         receiver_command = value.receiver_command,
+        type_parameters = value.type_parameters,
         parameters = value.parameters,
         return_type = resolved_type_name(value.resolved_return_type),
         blocks = lower_blocks(value.blocks),

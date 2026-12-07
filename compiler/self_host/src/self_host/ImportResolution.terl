@@ -81,7 +81,7 @@ is_type_export(symbol: ExportedSymbol): Bool ->
 
 @pure
 exports_type(interface: ModuleInterface, name: String): Bool ->
-    case find_symbol(interface.symbols, name) {
+    case find_symbol(interface#ModuleInterface.symbols, name) {
         Some(symbol) -> is_type_export(symbol);
         None -> false
     }.
@@ -208,7 +208,13 @@ resolve_item(
 ): ResolutionState ->
     if {
         contains(state.imported_names, name) -> duplicate_item(owner, name, reference, state);
-        true -> resolve_export(owner, name, find_symbol(interface.symbols, name), reference, state)
+        true -> resolve_export(
+            owner,
+            name,
+            find_symbol(interface#ModuleInterface.symbols, name),
+            reference,
+            state,
+        )
     }.
 
 @pure

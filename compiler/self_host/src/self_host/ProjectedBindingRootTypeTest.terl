@@ -23,5 +23,86 @@ pub enclosing_boolean_expression_wins_over_its_record_receiver(): Bool ->
     let lexed = CanonicalLexer.lex(source);
     ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
 
+@test
+pub keyword_named_parameter_keeps_its_declared_type(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.KeywordParameterType.\n",
+                "accept(value: String): String -> value.\n",
+                "pub keep(pattern: String): String -> accept(pattern).\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
+@test
+pub refutable_binding_sequence_uses_its_continuation_result(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.RefutableBindingRootType.\n",
+                "pub same(left: Option[String], right: Option[String]): Bool ->\n",
+                "    when {\n",
+                "        Some(left_identity) <- left;\n",
+                "        Some(right_identity) <- right\n",
+                "    } else {\n",
+                "        None -> false\n",
+                "    };\n",
+                "    left_identity == right_identity.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
+@test
+pub unresolved_structural_walk_falls_back_to_root_fact(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.StructuralRootFallback.\n",
+                "struct Document { message: String }.\n",
+                "pub message(valid: Bool, document: Document): String ->\n",
+                "    if { valid -> \"ok\"; true -> document.message }.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
+@test
+pub string_operator_semantics_override_receiver_offset_facts(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.StringOperatorRoot.\n",
+                "struct Event { stage: String, valid: Bool, message: String }.\n",
+                "pub render(value: Event): String ->\n",
+                "    value.stage + \"\\t\" + if { value.valid -> \"accepted\"; true -> \"rejected\" } + value.message.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
+@test
+pub branch_field_results_override_shared_receiver_offsets(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.BranchFieldRoot.\n",
+                "struct Lookup { exact_count: Int, fallback_count: Int, exact: Option[String], fallback: Option[String] }.\n",
+                "pub selected_count(value: Lookup): Int ->\n",
+                "    if { value.exact_count > 0 -> value.exact_count; true -> value.fallback_count }.\n",
+                "pub selected_value(value: Lookup): Option[String] ->\n",
+                "    if { value.exact_count > 0 -> value.exact; true -> value.fallback }.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
 pub self_test(): Bool ->
-    enclosing_boolean_expression_wins_over_its_record_receiver().
+    enclosing_boolean_expression_wins_over_its_record_receiver()
+        and keyword_named_parameter_keeps_its_declared_type()
+        and refutable_binding_sequence_uses_its_continuation_result()
+        and unresolved_structural_walk_falls_back_to_root_fact()
+        and string_operator_semantics_override_receiver_offset_facts()
+        and branch_field_results_override_shared_receiver_offsets().

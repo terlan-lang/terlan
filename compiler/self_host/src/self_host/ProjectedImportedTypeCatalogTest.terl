@@ -1,29 +1,51 @@
-/** Imported type visibility contracts. */
+/**
+ * Imported type visibility contracts.
+ */
 module self_host.ProjectedImportedTypeCatalogTest.
 
-import self_host.CanonicalLexer.
 import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
-import self_host.ProjectedFrontend.
-import self_host.ProjectedSemanticAnalysis.
 import self_host.Syntax.{SyntaxSpan, TypeDeclaration}.
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedSemanticAnalysis}.
 import std.collections.List.
 import std.core.Option.{None}.
 
-library(): ModuleInterface -> ModuleInterface(
-    "terlan.self-host.interface/v4",
-    "library.Types",
-    [ExportedSymbol(
-        "Box",
-        -1,
-        TypeDeclaration,
-        None,
-        false,
-        ["Value"],
-        [],
-        None,
-        SyntaxSpan(0, 0),
-    )],
-).
+library(): ModuleInterface ->
+    ModuleInterface(
+        "terlan.self-host.interface/v4",
+        "library.Types",
+        [
+            ExportedSymbol(
+                "Box",
+                -1,
+                TypeDeclaration,
+                None,
+                false,
+                ["Value"],
+                [],
+                None,
+                SyntaxSpan(0, 0),
+            ),
+        ],
+    ).
+
+entry_library(module_name: String, parameters: List[String]): ModuleInterface ->
+    ModuleInterface(
+        "terlan.self-host.interface/v4",
+        module_name,
+        [
+            ExportedSymbol(
+                "Entry",
+                -1,
+                TypeDeclaration,
+                None,
+                false,
+                parameters,
+                [],
+                None,
+                SyntaxSpan(0, 0),
+            ),
+        ],
+    ).
 
 analyze(source: String): self_host.ProjectedSemanticSyntax.ProjectedSemanticModule ->
     let lexed = CanonicalLexer.lex(source);
@@ -33,10 +55,27 @@ analyze(source: String): self_host.ProjectedSemanticSyntax.ProjectedSemanticModu
         [library()],
     ).
 
-selected_import_exposes_type(): Bool ->
-    analyze("module test.Imported.\nimport library.Types.{Box}.\nidentity(value: Box[Int]): Box[Int] -> value.").type_resolution.valid.
+@test
+pub selected_import_exposes_type(): Bool ->
+    analyze(
+    "module test.Imported.\nimport library.Types.{Box}.\nidentity(value: Box[Int]): Box[Int] -> value.",
+).type_resolution.valid.
 
-unimported_interface_does_not_expose_type(): Bool ->
+@test
+pub unimported_interface_does_not_expose_type(): Bool ->
     not analyze("module test.Hidden.\nidentity(value: Box[Int]): Box[Int] -> value.").type_resolution.valid.
 
-pub self_test(): Bool -> selected_import_exposes_type() and unimported_interface_does_not_expose_type().
+@test
+pub selected_import_arity_ignores_same_named_unimported_type(): Bool ->
+    let source = "module test.EntryImport.\nimport type library.Process.{Entry}.\nidentity(value: Entry[Int]): Entry[Int] -> value.";
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze_with_interfaces(
+    ProjectedFrontend.compile(source, lexed.tokens),
+    ["Entry", "library.State.Entry", "library.Process.Entry"],
+    [entry_library("library.State", []), entry_library("library.Process", ["T"])],
+).type_resolution.valid.
+
+pub self_test(): Bool ->
+    selected_import_exposes_type()
+        and unimported_interface_does_not_expose_type()
+        and selected_import_arity_ignores_same_named_unimported_type().

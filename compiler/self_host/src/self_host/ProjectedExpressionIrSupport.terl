@@ -1,0 +1,448 @@
+/**
+ * Nonrecursive expression-shape, call-identity, and result-plan helpers.
+ */
+module self_host.ProjectedExpressionIrSupport.
+
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, expression_type, last_string, node_opcode, parameter_named, register, resolved_or_dynamic, some_string}.
+import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
+import self_host.SelfHostIrSyntax.{IrParameter}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticInstructionPlan}.
+import self_host.{SelfHostSemanticIrSyntax}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Bool, Int, String}.
+
+pub struct ExpressionPair {
+    first: ProjectedExpressionNode,
+    second: ProjectedExpressionNode,
+}.
+
+pub constructor ExpressionPair {
+    (first: ProjectedExpressionNode, second: ProjectedExpressionNode): ExpressionPair ->
+        ExpressionPair {first: first, second: second}
+}.
+
+pub struct ExpressionTriple {
+    first: ProjectedExpressionNode,
+    second: ProjectedExpressionNode,
+    third: ProjectedExpressionNode,
+}.
+
+pub constructor ExpressionTriple {
+    (first: ProjectedExpressionNode, second: ProjectedExpressionNode, third: ProjectedExpressionNode): ExpressionTriple ->
+        ExpressionTriple {first: first, second: second, third: third}
+}.
+
+pub expression_pair(values: List[ProjectedExpressionNode]): Option[ExpressionPair] ->
+    case values {
+        [first, second] -> expression_pair_value(first, second);
+        _ -> None
+    }.
+
+expression_pair_value(
+    first: ProjectedExpressionNode,
+    second: ProjectedExpressionNode,
+): Option[ExpressionPair] ->
+    Some(ExpressionPair(first = first, second = second)).
+
+pub expression_triple(values: List[ProjectedExpressionNode]): Option[ExpressionTriple] ->
+    case values {
+        [first | rest] -> expression_triple_after_first(first, expression_pair(rest));
+        _ -> None
+    }.
+
+expression_triple_after_first(
+    first: ProjectedExpressionNode,
+    value: Option[ExpressionPair],
+): Option[ExpressionTriple] ->
+    case value {
+        Some(pair) -> expression_triple_value(first, pair);
+        _ -> None
+    }.
+
+expression_triple_value(
+    first: ProjectedExpressionNode,
+    pair: ExpressionPair,
+): Option[ExpressionTriple] ->
+    Some(ExpressionTriple(first = first, second = pair.first, third = pair.second)).
+
+reverse_at[T](values: List[T], output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
+
+prepend_reversed[T](values: List[T], output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] -> prepend_reversed(rest, [value | output])
+    }.
+
+concat[T](left: List[T], right: List[T]): List[T] ->
+    prepend_reversed(reverse_at(left, List[T]()), right).
+
+pub call_identity(
+    callee: ProjectedExpressionNode,
+    facts: List[InferredTypeFact],
+    parameters: List[IrParameter],
+): List[String] ->
+    if {
+        callee.kind == "resolved-local-call"
+            or callee.kind == "resolved-local-method"
+            or callee.kind == "resolved-local-mut-method" -> [callee.text];
+        String.starts_with(callee.kind, "resolved-import:") -> [resolved_call_module(callee.kind, 16), callee.text];
+        String.starts_with(callee.kind, "resolved-import-method:") -> [resolved_call_module(callee.kind, 23), callee.text];
+        String.starts_with(callee.kind, "resolved-import-mut-method:") -> [resolved_call_module(callee.kind, 27), callee.text];
+        callee.kind == "field" -> field_call_identity(callee, callee.children, facts, parameters);
+        true -> [callee.text]
+    }.
+
+resolved_call_module(kind: String, prefix_size: Int): String ->
+    kind.utf8_slice(prefix_size, kind.byte_size() - prefix_size).
+
+field_call_identity(
+    callee: ProjectedExpressionNode,
+    values: List[ProjectedExpressionNode],
+    facts: List[InferredTypeFact],
+    parameters: List[IrParameter],
+): List[String] ->
+    case values {
+        [base | _rest] ->
+            if {
+                static_field_base(base) -> [base.text, callee.text];
+                true -> [receiver_module(base, facts, parameters), callee.text]
+            };
+        [] -> [callee.text]
+    }.
+
+static_field_base(base: ProjectedExpressionNode): Bool ->
+    if {
+        base.text == "" -> false;
+        true -> let byte = base.text.utf8_byte_at(0);
+        byte >= 65 and byte <= 90
+    }.
+
+type_base_at(value: String, index: Int): String ->
+    if {
+        index == value.byte_size() -> value;
+        value.utf8_byte_at(index) == 91 -> value.utf8_slice(0, index);
+        true -> type_base_at(value, index + 1)
+    }.
+
+type_module(value: String): String ->
+    let base = type_base_at(value, 0);
+    if {
+        base == "List" -> "std.collections.List";
+        base == "Map" -> "std.collections.Map";
+        base == "Set" -> "std.collections.Set";
+        base == "String" -> "std.core.String";
+        base == "Object" -> "std.core.Object";
+        base == "Json" -> "std.data.Json";
+        true -> base
+    }.
+
+receiver_module(
+    receiver: ProjectedExpressionNode,
+    facts: List[InferredTypeFact],
+    parameters: List[IrParameter],
+): String ->
+    case expression_type(receiver, facts, parameters) {
+        Some(value) ->
+            if {
+                value == "Dynamic" -> dynamic_receiver_module(receiver);
+                true -> type_module(value)
+            };
+        None -> receiver.text
+    }.
+
+dynamic_receiver_module(receiver: ProjectedExpressionNode): String ->
+    if {
+        receiver.kind == "field" and receiver.text == "children" -> "std.collections.List";
+        true -> "Dynamic"
+    }.
+
+pub call_opcode(callee: ProjectedExpressionNode, parameters: List[IrParameter]): String ->
+    if {
+        callee.kind == "resolved-local-mut-method" -> "call-local-mut-receiver";
+        String.starts_with(callee.kind, "resolved-import-mut-method:") -> "call-import-mut-receiver";
+        callee.kind == "resolved-local-call" or callee.kind == "resolved-local-method" -> "call-local";
+        String.starts_with(callee.kind, "resolved-import:")
+            or String.starts_with(callee.kind, "resolved-import-method:") -> "call-import";
+        callee.kind == "field" -> "call-import";
+        parameter_named(callee.text, parameters) -> "call-value";
+        true -> "call-local"
+    }.
+
+@pure
+pub mutable_receiver_callee(callee: ProjectedExpressionNode): Bool ->
+    callee.kind == "resolved-local-mut-method"
+        or String.starts_with(callee.kind, "resolved-import-mut-method:").
+
+@pure
+mutable_receiver_place(callee: ProjectedExpressionNode): String ->
+    case callee.children {
+        [receiver | _] -> receiver.text;
+        [] -> ""
+    }.
+
+pub mutable_receiver_type(
+    callee: ProjectedExpressionNode,
+    fallback: Option[String],
+    facts: List[InferredTypeFact],
+    parameters: List[IrParameter],
+): Option[String] ->
+    case callee.children {
+        [receiver | _] -> resolved_or_dynamic(expression_type(receiver, facts, parameters));
+        [] -> fallback
+    }.
+
+@pure
+pub call_operands(
+    callee: ProjectedExpressionNode,
+    identity: List[String],
+    receiver: List[String],
+    arguments: List[String],
+): List[String] ->
+    if {
+        mutable_receiver_callee(callee) -> concat(identity, [mutable_receiver_place(callee) | concat(receiver, arguments)]);
+        true -> concat(identity, concat(receiver, arguments))
+    }.
+
+pub resolved_method(callee: ProjectedExpressionNode): Bool ->
+    callee.kind == "resolved-local-method"
+        or callee.kind == "resolved-local-mut-method"
+        or String.starts_with(callee.kind, "resolved-import-method:")
+        or String.starts_with(callee.kind, "resolved-import-mut-method:")
+        or unresolved_method(callee).
+
+unresolved_method(callee: ProjectedExpressionNode): Bool ->
+    case callee.children {
+        [base | _] -> callee.kind == "field" and not static_field_base(base);
+        [] -> false
+    }.
+
+leaf_selection_value(node: ProjectedExpressionNode): Bool ->
+    node.kind == "integer"
+        or node.kind == "float"
+        or node.kind == "string"
+        or node.kind == "constructor"
+        or node.kind == "primary"
+        or node.kind == "identifier"
+        or node.kind == "atom"
+        or node.kind == "field" and pure_selection_single_child(node.children).
+
+pub leaf_if_supported(node: ProjectedExpressionNode): Bool ->
+    case node.children {
+        [first, second] -> leaf_if_first_supported(first, second);
+        _ -> false
+    }.
+
+leaf_if_first_supported(first: ProjectedExpressionNode, second: ProjectedExpressionNode): Bool ->
+    case first.children {
+        [_first_condition, first_body] -> leaf_if_second_supported(first_body, second);
+        _ -> false
+    }.
+
+leaf_if_second_supported(
+    first_body: ProjectedExpressionNode,
+    second: ProjectedExpressionNode,
+): Bool ->
+    case second.children {
+        [second_condition, second_body] ->
+            second_condition.text == "true"
+                and leaf_selection_value(first_body)
+                and leaf_selection_value(second_body);
+        _ -> false
+    }.
+
+pure_selection_condition(node: ProjectedExpressionNode): Bool ->
+    if {
+        leaf_selection_value(node) -> true;
+        true -> pure_selection_node(node)
+    }.
+
+pure_selection_node(node: ProjectedExpressionNode): Bool ->
+    if {
+        node.kind == "unary" or node.kind == "tuple-or-group" -> pure_selection_single_child(node.children);
+        true -> pure_selection_binary_node(node)
+    }.
+
+pure_selection_binary_node(node: ProjectedExpressionNode): Bool ->
+    if {
+        node.kind == "binary" -> pure_selection_binary_children(node.children);
+        true -> false
+    }.
+
+pure_selection_single_child(children: List[ProjectedExpressionNode]): Bool ->
+    case children {
+        [value] -> pure_selection_condition(value);
+        _ -> false
+    }.
+
+pure_selection_binary_children(children: List[ProjectedExpressionNode]): Bool ->
+    case children {
+        [first, second] -> pure_selection_condition(first) and pure_selection_condition(second);
+        _ -> false
+    }.
+
+pub leaf_if_three_supported(node: ProjectedExpressionNode): Bool ->
+    case expression_triple(node.children) {
+        Some(clauses) ->
+            leaf_if_three_supported_first(
+                expression_pair(clauses.first.children),
+                expression_pair(clauses.second.children),
+                expression_pair(clauses.third.children),
+            );
+        _ -> false
+    }.
+
+leaf_if_three_supported_first(
+    first: Option[ExpressionPair],
+    second: Option[ExpressionPair],
+    third: Option[ExpressionPair],
+): Bool ->
+    case first {
+        Some(value) -> leaf_if_three_supported_second(value, second, third);
+        _ -> false
+    }.
+
+leaf_if_three_supported_second(
+    first: ExpressionPair,
+    second: Option[ExpressionPair],
+    third: Option[ExpressionPair],
+): Bool ->
+    case second {
+        Some(value) -> leaf_if_three_supported_third(first, value, third);
+        _ -> false
+    }.
+
+leaf_if_three_supported_third(
+    first: ExpressionPair,
+    second: ExpressionPair,
+    third: Option[ExpressionPair],
+): Bool ->
+    case third {
+        Some(value) ->
+            value.first.text == "true"
+                and pure_selection_condition(first.first)
+                and pure_selection_condition(second.first)
+                and leaf_selection_value(first.second)
+                and leaf_selection_value(second.second)
+                and leaf_selection_value(value.second);
+        _ -> false
+    }.
+
+leaf_if_chain_clauses_supported(values: List[ProjectedExpressionNode]): Bool ->
+    case values {
+        [] -> false;
+        [clause] -> leaf_if_chain_last_supported(clause.children);
+        [clause | rest] -> leaf_if_chain_nonlast_supported(clause.children, rest)
+    }.
+
+leaf_if_chain_last_supported(values: List[ProjectedExpressionNode]): Bool ->
+    case values {
+        [condition, body] -> condition.text == "true" and leaf_selection_value(body);
+        _ -> false
+    }.
+
+leaf_if_chain_nonlast_supported(
+    values: List[ProjectedExpressionNode],
+    rest: List[ProjectedExpressionNode],
+): Bool ->
+    case values {
+        [condition, body] ->
+            pure_selection_condition(condition)
+                and leaf_selection_value(body)
+                and leaf_if_chain_clauses_supported(rest);
+        _ -> false
+    }.
+
+pub leaf_if_long_supported(node: ProjectedExpressionNode): Bool ->
+    node.children.length() >= 4 and leaf_if_chain_clauses_supported(node.children).
+
+pub record_source_type(source: ExpressionPlan, type_name: ProjectedExpressionNode): Option[String] ->
+    case source.result_type {
+        Some(name) -> Some(name);
+        None -> some_string(type_name.text)
+    }.
+
+pub record_field_name(value: String): String ->
+    if {
+        String.starts_with(value, "#") -> String.utf8_slice(value, 1, String.byte_size(value) - 1);
+        true -> value
+    }.
+
+pub structural_expression(node: ProjectedExpressionNode): Bool ->
+    node.kind == "sequence"
+        or node.kind == "call-arguments"
+        or node.kind == "named-argument"
+        or node.kind == "tuple-or-group" and node.children.length() == 1.
+
+pub expression_result(structural: Bool, results: List[String], node_id: Int): String ->
+    if {
+        structural -> last_string(results);
+        true -> register(node_id)
+    }.
+
+instruction_result_type(
+    result: String,
+    values: List[SemanticInstructionPlan],
+    current: Option[String],
+): Option[String] ->
+    case values {
+        [] -> current;
+        [value | rest] ->
+            if {
+                value.result == Some(result) -> instruction_result_type(result, rest, value.resolved_type);
+                true -> instruction_result_type(result, rest, current)
+            }
+    }.
+
+result_operand_types(
+    results: List[String],
+    instructions: List[SemanticInstructionPlan],
+): List[Option[String]] ->
+    case results {
+        [] -> List[Option[String]]();
+        [result | rest] ->
+            [instruction_result_type(result, instructions, None) | result_operand_types(rest, instructions)]
+    }.
+
+empty_operand_types(values: List[String]): List[Option[String]] ->
+    case values {
+        [] -> List[Option[String]]();
+        [_value | rest] -> [None | empty_operand_types(rest)]
+    }.
+
+pub expression_operand_types(
+    literals: List[String],
+    results: List[String],
+    instructions: List[SemanticInstructionPlan],
+): List[Option[String]] ->
+    concat(empty_operand_types(literals), result_operand_types(results, instructions)).
+
+pub expression_instructions(
+    structural: Bool,
+    node: ProjectedExpressionNode,
+    result: String,
+    operands: List[String],
+    operand_types: List[Option[String]],
+    result_type: Option[String],
+    child_instructions: List[SemanticInstructionPlan],
+): List[SemanticInstructionPlan] ->
+    if {
+        structural -> child_instructions;
+        true -> concat(
+            child_instructions,
+            [
+                SemanticInstructionPlan(
+                    opcode = node_opcode(node),
+                    result = some_string(result),
+                    operands = operands,
+                    operand_types = operand_types,
+                    resolved_type = result_type,
+                ),
+            ],
+        )
+    }.

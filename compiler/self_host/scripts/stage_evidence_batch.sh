@@ -68,10 +68,8 @@ for ((shard = 0; shard < jobs; shard += 1)); do
     (
         : > "$output/batch/worker-$shard.log"
         for chunk in "$prefix"*; do
-            while IFS=$'\t' read -r -a command; do
-                [[ ${#command[@]} -gt 0 ]] || continue
-                "$image" "${command[@]}" >>"$output/batch/worker-$shard.log" 2>&1
-            done < "$chunk"
+            "$image" stage-complete-batch "$chunk" \
+                >>"$output/batch/worker-$shard.log" 2>&1
         done
     ) &
     pids+=("$!")

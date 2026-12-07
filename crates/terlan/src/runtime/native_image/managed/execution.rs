@@ -43,6 +43,8 @@ mod native_services_test;
 
 const DEFAULT_SOFT_HEAP_BYTES: usize = 1024 * 1024;
 const DEFAULT_HARD_HEAP_BYTES: usize = 64 * 1024 * 1024;
+const MANAGED_SOFT_HEAP_BYTES_ENV: &str = "TERLAN_VM_MANAGED_SOFT_HEAP_BYTES";
+const MANAGED_HARD_HEAP_BYTES_ENV: &str = "TERLAN_VM_MANAGED_HARD_HEAP_BYTES";
 const DEFAULT_MAILBOX_TRANSFER_WORK_BYTES: usize = 64 * 1024 * 1024;
 const MAX_AGGREGATE_FIELD_WORDS: usize = MAX_MANAGED_AGGREGATE_ABI_BYTES / 2;
 const MAX_RECYCLED_ACTOR_HEAPS: usize = 4;
@@ -50,6 +52,18 @@ const MAX_RECYCLED_ACTOR_HEAP_BYTES: usize = 256 * 1024;
 
 const BOUNDARY_TYPE_WORDS: usize = 3;
 const MAX_CLOSURE_INVOCATION_WORDS: usize = 128;
+
+fn configured_heap_bytes(name: &str, default: usize) -> Result<usize, String> {
+    match std::env::var(name) {
+        Ok(value) => value.parse::<usize>().map_err(|_| {
+            format!("error[managed_execution.limits]: {name} must be a positive integer")
+        }),
+        Err(std::env::VarError::NotPresent) => Ok(default),
+        Err(std::env::VarError::NotUnicode(_)) => Err(format!(
+            "error[managed_execution.limits]: {name} must be valid UTF-8"
+        )),
+    }
+}
 
 /// Lazily materialized actor heaps retained by one execution shard.
 #[derive(Debug)]
@@ -136,7 +150,11 @@ impl ManagedExecutionRuntime {
 
     /// Creates an execution runtime with the default per-actor heap limits.
     pub(crate) fn runtime_default() -> Result<Self, String> {
-        let limits = HeapLimits::new(DEFAULT_SOFT_HEAP_BYTES, DEFAULT_HARD_HEAP_BYTES)
+        let soft_heap_bytes =
+            configured_heap_bytes(MANAGED_SOFT_HEAP_BYTES_ENV, DEFAULT_SOFT_HEAP_BYTES)?;
+        let hard_heap_bytes =
+            configured_heap_bytes(MANAGED_HARD_HEAP_BYTES_ENV, DEFAULT_HARD_HEAP_BYTES)?;
+        let limits = HeapLimits::new(soft_heap_bytes, hard_heap_bytes)
             .map_err(|error| format!("error[managed_execution.limits]: {error}"))?;
         let callable_coverage_file = std::env::var_os("TERLAN_CALLABLE_COVERAGE_FILE")
             .filter(|path| !path.is_empty())
@@ -471,6 +489,26 @@ impl ManagedExecutionRuntime {
         boundary_type: &TvmBoundaryType,
         value: i64,
     ) -> Result<(), String> {
+        self.boundary_reference(owner_id, boundary_type, value)
+            .map(|_| ())
+    }
+
+    /// Validates one managed ABI value as an admitted immediate union or an
+    /// owner-local heap reference.
+    pub(crate) fn validate_boundary_value(
+        &self,
+        owner_id: u64,
+        boundary_type: &TvmBoundaryType,
+        value: i64,
+    ) -> Result<(), String> {
+        let semantic_id = managed_semantic_id(boundary_type)?.ok_or_else(|| {
+            "error[managed_execution.reference_type]: boundary type is not managed".to_string()
+        })?;
+        if is_immediate_union_word(value) {
+            return immediate_variant(&self.layouts, semantic_id, value)
+                .map(|_| ())
+                .map_err(|error| format!("error[managed_execution.immediate]: {error}"));
+        }
         self.boundary_reference(owner_id, boundary_type, value)
             .map(|_| ())
     }

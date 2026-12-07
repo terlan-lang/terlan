@@ -1,50 +1,125 @@
-/** Declaration-authoritative nominal record construction contracts. */
+/**
+ * Declaration-authoritative nominal record construction contracts.
+ */
 module self_host.ProjectedRecordConstructTypeMergeTest.
 
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.ProjectedRecordAccessTypeMerge.{RecordFieldType, RecordLayoutType}.
-import self_host.ProjectedRecordConstructTypeMerge.
-import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedRecordConstructTypeMerge, ProjectedSemanticAnalysis}.
+import std.collections.List.
 import std.core.Option.{None, Some}.
+import std.core.String.
 
 @test
 pub record_construction_requires_complete_typed_local_fields(): Bool ->
-    let expression = ProjectedExpressionNode(
-        "nominal-keyed",
-        "Point",
-        10,
-        24,
-        [
-            ProjectedExpressionNode("identifier", "Point", 10, 15, []),
-            ProjectedExpressionNode(
-                "keyed-field",
-                "x",
-                17,
-                21,
-                [ProjectedExpressionNode("integer", "1", 20, 21, [])],
-            ),
-        ],
-    );
-    let merged = ProjectedRecordConstructTypeMerge.merge_expression(
-        TypeConstraintResolution(
-            [
-                InferredTypeFact(0, None, 10),
-                InferredTypeFact(3, Some("Int"), 20),
-            ],
-            [],
-        ),
-        expression,
-        [RecordLayoutType(
+    let expression =
+        ProjectedExpressionNode(
+            "nominal-keyed",
             "Point",
-            "sample.Geometry.Point",
+            10,
+            24,
             [
-                RecordFieldType("x", Some("Int")),
-                RecordFieldType("label", Some("String")),
+                ProjectedExpressionNode("identifier", "Point", 10, 15, []),
+                ProjectedExpressionNode(
+                    "keyed-field",
+                    "x",
+                    17,
+                    21,
+                    [ProjectedExpressionNode("integer", "1", 20, 21, [])],
+                ),
             ],
-        )],
-    );
+        );
+    let merged =
+        ProjectedRecordConstructTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [InferredTypeFact(0, None, 10), InferredTypeFact(3, Some("Int"), 20)],
+                [TypeConstraintDiagnostic("unknown-type-constraint", "deferred", 17)],
+            ),
+            expression,
+            [
+                RecordLayoutType(
+                    "Point",
+                    "sample.Geometry.Point",
+                    [RecordFieldType("x", Some("Int")), RecordFieldType("label", Some("String"))],
+                ),
+            ],
+        );
     case {merged.facts, merged.diagnostics} {
-        {[result | _rest], [diagnostic]} -> result.type_name == Some("Point")
-            and diagnostic.code == "missing-record-field";
+        {[result | _rest], [diagnostic]} ->
+            result.type_name == Some("Point") and diagnostic.code == "missing-record-field";
         _ -> false
     }.
+
+@test
+pub generic_record_construction_infers_nested_type_arguments(): Bool ->
+    let expression =
+        ProjectedExpressionNode(
+            "nominal-keyed",
+            "Box",
+            30,
+            55,
+            [
+                ProjectedExpressionNode("identifier", "Box", 30, 33, []),
+                ProjectedExpressionNode(
+                    "keyed-field",
+                    "value",
+                    35,
+                    54,
+                    [ProjectedExpressionNode("identifier", "values", 42, 54, [])],
+                ),
+            ],
+        );
+    let merged =
+        ProjectedRecordConstructTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [InferredTypeFact(0, None, 30), InferredTypeFact(3, Some("List[String]"), 42)],
+                [],
+            ),
+            expression,
+            [
+                RecordLayoutType(
+                    "Box",
+                    "sample.Generic.Box",
+                    [RecordFieldType("value", Some("List[Item]"))],
+                    ["Item"],
+                    [],
+                ),
+            ],
+        );
+    case {merged.facts, merged.diagnostics} {
+        {[result | _rest], []} -> result.type_name == Some("Box[String]");
+        _ -> false
+    }.
+
+@test
+pub generic_struct_metadata_specializes_constructor_and_callable_results(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.GenericStructConstruction.\n",
+                "struct Envelope[Item] { value: Item }.\n",
+                "consume[T](request: Envelope[T]): T -> request.value.\n",
+                "pub use[Value](value: Value): Value -> consume(Envelope { value: value }).\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
+@test
+pub pattern_payload_specializes_generic_record_and_callable_results(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.PatternGenericStructConstruction.\n",
+                "pub type TaggedRuntimeTag = Atom[\"tagged\"].\n",
+                "pub type Tagged[Item] = {Atom[\"tagged\"], value: Item}.\n",
+                "struct Envelope[Item] { value: Item }.\n",
+                "consume[T](request: Envelope[T]): T -> request.value.\n",
+                "pub use[Value](tagged: Tagged[Value]): Value -> case tagged {\n",
+                "    {TaggedRuntimeTag, value} -> consume(Envelope { value: value })\n",
+                "}.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.

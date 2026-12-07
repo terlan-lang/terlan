@@ -102,7 +102,7 @@ pub(crate) struct NativeFunction {
 pub(super) struct NativeFunctionLoweringEnvironment<'a> {
     pub(super) identities: &'a HashMap<(String, usize), usize>,
     pub(super) function_types: &'a HashMap<(String, usize), NativeType>,
-    pub(super) function_core_types: &'a HashMap<(String, usize), CoreType>,
+    pub(super) function_core_types: &'a super::NativeFunctionCoreTypes,
     pub(super) callable_shapes: &'a HashMap<(String, usize), NativeCallableShape>,
     pub(super) constructors: &'a NativeConstructorLayouts,
     pub(super) suspending_functions: &'a HashSet<(String, usize)>,
@@ -210,10 +210,13 @@ pub(super) fn lower_native_function_with_callables(
     });
     let effective_function_core_types = inferred_dynamic_return.as_ref().map(|inferred| {
         let mut effective = function_core_types.clone();
-        effective.insert((function.name.clone(), function.arity), inferred.clone());
+        effective.insert(
+            (function.name.clone(), function.arity),
+            Arc::new(inferred.clone()),
+        );
         effective.insert(
             (format!("{module}.{}", function.name), function.arity),
-            inferred.clone(),
+            Arc::new(inferred.clone()),
         );
         effective
     });

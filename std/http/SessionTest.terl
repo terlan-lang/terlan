@@ -55,8 +55,8 @@ pub session_current_reads_request_cookie(): Bool ->
     let cookie = session_cookie(session);
     let resumed = current(request_fixture(cookie));
     let valid =
-        assert(String.starts_with(cookie, "terlan_session="))
-            and assert(String.contains(cookie, "; HttpOnly; SameSite=Lax; Secure; Path=/"))
+        assert(cookie.starts_with("terlan_session="))
+            and assert(cookie.contains("; HttpOnly; SameSite=Lax; Secure; Path=/"))
             and assert(value_or_empty(resumed, "user_id") == "ada")
             and assert(session_cookie(resumed) == "");
     (resumed.expire(); valid).
@@ -72,8 +72,8 @@ pub session_get_and_response_threading_execute(): Bool ->
     let missing = value_or_empty(session, "user_id");
     session.expire();
     assert(initially_empty)
-        and assert(not String.starts_with(cookie, "terlan_session=untrusted;"))
-        and assert(String.starts_with(cookie, "terlan_session="))
+        and assert(not cookie.starts_with("terlan_session=untrusted;"))
+        and assert(cookie.starts_with("terlan_session="))
         and assert(written == Unit and deleted == Unit)
         and assert(found == "ada" and missing == "").
 
@@ -103,8 +103,8 @@ pub session_expiration_clears_state_and_threads_deletion_cookie(): Bool ->
     let replacement = current(request_fixture(old_cookie));
     let valid =
         assert(expired == Unit)
-            and assert(String.starts_with(deletion, "terlan_session=;"))
-            and assert(String.contains(deletion, "Max-Age=0"))
+            and assert(deletion.starts_with("terlan_session=;"))
+            and assert(deletion.contains("Max-Age=0"))
             and assert(value_or_empty(replacement, "user_id") == "")
             and assert(session_cookie(replacement) != old_cookie);
     (replacement.expire(); valid).

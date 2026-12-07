@@ -1,7 +1,8 @@
 schema = "terlan.self-host.phase/v1"
 phase = 6
 name = "rust-backend-adapter"
-status = "in-progress"
+status = "implemented-unverified"
+note = "Canonical request and typed admission evidence are executable; Cranelift equivalence, resource bounds, and cross-target evidence remain pending."
 
 [request]
 schema = "terlan.self-host.backend/v1"
@@ -31,7 +32,7 @@ array_construction = "implemented-including-contextual-zero-length-layout-valida
 record_construction_projection_and_update = "implemented-unverified"
 struct_field_projection = true
 constructor_patterns = "implemented-validation-pending"
-actor_suspension_and_continuations = "implemented-validation-pending"
+actor_suspension_and_continuations = "implemented-including-direct-and-dynamic-caller-frame-suffixes-validation-pending"
 structured_try_regions = "implemented-recursive-cfg-adapter-validation-pending"
 sealed_native_image_publication = true
 typed_variant_single_module_native_path = "implemented-sidecar-required-validation-pending"
@@ -39,23 +40,30 @@ typed_variant_application_native_path = "implemented-shared-catalog-object-and-i
 
 [[gate]]
 id = "self-host-backend-request-check"
-status = "maintained-corpus-abi-1.6-regenerated-full-adapter-corpus-pending"
+status = "implemented-unverified"
+note = "Maintained ABI 1.6 corpus producer exists; full adapter corpus regeneration remains pending."
 
 [[gate]]
 id = "self-host-backend-admission-check"
-status = "maintained-corpus-pass-full-adapter-corpus-pending"
+status = "implemented-unverified"
+note = "Typed admission runs over the maintained corpus; full adapter corpus remains pending."
 
 [[gate]]
 id = "self-host-cranelift-equivalence-check"
-status = "pending"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase6/cranelift-equivalence/complete.marker"
+note = "A batched differential producer lowers current Rust Core and self-hosted ABI-1 independently and requires exact canonical NativeIR equality before the shared Cranelift boundary; native object bytes are not used as semantic evidence."
 
 [[gate]]
 id = "self-host-backend-resource-bound-check"
-status = "pending"
+status = "implemented-unverified"
+note = "ABI admission now bounds encoded request bytes, aggregate counts, operation widths, and structured try depth before native lowering; focused rejection tests are executable."
 
 [[gate]]
 id = "self-host-backend-cross-target-check"
-status = "pending"
+status = "implemented-unverified"
+note = "Ordinary Core and typed actor/variant sidecar objects honor canonical x86_64 and AArch64 Linux triples, reject mixed-target closures, and have deterministic object evidence. Full compiler-application actor evidence remains pending."
+evidence = "target/quality/self-host/evidence/phase6/cross-target/summary.tsv"
 
 [next]
 implementation = "cross-target-actor-and-variant-adapter-equivalence"

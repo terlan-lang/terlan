@@ -6,7 +6,7 @@ module self_host.ProjectedImportedTraitConformance.
 import self_host.BackendSyntax.{BackendDeclaration, BackendModule}.
 import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
 import self_host.ProjectedExpressionTypecheckSyntax.{ProjectedExpressionTypeDiagnostic}.
-import self_host.Syntax.{ConstantDeclaration, MethodDeclaration, TraitDeclaration}.
+import self_host.Syntax.{ConstantDeclaration, MethodDeclaration, TraitDeclaration, TraitImplDeclaration}.
 import self_host.TraitImplSyntax.{ImplConstantSyntax, TraitImplSyntax}.
 import self_host.TypedModuleSyntax.{TraitImplPayload, TraitPayload}.
 import self_host.{Delimited, FunctionSyntax, ParameterSyntax, ProjectedImportedTypeCatalog}.
@@ -95,7 +95,8 @@ owned_members(owner: String, values: List[ExportedSymbol]): List[ExportedSymbol]
         [] -> List[ExportedSymbol]();
         [value | rest] ->
             case value.owner {
-                Some(name) where name == owner -> [value | owned_members(owner, rest)];
+                Some(name) where name == owner and value.class != TraitImplDeclaration ->
+                    [value | owned_members(owner, rest)];
                 _ -> owned_members(owner, rest)
             }
     }.
@@ -178,6 +179,13 @@ parameter_types(values: List[ParameterSyntax]): List[Option[String]] ->
     }.
 
 @pure
+method_return_type(method: FunctionSyntax): Option[String] ->
+    if {
+        method.return_type.valid -> Some(method.return_type.syntax.text);
+        true -> None
+    }.
+
+@pure
 method_matches(
     contract: ExportedSymbol,
     method: FunctionSyntax,
@@ -187,10 +195,7 @@ method_matches(
     contract.name == method.name
         and contract.arity == method.typed_parameters.length()
         and substitute_parameters(contract.parameter_types, type_parameters, type_arguments) == parameter_types(method.typed_parameters)
-        and substitute_optional(contract.return_type, type_parameters, type_arguments) == if {
-    method.return_type.valid -> Some(method.return_type.syntax.text);
-    true -> None
-}.
+        and substitute_optional(contract.return_type, type_parameters, type_arguments) == method_return_type(method).
 
 @pure
 has_method(
@@ -469,7 +474,11 @@ implementation_diagnostics(
     visible: List[String],
 ): List[ProjectedExpressionTypeDiagnostic] ->
     let requested = base_name(implementation.trait_type.syntax.text);
-    let arguments = type_arguments(implementation.trait_type.syntax.text);
+    let arguments =
+        if {
+            implementation.is_negative -> [implementation.target_type.syntax.text];
+            true -> type_arguments(implementation.trait_type.syntax.text)
+        };
     if {
         local_trait(requested, source.declarations) -> List[ProjectedExpressionTypeDiagnostic]();
         true -> case contracts(requested, interfaces, visible) {

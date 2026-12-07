@@ -1,0 +1,303 @@
+/**
+ * Normalizes resolved calls before semantic IR planning.
+ */
+module self_host.ProjectedSemanticIrNormalize.
+
+import self_host.BackendSyntax.{BackendDeclaration}.
+import self_host.DeclarationPayloadSyntax.{StructFieldSyntax}.
+import self_host.ProjectedBodySyntax.{ProjectedBody}.
+import self_host.ProjectedCallableSyntax.{CallableDeclaration, ResolvedCallableUse}.
+import self_host.ProjectedEmbeddedControlIrPlan.{EmbeddedBranchPlan}.
+import self_host.ProjectedEmbeddedGeneralControlIrPlan.{embedded_case_at, embedded_if_any_at, root_embedded_case_blocks, root_refutable_let_blocks}.
+import self_host.ProjectedEmbeddedIfIrPlan.{root_embedded_if_blocks}.
+import self_host.ProjectedExpressionIrPlan.{lower_expression}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, body_for, concat_blocks, concat_instructions, expression_type, ir_parameters, lambda_body, lambda_body_id, lambda_captures, lambda_parameters, lambda_parameters_with_facts, lambda_symbol, node_size, none_string, parameter, parameter_count, register, resolved_or_dynamic, resolved_return, shallow_pattern_bindings, shallow_pattern_operands, shallow_pattern_supported, some_string}.
+import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
+import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
+import self_host.ProjectedLocalSemanticSyntax.{LocalSemanticResult}.
+import self_host.ProjectedNestedControlIrPlan.{ExpressionNodePair, ExpressionNodeQuad, ExpressionNodeTriple, expression_node_pair, expression_node_quad, expression_node_triple, linear_binding}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
+import self_host.SelfHostIrSyntax.{IrParameter, IrStructField, IrStructLayout}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan, SemanticRegionPlan, SemanticTerminatorPlan, SemanticTryRegionPlan}.
+import self_host.TypedModuleSyntax.{FunctionPayload, MethodPayload, StructPayload}.
+import self_host.{BackendSyntax, FunctionSyntax, MethodSyntax, ParameterSyntax, ProjectedBodySyntax, ProjectedComprehensionDesugar, ProjectedEmbeddedControlIrPlan, ProjectedEmbeddedGeneralControlIrPlan, ProjectedEmbeddedIfIrPlan, ProjectedExpressionSupportIrPlan, ProjectedExpressionSyntax, ProjectedFrontendSyntax, ProjectedLocalSemanticSyntax, ProjectedNestedControlIrPlan, ProjectedTypeConstraintSyntax, SelfHostIrSyntax, SelfHostSemanticIrSyntax, TypedModuleSyntax}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Bool, Int, String}.
+
+import type self_host.DeclarationMetadataSyntax.{AnnotationUse}.
+
+resolved_callable_at(
+    byte_offset: Int,
+    name: String,
+    values: List[ResolvedCallableUse],
+): Option[CallableDeclaration] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            if {
+                value.source.byte_offset == byte_offset and value.source.name == name -> value.declaration;
+                true -> resolved_callable_at(byte_offset, name, rest)
+            }
+    }.
+
+normalize_expression_children(
+    values: List[ProjectedExpressionNode],
+    module_name: String,
+    callables: List[ResolvedCallableUse],
+): List[ProjectedExpressionNode] ->
+    case values {
+        [] -> List[ProjectedExpressionNode]();
+        [value | rest] ->
+            [normalize_expression(value, module_name, callables) | normalize_expression_children(rest, module_name, callables)]
+    }.
+
+constructor_result_type(declaration: CallableDeclaration): String ->
+    case declaration.return_type {
+        Some(value) -> value;
+        None -> declaration.name
+    }.
+
+resolved_call_kind(
+    declaration: CallableDeclaration,
+    module_name: String,
+    method_call: Bool,
+): String ->
+    if {
+        declaration.owner_module == module_name and method_call and declaration.receiver_mutable -> "resolved-local-mut-method";
+        declaration.owner_module == module_name and method_call -> "resolved-local-method";
+        declaration.owner_module == module_name -> "resolved-local-call";
+        method_call and declaration.receiver_mutable -> String.append("resolved-import-mut-method:", declaration.owner_module);
+        method_call -> String.append("resolved-import-method:", declaration.owner_module);
+        true -> String.append("resolved-import:", declaration.owner_module)
+    }.
+
+method_callable_kind(value: String): Bool ->
+    value == "method" or value == "trait-method" or value == "trait-impl-method".
+
+normalize_resolved_callee(
+    callee: ProjectedExpressionNode,
+    declaration: CallableDeclaration,
+    module_name: String,
+): ProjectedExpressionNode ->
+    ProjectedExpressionNode(
+        resolved_call_kind(
+            declaration,
+            module_name,
+            method_callable_kind(declaration.callable_kind) and instance_callee(callee),
+        ),
+        declaration.name,
+        callee.start_byte,
+        callee.end_byte,
+        callee.children,
+    ).
+
+normalized_call_target(callee: ProjectedExpressionNode): ProjectedExpressionNode ->
+    case callee.children {
+        [base, argument] where callee.kind == "index" and argument.kind == "binding" -> base;
+        _ -> callee
+    }.
+
+upper_name(value: String): Bool ->
+    if {
+        value == "" -> false;
+        true -> let byte = value.utf8_byte_at(0);
+        byte >= 65 and byte <= 90
+    }.
+
+instance_callee(callee: ProjectedExpressionNode): Bool ->
+    let target = normalized_call_target(callee);
+    case target.children {
+        [base | _] -> target.kind == "field" and not upper_name(base.text);
+        [] -> false
+    }.
+
+syntactic_constructor(callee: ProjectedExpressionNode): Bool ->
+    let target = normalized_call_target(callee);
+    target.kind == "constructor" or target.kind == "field" and upper_name(target.text).
+
+normalize_syntactic_constructor_call(node: ProjectedExpressionNode): ProjectedExpressionNode ->
+    case node.children {
+        [callee | arguments] ->
+            let target = normalized_call_target(callee);
+            let constructor_node =
+                ProjectedExpressionNode(
+                    callee.kind,
+                    target.text,
+                    callee.start_byte,
+                    callee.end_byte,
+                    callee.children,
+                );
+            ProjectedExpressionNode(
+                "resolved-constructor-call",
+                target.text,
+                node.start_byte,
+                node.end_byte,
+                [constructor_node | arguments],
+            );
+        [] -> node
+    }.
+
+normalize_generic_import_callee(
+    callee: ProjectedExpressionNode,
+): Option[ProjectedExpressionNode] ->
+    case callee.children {
+        [target | _] where callee.kind == "index" ->
+            case target.children {
+                [base | _] where target.kind == "field" and upper_name(base.text) ->
+                    Some(
+                        ProjectedExpressionNode(
+                            String.append("resolved-import:", base.text),
+                            target.text,
+                            callee.start_byte,
+                            callee.end_byte,
+                            callee.children,
+                        ),
+                    );
+                _ -> None
+            };
+        _ -> None
+    }.
+
+normalize_generic_import_call(
+    node: ProjectedExpressionNode,
+    callee: ProjectedExpressionNode,
+    arguments: List[ProjectedExpressionNode],
+): ProjectedExpressionNode ->
+    case normalize_generic_import_callee(callee) {
+        Some(resolved_callee) ->
+            ProjectedExpressionNode(
+                node.kind,
+                node.text,
+                node.start_byte,
+                node.end_byte,
+                [resolved_callee | arguments],
+            );
+        None ->
+            if {
+                syntactic_constructor(callee) -> normalize_syntactic_constructor_call(node);
+                true -> node
+            }
+    }.
+
+normalize_unresolved_call(node: ProjectedExpressionNode): ProjectedExpressionNode ->
+    case node.children {
+        [callee | arguments] -> normalize_generic_import_call(node, callee, arguments);
+        [] -> node
+    }.
+
+normalize_resolved_call_children(
+    node: ProjectedExpressionNode,
+    declaration: CallableDeclaration,
+    module_name: String,
+): ProjectedExpressionNode ->
+    case node.children {
+        [callee | arguments] ->
+            let resolved_callee = normalize_resolved_callee(callee, declaration, module_name);
+            if {
+                declaration.callable_kind == "constructor" -> let result_type = constructor_result_type(declaration);
+                let constructor_callee =
+                    if {
+                        result_type == declaration.name
+                            or result_type.ends_with(String.concat([".", declaration.name])) -> ProjectedExpressionNode(
+                            resolved_callee.kind,
+                            String.concat([declaration.owner_module, ".", declaration.name]),
+                            resolved_callee.start_byte,
+                            resolved_callee.end_byte,
+                            resolved_callee.children,
+                        );
+                        true -> resolved_callee
+                    };
+                ProjectedExpressionNode(
+                    "resolved-constructor-call",
+                    result_type,
+                    node.start_byte,
+                    node.end_byte,
+                    [constructor_callee | arguments],
+                );
+                true -> ProjectedExpressionNode(
+                    node.kind,
+                    node.text,
+                    node.start_byte,
+                    node.end_byte,
+                    [resolved_callee | arguments],
+                )
+            };
+        [] -> node
+    }.
+
+normalize_resolved_call(
+    node: ProjectedExpressionNode,
+    module_name: String,
+    callables: List[ResolvedCallableUse],
+): ProjectedExpressionNode ->
+    case node.children {
+        [callee | _] ->
+            normalize_resolved_call_at(
+                node,
+                normalized_call_target(callee).text,
+                module_name,
+                callables,
+            );
+        [] -> node
+    }.
+
+normalize_resolved_call_at(
+    node: ProjectedExpressionNode,
+    name: String,
+    module_name: String,
+    callables: List[ResolvedCallableUse],
+): ProjectedExpressionNode ->
+    case resolved_callable_at(node.start_byte, name, callables) {
+        Some(declaration) -> normalize_resolved_call_children(node, declaration, module_name);
+        None -> normalize_unresolved_call(node)
+    }.
+
+normalize_expression(
+    node: ProjectedExpressionNode,
+    module_name: String,
+    callables: List[ResolvedCallableUse],
+): ProjectedExpressionNode ->
+    let normalized =
+        ProjectedExpressionNode(
+            node.kind,
+            node.text,
+            node.start_byte,
+            node.end_byte,
+            normalize_expression_children(node.children, module_name, callables),
+        );
+    if {
+        normalized.kind == "call" -> normalize_resolved_call(normalized, module_name, callables);
+        true -> normalized
+    }.
+
+normalize_expression_result(
+    value: ProjectedExpressionResult,
+    module_name: String,
+    callables: List[ResolvedCallableUse],
+): ProjectedExpressionResult ->
+    case value.node {
+        Some(node) ->
+            ProjectedExpressionResult(
+                value.valid,
+                Some(normalize_expression(node, module_name, callables)),
+                value.rest,
+                value.message,
+            );
+        None -> value
+    }.
+
+pub normalize_bodies(
+    values: List[ProjectedBody],
+    module_name: String,
+    callables: List[ResolvedCallableUse],
+): List[ProjectedBody] ->
+    case values {
+        [] -> List[ProjectedBody]();
+        [value | rest] ->
+            [ProjectedBody(
+    value.declaration_head,
+    value.span,
+    normalize_expression_result(value.expression, module_name, callables),
+) | normalize_bodies(rest, module_name, callables)]
+    }.

@@ -1,0 +1,138 @@
+/**
+ * Derives runtime-owned actor suspension profiles directly from typed Core.
+ * This is intentionally independent of actor lowering: native operations are
+ * the runtime suspension boundary and therefore seed the actor fixed point.
+ */
+module self_host.SelfHostRuntimeProfileCatalog.
+
+import self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
+import self_host.SelfHostActorCallFacts.{ActorSuspensionProfile}.
+import self_host.SelfHostActorCallPlan.{ActorCalleeEntry}.
+import self_host.SelfHostIrSyntax.{IrFunction}.
+import self_host.{CanonicalLexer, ProjectedBackendCompile, ProjectedFrontend, ProjectedInterfaceCatalog, SelfHostActorIdentity, SelfHostActorIrJson, SelfHostActorProfileCatalog}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Bool, String}.
+import std.io.File.
+
+runtime_profile(value: IrFunction): ActorSuspensionProfile ->
+    ActorSuspensionProfile(
+        value.module_name,
+        value.name,
+        value.arity,
+        true,
+        [
+            ActorCalleeEntry(
+                None,
+                SelfHostActorIdentity.reduction_continuation(
+                    value.module_name,
+                    value.name,
+                    value.arity,
+                ),
+                0,
+            ),
+        ],
+    ).
+
+runtime_profiles(values: List[IrFunction]): List[ActorSuspensionProfile] ->
+    case values {
+        [] -> List[ActorSuspensionProfile]();
+        [value | rest] ->
+            case value.native_symbol {
+                None -> runtime_profiles(rest);
+                Some(_symbol) -> [runtime_profile(value) | runtime_profiles(rest)]
+            }
+    }.
+
+write_failure(diagnostics: String, message: String): Bool ->
+    case File.write_text(diagnostics, String.concat([message, "\n"])) {
+        Err(_) -> false;
+        Ok(_) -> false
+    }.
+
+write_validated(output: String, diagnostics: String, marker: String, rendered: String): Bool ->
+    case File.write_text(output, rendered) {
+        Err(_) -> write_failure(diagnostics, "cannot write runtime profile catalog");
+        Ok(_) ->
+            when {
+                Ok(_) <- File.write_text(diagnostics, "");
+                Ok(_) <- File.write_text(marker, "complete\n")
+            } else {
+                _ -> false
+            };
+            true
+    }.
+
+write_success(output: String, diagnostics: String, marker: String, rendered: String): Bool ->
+    case SelfHostActorProfileCatalog.decode(rendered) {
+        Err(_) -> write_failure(diagnostics, "runtime profile catalog failed strict decoding");
+        Ok(_) -> write_validated(output, diagnostics, marker, rendered)
+    }.
+
+write_source(
+    source: String,
+    catalog: InterfaceCatalog,
+    output: String,
+    diagnostics: String,
+    marker: String,
+): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let backend = ProjectedBackendCompile.compile(frontend, catalog.interfaces, "terlan-vm");
+    if {
+        not lexed.valid -> write_failure(diagnostics, "canonical lexer rejected runtime profile source");
+        not frontend.valid -> write_failure(diagnostics, frontend.message);
+        true -> case backend.envelope {
+            None ->
+                write_failure(diagnostics, "typed Core was not produced for runtime profile source");
+            Some(envelope) ->
+                case SelfHostActorIrJson.encode_profiles(runtime_profiles(envelope.ir_module.functions)) {
+                    Err(_) -> write_failure(diagnostics, "cannot encode runtime profile catalog");
+                    Ok(rendered) -> write_success(output, diagnostics, marker, rendered)
+                }
+        }
+    }.
+
+write_unit(
+    source_path: String,
+    catalog: InterfaceCatalog,
+    output: String,
+    diagnostics: String,
+    marker: String,
+): Bool ->
+    let _removed = File.delete(marker);
+    case File.read_text(source_path) {
+        Err(_) -> write_failure(diagnostics, "cannot read runtime profile source");
+        Ok(source) -> write_source(source, catalog, output, diagnostics, marker)
+    }.
+
+run_lines(values: List[String], catalog: InterfaceCatalog): Bool ->
+    case values {
+        [] -> true;
+        [line | rest] ->
+            let normalized = String.trim(line);
+            if {
+                normalized == "" or String.starts_with(normalized, "#") -> run_lines(rest, catalog);
+                true -> case String.split(normalized, "\t") {
+                    [source, output, diagnostics, marker] ->
+                        let completed = write_unit(source, catalog, output, diagnostics, marker);
+                        let remaining = run_lines(rest, catalog);
+                        completed and remaining;
+                    _ -> false
+                }
+            }
+    }.
+
+/**
+ * Loads the complete interface closure once and derives every listed unit.
+ */
+pub write_batch(interface_manifest: String, jobs_manifest: String): Bool ->
+    let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+    if {
+        not catalog.valid -> false;
+        true -> case File.read_text(jobs_manifest) {
+            Err(_) -> false;
+            Ok(jobs) -> run_lines(String.split(jobs, "\n"), catalog)
+        }
+    }.

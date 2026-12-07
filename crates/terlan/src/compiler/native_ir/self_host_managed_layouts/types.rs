@@ -72,6 +72,9 @@ pub(in crate::compiler::native_ir) fn encoded_collection_layouts(
                     module_name,
                     &mut layouts,
                 )?;
+                for operand_type in instruction.operand_types.iter().flatten() {
+                    inventory_collections(&parse_type(operand_type)?, module_name, &mut layouts)?;
+                }
             }
         }
     }
@@ -300,10 +303,8 @@ pub(in crate::compiler::native_ir) fn open_type_parameters_with_nominals(
 }
 
 fn qualify_known_nominals_at(ty: &mut AbiType, canonical: &BTreeMap<String, String>) {
-    if ty.arguments.is_empty() {
-        if let Some(qualified) = canonical.get(&ty.constructor) {
-            ty.constructor.clone_from(qualified);
-        }
+    if let Some(qualified) = canonical.get(&ty.constructor) {
+        ty.constructor.clone_from(qualified);
     }
     for argument in &mut ty.arguments {
         qualify_known_nominals_at(argument, canonical);

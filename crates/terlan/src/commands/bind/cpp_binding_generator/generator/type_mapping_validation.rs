@@ -396,7 +396,8 @@ pub(super) fn validate_cpp_type_shape(
 
 /// Returns whether generated C++ can lower a CXX-compatible borrowed input.
 pub(super) fn is_generated_adapter_input(cpp_type: &CppTypeMetadata) -> bool {
-    is_i64_array_ref_type(cpp_type)
+    is_borrowed_char_vector_type(cpp_type)
+        || is_i64_array_ref_type(cpp_type)
         || is_optional_i64_array_ref_type(cpp_type)
         || cpp_array_ref_element(cpp_type).is_some()
         || optional_cpp_inner_type(cpp_type).is_some()
@@ -741,3 +742,16 @@ pub(super) fn validate_compile_configuration(
 #[cfg(test)]
 #[path = "type_mapping_validation_test.rs"]
 mod tests;
+
+/// A borrowed byte buffer copied into a native char vector for the duration of a call.
+pub(super) fn is_borrowed_char_vector_type(ty: &CppTypeMetadata) -> bool {
+    ty.pointer_depth == 0
+        && !ty.function_pointer
+        && !ty.template_dependent
+        && ty.reference == CppReferenceKind::Lvalue
+        && ty.is_const
+        && matches!(
+            compact_cpp_spelling(&ty.canonical).as_str(),
+            "conststd::vector<char>&" | "conststd::vector<char,std::allocator<char>>&"
+        )
+}

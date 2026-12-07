@@ -12,6 +12,7 @@ use crate::terlan_syntax::{SyntaxDeclarationPayload, SyntaxModuleOutput};
 use crate::terlan_typeck::CoreModule;
 
 /// Compact compiler-owned source identities for one module.
+#[derive(Clone)]
 pub(crate) struct NativeDebugInput {
     /// Stable source path embedded into every function record.
     source_path: String,

@@ -60,28 +60,32 @@ target_present(value: ActorCallableIdentity, values: List[ActorCallableIdentity]
     }.
 
 @pure
+validated_target(
+    module_name: String,
+    function_name: String,
+    arity: Int,
+): Result[ActorCallableIdentity, String] ->
+    if {
+        module_name == "" -> Err("actor dynamic target has no module name");
+        function_name == "" -> Err("actor dynamic target has no function name");
+        arity < 0 -> Err("actor dynamic target has a negative arity");
+        true -> Ok(ActorCallableIdentity(module_name, function_name, arity))
+    }.
+
+@pure
 target(value: Json): Result[ActorCallableIdentity, String] ->
-    when {
-        Ok(module_name) <- string_field(value, "module_name")
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    (when {
-    Ok(function_name) <- string_field(value, "function_name")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(arity) <- int_field(value, "arity")
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    module_name == "" -> Err("actor dynamic target has no module name");
-    function_name == "" -> Err("actor dynamic target has no function name");
-    arity < 0 -> Err("actor dynamic target has a negative arity");
-    true -> Ok(ActorCallableIdentity(module_name, function_name, arity))
-})).
+    case string_field(value, "module_name") {
+        Err(reason) -> Err(reason);
+        Ok(module_name) ->
+            case string_field(value, "function_name") {
+                Err(reason) -> Err(reason);
+                Ok(function_name) ->
+                    case int_field(value, "arity") {
+                        Err(reason) -> Err(reason);
+                        Ok(arity) -> validated_target(module_name, function_name, arity)
+                    }
+            }
+    }.
 
 @pure
 targets_at(
@@ -129,32 +133,36 @@ targets(value: Json): Result[List[ActorCallableIdentity], String] ->
     }.
 
 @pure
+validated_dynamic_call(
+    result_name: String,
+    arity: Int,
+    decoded_targets: List[ActorCallableIdentity],
+): Result[ActorDynamicCallEvidence, String] ->
+    if {
+        result_name == "" -> Err("actor dynamic call has no result name");
+        arity < 0 -> Err("actor dynamic call has a negative arity");
+        true -> Ok(ActorDynamicCallEvidence(result_name, arity, decoded_targets, false, None))
+    }.
+
+@pure
 dynamic_call(value: Json): Result[ActorDynamicCallEvidence, String] ->
-    when {
-        Ok(result_name) <- string_field(value, "result_name")
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    (when {
-    Ok(arity) <- int_field(value, "arity")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(target_values) <- field(value, "targets")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(decoded_targets) <- targets(target_values)
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    result_name == "" -> Err("actor dynamic call has no result name");
-    arity < 0 -> Err("actor dynamic call has a negative arity");
-    true -> Ok(ActorDynamicCallEvidence(result_name, arity, decoded_targets, false, None))
-}))).
+    case string_field(value, "result_name") {
+        Err(reason) -> Err(reason);
+        Ok(result_name) ->
+            case int_field(value, "arity") {
+                Err(reason) -> Err(reason);
+                Ok(arity) ->
+                    case field(value, "targets") {
+                        Err(reason) -> Err(reason);
+                        Ok(target_values) ->
+                            case targets(target_values) {
+                                Err(reason) -> Err(reason);
+                                Ok(decoded_targets) ->
+                                    validated_dynamic_call(result_name, arity, decoded_targets)
+                            }
+                    }
+            }
+    }.
 
 @pure
 same_call(left: ActorDynamicCallEvidence, right: ActorDynamicCallEvidence): Bool ->
@@ -213,38 +221,47 @@ calls(value: Json): Result[List[ActorDynamicCallEvidence], String] ->
     }.
 
 @pure
+validated_function_evidence(
+    module_name: String,
+    function_name: String,
+    arity: Int,
+    decoded_calls: List[ActorDynamicCallEvidence],
+): Result[ActorFunctionCompileEvidence, String] ->
+    if {
+        module_name == "" -> Err("actor function evidence has no module name");
+        function_name == "" -> Err("actor function evidence has no function name");
+        arity < 0 -> Err("actor function evidence has a negative arity");
+        true -> Ok(ActorFunctionCompileEvidence(module_name, function_name, arity, decoded_calls))
+    }.
+
+@pure
 function_evidence(value: Json): Result[ActorFunctionCompileEvidence, String] ->
-    when {
-        Ok(module_name) <- string_field(value, "module_name")
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    (when {
-    Ok(function_name) <- string_field(value, "function_name")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(arity) <- int_field(value, "arity")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(call_values) <- field(value, "dynamic_calls")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(decoded_calls) <- calls(call_values)
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    module_name == "" -> Err("actor function evidence has no module name");
-    function_name == "" -> Err("actor function evidence has no function name");
-    arity < 0 -> Err("actor function evidence has a negative arity");
-    true -> Ok(ActorFunctionCompileEvidence(module_name, function_name, arity, decoded_calls))
-})))).
+    case string_field(value, "module_name") {
+        Err(reason) -> Err(reason);
+        Ok(module_name) ->
+            case string_field(value, "function_name") {
+                Err(reason) -> Err(reason);
+                Ok(function_name) ->
+                    case int_field(value, "arity") {
+                        Err(reason) -> Err(reason);
+                        Ok(arity) ->
+                            case field(value, "dynamic_calls") {
+                                Err(reason) -> Err(reason);
+                                Ok(call_values) ->
+                                    case calls(call_values) {
+                                        Err(reason) -> Err(reason);
+                                        Ok(decoded_calls) ->
+                                            validated_function_evidence(
+                                                module_name,
+                                                function_name,
+                                                arity,
+                                                decoded_calls,
+                                            )
+                                    }
+                            }
+                    }
+            }
+    }.
 
 @pure
 same_function(left: ActorFunctionCompileEvidence, right: ActorFunctionCompileEvidence): Bool ->
@@ -302,32 +319,38 @@ pub decode(text: String): Result[List[ActorFunctionCompileEvidence], String] ->
     case Json.parse(text) {
         Err(_) -> Err("actor dynamic evidence is not valid JSON");
         Ok(value) ->
-            when {
-                Ok(schema) <- string_field(value, "schema")
-            } else {
-                Err(reason) -> Err(reason)
-            };
-            if {
-                schema != "terlan.self-host.actor-dynamic-evidence/v1" -> Err("unsupported actor dynamic evidence schema");
-                true -> when {
-                    Ok(functions) <- field(value, "functions")
-                } else {
-                    Err(reason) -> Err(reason)
-                };
-                case functions.length() {
-                    Err(_) -> Err("actor dynamic evidence functions field is not an array");
-                    Ok(length) ->
-                        case functions_at(functions, 0, length, List[ActorFunctionCompileEvidence]()) {
+            case string_field(value, "schema") {
+                Err(reason) -> Err(reason);
+                Ok(schema) ->
+                    if {
+                        schema != "terlan.self-host.actor-dynamic-evidence/v1" -> Err("unsupported actor dynamic evidence schema");
+                        true -> case field(value, "functions") {
                             Err(reason) -> Err(reason);
-                            Ok(reversed) ->
-                                Ok(
-                                    reverse_functions(
-                                        reversed,
-                                        List[ActorFunctionCompileEvidence](),
-                                    ),
-                                )
+                            Ok(function_values) ->
+                                case function_values.length() {
+                                    Err(_) ->
+                                        Err(
+                                            "actor dynamic evidence functions field is not an array",
+                                        );
+                                    Ok(length) ->
+                                        case functions_at(
+                                            function_values,
+                                            0,
+                                            length,
+                                            List[ActorFunctionCompileEvidence](),
+                                        ) {
+                                            Err(reason) -> Err(reason);
+                                            Ok(reversed) ->
+                                                Ok(
+                                                    reverse_functions(
+                                                        reversed,
+                                                        List[ActorFunctionCompileEvidence](),
+                                                    ),
+                                                )
+                                        }
+                                }
                         }
-                }
+                    }
             }
     }.
 

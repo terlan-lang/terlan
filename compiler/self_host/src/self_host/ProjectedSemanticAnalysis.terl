@@ -3,24 +3,30 @@
  */
 module self_host.ProjectedSemanticAnalysis.
 
+import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
+import self_host.ProjectedLocalSemanticSyntax.{LocalSemanticResult}.
 import self_host.ProjectedSemanticSyntax.{ProjectedSemanticModule}.
-import self_host.{ProjectedExpressionTypecheck, ProjectedPatternSemanticAnalysis, ProjectedTypeResolution}.
+import self_host.{ProjectedExpressionTypecheck, ProjectedLocalSemantic, ProjectedPatternSemanticAnalysis, ProjectedTypeResolution}.
 import std.collections.List.
 import std.core.String.
-
-import type self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 
 /**
  * Produces one semantic module using explicit external type identities.
  */
-pub analyze_with_interfaces(
+pub analyze_with_interfaces_and_local(
     source: ProjectedFrontendModule,
     external_types: List[String],
     imported_interfaces: List[ModuleInterface],
+    local: LocalSemanticResult,
 ): ProjectedSemanticModule ->
     let type_resolution = ProjectedTypeResolution.resolve_with_interfaces(source, external_types, imported_interfaces);
-    let expression_typecheck = ProjectedExpressionTypecheck.check_with_interfaces(source, imported_interfaces);
+    let expression_typecheck =
+        ProjectedExpressionTypecheck.check_with_interfaces_and_local(
+            source,
+            imported_interfaces,
+            local,
+        );
     let pattern_semantics =
         ProjectedPatternSemanticAnalysis.check_with_interfaces_and_facts(
             source,
@@ -36,6 +42,21 @@ pub analyze_with_interfaces(
         type_resolution,
         expression_typecheck,
         pattern_semantics,
+    ).
+
+/**
+ * Produces one semantic module using explicit external type identities.
+ */
+pub analyze_with_interfaces(
+    source: ProjectedFrontendModule,
+    external_types: List[String],
+    imported_interfaces: List[ModuleInterface],
+): ProjectedSemanticModule ->
+    analyze_with_interfaces_and_local(
+        source,
+        external_types,
+        imported_interfaces,
+        ProjectedLocalSemantic.analyze_frontend(source, imported_interfaces),
     ).
 
 /**

@@ -1,5 +1,161 @@
 use super::*;
 
+fn pattern_binding_types_compatible(metadata: &AbiType, resolved: &AbiType) -> bool {
+    if metadata == resolved {
+        return true;
+    }
+    nominal_names_compatible(&metadata.constructor, &resolved.constructor)
+        && metadata.arguments.len() == resolved.arguments.len()
+        && metadata
+            .arguments
+            .iter()
+            .zip(&resolved.arguments)
+            .all(|(metadata, resolved)| pattern_binding_types_compatible(metadata, resolved))
+}
+
+fn nominal_names_compatible(left: &str, right: &str) -> bool {
+    left == right
+        || ((!left.contains('.') || !right.contains('.'))
+            && left.rsplit('.').next() == right.rsplit('.').next())
+}
+
+fn pattern_type_candidates(
+    ty: &AbiType,
+    catalogs: PatternCatalogs<'_>,
+) -> Result<Vec<AbiType>, NativeIrError> {
+    let mut argument_sets = vec![Vec::<AbiType>::new()];
+    for argument in &ty.arguments {
+        let candidates = pattern_type_candidates(argument, catalogs)?;
+        let mut expanded = Vec::new();
+        for prefix in &argument_sets {
+            for candidate in &candidates {
+                if expanded.len() >= 256 {
+                    return Err(
+                        "error[self_host.native.pattern_binding]: type qualification exceeds the 256-candidate bound"
+                            .into(),
+                    );
+                }
+                let mut values = prefix.clone();
+                values.push(candidate.clone());
+                expanded.push(values);
+            }
+        }
+        argument_sets = expanded;
+    }
+    let short = ty.constructor.rsplit('.').next().unwrap_or(&ty.constructor);
+    let mut owners = catalogs
+        .structs
+        .into_iter()
+        .flat_map(|structs| structs.keys())
+        .filter(|identity| identity.rsplit('.').next() == Some(short))
+        .cloned()
+        .collect::<Vec<_>>();
+    if let Some(variants) = catalogs.variants {
+        if let Some(owner) = variants.canonical_owners().get(short) {
+            owners.push(owner.clone());
+        }
+    }
+    owners.sort();
+    owners.dedup();
+    let mut output = Vec::new();
+    for arguments in argument_sets {
+        let unresolved = AbiType {
+            constructor: ty.constructor.clone(),
+            arguments,
+        };
+        if unresolved.constructor.contains('.')
+            || context_free_closed(&unresolved)
+            || owners.is_empty()
+        {
+            output.push(unresolved);
+            continue;
+        }
+        for owner in &owners {
+            let candidate = AbiType {
+                constructor: owner.clone(),
+                arguments: unresolved.arguments.clone(),
+            };
+            if !output.contains(&candidate) {
+                output.push(candidate);
+            }
+        }
+    }
+    Ok(output)
+}
+
+fn qualify_pattern_type(
+    ty: &AbiType,
+    catalogs: PatternCatalogs<'_>,
+    expected: Option<&AbiType>,
+) -> Result<AbiType, NativeIrError> {
+    let mut candidates = pattern_type_candidates(ty, catalogs)?;
+    if let Some(expected) = expected {
+        candidates.retain(|candidate| pattern_binding_types_compatible(candidate, expected));
+    }
+    match candidates.as_slice() {
+        [candidate] => Ok(candidate.clone()),
+        [] => Err(format!(
+            "error[self_host.native.pattern_binding]: nominal type `{}` has no canonical owner compatible with its resolved type",
+            abi_type_source(ty)
+        )
+        .into()),
+        _ => Err(format!(
+            "error[self_host.native.pattern_binding]: nominal type `{}` has ambiguous canonical owners: {}",
+            abi_type_source(ty),
+            candidates
+                .iter()
+                .map(abi_type_source)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+        .into()),
+    }
+}
+
+fn qualify_pattern_source(
+    ty: &AbiType,
+    catalogs: PatternCatalogs<'_>,
+    instruction: &IrInstruction,
+    environment_semantic: SemanticTypeId,
+) -> Result<AbiType, NativeIrError> {
+    let mut compatible = Vec::new();
+    for candidate in pattern_type_candidates(ty, catalogs)? {
+        let source_name = abi_type_source(&candidate);
+        let mut prepare = instruction.clone();
+        prepare.opcode = "prepare-pattern".into();
+        prepare.result = None;
+        prepare.operands = vec!["$subject".into()];
+        if instruction.operands.get(3).map(String::as_str) != Some("pattern-v2") {
+            prepare.operands.push("pattern-v2".into());
+        }
+        prepare
+            .operands
+            .extend(instruction.operands.iter().skip(3).cloned());
+        prepare.operand_types = vec![Some(source_name)];
+        prepare.operand_types.resize(prepare.operands.len(), None);
+        prepare.type_name = "PatternMatch".into();
+        prepare.continuation_ordinal = None;
+        prepare.try_region = None;
+        let Ok((descriptor, _encoded)) = pattern_layout(&prepare) else {
+            continue;
+        };
+        if descriptor.managed().semantic_id() == environment_semantic {
+            compatible.push(candidate);
+        }
+    }
+    match compatible.as_slice() {
+        [candidate] => Ok(candidate.clone()),
+        [] => Err(
+            "error[self_host.native.pattern_binding]: no canonical source type matches the pattern environment"
+                .into(),
+        ),
+        _ => Err(
+            "error[self_host.native.pattern_binding]: multiple canonical source types match the pattern environment"
+                .into(),
+        ),
+    }
+}
+
 /// Lowers one recursively validated pattern into a managed match environment.
 #[cfg(test)]
 pub(in crate::compiler::native_ir) fn prepare_pattern_expr(
@@ -124,7 +280,9 @@ pub(in crate::compiler::native_ir) fn pattern_environment_expr_with_catalogs(
     if instruction.opcode == "get-pattern-binding" && instruction.operands.len() > 2 {
         let (selector, source_name, pattern) =
             super::super::self_host_pattern_ir::decode_binding_pattern(instruction)?;
-        let source = parse_type(source_name)?;
+        let source =
+            qualify_pattern_source(&parse_type(source_name)?, catalogs, instruction, semantic)?;
+        let resolved_source_name = abi_type_source(&source);
         let source_type = native_type_of(&source)?.ok_or_else(|| {
             "error[self_host.native.pattern_binding]: binding source type is unsupported"
                 .to_string()
@@ -137,18 +295,23 @@ pub(in crate::compiler::native_ir) fn pattern_environment_expr_with_catalogs(
         let binding_type = binding_type_at_pattern_with_catalogs(
             &pattern,
             &source,
-            source_name,
+            &resolved_source_name,
             &binding.path,
             catalogs,
         )?;
-        let result_type = native_type_of(&binding_type)?.ok_or_else(|| {
-            "error[self_host.native.pattern_binding]: binding result type is unsupported"
-                .to_string()
-        })?;
-        if native_type(&instruction.type_name)? != Some(result_type) {
+        let declared_binding_type = qualify_pattern_type(
+            &parse_type(&instruction.type_name)?,
+            catalogs,
+            Some(&binding_type),
+        )?;
+        if !pattern_binding_types_compatible(&binding_type, &declared_binding_type) {
             return Err(("error[self_host.native.pattern_binding]: binding result type disagrees with pattern metadata"
                     .to_string()).into());
         }
+        let result_type = native_type_of(&declared_binding_type)?.ok_or_else(|| {
+            "error[self_host.native.pattern_binding]: binding result type is unsupported"
+                .to_string()
+        })?;
         let encoded = if source_type.is_managed_reference() {
             encode_aggregate_field_operation(semantic, 1)
         } else {
@@ -163,7 +326,7 @@ pub(in crate::compiler::native_ir) fn pattern_environment_expr_with_catalogs(
             project_pattern_binding_path_with_catalogs(
                 &pattern,
                 &source,
-                source_name,
+                &resolved_source_name,
                 subject,
                 &binding.path,
                 catalogs,

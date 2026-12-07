@@ -1,0 +1,216 @@
+/**
+ * Homogeneous list and list-cons inference contracts.
+ */
+module self_host.ProjectedListTypeMergeTest.
+
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedListTypeMerge.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
+import std.core.Option.{None, Some}.
+
+list_expression(): ProjectedExpressionNode ->
+    ProjectedExpressionNode(
+        "list",
+        "[",
+        10,
+        17,
+        [
+            ProjectedExpressionNode("integer", "1", 11, 12, []),
+            ProjectedExpressionNode("integer", "2", 14, 15, []),
+        ],
+    ).
+
+@test
+pub homogeneous_elements_determine_list_type(): Bool ->
+    let merged =
+        ProjectedListTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(0, None, 10),
+                    InferredTypeFact(1, Some("Int"), 11),
+                    InferredTypeFact(2, Some("Int"), 14),
+                ],
+                [],
+            ),
+            list_expression(),
+        );
+    case merged.facts {
+        [list | _] -> list.type_name == Some("List[Int]") and merged.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub heterogeneous_elements_are_rejected(): Bool ->
+    let merged =
+        ProjectedListTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(0, None, 10),
+                    InferredTypeFact(1, Some("Int"), 11),
+                    InferredTypeFact(2, Some("String"), 14),
+                ],
+                [],
+            ),
+            list_expression(),
+        );
+    case merged.diagnostics {
+        [diagnostic] -> diagnostic.code == "heterogeneous-list";
+        _ -> false
+    }.
+
+@test
+pub stable_offsets_own_list_diagnostics(): Bool ->
+    let merged =
+        ProjectedListTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(0, Some("List[Int]"), 10),
+                    InferredTypeFact(1, Some("String"), 100),
+                    InferredTypeFact(99, Some("Int"), 11),
+                    InferredTypeFact(2, Some("String"), 101),
+                    InferredTypeFact(98, Some("Int"), 14),
+                ],
+                [],
+            ),
+            list_expression(),
+        );
+    merged.diagnostics == [].
+
+@test
+pub cons_head_and_tail_determine_list_type(): Bool ->
+    let expression =
+        ProjectedExpressionNode(
+            "list-cons",
+            "|",
+            20,
+            32,
+            [
+                ProjectedExpressionNode("primary", "value", 21, 26, []),
+                ProjectedExpressionNode("primary", "values", 28, 34, []),
+            ],
+        );
+    let merged =
+        ProjectedListTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(0, None, 20),
+                    InferredTypeFact(1, Some("String"), 21),
+                    InferredTypeFact(2, Some("List[String]"), 28),
+                ],
+                [],
+            ),
+            expression,
+        );
+    case merged.facts {
+        [list | _] -> list.type_name == Some("List[String]") and merged.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub sequence_wrapped_siblings_share_the_known_element_type(): Bool ->
+    let expression =
+        ProjectedExpressionNode(
+            "list",
+            "[",
+            60,
+            80,
+            [
+                ProjectedExpressionNode(
+                    "sequence",
+                    ",",
+                    61,
+                    79,
+                    [
+                        ProjectedExpressionNode("primary", "left", 62, 66, []),
+                        ProjectedExpressionNode("primary", "right", 70, 75, []),
+                    ],
+                ),
+            ],
+        );
+    let merged =
+        ProjectedListTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(0, None, 60),
+                    InferredTypeFact(1, None, 61),
+                    InferredTypeFact(2, Some("ProjectedExpressionNode"), 62),
+                    InferredTypeFact(3, None, 70),
+                ],
+                [],
+            ),
+            expression,
+        );
+    case merged.facts {
+        [root, sequence, left, right] ->
+            root.type_name == Some("List[ProjectedExpressionNode]")
+                and sequence.type_name == None
+                and left.type_name == Some("ProjectedExpressionNode")
+                and right.type_name == Some("ProjectedExpressionNode")
+                and merged.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub nested_lists_reach_a_fixed_point(): Bool ->
+    let inner =
+        ProjectedExpressionNode(
+            "list",
+            "[",
+            41,
+            44,
+            [ProjectedExpressionNode("integer", "1", 42, 43, [])],
+        );
+    let expression = ProjectedExpressionNode("list", "[", 40, 45, [inner]);
+    let merged =
+        ProjectedListTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(0, None, 40),
+                    InferredTypeFact(1, None, 41),
+                    InferredTypeFact(2, Some("Int"), 42),
+                ],
+                [],
+            ),
+            expression,
+        );
+    case merged.facts {
+        [outer, inner_fact, leaf] ->
+            outer.type_name == Some("List[List[Int]]")
+                and inner_fact.type_name == Some("List[Int]")
+                and leaf.type_name == Some("Int")
+                and merged.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub cons_tail_closes_an_open_generic_head(): Bool ->
+    let expression =
+        ProjectedExpressionNode(
+            "list-cons",
+            "|",
+            90,
+            110,
+            [
+                ProjectedExpressionNode("resolved-constructor-call", "Option", 91, 99, []),
+                ProjectedExpressionNode("call", "payload_types", 102, 109, []),
+            ],
+        );
+    let merged =
+        ProjectedListTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(0, Some("List"), 90),
+                    InferredTypeFact(1, Some("Option"), 91),
+                    InferredTypeFact(2, Some("List[Option[String]]"), 102),
+                ],
+                [],
+            ),
+            expression,
+        );
+    case merged.facts {
+        [root, head, _tail] ->
+            root.type_name == Some("List[Option[String]]")
+                and head.type_name == Some("Option[String]")
+                and merged.diagnostics == [];
+        _ -> false
+    }.

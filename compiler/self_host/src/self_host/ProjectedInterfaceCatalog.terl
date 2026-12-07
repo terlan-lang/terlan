@@ -11,7 +11,7 @@ import self_host.ModuleInterface.{lower_typed}.
 import self_host.ModuleInterfaceSyntax.{ExportedStructField, ExportedSymbol, ModuleInterface}.
 import self_host.SemanticSyntax.{SemanticDiagnostic}.
 import self_host.Syntax.{AnnotationSchemaDeclaration, ConfigDeclaration, ConstFunctionDeclaration, ConstantDeclaration, ConstructorDeclaration, DeclarationClass, ExportDeclaration, FunctionDeclaration, ImportDeclaration, MethodDeclaration, NativeDeclaration, OpaqueTypeDeclaration, ShapeDeclaration, StructDeclaration, SyntaxSpan, TemplateDeclaration, TraitDeclaration, TraitImplDeclaration, TypeDeclaration, UnknownDeclaration}.
-import self_host.{CanonicalLexer, Compiler, CompilerPipeline, ProjectedCoreBackendCompile, ProjectedDeclarationLowering, ProjectedFrontend, ProjectedParser, ProjectedSignatureParser, ProjectionAdapter, SelfHostCoreOptimizeArtifactTool, TypedModuleLowering}.
+import self_host.{CanonicalLexer, Compiler, CompilerPipeline, ProjectedDeclarationLowering, ProjectedParser, ProjectedSignatureParser, ProjectionAdapter, TypedModuleLowering}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -181,6 +181,16 @@ render_record_fields(owner: String, values: List[ExportedStructField]): String -
     }.
 
 @pure
+render_included_types(owner: String, values: List[String]): String ->
+    case values {
+        [] -> "";
+        [value | rest] ->
+            String.concat(
+                ["include\t", owner, "\t", value, "\n", render_included_types(owner, rest)],
+            )
+    }.
+
+@pure
 rendered_owner(value: Option[String]): String ->
     case value {
         Some(name) -> name;
@@ -258,8 +268,13 @@ render_symbols(values: List[ExportedSymbol]): String ->
                     Int.to_string(value.span.end_byte),
                     "\t",
                     rendered_default(value.receiver_mutable),
+                    "\t",
+                    rendered_default(value.pure),
+                    "\t",
+                    rendered_default(value.variadic),
                     "\n",
                     render_record_fields(value.name, value.record_fields),
+                    render_included_types(value.name, value.included_types),
                     render_symbols(rest),
                 ],
             )
@@ -272,7 +287,7 @@ render_symbols(values: List[ExportedSymbol]): String ->
 pub render(value: ModuleInterface): String ->
     String.concat(
         [
-            "interface\tterlan.self-host.interface-catalog/v5\t",
+            "interface\tterlan.self-host.interface-catalog/v7\t",
             value.module_name,
             "\n",
             render_symbols(value.symbols),
@@ -294,7 +309,7 @@ interface_message(module_name: String): String ->
 finished_interface(module_name: String, symbols: List[ExportedSymbol]): InterfaceParse ->
     InterfaceParse(
         module_name != "",
-        ModuleInterface("terlan.self-host.interface/v5", module_name, reverse(symbols)),
+        ModuleInterface("terlan.self-host.interface/v6", module_name, reverse(symbols)),
         interface_message(module_name),
     ).
 
@@ -335,19 +350,60 @@ header_schema_name(
     symbols: List[ExportedSymbol],
 ): InterfaceParse ->
     if {
-        schema == "terlan.self-host.interface-catalog/v5"
-            or schema == "terlan.self-host.interface-catalog/v4"
-            or schema == "terlan.self-host.interface-catalog/v3" -> header_name(name, remaining, rest, module_name, symbols);
+        schema == "terlan.self-host.interface-catalog/v7"
+            or schema == "terlan.self-host.interface-catalog/v6" -> header_name(name, remaining, rest, module_name, symbols);
         true -> invalid_interface("invalid interface catalog record")
     }.
 
 @pure
-receiver_tail_valid(values: List[String]): Bool ->
-    values == [] or values == ["true"] or values == ["false"].
+boolean_source(value: String): Bool ->
+    value == "true" or value == "false".
+
+@pure
+metadata_tail_valid(values: List[String]): Bool ->
+    case values {
+        [] -> true;
+        [receiver] -> boolean_source(receiver);
+        [receiver, pure] -> boolean_source(receiver) and boolean_source(pure);
+        [receiver, pure, variadic] ->
+            boolean_source(receiver) and boolean_source(pure) and boolean_source(variadic);
+        _ -> false
+    }.
 
 @pure
 parsed_receiver_mutable(values: List[String]): Bool ->
-    values == ["true"].
+    case values {
+        ["true" | _rest] -> true;
+        _ -> false
+    }.
+
+@pure
+parsed_pure(values: List[String]): Bool ->
+    case values {
+        [_receiver | rest] -> parsed_pure_tail(rest);
+        _ -> false
+    }.
+
+@pure
+parsed_pure_tail(values: List[String]): Bool ->
+    case values {
+        ["true" | _rest] -> true;
+        _ -> false
+    }.
+
+@pure
+parsed_variadic(values: List[String]): Bool ->
+    case values {
+        [_receiver, _pure, "true"] -> true;
+        _ -> false
+    }.
+
+@pure
+normalized_symbol_name(value: String): String ->
+    if {
+        String.ends_with(value, ".") and value.byte_size() > 0 -> value.utf8_slice(0, value.byte_size() - 1);
+        true -> value
+    }.
 
 @pure
 header_parts(
@@ -372,6 +428,8 @@ parsed_symbol_end(
     owner_source: String,
     has_default: Bool,
     receiver_mutable: Bool,
+    pure: Bool,
+    variadic: Bool,
     start_byte: Int,
     value: Option[Int],
     rest: List[String],
@@ -385,16 +443,20 @@ parsed_symbol_end(
                 rest,
                 module_name,
                 [ExportedSymbol(
-    name,
+    normalized_symbol_name(name),
     arity,
     class_from_name(class_source),
     parsed_owner(owner_source),
     has_default,
     receiver_mutable,
+    pure,
+    variadic,
     parsed_type_parameters(type_parameters_source),
     parsed_parameter_types(parameter_types_source),
     parsed_return_type(return_source),
     SyntaxSpan(start_byte, end_byte),
+    List[ExportedStructField](),
+    List[String](),
 ) | symbols],
             )
     }.
@@ -410,6 +472,8 @@ parsed_symbol_start(
     owner_source: String,
     has_default: Bool,
     receiver_mutable: Bool,
+    pure: Bool,
+    variadic: Bool,
     value: Option[Int],
     end_source: String,
     rest: List[String],
@@ -429,6 +493,8 @@ parsed_symbol_start(
                 owner_source,
                 has_default,
                 receiver_mutable,
+                pure,
+                variadic,
                 start_byte,
                 Int.from_string(end_source),
                 rest,
@@ -448,6 +514,8 @@ parsed_symbol_arity(
     owner_source: String,
     has_default: Bool,
     receiver_mutable: Bool,
+    pure: Bool,
+    variadic: Bool,
     start_source: String,
     end_source: String,
     rest: List[String],
@@ -467,6 +535,8 @@ parsed_symbol_arity(
                 owner_source,
                 has_default,
                 receiver_mutable,
+                pure,
+                variadic,
                 Int.from_string(start_source),
                 end_source,
                 rest,
@@ -493,7 +563,7 @@ symbol_values(
     symbols: List[ExportedSymbol],
 ): InterfaceParse ->
     if {
-        receiver_tail_valid(tail)
+        metadata_tail_valid(tail)
             and module_name != ""
             and name != ""
             and known_class(class_source)
@@ -507,6 +577,8 @@ symbol_values(
             owner_source,
             default_source == "true",
             parsed_receiver_mutable(tail),
+            parsed_pure(tail),
+            parsed_variadic(tail),
             start_source,
             end_source,
             rest,
@@ -785,6 +857,7 @@ non_header_record(
     if {
         kind == "symbol" -> symbol_parts(values, rest, module_name, symbols);
         kind == "field" -> field_parts(values, rest, module_name, symbols);
+        kind == "include" -> include_parts(values, rest, module_name, symbols);
         true -> invalid_interface("invalid interface catalog record")
     }.
 
@@ -807,12 +880,58 @@ append_record_field(value: ExportedSymbol, field: ExportedStructField): Exported
         value.owner,
         value.has_default,
         value.receiver_mutable,
+        value.pure,
+        value.variadic,
         value.type_parameters,
         value.parameter_types,
         value.return_type,
         value.span,
         append_record_fields(value.record_fields, field),
+        value.included_types,
     ).
+
+@pure
+append_strings(values: List[String], value: String): List[String] ->
+    case values {
+        [] -> [value];
+        [current | rest] -> [current | append_strings(rest, value)]
+    }.
+
+@pure
+append_included_type(value: ExportedSymbol, included_type: String): ExportedSymbol ->
+    ExportedSymbol(
+        value.name,
+        value.arity,
+        value.class,
+        value.owner,
+        value.has_default,
+        value.receiver_mutable,
+        value.pure,
+        value.variadic,
+        value.type_parameters,
+        value.parameter_types,
+        value.return_type,
+        value.span,
+        value.record_fields,
+        append_strings(value.included_types, included_type),
+    ).
+
+@pure
+include_parts(
+    values: List[String],
+    rest: List[String],
+    module_name: String,
+    symbols: List[ExportedSymbol],
+): InterfaceParse ->
+    case {values, symbols} {
+        {[owner, included_type], [symbol | remaining]} where owner == symbol.name and symbol.class == StructDeclaration ->
+            parse_symbols(
+                rest,
+                module_name,
+                [append_included_type(symbol, included_type) | remaining],
+            );
+        _ -> invalid_interface("invalid interface struct include record")
+    }.
 
 @pure
 field_parts(
@@ -1016,241 +1135,4 @@ pub load(manifest: String): InterfaceCatalog ->
         Err(_error) ->
             InterfaceCatalog(false, List[ModuleInterface](), "cannot read interface manifest");
         Ok(paths) -> read_interfaces(String.split(paths, "\n"), List[ModuleInterface]())
-    }.
-
-@pure
-diagnostics_text(values: List[String]): String ->
-    case values {
-        [] -> "";
-        [value | rest] -> String.concat([value, "\n", diagnostics_text(rest)])
-    }.
-
-write_failure(diagnostics_output: String, message: String): Bool ->
-    case File.write_text(diagnostics_output, String.concat([message, "\n"])) {
-        Err(_error) -> false;
-        Ok(_unit) -> false
-    }.
-
-write_empty_diagnostics(diagnostics_output: String): Bool ->
-    case File.write_text(diagnostics_output, "") {
-        Err(_error) -> false;
-        Ok(_unit) -> true
-    }.
-
-write_envelope(output: String, diagnostics_output: String, json: String): Bool ->
-    case File.write_text(output, json) {
-        Err(_error) -> write_failure(diagnostics_output, "cannot write ABI-1 envelope");
-        Ok(_unit) -> write_empty_diagnostics(diagnostics_output)
-    }.
-
-write_backend_json(output: String, diagnostics_output: String, value: Option[String]): Bool ->
-    case value {
-        None -> write_failure(diagnostics_output, "backend emitted no ABI-1 envelope");
-        Some(json) -> write_envelope(output, diagnostics_output, json)
-    }.
-
-write_backend_diagnostics(diagnostics_output: String, diagnostic_text: String): Bool ->
-    case File.write_text(diagnostics_output, diagnostic_text) {
-        Err(_error) -> false;
-        Ok(_unit) -> false
-    }.
-
-write_diagnostic_result(
-    diagnostics: List[String],
-    json: Option[String],
-    output: String,
-    diagnostics_output: String,
-): Bool ->
-    if {
-        not List.is_empty(diagnostics) -> write_backend_diagnostics(diagnostics_output, diagnostics_text(diagnostics));
-        true -> write_backend_json(output, diagnostics_output, json)
-    }.
-
-write_frontend_result(
-    frontend_valid: Bool,
-    frontend_message: String,
-    diagnostics: List[String],
-    json: Option[String],
-    output: String,
-    diagnostics_output: String,
-): Bool ->
-    if {
-        not frontend_valid -> write_failure(
-            diagnostics_output,
-            String.concat(["projected frontend rejected backend source: ", frontend_message]),
-        );
-        true -> write_diagnostic_result(diagnostics, json, output, diagnostics_output)
-    }.
-
-write_backend_result(
-    lex_valid: Bool,
-    frontend_valid: Bool,
-    frontend_message: String,
-    diagnostics: List[String],
-    json: Option[String],
-    output: String,
-    diagnostics_output: String,
-): Bool ->
-    if {
-        not lex_valid -> write_failure(diagnostics_output, "canonical lexer rejected backend source");
-        true -> write_frontend_result(
-            frontend_valid,
-            frontend_message,
-            diagnostics,
-            json,
-            output,
-            diagnostics_output,
-        )
-    }.
-
-write_backend_source(
-    source: String,
-    interfaces: List[ModuleInterface],
-    output: String,
-    diagnostics_output: String,
-): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    let backend = ProjectedCoreBackendCompile.compile(frontend, interfaces, "terlan-vm");
-    write_backend_result(
-        lexed.valid,
-        frontend.valid,
-        frontend.message,
-        backend.diagnostics,
-        backend.json,
-        output,
-        diagnostics_output,
-    ).
-
-read_backend_source(
-    source_path: String,
-    interfaces: List[ModuleInterface],
-    output: String,
-    diagnostics_output: String,
-): Bool ->
-    case File.read_text(source_path) {
-        Err(_error) -> write_failure(diagnostics_output, "cannot read backend source");
-        Ok(source) -> write_backend_source(source, interfaces, output, diagnostics_output)
-    }.
-
-/**
- * Compiles one source against a persistent complete-closure interface set.
- */
-pub write_backend_catalog(
-    source_path: String,
-    catalog: InterfaceCatalog,
-    output: String,
-    diagnostics_output: String,
-): Bool ->
-    if {
-        not catalog.valid -> write_failure(diagnostics_output, catalog.message);
-        true -> read_backend_source(source_path, catalog.interfaces, output, diagnostics_output)
-    }.
-
-/**
- * Loads a catalog once for a single-unit compatibility entry point.
- */
-pub write_backend(
-    source_path: String,
-    interface_manifest: String,
-    output: String,
-    diagnostics_output: String,
-): Bool ->
-    write_backend_catalog(source_path, load(interface_manifest), output, diagnostics_output).
-
-write_optimizer_artifacts_source(
-    source: String,
-    interfaces: List[ModuleInterface],
-    target: String,
-    output: String,
-): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    if {
-        not lexed.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(
-            output,
-            "canonical lexer rejected optimizer source",
-        );
-        not frontend.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(
-            output,
-            String.concat(["projected frontend rejected optimizer source: ", frontend.message]),
-        );
-        true -> SelfHostCoreOptimizeArtifactTool.write(
-            output,
-            ProjectedCoreBackendCompile.compile_optimizer_artifacts(frontend, interfaces, target),
-        )
-    }.
-
-read_optimizer_artifacts_source(
-    source_path: String,
-    interfaces: List[ModuleInterface],
-    output: String,
-): Bool ->
-    case File.read_text(source_path) {
-        Err(_error) ->
-            SelfHostCoreOptimizeArtifactTool.write_failure(output, "cannot read optimizer source");
-        Ok(source) -> write_optimizer_artifacts_source(source, interfaces, "terlan-vm", output)
-    }.
-
-write_cross_target_source(
-    source: String,
-    interfaces: List[ModuleInterface],
-    target_a: String,
-    target_b: String,
-    output: String,
-): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    if {
-        not lexed.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(
-            output,
-            "canonical lexer rejected cross-target optimizer source",
-        );
-        not frontend.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(
-            output,
-            String.concat(
-                ["projected frontend rejected cross-target optimizer source: ", frontend.message],
-            ),
-        );
-        true -> SelfHostCoreOptimizeArtifactTool.write_cross_target(
-            output,
-            target_a,
-            target_b,
-            ProjectedCoreBackendCompile.compile_optimizer_artifacts(frontend, interfaces, target_a),
-            ProjectedCoreBackendCompile.compile_optimizer_artifacts(frontend, interfaces, target_b),
-        )
-    }.
-
-/**
- * Proves optimizer output is unchanged across two distinct target requests.
- */
-pub write_optimizer_cross_target(
-    source_path: String,
-    interface_manifest: String,
-    target_a: String,
-    target_b: String,
-    output: String,
-): Bool ->
-    let catalog = load(interface_manifest);
-    if {
-        not catalog.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(output, catalog.message);
-        true -> case File.read_text(source_path) {
-            Err(_error) ->
-                SelfHostCoreOptimizeArtifactTool.write_failure(
-                    output,
-                    "cannot read cross-target optimizer source",
-                );
-            Ok(source) ->
-                write_cross_target_source(source, catalog.interfaces, target_a, target_b, output)
-        }
-    }.
-
-/**
- * Materializes validated pre/post optimizer Core artifacts from one source unit.
- */
-pub write_optimizer_artifacts(source_path: String, interface_manifest: String, output: String): Bool ->
-    let catalog = load(interface_manifest);
-    if {
-        not catalog.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(output, catalog.message);
-        true -> read_optimizer_artifacts_source(source_path, catalog.interfaces, output)
     }.

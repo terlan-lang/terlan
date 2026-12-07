@@ -1,57 +1,87 @@
-/** Positive and negative contracts for Rust frontend retirement. */
+/**
+ * Positive and negative contracts for Rust frontend retirement.
+ */
 module self_host.SelfHostNormalPathAuthorityTest.
 
+import self_host.SelfHostNormalPathAuthority.
+import self_host.SelfHostNormalPathAuthority.{NormalPathSource}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.{Bool, String}.
-import self_host.SelfHostNormalPathAuthority.{NormalPathSource}.
-import self_host.SelfHostNormalPathAuthority.
-
+import std.crypto.Hash.
 
 manifest(): String ->
-    "compiler-package\tcompiler/self_host/scripts/package_stage.sh\ttarget/bootstrap/terlc1/terlc\n"
-        + "source-closure\tcompiler/self_host/scripts/source_closure.sh\ttarget/bootstrap/terlc1/terlc\n"
-        + "bounded-backend\tcompiler/self_host/scripts/bounded_package_stage.sh\tSELF_HOST_IMAGE\n"
-        + "native-object\tcompiler/self_host/scripts/native_object_stage.sh\tactor-backend-unit\n"
-        + "native-application\tcompiler/self_host/scripts/native_application_stage.sh\tactor-backend-unit\n"
-        + "hardening-evidence\tcompiler/self_host/scripts/hardening_evidence.sh\ttarget/bootstrap/terlc1/terlc\n"
-        + "production-authority\tcompiler/self_host/scripts/production_authority.sh\tproduction-evidence\n"
-        + "bootstrap-seed\tcompiler/self_host/scripts/seed_stage.sh\tTERLAN_SELF_HOST_IMAGE\n"
-        + "bootstrap-comparison\tcompiler/self_host/scripts/bootstrap_convergence.sh\tTERLAN_SELF_HOST_IMAGE\n"
-        + "fixed-point-comparison\tcompiler/self_host/scripts/bootstrap_fixed_point.sh\tTERLAN_SELF_HOST_IMAGE\n"
-        + "post-cleanup-convergence\tcompiler/self_host/scripts/post_cleanup_convergence.sh\tTERLAN_SELF_HOST_IMAGE\n".
+    "compiler-package\tcompiler/self_host/scripts/package_stage.sh\ttarget/quality/self-host/bin/terlan-self-host\n" + "source-closure\tcompiler/self_host/scripts/source_closure.sh\ttarget/quality/self-host/bin/terlan-self-host\n" + "bounded-backend\tcompiler/self_host/scripts/bounded_package_stage.sh\tIMAGE=$1\n" + "native-object\tcompiler/self_host/scripts/native_object_stage.sh\tactor-backend-unit\n" + "native-application\tcompiler/self_host/scripts/native_application_stage.sh\tactor-backend-unit\n" + "hardening-evidence\tcompiler/self_host/scripts/hardening_evidence.sh\ttarget/bootstrap/terlc1/bin/terlan-self-host\n" + "production-authority\tcompiler/self_host/scripts/production_authority.sh\tproduction-evidence\n" + "bootstrap-seed\tcompiler/self_host/scripts/seed_stage.sh\tTERLAN_SELF_HOST_IMAGE\n" + "bootstrap-comparison\tcompiler/self_host/scripts/bootstrap_convergence.sh\tTERLAN_SELF_HOST_IMAGE\n" + "fixed-point-comparison\tcompiler/self_host/scripts/bootstrap_fixed_point.sh\tTERLAN_SELF_HOST_IMAGE\n" + "post-cleanup-convergence\tcompiler/self_host/scripts/post_cleanup_convergence.sh\tTERLAN_SELF_HOST_IMAGE\n".
+
+sources_with_package(package_source: String): List[NormalPathSource] ->
+    when {
+        Some(entries) <- SelfHostNormalPathAuthority.decode(manifest());
+        [package, closure, bounded, native_object, native_application, hardening, production, seed, convergence, fixed, post_cleanup] <- entries
+    } else {
+        _ -> []
+    };
+    [
+        NormalPathSource(package, package_source),
+        NormalPathSource(closure, "target/quality/self-host/bin/terlan-self-host"),
+        NormalPathSource(bounded, "IMAGE=$1"),
+        NormalPathSource(native_object, "actor-backend-unit"),
+        NormalPathSource(native_application, "actor-backend-unit"),
+        NormalPathSource(hardening, "target/bootstrap/terlc1/bin/terlan-self-host"),
+        NormalPathSource(production, "production-evidence"),
+        NormalPathSource(seed, "TERLAN_SELF_HOST_IMAGE"),
+        NormalPathSource(convergence, "TERLAN_SELF_HOST_IMAGE"),
+        NormalPathSource(fixed, "TERLAN_SELF_HOST_IMAGE"),
+        NormalPathSource(post_cleanup, "TERLAN_SELF_HOST_IMAGE"),
+    ].
 
 sources(recovery: Bool): List[NormalPathSource] ->
-    case SelfHostNormalPathAuthority.decode(manifest()) {
-        None -> [];
-        Some(entries) -> case entries {
-            [package, closure, bounded, native_object, native_application, hardening, production, seed, convergence, fixed, post_cleanup] -> [
-                NormalPathSource(package, if {
-                    recovery -> "TERLC=\${TERLC:-target/debug/terlc}\ntarget/bootstrap/terlc1/terlc";
-                    true -> "target/bootstrap/terlc1/terlc"
-                }),
-                NormalPathSource(closure, "target/bootstrap/terlc1/terlc"),
-                NormalPathSource(bounded, "SELF_HOST_IMAGE"),
-                NormalPathSource(native_object, "actor-backend-unit"),
-                NormalPathSource(native_application, "actor-backend-unit"),
-                NormalPathSource(hardening, "target/bootstrap/terlc1/terlc"),
-                NormalPathSource(production, "production-evidence"),
-                NormalPathSource(seed, "TERLAN_SELF_HOST_IMAGE"),
-                NormalPathSource(convergence, "TERLAN_SELF_HOST_IMAGE"),
-                NormalPathSource(fixed, "TERLAN_SELF_HOST_IMAGE"),
-                NormalPathSource(post_cleanup, "TERLAN_SELF_HOST_IMAGE"),
-            ];
-            _ -> []
-        }
-    }.
+    sources_with_package(
+        if {
+            recovery -> "TERLC=\${TERLC:-target/debug/terlc}\ntarget/quality/self-host/bin/terlan-self-host";
+            true -> "target/quality/self-host/bin/terlan-self-host"
+        },
+    ).
 
 @test
 pub canonical_self_hosted_entry_points_are_admitted(): Bool ->
     SelfHostNormalPathAuthority.admit(sources(false)).
 
 @test
+pub normal_path_evidence_is_content_addressed(): Bool ->
+    let package_source = "target/quality/self-host/bin/terlan-self-host";
+    let evidence = SelfHostNormalPathAuthority.render(sources_with_package(package_source));
+    String.starts_with(evidence, "terlan.self-host.normal-path-authority/v2\n")
+        and String.contains(
+    evidence,
+    "compiler-package\tcompiler/self_host/scripts/package_stage.sh\tself-hosted\t" + Hash.sha256(package_source) + "\n",
+).
+
+@test
 pub rust_or_recovery_frontend_on_normal_path_is_rejected(): Bool ->
     not SelfHostNormalPathAuthority.admit(sources(true)).
+
+@test
+pub alternate_rust_frontend_selectors_are_rejected(): Bool ->
+    not SelfHostNormalPathAuthority.admit(
+    sources_with_package(
+        "compiler=target/debug/terlc\ntarget/quality/self-host/bin/terlan-self-host",
+    ),
+)
+        and not SelfHostNormalPathAuthority.admit(
+    sources_with_package(
+        "compiler=target/release/terlc\ntarget/quality/self-host/bin/terlan-self-host",
+    ),
+)
+        and not SelfHostNormalPathAuthority.admit(
+    sources_with_package(
+        "compiler=target/bootstrap/terlc0/terlc\ntarget/quality/self-host/bin/terlan-self-host",
+    ),
+)
+        and not SelfHostNormalPathAuthority.admit(
+    sources_with_package(
+        "cargo run --release --bin=terlc\ntarget/quality/self-host/bin/terlan-self-host",
+    ),
+).
 
 @test
 pub missing_or_added_entry_points_are_rejected(): Bool ->
@@ -62,6 +92,4 @@ pub missing_or_added_entry_points_are_rejected(): Bool ->
 
 @test
 pub unknown_manifest_role_is_rejected(): Bool ->
-    SelfHostNormalPathAuthority.decode(
-        manifest() + "extra\textra.sh\tself-hosted\n",
-    ) == None.
+    SelfHostNormalPathAuthority.decode(manifest() + "extra\textra.sh\tself-hosted\n") == None.

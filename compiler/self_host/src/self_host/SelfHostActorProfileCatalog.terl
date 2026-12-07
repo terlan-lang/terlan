@@ -9,7 +9,7 @@ import self_host.SelfHostActorCallPlan.{ActorCalleeEntry}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import std.core.{Bool, Int, Result, String}.
+import std.core.{Bool, Int, String}.
 import std.data.Json.
 import std.io.File.
 
@@ -75,40 +75,42 @@ bool_field(value: Json, name: String): Result[Bool, String] ->
     }.
 
 @pure
+export_option(has_export: Bool, export_identity: String): Option[String] ->
+    if {
+        has_export -> Some(export_identity);
+        true -> None
+    }.
+
+@pure
 entry(value: Json): Result[ActorCalleeEntry, String] ->
-    when {
-        Ok(has_export) <- bool_field(value, "has_export_identity")
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    (when {
-    Ok(export_identity) <- string_field(value, "export_identity")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(continuation_identity) <- string_field(value, "continuation_identity")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(capture_count) <- int_field(value, "capture_count")
-} else {
-    Err(reason) -> Err(reason)
-};
-if {
-    has_export != (export_identity != "") -> Err("actor profile entry has inconsistent export identity presence");
-    true -> Ok(
-        ActorCalleeEntry(
-            if {
-                has_export -> Some(export_identity);
-                true -> None
-            },
-            continuation_identity,
-            capture_count,
-        ),
-    )
-}))).
+    case bool_field(value, "has_export_identity") {
+        Err(reason) -> Err(reason);
+        Ok(has_export) ->
+            case string_field(value, "export_identity") {
+                Err(reason) -> Err(reason);
+                Ok(export_identity) ->
+                    case string_field(value, "continuation_identity") {
+                        Err(reason) -> Err(reason);
+                        Ok(continuation_identity) ->
+                            case int_field(value, "capture_count") {
+                                Err(reason) -> Err(reason);
+                                Ok(capture_count) ->
+                                    if {
+                                        has_export != (export_identity != "") -> Err(
+                                            "actor profile entry has inconsistent export identity presence",
+                                        );
+                                        true -> Ok(
+                                            ActorCalleeEntry(
+                                                export_option(has_export, export_identity),
+                                                continuation_identity,
+                                                capture_count,
+                                            ),
+                                        )
+                                    }
+                            }
+                    }
+            }
+    }.
 
 @pure
 entries_at(
@@ -152,41 +154,44 @@ entries(value: Json): Result[List[ActorCalleeEntry], String] ->
 
 @pure
 profile(value: Json): Result[ActorSuspensionProfile, String] ->
-    when {
-        Ok(module_name) <- string_field(value, "module_name")
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    (when {
-    Ok(callable_name) <- string_field(value, "callable_name")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(arity) <- int_field(value, "arity")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(runtime_owned) <- bool_field(value, "runtime_owned")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(entries_value) <- field(value, "entries")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(decoded_entries) <- entries(entries_value)
-} else {
-    Err(reason) -> Err(reason)
-};
-(let decoded = ActorSuspensionProfile(module_name, callable_name, arity, runtime_owned, decoded_entries);
-if {
-    SelfHostActorCallFacts.profile_valid(decoded) -> Ok(decoded);
-    true -> Err("actor suspension profile is invalid")
-})))))).
+    case string_field(value, "module_name") {
+        Err(reason) -> Err(reason);
+        Ok(module_name) ->
+            case string_field(value, "callable_name") {
+                Err(reason) -> Err(reason);
+                Ok(callable_name) ->
+                    case int_field(value, "arity") {
+                        Err(reason) -> Err(reason);
+                        Ok(arity) ->
+                            case bool_field(value, "runtime_owned") {
+                                Err(reason) -> Err(reason);
+                                Ok(runtime_owned) ->
+                                    case field(value, "entries") {
+                                        Err(reason) -> Err(reason);
+                                        Ok(entries_value) ->
+                                            case entries(entries_value) {
+                                                Err(reason) -> Err(reason);
+                                                Ok(decoded_entries) ->
+                                                    let decoded =
+                                                        ActorSuspensionProfile(
+                                                            module_name,
+                                                            callable_name,
+                                                            arity,
+                                                            runtime_owned,
+                                                            decoded_entries,
+                                                        );
+                                                    if {
+                                                        SelfHostActorCallFacts.profile_valid(
+                                                            decoded,
+                                                        ) -> Ok(decoded);
+                                                        true -> Err("actor suspension profile is invalid")
+                                                    }
+                                            }
+                                    }
+                            }
+                    }
+            }
+    }.
 
 @pure
 same(left: ActorSuspensionProfile, right: ActorSuspensionProfile): Bool ->
@@ -235,44 +240,55 @@ reverse_profiles(
     }.
 
 @pure
+present_outward_entry(value: Json): Result[Option[ActorOutwardEntry], String] ->
+    case string_field(value, "source_module") {
+        Err(reason) -> Err(reason);
+        Ok(module_name) ->
+            case string_field(value, "source_function") {
+                Err(reason) -> Err(reason);
+                Ok(callable_name) ->
+                    case int_field(value, "source_arity") {
+                        Err(reason) -> Err(reason);
+                        Ok(arity) ->
+                            case string_field(value, "id") {
+                                Err(reason) -> Err(reason);
+                                Ok(identity) ->
+                                    case field(value, "capture_names") {
+                                        Err(reason) -> Err(reason);
+                                        Ok(captures) ->
+                                            case captures.length() {
+                                                Err(_) ->
+                                                    Err(
+                                                        "actor outward continuation captures are not an array",
+                                                    );
+                                                Ok(capture_count) ->
+                                                    Ok(
+                                                        Some(
+                                                            ActorOutwardEntry(
+                                                                module_name,
+                                                                callable_name,
+                                                                arity,
+                                                                identity,
+                                                                capture_count,
+                                                            ),
+                                                        ),
+                                                    )
+                                            }
+                                    }
+                            }
+                    }
+            }
+    }.
+
+@pure
 outward_entry(value: Json): Result[Option[ActorOutwardEntry], String] ->
-    when {
-        Ok(outward) <- bool_field(value, "outward_entry")
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    if {
-        not outward -> Ok(None);
-        true -> when {
-            Ok(module_name) <- string_field(value, "source_module")
-        } else {
-            Err(reason) -> Err(reason)
-        };
-        (when {
-    Ok(callable_name) <- string_field(value, "source_function")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(arity) <- int_field(value, "source_arity")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(identity) <- string_field(value, "id")
-} else {
-    Err(reason) -> Err(reason)
-};
-(when {
-    Ok(captures) <- field(value, "capture_names")
-} else {
-    Err(reason) -> Err(reason)
-};
-case captures.length() {
-    Err(_) -> Err("actor outward continuation captures are not an array");
-    Ok(capture_count) ->
-        Ok(Some(ActorOutwardEntry(module_name, callable_name, arity, identity, capture_count)))
-}))))
+    case bool_field(value, "outward_entry") {
+        Err(reason) -> Err(reason);
+        Ok(outward) ->
+            if {
+                not outward -> Ok(None);
+                true -> present_outward_entry(value)
+            }
     }.
 
 @pure
@@ -379,42 +395,47 @@ all_outward_profiled(
     }.
 
 @pure
+decode_catalog(value: Json): Result[List[ActorSuspensionProfile], String] ->
+    case field(value, "profiles") {
+        Err(reason) -> Err(reason);
+        Ok(profiles_value) ->
+            case field(value, "continuations") {
+                Err(reason) -> Err(reason);
+                Ok(continuations) ->
+                    case profiles_value.length() {
+                        Err(_) -> Err("actor profiles field is not an array");
+                        Ok(length) ->
+                            case profiles_at(profiles_value, 0, length, List[ActorSuspensionProfile]()) {
+                                Err(reason) -> Err(reason);
+                                Ok(reversed) ->
+                                    let profiles = reverse_profiles(reversed, List[ActorSuspensionProfile]());
+                                    case outward_entries(continuations) {
+                                        Err(reason) -> Err(reason);
+                                        Ok(outward) ->
+                                            if {
+                                                not profiles_outward(profiles, outward) -> Err(
+                                                    "actor profile entry is not an emitted outward continuation",
+                                                );
+                                                not all_outward_profiled(outward, profiles) -> Err(
+                                                    "actor outward continuation is absent from its profile catalog",
+                                                );
+                                                true -> Ok(profiles)
+                                            }
+                                    }
+                            }
+                    }
+            }
+    }.
+
+@pure
 decode_document(value: Json): Result[List[ActorSuspensionProfile], String] ->
-    when {
-        Ok(schema) <- string_field(value, "schema")
-    } else {
-        Err(reason) -> Err(reason)
-    };
-    if {
-        schema != "terlan.self-host.actor-ir/v2" -> Err("unsupported actor profile catalog schema");
-        true -> when {
-            Ok(profiles_value) <- field(value, "profiles")
-        } else {
-            Err(reason) -> Err(reason)
-        };
-        case profiles_value.length() {
-            Err(_) -> Err("actor profiles field is not an array");
-            Ok(length) ->
-                case profiles_at(profiles_value, 0, length, List[ActorSuspensionProfile]()) {
-                    Err(reason) -> Err(reason);
-                    Ok(reversed) ->
-                        let profiles = reverse_profiles(reversed, List[ActorSuspensionProfile]());
-                        (when {
-    Ok(continuations) <- field(value, "continuations")
-} else {
-    Err(reason) -> Err(reason)
-};
-case outward_entries(continuations) {
-    Err(reason) -> Err(reason);
-    Ok(outward) ->
-        if {
-            not profiles_outward(profiles, outward) -> Err("actor profile entry is not an emitted outward continuation");
-            not all_outward_profiled(outward, profiles) -> Err("actor outward continuation is absent from its profile catalog");
-            true -> Ok(profiles)
-        }
-})
-                }
-        }
+    case string_field(value, "schema") {
+        Err(reason) -> Err(reason);
+        Ok(schema) ->
+            if {
+                schema != "terlan.self-host.actor-ir/v2" -> Err("unsupported actor profile catalog schema");
+                true -> decode_catalog(value)
+            }
     }.
 
 /**
@@ -483,7 +504,11 @@ pub read_all(paths: List[String]): Result[List[ActorSuspensionProfile], String] 
  * Writes an exact gate marker after strict actor profile decoding.
  */
 pub check_file(path: String, marker: String): Bool ->
-    let valid = read(path).is_ok();
+    let valid =
+        case read(path) {
+            Ok(_) -> true;
+            Err(_) -> false
+        };
     case File.write_text(
         marker,
         if {

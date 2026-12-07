@@ -142,14 +142,6 @@ pub struct FileTimestamps {
 }.
 
 /**
- * Constructs a FileError value.
- */
-pub constructor FileError {
-    (code: FileErrorCode, message: String, path: String): FileError ->
-        FileError {code: code, message: message, path: path}
-}.
-
-/**
  * Returns whether a file exists at `path`.
  *
  * Input: one UTF-8 path string interpreted by the selected target runtime.

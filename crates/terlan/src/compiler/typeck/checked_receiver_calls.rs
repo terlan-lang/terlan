@@ -131,6 +131,7 @@ pub(super) fn lowered_host_array(index: usize) -> Option<HostArrayArgument> {
 pub(super) enum CapturedReceiverCall {
     Adapter(ReceiverCall),
     Overload(ReceiverCall, Vec<usize>),
+    Primitive(ReceiverCall, Vec<usize>),
     Indexed(CoreIntrinsicCall),
 }
 
@@ -218,6 +219,13 @@ pub(super) fn record_overload(expr: &SyntaxExprOutput, call: Option<(ReceiverCal
     );
 }
 
+pub(super) fn record_primitive(expr: &SyntaxExprOutput, call: Option<(ReceiverCall, Vec<usize>)>) {
+    record_capture(
+        expr,
+        call.map(|(call, order)| CapturedReceiverCall::Primitive(call, order)),
+    );
+}
+
 pub(super) fn record_indexed(
     expr: &SyntaxExprOutput,
     operation: String,
@@ -277,9 +285,9 @@ pub(super) fn selected(expr: &SyntaxExprOutput) -> Option<CapturedReceiverCall> 
             .get(&CallSite::new(expr)?)?
             .as_ref()?;
         match call {
-            CapturedReceiverCall::Indexed(_) | CapturedReceiverCall::Overload(_, _) => {
-                Some(call.clone())
-            }
+            CapturedReceiverCall::Indexed(_)
+            | CapturedReceiverCall::Overload(_, _)
+            | CapturedReceiverCall::Primitive(_, _) => Some(call.clone()),
             CapturedReceiverCall::Adapter(adapter) => adapter
                 .fixed_keys
                 .is_none_or(|operation| {

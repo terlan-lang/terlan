@@ -59,7 +59,7 @@ reverse_diagnostics(
 
 @pure
 type_matches(left: String, right: String): Bool ->
-    ProjectedTypeEquivalence.matches(left, right).
+    left == right or ProjectedTypeEquivalence.matches(left, right).
 
 @pure
 types_compatible(left: Option[String], right: Option[String]): Bool ->
@@ -444,6 +444,25 @@ step_same(event: TypeConstraintEvent, state: ConstraintState): ConstraintState -
         ),
     ).
 
+step_branch_same(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
+    let left = find_type(event.left_node, state.index);
+    let right = find_type(event.right_node, state.index);
+    prepend_fact(
+        InferredTypeFact(event.node_id, merged_type(left, right), event.byte_offset),
+        ConstraintState(
+            facts = state.facts,
+            diagnostics = merge_diagnostics(left, right, event, state.diagnostics),
+            index = state.index,
+        ),
+    ).
+
+step_propagate(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
+    case find_type(event.left_node, state.index) {
+        Some(type_name) ->
+            prepend_fact(InferredTypeFact(event.node_id, Some(type_name), event.byte_offset), state);
+        None -> prepend_type_fact(event.node_id, None, event.byte_offset, state)
+    }.
+
 step_after_compare_same(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
     if {
         event.kind == "logical" -> step_logical(event, state);
@@ -458,6 +477,7 @@ step_after_same(event: TypeConstraintEvent, state: ConstraintState): ConstraintS
 
 step_after_expect(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
     if {
+        event.kind == "branch-same" -> step_branch_same(event, state);
         event.kind == "same" -> step_same(event, state);
         true -> step_after_same(event, state)
     }.
@@ -484,12 +504,8 @@ step_after_propagate(event: TypeConstraintEvent, state: ConstraintState): Constr
 
 step_after_unknown(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
     if {
-        event.kind == "propagate" or event.kind == "propagate-authority" -> prepend_type_fact(
-            event.node_id,
-            find_type(event.left_node, state.index),
-            event.byte_offset,
-            state,
-        );
+        event.kind == "propagate" -> step_propagate(event, state);
+        event.kind == "propagate-authority" -> prepend_type_fact(event.node_id, None, event.byte_offset, state);
         true -> step_after_propagate(event, state)
     }.
 
@@ -503,7 +519,10 @@ step_after_known(event: TypeConstraintEvent, state: ConstraintState): Constraint
 
 step_unseeded(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
     if {
-        event.kind == "known" -> prepend_type_fact(event.node_id, Some(event.type_name), event.byte_offset, state);
+        event.kind == "known" -> prepend_fact(
+            InferredTypeFact(event.node_id, Some(event.type_name), event.byte_offset),
+            state,
+        );
         true -> step_after_known(event, state)
     }.
 

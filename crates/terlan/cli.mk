@@ -1287,51 +1287,439 @@ formal-directory-phase-gate:
 self-host-fragment-parity:
 	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" compiler/self_host/scripts/fragment_parity.sh
 .PHONY: self-host-backend-contract-parity
-self-host-backend-contract-parity:
-	@TERLAN_SELF_HOST_BACKEND_IMAGE="$(TERLAN_SELF_HOST_PHASE3_IMAGE)" compiler/self_host/scripts/backend_contract_parity.sh
+self-host-backend-contract-parity: target/debug/terlan-self-host-parity target/debug/terlan-self-host-abi1
+	@TERLAN_SELF_HOST_BACKEND_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" compiler/self_host/scripts/backend_contract_parity.sh
+
+.PHONY: self-host-backend-request-check
+self-host-backend-request-check: self-host-backend-contract-parity
+	@test "$$(cat target/quality/self-host/evidence/phase6/backend-contract/complete.marker)" = complete
+
+.PHONY: self-host-backend-admission-check
+self-host-backend-admission-check: self-host-backend-contract-parity
+	@test "$$(cat target/quality/self-host/evidence/phase6/backend-contract/complete.marker)" = complete
+
+.PHONY: self-host-cranelift-equivalence-check
+self-host-cranelift-equivalence-check: self-host-phase5-core-ir-evidence target/debug/terlc target/debug/terlan-self-host-native-equivalence
+	@TERLC="$(TERLC)" compiler/self_host/scripts/phase6_cranelift_equivalence.sh
+	@test "$$(cat target/quality/self-host/evidence/phase6/cranelift-equivalence/complete.marker)" = pass
+
+.PHONY: self-host-backend-resource-bound-check
+self-host-backend-resource-bound-check: self-host-backend-contract-parity
+	@rg -q '^resource-bounds[[:space:]]+pass$$' target/quality/self-host/evidence/phase6/backend-contract/summary.tsv
+
+.PHONY: self-host-backend-cross-target-check
+self-host-backend-cross-target-check: self-host-phase5-core-ir-evidence self-host-actor-lowering-check target/debug/terlan-self-host-core-object target/debug/terlan-self-host-native
+	@compiler/self_host/scripts/phase6_cross_target.sh
+	@test "$$(cat target/quality/self-host/evidence/phase6/cross-target/complete.marker)" = pass
 .PHONY: self-host-semantic-parity
 self-host-semantic-parity:
-	@TERLAN_SELF_HOST_SEMANTIC_IMAGE="$(TERLAN_SELF_HOST_PHASE3_IMAGE)" compiler/self_host/scripts/semantic_parity.sh
-
-TERLAN_SELF_HOST_PHASE3_IMAGE ?= target/quality/self-host-phase3-image-21/bin/terlan-self-host-semantic-evidence
+	@TERLAN_SELF_HOST_SEMANTIC_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" compiler/self_host/scripts/semantic_parity.sh
 
 .PHONY: self-host-phase3-complete-check
 self-host-phase3-complete-check: self-host-phase2-complete-check self-host-semantic-parity self-host-backend-contract-parity
 	@printf '%s\n' 'Phase 3 semantic analysis and backend handoff: pass'
 
-TERLAN_SELF_HOST_PHASE4_IMAGE ?= target/quality/self-host-phase4-current-image-55/bin/terlan-self-host
-TERLAN_SELF_HOST_PHASE4_ROOT ?= target/quality/self-host-phase4-current-stage1-55
-TERLAN_SELF_HOST_PHASE4_REFERENCE ?= target/quality/self-host-phase4-current-stage0-54
-
 .PHONY: self-host-phase4-correctness-check
 self-host-phase4-correctness-check:
-	@TERLAN_SELF_HOST_PHASE4_IMAGE="$(TERLAN_SELF_HOST_PHASE4_IMAGE)" \
-		TERLAN_SELF_HOST_PHASE4_ROOT="$(TERLAN_SELF_HOST_PHASE4_ROOT)" \
-		TERLAN_SELF_HOST_PHASE4_REFERENCE="$(TERLAN_SELF_HOST_PHASE4_REFERENCE)" \
+	@TERLAN_SELF_HOST_PHASE4_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
 		compiler/self_host/scripts/phase4_correctness.sh
+
+.PHONY: self-host-phase4-semantic-feature-check
+self-host-phase4-semantic-feature-check: target/debug/terlc
+	@TERLC="$(TERLC)" compiler/self_host/scripts/phase4_semantic_authority.sh
+
+.PHONY: self-host-type-differential-check
+self-host-type-differential-check: self-host-semantic-parity
+	@printf '%s\n' 'Phase 4 type differential: pass'
+
+.PHONY: self-host-trait-conformance-check
+self-host-trait-conformance-check: self-host-phase4-semantic-feature-check
+	@test "$$(cat target/quality/self-host/evidence/phase4/type-system/trait-conformance.marker)" = pass
+
+.PHONY: self-host-shape-conformance-check
+self-host-shape-conformance-check: self-host-phase4-semantic-feature-check
+	@test "$$(cat target/quality/self-host/evidence/phase4/type-system/shape-conformance.marker)" = pass
+
+.PHONY: self-host-implication-conformance-check
+self-host-implication-conformance-check: self-host-phase4-semantic-feature-check
+	@test "$$(cat target/quality/self-host/evidence/phase4/type-system/implication-conformance.marker)" = pass
+
+.PHONY: self-host-pattern-exhaustiveness-check
+self-host-pattern-exhaustiveness-check: self-host-phase4-semantic-feature-check
+	@test "$$(cat target/quality/self-host/evidence/phase4/type-system/pattern-exhaustiveness.marker)" = pass
+
+.PHONY: self-host-guard-narrowing-check
+self-host-guard-narrowing-check: self-host-phase4-semantic-feature-check
+	@test "$$(cat target/quality/self-host/evidence/phase4/type-system/guard-narrowing.marker)" = pass
+
+.PHONY: self-host-phase4-type-system-complete-check
+self-host-phase4-type-system-complete-check: \
+	self-host-type-differential-check \
+	self-host-trait-conformance-check \
+	self-host-shape-conformance-check \
+	self-host-implication-conformance-check \
+	self-host-pattern-exhaustiveness-check \
+	self-host-guard-narrowing-check
+	@printf '%s\n' 'Phase 4 type system and pattern semantics: pass'
 
 .PHONY: self-host-phase4-performance-check
 self-host-phase4-performance-check:
-	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_PHASE4_IMAGE)" \
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
 		compiler/self_host/scripts/phase4_performance.sh
 
 .PHONY: self-host-phase4-incremental-performance-check
 self-host-phase4-incremental-performance-check:
-	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_PHASE4_IMAGE)" \
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
 		compiler/self_host/scripts/phase4_incremental_performance.sh
 
 .PHONY: self-host-phase4-full-performance-check
 self-host-phase4-full-performance-check:
-	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_PHASE4_IMAGE)" \
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
 		compiler/self_host/scripts/phase4_full_performance.sh
+
+.PHONY: self-host-performance-within-budget-check
+self-host-performance-within-budget-check: self-host-phase8-bootstrap-evidence
+	@compiler/self_host/scripts/phase4_performance_authority.sh
+	@test "$$(cat target/quality/self-host/evidence/phase4/performance-authority/complete.marker)" = pass
 
 .PHONY: self-host-phase4-batch-evidence
 self-host-phase4-batch-evidence:
 	@test -n "$(SOURCES_MANIFEST)" -a -n "$(OUTPUT)" || \
 		(echo "usage: make self-host-phase4-batch-evidence SOURCES_MANIFEST=... OUTPUT=..." >&2; exit 2)
-	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_PHASE4_IMAGE)" \
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
 		TERLAN_SELF_HOST_BATCH_JOBS="$${TERLAN_SELF_HOST_BATCH_JOBS:-4}" \
 		compiler/self_host/scripts/stage_evidence_batch.sh "$(SOURCES_MANIFEST)" "$(OUTPUT)"
+
+.PHONY: self-host-phase5-core-ir-evidence
+self-host-phase5-core-ir-evidence: target/debug/terlan-self-host-parity target/debug/terlan-self-host-abi1
+	@compiler/self_host/scripts/phase5_core_ir_evidence.sh \
+		"$(TERLAN_SELF_HOST_IMAGE)" \
+		target/quality/self-host/package/interfaces.manifest \
+		target/quality/self-host/evidence/phase5/core-ir
+
+.PHONY: self-host-core-ir-differential-check
+self-host-core-ir-differential-check: self-host-phase5-core-ir-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase5/core-ir/complete.marker)" = complete
+
+.PHONY: self-host-core-ir-determinism-check
+self-host-core-ir-determinism-check: self-host-phase5-core-ir-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase5/core-ir/complete.marker)" = complete
+
+.PHONY: self-host-native-operation-lowering-check
+self-host-native-operation-lowering-check: self-host-phase5-core-ir-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase5/core-ir/native-operation.marker)" = pass
+
+.PHONY: self-host-pattern-lowering-check
+self-host-pattern-lowering-check: self-host-phase5-core-ir-evidence
+	@rg -q '^pattern_lowering[[:space:]]+1$$' target/quality/self-host/evidence/phase5/core-ir/summary.tsv
+
+.PHONY: self-host-closure-lowering-check
+self-host-closure-lowering-check: self-host-phase5-core-ir-evidence
+	@rg -q '^multi_capture[[:space:]]+3$$' target/quality/self-host/evidence/phase5/core-ir/summary.tsv
+
+.PHONY: self-host-actor-lowering-check
+self-host-actor-lowering-check:
+	@compiler/self_host/scripts/phase5_actor_continuation_evidence.sh \
+		"$(TERLAN_SELF_HOST_IMAGE)" \
+		target/quality/self-host/evidence/phase5/actor-lowering
+
+.PHONY: self-host-phase5-implemented-gates-check
+self-host-phase5-implemented-gates-check: \
+	self-host-core-ir-differential-check \
+	self-host-pattern-lowering-check \
+	self-host-closure-lowering-check \
+	self-host-core-ir-determinism-check \
+	self-host-native-operation-lowering-check \
+	self-host-actor-lowering-check
+	@printf '%s\n' 'Phase 5 implemented Core IR gates: pass'
+
+.PHONY: self-host-core-optimization-equivalence-check
+self-host-core-optimization-equivalence-check: self-host-phase8-bootstrap-evidence target/debug/terlan-self-host-core-image target/release/terlan-vm
+	@compiler/self_host/scripts/phase5_optimizer_authority.sh
+	@test "$$(cat target/quality/self-host/evidence/phase5/optimizer-authority/complete.marker)" = pass
+
+.PHONY: self-host-phase5-complete-check
+self-host-phase5-complete-check: \
+	self-host-phase5-implemented-gates-check \
+	self-host-core-optimization-equivalence-check
+	@printf '%s\n' 'Phase 5 complete: pass'
+
+.PHONY: self-host-phase6-complete-check
+self-host-phase6-complete-check: \
+	self-host-backend-request-check \
+	self-host-backend-admission-check \
+	self-host-cranelift-equivalence-check \
+	self-host-backend-resource-bound-check \
+	self-host-backend-cross-target-check
+	@printf '%s\n' 'Phase 6 complete: pass'
+
+.PHONY: self-host-phase7-implemented-surface-check
+self-host-phase7-implemented-surface-check: target/debug/terlc
+	@TERLC="$(TERLC)" compiler/self_host/scripts/phase7_implemented_surface.sh
+	@test "$$(cat target/quality/self-host/evidence/phase7/implemented-surface/driver.marker)" = pass
+	@test "$$(cat target/quality/self-host/evidence/phase7/implemented-surface/incremental.marker)" = pass
+	@test "$$(cat target/quality/self-host/evidence/phase7/implemented-surface/tooling.marker)" = pass
+	@test "$$(cat target/quality/self-host/evidence/phase7/implemented-surface/cancellation.marker)" = pass
+	@test "$$(cat target/quality/self-host/evidence/phase7/implemented-surface/reproducibility.marker)" = pass
+
+.PHONY: self-host-tooling-parity-check
+self-host-tooling-parity-check: target/debug/terlc
+	@TERLC="$(TERLC)" TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+		compiler/self_host/scripts/phase7_tooling_parity.sh
+	@test "$$(cat target/quality/self-host/evidence/phase7/tooling-parity/complete.marker)" = pass
+
+.PHONY: self-host-incremental-equivalence-check
+self-host-incremental-equivalence-check: self-host-release-bootstrap
+	@compiler/self_host/scripts/fast_native_seed_image.sh target/quality/self-host
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+		compiler/self_host/scripts/phase7_incremental_equivalence.sh
+	@test "$$(cat target/quality/self-host/evidence/phase7/incremental/complete.marker)" = pass
+
+.PHONY: self-host-driver-parity-check
+self-host-driver-parity-check: self-host-phase7-implemented-surface-check
+	@test "$$(cat target/quality/self-host/evidence/phase7/implemented-surface/driver.marker)" = pass
+
+.PHONY: self-host-cancellation-check
+self-host-cancellation-check: self-host-phase7-implemented-surface-check
+	@test "$$(cat target/quality/self-host/evidence/phase7/implemented-surface/cancellation.marker)" = pass
+
+.PHONY: self-host-build-reproducibility-check
+self-host-build-reproducibility-check: self-host-phase7-implemented-surface-check
+	@test "$$(cat target/quality/self-host/evidence/phase7/implemented-surface/reproducibility.marker)" = pass
+
+.PHONY: self-host-phase7-complete-check
+self-host-phase7-complete-check: \
+	self-host-driver-parity-check \
+	self-host-incremental-equivalence-check \
+	self-host-tooling-parity-check \
+	self-host-cancellation-check \
+	self-host-build-reproducibility-check
+	@printf '%s\n' 'Phase 7 complete: pass'
+
+.PHONY: self-host-package-build
+self-host-package-build:
+	@test -n "$(SOURCES_MANIFEST)" -a -n "$(OUTPUT)" || \
+		(echo "usage: make self-host-package-build SOURCES_MANIFEST=... OUTPUT=..." >&2; exit 2)
+	@. compiler/self_host/scripts/worker_limit.sh; \
+	jobs="$$(self_host_worker_limit "$${TERLAN_SELF_HOST_JOBS:-8}")"; \
+	compiler_artifact=target/quality/self-host/image/terlan-self-host.tvm; \
+	compiler_identity="$$(sha256sum "$$compiler_artifact" | awk '{print $$1}')"; \
+	"$(TERLAN_SELF_HOST_IMAGE)" package-build \
+		"$(TERLAN_SELF_HOST_IMAGE)" "$$compiler_identity" \
+		"$(SOURCES_MANIFEST)" "$(OUTPUT)" \
+		target/cache/terlan-self-host/units "$$jobs"
+
+.PHONY: self-host-fast-check
+self-host-fast-check:
+	@test -n "$(CHANGED)" || \
+		(echo "usage: make self-host-fast-check CHANGED='path.terl ...'" >&2; exit 2)
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+		bash compiler/self_host/scripts/fast_affected_check.sh $(CHANGED)
+
+SELF_HOST_RELEASE_BOOTSTRAP_STAMP := target/quality/self-host/release-bootstrap.stamp
+SELF_HOST_RELEASE_BOOTSTRAP_INPUTS := Cargo.toml Cargo.lock rust-toolchain.toml $(shell find crates std -type f \( -name '*.rs' -o -name 'Cargo.toml' \) -print)
+
+.PHONY: self-host-release-bootstrap
+self-host-release-bootstrap: $(SELF_HOST_RELEASE_BOOTSTRAP_STAMP)
+
+$(SELF_HOST_RELEASE_BOOTSTRAP_STAMP):
+	@mkdir -p target/quality
+	@flock --exclusive --wait 120 target/quality/preparation-owner.lock \
+		/bin/sh -ec '\
+			if test ! -x target/debug/terlan-build-cache; then \
+				"$(firstword $(CARGO))" $(wordlist 2,99,$(CARGO)) build \
+					-p terlan-build-cache --bin terlan-build-cache; \
+			fi; \
+			target/debug/terlan-build-cache admit --minimum-free-bytes 8589934592; \
+			timeout "$(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS)" \
+				"$(firstword $(CARGO))" $(wordlist 2,99,$(CARGO)) build --release \
+					-p terlan --bin terlc --bin terlan-vm'
+	@mkdir -p "$(dir $(SELF_HOST_RELEASE_BOOTSTRAP_STAMP))"
+	@touch "$(SELF_HOST_RELEASE_BOOTSTRAP_STAMP)"
+
+.PHONY: self-host-phase8-bootstrap-evidence
+self-host-phase8-bootstrap-evidence: self-host-release-bootstrap target/debug/terlan-self-host-core-image
+	@compiler/self_host/scripts/fast_native_seed_image.sh target/quality/self-host
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+		compiler/self_host/scripts/bootstrap_stages.sh
+
+.PHONY: self-host-stage1-build-check
+self-host-stage1-build-check: self-host-phase8-bootstrap-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase8/bootstrap/stage1.marker)" = pass
+
+.PHONY: self-host-stage2-build-check
+self-host-stage2-build-check: self-host-phase8-bootstrap-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase8/bootstrap/stage2.marker)" = pass
+
+.PHONY: self-host-bootstrap-convergence-check
+self-host-bootstrap-convergence-check: self-host-phase8-bootstrap-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase8/bootstrap/convergence.marker)" = fixed-point
+
+.PHONY: self-host-phase8-actor-bootstrap-evidence
+self-host-phase8-actor-bootstrap-evidence: self-host-phase8-bootstrap-evidence target/debug/terlan-self-host-native-app
+	@compiler/self_host/scripts/phase8_actor_convergence.sh
+
+.PHONY: self-host-actor-bootstrap-convergence-check
+self-host-actor-bootstrap-convergence-check: self-host-phase8-actor-bootstrap-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase8/actor-bootstrap/convergence.marker)" = fixed-point
+
+.PHONY: self-host-actor-native-object-check
+self-host-actor-native-object-check: self-host-phase8-actor-bootstrap-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase8/actor-bootstrap/native-object.marker)" = pass
+
+.PHONY: self-host-actor-profile-catalog-check
+self-host-actor-profile-catalog-check: self-host-phase8-actor-bootstrap-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase8/actor-bootstrap/profile-catalog.marker)" = pass
+
+.PHONY: self-host-actor-profile-fixed-point-check
+self-host-actor-profile-fixed-point-check: self-host-phase8-actor-bootstrap-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase8/actor-bootstrap/profile-fixed-point.marker)" = fixed-point
+
+.PHONY: self-host-release-corpus-check
+self-host-release-corpus-check: self-host-phase8-bootstrap-evidence target/debug/terlc target/debug/terlan-surface-oracle target/debug/terlan-concrete-oracle target/debug/terlan-parser-error-oracle target/debug/terlan-semantic-oracle target/debug/terlan-self-host-parity target/debug/terlan-self-host-abi1
+	@TERLC="$(TERLC)" compiler/self_host/scripts/phase8_release_corpus.sh
+	@test "$$(cat target/quality/self-host/evidence/phase8/release-corpus/complete.marker)" = pass
+
+.PHONY: self-host-phase8-bootstrap-resilience-evidence
+self-host-phase8-bootstrap-resilience-evidence: self-host-release-bootstrap target/debug/terlan-self-host-core-image
+	@compiler/self_host/scripts/fast_native_seed_image.sh target/quality/self-host
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+		compiler/self_host/scripts/phase8_bootstrap_resilience.sh
+
+.PHONY: self-host-clean-machine-bootstrap-check
+self-host-clean-machine-bootstrap-check: self-host-phase8-bootstrap-resilience-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase8/resilience/clean-machine.marker)" = pass
+
+.PHONY: self-host-recovery-bootstrap-check
+self-host-recovery-bootstrap-check: self-host-phase8-bootstrap-resilience-evidence
+	@test "$$(cat target/quality/self-host/evidence/phase8/resilience/recovery.marker)" = pass
+
+.PHONY: self-host-phase8-complete-check
+self-host-phase8-complete-check: \
+	self-host-stage1-build-check \
+	self-host-stage2-build-check \
+	self-host-bootstrap-convergence-check \
+	self-host-actor-bootstrap-convergence-check \
+	self-host-actor-profile-catalog-check \
+	self-host-actor-profile-fixed-point-check \
+	self-host-actor-native-object-check \
+	self-host-clean-machine-bootstrap-check \
+	self-host-recovery-bootstrap-check \
+	self-host-release-corpus-check
+	@printf '%s\n' 'Phase 8 complete: pass'
+
+.PHONY: self-host-production-evidence-materialize
+self-host-production-evidence-materialize: \
+	self-host-phase8-bootstrap-evidence \
+	self-host-phase5-core-ir-evidence \
+	self-host-actor-lowering-check \
+	target/debug/terlc \
+	target/debug/terlan-surface-oracle \
+	target/debug/terlan-concrete-oracle \
+	target/debug/terlan-parser-error-oracle \
+	target/debug/terlan-semantic-oracle \
+	target/debug/terlan-self-host-parity \
+	target/debug/terlan-self-host-abi1 \
+	target/debug/terlan-self-host-core-image \
+	target/debug/terlan-self-host-native-app \
+	target/debug/terlan-self-host-native-equivalence \
+	target/debug/terlan-self-host-core-object \
+	target/debug/terlan-self-host-native \
+	target/release/terlan-vm
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+		compiler/self_host/scripts/materialize_production_evidence.sh
+
+.PHONY: self-host-authority-transfer-check
+self-host-authority-transfer-check: \
+	self-host-phase8-bootstrap-evidence \
+	self-host-phase5-core-ir-evidence \
+	self-host-actor-lowering-check \
+	target/debug/terlc \
+	target/debug/terlan-surface-oracle \
+	target/debug/terlan-concrete-oracle \
+	target/debug/terlan-parser-error-oracle \
+	target/debug/terlan-semantic-oracle \
+	target/debug/terlan-self-host-parity \
+	target/debug/terlan-self-host-abi1 \
+	target/debug/terlan-self-host-core-image \
+	target/debug/terlan-self-host-native-app \
+	target/debug/terlan-self-host-native-equivalence \
+	target/debug/terlan-self-host-core-object \
+	target/debug/terlan-self-host-native \
+	target/release/terlan-vm
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+		compiler/self_host/scripts/materialize_production_evidence.sh
+	@TERLAN_SELF_HOST_IMAGE="$(TERLAN_SELF_HOST_IMAGE)" \
+		compiler/self_host/scripts/production_authority.sh \
+		target/quality/self-host/package/sources.manifest
+
+.PHONY: self-host-phase9-hardening-evidence
+self-host-phase9-hardening-evidence: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/self-analysis-resource-bounds.evidence
+
+.PHONY: self-host-backend-language-completeness-check
+self-host-backend-language-completeness-check: self-host-authority-transfer-check
+	@test "$$(cat target/quality/self-host/evidence/phase6/backend-language-complete.marker)" = complete
+
+.PHONY: self-host-bootstrap-workaround-inventory-check
+self-host-bootstrap-workaround-inventory-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/bootstrap-workarounds-removed.evidence
+
+.PHONY: self-host-idiomatic-source-restoration-check
+self-host-idiomatic-source-restoration-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/idiomatic-source-restored.evidence
+
+.PHONY: self-host-pattern-decision-tree-check
+self-host-pattern-decision-tree-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/pattern-decision-tree-complete.evidence
+
+.PHONY: self-host-nested-control-flow-completeness-check
+self-host-nested-control-flow-completeness-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/nested-control-flow-complete.evidence
+
+.PHONY: self-host-complete-pattern-surface-check
+self-host-complete-pattern-surface-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/complete-pattern-surface.evidence
+
+.PHONY: self-host-self-analysis-resource-bound-check
+self-host-self-analysis-resource-bound-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/self-analysis-resource-bounds.evidence
+
+.PHONY: self-host-compiler-regression-corpus-check
+self-host-compiler-regression-corpus-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/compiler-regression-corpus-complete.evidence
+
+.PHONY: self-host-minimal-trusted-base-check
+self-host-minimal-trusted-base-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/minimal-trusted-base.evidence
+
+.PHONY: self-host-rust-frontend-retirement-check
+self-host-rust-frontend-retirement-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/rust-frontend-removed-from-normal-paths.evidence
+
+.PHONY: self-host-no-ad-hoc-exclusion-check
+self-host-no-ad-hoc-exclusion-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/no-ad-hoc-exclusions.evidence
+
+.PHONY: self-host-post-cleanup-convergence-check
+self-host-post-cleanup-convergence-check: self-host-authority-transfer-check
+	@test -s target/quality/self-host/evidence/phase9/post-cleanup-converged.marker
+
+.PHONY: self-host-phase9-complete-check
+self-host-phase9-complete-check: \
+	self-host-backend-language-completeness-check \
+	self-host-bootstrap-workaround-inventory-check \
+	self-host-idiomatic-source-restoration-check \
+	self-host-pattern-decision-tree-check \
+	self-host-nested-control-flow-completeness-check \
+	self-host-complete-pattern-surface-check \
+	self-host-self-analysis-resource-bound-check \
+	self-host-compiler-regression-corpus-check \
+	self-host-minimal-trusted-base-check \
+	self-host-rust-frontend-retirement-check \
+	self-host-no-ad-hoc-exclusion-check \
+	self-host-post-cleanup-convergence-check
+	@printf '%s\n' 'Phase 9 complete: pass'
 
 .PHONY: self-host-pre-bootstrap-gates
 self-host-pre-bootstrap-gates: \
@@ -1350,33 +1738,21 @@ self-host-bootstrap-compare:
 		(echo "usage: make self-host-bootstrap-compare STAGE1=... STAGE2=..." >&2; exit 2)
 	@compiler/self_host/scripts/bootstrap_fixed_point.sh "$(STAGE1)" "$(STAGE2)"
 
-TERLAN_SELF_HOST_PHASE8_ROOT ?= target/quality/self-host-phase8
-TERLAN_SELF_HOST_PHASE8_IMAGE ?= $(TERLAN_SELF_HOST_PHASE4_IMAGE)
-TERLAN_SELF_HOST_PHASE8_STAGE0 ?= $(TERLAN_SELF_HOST_PHASE8_ROOT)/stage0/bootstrap-artifact.json
-TERLAN_SELF_HOST_PHASE8_STAGE1 ?= $(TERLAN_SELF_HOST_PHASE8_ROOT)/stage1/bootstrap-artifact.json
-TERLAN_SELF_HOST_PHASE8_STAGE2 ?= $(TERLAN_SELF_HOST_PHASE8_ROOT)/stage2/bootstrap-artifact.json
-TERLAN_SELF_HOST_PHASE8_STAGE1_CORE ?= $(TERLAN_SELF_HOST_PHASE8_ROOT)/stage1/core-ir.json
-TERLAN_SELF_HOST_PHASE8_STAGE1_VARIANT ?= $(TERLAN_SELF_HOST_PHASE8_ROOT)/stage1/variant-ir.json
-TERLAN_SELF_HOST_PHASE8_STAGE1_ACTOR ?= $(TERLAN_SELF_HOST_PHASE8_ROOT)/stage1/actor-ir.json
-TERLAN_SELF_HOST_PHASE8_STAGE2_CORE ?= $(TERLAN_SELF_HOST_PHASE8_ROOT)/stage2/core-ir.json
-TERLAN_SELF_HOST_PHASE8_STAGE2_VARIANT ?= $(TERLAN_SELF_HOST_PHASE8_ROOT)/stage2/variant-ir.json
-TERLAN_SELF_HOST_PHASE8_STAGE2_ACTOR ?= $(TERLAN_SELF_HOST_PHASE8_ROOT)/stage2/actor-ir.json
-
 TERLAN_SELF_HOST_ACTOR_SOURCE ?=
 TERLAN_SELF_HOST_ACTOR_INTERFACES ?=
 TERLAN_SELF_HOST_ACTOR_PROFILES ?=
 TERLAN_SELF_HOST_ACTOR_DYNAMIC_EVIDENCE ?=
-TERLAN_SELF_HOST_ACTOR_OUTPUT_ROOT ?= target/quality/self-host-actor-unit
+TERLAN_SELF_HOST_ACTOR_OUTPUT_ROOT ?= target/quality/self-host/evidence/actor-unit
 
 .PHONY: self-host-actor-backend-unit
 self-host-actor-backend-unit:
-	@test -x "$(TERLAN_SELF_HOST_PHASE8_IMAGE)"
+	@test -x "$(TERLAN_SELF_HOST_IMAGE)"
 	@test -n "$(TERLAN_SELF_HOST_ACTOR_SOURCE)" || (echo 'TERLAN_SELF_HOST_ACTOR_SOURCE is required' >&2; exit 2)
 	@test -n "$(TERLAN_SELF_HOST_ACTOR_INTERFACES)" || (echo 'TERLAN_SELF_HOST_ACTOR_INTERFACES is required' >&2; exit 2)
 	@test -n "$(TERLAN_SELF_HOST_ACTOR_PROFILES)" || (echo 'TERLAN_SELF_HOST_ACTOR_PROFILES is required' >&2; exit 2)
 	@test -n "$(TERLAN_SELF_HOST_ACTOR_DYNAMIC_EVIDENCE)" || (echo 'TERLAN_SELF_HOST_ACTOR_DYNAMIC_EVIDENCE is required' >&2; exit 2)
 	@mkdir -p "$(TERLAN_SELF_HOST_ACTOR_OUTPUT_ROOT)"
-	@"$(TERLAN_SELF_HOST_PHASE8_IMAGE)" actor-backend-unit \
+	@"$(TERLAN_SELF_HOST_IMAGE)" actor-backend-unit \
 		"$(TERLAN_SELF_HOST_ACTOR_SOURCE)" \
 		"$(TERLAN_SELF_HOST_ACTOR_INTERFACES)" \
 		"$(TERLAN_SELF_HOST_ACTOR_PROFILES)" \
@@ -1388,7 +1764,7 @@ self-host-actor-backend-unit:
 		"$(TERLAN_SELF_HOST_ACTOR_OUTPUT_ROOT)/complete.marker"
 	@test "$$(cat "$(TERLAN_SELF_HOST_ACTOR_OUTPUT_ROOT)/complete.marker")" = "complete"
 
-TERLAN_SELF_HOST_PARALLEL_BACKEND_IMAGE ?= $(TERLAN_SELF_HOST_PHASE8_IMAGE)
+TERLAN_SELF_HOST_PARALLEL_BACKEND_IMAGE ?= $(TERLAN_SELF_HOST_IMAGE)
 TERLAN_SELF_HOST_PARALLEL_BACKEND_INTERFACES ?=
 TERLAN_SELF_HOST_PARALLEL_BACKEND_WORKERS ?= 4
 TERLAN_SELF_HOST_PARALLEL_BACKEND_JOBS ?=
@@ -1404,90 +1780,31 @@ self-host-parallel-backend-units:
 		$(TERLAN_SELF_HOST_PARALLEL_BACKEND_JOBS)
 
 self_host_lint_source ?=
-self_host_lint_output_root ?= target/quality/self-host-lint
+self_host_lint_output_root ?= target/quality/self-host/evidence/phase7/lint
 
 .PHONY: self-host-lint-unit
 self-host-lint-unit:
-	@test -x "$(TERLAN_SELF_HOST_PHASE8_IMAGE)"
+	@test -x "$(TERLAN_SELF_HOST_IMAGE)"
 	@test -n "$(self_host_lint_source)" || (echo 'self_host_lint_source is required' >&2; exit 2)
 	@mkdir -p "$(self_host_lint_output_root)"
-	@"$(TERLAN_SELF_HOST_PHASE8_IMAGE)" lint-unit \
+	@"$(TERLAN_SELF_HOST_IMAGE)" lint-unit \
 		"$(self_host_lint_source)" \
 		"$(self_host_lint_output_root)/diagnostics.txt" \
 		"$(self_host_lint_output_root)/status.marker"
 
 self_host_doc_source ?=
-self_host_doc_output_root ?= target/quality/self-host-doc
+self_host_doc_output_root ?= target/quality/self-host/evidence/phase7/doc
 
 .PHONY: self-host-doc-unit
 self-host-doc-unit:
-	@test -x "$(TERLAN_SELF_HOST_PHASE8_IMAGE)"
+	@test -x "$(TERLAN_SELF_HOST_IMAGE)"
 	@test -n "$(self_host_doc_source)" || (echo 'self_host_doc_source is required' >&2; exit 2)
 	@mkdir -p "$(self_host_doc_output_root)"
-	@"$(TERLAN_SELF_HOST_PHASE8_IMAGE)" doc-unit \
+	@"$(TERLAN_SELF_HOST_IMAGE)" doc-unit \
 		"$(self_host_doc_source)" \
 		"$(self_host_doc_output_root)/module.md" \
 		"$(self_host_doc_output_root)/diagnostics.txt" \
 		"$(self_host_doc_output_root)/complete.marker"
-
-.PHONY: self-host-actor-bootstrap-convergence-check
-self-host-actor-bootstrap-convergence-check:
-	@mkdir -p "$(TERLAN_SELF_HOST_PHASE8_ROOT)"
-	@test -x "$(TERLAN_SELF_HOST_PHASE8_IMAGE)"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE0)"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE1)"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE2)"
-	@"$(TERLAN_SELF_HOST_PHASE8_IMAGE)" bootstrap-converge \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE0)" \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE1)" \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE2)" \
-		"$(TERLAN_SELF_HOST_PHASE8_ROOT)/actor-bootstrap.marker"
-	@test "$$(cat "$(TERLAN_SELF_HOST_PHASE8_ROOT)/actor-bootstrap.marker")" = "fixed-point"
-
-.PHONY: self-host-actor-native-object-check
-self-host-actor-native-object-check:
-	@mkdir -p "$(TERLAN_SELF_HOST_PHASE8_ROOT)/objects"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE1_CORE)"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE1_VARIANT)"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE1_ACTOR)"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE2_CORE)"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE2_VARIANT)"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE2_ACTOR)"
-	@$(TERLC) emit-self-hosted-actor-object \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE1_CORE)" \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE1_VARIANT)" \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE1_ACTOR)" \
-		"$(TERLAN_SELF_HOST_PHASE8_ROOT)/objects/stage1.o"
-	@$(TERLC) emit-self-hosted-actor-object \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE2_CORE)" \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE2_VARIANT)" \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE2_ACTOR)" \
-		"$(TERLAN_SELF_HOST_PHASE8_ROOT)/objects/stage2.o"
-	@cmp "$(TERLAN_SELF_HOST_PHASE8_ROOT)/objects/stage1.o" \
-		"$(TERLAN_SELF_HOST_PHASE8_ROOT)/objects/stage2.o"
-
-.PHONY: self-host-actor-profile-catalog-check
-self-host-actor-profile-catalog-check:
-	@mkdir -p "$(TERLAN_SELF_HOST_PHASE8_ROOT)"
-	@test -x "$(TERLAN_SELF_HOST_PHASE8_IMAGE)"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE1_ACTOR)"
-	@test -s "$(TERLAN_SELF_HOST_PHASE8_STAGE2_ACTOR)"
-	@"$(TERLAN_SELF_HOST_PHASE8_IMAGE)" actor-profiles-check \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE1_ACTOR)" \
-		"$(TERLAN_SELF_HOST_PHASE8_ROOT)/stage1-actor-profiles.marker"
-	@"$(TERLAN_SELF_HOST_PHASE8_IMAGE)" actor-profiles-check \
-		"$(TERLAN_SELF_HOST_PHASE8_STAGE2_ACTOR)" \
-		"$(TERLAN_SELF_HOST_PHASE8_ROOT)/stage2-actor-profiles.marker"
-	@test "$$(cat "$(TERLAN_SELF_HOST_PHASE8_ROOT)/stage1-actor-profiles.marker")" = "valid"
-	@test "$$(cat "$(TERLAN_SELF_HOST_PHASE8_ROOT)/stage2-actor-profiles.marker")" = "valid"
-
-.PHONY: self-host-actor-profile-fixed-point-check
-self-host-actor-profile-fixed-point-check: self-host-actor-profile-catalog-check
-	@printf '%s\n' 'Actor profile catalogs exactly cover emitted outward continuations: pass'
-
-.PHONY: self-host-phase8-actor-check
-self-host-phase8-actor-check: self-host-actor-bootstrap-convergence-check self-host-actor-profile-fixed-point-check self-host-actor-native-object-check
-	@printf '%s\n' 'Phase 8 actor bootstrap and native-object convergence: pass'
 
 .PHONY: self-host-package-stage
 self-host-package-stage:

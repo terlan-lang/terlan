@@ -33,6 +33,7 @@ fn catalog() -> StructPatternCatalog {
         LocalStructField {
             index: 1,
             type_name: "Int".into(),
+            type_parameters: Vec::new(),
         },
     );
     let mut structs = std::collections::HashMap::new();

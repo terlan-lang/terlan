@@ -1,0 +1,132 @@
+/**
+ * Minimal current-compiler root for semantic self-hosting work.
+ */
+module self_host.Main.
+
+import self_host.{ProjectedInterfaceCatalog, ProjectedSemanticCatalog, SelfHostPath}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{String, Unit}.
+import std.io.Console.eprintln.
+import std.io.Directory.
+import std.system.Arguments.
+
+report_false(message: String): Bool ->
+    let _reported = eprintln(message);
+    false.
+
+report_unit(message: String): Unit ->
+    let _reported = eprintln(message);
+    Unit.
+
+ensure_directory(path: String): Bool ->
+    if {
+        path == "" -> true;
+        true -> case Directory.create_all(path) {
+            Ok(_unit) -> true;
+            Err(reason) -> report_false(reason.message)
+        }
+    }.
+
+interface_usage(): Unit ->
+    report_unit("usage: terlan-self-host interface-unit <source.terl> <interface>").
+
+main_interface_unit(): Unit ->
+    when {
+        Some(source) <- Arguments.get(1)
+    } else {
+        None -> interface_usage()
+    };
+    (when {
+    Some(output) <- Arguments.get(2)
+} else {
+    None -> interface_usage()
+};
+(let _completed =
+    ensure_directory(SelfHostPath.parent(output))
+        and ProjectedInterfaceCatalog.write_interface(source, output);
+Unit)).
+
+semantic_usage(): Unit ->
+    report_unit(
+        "usage: terlan-self-host semantic-unit <source.terl> <interfaces.manifest> <diagnostics>",
+    ).
+
+main_semantic_unit(profile: Bool): Unit ->
+    when {
+        Some(source) <- Arguments.get(1)
+    } else {
+        None -> semantic_usage()
+    };
+    (when {
+    Some(interfaces) <- Arguments.get(2)
+} else {
+    None -> semantic_usage()
+};
+(when {
+    Some(diagnostics) <- Arguments.get(3)
+} else {
+    None -> semantic_usage()
+};
+(let _completed =
+    ensure_directory(SelfHostPath.parent(diagnostics))
+        and if {
+    profile -> ProjectedSemanticCatalog.write_profile(source, interfaces, diagnostics);
+    true -> ProjectedSemanticCatalog.write(source, interfaces, diagnostics)
+};
+Unit))).
+
+main_semantic_facts(): Unit ->
+    when {
+        Some(source) <- Arguments.get(1)
+    } else {
+        None -> semantic_usage()
+    };
+    (when {
+    Some(interfaces) <- Arguments.get(2)
+} else {
+    None -> semantic_usage()
+};
+(when {
+    Some(output) <- Arguments.get(3)
+} else {
+    None -> semantic_usage()
+};
+(let _completed =
+    ensure_directory(SelfHostPath.parent(output))
+        and ProjectedSemanticCatalog.write_facts(source, interfaces, output);
+Unit))).
+
+main_semantic_bindings(): Unit ->
+    when {
+        Some(source) <- Arguments.get(1)
+    } else {
+        None -> semantic_usage()
+    };
+    (when {
+    Some(interfaces) <- Arguments.get(2)
+} else {
+    None -> semantic_usage()
+};
+(when {
+    Some(output) <- Arguments.get(3)
+} else {
+    None -> semantic_usage()
+};
+(let _completed =
+    ensure_directory(SelfHostPath.parent(output))
+        and ProjectedSemanticCatalog.write_bindings(source, interfaces, output);
+Unit))).
+
+pub main(): Unit ->
+    case Arguments.get(0) {
+        Some("interface-unit") -> main_interface_unit();
+        Some("semantic-unit") -> main_semantic_unit(false);
+        Some("semantic-profile") -> main_semantic_unit(true);
+        Some("semantic-facts") -> main_semantic_facts();
+        Some("semantic-bindings") -> main_semantic_bindings();
+        _ ->
+            report_unit(
+                "usage: terlan-self-host interface-unit ... | semantic-unit ... | semantic-profile ... | semantic-facts ... | semantic-bindings ...",
+            )
+    }.

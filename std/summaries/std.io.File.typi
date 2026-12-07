@@ -304,13 +304,6 @@ pub constructor CopyPlan {
         CopyPlan {source: source, destination: destination}
 }.
 
-/// Constructs a FileError value.
-
-pub constructor FileError {
-    (code: FileErrorCode, message: String, path: String): FileError ->
-        FileError {code: code, message: message, path: path}
-}.
-
 pub constructor TextWritePlan {
     (path: String, contents: String): TextWritePlan ->
         TextWritePlan {path: path, contents: contents}

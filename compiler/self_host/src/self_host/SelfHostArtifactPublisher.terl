@@ -1,15 +1,15 @@
-/** Fail-closed publication of self-hosted per-module ABI artifacts. */
+/**
+ * Fail-closed publication of self-hosted per-module ABI artifacts.
+ */
 module self_host.SelfHostArtifactPublisher.
-
-import std.core.String.
 
 import self_host.ProjectedPackageSyntax.{ProjectedPackageArtifact, ProjectedPackageCompilation}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.String.
 import std.crypto.Hash.
-import std.io.Directory.
-import std.io.File.
+import std.io.{Directory, File}.
 
 const MANIFEST_DOMAIN: String = "terlan.self-host.artifact-manifest/v1".
 
@@ -46,12 +46,16 @@ diagnostic_text(values: List[String]): String ->
 artifact_manifest_line(value: ProjectedPackageArtifact): Option[String] ->
     case value.json {
         Some(json) where safe_module_name(value.module_name) and List.is_empty(value.diagnostics) ->
-            Some(String.concat([
-                value.module_name,
-                "\t",
-                Hash.sha256_domain_framed("terlan.self-host.abi-artifact/v1", List(json)),
-                "\n",
-            ]));
+            Some(
+                String.concat(
+                    [
+                        value.module_name,
+                        "\t",
+                        Hash.sha256_domain_framed("terlan.self-host.abi-artifact/v1", [json]),
+                        "\n",
+                    ],
+                ),
+            );
         _ -> None
     }.
 
@@ -59,16 +63,19 @@ artifact_manifest_line(value: ProjectedPackageArtifact): Option[String] ->
 manifest_lines(values: List[ProjectedPackageArtifact]): Option[String] ->
     case values {
         [] -> Some("");
-        [value | rest] -> case artifact_manifest_line(value) {
-            None -> None;
-            Some(line) -> case manifest_lines(rest) {
-                None -> None;
-                Some(lines) -> Some(String.append(line, lines))
-            }
-        }
+        [value | rest] ->
+            when {
+                Some(line) <- artifact_manifest_line(value);
+                Some(lines) <- manifest_lines(rest)
+            } else {
+                _ -> None
+            };
+            Some(String.append(line, lines))
     }.
 
-/** Renders the exact commit marker without touching the filesystem. */
+/**
+ * Renders the exact commit marker without touching the filesystem.
+ */
 @pure
 pub manifest(compilation: ProjectedPackageCompilation): Option[String] ->
     if {
@@ -84,17 +91,17 @@ diagnostic_path(output: String, module_name: String): String ->
 
 write_artifact(output: String, value: ProjectedPackageArtifact): Bool ->
     case value.json {
-        Some(json) where List.is_empty(value.diagnostics) -> case File.write_text(
-            artifact_path(output, value.module_name),
-            json,
-        ) {
-            Ok(_unit) -> true;
-            Err(_reason) -> false
-        };
-        _ -> let _diagnostic = File.write_text(
-            diagnostic_path(output, value.module_name),
-            diagnostic_text(value.diagnostics),
-        );
+        Some(json) where List.is_empty(value.diagnostics) ->
+            case File.write_text(artifact_path(output, value.module_name), json) {
+                Ok(_unit) -> true;
+                Err(_reason) -> false
+            };
+        _ ->
+            let _diagnostic =
+                File.write_text(
+                    diagnostic_path(output, value.module_name),
+                    diagnostic_text(value.diagnostics),
+                );
             false
     }.
 
@@ -110,7 +117,21 @@ write_manifest(output: String, value: String): Bool ->
         Err(_reason) -> false
     }.
 
-/** Publishes the manifest last; its absence means the package is uncommitted. */
+publication_count(committed: Bool, values: List[ProjectedPackageArtifact]): Int ->
+    if {
+        committed -> List.length(values);
+        true -> 0
+    }.
+
+publication_identity(committed: Bool, value: String): String ->
+    if {
+        committed -> Hash.sha256_domain_framed(MANIFEST_DOMAIN, [value]);
+        true -> ""
+    }.
+
+/**
+ * Publishes the manifest last; its absence means the package is uncommitted.
+ */
 pub publish(compilation: ProjectedPackageCompilation, output: String): Publication ->
     case manifest(compilation) {
         None -> Publication(false, 0, "");
@@ -120,13 +141,14 @@ pub publish(compilation: ProjectedPackageCompilation, output: String): Publicati
             let _diagnostics = Directory.create_all(String.append(output, "/diagnostics"));
             let _uncommitted = File.delete(String.append(output, "/artifacts.manifest"));
             let written = write_artifacts(output, compilation.artifacts);
-            let committed = if { written -> write_manifest(output, value); true -> false };
+            let committed =
+                if {
+                    written -> write_manifest(output, value);
+                    true -> false
+                };
             Publication(
                 committed,
-                if { committed -> List.length(compilation.artifacts); true -> 0 },
-                if {
-                    committed -> Hash.sha256_domain_framed(MANIFEST_DOMAIN, List(value));
-                    true -> ""
-                },
+                publication_count(committed, compilation.artifacts),
+                publication_identity(committed, value),
             )
     }.

@@ -65,9 +65,10 @@ fn api_discovery_rejects_missing_source_and_malformed_syntax() {
 #[test]
 fn api_discovery_resolves_imports_with_relative_source_and_independent_output() {
     let cwd = std::env::current_dir().unwrap();
+    let fixture_parent = cwd.parent().expect("working directory parent");
     let root = tempfile::Builder::new()
         .prefix(".api-discovery-")
-        .tempdir_in(&cwd)
+        .tempdir_in(fixture_parent)
         .unwrap();
     let path = root.path().join("src/app/Http.terl");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -94,13 +95,8 @@ pub home(_request: Request): Response -> Response.text("imported").
         .replace(".fallback(home)", ".fallback(Pages.home)");
     fs::write(&path, source).unwrap();
     let output = tempfile::tempdir().unwrap();
-    let contract = from_router_file(
-        path.strip_prefix(&cwd).unwrap(),
-        output.path(),
-        "Service",
-        "1",
-    )
-    .unwrap();
+    let relative_path = Path::new("..").join(path.strip_prefix(fixture_parent).unwrap());
+    let contract = from_router_file(&relative_path, output.path(), "Service", "1").unwrap();
     assert_eq!(
         contract
             .routes

@@ -25,7 +25,11 @@ pub(super) fn compile_application_closure(
             .map_err(|error| BuildOneError::Message(error.to_string()))?;
         let syntax = crate::formal_pipeline::parse_source_as_syntax_output(&path_text, &text)
             .map_err(|error| {
-                BuildOneError::Message(format!("invalid application source: {error:?}"))
+                BuildOneError::Message(crate::formal_pipeline::render_source_parse_error(
+                    &path_text,
+                    &error,
+                    state.diagnostic_format,
+                ))
             })?;
         if sources.insert(syntax.module_name.clone(), path).is_some() {
             return Err(BuildOneError::Message(format!(

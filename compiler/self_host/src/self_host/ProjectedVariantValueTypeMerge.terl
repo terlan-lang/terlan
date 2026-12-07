@@ -11,8 +11,9 @@ import self_host.ProjectedFrontendSyntax.ProjectedFrontendModule.
 import self_host.ProjectedLocalSemanticSyntax.LocalSemanticResult.
 import self_host.ProjectedPatternAuthority.{FiniteSumContract, PatternAuthorityCatalog}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
+import self_host.TypedModuleSyntax.{ConstantPayload, TypedDeclaration}.
 import self_host.{ProjectedDeclarationLowering, ProjectedPatternAuthority, TypedModuleLowering}.
-import std.collections.List.
+import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
 
@@ -21,9 +22,53 @@ struct VariantFactScan {
     facts: List[InferredTypeFact],
 }.
 
+struct NamedValueType {
+    name: String,
+    type_name: String,
+}.
+
+struct VariantCatalogIndex {
+    owners: Map[String, String],
+    constants: Map[String, String],
+}.
+
+struct VariantFactIndex {
+    by_node: Map[Int, InferredTypeFact],
+}.
+
+struct ExistingFactIndex {
+    resolved_by_node: Map[Int, Int],
+    resolved_offsets: Map[Int, Bool],
+    unresolved_by_offset: Map[Int, List[InferredTypeFact]],
+}.
+
+constructor NamedValueType {
+    (name: String, type_name: String): NamedValueType ->
+        NamedValueType {name: name, type_name: type_name}
+}.
+
 constructor VariantFactScan {
     (next_id: Int, facts: List[InferredTypeFact]): VariantFactScan ->
         VariantFactScan {next_id: next_id, facts: facts}
+}.
+
+constructor VariantCatalogIndex {
+    (owners: Map[String, String], constants: Map[String, String]): VariantCatalogIndex ->
+        VariantCatalogIndex {owners: owners, constants: constants}
+}.
+
+constructor VariantFactIndex {
+    (by_node: Map[Int, InferredTypeFact]): VariantFactIndex ->
+        VariantFactIndex {by_node: by_node}
+}.
+
+constructor ExistingFactIndex {
+    (resolved_by_node: Map[Int, Int], resolved_offsets: Map[Int, Bool], unresolved_by_offset: Map[Int, List[InferredTypeFact]]): ExistingFactIndex ->
+        ExistingFactIndex {
+            resolved_by_node: resolved_by_node,
+            resolved_offsets: resolved_offsets,
+            unresolved_by_offset: unresolved_by_offset,
+        }
 }.
 
 append[T](left: List[T], right: List[T]): List[T] ->
@@ -32,21 +77,80 @@ append[T](left: List[T], right: List[T]): List[T] ->
         [value | rest] -> [value | append(rest, right)]
     }.
 
-contains(values: List[String], name: String): Bool ->
+reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values {
-        [] -> false;
-        [value | rest] -> value == name or contains(rest, name)
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
     }.
 
-owner(name: String, values: List[FiniteSumContract]): Option[String] ->
+reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
+
+insert_owner(
+    member: String,
+    owner_name: String,
+    owners: Map[String, String],
+): Map[String, String] ->
+    if {
+        owners.get(member) != None -> owners;
+        true -> let _inserted = owners.put(member, owner_name);
+        owners
+    }.
+
+index_members(
+    values: List[String],
+    owner_name: String,
+    owners: Map[String, String],
+): Map[String, String] ->
     case values {
-        [] -> None;
+        [] -> owners;
+        [value | rest] -> index_members(rest, owner_name, insert_owner(value, owner_name, owners))
+    }.
+
+index_owners(values: List[FiniteSumContract], owners: Map[String, String]): Map[String, String] ->
+    case values {
+        [] -> owners;
+        [value | rest] -> index_owners(rest, index_members(value.members, value.name, owners))
+    }.
+
+insert_constant(value: NamedValueType, constants: Map[String, String]): Map[String, String] ->
+    if {
+        constants.get(value.name) != None -> constants;
+        true -> let _inserted = constants.put(value.name, value.type_name);
+        constants
+    }.
+
+constant_types_at(
+    values: List[TypedDeclaration],
+    constants: Map[String, String],
+): Map[String, String] ->
+    case values {
+        [] -> constants;
         [value | rest] ->
-            if {
-                contains(value.members, name) -> Some(value.name);
-                true -> owner(name, rest)
+            case value.payload {
+                ConstantPayload(constant) ->
+                    if {
+                        constant.annotation.valid -> constant_types_at(
+                            rest,
+                            insert_constant(
+                                NamedValueType(constant.name, constant.annotation.syntax.text),
+                                constants,
+                            ),
+                        );
+                        true -> constant_types_at(rest, constants)
+                    };
+                _ -> constant_types_at(rest, constants)
             }
     }.
+
+catalog_index(
+    catalog: PatternAuthorityCatalog,
+    declarations: List[TypedDeclaration],
+): VariantCatalogIndex ->
+    VariantCatalogIndex(
+        index_owners(catalog.sums, Map[String, String]()),
+        constant_types_at(declarations, Map[String, String]()),
+    ).
 
 upper_identifier(value: String): Bool ->
     if {
@@ -58,117 +162,172 @@ upper_identifier(value: String): Bool ->
 scan_children(
     values: List[ProjectedExpressionNode],
     next_id: Int,
-    catalog: PatternAuthorityCatalog,
+    catalog: VariantCatalogIndex,
+    output: List[InferredTypeFact],
 ): VariantFactScan ->
     case values {
-        [] -> VariantFactScan(next_id, []);
+        [] -> VariantFactScan(next_id, output);
         [value | rest] ->
-            let current = scan_node(value, next_id, catalog);
-            let remaining = scan_children(rest, current.next_id, catalog);
-            VariantFactScan(remaining.next_id, append(current.facts, remaining.facts))
+            let current = scan_node(value, next_id, catalog, output);
+            scan_children(rest, current.next_id, catalog, current.facts)
+    }.
+
+variant_type(name: String, catalog: VariantCatalogIndex): Option[String] ->
+    case catalog.owners.get(name) {
+        Some(type_name) -> Some(type_name);
+        None -> catalog.constants.get(name)
     }.
 
 scan_node(
     value: ProjectedExpressionNode,
     node_id: Int,
-    catalog: PatternAuthorityCatalog,
+    catalog: VariantCatalogIndex,
+    output: List[InferredTypeFact],
 ): VariantFactScan ->
-    let nested = scan_children(value.children, node_id + 1, catalog);
-    if {
-        value.kind != "constructor" and value.kind != "binding" and value.kind != "primary"
-            or not upper_identifier(value.text)
-            or value.children != [] -> nested;
-        true -> case owner(value.text, catalog.sums) {
-            None -> nested;
-            Some(type_name) ->
-                VariantFactScan(
-                    nested.next_id,
-                    [InferredTypeFact(node_id, Some(type_name), value.start_byte) | nested.facts],
-                )
-        }
-    }.
+    let facts =
+        if {
+            value.kind != "constructor"
+    and value.kind != "binding"
+    and value.kind != "identifier"
+    and value.kind != "primary"
+                or not upper_identifier(value.text)
+                or value.children != [] -> output;
+            true -> case variant_type(value.text, catalog) {
+                None -> output;
+                Some(type_name) ->
+                    [InferredTypeFact(node_id, Some(type_name), value.start_byte) | output]
+            }
+        };
+    scan_children(value.children, node_id + 1, catalog, facts).
 
 scan_bodies(
     values: List[ProjectedBody],
     next_id: Int,
-    catalog: PatternAuthorityCatalog,
+    catalog: VariantCatalogIndex,
+    output: List[InferredTypeFact],
 ): VariantFactScan ->
     case values {
-        [] -> VariantFactScan(next_id, []);
+        [] -> VariantFactScan(next_id, output);
         [value | rest] ->
             case value.expression.node {
-                None -> scan_bodies(rest, next_id, catalog);
+                None -> scan_bodies(rest, next_id, catalog, output);
                 Some(node) ->
-                    let current = scan_node(node, next_id, catalog);
-                    let remaining = scan_bodies(rest, current.next_id, catalog);
-                    VariantFactScan(remaining.next_id, append(current.facts, remaining.facts))
+                    let current = scan_node(node, next_id, catalog, output);
+                    scan_bodies(rest, current.next_id, catalog, current.facts)
             }
     }.
 
-has_resolved_fact(node_id: Int, byte_offset: Int, values: List[InferredTypeFact]): Bool ->
-    case values {
-        [] -> false;
-        [candidate | rest] ->
-            if {
-                candidate.node_id == node_id
-                    and candidate.byte_offset == byte_offset
-                    and candidate.type_name != None -> true;
-                true -> has_resolved_fact(node_id, byte_offset, rest)
-            }
-    }.
-
-has_resolved_offset(byte_offset: Int, values: List[InferredTypeFact]): Bool ->
-    case values {
-        [] -> false;
-        [candidate | rest] ->
-            if {
-                candidate.byte_offset == byte_offset and candidate.type_name != None -> true;
-                true -> has_resolved_offset(byte_offset, rest)
-            }
-    }.
-
-has_lexical_declaration(byte_offset: Int, values: List[BindingReference]): Bool ->
-    case values {
-        [] -> false;
-        [value | rest] ->
-            if {
-                value.byte_offset == byte_offset and value.declaration_offset != None -> true;
-                true -> has_lexical_declaration(byte_offset, rest)
-            }
-    }.
-
-facts_at_offset(
+insert_unresolved(
     value: InferredTypeFact,
-    existing: List[InferredTypeFact],
-): List[InferredTypeFact] ->
-    case existing {
-        [] -> [];
-        [candidate | rest] ->
-            if {
-                candidate.byte_offset == value.byte_offset
-                    and candidate.type_name == None
-                    and not has_resolved_fact(candidate.node_id, candidate.byte_offset, existing) -> [InferredTypeFact(candidate.node_id, value.type_name, value.byte_offset) | facts_at_offset(value, rest)];
-                true -> facts_at_offset(value, rest)
+    unresolved: Map[Int, List[InferredTypeFact]],
+): Map[Int, List[InferredTypeFact]] ->
+    let values =
+        case unresolved.get(value.byte_offset) {
+            None -> List[InferredTypeFact]();
+            Some(existing) -> existing
+        };
+    let _inserted = unresolved.put(value.byte_offset, [value | values]);
+    unresolved.
+
+index_existing_facts(
+    values: List[InferredTypeFact],
+    resolved_by_node: Map[Int, Int],
+    resolved_offsets: Map[Int, Bool],
+    unresolved_by_offset: Map[Int, List[InferredTypeFact]],
+): ExistingFactIndex ->
+    case values {
+        [] -> ExistingFactIndex(resolved_by_node, resolved_offsets, unresolved_by_offset);
+        [value | rest] ->
+            case value.type_name {
+                None ->
+                    index_existing_facts(
+                        rest,
+                        resolved_by_node,
+                        resolved_offsets,
+                        insert_unresolved(value, unresolved_by_offset),
+                    );
+                Some(_) ->
+                    let _node_inserted = resolved_by_node.put(value.node_id, value.byte_offset);
+                    let _offset_inserted = resolved_offsets.put(value.byte_offset, true);
+                    index_existing_facts(
+                        rest,
+                        resolved_by_node,
+                        resolved_offsets,
+                        unresolved_by_offset,
+                    )
             }
     }.
 
-variant_type_at(node_id: Int, byte_offset: Int, values: List[InferredTypeFact]): Option[String] ->
+existing_fact_index(values: List[InferredTypeFact]): ExistingFactIndex ->
+    index_existing_facts(
+        values,
+        Map[Int, Int](),
+        Map[Int, Bool](),
+        Map[Int, List[InferredTypeFact]](),
+    ).
+
+index_lexical_offsets(
+    values: List[BindingReference],
+    lexical_offsets: Map[Int, Bool],
+): Map[Int, Bool] ->
     case values {
-        [] -> None;
+        [] -> lexical_offsets;
         [value | rest] ->
             if {
-                value.node_id == node_id and value.byte_offset == byte_offset -> value.type_name;
-                true -> variant_type_at(node_id, byte_offset, rest)
+                value.declaration_offset == None -> index_lexical_offsets(rest, lexical_offsets);
+                true -> let _inserted = lexical_offsets.put(value.byte_offset, true);
+                index_lexical_offsets(rest, lexical_offsets)
+            }
+    }.
+
+index_variant_facts(
+    values: List[InferredTypeFact],
+    by_node: Map[Int, InferredTypeFact],
+): VariantFactIndex ->
+    case values {
+        [] -> VariantFactIndex(by_node);
+        [value | rest] ->
+            if {
+                by_node.get(value.node_id) != None -> index_variant_facts(rest, by_node);
+                true -> let _inserted = by_node.put(value.node_id, value);
+                index_variant_facts(rest, by_node)
+            }
+    }.
+
+variant_type_at(node_id: Int, byte_offset: Int, variants: VariantFactIndex): Option[String] ->
+    case variants.by_node.get(node_id) {
+        None -> None;
+        Some(value) ->
+            if {
+                value.byte_offset == byte_offset -> case value.type_name {
+                    None -> None;
+                    Some(type_name) -> Some(type_name)
+                };
+                true -> None
+            }
+    }.
+
+facts_at_offset_reversed(
+    values: List[InferredTypeFact],
+    type_name: Option[String],
+    resolved_by_node: Map[Int, Int],
+): List[InferredTypeFact] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            if {
+                resolved_by_node.get(value.node_id) == Some(value.byte_offset) -> facts_at_offset_reversed(rest, type_name, resolved_by_node);
+                true -> [InferredTypeFact(value.node_id, type_name, value.byte_offset) | facts_at_offset_reversed(rest, type_name, resolved_by_node)]
             }
     }.
 
 authoritative_fact(
     value: InferredTypeFact,
-    variants: List[InferredTypeFact],
-    references: List[BindingReference],
+    variants: VariantFactIndex,
+    lexical_offsets: Map[Int, Bool],
 ): InferredTypeFact ->
     if {
-        has_lexical_declaration(value.byte_offset, references) -> value;
+        lexical_offsets.get(value.byte_offset) != None -> value;
         true -> case variant_type_at(value.node_id, value.byte_offset, variants) {
             None -> value;
             Some(type_name) -> InferredTypeFact(value.node_id, Some(type_name), value.byte_offset)
@@ -177,27 +336,44 @@ authoritative_fact(
 
 authoritative_facts(
     values: List[InferredTypeFact],
-    variants: List[InferredTypeFact],
-    references: List[BindingReference],
+    variants: VariantFactIndex,
+    lexical_offsets: Map[Int, Bool],
+    output: List[InferredTypeFact],
 ): List[InferredTypeFact] ->
     case values {
-        [] -> [];
+        [] -> reverse(output);
         [value | rest] ->
-            [authoritative_fact(value, variants, references) | authoritative_facts(rest, variants, references)]
+            authoritative_facts(
+                rest,
+                variants,
+                lexical_offsets,
+                [authoritative_fact(value, variants, lexical_offsets) | output],
+            )
     }.
 
 missing_facts(
     values: List[InferredTypeFact],
-    existing: List[InferredTypeFact],
-    references: List[BindingReference],
+    existing: ExistingFactIndex,
+    lexical_offsets: Map[Int, Bool],
+    output: List[InferredTypeFact],
 ): List[InferredTypeFact] ->
     case values {
-        [] -> [];
+        [] -> reverse(output);
         [value | rest] ->
             if {
-                has_lexical_declaration(value.byte_offset, references)
-                    or has_resolved_offset(value.byte_offset, existing) -> missing_facts(rest, existing, references);
-                true -> append(facts_at_offset(value, existing), missing_facts(rest, existing, references))
+                lexical_offsets.get(value.byte_offset) != None
+                    or existing.resolved_offsets.get(value.byte_offset) != None -> missing_facts(rest, existing, lexical_offsets, output);
+                true -> let unresolved =
+                    case existing.unresolved_by_offset.get(value.byte_offset) {
+                        None -> List[InferredTypeFact]();
+                        Some(found) ->
+                            facts_at_offset_reversed(
+                                found,
+                                value.type_name,
+                                existing.resolved_by_node,
+                            )
+                    };
+                missing_facts(rest, existing, lexical_offsets, append(unresolved, output))
             }
     }.
 
@@ -211,15 +387,25 @@ pub merge(
 ): LocalSemanticResult ->
     let typed = TypedModuleLowering.lower(ProjectedDeclarationLowering.lower(frontend.surface));
     let catalog = ProjectedPatternAuthority.catalog_with_interfaces(typed, interfaces);
-    let facts = scan_bodies(frontend.bodies.values, 0, catalog).facts;
-    let authoritative = authoritative_facts(semantics.types.facts, facts, semantics.bindings.references);
+    let index = catalog_index(catalog, typed.declarations);
+    let facts = reverse(scan_bodies(frontend.bodies.values, 0, index, List[InferredTypeFact]()).facts);
+    let variants = index_variant_facts(facts, Map[Int, InferredTypeFact]());
+    let lexical_offsets = index_lexical_offsets(semantics.bindings.references, Map[Int, Bool]());
+    let authoritative =
+        authoritative_facts(
+            semantics.types.facts,
+            variants,
+            lexical_offsets,
+            List[InferredTypeFact](),
+        );
+    let existing = existing_fact_index(authoritative);
     LocalSemanticResult(
         semantics.bindings,
         semantics.callables,
         TypeConstraintResolution(
             append(
                 authoritative,
-                missing_facts(facts, authoritative, semantics.bindings.references),
+                missing_facts(facts, existing, lexical_offsets, List[InferredTypeFact]()),
             ),
             semantics.types.diagnostics,
         ),

@@ -105,7 +105,10 @@ fn singleton_atom_patterns_are_disjoint_from_products_but_not_unknowns() {
 
 #[test]
 fn unit_expression_alias_and_call_results_share_one_control_join_type() {
-    let functions = HashMap::from([(("finish".into(), 0), CoreType::AtomLiteral("unit".into()))]);
+    let functions = HashMap::from([(
+        ("finish".into(), 0),
+        std::sync::Arc::new(CoreType::AtomLiteral("unit".into())),
+    )]);
     for expression in [CoreExpr::Atom("Unit".into()), CoreExpr::Var("Unit".into())] {
         let joined = CoreExpr::If {
             clauses: vec![

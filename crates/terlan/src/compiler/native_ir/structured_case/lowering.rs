@@ -28,7 +28,7 @@ const MAX_STRUCTURED_CASE_CLAUSES: usize = 256;
 pub(crate) struct StructuredCaseEnvironment<'a> {
     pub(crate) functions: &'a HashMap<(String, usize), usize>,
     pub(crate) function_types: &'a HashMap<(String, usize), NativeType>,
-    pub(crate) function_core_types: &'a HashMap<(String, usize), CoreType>,
+    pub(crate) function_core_types: &'a super::super::NativeFunctionCoreTypes,
     pub(crate) constructors: &'a NativeConstructorLayouts,
 }
 
@@ -556,7 +556,7 @@ fn lower_case(
 fn tuple_scrutinee<'a>(
     expr: &'a CoreExpr,
     core_types: &HashMap<String, CoreType>,
-    function_core_types: &HashMap<(String, usize), CoreType>,
+    function_core_types: &super::super::NativeFunctionCoreTypes,
 ) -> Option<(&'a [CoreExpr], Vec<CoreType>)> {
     match expr {
         CoreExpr::Cast {

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 1 ]]; then
-    echo "usage: native_seed_image.sh OUTPUT_DIRECTORY" >&2
+if [[ $# -gt 1 ]]; then
+    echo "usage: native_seed_image.sh [OUTPUT_DIRECTORY]" >&2
     exit 2
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-OUTPUT=$1
+OUTPUT=${1:-$ROOT/target/quality/self-host}
 TERLC=${TERLC:-$ROOT/target/debug/terlc}
 TERLAN_VM=${TERLAN_VM:-$ROOT/target/release/terlan-vm}
 TERLAN_BUILD_JOBS=${TERLAN_BUILD_JOBS:-8}
@@ -30,7 +30,7 @@ rm -rf "$BUILD"
 mkdir -p "$BUILD" "$IMAGE_DIR" "$RUNTIME_DIR" "$BIN_DIR"
 
 "$TERLC" --timings --incremental build \
-    --cache-dir "$ROOT/target/quality/self-host-build-cache" \
+    --cache-dir "$ROOT/target/cache/terlan-self-host/native" \
     "$ROOT/compiler/self_host" \
     --target terlan-vm \
     --out-dir "$BUILD"

@@ -18,6 +18,16 @@ append[T](left: List[T], right: List[T]): List[T] ->
         [value | rest] -> [value | append(rest, right)]
     }.
 
+struct DirectParameter {
+    name: String,
+    start_byte: Int,
+}.
+
+constructor DirectParameter {
+    (name: String, start_byte: Int): DirectParameter ->
+        DirectParameter {name: name, start_byte: start_byte}
+}.
+
 source_slice(source: String, start_byte: Int, end_byte: Int): String ->
     String.utf8_slice(source, start_byte, end_byte - start_byte).
 
@@ -35,11 +45,11 @@ token_at(values: List[ToolingToken], start_byte: Int): Option[ToolingToken] ->
 direct_parameter_name(
     value: ProjectedExpressionNode,
     tokens: List[ToolingToken],
-): Option[{String, Int}] ->
+): Option[DirectParameter] ->
     if {
         value.kind == "pattern-token" or value.kind == "binding-pattern" -> case token_at(tokens, value.start_byte) {
             Some(token) where (token.terminal == "atom" or token.terminal == "var") and value.text != "_" ->
-                Some({value.text, value.start_byte});
+                Some(DirectParameter(value.text, value.start_byte));
             _ -> None
         };
         value.kind == "pattern" -> case value.children {
@@ -55,16 +65,17 @@ parameter(
     tokens: List[ToolingToken],
 ): Option[ActorParameter] ->
     when {
-        {Some(pattern), Some(annotation)} <- {value.pattern, value.annotation};
-        Some({name, start_byte}) <- direct_parameter_name(pattern, tokens)
+        Some(pattern) <- value.pattern;
+        Some(annotation) <- value.annotation;
+        Some(found) <- direct_parameter_name(pattern, tokens)
     } else {
         _ -> None
     };
     Some(
         ActorParameter(
-            name,
+            found.name,
             source_slice(source, annotation.start_byte, annotation.end_byte),
-            start_byte,
+            found.start_byte,
         ),
     ).
 

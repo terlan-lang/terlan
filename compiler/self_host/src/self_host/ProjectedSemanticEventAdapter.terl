@@ -7,6 +7,7 @@ import self_host.ProjectedBindingSyntax.{BindingEvent}.
 import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
 import self_host.ProjectedCallableSyntax.{CallableUse}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
+import self_host.ProjectedSemanticCallEvents.{NumberedChildren, NumberedExpressionNode, NumberedWalk, call_uses_numbered, type_argument}.
 import self_host.ProjectedSemanticEventSyntax.{BindingTypeLink, ProjectedSemanticEvents}.
 import self_host.ProjectedSignatureSyntax.{ProjectedCallableSignature, ProjectedParameterTree, ProjectedSignatureDocument}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintEvent, TypeConstraintResolution}.
@@ -25,44 +26,6 @@ struct TypeWalk {
 constructor TypeWalk {
     (next_id: Int, node_id: Int, child_ids: List[Int], events: List[TypeConstraintEvent]): TypeWalk ->
         TypeWalk {next_id: next_id, node_id: node_id, child_ids: child_ids, events: events}
-}.
-
-struct NumberedExpressionNode {
-    node: ProjectedExpressionNode,
-    node_id: Int,
-    child_ids: List[Int],
-    children_reversed: List[NumberedExpressionNode],
-}.
-
-constructor NumberedExpressionNode {
-    (node: ProjectedExpressionNode, node_id: Int, child_ids: List[Int], children_reversed: List[NumberedExpressionNode]): NumberedExpressionNode ->
-        NumberedExpressionNode {
-            node: node,
-            node_id: node_id,
-            child_ids: child_ids,
-            children_reversed: children_reversed,
-        }
-}.
-
-struct NumberedChildren {
-    next_id: Int,
-    values_reversed: List[NumberedExpressionNode],
-    ids: List[Int],
-}.
-
-constructor NumberedChildren {
-    (next_id: Int, values_reversed: List[NumberedExpressionNode], ids: List[Int]): NumberedChildren ->
-        NumberedChildren {next_id: next_id, values_reversed: values_reversed, ids: ids}
-}.
-
-struct NumberedWalk {
-    next_id: Int,
-    value: NumberedExpressionNode,
-}.
-
-constructor NumberedWalk {
-    (next_id: Int, value: NumberedExpressionNode): NumberedWalk ->
-        NumberedWalk {next_id: next_id, value: value}
 }.
 
 @pure
@@ -112,11 +75,19 @@ scope_task(kind: String, node: ProjectedExpressionNode): ProjectedExpressionNode
     ).
 
 @pure
+normalized_binding_name(value: String): String ->
+    let name = String.trim(value);
+    if {
+        String.starts_with(name, "mut ") -> String.trim(name.utf8_slice(4, name.byte_size() - 4));
+        true -> name
+    }.
+
+@pure
 pub pattern_binding_name(node: ProjectedExpressionNode): String ->
     if {
-        node.kind == "binding-pattern" -> node.text;
+        node.kind == "binding-pattern" -> normalized_binding_name(node.text);
         node.kind == "typed-pattern" or node.kind == "string-capture-segment" -> case String.split(node.text, ":") {
-            [name | _rest] -> String.trim(name);
+            [name | _rest] -> normalized_binding_name(name);
             [] -> ""
         };
         true -> ""
@@ -153,9 +124,18 @@ bindable_primary(text: String): Bool ->
         or text == "file"
         or text == "function"
         or text == "machine"
+        or text == "markdown"
         or text == "method"
+        or text == "pattern"
         or text == "shape"
         or text == "target".
+
+@pure
+ordinary_binding_use(node: ProjectedExpressionNode): Bool ->
+    node.kind == "identifier"
+        or node.kind == "binding"
+        or node.kind == "atom"
+        or node.kind == "primary" and bindable_primary(node.text).
 
 @pure
 ordinary_binding_output(
@@ -163,11 +143,7 @@ ordinary_binding_output(
     output: List[BindingEvent],
 ): List[BindingEvent] ->
     if {
-        (node.kind == "identifier"
-    or node.kind == "binding"
-    or node.kind == "atom"
-    or node.kind == "primary" and bindable_primary(node.text))
-            and node.text != "native" -> [BindingEvent(kind = "use", name = node.text, binding_kind = "value", byte_offset = node.start_byte) | output];
+        ordinary_binding_use(node) -> [BindingEvent(kind = "use", name = node.text, binding_kind = "value", byte_offset = node.start_byte) | output];
         true -> output
     }.
 
@@ -345,6 +321,10 @@ callee_non_binding(
 ): List[BindingEvent] ->
     if {
         callee.kind == "field" -> callee_field_children(callee.children, rest, output);
+        callee.kind == "index" -> case callee.children {
+            [base, argument] where type_argument(argument) -> callee_single(base, rest, output);
+            _ -> binding_events_at([callee | rest], output)
+        };
         true -> binding_events_at([callee | rest], output)
     }.
 
@@ -635,6 +615,13 @@ binding_events(node: ProjectedExpressionNode): List[BindingEvent] ->
     binding_events_at([node], List[BindingEvent]()).
 
 @pure
+body_binding_events(node: ProjectedExpressionNode): List[BindingEvent] ->
+    if {
+        node.text == "native" -> List[BindingEvent]();
+        true -> binding_events(node)
+    }.
+
+@pure
 fixed_binding_offsets_at(
     values: List[BindingEvent],
     byte_offset: Int,
@@ -746,7 +733,7 @@ callable_binding_events(
             concat(
                 guard_binding_events(guard, byte_offset),
                 concat(
-                    binding_events(node),
+                    body_binding_events(node),
                     [
                         BindingEvent(
                             kind = "leave-scope",
@@ -792,294 +779,6 @@ remaining_signatures(values: List[ProjectedCallableSignature]): List[ProjectedCa
     }.
 
 @pure
-node_count_at(values: List[ProjectedExpressionNode], count: Int): Int ->
-    case values {
-        [] -> count;
-        [_ | rest] -> node_count_at(rest, count + 1)
-    }.
-
-@pure
-node_count(values: List[ProjectedExpressionNode]): Int ->
-    node_count_at(values, 0).
-
-@pure
-argument_count(values: List[ProjectedExpressionNode]): Int ->
-    case values {
-        [value] where value.kind == "sequence" or value.kind == "call-arguments" ->
-            node_count(value.children);
-        _ -> node_count(values)
-    }.
-
-@pure
-some_string(value: String): Option[String] ->
-    Some(value).
-
-@pure
-none_string(): Option[String] ->
-    None.
-
-@pure
-field_module(values: List[ProjectedExpressionNode]): Option[String] ->
-    case values {
-        [base | _] ->
-            if {
-                module_name(base.text) -> some_string(base.text);
-                true -> none_string()
-            };
-        [] -> none_string()
-    }.
-
-@pure
-module_name(value: String): Bool ->
-    if {
-        value == "" -> false;
-        true -> let byte = value.utf8_byte_at(0);
-        byte >= 65 and byte <= 90
-    }.
-
-@pure
-call_module(callee: ProjectedExpressionNode): Option[String] ->
-    if {
-        callee.kind == "field" -> field_module(callee.children);
-        true -> none_string()
-    }.
-
-@pure
-call_use_module(callee: ProjectedExpressionNode): Option[String] ->
-    case call_module(callee) {
-        Some(name) -> Some(name);
-        None ->
-            if {
-                callee.kind == "field" -> Some("$receiver");
-                true -> None
-            }
-    }.
-
-@pure
-type_arguments(values: List[ProjectedExpressionNode]): Bool ->
-    case values {
-        [] -> false;
-        [value] -> type_argument(value);
-        [value | rest] -> type_argument(value) and type_arguments(rest)
-    }.
-
-@pure
-type_argument_children(value: ProjectedExpressionNode): Bool ->
-    case value.children {
-        [base, arguments] -> type_argument_base(base) and type_argument(arguments);
-        _ -> false
-    }.
-
-@pure
-type_argument_base(value: ProjectedExpressionNode): Bool ->
-    value.kind == "constructor"
-        or value.kind == "field" and module_name(value.text)
-        or value.kind == "index" and type_argument_children(value).
-
-@pure
-type_argument(value: ProjectedExpressionNode): Bool ->
-    if {
-        value.kind == "constructor" -> true;
-        value.kind == "primary" and module_name(value.text) -> true;
-        value.kind == "field" -> module_name(value.text);
-        value.kind == "index" -> type_argument_children(value);
-        value.kind == "sequence" or value.kind == "tuple" or value.kind == "tuple-or-group" -> type_arguments(value.children);
-        true -> false
-    }.
-
-@pure
-call_target(callee: ProjectedExpressionNode): ProjectedExpressionNode ->
-    case callee.children {
-        [base, argument] where callee.kind == "index" and type_argument(argument) -> base;
-        _ -> callee
-    }.
-
-@pure
-call_arity(callee: ProjectedExpressionNode, arguments: List[ProjectedExpressionNode]): Int ->
-    case call_module(callee) {
-        Some(_) -> argument_count(arguments);
-        None ->
-            if {
-                callee.kind == "field" -> argument_count(arguments) + 1;
-                true -> argument_count(arguments)
-            }
-    }.
-
-@pure
-argument_nodes(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
-    case values {
-        [value] where value.kind == "sequence" or value.kind == "call-arguments" -> value.children;
-        _ -> values
-    }.
-
-@pure
-argument_offsets(values: List[ProjectedExpressionNode]): List[Int] ->
-    case values {
-        [] -> List[Int]();
-        [value | rest] -> [value.start_byte | argument_offsets(rest)]
-    }.
-
-@pure
-receiver_offsets(callee: ProjectedExpressionNode, arguments: List[Int]): List[Int] ->
-    case callee.children {
-        [receiver | _rest] -> [receiver.start_byte | arguments];
-        [] -> arguments
-    }.
-
-@pure
-call_argument_offsets(
-    callee: ProjectedExpressionNode,
-    arguments: List[ProjectedExpressionNode],
-): List[Int] ->
-    let offsets = argument_offsets(argument_nodes(arguments));
-    case call_module(callee) {
-        Some(_module) -> offsets;
-        None ->
-            if {
-                callee.kind == "field" -> receiver_offsets(callee, offsets);
-                true -> offsets
-            }
-    }.
-
-@pure
-call_use_children(node: ProjectedExpressionNode, output: List[CallableUse]): List[CallableUse] ->
-    case node.children {
-        [callee | arguments] ->
-            let target = call_target(callee);
-            [CallableUse(
-    module_name = call_use_module(target),
-    name = target.text,
-    arity = call_arity(target, arguments),
-    argument_offsets = call_argument_offsets(target, arguments),
-    byte_offset = node.start_byte,
-) | output];
-        [] -> output
-    }.
-
-@pure
-call_use_output(node: ProjectedExpressionNode, output: List[CallableUse]): List[CallableUse] ->
-    if {
-        node.kind != "call" -> output;
-        true -> call_use_children(node, output)
-    }.
-
-@pure
-call_uses_at(work: List[ProjectedExpressionNode], output: List[CallableUse]): List[CallableUse] ->
-    case work {
-        [] -> reverse(output);
-        [node | rest] ->
-            call_uses_at(concat_nodes(node.children, rest), call_use_output(node, output))
-    }.
-
-@pure
-call_uses(node: ProjectedExpressionNode): List[CallableUse] ->
-    call_uses_at([node], List[CallableUse]()).
-
-@pure
-numbered_children(value: NumberedExpressionNode): List[NumberedExpressionNode] ->
-    reverse(value.children_reversed).
-
-@pure
-numbered_call_target(callee: NumberedExpressionNode): NumberedExpressionNode ->
-    case numbered_children(callee) {
-        [base, argument] where callee.node.kind == "index" and type_argument(argument.node) -> base;
-        _ -> callee
-    }.
-
-@pure
-numbered_argument_nodes(values: List[NumberedExpressionNode]): List[NumberedExpressionNode] ->
-    case values {
-        [value] where value.node.kind == "sequence" or value.node.kind == "call-arguments" ->
-            numbered_children(value);
-        _ -> values
-    }.
-
-@pure
-numbered_argument_id(value: NumberedExpressionNode): Int ->
-    case numbered_children(value) {
-        [argument] where value.node.kind == "named-argument" -> argument.node_id;
-        _ -> value.node_id
-    }.
-
-@pure
-numbered_ids(values: List[NumberedExpressionNode]): List[Int] ->
-    case values {
-        [] -> List[Int]();
-        [value | rest] -> [numbered_argument_id(value) | numbered_ids(rest)]
-    }.
-
-@pure
-numbered_receiver_ids(callee: NumberedExpressionNode, arguments: List[Int]): List[Int] ->
-    case numbered_children(callee) {
-        [receiver | _rest] -> [receiver.node_id | arguments];
-        [] -> arguments
-    }.
-
-@pure
-call_argument_node_ids(
-    callee: NumberedExpressionNode,
-    arguments: List[NumberedExpressionNode],
-): List[Int] ->
-    let ids = numbered_ids(numbered_argument_nodes(arguments));
-    case call_module(callee.node) {
-        Some(_module) -> ids;
-        None ->
-            if {
-                callee.node.kind == "field" -> numbered_receiver_ids(callee, ids);
-                true -> ids
-            }
-    }.
-
-@pure
-numbered_call_use_children(
-    value: NumberedExpressionNode,
-    output: List[CallableUse],
-): List[CallableUse] ->
-    case {value.node.children, numbered_children(value)} {
-        {[callee | arguments], [numbered_callee | numbered_arguments]} ->
-            let target = call_target(callee);
-            let numbered_target = numbered_call_target(numbered_callee);
-            [CallableUse(
-    module_name = call_use_module(target),
-    name = target.text,
-    arity = call_arity(target, arguments),
-    argument_offsets = call_argument_offsets(target, arguments),
-    byte_offset = value.node.start_byte,
-    node_id = value.node_id,
-    argument_node_ids = call_argument_node_ids(numbered_target, numbered_arguments),
-) | output];
-        _ -> output
-    }.
-
-@pure
-numbered_call_use_output(
-    value: NumberedExpressionNode,
-    output: List[CallableUse],
-): List[CallableUse] ->
-    if {
-        value.node.kind != "call" -> output;
-        true -> numbered_call_use_children(value, output)
-    }.
-
-@pure
-numbered_call_uses_at(
-    work: List[NumberedExpressionNode],
-    output: List[CallableUse],
-): List[CallableUse] ->
-    case work {
-        [] -> reverse(output);
-        [value | rest] ->
-            numbered_call_uses_at(
-                concat(numbered_children(value), rest),
-                numbered_call_use_output(value, output),
-            )
-    }.
-
-@pure
-call_uses_numbered(value: NumberedExpressionNode): List[CallableUse] ->
-    numbered_call_uses_at([value], List[CallableUse]()).
-
-@pure
 binding_type_link_output(
     node: ProjectedExpressionNode,
     output: List[BindingTypeLink],
@@ -1087,6 +786,16 @@ binding_type_link_output(
     if {
         node.kind == "let" or node.kind == "let-refutable" -> binding_type_link_children(node.children, output);
         node.kind == "lambda" -> lambda_binding_type_links(node.children, output);
+        true -> output
+    }.
+
+@pure
+typed_pattern_type_link_output(
+    node: ProjectedExpressionNode,
+    output: List[BindingTypeLink],
+): List[BindingTypeLink] ->
+    if {
+        node.kind == "typed-pattern" -> [BindingTypeLink(node.start_byte, node.start_byte) | output];
         true -> output
     }.
 
@@ -1100,10 +809,7 @@ typed_pattern_type_links(
         [node | rest] ->
             typed_pattern_type_links(
                 concat_nodes(node.children, rest),
-                if {
-                    node.kind == "typed-pattern" -> [BindingTypeLink(declaration_offset = node.start_byte, source_offset = node.start_byte) | output];
-                    true -> output
-                },
+                typed_pattern_type_link_output(node, output),
             )
     }.
 
@@ -1308,7 +1014,8 @@ propagated_child(node: ProjectedExpressionNode, child_ids: List[Int]): Int ->
 @pure
 constraint_left(node: ProjectedExpressionNode, child_ids: List[Int]): Int ->
     if {
-        node.kind == "let" or node.kind == "let-refutable" -> child_id(child_ids, 2);
+        node.kind == "let-refutable" -> last_child_id(child_ids);
+        node.kind == "let" -> child_id(child_ids, 2);
         true -> propagated_child(node, child_ids)
     }.
 
@@ -1370,6 +1077,7 @@ string_constraint(
     child_ids: List[Int],
 ): TypeConstraintEvent ->
     if {
+        node.kind == "atom-literal" -> known_constraint(node, node_id, "Atom");
         node.kind == "string" -> known_constraint(node, node_id, "String");
         node.kind == "html-raw-block" -> known_constraint(node, node_id, "Html");
         true -> bool_constraint(node, node_id, child_ids)
@@ -1387,6 +1095,21 @@ float_constraint(
     }.
 
 @pure
+dynamic_call_node(node: ProjectedExpressionNode): Bool ->
+    if {
+        node.kind == "dynamic-call" -> true;
+        node.kind == "call" -> case node.children {
+            [callee | _arguments] ->
+                callee.text == ""
+                    or callee.text == "("
+                    or callee.kind == "group"
+                    or callee.kind == "tuple-or-group";
+            [] -> false
+        };
+        true -> false
+    }.
+
+@pure
 node_constraint(
     node: ProjectedExpressionNode,
     node_id: Int,
@@ -1399,7 +1122,7 @@ node_constraint(
     or node.kind == "atom"
     or node.kind == "constructor")
             and node.text == "Unit" -> known_constraint(node, node_id, "Unit");
-        node.kind == "dynamic-call" -> TypeConstraintEvent(
+        dynamic_call_node(node) -> TypeConstraintEvent(
             kind = "call-result",
             node_id = node_id,
             left_node = child_id(child_ids, 0),
@@ -1429,14 +1152,14 @@ propagate_child_constraint(
     ).
 
 @pure
-same_children_constraint(
+branch_children_constraint(
     node: ProjectedExpressionNode,
     node_id: Int,
     left: Int,
     right: Int,
 ): TypeConstraintEvent ->
     TypeConstraintEvent(
-        kind = "same",
+        kind = "branch-same",
         node_id = node_id,
         left_node = left,
         right_node = right,
@@ -1453,7 +1176,7 @@ remaining_branch_constraints(
     case child_ids {
         [] -> List[TypeConstraintEvent]();
         [child | rest] ->
-            [same_children_constraint(node, node_id, node_id, child) | remaining_branch_constraints(node, node_id, rest)]
+            [branch_children_constraint(node, node_id, node_id, child) | remaining_branch_constraints(node, node_id, rest)]
     }.
 
 @pure
@@ -1466,7 +1189,7 @@ branch_constraints_after_first(
     case child_ids {
         [] -> [propagate_child_constraint(node, node_id, first)];
         [second | rest] ->
-            [same_children_constraint(node, node_id, first, second) | remaining_branch_constraints(node, node_id, rest)]
+            [branch_children_constraint(node, node_id, first, second) | remaining_branch_constraints(node, node_id, rest)]
     }.
 
 @pure
@@ -1527,13 +1250,8 @@ number_children(
 number_node(node: ProjectedExpressionNode, node_id: Int): NumberedWalk ->
     let children = number_children(node.children, node_id + 1, List[NumberedExpressionNode](), List[Int]());
     NumberedWalk(
-        next_id = children.next_id,
-        value = NumberedExpressionNode(
-            node = node,
-            node_id = node_id,
-            child_ids = children.ids,
-            children_reversed = children.values_reversed,
-        ),
+        children.next_id,
+        NumberedExpressionNode(node, node_id, children.ids, children.values_reversed),
     ).
 
 @pure
@@ -1560,10 +1278,10 @@ prepend_numbered_events(
 walk_type(node: ProjectedExpressionNode, node_id: Int): TypeWalk ->
     let numbered = number_node(node, node_id);
     TypeWalk(
-        next_id = numbered.next_id,
-        node_id = node_id,
-        child_ids = numbered.value.child_ids,
-        events = prepend_numbered_events(numbered.value, List[TypeConstraintEvent]()),
+        numbered.next_id,
+        node_id,
+        numbered.value.child_ids,
+        prepend_numbered_events(numbered.value, List[TypeConstraintEvent]()),
     ).
 
 @pure
@@ -1779,15 +1497,17 @@ parameter_type_fact(
     value: ProjectedParameterTree,
     output: List[InferredTypeFact],
 ): List[InferredTypeFact] ->
-    case {value.pattern, value.annotation} {
-        {Some(pattern), Some(annotation)} ->
-            [InferredTypeFact(
-    0 - pattern.start_byte - 1,
-    Some(ProjectedTypeRender.render(annotation)),
-    pattern.start_byte,
-) | output];
+    when {
+        Some(parameter_node) <- value.pattern;
+        Some(annotation) <- value.annotation
+    } else {
         _ -> output
-    }.
+    };
+    [InferredTypeFact(
+    0 - parameter_node.start_byte - 1,
+    Some(ProjectedTypeRender.render(annotation)),
+    parameter_node.start_byte,
+) | output].
 
 @pure
 parameter_type_facts_at(
@@ -1833,11 +1553,13 @@ parameter_type_link(
     value: ProjectedParameterTree,
     output: List[BindingTypeLink],
 ): List[BindingTypeLink] ->
-    case {value.pattern, value.annotation} {
-        {Some(pattern), Some(_annotation)} ->
-            [BindingTypeLink(declaration_offset = pattern.start_byte, source_offset = pattern.start_byte) | output];
+    when {
+        Some(parameter_node) <- value.pattern;
+        Some(_annotation) <- value.annotation
+    } else {
         _ -> output
-    }.
+    };
+    [BindingTypeLink(parameter_node.start_byte, parameter_node.start_byte) | output].
 
 @pure
 parameter_type_links_at(

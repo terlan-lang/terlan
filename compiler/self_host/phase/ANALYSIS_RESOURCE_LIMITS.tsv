@@ -1,0 +1,10 @@
+# Current limits for terlan.self-host.analysis-resources-observation/v1.
+# Metric meanings are fixed by compiler/self_host/SCHEMAS.md.
+# metric	limit
+modules	1000
+tokens	10000000
+syntax-nodes	10000000
+type-constraints	10000000
+core-instructions	10000000
+actor-continuations	1000000
+native-bytes	536870912

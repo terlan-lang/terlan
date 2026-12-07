@@ -74,7 +74,11 @@ create(excluded_identity: String, ttl_seconds: Int): String ->
  */
 allocate(excluded_identity: String, ttl_seconds: Int, rotating: Bool, attempts: Int): String ->
     if {
-        attempts == 0 -> Effect.run(identity_failure());
+        attempts == 0 -> Effect.run(
+            Effect.fail[String, String](
+                "error[http.session.identity_collision]: could not allocate a distinct session identity",
+            ),
+        );
         true -> let identity = candidate(32);
         let accepted =
             if {
@@ -87,11 +91,6 @@ allocate(excluded_identity: String, ttl_seconds: Int, rotating: Bool, attempts: 
             true -> allocate(excluded_identity, ttl_seconds, rotating, attempts - 1)
         }
     }.
-
-identity_failure(): Effect[String] ->
-    Effect.fail(
-        "error[http.session.identity_collision]: could not allocate a distinct session identity",
-    ).
 
 candidate(byte_count: Int): String ->
     Base64.encode_url_unpadded_bytes(Entropy.bytes(byte_count)).

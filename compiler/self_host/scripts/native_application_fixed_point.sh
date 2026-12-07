@@ -11,6 +11,10 @@ stage3=$2
 evidence_file=$3
 shift 3
 sources=("$@")
+if [[ "$(realpath "$stage2")" == "$(realpath "$stage3")" ]]; then
+    printf 'native application fixed point requires distinct Stage 2 and Stage 3 compilers\n' >&2
+    exit 1
+fi
 script_directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 temporary_directory=$(mktemp -d "${TMPDIR:-/tmp}/terlan-native-app-fixed-point.XXXXXX")
 trap 'rm -rf "$temporary_directory"' EXIT
@@ -18,8 +22,14 @@ trap 'rm -rf "$temporary_directory"' EXIT
 stage2_object="$temporary_directory/stage2-application.o"
 stage3_object="$temporary_directory/stage3-application.o"
 
-"$script_directory/native_application_stage.sh" "$stage2" "$stage2_object" "${sources[@]}"
-"$script_directory/native_application_stage.sh" "$stage3" "$stage3_object" "${sources[@]}"
+"$script_directory/native_application_stage.sh" "$stage2" "$stage2_object" "${sources[@]}" &
+stage2_pid=$!
+"$script_directory/native_application_stage.sh" "$stage3" "$stage3_object" "${sources[@]}" &
+stage3_pid=$!
+compile_status=0
+wait "$stage2_pid" || compile_status=1
+wait "$stage3_pid" || compile_status=1
+test "$compile_status" -eq 0
 
 stage2_digest=$(sha256sum "$stage2_object" | cut -d' ' -f1)
 stage3_digest=$(sha256sum "$stage3_object" | cut -d' ' -f1)
@@ -39,7 +49,8 @@ corpus_digest=$(
 mkdir -p "$(dirname "$evidence_file")"
 evidence_tmp="$temporary_directory/evidence.txt"
 {
-    printf 'schema=terlan.self-host.native-application-fixed-point/v1\n'
+    printf 'schema=terlan.self-host.native-application-fixed-point/v2\n'
+    printf 'independent_compiler_paths=true\n'
     printf 'corpus_sha256=%s\n' "$corpus_digest"
     printf 'source_count=%d\n' "${#sources[@]}"
     printf 'stage2_sha256=%s\n' "$stage2_digest"

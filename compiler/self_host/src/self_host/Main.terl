@@ -3,9 +3,10 @@
  */
 module self_host.Main.
 
+import self_host.SelfHostMainFrontend.{analyze_file, ensure_directory, frontend_file, report_false, report_unit, write_exact_or_print}.
 import self_host.SelfHostParallelBackendDriver.{BackendWorkerJob}.
 import self_host.SelfHostParallelInterfaceDriver.{InterfaceWorkerJob}.
-import self_host.{CanonicalLexer, ConcreteSyntaxEvidence, Evidence, ParserErrorEvidence, ProductionEvidencePipeline, ProjectedActorInterfaceCatalog, ProjectedBackendEvidence, ProjectedBodyEvidence, ProjectedFragmentEvidence, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedParityEvidence, ProjectedParserEvidence, ProjectedSemanticEvidence, ProjectedSignatureEvidence, ProjectedStageEvidence, ProjectedTokenEvidence, SelfHostActorProfileCatalog, SelfHostBootstrapTool, SelfHostCompilerTraceTool, SelfHostConvergenceMaterialize, SelfHostCoreOptimizeEvidenceTool, SelfHostDocumentationTool, SelfHostFormatterTool, SelfHostLintAuthorityPipeline, SelfHostLintAuthorityTool, SelfHostLintParityTool, SelfHostLintTool, SelfHostPackageBuild, SelfHostParallelBackendDriver, SelfHostParallelBackendProcessDriver, SelfHostParallelInterfaceDriver, SelfHostPath, SelfHostSeedStage, SelfHostSourceClosure, TokenEvidence}.
+import self_host.{CanonicalLexer, ConcreteSyntaxEvidence, Evidence, ParserErrorEvidence, ProductionEvidencePipeline, ProjectedActorInterfaceCatalog, ProjectedBackendCatalog, ProjectedBackendEvidence, ProjectedBodyEvidence, ProjectedFragmentEvidence, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedParityEvidence, ProjectedParserEvidence, ProjectedSemanticEvidence, ProjectedSignatureEvidence, ProjectedStageEvidence, ProjectedTokenEvidence, SelfHostActorProfileCatalog, SelfHostAnalysisResourcesTool, SelfHostBootstrapTool, SelfHostCompatibilityAuthorityTool, SelfHostCompilerTraceTool, SelfHostConvergenceMaterialize, SelfHostCoreOptimizeEvidenceTool, SelfHostDocumentationTool, SelfHostExclusionAuthorityTool, SelfHostFormatterTool, SelfHostLintAuthorityPipeline, SelfHostLintAuthorityTool, SelfHostLintParityTool, SelfHostLintTool, SelfHostNormalPathAuthorityTool, SelfHostPackageBuild, SelfHostPackageCache, SelfHostParallelBackendDriver, SelfHostParallelBackendProcessDriver, SelfHostParallelInterfaceDriver, SelfHostPath, SelfHostRegressionCorpusTool, SelfHostRuntimeProfileCatalog, SelfHostSeedStage, SelfHostSourceClosure, SelfHostTrustedBaseTool, TokenEvidence}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -15,257 +16,7 @@ import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.Arguments.
 
-some_string(value: String): Option[String] ->
-    Some(value).
-
-none_string(): Option[String] ->
-    None.
-
-ensure_directory(path: String): Bool ->
-    if {
-        path == "" -> true;
-        true -> create_directory(path)
-    }.
-
-create_directory(path: String): Bool ->
-    case Directory.create_all(path) {
-        Ok(_unit) -> true;
-        Err(_reason) -> false
-    }.
-
-normalize_string_option(value: Option[String]): Option[String] ->
-    case value {
-        Some(text) -> some_string(text);
-        None -> none_string()
-    }.
-
-write_or_print(output: Option[String], rendered: String): Bool ->
-    case output {
-        None -> print_true(rendered);
-        Some(path) -> write_or_print_path(path, rendered)
-    }.
-
-print_true(rendered: String): Bool ->
-    let _printed = println(rendered);
-    true.
-
-write_or_print_path(path: String, rendered: String): Bool ->
-    if {
-        not ensure_directory(SelfHostPath.parent(path)) -> false;
-        true -> write_text_or_report(path, String.append(rendered, "\n"))
-    }.
-
-write_exact_or_print(output: Option[String], rendered: String): Bool ->
-    case output {
-        None -> print_true(rendered);
-        Some(path) -> write_exact_or_print_path(path, rendered)
-    }.
-
-write_exact_or_print_path(path: String, rendered: String): Bool ->
-    if {
-        not ensure_directory(SelfHostPath.parent(path)) -> false;
-        true -> write_text_or_report(path, rendered)
-    }.
-
-write_text_or_report(path: String, rendered: String): Bool ->
-    case File.write_text(path, rendered) {
-        Ok(_unit) -> true;
-        Err(reason) -> report_false(reason.message)
-    }.
-
-report_false(message: String): Bool ->
-    let _reported = eprintln(message);
-    false.
-
-report_unit(message: String): Unit ->
-    let _reported = eprintln(message);
-    Unit.
-
-pub analyze_file(input: String, output: Option[String]): Bool ->
-    case File.read_text(input) {
-        Err(reason) -> report_false(reason.message);
-        Ok(source) -> analyze_source(input, output, source)
-    }.
-
-analyze_source(input: String, output: Option[String], source: String): Bool ->
-    case Evidence.render(input, source) {
-        Err(reason) -> report_false(reason.message);
-        Ok(rendered) -> write_or_print(output, rendered)
-    }.
-
-pub frontend_file(mode: String, input: String, output: Option[String]): Bool ->
-    case File.read_text(input) {
-        Err(reason) -> report_false(reason.message);
-        Ok(source) -> frontend_source(mode, output, source)
-    }.
-
-frontend_source(mode: String, output: Option[String], source: String): Bool ->
-    frontend_semantic_mode(mode, output, source).
-
-frontend_semantic_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "semantic" -> write_semantic(output, source);
-        true -> frontend_semantic_full_mode(mode, output, source)
-    }.
-
-frontend_semantic_full_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "semantic-full" -> write_semantic_full(output, source);
-        true -> frontend_signatures_mode(mode, output, source)
-    }.
-
-frontend_signatures_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "signatures" -> write_signatures(output, source);
-        true -> frontend_bodies_mode(mode, output, source)
-    }.
-
-frontend_bodies_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "bodies" -> write_bodies(output, source);
-        true -> frontend_diagnostics_mode(mode, output, source)
-    }.
-
-frontend_diagnostics_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "frontend-diagnostics" -> write_frontend_diagnostic(output, source);
-        true -> frontend_backend_mode(mode, output, source)
-    }.
-
-frontend_backend_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "backend" -> write_backend(output, source);
-        true -> frontend_backend_diagnostics_mode(mode, output, source)
-    }.
-
-frontend_backend_diagnostics_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "backend-diagnostics" -> write_backend_diagnostics(output, source);
-        true -> frontend_fragment_mode(mode, output, source)
-    }.
-
-frontend_fragment_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "expression" or mode == "pattern" or mode == "type" -> write_fragment(mode, output, source);
-        true -> frontend_tokens_mode(mode, output, source)
-    }.
-
-frontend_tokens_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "tokens" -> write_tokens(output, source);
-        true -> frontend_parser_mode(mode, output, source)
-    }.
-
-frontend_parser_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "parser" -> write_parser(output, source);
-        true -> frontend_concrete_mode(mode, output, source)
-    }.
-
-frontend_concrete_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "concrete" -> write_concrete(output, source);
-        true -> frontend_errors_mode(mode, output, source)
-    }.
-
-frontend_errors_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "errors" -> write_rendered(output, parser_error_option(source));
-        true -> frontend_parity_mode(mode, output, source)
-    }.
-
-frontend_parity_mode(mode: String, output: Option[String], source: String): Bool ->
-    if {
-        mode == "parity" -> write_rendered(output, parity_option(source));
-        true -> report_false("self-host frontend evidence generation failed")
-    }.
-
-write_semantic(output: Option[String], source: String): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    write_exact_or_print(output, ProjectedSemanticEvidence.common(frontend)).
-
-write_semantic_full(output: Option[String], source: String): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    write_exact_or_print(output, ProjectedSemanticEvidence.supplemental(frontend)).
-
-write_signatures(output: Option[String], source: String): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    write_exact_or_print(output, ProjectedSignatureEvidence.details(frontend.signatures)).
-
-write_bodies(output: Option[String], source: String): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    write_exact_or_print(output, ProjectedBodyEvidence.document(frontend.bodies)).
-
-write_frontend_diagnostic(output: Option[String], source: String): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    write_exact_or_print(output, frontend_diagnostic(frontend.valid, frontend.message)).
-
-write_backend(output: Option[String], source: String): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    write_rendered(output, ProjectedBackendEvidence.document(frontend, "terlan-vm")).
-
-write_backend_diagnostics(output: Option[String], source: String): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    write_exact_or_print(output, ProjectedBackendEvidence.diagnostics(frontend, "terlan-vm")).
-
-write_fragment(mode: String, output: Option[String], source: String): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    write_rendered(
-        output,
-        ProjectedFragmentEvidence.document(mode, source, lexed.valid, lexed.tokens),
-    ).
-
-write_tokens(output: Option[String], source: String): Bool ->
-    write_exact_or_print(output, TokenEvidence.authority_document(source)).
-
-write_parser(output: Option[String], source: String): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    write_exact_or_print(output, ProjectedParserEvidence.document(frontend.surface)).
-
-write_concrete(output: Option[String], source: String): Bool ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    write_exact_or_print(output, ConcreteSyntaxEvidence.document(frontend.concrete)).
-
-frontend_diagnostic(valid: Bool, message: String): String ->
-    if {
-        valid -> "valid";
-        true -> message
-    }.
-
-parser_error_option(source: String): Option[String] ->
-    let lexed = CanonicalLexer.lex(source);
-    case ParserErrorEvidence.encode(source, lexed.tokens) {
-        Ok(text) -> some_string(text);
-        Err(_) -> none_string()
-    }.
-
-parity_option(source: String): Option[String] ->
-    let lexed = CanonicalLexer.lex(source);
-    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    let syntax_valid =
-        frontend.concrete.valid
-            and frontend.surface.valid
-            and frontend.signatures.valid
-            and frontend.bodies.valid;
-    case ProjectedParityEvidence.encode_with_validity(frontend.backend, syntax_valid) {
-        Ok(text) -> some_string(text);
-        Err(_) -> none_string()
-    }.
-
-write_rendered(output: Option[String], rendered: Option[String]): Bool ->
-    case rendered {
-        Some(text) -> write_exact_or_print(output, text);
-        None -> report_false("self-host frontend evidence generation failed")
-    }.
+import type self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
 
 pub main(): Unit ->
     main_argument(Arguments.get(0)).
@@ -314,7 +65,9 @@ main_stage_layer_mode(mode: String): Unit ->
 
 main_stage_complete_mode(mode: String): Unit ->
     if {
+        mode == "hardening-evidence" -> main_hardening_evidence();
         mode == "package-build" -> main_package_build();
+        mode == "stage-complete-batch" -> main_stage_complete_batch();
         mode == "stage-complete" -> main_stage_complete();
         true -> main_interface_unit_mode(mode)
     }.
@@ -334,12 +87,16 @@ main_interface_diagnostics_mode(mode: String): Unit ->
 main_backend_unit_mode(mode: String): Unit ->
     if {
         mode == "backend-unit" -> main_backend_unit();
+        mode == "backend-cache-units" -> main_backend_cache_units();
         mode == "actor-backend-unit" -> main_actor_backend_unit();
+        mode == "actor-backend-units" -> main_actor_backend_units();
+        mode == "runtime-profile-units" -> main_runtime_profile_units();
         mode == "interface-units" -> main_interface_units();
         mode == "backend-units" -> main_backend_units();
         mode == "parallel-interface-units" -> main_parallel_interface_units();
         mode == "parallel-backend-units" -> main_parallel_backend_process_units();
         mode == "actor-parallel-backend-units" -> main_parallel_backend_units();
+        mode == "tooling-units" -> main_tooling_units();
         mode == "lint-unit" -> main_lint_unit();
         mode == "lint-fix-unit" -> main_lint_fix_unit();
         mode == "lint-parity-unit" -> main_lint_parity_unit();
@@ -349,8 +106,39 @@ main_backend_unit_mode(mode: String): Unit ->
         mode == "doc-unit" -> main_doc_unit();
         mode == "format-unit" -> main_format_unit();
         mode == "trace-unit" -> main_trace_unit();
+        mode == "optimizer-artifacts" -> main_optimizer_artifacts();
+        mode == "optimizer-cross-target" -> main_optimizer_cross_target();
         mode == "optimizer-evidence" -> main_optimizer_evidence();
         true -> main_seed_stage_mode(mode)
+    }.
+
+main_optimizer_artifacts(): Unit ->
+    case {Arguments.get(1), Arguments.get(2), Arguments.get(3)} {
+        {Some(source), Some(interfaces), Some(output)} ->
+            let _completed = ProjectedBackendCatalog.write_optimizer_artifacts(source, interfaces, output);
+            Unit;
+        _ ->
+            report_unit(
+                "usage: terlan-self-host optimizer-artifacts <source.terl> <interfaces.manifest> <artifact-root>",
+            )
+    }.
+
+main_optimizer_cross_target(): Unit ->
+    case {Arguments.get(1), Arguments.get(2), Arguments.get(3), Arguments.get(4), Arguments.get(5)} {
+        {Some(source), Some(interfaces), Some(target_a), Some(target_b), Some(output)} ->
+            let _completed =
+                ProjectedBackendCatalog.write_optimizer_cross_target(
+                    source,
+                    interfaces,
+                    target_a,
+                    target_b,
+                    output,
+                );
+            Unit;
+        _ ->
+            report_unit(
+                "usage: terlan-self-host optimizer-cross-target <source.terl> <interfaces.manifest> <target-a> <target-b> <artifact-root>",
+            )
     }.
 
 main_optimizer_evidence(): Unit ->
@@ -438,64 +226,64 @@ actor_backend_usage(): Unit ->
     ).
 
 main_actor_backend_unit(): Unit ->
-    when {
-        Some(source) <- Arguments.get(1)
-    } else {
-        None -> actor_backend_usage()
-    };
-    (when {
-    Some(interface_manifest) <- Arguments.get(2)
-} else {
-    None -> actor_backend_usage()
-};
-(when {
-    Some(actor_profile_manifest) <- Arguments.get(3)
-} else {
-    None -> actor_backend_usage()
-};
-(when {
-    Some(actor_dynamic_evidence_manifest) <- Arguments.get(4)
-} else {
-    None -> actor_backend_usage()
-};
-(when {
-    Some(core_output) <- Arguments.get(5)
-} else {
-    None -> actor_backend_usage()
-};
-(when {
-    Some(variant_output) <- Arguments.get(6)
-} else {
-    None -> actor_backend_usage()
-};
-(when {
-    Some(actor_output) <- Arguments.get(7)
-} else {
-    None -> actor_backend_usage()
-};
-(when {
-    Some(diagnostics_output) <- Arguments.get(8)
-} else {
-    None -> actor_backend_usage()
-};
-(when {
-    Some(completion_marker) <- Arguments.get(9)
-} else {
-    None -> actor_backend_usage()
-};
-(let _completed =
-    ProjectedActorInterfaceCatalog.write_actor_backend(
-        source,
-        interface_manifest,
-        actor_profile_manifest,
-        actor_dynamic_evidence_manifest,
-        core_output,
-        variant_output,
-        actor_output,
-        diagnostics_output,
-        completion_marker,
-    );
-Unit))))))))).
+    case {
+        Arguments.get(1),
+        Arguments.get(2),
+        Arguments.get(3),
+        Arguments.get(4),
+        Arguments.get(5),
+        Arguments.get(6),
+        Arguments.get(7),
+        Arguments.get(8),
+        Arguments.get(9),
+    } {
+        {Some(source), Some(interface_manifest), Some(actor_profile_manifest), Some(actor_dynamic_evidence_manifest), Some(core_output), Some(variant_output), Some(actor_output), Some(diagnostics_output), Some(completion_marker)} ->
+            let _completed =
+                ProjectedActorInterfaceCatalog.write_actor_backend(
+                    source,
+                    interface_manifest,
+                    actor_profile_manifest,
+                    actor_dynamic_evidence_manifest,
+                    core_output,
+                    variant_output,
+                    actor_output,
+                    diagnostics_output,
+                    completion_marker,
+                );
+            Unit;
+        _ -> actor_backend_usage()
+    }.
+
+main_runtime_profile_units(): Unit ->
+    case {Arguments.get(1), Arguments.get(2)} {
+        {Some(interface_manifest), Some(jobs_manifest)} ->
+            if {
+                SelfHostRuntimeProfileCatalog.write_batch(interface_manifest, jobs_manifest) -> Unit;
+                true -> report_unit("runtime profile batch failed")
+            };
+        _ ->
+            report_unit(
+                "usage: terlan-self-host runtime-profile-units <interfaces.manifest> <jobs.tsv>",
+            )
+    }.
+
+main_actor_backend_units(): Unit ->
+    case {Arguments.get(1), Arguments.get(2), Arguments.get(3), Arguments.get(4)} {
+        {Some(interface_manifest), Some(profile_manifest), Some(dynamic_manifest), Some(jobs_manifest)} ->
+            if {
+                ProjectedActorInterfaceCatalog.write_actor_backends(
+                    interface_manifest,
+                    profile_manifest,
+                    dynamic_manifest,
+                    jobs_manifest,
+                ) -> Unit;
+                true -> report_unit("actor backend batch failed")
+            };
+        _ ->
+            report_unit(
+                "usage: terlan-self-host actor-backend-units <interfaces.manifest> <actor-profiles.manifest> <actor-dynamic-evidence.manifest> <jobs.tsv>",
+            )
+    }.
 
 main_seed_stage_mode(mode: String): Unit ->
     if {
@@ -790,6 +578,81 @@ main_package_build(): Unit ->
         Some(worker) -> main_package_build_identity(worker)
     }.
 
+hardening_argument(index: Int): String ->
+    case Arguments.get(index) {
+        Some(value) -> value;
+        None -> ""
+    }.
+
+hardening_result(value: Bool): Unit ->
+    if {
+        value -> Unit;
+        true -> report_unit("self-hosted hardening evidence failed")
+    }.
+
+hardening_all(): Bool ->
+    when {
+        true <-
+            SelfHostAnalysisResourcesTool.write_manifest(
+                hardening_argument(1),
+                hardening_argument(2),
+            );
+        true <-
+            SelfHostCompatibilityAuthorityTool.write(
+                hardening_argument(3),
+                hardening_argument(4),
+                hardening_argument(5),
+            );
+        true <-
+            SelfHostExclusionAuthorityTool.write(
+                hardening_argument(6),
+                hardening_argument(7),
+                hardening_argument(8),
+            );
+        true <-
+            SelfHostRegressionCorpusTool.write(
+                hardening_argument(9),
+                hardening_argument(10),
+                hardening_argument(11),
+            );
+        true <- SelfHostTrustedBaseTool.write(hardening_argument(12), hardening_argument(13))
+    } else {
+        _ -> false
+    };
+    SelfHostNormalPathAuthorityTool.write(hardening_argument(14), hardening_argument(15)).
+
+main_hardening_evidence(): Unit ->
+    hardening_result(hardening_all()).
+
+run_stage_complete_batch_lines(lines: List[String]): Unit ->
+    case lines {
+        [] -> Unit;
+        [line | rest] ->
+            let normalized = String.trim(line);
+            if {
+                normalized == "" -> run_stage_complete_batch_lines(rest);
+                true -> case String.split(normalized, "\t") {
+                    ["stage-complete", input, tokens, syntax, common, supplemental] ->
+                        let _completed = run_stage_complete(input, tokens, syntax, common, supplemental);
+                        run_stage_complete_batch_lines(rest);
+                    _ ->
+                        report_unit(
+                            String.concat(["invalid stage-complete batch row: ", normalized]),
+                        )
+                }
+            }
+    }.
+
+main_stage_complete_batch(): Unit ->
+    case Arguments.get(1) {
+        None -> report_unit("usage: terlan-self-host stage-complete-batch <commands.tsv>");
+        Some(commands) ->
+            case File.read_text(commands) {
+                Err(reason) -> report_unit(reason.message);
+                Ok(source) -> run_stage_complete_batch_lines(String.split(source, "\n"))
+            }
+    }.
+
 run_stage_complete(
     input: String,
     tokens: String,
@@ -890,19 +753,16 @@ run_backend_unit(
     let _completed =
         ensure_directory(SelfHostPath.parent(output))
             and ensure_directory(SelfHostPath.parent(diagnostics))
-            and ProjectedInterfaceCatalog.write_backend(input, interface_manifest, output, diagnostics);
+            and ProjectedBackendCatalog.write_backend(input, interface_manifest, output, diagnostics);
     Unit.
 
-run_backend_units(
-    index: Int,
-    catalog: self_host.ProjectedInterfaceCatalog.InterfaceCatalog,
-): Bool ->
+run_backend_units(index: Int, catalog: InterfaceCatalog): Bool ->
     case {Arguments.get(index), Arguments.get(index + 1), Arguments.get(index + 2)} {
         {Some(input), Some(output), Some(diagnostics)} ->
             let completed =
                 ensure_directory(SelfHostPath.parent(output))
                     and ensure_directory(SelfHostPath.parent(diagnostics))
-                    and ProjectedInterfaceCatalog.write_backend_catalog(input, catalog, output, diagnostics);
+                    and ProjectedBackendCatalog.write_backend_catalog(input, catalog, output, diagnostics);
             let remaining = run_backend_units(index + 3, catalog);
             completed and remaining;
         {None, None, None} -> true;
@@ -918,6 +778,43 @@ main_backend_units(): Unit ->
         None ->
             report_unit(
                 "usage: terlan-self-host backend-units <interfaces.manifest> [<source.terl> <output> <diagnostics>]...",
+            )
+    }.
+
+run_backend_cache_units(index: Int, catalog: InterfaceCatalog): Bool ->
+    case {
+        Arguments.get(index),
+        Arguments.get(index + 1),
+        Arguments.get(index + 2),
+        Arguments.get(index + 3),
+        Arguments.get(index + 4),
+    } {
+        {Some(input), Some(output), Some(diagnostics), Some(cache), Some(key)} ->
+            let completed =
+                ensure_directory(SelfHostPath.parent(output))
+                    and ensure_directory(SelfHostPath.parent(diagnostics))
+                    and ProjectedBackendCatalog.write_backend_catalog(input, catalog, output, diagnostics);
+            let published =
+                if {
+                    cache == "" and key == "" -> completed;
+                    cache != "" and key != "" -> completed and SelfHostPackageCache.publish_backend(cache, key, output);
+                    true -> false
+                };
+            let remaining = run_backend_cache_units(index + 5, catalog);
+            published and remaining;
+        {None, None, None, None, None} -> true;
+        _ -> false
+    }.
+
+main_backend_cache_units(): Unit ->
+    case Arguments.get(1) {
+        Some(interface_manifest) ->
+            let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+            let _completed = run_backend_cache_units(2, catalog);
+            Unit;
+        None ->
+            report_unit(
+                "usage: terlan-self-host backend-cache-units <interfaces.manifest> [<source.terl> <output> <diagnostics> <cache> <key>]...",
             )
     }.
 
@@ -940,7 +837,7 @@ parallel_interface_jobs(index: Int): Result[List[InterfaceWorkerJob], String] ->
                 not ensure_directory(SelfHostPath.parent(output)) -> Err("cannot create parallel interface output directory");
                 true -> case parallel_interface_jobs(index + 3) {
                     Err(reason) -> Err(reason);
-                    Ok(rest) -> Ok([InterfaceWorkerJob(identity, input, output) | rest])
+                    Ok(rest) -> Ok([InterfaceWorkerJob(identity, input, output, "") | rest])
                 }
             };
         {None, None, None} -> Ok(List[InterfaceWorkerJob]());
@@ -981,7 +878,10 @@ parallel_backend_jobs(index: Int): Result[List[BackendWorkerJob], String] ->
                     or not ensure_directory(SelfHostPath.parent(diagnostics)) -> Err("cannot create parallel backend output directories");
                 true -> case parallel_backend_jobs(index + 4) {
                     Err(reason) -> Err(reason);
-                    Ok(rest) -> Ok([BackendWorkerJob(identity, input, output, diagnostics) | rest])
+                    Ok(rest) ->
+                        Ok(
+                            [BackendWorkerJob(identity, input, output, diagnostics, None, None) | rest],
+                        )
                 }
             };
         {None, None, None, None} -> Ok(List[BackendWorkerJob]());
@@ -1035,6 +935,43 @@ main_parallel_backend_process_units(): Unit ->
                     worker_limit,
                 ) -> Unit;
                 true -> report_unit("parallel backend compilation failed")
+            }
+    }.
+
+run_tooling_job(fields: List[String]): Bool ->
+    case fields {
+        ["format", source, formatted, diagnostics, marker] ->
+            SelfHostFormatterTool.write(source, formatted, diagnostics, marker);
+        ["lint", source, diagnostics, marker] ->
+            SelfHostLintTool.write(source, diagnostics, marker);
+        ["lint-fix", source, fixed, marker] -> SelfHostLintTool.write_fixed(source, fixed, marker);
+        ["doc", source, markdown, diagnostics, marker] ->
+            SelfHostDocumentationTool.write(source, markdown, diagnostics, marker);
+        _ -> false
+    }.
+
+run_tooling_lines(lines: List[String]): Bool ->
+    case lines {
+        [] -> true;
+        [line | rest] ->
+            let normalized = String.trim(line);
+            if {
+                normalized == "" or String.starts_with(normalized, "#") -> run_tooling_lines(rest);
+                true -> let completed = run_tooling_job(String.split(normalized, "\t"));
+                let remaining = run_tooling_lines(rest);
+                completed and remaining
+            }
+    }.
+
+main_tooling_units(): Unit ->
+    case Arguments.get(1) {
+        None -> report_unit("usage: terlan-self-host tooling-units <jobs.tsv>");
+        Some(manifest) ->
+            case File.read_text(manifest) {
+                Err(_) -> report_unit("cannot read tooling unit manifest");
+                Ok(body) ->
+                    let _completed = run_tooling_lines(String.split(body, "\n"));
+                    Unit
             }
     }.
 

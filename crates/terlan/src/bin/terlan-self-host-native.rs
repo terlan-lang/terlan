@@ -4,8 +4,6 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use terlan::self_host_ir::BackendEnvelope;
-
 fn usage(program: &str) -> String {
     format!("usage: {program} <core-ir.json> <variant-ir.json> <actor-ir.json> <output.o>")
 }
@@ -32,8 +30,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|error| format!("failed to read `{}`: {error}", variant_input.display()))?;
     let actor_source = fs::read_to_string(&actor_input)
         .map_err(|error| format!("failed to read `{}`: {error}", actor_input.display()))?;
-    let envelope = serde_json::from_str::<BackendEnvelope>(&core_source)
-        .map_err(|error| format!("invalid self-host ABI-1 JSON: {error}"))?;
+    let envelope = terlan::self_host_ir::decode_and_validate(&core_source)
+        .map_err(|error| format!("invalid self-host ABI-1 request: {error}"))?;
     let object = terlan::self_host_native_backend::emit_typed_actor_object(
         &envelope,
         &variant_source,

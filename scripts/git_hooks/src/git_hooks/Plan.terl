@@ -46,6 +46,7 @@ pub negative_api(paths: List[String]): Bool ->
     syntax_authority(paths)
         or compiler(paths)
         or stdlib_negative_api_source(paths)
+        or affected(paths, "tests/std/negative/", "")
         or affected(paths, "scripts/self_validation/StdlibValidation.terls", "")
         or affected(paths, "scripts/self_validation/StdlibValidationMain.terl", "").
 

@@ -16,17 +16,19 @@ use control_flow::*;
 #[path = "self_host_adapter/generic_specialization.rs"]
 mod generic_specialization;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use crate::runtime::native_image::managed::{
-    encode_binary_literal, encode_closure_allocation, encode_list_concat_operation,
-    encode_list_empty_operation, encode_list_first_option_operation,
-    encode_list_is_empty_operation, encode_list_length_operation,
-    encode_list_rest_option_operation, encode_list_subtract_operation,
-    encode_managed_value_equal_operation, managed_binary_semantic_id, managed_bytes_semantic_id,
-    managed_string_semantic_id, ManagedClosureDescriptor,
+    encode_binary_literal, encode_bytes_from_list_operation, encode_closure_allocation,
+    encode_list_concat_operation, encode_list_empty_operation, encode_list_first_option_operation,
+    encode_list_from_elements_operation, encode_list_is_empty_operation,
+    encode_list_length_operation, encode_list_rest_option_operation,
+    encode_list_subtract_operation, encode_managed_value_equal_operation,
+    encode_map_from_entry_list_operation, encode_string_append_operation,
+    managed_binary_semantic_id, managed_bytes_semantic_id, managed_string_semantic_id,
+    ManagedClosureDescriptor,
 };
 use crate::self_host_ir::ABI_MINOR;
 use crate::self_host_ir::{
@@ -53,6 +55,7 @@ struct LocalFunction {
 pub(super) struct LocalStructField {
     pub(super) index: usize,
     pub(super) type_name: String,
+    pub(super) type_parameters: Vec<String>,
 }
 
 struct FunctionCatalog {
@@ -101,104 +104,9 @@ fn adapter_error(context: &str, message: impl AsRef<str>) -> String {
     )
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct FunctionParameterError {
-    message: &'static str,
-}
-
-fn split_function_parameters(source: &str) -> Result<Vec<&str>, FunctionParameterError> {
-    if source.trim().is_empty() {
-        return Ok(Vec::new());
-    }
-    let bytes = source.as_bytes();
-    let (mut round, mut square, mut brace) = (0usize, 0usize, 0usize);
-    let mut start = 0usize;
-    let mut values = Vec::new();
-    for (index, byte) in bytes.iter().copied().enumerate() {
-        match byte {
-            b'(' => round += 1,
-            b')' => round = round.saturating_sub(1),
-            b'[' => square += 1,
-            b']' => square = square.saturating_sub(1),
-            b'{' => brace += 1,
-            b'}' => brace = brace.saturating_sub(1),
-            b',' if round == 0 && square == 0 && brace == 0 => {
-                let value = source[start..index].trim();
-                if value.is_empty() {
-                    return Err(FunctionParameterError {
-                        message: "function parameter type is empty",
-                    });
-                }
-                values.push(value);
-                start = index + 1;
-            }
-            _ => {}
-        }
-    }
-    let value = source[start..].trim();
-    if value.is_empty() {
-        return Err(FunctionParameterError {
-            message: "function parameter type is empty",
-        });
-    }
-    values.push(value);
-    Ok(values)
-}
-
-fn native_function_type(type_name: &str) -> Result<Option<NativeType>, String> {
-    let source = type_name.trim();
-    let Some(arrow) = super::top_level_arrow(source) else {
-        return Ok(None);
-    };
-    let parameters = source[..arrow].trim();
-    let result = source[arrow + 2..].trim();
-    if parameters.len() < 2 || !parameters.starts_with('(') || !parameters.ends_with(')') {
-        return Err(adapter_error(
-            "function_type",
-            "function parameter types must be enclosed in parentheses",
-        ));
-    }
-    if result.is_empty() {
-        return Err(adapter_error(
-            "function_type",
-            "function result type is empty",
-        ));
-    }
-    let parameters = split_function_parameters(&parameters[1..parameters.len() - 1])
-        .map_err(|error| adapter_error("function_type", error.message))?
-        .into_iter()
-        .map(native_type)
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(Some(closure_type(&parameters, native_type(result)?)?))
-}
-
-fn native_type(type_name: &str) -> Result<NativeType, String> {
-    if let Some(native) = native_function_type(type_name)? {
-        return Ok(native);
-    }
-    if let Some(native) = super::self_host_managed_layouts::native_type(type_name)? {
-        return Ok(native);
-    }
-    match type_name {
-        "Unit" => Ok(NativeType::Unit),
-        "Int" => Ok(NativeType::Int),
-        "Float" => Ok(NativeType::Float),
-        "Bool" => Ok(NativeType::Bool),
-        "Atom" => Ok(NativeType::Atom),
-        "String" => Ok(NativeType::StringRef),
-        "Bytes" => Ok(NativeType::BytesRef),
-        "Binary" => Ok(NativeType::BinaryRef),
-        "" | "Dynamic" => Err(adapter_error(
-            "type",
-            format!("unresolved or dynamic type `{type_name}` cannot enter direct native lowering"),
-        )),
-        other => Err(adapter_error(
-            "type",
-            format!("managed type `{other}` does not yet have an ABI-1 layout adapter"),
-        )),
-    }
-}
-
+#[path = "self_host_adapter/type_parsing.rs"]
+mod type_parsing;
+use type_parsing::*;
 #[cfg(test)]
 #[path = "self_host_adapter_map_construct_test.rs"]
 mod map_construct_tests;
@@ -472,6 +380,7 @@ fn application_catalog(envelopes: &[BackendEnvelope]) -> Result<FunctionCatalog,
                         LocalStructField {
                             index,
                             type_name: type_name.clone(),
+                            type_parameters: layout.type_parameters.clone(),
                         },
                     )
                     .is_some()
@@ -977,7 +886,11 @@ fn lower_self_hosted_application_with_variants(
         .as_ref()
         .map(crate::self_host_variant_ir::VariantCatalog::canonical_owners)
         .unwrap_or_default();
-    let envelopes = generic_specialization::specialize_application(envelopes, &variant_nominals)?;
+    let envelopes = generic_specialization::specialize_application(
+        envelopes,
+        &variant_nominals,
+        variants.as_ref(),
+    )?;
     let mut identities = application_catalog(&envelopes)?;
     identities.variants = variants;
     envelopes

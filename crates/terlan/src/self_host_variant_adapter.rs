@@ -40,6 +40,15 @@ fn type_base(value: &str) -> &str {
     base.rsplit('.').next().unwrap_or(base)
 }
 
+fn constructor_base(value: &str) -> &str {
+    value
+        .trim()
+        .trim_start_matches('.')
+        .rsplit('.')
+        .next()
+        .unwrap_or(value)
+}
+
 fn descriptor(subject_type: &str, resolved: ResolvedVariantLayout) -> ManagedVariantDescriptor {
     ManagedVariantDescriptor {
         canonical_type: subject_type.trim().to_owned(),
@@ -59,7 +68,7 @@ pub fn resolve_pattern(
 ) -> Result<ManagedVariantDescriptor, VariantResolutionError> {
     let owner = type_base(subject_type);
     catalog
-        .resolve(owner, constructor, subject_type)
+        .resolve(owner, constructor_base(constructor), subject_type)
         .map(|resolved| descriptor(subject_type, resolved))
 }
 
@@ -71,7 +80,7 @@ pub fn resolve_construction(
 ) -> Result<ManagedVariantDescriptor, VariantResolutionError> {
     let owner = type_base(result_type);
     catalog
-        .resolve(owner, constructor, result_type)
+        .resolve(owner, constructor_base(constructor), result_type)
         .map(|resolved| descriptor(result_type, resolved))
 }
 

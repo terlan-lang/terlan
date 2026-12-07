@@ -3,9 +3,10 @@
  */
 module self_host.CanonicalSurface.
 
-import self_host.CanonicalToken.{CanonicalLexError}.
+import self_host.CanonicalToken.{CanonicalLexError, CanonicalLexOutput}.
 import self_host.Syntax.{LexicalParseError, ParseError, SurfaceDeclaration, SurfaceModule, SyntaxSpan, UnterminatedDeclaration}.
-import self_host.{CanonicalLexer, Parser, TokenContext, TokenSegment, TokenSegmenter}.
+import self_host.TokenSegment.{TokenSegment, TokenSegments}.
+import self_host.{CanonicalLexer, Parser, TokenContext, TokenSegmenter}.
 import std.collections.List.
 import std.core.{Int, String}.
 
@@ -60,48 +61,61 @@ boundary_errors(valid: Bool, start_byte: Int, end_byte: Int): List[ParseError] -
         ]
     }.
 
+@pure
+finish_surface(
+    source: String,
+    lexical: CanonicalLexOutput,
+    segmented: TokenSegments,
+    parsed: SurfaceModule,
+    body_declarations: List[SurfaceDeclaration],
+    candidate_valid: Bool,
+): SurfaceModule ->
+    let lexical_failures = lexical_errors(lexical.errors);
+    let boundary_failures = boundary_errors(segmented.valid, segmented.unterminated_start_byte, source.byte_size());
+    let canonical_errors = append_errors(lexical_failures, boundary_failures);
+    let errors = append_errors(parsed.errors, canonical_errors);
+    SurfaceModule(
+        candidate_valid and parsed.valid and lexical.valid and segmented.valid,
+        parsed.name,
+        body_declarations,
+        errors,
+        span(0, source.byte_size()),
+    ).
+
+@pure
+parse_segmented(
+    source: String,
+    lexical: CanonicalLexOutput,
+    segmented: TokenSegments,
+): SurfaceModule ->
+    case segmented.segments {
+        [] ->
+            finish_surface(
+                source,
+                lexical,
+                segmented,
+                Parser.parse_surface(source),
+                List[SurfaceDeclaration](),
+                false,
+            );
+        [header | rest] ->
+            finish_surface(
+                source,
+                lexical,
+                segmented,
+                Parser.parse_surface(segment_text(source, header)),
+                declarations(source, rest),
+                true,
+            )
+    }.
+
+@pure
+parse_lexical(source: String, lexical: CanonicalLexOutput): SurfaceModule ->
+    parse_segmented(source, lexical, TokenSegmenter.split(TokenContext.project(lexical.tokens))).
+
 /**
  * Builds a surface module exclusively from canonical token boundaries.
  */
 @pure
 pub parse(source: String): SurfaceModule ->
-    let lexical = CanonicalLexer.lex(source);
-    let segmented = TokenSegmenter.split(TokenContext.project(lexical.tokens));
-    case segmented.segments {
-        [] ->
-            let fallback = Parser.parse_surface(source);
-            let lexical_failures = lexical_errors(lexical.errors);
-            let boundary_failures =
-                boundary_errors(
-                    segmented.valid,
-                    segmented.unterminated_start_byte,
-                    source.byte_size(),
-                );
-            let canonical_errors = append_errors(lexical_failures, boundary_failures);
-            let errors = append_errors(fallback.errors, canonical_errors);
-            SurfaceModule(
-                false,
-                fallback.name,
-                List[SurfaceDeclaration](),
-                errors,
-                span(0, source.byte_size()),
-            );
-        [header | rest] ->
-            let parsed_header = Parser.parse_surface(segment_text(source, header));
-            let lexical_failures = lexical_errors(lexical.errors);
-            let boundary_failures =
-                boundary_errors(
-                    segmented.valid,
-                    segmented.unterminated_start_byte,
-                    source.byte_size(),
-                );
-            let canonical_errors = append_errors(lexical_failures, boundary_failures);
-            let errors = append_errors(parsed_header.errors, canonical_errors);
-            SurfaceModule(
-                parsed_header.valid and lexical.valid and segmented.valid,
-                parsed_header.name,
-                declarations(source, rest),
-                errors,
-                span(0, source.byte_size()),
-            )
-    }.
+    parse_lexical(source, CanonicalLexer.lex(source)).

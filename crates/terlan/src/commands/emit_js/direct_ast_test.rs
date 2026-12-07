@@ -102,7 +102,7 @@ fn emit_core_module_with_direct_oxc_ast_handles_constructor_case() {
     let source = r#"module js_core_direct_constructor_case.
 
 pub constructor Box {
-    (value: Int, marker: Int): Dynamic -> {Atom["box"], value, marker}
+    (value: Int, marker: Int): Dynamic -> {box, value, marker}
 }.
 
 pub constructor Ready {
@@ -158,7 +158,7 @@ pub constructor Some {
 }.
 
 pub sum(): Int ->
-    let input = {7, {Atom["some"], 8}};
+    let input = {7, {some, 8}};
     case input {
         {first, Some(second)} -> first + second
     }.

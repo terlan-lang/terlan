@@ -24,11 +24,14 @@ pub struct ExportedSymbol {
     owner: Option[String],
     has_default: Bool,
     receiver_mutable: Bool,
+    pure: Bool,
+    variadic: Bool,
     type_parameters: List[String],
     parameter_types: List[Option[String]],
     return_type: Option[String],
     span: SyntaxSpan,
     record_fields: List[ExportedStructField],
+    included_types: List[String],
 }.
 
 pub constructor ExportedSymbol {
@@ -40,11 +43,14 @@ pub constructor ExportedSymbol {
             owner: owner,
             has_default: has_default,
             receiver_mutable: false,
+            pure: false,
+            variadic: false,
             type_parameters: type_parameters,
             parameter_types: parameter_types,
             return_type: return_type,
             span: span,
             record_fields: List[ExportedStructField](),
+            included_types: List[String](),
         };
 
     (name: String, arity: Int, class: DeclarationClass, owner: Option[String], has_default: Bool, receiver_mutable: Bool, type_parameters: List[String], parameter_types: List[Option[String]], return_type: Option[String], span: SyntaxSpan): ExportedSymbol ->
@@ -55,11 +61,14 @@ pub constructor ExportedSymbol {
             owner: owner,
             has_default: has_default,
             receiver_mutable: receiver_mutable,
+            pure: false,
+            variadic: false,
             type_parameters: type_parameters,
             parameter_types: parameter_types,
             return_type: return_type,
             span: span,
             record_fields: List[ExportedStructField](),
+            included_types: List[String](),
         };
 
     (name: String, arity: Int, class: DeclarationClass, owner: Option[String], has_default: Bool, receiver_mutable: Bool, type_parameters: List[String], parameter_types: List[Option[String]], return_type: Option[String], span: SyntaxSpan, record_fields: List[ExportedStructField]): ExportedSymbol ->
@@ -70,11 +79,68 @@ pub constructor ExportedSymbol {
             owner: owner,
             has_default: has_default,
             receiver_mutable: receiver_mutable,
+            pure: false,
+            variadic: false,
             type_parameters: type_parameters,
             parameter_types: parameter_types,
             return_type: return_type,
             span: span,
             record_fields: record_fields,
+            included_types: List[String](),
+        };
+
+    (name: String, arity: Int, class: DeclarationClass, owner: Option[String], has_default: Bool, receiver_mutable: Bool, type_parameters: List[String], parameter_types: List[Option[String]], return_type: Option[String], span: SyntaxSpan, record_fields: List[ExportedStructField], included_types: List[String]): ExportedSymbol ->
+        ExportedSymbol {
+            name: name,
+            arity: arity,
+            class: class,
+            owner: owner,
+            has_default: has_default,
+            receiver_mutable: receiver_mutable,
+            pure: false,
+            variadic: false,
+            type_parameters: type_parameters,
+            parameter_types: parameter_types,
+            return_type: return_type,
+            span: span,
+            record_fields: record_fields,
+            included_types: included_types,
+        };
+
+    (name: String, arity: Int, class: DeclarationClass, owner: Option[String], has_default: Bool, receiver_mutable: Bool, pure: Bool, type_parameters: List[String], parameter_types: List[Option[String]], return_type: Option[String], span: SyntaxSpan, record_fields: List[ExportedStructField], included_types: List[String]): ExportedSymbol ->
+        ExportedSymbol {
+            name: name,
+            arity: arity,
+            class: class,
+            owner: owner,
+            has_default: has_default,
+            receiver_mutable: receiver_mutable,
+            pure: pure,
+            variadic: false,
+            type_parameters: type_parameters,
+            parameter_types: parameter_types,
+            return_type: return_type,
+            span: span,
+            record_fields: record_fields,
+            included_types: included_types,
+        };
+
+    (name: String, arity: Int, class: DeclarationClass, owner: Option[String], has_default: Bool, receiver_mutable: Bool, pure: Bool, variadic: Bool, type_parameters: List[String], parameter_types: List[Option[String]], return_type: Option[String], span: SyntaxSpan, record_fields: List[ExportedStructField], included_types: List[String]): ExportedSymbol ->
+        ExportedSymbol {
+            name: name,
+            arity: arity,
+            class: class,
+            owner: owner,
+            has_default: has_default,
+            receiver_mutable: receiver_mutable,
+            pure: pure,
+            variadic: variadic,
+            type_parameters: type_parameters,
+            parameter_types: parameter_types,
+            return_type: return_type,
+            span: span,
+            record_fields: record_fields,
+            included_types: included_types,
         }
 }.
 

@@ -3,6 +3,7 @@
  */
 module self_host.SelfHostSourceClosure.
 
+import self_host.SelfHostExclusionAuthority.
 import std.collections.List.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.{Bool, String}.
@@ -57,9 +58,7 @@ contains(values: List[String], target: String): Bool ->
 
 @pure
 source_file(path: String): Bool ->
-    String.ends_with(path, ".terl")
-        and not String.ends_with(path, "Test.terl")
-        and not String.ends_with(path, "PropertyTest.terl").
+    SelfHostExclusionAuthority.source_file(path).
 
 @pure
 add_path(path: String, state: ClosureState): ClosureState ->

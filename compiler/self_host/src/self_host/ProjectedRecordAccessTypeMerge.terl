@@ -10,10 +10,11 @@ import self_host.ProjectedBodySyntax.{ProjectedBody}.
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.ProjectedFrontendSyntax.ProjectedFrontendModule.
 import self_host.ProjectedLocalSemanticSyntax.LocalSemanticResult.
+import self_host.ProjectedPatternPayloadTypes.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
 import self_host.Syntax.{StructDeclaration, TypeDeclaration}.
 import self_host.TypedModuleSyntax.StructPayload.
-import std.collections.List.
+import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
 
@@ -35,11 +36,37 @@ pub struct RecordLayoutType {
     name: String,
     qualified_name: String,
     fields: List[RecordFieldType],
+    type_parameters: List[String],
+    included_types: List[String],
 }.
 
 pub constructor RecordLayoutType {
     (name: String, qualified_name: String, fields: List[RecordFieldType]): RecordLayoutType ->
-        RecordLayoutType {name: name, qualified_name: qualified_name, fields: fields}
+        RecordLayoutType {
+            name: name,
+            qualified_name: qualified_name,
+            fields: fields,
+            type_parameters: List[String](),
+            included_types: List[String](),
+        };
+
+    (name: String, qualified_name: String, fields: List[RecordFieldType], included_types: List[String]): RecordLayoutType ->
+        RecordLayoutType {
+            name: name,
+            qualified_name: qualified_name,
+            fields: fields,
+            type_parameters: List[String](),
+            included_types: included_types,
+        };
+
+    (name: String, qualified_name: String, fields: List[RecordFieldType], type_parameters: List[String], included_types: List[String]): RecordLayoutType ->
+        RecordLayoutType {
+            name: name,
+            qualified_name: qualified_name,
+            fields: fields,
+            type_parameters: type_parameters,
+            included_types: included_types,
+        }
 }.
 
 struct RecordAccessSite {
@@ -68,6 +95,51 @@ struct NodeScan {
     sites: List[RecordAccessSite],
 }.
 
+struct RecordAccessIndex {
+    by_node: Map[Int, RecordAccessSite],
+    offsets: Map[Int, Bool],
+}.
+
+constructor RecordAccessIndex {
+    (by_node: Map[Int, RecordAccessSite], offsets: Map[Int, Bool]): RecordAccessIndex ->
+        RecordAccessIndex {by_node: by_node, offsets: offsets}
+}.
+
+struct RecordFactIndex {
+    by_node: Map[Int, InferredTypeFact],
+}.
+
+constructor RecordFactIndex {
+    (by_node: Map[Int, InferredTypeFact]): RecordFactIndex ->
+        RecordFactIndex {by_node: by_node}
+}.
+
+struct RecordLayoutIndex {
+    by_name: Map[String, List[RecordLayoutType]],
+}.
+
+constructor RecordLayoutIndex {
+    (by_name: Map[String, List[RecordLayoutType]]): RecordLayoutIndex ->
+        RecordLayoutIndex {by_name: by_name}
+}.
+
+pub struct RecordAccessPlan {
+    sites: List[RecordAccessSite],
+    site_index: RecordAccessIndex,
+    layouts: RecordLayoutIndex,
+    layout_depth: Int,
+}.
+
+constructor RecordAccessPlan {
+    (sites: List[RecordAccessSite], site_index: RecordAccessIndex, layouts: RecordLayoutIndex, layout_depth: Int): RecordAccessPlan ->
+        RecordAccessPlan {
+            sites: sites,
+            site_index: site_index,
+            layouts: layouts,
+            layout_depth: layout_depth,
+        }
+}.
+
 constructor NodeScan {
     (next_id: Int, sites: List[RecordAccessSite]): NodeScan ->
         NodeScan {next_id: next_id, sites: sites}
@@ -79,18 +151,26 @@ append[T](left: List[T], right: List[T]): List[T] ->
         [value | rest] -> [value | append(rest, right)]
     }.
 
+reverse_at[T](values: List[T], output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
+
+reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
+
+field_type(value: StructFieldSyntax): Option[String] ->
+    if {
+        value.annotation.valid -> Some(value.annotation.syntax.text);
+        true -> None
+    }.
+
 field_types(values: List[StructFieldSyntax]): List[RecordFieldType] ->
     case values {
         [] -> [];
         [value | rest] ->
-            [RecordFieldType(
-    value.name,
-    if {
-        value.annotation.valid -> Some(value.annotation.syntax.text);
-        true -> None
-    },
-    value.is_private,
-) | field_types(rest)]
+            [RecordFieldType(value.name, field_type(value), value.is_private) | field_types(rest)]
     }.
 
 layouts(module_name: String, values: List[BackendDeclaration]): List[RecordLayoutType] ->
@@ -103,6 +183,8 @@ layouts(module_name: String, values: List[BackendDeclaration]): List[RecordLayou
     layout.name,
     String.concat([module_name, ".", layout.name]),
     field_types(layout.fields),
+    layout.type_parameters,
+    layout.included_types,
 ) | layouts(module_name, rest)];
                 _ -> layouts(module_name, rest)
             }
@@ -127,6 +209,8 @@ interface_symbol_layouts(
     value.name,
     String.concat([module_name, ".", value.name]),
     interface_field_types(value.record_fields),
+    value.type_parameters,
+    value.included_types,
 ) | interface_symbol_layouts(module_name, rest)];
                 true -> interface_symbol_layouts(module_name, rest)
             }
@@ -142,22 +226,27 @@ interface_layouts(values: List[ModuleInterface]): List[RecordLayoutType] ->
             )
     }.
 
-scan_children(values: List[ProjectedExpressionNode], next_id: Int): NodeScan ->
+scan_children_at(
+    values: List[ProjectedExpressionNode],
+    next_id: Int,
+    output: List[RecordAccessSite],
+): NodeScan ->
     case values {
-        [] -> NodeScan(next_id, []);
+        [] -> NodeScan(next_id, output);
         [value | rest] ->
-            let current = scan_node(value, next_id);
-            let remaining = scan_children(rest, current.next_id);
-            NodeScan(remaining.next_id, append(current.sites, remaining.sites))
+            let current = scan_node_at(value, next_id, output);
+            scan_children_at(rest, current.next_id, current.sites)
     }.
 
-scan_node(value: ProjectedExpressionNode, node_id: Int): NodeScan ->
-    let nested = scan_children(value.children, node_id + 1);
-    if {
-        value.kind == "record-access" -> case value.children {
-            [source, type_name, field] ->
-                NodeScan(
-                    nested.next_id,
+scan_node_at(
+    value: ProjectedExpressionNode,
+    node_id: Int,
+    output: List[RecordAccessSite],
+): NodeScan ->
+    let current =
+        if {
+            value.kind == "record-access" -> case value.children {
+                [source, type_name, field] ->
                     [RecordAccessSite(
     node_id,
     value.start_byte,
@@ -165,60 +254,113 @@ scan_node(value: ProjectedExpressionNode, node_id: Int): NodeScan ->
     source.start_byte,
     type_name.text,
     field.text,
-) | nested.sites],
-                );
-            _ -> nested
+) | output];
+                _ -> output
+            };
+            value.kind == "field" -> case value.children {
+                [source] ->
+                    [RecordAccessSite(node_id, value.start_byte, node_id + 1, source.start_byte, "", value.text) | output];
+                _ -> output
+            };
+            true -> output
         };
-        value.kind == "field" -> case value.children {
-            [source] ->
-                NodeScan(
-                    nested.next_id,
-                    [RecordAccessSite(node_id, value.start_byte, node_id + 1, source.start_byte, "", value.text) | nested.sites],
-                );
-            _ -> nested
-        };
-        true -> nested
-    }.
+    scan_children_at(value.children, node_id + 1, current).
 
-body_scan(values: List[ProjectedBody], next_id: Int): NodeScan ->
+scan_node(value: ProjectedExpressionNode, node_id: Int): NodeScan ->
+    let scanned = scan_node_at(value, node_id, List[RecordAccessSite]());
+    NodeScan(scanned.next_id, reverse(scanned.sites)).
+
+body_scan_at(
+    values: List[ProjectedBody],
+    next_id: Int,
+    output: List[RecordAccessSite],
+): NodeScan ->
     case values {
-        [] -> NodeScan(next_id, []);
+        [] -> NodeScan(next_id, output);
         [value | rest] ->
             case value.expression.node {
                 Some(node) ->
-                    let current = scan_node(node, next_id);
-                    let remaining = body_scan(rest, current.next_id);
-                    NodeScan(remaining.next_id, append(current.sites, remaining.sites));
-                None -> body_scan(rest, next_id)
+                    let current = scan_node_at(node, next_id, output);
+                    body_scan_at(rest, current.next_id, current.sites);
+                None -> body_scan_at(rest, next_id, output)
             }
     }.
 
 body_sites(values: List[ProjectedBody]): List[RecordAccessSite] ->
-    body_scan(values, 0).sites.
+    let scanned = body_scan_at(values, 0, List[RecordAccessSite]());
+    reverse(scanned.sites).
 
-same_name_module_alias(name: String, value: RecordLayoutType): Bool ->
-    let suffix = String.concat([".", value.name]);
-    if {
-        not String.ends_with(value.qualified_name, suffix) -> false;
-        true -> let module_name =
-            String.utf8_slice(
-                value.qualified_name,
-                0,
-                String.byte_size(value.qualified_name) - String.byte_size(suffix),
-            );
-        String.ends_with(module_name, suffix) and module_name == name
+generic_base_name(value: String): String ->
+    case String.split(String.trim(value), "[") {
+        [base | _rest] -> String.trim(base);
+        [] -> ""
     }.
 
-layout_at(name: String, values: List[RecordLayoutType]): Option[RecordLayoutType] ->
+layout_alias(value: RecordLayoutType): Option[String] ->
+    let layout_name = generic_base_name(value.name);
+    let qualified_name = generic_base_name(value.qualified_name);
+    let suffix = String.concat([".", layout_name]);
+    if {
+        not String.ends_with(qualified_name, suffix) -> None;
+        true -> let module_name =
+            String.utf8_slice(
+                qualified_name,
+                0,
+                String.byte_size(qualified_name) - String.byte_size(suffix),
+            );
+        if {
+            String.ends_with(module_name, suffix) -> Some(module_name);
+            true -> None
+        }
+    }.
+
+prepend_layout(
+    name: String,
+    value: RecordLayoutType,
+    output: Map[String, List[RecordLayoutType]],
+): Map[String, List[RecordLayoutType]] ->
+    let values =
+        case output.get(name) {
+            None -> List[RecordLayoutType]();
+            Some(current) -> current
+        };
+    let _inserted = output.put(name, [value | values]);
+    output.
+
+index_layout_value(
+    value: RecordLayoutType,
+    output: Map[String, List[RecordLayoutType]],
+): Map[String, List[RecordLayoutType]] ->
+    let name = generic_base_name(value.name);
+    let qualified = generic_base_name(value.qualified_name);
+    let named = prepend_layout(name, value, output);
+    let qualified_indexed =
+        if {
+            qualified == name -> named;
+            true -> prepend_layout(qualified, value, named)
+        };
+    case layout_alias(value) {
+        Some(alias) where alias != name and alias != qualified ->
+            prepend_layout(alias, value, qualified_indexed);
+        _ -> qualified_indexed
+    }.
+
+index_layouts_at(
+    values: List[RecordLayoutType],
+    output: Map[String, List[RecordLayoutType]],
+): Map[String, List[RecordLayoutType]] ->
     case values {
-        [] -> None;
-        [value | rest] ->
-            if {
-                value.name == name
-                    or value.qualified_name == name
-                    or same_name_module_alias(name, value) -> Some(value);
-                true -> layout_at(name, rest)
-            }
+        [] -> output;
+        [value | rest] -> index_layout_value(value, index_layouts_at(rest, output))
+    }.
+
+index_layouts(values: List[RecordLayoutType]): RecordLayoutIndex ->
+    RecordLayoutIndex(index_layouts_at(values, Map[String, List[RecordLayoutType]]())).
+
+layout_at(name: String, index: RecordLayoutIndex): Option[RecordLayoutType] ->
+    case index.by_name.get(generic_base_name(name)) {
+        Some([value | _rest]) -> Some(value);
+        _ -> None
     }.
 
 private_field_name(name: String): Bool ->
@@ -240,27 +382,148 @@ field_at(name: String, values: List[RecordFieldType]): Option[RecordFieldType] -
             }
     }.
 
-field_visible(name: String, value: RecordFieldType): Bool ->
-    private_field_name(name) == value.is_private.
+layout_count(values: List[RecordLayoutType]): Int ->
+    case values {
+        [] -> 0;
+        [_value | rest] -> 1 + layout_count(rest)
+    }.
 
-site_at(
-    node_id: Int,
-    byte_offset: Int,
-    values: List[RecordAccessSite],
-): Option[RecordAccessSite] ->
+field_from_included_types(
+    included_types: List[String],
+    field_name: String,
+    index: RecordLayoutIndex,
+    remaining: Int,
+): Option[RecordFieldType] ->
+    case included_types {
+        [] -> None;
+        [included_type | rest] ->
+            case field_from_type(included_type, field_name, index, remaining) {
+                Some(field) -> Some(field);
+                None -> field_from_included_types(rest, field_name, index, remaining)
+            }
+    }.
+
+field_from_layout(
+    value: RecordLayoutType,
+    field_name: String,
+    index: RecordLayoutIndex,
+    remaining: Int,
+): Option[RecordFieldType] ->
+    case field_at(field_name, value.fields) {
+        Some(field) -> Some(field);
+        None ->
+            if {
+                remaining <= 0 -> None;
+                true -> field_from_included_types(value.included_types, field_name, index, remaining - 1)
+            }
+    }.
+
+field_from_type_at(
+    type_name: String,
+    field_name: String,
+    values: List[RecordLayoutType],
+    index: RecordLayoutIndex,
+    remaining: Int,
+): Option[RecordFieldType] ->
     case values {
         [] -> None;
         [value | rest] ->
+            case field_from_layout(value, field_name, index, remaining) {
+                Some(field) ->
+                    case field.type_name {
+                        None -> Some(field);
+                        Some(field_type_name) ->
+                            Some(
+                                RecordFieldType(
+                                    field.name,
+                                    Some(
+                                        ProjectedPatternPayloadTypes.instantiate_type(
+                                            value.type_parameters,
+                                            field_type_name,
+                                            type_name,
+                                        ),
+                                    ),
+                                    field.is_private,
+                                ),
+                            )
+                    };
+                None -> field_from_type_at(type_name, field_name, rest, index, remaining)
+            }
+    }.
+
+field_from_type(
+    type_name: String,
+    field_name: String,
+    index: RecordLayoutIndex,
+    remaining: Int,
+): Option[RecordFieldType] ->
+    case index.by_name.get(generic_base_name(type_name)) {
+        None -> None;
+        Some(values) -> field_from_type_at(type_name, field_name, values, index, remaining)
+    }.
+
+resolved_record_field(
+    type_name: String,
+    field_name: String,
+    index: RecordLayoutIndex,
+    layout_depth: Int,
+): Option[RecordFieldType] ->
+    field_from_type(type_name, field_name, index, layout_depth).
+
+field_visible(name: String, value: RecordFieldType): Bool ->
+    private_field_name(name) == value.is_private.
+
+index_record_sites(
+    values: List[RecordAccessSite],
+    by_node: Map[Int, RecordAccessSite],
+    offsets: Map[Int, Bool],
+): RecordAccessIndex ->
+    case values {
+        [] -> RecordAccessIndex(by_node, offsets);
+        [value | rest] ->
+            let _node = by_node.put(value.node_id, value);
+            let _offset = offsets.put(value.byte_offset, true);
+            index_record_sites(rest, by_node, offsets)
+    }.
+
+index_record_facts(
+    values: List[InferredTypeFact],
+    by_node: Map[Int, InferredTypeFact],
+): RecordFactIndex ->
+    case values {
+        [] -> RecordFactIndex(by_node);
+        [value | rest] ->
+            let selected =
+                case by_node.get(value.node_id) {
+                    None -> value;
+                    Some(current) ->
+                        when {
+                            None <- current.type_name;
+                            Some(_) <- value.type_name
+                        } else {
+                            _ -> current
+                        };
+                        value
+                };
+            let _node = by_node.put(value.node_id, selected);
+            index_record_facts(rest, by_node)
+    }.
+
+site_at(node_id: Int, byte_offset: Int, index: RecordAccessIndex): Option[RecordAccessSite] ->
+    case index.by_node.get(node_id) {
+        None -> None;
+        Some(value) ->
             if {
                 value.node_id == node_id and value.byte_offset == byte_offset -> Some(value);
-                true -> site_at(node_id, byte_offset, rest)
+                true -> None
             }
     }.
 
 resolved_field_type(
     site: RecordAccessSite,
-    record_layouts: List[RecordLayoutType],
-    facts: List[InferredTypeFact],
+    record_layouts: RecordLayoutIndex,
+    facts: RecordFactIndex,
+    layout_depth: Int,
 ): Option[String] ->
     let type_name =
         if {
@@ -269,8 +532,7 @@ resolved_field_type(
         };
     when {
         Some(name) <- type_name;
-        Some(layout) <- layout_at(name, record_layouts);
-        Some(field) <- field_at(site.field_name, layout.fields)
+        Some(field) <- resolved_record_field(name, site.field_name, record_layouts, layout_depth)
     } else {
         _ -> None
     };
@@ -279,94 +541,127 @@ resolved_field_type(
         true -> None
     }.
 
-fact_type(node_id: Int, byte_offset: Int, values: List[InferredTypeFact]): Option[String] ->
-    case values {
-        [] -> None;
-        [value | rest] ->
+fact_type(node_id: Int, byte_offset: Int, index: RecordFactIndex): Option[String] ->
+    case index.by_node.get(node_id) {
+        None -> None;
+        Some(value) ->
             if {
                 value.node_id == node_id
                     and value.byte_offset == byte_offset
                     and value.type_name != None -> value.type_name;
-                true -> fact_type(node_id, byte_offset, rest)
+                true -> None
             }
     }.
 
-merge_fact(
+has_site_fact(site: RecordAccessSite, index: RecordFactIndex): Bool ->
+    case index.by_node.get(site.node_id) {
+        None -> false;
+        Some(value) ->
+            if {
+                value.node_id == site.node_id and value.byte_offset == site.byte_offset -> true;
+                true -> false
+            }
+    }.
+
+resolve_site_facts(
+    values: List[RecordAccessSite],
+    record_layouts: RecordLayoutIndex,
+    facts: RecordFactIndex,
+    layout_depth: Int,
+): RecordFactIndex ->
+    case values {
+        [] -> facts;
+        [site | rest] ->
+            case resolved_field_type(site, record_layouts, facts, layout_depth) {
+                None -> resolve_site_facts(rest, record_layouts, facts, layout_depth);
+                Some(type_name) ->
+                    let by_node = facts.by_node;
+                    let _fact =
+                        by_node
+                            .put(
+                                site.node_id,
+                                InferredTypeFact(site.node_id, Some(type_name), site.byte_offset),
+                            );
+                    resolve_site_facts(rest, record_layouts, RecordFactIndex(by_node), layout_depth)
+            }
+    }.
+
+merge_resolved_fact(
     value: InferredTypeFact,
-    sites: List[RecordAccessSite],
-    record_layouts: List[RecordLayoutType],
-    facts: List[InferredTypeFact],
+    sites: RecordAccessIndex,
+    facts: RecordFactIndex,
 ): InferredTypeFact ->
     when {
-        Some(site) <- site_at(value.node_id, value.byte_offset, sites);
-        Some(type_name) <- resolved_field_type(site, record_layouts, facts)
+        Some(_site) <- site_at(value.node_id, value.byte_offset, sites);
+        Some(resolved) <- facts.by_node.get(value.node_id)
     } else {
         _ -> value
     };
-    InferredTypeFact(value.node_id, Some(type_name), value.byte_offset).
+    if {
+        resolved.node_id == value.node_id
+            and resolved.byte_offset == value.byte_offset
+            and resolved.type_name != None -> InferredTypeFact(value.node_id, resolved.type_name, value.byte_offset);
+        true -> value
+    }.
 
-merge_facts(
+merge_resolved_facts(
     values: List[InferredTypeFact],
-    sites: List[RecordAccessSite],
-    record_layouts: List[RecordLayoutType],
-    all: List[InferredTypeFact],
+    sites: RecordAccessIndex,
+    facts: RecordFactIndex,
 ): List[InferredTypeFact] ->
     case values {
         [] -> [];
         [value | rest] ->
-            [merge_fact(value, sites, record_layouts, all) | merge_facts(rest, sites, record_layouts, all)]
+            [merge_resolved_fact(value, sites, facts) | merge_resolved_facts(rest, sites, facts)]
     }.
 
-has_site_fact(site: RecordAccessSite, values: List[InferredTypeFact]): Bool ->
-    case values {
-        [] -> false;
-        [value | rest] ->
-            if {
-                value.node_id == site.node_id and value.byte_offset == site.byte_offset -> true;
-                true -> has_site_fact(site, rest)
-            }
-    }.
-
-missing_site_facts(
+missing_resolved_site_facts(
     values: List[RecordAccessSite],
-    record_layouts: List[RecordLayoutType],
-    facts: List[InferredTypeFact],
+    initial: RecordFactIndex,
+    resolved: RecordFactIndex,
 ): List[InferredTypeFact] ->
     case values {
         [] -> [];
         [site | rest] ->
-            case resolved_field_type(site, record_layouts, facts) {
-                None -> missing_site_facts(rest, record_layouts, facts);
-                Some(type_name) ->
-                    if {
-                        has_site_fact(site, facts) -> missing_site_facts(rest, record_layouts, facts);
-                        true -> [InferredTypeFact(site.node_id, Some(type_name), site.byte_offset) | missing_site_facts(rest, record_layouts, facts)]
-                    }
+            if {
+                has_site_fact(site, initial) -> missing_resolved_site_facts(rest, initial, resolved);
+                true -> case resolved.by_node.get(site.node_id) {
+                    None -> missing_resolved_site_facts(rest, initial, resolved);
+                    Some(fact) ->
+                        if {
+                            fact.node_id == site.node_id
+                                and fact.byte_offset == site.byte_offset
+                                and fact.type_name != None -> [fact | missing_resolved_site_facts(rest, initial, resolved)];
+                            true -> missing_resolved_site_facts(rest, initial, resolved)
+                        }
+                }
             }
-    }.
-
-site_count(values: List[RecordAccessSite]): Int ->
-    case values {
-        [] -> 0;
-        [_value | rest] -> 1 + site_count(rest)
     }.
 
 resolve_field_chains(
     facts: List[InferredTypeFact],
     sites: List[RecordAccessSite],
-    record_layouts: List[RecordLayoutType],
-    remaining: Int,
+    site_index: RecordAccessIndex,
+    record_layouts: RecordLayoutIndex,
+    layout_depth: Int,
 ): List[InferredTypeFact] ->
-    if {
-        remaining <= 0 -> facts;
-        true -> let replaced = merge_facts(facts, sites, record_layouts, facts);
-        let merged = append(replaced, missing_site_facts(sites, record_layouts, replaced));
-        resolve_field_chains(merged, sites, record_layouts, remaining - 1)
-    }.
+    let initial = index_record_facts(facts, Map[Int, InferredTypeFact]());
+    let resolved =
+        resolve_site_facts(
+            reverse(sites),
+            record_layouts,
+            index_record_facts(facts, Map[Int, InferredTypeFact]()),
+            layout_depth,
+        );
+    append(
+        merge_resolved_facts(facts, site_index, resolved),
+        missing_resolved_site_facts(sites, initial, resolved),
+    ).
 
 site_diagnostic(
     value: RecordAccessSite,
-    record_layouts: List[RecordLayoutType],
+    record_layouts: RecordLayoutIndex,
+    layout_depth: Int,
 ): Option[TypeConstraintDiagnostic] ->
     if {
         value.type_name == "" -> None;
@@ -379,8 +674,13 @@ site_diagnostic(
                         value.byte_offset,
                     ),
                 );
-            Some(layout) ->
-                case field_at(value.field_name, layout.fields) {
+            Some(_layout) ->
+                case resolved_record_field(
+                    value.type_name,
+                    value.field_name,
+                    record_layouts,
+                    layout_depth,
+                ) {
                     None ->
                         Some(
                             TypeConstraintDiagnostic(
@@ -419,49 +719,156 @@ site_diagnostic(
 
 site_diagnostics(
     values: List[RecordAccessSite],
-    record_layouts: List[RecordLayoutType],
+    record_layouts: RecordLayoutIndex,
+    layout_depth: Int,
 ): List[TypeConstraintDiagnostic] ->
     case values {
         [] -> [];
         [value | rest] ->
-            case site_diagnostic(value, record_layouts) {
-                None -> site_diagnostics(rest, record_layouts);
-                Some(diagnostic) -> [diagnostic | site_diagnostics(rest, record_layouts)]
+            case site_diagnostic(value, record_layouts, layout_depth) {
+                None -> site_diagnostics(rest, record_layouts, layout_depth);
+                Some(diagnostic) ->
+                    [diagnostic | site_diagnostics(rest, record_layouts, layout_depth)]
             }
-    }.
-
-site_offset(byte_offset: Int, values: List[RecordAccessSite]): Bool ->
-    case values {
-        [] -> false;
-        [value | rest] -> value.byte_offset == byte_offset or site_offset(byte_offset, rest)
     }.
 
 without_deferred_diagnostics(
     values: List[TypeConstraintDiagnostic],
-    sites: List[RecordAccessSite],
+    sites: RecordAccessIndex,
 ): List[TypeConstraintDiagnostic] ->
     case values {
         [] -> [];
         [value | rest] ->
             if {
-                value.code == "unknown-type-constraint" and site_offset(value.byte_offset, sites) -> without_deferred_diagnostics(rest, sites);
+                value.code == "unknown-type-constraint"
+                    and sites.offsets.get(value.byte_offset) != None -> without_deferred_diagnostics(rest, sites);
                 true -> [value | without_deferred_diagnostics(rest, sites)]
             }
     }.
+
+merge_planned_sites(
+    value: TypeConstraintResolution,
+    plan: RecordAccessPlan,
+): TypeConstraintResolution ->
+    let facts =
+        resolve_field_chains(
+            value.facts,
+            plan.sites,
+            plan.site_index,
+            plan.layouts,
+            plan.layout_depth,
+        );
+    TypeConstraintResolution(
+        facts,
+        append(
+            without_deferred_diagnostics(value.diagnostics, plan.site_index),
+            site_diagnostics(plan.sites, plan.layouts, plan.layout_depth),
+        ),
+    ).
+
+record_plan(
+    sites: List[RecordAccessSite],
+    record_layouts: List[RecordLayoutType],
+): RecordAccessPlan ->
+    RecordAccessPlan(
+        sites,
+        index_record_sites(sites, Map[Int, RecordAccessSite](), Map[Int, Bool]()),
+        index_layouts(record_layouts),
+        layout_count(record_layouts),
+    ).
 
 merge_sites(
     value: TypeConstraintResolution,
     sites: List[RecordAccessSite],
     record_layouts: List[RecordLayoutType],
 ): TypeConstraintResolution ->
-    let facts = resolve_field_chains(value.facts, sites, record_layouts, site_count(sites));
-    TypeConstraintResolution(
-        facts,
-        append(
-            without_deferred_diagnostics(value.diagnostics, sites),
-            site_diagnostics(sites, record_layouts),
-        ),
-    ).
+    merge_planned_sites(value, record_plan(sites, record_layouts)).
+
+instantiate_field_type(
+    value: Option[String],
+    layout: RecordLayoutType,
+    concrete_type: String,
+): Option[String] ->
+    case value {
+        Some(type_name) ->
+            Some(
+                ProjectedPatternPayloadTypes.instantiate_type(
+                    layout.type_parameters,
+                    type_name,
+                    concrete_type,
+                ),
+            );
+        None -> None
+    }.
+
+instantiate_fields(
+    values: List[RecordFieldType],
+    layout: RecordLayoutType,
+    concrete_type: String,
+): List[RecordFieldType] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            [RecordFieldType(
+    value.name,
+    instantiate_field_type(value.type_name, layout, concrete_type),
+    value.is_private,
+) | instantiate_fields(rest, layout, concrete_type)]
+    }.
+
+expanded_included_fields(
+    values: List[String],
+    parent: RecordLayoutType,
+    concrete_type: String,
+    index: RecordLayoutIndex,
+    remaining: Int,
+): List[RecordFieldType] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            let included_type =
+                ProjectedPatternPayloadTypes.instantiate_type(
+                    parent.type_parameters,
+                    value,
+                    concrete_type,
+                );
+            append(
+                expanded_fields_at(included_type, index, remaining),
+                expanded_included_fields(rest, parent, concrete_type, index, remaining),
+            )
+    }.
+
+expanded_fields_at(
+    type_name: String,
+    index: RecordLayoutIndex,
+    remaining: Int,
+): List[RecordFieldType] ->
+    if {
+        remaining <= 0 -> [];
+        true -> case layout_at(type_name, index) {
+            None -> [];
+            Some(layout) ->
+                append(
+                    expanded_included_fields(
+                        layout.included_types,
+                        layout,
+                        type_name,
+                        index,
+                        remaining - 1,
+                    ),
+                    instantiate_fields(layout.fields, layout, type_name),
+                )
+        }
+    }.
+
+/**
+ * Returns the transitive, concrete field layout of one admitted record type.
+ */
+pub expanded_fields(
+    type_name: String,
+    record_layouts: List[RecordLayoutType],
+): List[RecordFieldType] ->
+    expanded_fields_at(type_name, index_layouts(record_layouts), layout_count(record_layouts)).
 
 /**
  * Test boundary for one expression and an explicit layout catalog.
@@ -489,6 +896,25 @@ pub catalog(
     append(local_catalog(frontend), interface_layouts(imported_interfaces)).
 
 /**
+ * Indexes record sites and visible layouts once for repeated semantic passes.
+ */
+pub plan(
+    frontend: ProjectedFrontendModule,
+    imported_interfaces: List[ModuleInterface],
+): RecordAccessPlan ->
+    record_plan(body_sites(frontend.bodies.values), catalog(frontend, imported_interfaces)).
+
+/**
+ * Applies record authority using a previously indexed module plan.
+ */
+pub merge_plan(semantics: LocalSemanticResult, plan: RecordAccessPlan): LocalSemanticResult ->
+    LocalSemanticResult(
+        semantics.bindings,
+        semantics.callables,
+        merge_planned_sites(semantics.types, plan),
+    ).
+
+/**
  * Adds declaration-authoritative record field facts to local semantics.
  */
 pub merge(
@@ -496,12 +922,4 @@ pub merge(
     semantics: LocalSemanticResult,
     imported_interfaces: List[ModuleInterface],
 ): LocalSemanticResult ->
-    LocalSemanticResult(
-        semantics.bindings,
-        semantics.callables,
-        merge_sites(
-            semantics.types,
-            body_sites(frontend.bodies.values),
-            catalog(frontend, imported_interfaces),
-        ),
-    ).
+    merge_plan(semantics, plan(frontend, imported_interfaces)).

@@ -50,3 +50,45 @@ fn leaves_unknown_or_malformed_test_calls_for_admission_diagnostics() {
     assert_eq!(test_assertion_expr("assert_equal", &mut args), None);
     assert_eq!(args, vec![CoreExpr::Atom("true".to_string())]);
 }
+
+#[test]
+fn final_normalization_never_guesses_a_receiver_provider_by_name() {
+    let mut expression = CoreExpr::RemoteCall {
+        module: "__receiver__".to_string(),
+        function: "validate".to_string(),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Var("portfolio".to_string())],
+    };
+    normalize_remote_expr(
+        &mut expression,
+        RemoteCallPhase::Final,
+        &HashSet::new(),
+        &HashMap::new(),
+    );
+
+    assert!(matches!(
+        expression,
+        CoreExpr::RemoteCall { module, function, .. }
+            if module == "__receiver__" && function == "validate"
+    ));
+}
+
+#[test]
+fn final_normalization_never_guesses_a_mutable_receiver_provider_by_name() {
+    let mut expression = CoreExpr::MutableReceiverCall {
+        receiver: Box::new(CoreExpr::Var("portfolio".to_string())),
+        method: "validate".to_string(),
+        args: Vec::new(),
+        effects: crate::terlan_typeck::CoreEffectSet {
+            effects: Vec::new(),
+        },
+    };
+    normalize_remote_expr(
+        &mut expression,
+        RemoteCallPhase::Final,
+        &HashSet::new(),
+        &HashMap::new(),
+    );
+
+    assert!(matches!(expression, CoreExpr::MutableReceiverCall { .. }));
+}

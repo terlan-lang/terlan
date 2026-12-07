@@ -303,8 +303,8 @@ collect_value(
     output: List[ProjectionMark],
 ): List[ProjectionMark] ->
     let raw = raw_marks(value, values, rest, output);
-    let native = native_marks(value, values, raw);
-    let config = config_marks(value, values, native);
+    let native_output = native_marks(value, values, raw);
+    let config = config_marks(value, values, native_output);
     let constraints = constraint_marks(value, previous, values, config);
     let lambda = lambda_mark(value, previous, values, arrows);
     let sequences = sequence_marks(lambda, values, prepend(lambda, constraints));

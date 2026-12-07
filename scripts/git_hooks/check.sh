@@ -1002,6 +1002,26 @@ if lane_has core-contracts; then
 fi
 
 typed_css_checked=false
+
+# Clippy is a static candidate contract. Run it before any affected Terlan
+# native image so a Rust lint failure cannot invalidate a multi-minute image.
+early_clippy=false
+if lane_has clippy; then early_clippy=true; fi
+if [[ "$early_clippy" == true && "$hosted_clippy" == 1 ]]; then
+  echo 'pre-commit: reuse Clippy result owned by dedicated hosted job'
+  early_clippy=false
+fi
+if [[ "$early_clippy" == true ]]; then
+  affected_rust_lane_supported=true
+  if run_cached_affected_rust_lane clippy; then
+    echo 'pre-commit: early affected Rust lane passed: clippy'
+  else
+    clippy_status=$?
+    echo 'pre-commit: early affected Rust lane failed: clippy' >&2
+    exit "$clippy_status"
+  fi
+fi
+
 if lane_has typed-css; then
   echo 'pre-commit: typed CSS generation, types, native values, and browser build'
   npm ci --ignore-scripts --prefix tools/css
@@ -1061,22 +1081,6 @@ fi
 # successfully compiled multi-minute test binary.
 remaining_plan="${plan%.plan}.remaining-plan"
 : > "$remaining_plan"
-early_clippy=false
-if lane_has clippy; then early_clippy=true; fi
-if [[ "$early_clippy" == true && "$hosted_clippy" == 1 ]]; then
-  echo 'pre-commit: reuse Clippy result owned by dedicated hosted job'
-  early_clippy=false
-fi
-if [[ "$early_clippy" == true ]]; then
-  affected_rust_lane_supported=true
-  if run_cached_affected_rust_lane clippy; then
-    echo 'pre-commit: early affected Rust lane passed: clippy'
-  else
-    clippy_status=$?
-    echo 'pre-commit: early affected Rust lane failed: clippy' >&2
-    exit "$clippy_status"
-  fi
-fi
 while IFS= read -r lane; do
   if [[ "$lane" == clippy ]]; then
     continue

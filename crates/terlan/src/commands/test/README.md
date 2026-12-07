@@ -33,6 +33,11 @@ transformations.
 ## Core Model
 
 The command treats Terlan tests as normal source declarations with metadata.
+Native assertion adapters preserve the expected and found values from the same
+evaluation and include them in text output and result manifests when a comparison
+fails. Standalone assertion statements in a test are checked in order, and a
+failed statement cannot be hidden by a later successful assertion. Boolean
+assertion helpers remain ordinary values when used as predicates.
 Test discovery happens after formal syntax parsing and before VM execution or
 target validation. The public runtime runner is the compiler-owned Terlan VM
 lane.

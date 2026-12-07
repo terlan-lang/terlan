@@ -27,8 +27,23 @@ pub(super) fn lower_managed_result(
     else {
         return Ok(None);
     };
-    let mut core_returns = environment.function_core_types.clone();
-    core_returns.insert((function.name.clone(), function.arity), return_core.clone());
+    let identity = (function.name.clone(), function.arity);
+    let mut augmented_core_returns = None;
+    let core_returns = if environment
+        .function_core_types
+        .get(&identity)
+        .is_some_and(|known| known.as_ref() == return_core)
+    {
+        environment.function_core_types
+    } else {
+        // Direct single-function lowering may not have an application
+        // resolver entry for its owner. Application lowering already does.
+        // Cloning the complete module return-type registry for every managed
+        // case copied very large self-host record types thousands of times.
+        let mut returns = environment.function_core_types.clone();
+        returns.insert(identity, std::sync::Arc::new(return_core.clone()));
+        augmented_core_returns.insert(returns)
+    };
     let mut names = params.iter().collect::<Vec<_>>();
     names.sort_by_key(|(_, slot)| **slot);
     let names = names
@@ -47,7 +62,7 @@ pub(super) fn lower_managed_result(
         &YieldLoweringEnvironment {
             functions: environment.functions,
             function_types: environment.function_types,
-            function_core_types: &core_returns,
+            function_core_types: core_returns,
             constructors: environment.constructors,
             suspending_functions: &HashSet::new(),
             terminal_profiles: &HashMap::new(),

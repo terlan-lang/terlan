@@ -297,7 +297,8 @@ pub(in crate::compiler::native_ir) struct YieldRegionEnvironment<'a> {
     pub(in crate::compiler::native_ir) param_core_types: &'a HashMap<String, CoreType>,
     pub(in crate::compiler::native_ir) functions: &'a HashMap<(String, usize), usize>,
     pub(in crate::compiler::native_ir) function_types: &'a HashMap<(String, usize), NativeType>,
-    pub(in crate::compiler::native_ir) function_core_types: &'a HashMap<(String, usize), CoreType>,
+    pub(in crate::compiler::native_ir) function_core_types:
+        &'a super::super::NativeFunctionCoreTypes,
     pub(in crate::compiler::native_ir) constructors: &'a NativeConstructorLayouts,
 }
 

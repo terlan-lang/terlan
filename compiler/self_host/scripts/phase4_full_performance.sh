@@ -3,10 +3,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 BUDGET="$ROOT/compiler/self_host/phase/PERFORMANCE_BUDGET.toml"
-IMAGE="${TERLAN_SELF_HOST_IMAGE:-$ROOT/target/quality/self-host-phase4-current-image-55/bin/terlan-self-host}"
-REFERENCE="${TERLAN_SELF_HOST_PHASE4_REFERENCE_EVIDENCE:-$ROOT/target/quality/self-host-phase4-current-stage0-54/evidence}"
-MANIFEST="${TERLAN_SELF_HOST_PHASE4_SOURCES_MANIFEST:-$ROOT/target/quality/self-host-phase4-current-stage1-55/package/sources.manifest}"
-RESULT_ROOT="${TERLAN_SELF_HOST_PERFORMANCE_ROOT:-$ROOT/target/quality/self-host-phase4-performance}"
+IMAGE="${TERLAN_SELF_HOST_IMAGE:-$ROOT/target/quality/self-host/bin/terlan-self-host}"
+REFERENCE="${TERLAN_SELF_HOST_PHASE4_REFERENCE_EVIDENCE:-$ROOT/target/quality/self-host/evidence}"
+MANIFEST="${TERLAN_SELF_HOST_PHASE4_SOURCES_MANIFEST:-$ROOT/target/quality/self-host/package/sources.manifest}"
+RESULT_ROOT="${TERLAN_SELF_HOST_PERFORMANCE_ROOT:-$ROOT/target/quality/self-host/evidence/performance}"
 WORK="$(mktemp -d "$RESULT_ROOT.full.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 

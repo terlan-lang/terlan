@@ -45,7 +45,19 @@ use support::{
 };
 pub(crate) use transition_validation::validate_transition_arguments;
 
-const MAX_NATIVE_RESUME_COUNT: usize = 1_048_576;
+const DEFAULT_MAX_NATIVE_RESUME_COUNT: usize = 1_048_576;
+const HARD_MAX_NATIVE_RESUME_COUNT: usize = 16_777_216;
+static MAX_NATIVE_RESUME_COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+
+fn max_native_resume_count() -> usize {
+    *MAX_NATIVE_RESUME_COUNT.get_or_init(|| {
+        std::env::var("TERLAN_VM_MAX_NATIVE_RESUMES")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|value| (1..=HARD_MAX_NATIVE_RESUME_COUNT).contains(value))
+            .unwrap_or(DEFAULT_MAX_NATIVE_RESUME_COUNT)
+    })
+}
 
 /// Owned capability RPC prepared from one generated suspension.
 #[derive(Clone, Debug, PartialEq)]

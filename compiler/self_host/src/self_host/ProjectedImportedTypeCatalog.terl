@@ -41,11 +41,19 @@ module_alias(module_name: String): String ->
 
 @pure
 qualified_names(module_name: String, symbol_name: String): List[String] ->
-    [
-        symbol_name,
-        String.concat([module_alias(module_name), ".", symbol_name]),
-        String.concat([module_name, ".", symbol_name]),
-    ].
+    if {
+        module_alias(module_name) == symbol_name -> [
+            symbol_name,
+            module_name,
+            String.concat([symbol_name, ".", symbol_name]),
+            String.concat([module_name, ".", symbol_name]),
+        ];
+        true -> [
+            symbol_name,
+            String.concat([module_alias(module_name), ".", symbol_name]),
+            String.concat([module_name, ".", symbol_name]),
+        ]
+    }.
 
 @pure
 selected_names(imported: ImportSyntax, symbol: ExportedSymbol): List[String] ->

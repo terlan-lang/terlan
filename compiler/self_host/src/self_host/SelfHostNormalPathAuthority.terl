@@ -6,6 +6,7 @@ module self_host.SelfHostNormalPathAuthority.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, String}.
+import std.crypto.Hash.
 
 pub struct NormalPathEntry {
     role: String,
@@ -39,16 +40,16 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 expected(role: String, path: String, token: String): Bool ->
     if {
         role == "compiler-package" -> path == "compiler/self_host/scripts/package_stage.sh"
-            and token == "target/bootstrap/terlc1/terlc";
+            and token == "target/quality/self-host/bin/terlan-self-host";
         role == "source-closure" -> path == "compiler/self_host/scripts/source_closure.sh"
-            and token == "target/bootstrap/terlc1/terlc";
-        role == "bounded-backend" -> path == "compiler/self_host/scripts/bounded_package_stage.sh" and token == "SELF_HOST_IMAGE";
+            and token == "target/quality/self-host/bin/terlan-self-host";
+        role == "bounded-backend" -> path == "compiler/self_host/scripts/bounded_package_stage.sh" and token == "IMAGE=$1";
         role == "native-object" -> path == "compiler/self_host/scripts/native_object_stage.sh"
             and token == "actor-backend-unit";
         role == "native-application" -> path == "compiler/self_host/scripts/native_application_stage.sh"
             and token == "actor-backend-unit";
         role == "hardening-evidence" -> path == "compiler/self_host/scripts/hardening_evidence.sh"
-            and token == "target/bootstrap/terlc1/terlc";
+            and token == "target/bootstrap/terlc1/bin/terlan-self-host";
         role == "production-authority" -> path == "compiler/self_host/scripts/production_authority.sh"
             and token == "production-evidence";
         role == "bootstrap-seed" -> path == "compiler/self_host/scripts/seed_stage.sh" and token == "TERLAN_SELF_HOST_IMAGE";
@@ -115,11 +116,11 @@ canonical_roles(values: List[NormalPathEntry], roles: List[String]): Bool ->
 
 @pure
 forbidden_frontend(source: String): Bool ->
-    String.contains(source, "TERLC=\${TERLC:-target/debug/terlc}")
-        or String.contains(source, "TERLC=\${TERLC:-$ROOT/target/debug/terlc}")
-        or String.contains(source, "TERLC=\${TERLC:-target/bootstrap/terlc0/terlc}")
-        or String.contains(source, "TERLC=\${TERLC:-$ROOT/target/bootstrap/terlc0/terlc}")
-        or String.contains(source, "cargo run") and String.contains(source, "--bin terlc").
+    String.contains(source, "target/debug/terlc")
+        or String.contains(source, "target/release/terlc")
+        or String.contains(source, "target/bootstrap/terlc0/terlc")
+        or String.contains(source, "--bin terlc")
+        or String.contains(source, "cargo run") and String.contains(source, "terlc").
 
 @pure
 source_admitted(value: NormalPathSource): Bool ->
@@ -168,9 +169,9 @@ render_rows(values: List[NormalPathSource]): String ->
     case values {
         [] -> "";
         [value | rest] ->
-            value.entry.role + "\t" + value.entry.path + "\tself-hosted\n" + render_rows(rest)
+            value.entry.role + "\t" + value.entry.path + "\tself-hosted\t" + Hash.sha256(value.source) + "\n" + render_rows(rest)
     }.
 
 @pure
 pub render(values: List[NormalPathSource]): String ->
-    "terlan.self-host.normal-path-authority/v1\n" + "role\tpath\tfrontend\n" + render_rows(values).
+    "terlan.self-host.normal-path-authority/v2\n" + "role\tpath\tfrontend\tsource-sha256\n" + render_rows(values).

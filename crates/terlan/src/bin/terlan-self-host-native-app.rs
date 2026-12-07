@@ -4,8 +4,6 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-use terlan::self_host_ir::BackendEnvelope;
-
 fn usage(program: &str) -> String {
     format!(
         "usage: {program} <output.o> <core.json> <variants.json> <actors.json> [<core.json> <variants.json> <actors.json> ...]"
@@ -29,8 +27,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let core_source = fs::read_to_string(&input[0])
             .map_err(|error| format!("failed to read `{}`: {error}", input[0].display()))?;
         envelopes.push(
-            serde_json::from_str::<BackendEnvelope>(&core_source).map_err(|error| {
-                format!("invalid ABI-1 JSON in `{}`: {error}", input[0].display())
+            terlan::self_host_ir::decode_and_validate(&core_source).map_err(|error| {
+                format!("invalid ABI-1 request in `{}`: {error}", input[0].display())
             })?,
         );
         variant_irs.push(

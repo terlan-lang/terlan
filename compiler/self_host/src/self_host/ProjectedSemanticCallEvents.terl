@@ -1,0 +1,480 @@
+/**
+ * Discovers callable uses and argument identities in numbered expression trees.
+ */
+module self_host.ProjectedSemanticCallEvents.
+
+import self_host.ProjectedCallableSyntax.{CallableUse}.
+import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
+import self_host.{ProjectedCallableSyntax, ProjectedTypeRender}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+pub struct NumberedExpressionNode {
+    node: ProjectedExpressionNode,
+    node_id: Int,
+    child_ids: List[Int],
+    children_reversed: List[NumberedExpressionNode],
+}.
+
+pub constructor NumberedExpressionNode {
+    (node: ProjectedExpressionNode, node_id: Int, child_ids: List[Int], children_reversed: List[NumberedExpressionNode]): NumberedExpressionNode ->
+        NumberedExpressionNode {
+            node: node,
+            node_id: node_id,
+            child_ids: child_ids,
+            children_reversed: children_reversed,
+        }
+}.
+
+pub struct NumberedChildren {
+    next_id: Int,
+    values_reversed: List[NumberedExpressionNode],
+    ids: List[Int],
+}.
+
+pub constructor NumberedChildren {
+    (next_id: Int, values_reversed: List[NumberedExpressionNode], ids: List[Int]): NumberedChildren ->
+        NumberedChildren {next_id: next_id, values_reversed: values_reversed, ids: ids}
+}.
+
+pub struct NumberedWalk {
+    next_id: Int,
+    value: NumberedExpressionNode,
+}.
+
+pub constructor NumberedWalk {
+    (next_id: Int, value: NumberedExpressionNode): NumberedWalk ->
+        NumberedWalk {next_id: next_id, value: value}
+}.
+
+@pure
+prepend_reversed[T](values: List[T], output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] -> prepend_reversed(rest, [value | output])
+    }.
+
+@pure
+reverse_at[T](values: List[T], output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
+
+@pure
+reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
+
+@pure
+concat[T](left: List[T], right: List[T]): List[T] ->
+    prepend_reversed(reverse(left), right).
+
+@pure
+concat_nodes(
+    left: List[ProjectedExpressionNode],
+    right: List[ProjectedExpressionNode],
+): List[ProjectedExpressionNode] ->
+    concat(left, right).
+
+@pure
+node_count_at(values: List[ProjectedExpressionNode], count: Int): Int ->
+    case values {
+        [] -> count;
+        [_ | rest] -> node_count_at(rest, count + 1)
+    }.
+
+@pure
+node_count(values: List[ProjectedExpressionNode]): Int ->
+    node_count_at(values, 0).
+
+@pure
+argument_count(values: List[ProjectedExpressionNode]): Int ->
+    case values {
+        [value] where value.kind == "sequence" or value.kind == "call-arguments" ->
+            node_count(value.children);
+        _ -> node_count(values)
+    }.
+
+@pure
+some_string(value: String): Option[String] ->
+    Some(value).
+
+@pure
+none_string(): Option[String] ->
+    None.
+
+@pure
+field_module(values: List[ProjectedExpressionNode]): Option[String] ->
+    case values {
+        [base | _] ->
+            if {
+                module_name(base.text) -> some_string(base.text);
+                true -> none_string()
+            };
+        [] -> none_string()
+    }.
+
+@pure
+module_name(value: String): Bool ->
+    if {
+        value == "" -> false;
+        true -> let byte = value.utf8_byte_at(0);
+        byte >= 65 and byte <= 90
+    }.
+
+@pure
+call_module(callee: ProjectedExpressionNode): Option[String] ->
+    if {
+        callee.kind == "field" -> field_module(callee.children);
+        true -> none_string()
+    }.
+
+@pure
+call_use_module(callee: ProjectedExpressionNode): Option[String] ->
+    case call_module(callee) {
+        Some(name) -> Some(name);
+        None ->
+            if {
+                callee.kind == "field" -> Some("$receiver");
+                true -> None
+            }
+    }.
+
+@pure
+type_arguments(values: List[ProjectedExpressionNode]): Bool ->
+    case values {
+        [] -> false;
+        [value] -> type_argument(value);
+        [value | rest] -> type_argument(value) and type_arguments(rest)
+    }.
+
+@pure
+type_argument_children(value: ProjectedExpressionNode): Bool ->
+    case value.children {
+        [base, arguments] -> type_argument_base(base) and type_argument(arguments);
+        _ -> false
+    }.
+
+@pure
+type_argument_base(value: ProjectedExpressionNode): Bool ->
+    value.kind == "constructor"
+        or (value.kind == "identifier" or value.kind == "primary") and module_name(value.text)
+        or value.kind == "field" and module_name(value.text)
+        or value.kind == "index" and type_argument_children(value).
+
+@pure
+pub type_argument(value: ProjectedExpressionNode): Bool ->
+    if {
+        value.kind == "constructor" -> true;
+        (value.kind == "identifier" or value.kind == "primary") and module_name(value.text) -> true;
+        value.kind == "field" -> module_name(value.text);
+        value.kind == "index" -> type_argument_children(value);
+        value.kind == "sequence" or value.kind == "tuple" or value.kind == "tuple-or-group" -> type_arguments(value.children);
+        true -> false
+    }.
+
+@pure
+call_target(callee: ProjectedExpressionNode): ProjectedExpressionNode ->
+    case callee.children {
+        [base, argument] where callee.kind == "index" and type_argument(argument) -> base;
+        _ -> callee
+    }.
+
+@pure
+join_type_arguments(values: List[String]): String ->
+    case values {
+        [] -> "";
+        [value] -> value;
+        [value | rest] -> String.concat([value, ", ", join_type_arguments(rest)])
+    }.
+
+@pure
+render_type_argument_values(values: List[ProjectedExpressionNode]): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] -> [render_type_argument(value) | render_type_argument_values(rest)]
+    }.
+
+@pure
+render_type_argument_group(value: ProjectedExpressionNode): List[String] ->
+    if {
+        value.kind == "sequence" -> render_type_argument_values(value.children);
+        true -> [render_type_argument(value)]
+    }.
+
+@pure
+render_delimited_type_argument_values(values: List[ProjectedExpressionNode]): List[String] ->
+    case values {
+        [value] where value.kind == "sequence" -> render_type_argument_values(value.children);
+        _ -> render_type_argument_values(values)
+    }.
+
+@pure
+render_delimited_type_argument(
+    value: ProjectedExpressionNode,
+    opening: String,
+    closing: String,
+): String ->
+    String.concat(
+        [
+            opening,
+            join_type_arguments(render_delimited_type_argument_values(value.children)),
+            closing,
+        ],
+    ).
+
+@pure
+render_indexed_type_argument(values: List[ProjectedExpressionNode], fallback: String): String ->
+    case values {
+        [base, arguments] ->
+            String.concat(
+                [
+                    render_type_argument(base),
+                    "[",
+                    join_type_arguments(render_type_argument_group(arguments)),
+                    "]",
+                ],
+            );
+        _ -> fallback
+    }.
+
+@pure
+render_field_type_argument(value: ProjectedExpressionNode): String ->
+    case value.children {
+        [base | _rest] -> String.concat([render_type_argument(base), ".", value.text]);
+        [] -> value.text
+    }.
+
+@pure
+render_type_argument(value: ProjectedExpressionNode): String ->
+    if {
+        value.kind == "index" -> render_indexed_type_argument(value.children, value.text);
+        value.kind == "field" -> render_field_type_argument(value);
+        value.kind == "tuple" -> render_delimited_type_argument(value, "{", "}");
+        value.kind == "tuple-or-group" -> render_delimited_type_argument(value, "(", ")");
+        true -> value.text
+    }.
+
+@pure
+call_explicit_type_arguments(callee: ProjectedExpressionNode): List[String] ->
+    case callee.children {
+        [_base, arguments] where callee.kind == "index" and type_argument(arguments) ->
+            render_type_argument_group(arguments);
+        _ -> List[String]()
+    }.
+
+@pure
+call_arity(callee: ProjectedExpressionNode, arguments: List[ProjectedExpressionNode]): Int ->
+    case call_module(callee) {
+        Some(_) -> argument_count(arguments);
+        None ->
+            if {
+                callee.kind == "field" -> argument_count(arguments) + 1;
+                true -> argument_count(arguments)
+            }
+    }.
+
+@pure
+argument_nodes(values: List[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
+    case values {
+        [value] where value.kind == "sequence" or value.kind == "call-arguments" -> value.children;
+        _ -> values
+    }.
+
+@pure
+argument_offset(value: ProjectedExpressionNode): Int ->
+    case value.children {
+        [expression] where value.kind == "named-argument" -> expression.start_byte;
+        _ -> value.start_byte
+    }.
+
+@pure
+argument_offsets(values: List[ProjectedExpressionNode]): List[Int] ->
+    case values {
+        [] -> List[Int]();
+        [value | rest] -> [argument_offset(value) | argument_offsets(rest)]
+    }.
+
+@pure
+receiver_offsets(callee: ProjectedExpressionNode, arguments: List[Int]): List[Int] ->
+    case callee.children {
+        [receiver | _rest] -> [receiver.start_byte | arguments];
+        [] -> arguments
+    }.
+
+@pure
+call_argument_offsets(
+    callee: ProjectedExpressionNode,
+    arguments: List[ProjectedExpressionNode],
+): List[Int] ->
+    let offsets = argument_offsets(argument_nodes(arguments));
+    case call_module(callee) {
+        Some(_module) -> offsets;
+        None ->
+            if {
+                callee.kind == "field" -> receiver_offsets(callee, offsets);
+                true -> offsets
+            }
+    }.
+
+@pure
+call_use_children(node: ProjectedExpressionNode, output: List[CallableUse]): List[CallableUse] ->
+    case node.children {
+        [callee | arguments] ->
+            let target = call_target(callee);
+            if {
+                target.text == "" or target.text == "(" -> output;
+                true -> [CallableUse(
+    call_use_module(target),
+    target.text,
+    call_arity(target, arguments),
+    call_explicit_type_arguments(callee),
+    call_argument_offsets(target, arguments),
+    node.start_byte,
+    -1,
+    List[Int](),
+) | output]
+            };
+        [] -> output
+    }.
+
+@pure
+call_use_output(node: ProjectedExpressionNode, output: List[CallableUse]): List[CallableUse] ->
+    if {
+        node.kind != "call" -> output;
+        true -> call_use_children(node, output)
+    }.
+
+@pure
+call_uses_at(work: List[ProjectedExpressionNode], output: List[CallableUse]): List[CallableUse] ->
+    case work {
+        [] -> reverse(output);
+        [node | rest] ->
+            call_uses_at(concat_nodes(node.children, rest), call_use_output(node, output))
+    }.
+
+@pure
+call_uses(node: ProjectedExpressionNode): List[CallableUse] ->
+    call_uses_at([node], List[CallableUse]()).
+
+@pure
+numbered_children(value: NumberedExpressionNode): List[NumberedExpressionNode] ->
+    reverse(value.children_reversed).
+
+@pure
+numbered_call_target(callee: NumberedExpressionNode): NumberedExpressionNode ->
+    case numbered_children(callee) {
+        [base, argument] where callee.node.kind == "index" and type_argument(argument.node) -> base;
+        _ -> callee
+    }.
+
+@pure
+numbered_argument_nodes(values: List[NumberedExpressionNode]): List[NumberedExpressionNode] ->
+    case values {
+        [value] where value.node.kind == "sequence" or value.node.kind == "call-arguments" ->
+            numbered_children(value);
+        _ -> values
+    }.
+
+@pure
+numbered_argument_id(value: NumberedExpressionNode): Int ->
+    case numbered_children(value) {
+        [argument] where value.node.kind == "named-argument" -> argument.node_id;
+        _ -> value.node_id
+    }.
+
+@pure
+numbered_ids(values: List[NumberedExpressionNode]): List[Int] ->
+    case values {
+        [] -> List[Int]();
+        [value | rest] -> [numbered_argument_id(value) | numbered_ids(rest)]
+    }.
+
+@pure
+numbered_receiver_ids(callee: NumberedExpressionNode, arguments: List[Int]): List[Int] ->
+    case numbered_children(callee) {
+        [receiver | _rest] -> [receiver.node_id | arguments];
+        [] -> arguments
+    }.
+
+@pure
+call_argument_node_ids(
+    callee: NumberedExpressionNode,
+    arguments: List[NumberedExpressionNode],
+): List[Int] ->
+    let ids = numbered_ids(numbered_argument_nodes(arguments));
+    case call_module(callee.node) {
+        Some(_module) -> ids;
+        None ->
+            if {
+                callee.node.kind == "field" -> numbered_receiver_ids(callee, ids);
+                true -> ids
+            }
+    }.
+
+@pure
+numbered_call_use(
+    value: NumberedExpressionNode,
+    callee: ProjectedExpressionNode,
+    arguments: List[ProjectedExpressionNode],
+    numbered_callee: NumberedExpressionNode,
+    numbered_arguments: List[NumberedExpressionNode],
+    output: List[CallableUse],
+): List[CallableUse] ->
+    let target = call_target(callee);
+    let numbered_target = numbered_call_target(numbered_callee);
+    if {
+        target.text == "" or target.text == "(" -> output;
+        true -> [CallableUse(
+    call_use_module(target),
+    target.text,
+    call_arity(target, arguments),
+    call_explicit_type_arguments(callee),
+    call_argument_offsets(target, arguments),
+    value.node.start_byte,
+    value.node_id,
+    call_argument_node_ids(numbered_target, numbered_arguments),
+) | output]
+    }.
+
+@pure
+numbered_call_use_children(
+    value: NumberedExpressionNode,
+    output: List[CallableUse],
+): List[CallableUse] ->
+    when {
+        [callee | arguments] <- value.node.children;
+        [numbered_callee | numbered_arguments] <- numbered_children(value)
+    } else {
+        _ -> output
+    };
+    numbered_call_use(value, callee, arguments, numbered_callee, numbered_arguments, output).
+
+@pure
+numbered_call_use_output(
+    value: NumberedExpressionNode,
+    output: List[CallableUse],
+): List[CallableUse] ->
+    if {
+        value.node.kind != "call" -> output;
+        true -> numbered_call_use_children(value, output)
+    }.
+
+@pure
+numbered_call_uses_at(
+    work: List[NumberedExpressionNode],
+    output: List[CallableUse],
+): List[CallableUse] ->
+    case work {
+        [] -> reverse(output);
+        [value | rest] ->
+            numbered_call_uses_at(
+                concat(numbered_children(value), rest),
+                numbered_call_use_output(value, output),
+            )
+    }.
+
+@pure
+pub call_uses_numbered(value: NumberedExpressionNode): List[CallableUse] ->
+    numbered_call_uses_at([value], List[CallableUse]()).

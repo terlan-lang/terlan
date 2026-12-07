@@ -5,6 +5,7 @@ module self_host.ProjectedContextualLambdaTypeMerge.
 
 import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
 import self_host.ProjectedCallableSyntax.{CallableResolution, ResolvedCallableUse}.
+import self_host.ProjectedCallableTypeMerge.MergeIndexes.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
 import self_host.{Delimited, ProjectedCallableTypeMerge}.
@@ -52,36 +53,39 @@ nodes_size(values: List[ProjectedExpressionNode]): Int ->
 
 @pure
 expected_arguments(node_ids: List[Int], types: List[Option[String]]): List[ExpectedNodeType] ->
-    case {node_ids, types} {
-        {[node_id | node_rest], [type_name | type_rest]} ->
-            append(
-                case type_name {
-                    Some(name) where node_id >= 0 -> [ExpectedNodeType(node_id, name)];
-                    _ -> List[ExpectedNodeType]()
-                },
-                expected_arguments(node_rest, type_rest),
-            );
+    when {
+        [node_id | node_rest] <- node_ids;
+        [type_name | type_rest] <- types
+    } else {
         _ -> List[ExpectedNodeType]()
+    };
+    case type_name {
+        Some(name) where node_id >= 0 ->
+            [ExpectedNodeType(node_id, name) | expected_arguments(node_rest, type_rest)];
+        _ -> expected_arguments(node_rest, type_rest)
     }.
 
 @pure
 use_expectations(
     value: ResolvedCallableUse,
     facts: List[InferredTypeFact],
+    index: MergeIndexes,
 ): List[ExpectedNodeType] ->
     expected_arguments(
         value.source.argument_node_ids,
-        ProjectedCallableTypeMerge.instantiated_parameter_types(value, facts),
+        ProjectedCallableTypeMerge.instantiated_parameter_types_indexed(value, facts, index),
     ).
 
 @pure
 expectations(
     values: List[ResolvedCallableUse],
     facts: List[InferredTypeFact],
+    index: MergeIndexes,
 ): List[ExpectedNodeType] ->
     case values {
         [] -> List[ExpectedNodeType]();
-        [value | rest] -> append(use_expectations(value, facts), expectations(rest, facts))
+        [value | rest] ->
+            append(use_expectations(value, facts, index), expectations(rest, facts, index))
     }.
 
 @pure
@@ -214,7 +218,12 @@ pub merge(
     callables: CallableResolution,
     types: TypeConstraintResolution,
 ): TypeConstraintResolution ->
-    let expected = expectations(callables.uses, types.facts);
+    let expected =
+        expectations(
+            callables.uses,
+            types.facts,
+            ProjectedCallableTypeMerge.indexes(types.facts, callables.uses),
+        );
     let contextual = scan_bodies(bodies.values, 0, expected);
     TypeConstraintResolution(
         facts = append(types.facts, contextual.facts),

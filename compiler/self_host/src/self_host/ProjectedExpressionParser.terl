@@ -3,366 +3,14 @@
  */
 module self_host.ProjectedExpressionParser.
 
+import self_host.ProjectedExpressionParserShapes.{argument_message, argument_node, argument_nodes, brace_group_kind, build_argument_result, build_empty_group, build_field, build_group_value, call_postfix_kind, cast_type, field_message, field_nodes, finish_field_value, finish_group_inner, finish_list_heads, finish_list_tail, group_kind, group_message, index_postfix_kind, invalid_group, invalid_list_cons, invalid_postfix_group, irrefutable_let_children, irrefutable_let_pattern, lambda_parameter_item, lambda_parameter_parsed, lambda_parameters, lambda_parameters_at, list_cons_message, list_cons_tail_message, named_argument_assignment, named_argument_keyword, named_argument_node, named_argument_prefix, non_round_group_kind, postfix_kind, postfix_message, result_message, trailing_message, type_tokens, validate_empty_group, validate_group_value, validate_list_cons}.
+import self_host.ProjectedExpressionParserSupport.{GroupSlice, NodeListParse, TokenPartition, adjust_depth, empty_clause_message, group, has_top_level, is_open, leaf, node, node_list_message, optional_children, partition, partition_terminal, postfix_children, precedence, reverse}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
 import self_host.ProjectedPatternParser.
 import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Int, String}.
-
-struct GroupSlice {
-    valid: Bool,
-    inner: List[ProjectedCanonicalToken],
-    rest: List[ProjectedCanonicalToken],
-    close: Option[ProjectedCanonicalToken],
-}.
-
-constructor GroupSlice {
-    (valid: Bool, inner: List[ProjectedCanonicalToken], rest: List[ProjectedCanonicalToken], close: Option[ProjectedCanonicalToken]): GroupSlice ->
-        GroupSlice {valid: valid, inner: inner, rest: rest, close: close}
-}.
-
-@pure
-reverse_at[T](values: List[T], output: List[T]): List[T] ->
-    case values {
-        [] -> output;
-        [value | rest] -> reverse_at(rest, [value | output])
-    }.
-
-@pure
-reverse[T](values: List[T]): List[T] ->
-    reverse_at(values, List[T]()).
-
-@pure
-is_open(text: String): Bool ->
-    text == "(" or text == "[" or text == "{".
-
-@pure
-is_close(text: String): Bool ->
-    text == ")" or text == "]" or text == "}".
-
-@pure
-expected_close(text: String): String ->
-    if {
-        text == "(" -> ")";
-        true -> expected_non_round_close(text)
-    }.
-
-@pure
-expected_non_round_close(text: String): String ->
-    if {
-        text == "[" -> "]";
-        true -> expected_brace_close(text)
-    }.
-
-@pure
-expected_brace_close(text: String): String ->
-    if {
-        text == "{" -> "}";
-        true -> ""
-    }.
-
-@pure
-adjust_depth(text: String, opening: String, closing: String, depth: Int): Int ->
-    if {
-        text == opening -> depth + 1;
-        true -> reduce_depth(text, closing, depth)
-    }.
-
-@pure
-reduce_depth(text: String, closing: String, depth: Int): Int ->
-    if {
-        text == closing -> depth - 1;
-        true -> depth
-    }.
-
-@pure
-adjust_group_depth(text: String, depth: Int): Int ->
-    if {
-        is_open(text) -> depth + 1;
-        true -> reduce_group_depth(text, depth)
-    }.
-
-@pure
-reduce_group_depth(text: String, depth: Int): Int ->
-    if {
-        is_close(text) -> depth - 1;
-        true -> depth
-    }.
-
-@pure
-group_at(
-    values: List[ProjectedCanonicalToken],
-    close_text: String,
-    depth: Int,
-    output: List[ProjectedCanonicalToken],
-): GroupSlice ->
-    case values {
-        [] ->
-            GroupSlice(
-                valid = false,
-                inner = reverse(output),
-                rest = List[ProjectedCanonicalToken](),
-                close = None,
-            );
-        [value | rest] where value.text == close_text and depth == 1 ->
-            GroupSlice(valid = true, inner = reverse(output), rest = rest, close = Some(value));
-        [value | rest] ->
-            group_at(rest, close_text, adjust_group_depth(value.text, depth), [value | output])
-    }.
-
-@pure
-group(opening: ProjectedCanonicalToken, values: List[ProjectedCanonicalToken]): GroupSlice ->
-    group_at(values, expected_close(opening.text), 1, List[ProjectedCanonicalToken]()).
-
-@pure
-precedence(text: String): Int ->
-    logical_or_precedence(text).
-
-@pure
-logical_or_precedence(text: String): Int ->
-    if {
-        text == "or" -> 3;
-        true -> logical_and_precedence(text)
-    }.
-
-@pure
-logical_and_precedence(text: String): Int ->
-    if {
-        text == "and" -> 4;
-        true -> comparison_precedence(text)
-    }.
-
-@pure
-comparison_precedence(text: String): Int ->
-    if {
-        text == "=="
-            or text == "!="
-            or text == "<"
-            or text == ">"
-            or text == "<="
-            or text == ">="
-            or text == "in" -> 5;
-        true -> additive_precedence(text)
-    }.
-
-@pure
-additive_precedence(text: String): Int ->
-    if {
-        text == "+" or text == "-" or text == ".." -> 6;
-        true -> multiplicative_precedence(text)
-    }.
-
-@pure
-multiplicative_precedence(text: String): Int ->
-    if {
-        text == "*" or text == "/" or text == "div" or text == "rem" -> 7;
-        true -> -1
-    }.
-
-@pure
-leaf(token: ProjectedCanonicalToken): ProjectedExpressionNode ->
-    ProjectedExpressionNode(
-        leaf_kind(token),
-        token.text,
-        token.start_byte,
-        token.end_byte,
-        List[ProjectedExpressionNode](),
-    ).
-
-@pure
-leaf_kind(token: ProjectedCanonicalToken): String ->
-    if {
-        token.terminal == "expression-raw-macro" and String.starts_with(token.text, "html") -> "html-raw-block";
-        true -> leaf_raw_kind(token)
-    }.
-
-@pure
-leaf_raw_kind(token: ProjectedCanonicalToken): String ->
-    if {
-        token.terminal == "expression-raw-macro" -> "raw-macro";
-        true -> leaf_variable_kind(token)
-    }.
-
-@pure
-leaf_variable_kind(token: ProjectedCanonicalToken): String ->
-    if {
-        token.terminal == "atom" or token.terminal == "var" -> "identifier";
-        true -> leaf_constructor_kind(token)
-    }.
-
-@pure
-leaf_constructor_kind(token: ProjectedCanonicalToken): String ->
-    if {
-        token.terminal == "upper-ident" -> "constructor";
-        true -> leaf_int_kind(token)
-    }.
-
-@pure
-leaf_int_kind(token: ProjectedCanonicalToken): String ->
-    if {
-        token.terminal == "int" -> "integer";
-        true -> leaf_float_kind(token)
-    }.
-
-@pure
-leaf_float_kind(token: ProjectedCanonicalToken): String ->
-    if {
-        token.terminal == "float" -> "float";
-        true -> leaf_string_kind(token)
-    }.
-
-@pure
-leaf_string_kind(token: ProjectedCanonicalToken): String ->
-    if {
-        token.terminal == "string" -> "string";
-        true -> leaf_atom_kind(token)
-    }.
-
-@pure
-leaf_atom_kind(token: ProjectedCanonicalToken): String ->
-    if {
-        token.terminal == "atom" -> "atom";
-        true -> "primary"
-    }.
-
-@pure
-optional_children(value: Option[ProjectedExpressionNode]): List[ProjectedExpressionNode] ->
-    case value {
-        Some(node_value) -> [node_value];
-        None -> List[ProjectedExpressionNode]()
-    }.
-
-@pure
-postfix_children(
-    base: ProjectedExpressionNode,
-    value: Option[ProjectedExpressionNode],
-): List[ProjectedExpressionNode] ->
-    case value {
-        Some(node_value) -> [base, node_value];
-        None -> [base]
-    }.
-
-@pure
-node(
-    kind: String,
-    text: String,
-    start_byte: Int,
-    end_byte: Int,
-    children: List[ProjectedExpressionNode],
-): ProjectedExpressionNode ->
-    ProjectedExpressionNode(kind, text, start_byte, end_byte, children).
-
-struct TokenPartition {
-    found: Bool,
-    left: List[ProjectedCanonicalToken],
-    right: List[ProjectedCanonicalToken],
-}.
-
-constructor TokenPartition {
-    (found: Bool, left: List[ProjectedCanonicalToken], right: List[ProjectedCanonicalToken]): TokenPartition ->
-        TokenPartition {found: found, left: left, right: right}
-}.
-
-struct NodeListParse {
-    valid: Bool,
-    nodes: List[ProjectedExpressionNode],
-    message: String,
-}.
-
-constructor NodeListParse {
-    (valid: Bool, nodes: List[ProjectedExpressionNode], message: String): NodeListParse ->
-        NodeListParse {valid: valid, nodes: nodes, message: message}
-}.
-
-@pure
-partition_at(
-    values: List[ProjectedCanonicalToken],
-    separator: String,
-    round: Int,
-    square: Int,
-    brace: Int,
-    output: List[ProjectedCanonicalToken],
-): TokenPartition ->
-    case values {
-        [] ->
-            TokenPartition(
-                found = false,
-                left = reverse(output),
-                right = List[ProjectedCanonicalToken](),
-            );
-        [value | rest] where value.text == separator
-    and value.terminal != "string"
-    and value.terminal != "atom"
-    and round == 0
-    and square == 0
-    and brace == 0 ->
-            TokenPartition(found = true, left = reverse(output), right = rest);
-        [value | rest] ->
-            partition_at(
-                rest,
-                separator,
-                adjust_depth(value.text, "(", ")", round),
-                adjust_depth(value.text, "[", "]", square),
-                adjust_depth(value.text, "{", "}", brace),
-                [value | output],
-            )
-    }.
-
-@pure
-partition(values: List[ProjectedCanonicalToken], separator: String): TokenPartition ->
-    partition_at(values, separator, 0, 0, 0, List[ProjectedCanonicalToken]()).
-
-@pure
-partition_terminal_at(
-    values: List[ProjectedCanonicalToken],
-    separator: String,
-    round: Int,
-    square: Int,
-    brace: Int,
-    output: List[ProjectedCanonicalToken],
-): TokenPartition ->
-    case values {
-        [] ->
-            TokenPartition(
-                found = false,
-                left = reverse(output),
-                right = List[ProjectedCanonicalToken](),
-            );
-        [value | rest] where value.terminal == separator and round == 0 and square == 0 and brace == 0 ->
-            TokenPartition(found = true, left = reverse(output), right = rest);
-        [value | rest] ->
-            partition_terminal_at(
-                rest,
-                separator,
-                adjust_depth(value.text, "(", ")", round),
-                adjust_depth(value.text, "[", "]", square),
-                adjust_depth(value.text, "{", "}", brace),
-                [value | output],
-            )
-    }.
-
-@pure
-partition_terminal(values: List[ProjectedCanonicalToken], separator: String): TokenPartition ->
-    partition_terminal_at(values, separator, 0, 0, 0, List[ProjectedCanonicalToken]()).
-
-@pure
-has_top_level(values: List[ProjectedCanonicalToken], separator: String): Bool ->
-    partition(values, separator).found.
-
-@pure
-node_list_message(valid: Bool, failure: String, success: String): String ->
-    if {
-        valid -> success;
-        true -> failure
-    }.
-
-@pure
-empty_clause_message(output: List[ProjectedExpressionNode], message: String): String ->
-    if {
-        output == [] -> message;
-        true -> ""
-    }.
 
 @pure
 if_clauses_at(
@@ -798,14 +446,6 @@ parse_case_primary(
     parse_case_primary_at(keyword, values, 0, 0, 0, List[ProjectedCanonicalToken]()).
 
 @pure
-field_nodes(value: ProjectedExpressionResult): List[ProjectedExpressionNode] ->
-    case value.node {
-        Some(node_value) where node_value.kind == "keyed-fields" -> node_value.children;
-        Some(node_value) -> [node_value];
-        None -> List[ProjectedExpressionNode]()
-    }.
-
-@pure
 parse_fields(
     values: List[ProjectedCanonicalToken],
     assignment: String,
@@ -863,58 +503,6 @@ following_fields(item: TokenPartition, assignment: String): ProjectedExpressionR
         )
     }.
 
-@pure
-finish_field_value(
-    pair: TokenPartition,
-    parsed: ProjectedExpressionResult,
-    following: ProjectedExpressionResult,
-    assignment: String,
-    key: ProjectedCanonicalToken,
-): ProjectedExpressionResult ->
-    case parsed.node {
-        Some(value) -> build_field(parsed, following, assignment, key, value);
-        None -> ProjectedExpressionResult(false, None, following.rest, "keyed field is invalid")
-    }.
-
-@pure
-build_field(
-    parsed: ProjectedExpressionResult,
-    following: ProjectedExpressionResult,
-    assignment: String,
-    key: ProjectedCanonicalToken,
-    value: ProjectedExpressionNode,
-): ProjectedExpressionResult ->
-    ProjectedExpressionResult(
-        parsed.valid and parsed.rest == [] and following.valid,
-        Some(
-            node(
-                "keyed-fields",
-                assignment,
-                key.start_byte,
-                value.end_byte,
-                [node("keyed-field", key.text, key.start_byte, value.end_byte, [value]) | field_nodes(following)],
-            ),
-        ),
-        following.rest,
-        field_message(parsed, following.message),
-    ).
-
-@pure
-field_message(parsed: ProjectedExpressionResult, following: String): String ->
-    if {
-        parsed.rest != [] -> "keyed field value contains trailing tokens";
-        true -> following
-    }.
-
-@pure
-argument_nodes(value: ProjectedExpressionResult): List[ProjectedExpressionNode] ->
-    case value.node {
-        Some(node_value) where node_value.kind == "call-arguments" -> node_value.children;
-        Some(node_value) -> [node_value];
-        None -> List[ProjectedExpressionNode]()
-    }.
-
-@pure
 parse_arguments(values: List[ProjectedCanonicalToken]): ProjectedExpressionResult ->
     case values {
         [] ->
@@ -939,34 +527,6 @@ parse_argument_item(values: List[ProjectedCanonicalToken]): ProjectedExpressionR
     }.
 
 @pure
-named_argument_keyword(text: String): Bool ->
-    text == "Bool"
-        or text == "Int"
-        or text == "Name"
-        or text == "String"
-        or text == "annotation"
-        or text == "config"
-        or text == "end"
-        or text == "file"
-        or text == "function"
-        or text == "machine"
-        or text == "method"
-        or text == "shape"
-        or text == "target".
-
-@pure
-named_argument_prefix(values: List[ProjectedCanonicalToken]): Bool ->
-    case values {
-        [name] ->
-            name.terminal == "atom" or name.terminal == "var" or named_argument_keyword(name.text);
-        _ -> false
-    }.
-
-@pure
-named_argument_assignment(assignment: TokenPartition): Bool ->
-    assignment.found and named_argument_prefix(assignment.left).
-
-@pure
 parse_argument_value(
     item: TokenPartition,
     assignment: TokenPartition,
@@ -986,91 +546,6 @@ following_arguments(item: TokenPartition): ProjectedExpressionResult ->
             List[ProjectedCanonicalToken](),
             "",
         )
-    }.
-
-@pure
-build_argument_result(
-    assignment: TokenPartition,
-    parsed: ProjectedExpressionResult,
-    following: ProjectedExpressionResult,
-    value: ProjectedExpressionNode,
-): ProjectedExpressionResult ->
-    let argument = argument_node(assignment, value);
-    ProjectedExpressionResult(
-        parsed.valid and parsed.rest == [] and following.valid,
-        Some(
-            node(
-                "call-arguments",
-                "",
-                argument.start_byte,
-                argument.end_byte,
-                [argument | argument_nodes(following)],
-            ),
-        ),
-        following.rest,
-        argument_message(parsed, following.message),
-    ).
-
-@pure
-argument_node(
-    assignment: TokenPartition,
-    value: ProjectedExpressionNode,
-): ProjectedExpressionNode ->
-    if {
-        named_argument_assignment(assignment) -> named_argument_node(assignment.left, value);
-        true -> value
-    }.
-
-@pure
-named_argument_node(
-    values: List[ProjectedCanonicalToken],
-    value: ProjectedExpressionNode,
-): ProjectedExpressionNode ->
-    case values {
-        [name] -> node("named-argument", name.text, name.start_byte, value.end_byte, [value]);
-        _ -> value
-    }.
-
-@pure
-argument_message(parsed: ProjectedExpressionResult, following: String): String ->
-    if {
-        parsed.rest != [] -> "call argument contains trailing tokens";
-        true -> following
-    }.
-
-@pure
-group_kind(opening: String, inner: List[ProjectedCanonicalToken]): String ->
-    if {
-        opening == "(" -> "tuple-or-group";
-        true -> non_round_group_kind(opening, inner)
-    }.
-
-@pure
-non_round_group_kind(opening: String, inner: List[ProjectedCanonicalToken]): String ->
-    if {
-        opening == "[" -> "list";
-        true -> brace_group_kind(opening, inner)
-    }.
-
-@pure
-brace_group_kind(opening: String, inner: List[ProjectedCanonicalToken]): String ->
-    if {
-        opening == "{" and has_top_level(inner, ":") -> "keyed-container";
-        true -> "tuple"
-    }.
-
-@pure
-result_message(result: ProjectedExpressionResult): String ->
-    if {
-        not result.valid -> result.message;
-        true -> trailing_message(result.rest)
-    }.
-
-@pure
-trailing_message(rest: List[ProjectedCanonicalToken]): String ->
-    if {
-        rest != [] -> "expression contains trailing tokens";
-        true -> ""
     }.
 
 @pure
@@ -1232,114 +707,6 @@ parse_list_cons_group(
     }.
 
 @pure
-finish_list_heads(
-    opening: ProjectedCanonicalToken,
-    slice: GroupSlice,
-    parts: TokenPartition,
-    heads: ProjectedExpressionResult,
-    tail: ProjectedExpressionResult,
-    close: ProjectedCanonicalToken,
-): ProjectedExpressionResult ->
-    case heads.node {
-        Some(head_node) -> finish_list_tail(opening, slice, parts, heads, head_node, tail, close);
-        None -> invalid_list_cons(slice)
-    }.
-
-@pure
-finish_list_tail(
-    opening: ProjectedCanonicalToken,
-    slice: GroupSlice,
-    parts: TokenPartition,
-    heads: ProjectedExpressionResult,
-    head_node: ProjectedExpressionNode,
-    tail: ProjectedExpressionResult,
-    close: ProjectedCanonicalToken,
-): ProjectedExpressionResult ->
-    case tail.node {
-        Some(tail_node) ->
-            validate_list_cons(opening, slice, parts, heads, head_node, tail, tail_node, close);
-        None -> invalid_list_cons(slice)
-    }.
-
-@pure
-validate_list_cons(
-    opening: ProjectedCanonicalToken,
-    slice: GroupSlice,
-    parts: TokenPartition,
-    heads: ProjectedExpressionResult,
-    head_node: ProjectedExpressionNode,
-    tail: ProjectedExpressionResult,
-    tail_node: ProjectedExpressionNode,
-    close: ProjectedCanonicalToken,
-): ProjectedExpressionResult ->
-    if {
-        slice.valid and parts.found -> ProjectedExpressionResult(
-            heads.valid and heads.rest == [] and tail.valid and tail.rest == [],
-            Some(node("list-cons", "|", opening.start_byte, close.end_byte, [head_node, tail_node])),
-            slice.rest,
-            list_cons_message(heads, tail),
-        );
-        true -> invalid_list_cons(slice)
-    }.
-
-@pure
-list_cons_message(heads: ProjectedExpressionResult, tail: ProjectedExpressionResult): String ->
-    if {
-        heads.rest != [] -> "list cons head contains trailing tokens";
-        true -> list_cons_tail_message(tail)
-    }.
-
-@pure
-list_cons_tail_message(tail: ProjectedExpressionResult): String ->
-    if {
-        tail.rest != [] -> "list cons tail contains trailing tokens";
-        true -> tail.message
-    }.
-
-@pure
-invalid_list_cons(slice: GroupSlice): ProjectedExpressionResult ->
-    ProjectedExpressionResult(false, None, slice.rest, "list cons expression is invalid").
-
-@pure
-lambda_parameters(values: List[ProjectedCanonicalToken]): NodeListParse ->
-    lambda_parameters_at(values, List[ProjectedExpressionNode]()).
-
-@pure
-lambda_parameters_at(
-    values: List[ProjectedCanonicalToken],
-    output: List[ProjectedExpressionNode],
-): NodeListParse ->
-    case values {
-        [] -> NodeListParse(true, reverse(output), "");
-        [first | rest] -> lambda_parameter_item([first | rest], output)
-    }.
-
-@pure
-lambda_parameter_item(
-    values: List[ProjectedCanonicalToken],
-    output: List[ProjectedExpressionNode],
-): NodeListParse ->
-    let item = partition(values, ",");
-    let parsed = ProjectedPatternParser.parse(item.left);
-    case parsed.node {
-        Some(parameter) -> lambda_parameter_parsed(item, parsed, parameter, output);
-        None -> NodeListParse(false, reverse(output), "lambda parameter is invalid")
-    }.
-
-@pure
-lambda_parameter_parsed(
-    item: TokenPartition,
-    parsed: ProjectedExpressionResult,
-    parameter: ProjectedExpressionNode,
-    output: List[ProjectedExpressionNode],
-): NodeListParse ->
-    if {
-        not parsed.valid or parsed.rest != [] -> NodeListParse(false, reverse(output), "lambda parameter is invalid");
-        item.found -> lambda_parameters_at(item.right, [parameter | output]);
-        true -> NodeListParse(true, reverse([parameter | output]), "")
-    }.
-
-@pure
 parse_lambda_primary(
     opening: ProjectedCanonicalToken,
     values: List[ProjectedCanonicalToken],
@@ -1405,21 +772,6 @@ build_lambda_expression(
     ).
 
 @pure
-irrefutable_let_children(values: List[ProjectedExpressionNode]): Bool ->
-    case values {
-        [] -> true;
-        [value | rest] -> irrefutable_let_pattern(value) and irrefutable_let_children(rest)
-    }.
-
-@pure
-irrefutable_let_pattern(value: ProjectedExpressionNode): Bool ->
-    if {
-        value.kind == "binding-pattern" or value.kind == "wildcard-pattern" -> true;
-        value.kind == "tuple-pattern" -> irrefutable_let_children(value.children);
-        true -> false
-    }.
-
-@pure
 parse_let_primary(
     keyword: ProjectedCanonicalToken,
     values: List[ProjectedCanonicalToken],
@@ -1429,21 +781,24 @@ parse_let_primary(
     let pattern = ProjectedPatternParser.parse(assignment.left);
     let bound = parse(separator.left);
     let continuation = parse(separator.right);
-    case {pattern.node, bound.node, continuation.node} {
-        {Some(pattern_node), Some(bound_node), Some(continuation_node)} ->
-            build_let_primary(
-                keyword,
-                assignment,
-                separator,
-                pattern,
-                pattern_node,
-                bound,
-                bound_node,
-                continuation,
-                continuation_node,
-            );
+    when {
+        Some(pattern_node) <- pattern.node;
+        Some(bound_node) <- bound.node;
+        Some(continuation_node) <- continuation.node
+    } else {
         _ -> ProjectedExpressionResult(false, None, [], "let expression is invalid")
-    }.
+    };
+    build_let_primary(
+        keyword,
+        assignment,
+        separator,
+        pattern,
+        pattern_node,
+        bound,
+        bound_node,
+        continuation,
+        continuation_node,
+    ).
 
 @pure
 build_let_primary(
@@ -1563,94 +918,17 @@ parse_group_inner(
 ): ProjectedExpressionResult ->
     if {
         opening.text == "{" and has_top_level(values, ":") -> parse_fields(values, ":");
-        opening.text == "(" and has_top_level(values, ";") -> parse_sequence_elements(values);
+        opening.text == "(" and has_top_level(values, ";") -> parse_round_sequence(values);
         true -> parse_elements(values)
     }.
 
 @pure
-finish_group_inner(
-    opening: ProjectedCanonicalToken,
-    slice: GroupSlice,
-    inner: ProjectedExpressionResult,
-    close: ProjectedCanonicalToken,
-): ProjectedExpressionResult ->
-    case inner.node {
-        Some(value) -> validate_group_value(opening, slice, inner, value, close);
-        None -> validate_empty_group(opening, slice, close)
-    }.
-
-@pure
-validate_group_value(
-    opening: ProjectedCanonicalToken,
-    slice: GroupSlice,
-    inner: ProjectedExpressionResult,
-    value: ProjectedExpressionNode,
-    close: ProjectedCanonicalToken,
-): ProjectedExpressionResult ->
+parse_round_sequence(values: List[ProjectedCanonicalToken]): ProjectedExpressionResult ->
+    let owned = parse(values);
     if {
-        slice.valid and inner.valid -> build_group_value(opening, slice, inner, value, close);
-        true -> invalid_group(slice)
+        owned.valid -> owned;
+        true -> parse_sequence_elements(values)
     }.
-
-@pure
-build_group_value(
-    opening: ProjectedCanonicalToken,
-    slice: GroupSlice,
-    inner: ProjectedExpressionResult,
-    value: ProjectedExpressionNode,
-    close: ProjectedCanonicalToken,
-): ProjectedExpressionResult ->
-    let kind = group_kind(opening.text, slice.inner);
-    ProjectedExpressionResult(
-        inner.rest == [],
-        Some(node(kind, opening.text, opening.start_byte, close.end_byte, [value])),
-        slice.rest,
-        group_message(inner.rest),
-    ).
-
-@pure
-group_message(rest: List[ProjectedCanonicalToken]): String ->
-    if {
-        rest == [] -> "";
-        true -> "group contains an unparsed token"
-    }.
-
-@pure
-validate_empty_group(
-    opening: ProjectedCanonicalToken,
-    slice: GroupSlice,
-    close: ProjectedCanonicalToken,
-): ProjectedExpressionResult ->
-    if {
-        slice.valid -> build_empty_group(opening, slice, close);
-        true -> invalid_group(slice)
-    }.
-
-@pure
-build_empty_group(
-    opening: ProjectedCanonicalToken,
-    slice: GroupSlice,
-    close: ProjectedCanonicalToken,
-): ProjectedExpressionResult ->
-    let kind = group_kind(opening.text, slice.inner);
-    ProjectedExpressionResult(
-        true,
-        Some(
-            node(
-                kind,
-                opening.text,
-                opening.start_byte,
-                close.end_byte,
-                List[ProjectedExpressionNode](),
-            ),
-        ),
-        slice.rest,
-        "",
-    ).
-
-@pure
-invalid_group(slice: GroupSlice): ProjectedExpressionResult ->
-    ProjectedExpressionResult(false, None, slice.rest, "expression group is invalid").
 
 @pure
 parse_array_lookahead(
@@ -1886,7 +1164,7 @@ build_postfix_group(
             arguments.rest == [],
             Some(
                 node(
-                    postfix_kind(opening.text, base.text),
+                    postfix_kind(opening.text, base),
                     opening.text,
                     base.start_byte,
                     close.end_byte,
@@ -1897,41 +1175,6 @@ build_postfix_group(
             postfix_message(arguments.rest),
         ),
     ).
-
-@pure
-postfix_kind(opening: String, base: String): String ->
-    if {
-        opening == "(" and base == "unquote" -> "unquote";
-        true -> call_postfix_kind(opening, base)
-    }.
-
-@pure
-call_postfix_kind(opening: String, base: String): String ->
-    if {
-        opening == "(" -> "call";
-        true -> index_postfix_kind(opening, base)
-    }.
-
-@pure
-index_postfix_kind(opening: String, base: String): String ->
-    if {
-        opening == "[" and base == "Atom" -> "atom-literal";
-        true -> "index"
-    }.
-
-@pure
-postfix_message(rest: List[ProjectedCanonicalToken]): String ->
-    if {
-        rest == [] -> "";
-        true -> "postfix arguments contain an unparsed token"
-    }.
-
-@pure
-invalid_postfix_group(
-    original: ProjectedExpressionResult,
-    slice: GroupSlice,
-): ProjectedExpressionResult ->
-    ProjectedExpressionResult(false, original.node, slice.rest, "postfix group is invalid").
 
 @pure
 parse_postfix_dot(
@@ -2223,55 +1466,6 @@ parse_unary_operand(
                 message = operand.message,
             );
         None -> operand
-    }.
-
-@pure
-type_tokens(values: List[ProjectedCanonicalToken]): List[ProjectedExpressionNode] ->
-    case values {
-        [] -> List[ProjectedExpressionNode]();
-        [value | rest] -> [leaf(value) | type_tokens(rest)]
-    }.
-
-@pure
-cast_type(
-    target: ProjectedCanonicalToken,
-    values: List[ProjectedCanonicalToken],
-): ProjectedExpressionResult ->
-    case values {
-        [opening | rest] where opening.text == "[" ->
-            let slice = group(opening, rest);
-            case slice.close {
-                Some(close) where slice.valid ->
-                    let children = type_tokens(slice.inner);
-                    ProjectedExpressionResult(
-                        valid = true,
-                        node = Some(
-                            node(
-                                "type",
-                                target.text,
-                                target.start_byte,
-                                close.end_byte,
-                                [leaf(target) | children],
-                            ),
-                        ),
-                        rest = slice.rest,
-                        message = "",
-                    );
-                _ ->
-                    ProjectedExpressionResult(
-                        valid = false,
-                        node = None,
-                        rest = slice.rest,
-                        message = "cast type arguments are invalid",
-                    )
-            };
-        _ ->
-            ProjectedExpressionResult(
-                valid = true,
-                node = Some(node("type", target.text, target.start_byte, target.end_byte, [leaf(target)])),
-                rest = values,
-                message = "",
-            )
     }.
 
 @pure

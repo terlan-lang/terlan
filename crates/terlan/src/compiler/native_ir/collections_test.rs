@@ -166,3 +166,30 @@ fn inventories_checked_list_literals_with_variable_members() {
         .iter()
         .any(|descriptor| descriptor.canonical_type() == "List(String)"));
 }
+
+#[test]
+fn inventories_the_contextual_byte_list_for_empty_inputs() {
+    let expression = CoreExpr::Intrinsic(CoreIntrinsicCall {
+        id: CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::VmBytesFromList),
+        args: vec![CoreExpr::List(Vec::new())],
+        return_type: CoreType::Named("std.vm.Bytes.Bytes".to_owned()),
+        effects: CoreEffectSet {
+            effects: vec!["alloc".to_owned()],
+        },
+        span: Span { start: 0, end: 0 },
+    });
+
+    let layouts = managed_expression_collection_layouts([&expression])
+        .expect("contextual byte-list inventory");
+    let canonical = layouts
+        .iter()
+        .map(|layout| {
+            decode_collection_layout(layout)
+                .expect("byte-list schema")
+                .canonical_type()
+                .to_owned()
+        })
+        .collect::<Vec<_>>();
+
+    assert!(canonical.contains(&"List(Int)".to_owned()));
+}

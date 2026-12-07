@@ -17,6 +17,8 @@ uses(): List[CallableUse] ->
                 "single(): List[String] -> List[String]().\n",
                 "multiple(): Map[String, Int] -> Map[String, Int]().\n",
                 "structural(): List[{Int, String}] -> List[{Int, String}]().\n",
+                "struct TaskCommand[T] { value: T }.\n",
+                "nested[T](): List[TaskCommand[T]] -> List[TaskCommand[T]]().\n",
                 "runtime(values: List[(Int) -> Int], index: Int): Int -> values[index](1).\n",
             ],
         );
@@ -25,16 +27,20 @@ uses(): List[CallableUse] ->
         ProjectedFrontend.compile(source, lexed.tokens).bodies,
     ).
 
-generic_call(value: CallableUse, module_name: String): Bool ->
-    value.module_name == Some(module_name) and value.name == "new" and value.arity == 0.
+generic_call(value: CallableUse, callable_name: String, type_arguments: List[String]): Bool ->
+    value.module_name == None
+        and value.name == callable_name
+        and value.arity == 0
+        and value.explicit_type_arguments == type_arguments.
 
 @test
 pub explicit_type_arguments_preserve_the_static_callable_target(): Bool ->
     case uses() {
-        [single, multiple, structural, runtime] ->
-            generic_call(single, "List")
-                and generic_call(multiple, "Map")
-                and generic_call(structural, "List")
+        [single, multiple, structural, nested, runtime] ->
+            generic_call(single, "List", ["String"])
+                and generic_call(multiple, "Map", ["String", "Int"])
+                and generic_call(structural, "List", ["{Int, String}"])
+                and generic_call(nested, "List", ["TaskCommand[T]"])
                 and runtime.module_name == None
                 and runtime.name == "["
                 and runtime.arity == 1;

@@ -1,0 +1,165 @@
+/**
+ * Typed semantic authority without CoreIR or backend emission dependencies.
+ */
+module self_host.ProjectedSemanticCompile.
+
+import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
+import self_host.ProjectedExpressionTypecheckSyntax.ProjectedExpressionTypeDiagnostic.
+import self_host.ProjectedFrontendSyntax.ProjectedFrontendModule.
+import self_host.ProjectedLocalSemanticSyntax.LocalSemanticResult.
+import self_host.ProjectedSemanticSyntax.ProjectedSemanticModule.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic}.
+import self_host.ProjectedTypeResolutionSyntax.ProjectedTypeDiagnostic.
+import self_host.Syntax.{OpaqueTypeDeclaration, StructDeclaration, TraitDeclaration, TypeDeclaration}.
+import self_host.{ProjectedLocalSemantic, ProjectedSemanticAnalysis}.
+import std.collections.List.
+import std.core.{Bool, Int, String}.
+
+pub struct SemanticCompilation {
+    diagnostics: List[String],
+    facts: List[InferredTypeFact],
+}.
+
+pub constructor SemanticCompilation {
+    (diagnostics: List[String], facts: List[InferredTypeFact]): SemanticCompilation ->
+        SemanticCompilation {diagnostics: diagnostics, facts: facts}
+}.
+
+append[T](left: List[T], right: List[T]): List[T] ->
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
+
+type_symbol(value: ExportedSymbol): Bool ->
+    value.class == TypeDeclaration
+        or value.class == OpaqueTypeDeclaration
+        or value.class == StructDeclaration
+        or value.class == TraitDeclaration.
+
+interface_types(value: ModuleInterface, symbols: List[ExportedSymbol]): List[String] ->
+    case symbols {
+        [] -> List[String]();
+        [symbol | rest] where type_symbol(symbol) ->
+            if {
+                value.module_name == symbol.name
+                    or String.ends_with(value.module_name, String.concat([".", symbol.name])) -> [symbol.name | [value.module_name | [String.concat([value.module_name, ".", symbol.name]) | interface_types(value, rest)]]];
+                true -> [symbol.name | [String.concat([value.module_name, ".", symbol.name]) | interface_types(value, rest)]]
+            };
+        [_symbol | rest] -> interface_types(value, rest)
+    }.
+
+external_types(values: List[ModuleInterface]): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] -> append(interface_types(value, value.symbols), external_types(rest))
+    }.
+
+resolution_diagnostic_messages(values: List[ProjectedTypeDiagnostic]): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] ->
+            [String.concat([value.type_name, ": ", value.message]) | resolution_diagnostic_messages(rest)]
+    }.
+
+type_diagnostic_messages(values: List[TypeConstraintDiagnostic]): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] ->
+            [String.concat([value.code, "@", Int.to_string(value.byte_offset), ": ", value.message]) | type_diagnostic_messages(rest)]
+    }.
+
+expression_diagnostic_messages(values: List[ProjectedExpressionTypeDiagnostic]): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] ->
+            [String.concat(
+    [
+        value.declaration_head,
+        ": ",
+        value.message,
+        " [expected=",
+        value.expected,
+        ", actual=",
+        value.actual,
+        "]",
+    ],
+) | expression_diagnostic_messages(rest)]
+    }.
+
+type_resolution_messages(semantics: ProjectedSemanticModule): List[String] ->
+    if {
+        semantics.type_resolution.valid -> List[String]();
+        true -> append(
+            ["projected-type-resolution-failed"],
+            resolution_diagnostic_messages(semantics.type_resolution.diagnostics),
+        )
+    }.
+
+expression_typecheck_messages(semantics: ProjectedSemanticModule): List[String] ->
+    if {
+        semantics.expression_typecheck.valid -> List[String]();
+        true -> append(
+            ["projected-expression-typecheck-failed"],
+            expression_diagnostic_messages(semantics.expression_typecheck.diagnostics),
+        )
+    }.
+
+pattern_semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
+    if {
+        semantics.pattern_semantics.valid -> List[String]();
+        true -> ["projected-pattern-semantics-failed"]
+    }.
+
+semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
+    append(
+        type_resolution_messages(semantics),
+        append(expression_typecheck_messages(semantics), pattern_semantic_messages(semantics)),
+    ).
+
+compile_with_local(
+    frontend: ProjectedFrontendModule,
+    imported_interfaces: List[ModuleInterface],
+    semantics: LocalSemanticResult,
+): SemanticCompilation ->
+    let checked =
+        ProjectedSemanticAnalysis.analyze_with_interfaces_and_local(
+            frontend,
+            external_types(imported_interfaces),
+            imported_interfaces,
+            semantics,
+        );
+    if {
+        not checked.valid -> SemanticCompilation(semantic_messages(checked), semantics.types.facts);
+        semantics.types.diagnostics != [] -> SemanticCompilation(
+            type_diagnostic_messages(semantics.types.diagnostics),
+            semantics.types.facts,
+        );
+        true -> SemanticCompilation(List[String](), semantics.types.facts)
+    }.
+
+/**
+ * Runs complete local/type/pattern authority without lowering CoreIR.
+ */
+pub compile(
+    frontend: ProjectedFrontendModule,
+    imported_interfaces: List[ModuleInterface],
+): SemanticCompilation ->
+    compile_with_local(
+        frontend,
+        imported_interfaces,
+        ProjectedLocalSemantic.analyze_frontend(frontend, imported_interfaces),
+    ).
+
+/**
+ * Runs identical authority while emitting deterministic stage markers.
+ */
+pub compile_profile(
+    frontend: ProjectedFrontendModule,
+    imported_interfaces: List[ModuleInterface],
+): SemanticCompilation ->
+    compile_with_local(
+        frontend,
+        imported_interfaces,
+        ProjectedLocalSemantic.analyze_frontend_profile(frontend, imported_interfaces),
+    ).

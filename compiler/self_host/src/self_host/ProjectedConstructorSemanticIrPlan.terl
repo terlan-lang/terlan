@@ -1,0 +1,113 @@
+/**
+ * Adds declared constructor-clause functions to an ordinary semantic module plan.
+ */
+module self_host.ProjectedConstructorSemanticIrPlan.
+
+import self_host.BackendSyntax.{BackendDeclaration}.
+import self_host.ProjectedBodySyntax.{ProjectedBody}.
+import self_host.ProjectedConstructorFunctionProjection.{ConstructorFunctionProjection}.
+import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
+import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
+import self_host.ProjectedLocalSemanticSyntax.{LocalSemanticResult}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticFunctionPlan, SemanticModulePlan}.
+import self_host.{ProjectedComprehensionDesugar, ProjectedConstructorFunctionProjection, ProjectedSemanticIrNormalize, ProjectedSemanticIrPlan}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+append(
+    left: List[SemanticFunctionPlan],
+    right: List[SemanticFunctionPlan],
+): List[SemanticFunctionPlan] ->
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
+
+projection_plans(
+    module_name: String,
+    declaration: BackendDeclaration,
+    values: List[ConstructorFunctionProjection],
+    facts: List[InferredTypeFact],
+): List[SemanticFunctionPlan] ->
+    case values {
+        [] -> List[SemanticFunctionPlan]();
+        [value | rest] ->
+            projection_plan_for_body(
+                module_name,
+                declaration,
+                value,
+                rest,
+                facts,
+                value.body.expression.node,
+            )
+    }.
+
+projection_plan_for_body(
+    module_name: String,
+    declaration: BackendDeclaration,
+    value: ConstructorFunctionProjection,
+    rest: List[ConstructorFunctionProjection],
+    facts: List[InferredTypeFact],
+    node: Option[ProjectedExpressionNode],
+): List[SemanticFunctionPlan] ->
+    when {
+        Some(body) <- node;
+        Some(plan) <-
+            ProjectedSemanticIrPlan.function_plan_for_function(
+                module_name,
+                declaration,
+                value.function,
+                body,
+                facts,
+            )
+    } else {
+        _ -> projection_plans(module_name, declaration, rest, facts)
+    };
+    [plan | projection_plans(module_name, declaration, rest, facts)].
+
+declaration_plans(
+    module_name: String,
+    values: List[BackendDeclaration],
+    bodies: List[ProjectedBody],
+    facts: List[InferredTypeFact],
+): List[SemanticFunctionPlan] ->
+    case values {
+        [] -> List[SemanticFunctionPlan]();
+        [value | rest] ->
+            append(
+                projection_plans(
+                    module_name,
+                    value,
+                    ProjectedConstructorFunctionProjection.project(value, bodies),
+                    facts,
+                ),
+                declaration_plans(module_name, rest, bodies, facts),
+            )
+    }.
+
+pub augment(
+    plan: SemanticModulePlan,
+    frontend: ProjectedFrontendModule,
+    semantics: LocalSemanticResult,
+): SemanticModulePlan ->
+    let bodies =
+        ProjectedSemanticIrNormalize.normalize_bodies(
+            ProjectedComprehensionDesugar.bodies_with_facts(frontend.bodies, semantics.types.facts).values,
+            frontend.backend.module_name,
+            semantics.callables.uses,
+        );
+    SemanticModulePlan(
+        plan.name,
+        plan.structs,
+        append(
+            plan.functions,
+            declaration_plans(
+                frontend.backend.module_name,
+                frontend.backend.declarations,
+                bodies,
+                semantics.types.facts,
+            ),
+        ),
+    ).

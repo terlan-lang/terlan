@@ -8,14 +8,25 @@ import self_host.ProjectedBindingSyntax.{BindingResolution}.
 import self_host.ProjectedBodySyntax.{ProjectedBodies}.
 import self_host.ProjectedCallableSyntax.{CallableDeclaration, CallableResolution}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
+import self_host.ProjectedListTypeMerge.{ListPlan}.
 import self_host.ProjectedLocalSemanticSyntax.{LocalSemanticInput, LocalSemanticResult}.
+import self_host.ProjectedPatternAuthority.{PatternAuthorityCatalog}.
+import self_host.ProjectedPatternBindingSyntax.{PatternPlan}.
+import self_host.ProjectedRecordAccessTypeMerge.{RecordAccessPlan}.
+import self_host.ProjectedSemanticEventSyntax.{BindingTypeLink}.
 import self_host.ProjectedSignatureSyntax.{ProjectedCallableSignature, ProjectedParameterTree, ProjectedSignatureDocument}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
 import self_host.ProjectedTypeRender.{render}.
 import self_host.ProjectedTypeSyntax.{ProjectedTypeNode}.
-import self_host.{ModuleInterfaceSyntax, ProjectedArrayTypeMerge, ProjectedBindingResolution, ProjectedBindingTypeMerge, ProjectedBodySyntax, ProjectedCallableArgumentTypecheck, ProjectedCallableCatalog, ProjectedCallableResolution, ProjectedCallableSyntax, ProjectedCallableTypeMerge, ProjectedContextualLambdaTypeMerge, ProjectedDeclarationLowering, ProjectedDynamicCallTypeMerge, ProjectedFrontendSyntax, ProjectedLocalSemanticSyntax, ProjectedMapTypeMerge, ProjectedPatternAuthority, ProjectedPatternBindingTypeMerge, ProjectedRecordAccessTypeMerge, ProjectedRecordConstructTypeMerge, ProjectedRecordUpdateTypeMerge, ProjectedSemanticEventAdapter, ProjectedTryTypeMerge, ProjectedTypeConstraintResolution, ProjectedTypeRender, ProjectedVariantValueTypeMerge, TypedModuleLowering}.
+import self_host.{ModuleInterfaceSyntax, ProjectedArrayTypeMerge, ProjectedBindingResolution, ProjectedBindingTypeMerge, ProjectedBodySyntax, ProjectedCallableArgumentTypecheck, ProjectedCallableCatalog, ProjectedCallableResolution, ProjectedCallableSyntax, ProjectedCallableTypeMerge, ProjectedContextualLambdaTypeMerge, ProjectedDeclarationLowering, ProjectedDynamicCallTypeMerge, ProjectedFrontendSyntax, ProjectedListTypeMerge, ProjectedLocalSemanticSyntax, ProjectedMapTypeMerge, ProjectedPatternAuthority, ProjectedPatternBindingTypeMerge, ProjectedRecordAccessTypeMerge, ProjectedRecordConstructTypeMerge, ProjectedRecordUpdateTypeMerge, ProjectedSemanticEventAdapter, ProjectedTryTypeMerge, ProjectedTypeConstraintResolution, ProjectedTypeRender, ProjectedVariantValueTypeMerge, TypedModuleLowering}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
+import std.io.Console.{println}.
+
+struct CallableTypeConvergence {
+    callables: CallableResolution,
+    types: TypeConstraintResolution,
+}.
 
 pub analyze(input: LocalSemanticInput): LocalSemanticResult ->
     let bindings = ProjectedBindingResolution.resolve(input.binding_events);
@@ -43,32 +54,38 @@ pub analyze(input: LocalSemanticInput): LocalSemanticResult ->
         );
     LocalSemanticResult(bindings = bindings, callables = callables, types = types).
 
-pub analyze_bodies(
+@pure
+refine_body_callables(
+    initial: CallableResolution,
+    declarations: List[CallableDeclaration],
+    types: TypeConstraintResolution,
+): CallableResolution ->
+    ProjectedCallableResolution.refine_with_types(initial, declarations, types.facts).
+
+analyze_bodies_profiled(
     bodies: ProjectedBodies,
     signatures: ProjectedSignatureDocument,
     callable_declarations: List[CallableDeclaration],
+    profile: Bool,
 ): LocalSemanticResult ->
     let bindings = resolve_body_bindings(bodies, signatures);
+    let _bindings_reported = report_stage(profile, "local-semantic:bodies:bindings");
     let declarations = body_callable_declarations(signatures, callable_declarations);
+    let _declarations_reported = report_stage(profile, "local-semantic:bodies:declarations");
     let initial_callables = resolve_body_callables(bodies, declarations);
-    let initial_types =
-        merge_body_binding_types(
-            merge_body_callable_types_fixed(
-                resolve_body_types(bodies, signatures),
-                initial_callables,
-            ),
-            bindings,
-            bodies,
-            signatures,
-        );
-    let callables =
-        ProjectedCallableResolution.refine_with_types(
-            initial_callables,
-            declarations,
-            initial_types.facts,
-        );
-    let typed_initial_types = merge_body_callable_types_fixed(initial_types, callables);
+    let _callables_reported = report_stage(profile, "local-semantic:bodies:callables");
+    let resolved_types = resolve_body_types(bodies, signatures);
+    let _resolved_types_reported = report_stage(profile, "local-semantic:bodies:resolved-types");
+    let initial_callable_types = merge_body_callable_types_fixed(bodies, resolved_types, initial_callables);
+    let _initial_callable_types_reported = report_stage(profile, "local-semantic:bodies:callable-fixed");
+    let initial_types = merge_body_binding_types(initial_callable_types, bindings, bodies, signatures);
+    let _initial_types_reported = report_stage(profile, "local-semantic:bodies:binding-types");
+    let callables = refine_body_callables(initial_callables, declarations, initial_types);
+    let _refined_callables_reported = report_stage(profile, "local-semantic:bodies:refined-callables");
+    let typed_initial_types = merge_body_callable_types(initial_types, callables);
+    let _typed_initial_reported = report_stage(profile, "local-semantic:bodies:typed-callables");
     let contextual_types = ProjectedContextualLambdaTypeMerge.merge(bodies, callables, typed_initial_types);
+    let _contextual_reported = report_stage(profile, "local-semantic:bodies:contextual");
     let refined_types =
         ProjectedSemanticEventAdapter.seed_parameter_types(
             ProjectedTypeConstraintResolution.refine(
@@ -77,15 +94,42 @@ pub analyze_bodies(
             ),
             signatures,
         );
-    let refined_callable_types = merge_body_callable_types_fixed(refined_types, callables);
+    let _refined_reported = report_stage(profile, "local-semantic:bodies:refined-types");
+    let refined_callable_types = merge_body_callable_types(refined_types, callables);
+    let _refined_callable_reported = report_stage(profile, "local-semantic:bodies:refined-callable-types");
     let refined_contextual_types = ProjectedContextualLambdaTypeMerge.merge(bodies, callables, refined_callable_types);
+    let _refined_contextual_reported = report_stage(profile, "local-semantic:bodies:refined-contextual");
     let types = merge_body_binding_types(refined_contextual_types, bindings, bodies, signatures);
-    let pattern_types = ProjectedPatternBindingTypeMerge.merge(bodies, types);
-    LocalSemanticResult(
-        bindings = bindings,
-        callables = callables,
-        types = merge_body_binding_types(pattern_types, bindings, bodies, signatures),
-    ).
+    let _types_reported = report_stage(profile, "local-semantic:bodies:final-binding-types");
+    let pattern_types =
+        merge_body_pattern_types(
+            bodies,
+            types,
+            bindings,
+            signatures,
+            PatternAuthorityCatalog([], []),
+        );
+    let _pattern_reported = report_stage(profile, "local-semantic:bodies:patterns");
+    let final_types = merge_body_binding_types(pattern_types, bindings, bodies, signatures);
+    let _final_reported = report_stage(profile, "local-semantic:bodies:final");
+    let final_callables = refine_body_callables(callables, declarations, final_types);
+    let _final_callables_reported = report_stage(profile, "local-semantic:bodies:final-callables");
+    let completed_types =
+        merge_body_binding_types(
+            merge_body_callable_types_fixed(bodies, final_types, final_callables),
+            bindings,
+            bodies,
+            signatures,
+        );
+    let _completed_types_reported = report_stage(profile, "local-semantic:bodies:completed-types");
+    LocalSemanticResult(bindings = bindings, callables = final_callables, types = completed_types).
+
+pub analyze_bodies(
+    bodies: ProjectedBodies,
+    signatures: ProjectedSignatureDocument,
+    callable_declarations: List[CallableDeclaration],
+): LocalSemanticResult ->
+    analyze_bodies_profiled(bodies, signatures, callable_declarations, false).
 
 append_callable_declarations(
     left: List[CallableDeclaration],
@@ -207,16 +251,43 @@ merge_body_callable_types(
     ProjectedCallableTypeMerge.merge(types, callables).
 
 merge_body_callable_types_fixed(
+    bodies: ProjectedBodies,
     types: TypeConstraintResolution,
     callables: CallableResolution,
 ): TypeConstraintResolution ->
-    merge_body_callable_types(
-        merge_body_callable_types(
-            merge_body_callable_types(merge_body_callable_types(types, callables), callables),
-            callables,
-        ),
-        callables,
-    ).
+    ProjectedListTypeMerge.merge_callable_types(bodies, types, callables).
+
+merge_body_callable_types_fixed_plan(
+    list_plan: ListPlan,
+    types: TypeConstraintResolution,
+    callables: CallableResolution,
+): TypeConstraintResolution ->
+    ProjectedListTypeMerge.merge_callable_types_plan(list_plan, types, callables).
+
+converge_callable_resolution_at(
+    list_plan: ListPlan,
+    declarations: List[CallableDeclaration],
+    callables: CallableResolution,
+    types: TypeConstraintResolution,
+    remaining: Int,
+): CallableTypeConvergence ->
+    if {
+        remaining <= 0 -> CallableTypeConvergence {callables: callables, types: types};
+        true -> let refined = ProjectedCallableResolution.refine_with_types(callables, declarations, types.facts);
+        let merged = merge_body_callable_types_fixed_plan(list_plan, types, refined);
+        if {
+            refined.uses == callables.uses and merged.facts == types.facts -> CallableTypeConvergence {callables: refined, types: merged};
+            true -> converge_callable_resolution_at(list_plan, declarations, refined, merged, remaining - 1)
+        }
+    }.
+
+converge_callable_resolution(
+    list_plan: ListPlan,
+    declarations: List[CallableDeclaration],
+    callables: CallableResolution,
+    types: TypeConstraintResolution,
+): CallableTypeConvergence ->
+    converge_callable_resolution_at(list_plan, declarations, callables, types, 3).
 
 merge_body_binding_types(
     types: TypeConstraintResolution,
@@ -230,59 +301,185 @@ merge_body_binding_types(
         ProjectedSemanticEventAdapter.adapt_binding_type_links_with_signatures(bodies, signatures),
     ).
 
+merge_body_pattern_types(
+    bodies: ProjectedBodies,
+    types: TypeConstraintResolution,
+    bindings: BindingResolution,
+    signatures: ProjectedSignatureDocument,
+    catalog: PatternAuthorityCatalog,
+): TypeConstraintResolution ->
+    ProjectedPatternBindingTypeMerge.merge_with_catalog_and_bindings(
+        bodies,
+        ProjectedSemanticEventAdapter.seed_parameter_types(types, signatures),
+        catalog,
+        bindings,
+    ).
+
+merge_body_pattern_types_plan(
+    pattern_plan: PatternPlan,
+    types: TypeConstraintResolution,
+    bindings: BindingResolution,
+    signatures: ProjectedSignatureDocument,
+    catalog: PatternAuthorityCatalog,
+): TypeConstraintResolution ->
+    ProjectedPatternBindingTypeMerge.merge_plan_with_catalog_and_bindings(
+        pattern_plan,
+        ProjectedSemanticEventAdapter.seed_parameter_types(types, signatures),
+        catalog,
+        bindings,
+    ).
+
+converge_record_pattern_types_at(
+    frontend: ProjectedFrontendModule,
+    pattern_plan: PatternPlan,
+    record_plan: RecordAccessPlan,
+    list_plan: ListPlan,
+    binding_links: List[BindingTypeLink],
+    bindings: BindingResolution,
+    callables: CallableResolution,
+    catalog: PatternAuthorityCatalog,
+    types: TypeConstraintResolution,
+    remaining: Int,
+    profile: Bool,
+): TypeConstraintResolution ->
+    let patterned = merge_body_pattern_types_plan(pattern_plan, types, bindings, frontend.signatures, catalog);
+    let _round_patterns_reported = report_stage(profile, "local-semantic:final:round:patterns");
+    let bound =
+        prefer_existing_resolution(
+            patterned,
+            ProjectedBindingTypeMerge.merge(patterned, bindings, binding_links),
+        );
+    let _round_bindings_reported = report_stage(profile, "local-semantic:final:round:bindings");
+    let accessed =
+        ProjectedRecordAccessTypeMerge.merge_plan(
+    LocalSemanticResult(bindings, callables, bound),
+    record_plan,
+).types;
+    let _round_records_reported = report_stage(profile, "local-semantic:final:round:records");
+    let merged = merge_body_callable_types_fixed_plan(list_plan, accessed, callables);
+    let _round_callables_reported = report_stage(profile, "local-semantic:final:round:callables");
+    let _pass_reported = report_stage(profile, "local-semantic:final:record-pattern-pass");
+    if {
+        remaining <= 1 or merged.facts == types.facts -> merged;
+        true -> converge_record_pattern_types_at(
+            frontend,
+            pattern_plan,
+            record_plan,
+            list_plan,
+            binding_links,
+            bindings,
+            callables,
+            catalog,
+            merged,
+            remaining - 1,
+            profile,
+        )
+    }.
+
+converge_record_pattern_types(
+    frontend: ProjectedFrontendModule,
+    pattern_plan: PatternPlan,
+    record_plan: RecordAccessPlan,
+    list_plan: ListPlan,
+    binding_links: List[BindingTypeLink],
+    bindings: BindingResolution,
+    callables: CallableResolution,
+    catalog: PatternAuthorityCatalog,
+    types: TypeConstraintResolution,
+    profile: Bool,
+): TypeConstraintResolution ->
+    converge_record_pattern_types_at(
+        frontend,
+        pattern_plan,
+        record_plan,
+        list_plan,
+        binding_links,
+        bindings,
+        callables,
+        catalog,
+        types,
+        3,
+        profile,
+    ).
+
+report_stage(profile: Bool, stage: String): Unit ->
+    if {
+        profile -> println(stage);
+        true -> Unit
+    }.
+
 analyze_frontend_without_map(
     frontend: ProjectedFrontendModule,
+    pattern_plan: PatternPlan,
+    record_plan: RecordAccessPlan,
     imported_interfaces: List[ModuleInterface],
+    declarations: List[CallableDeclaration],
+    pattern_catalog: PatternAuthorityCatalog,
+    profile: Bool,
 ): LocalSemanticResult ->
-    let declarations = ProjectedCallableCatalog.build(frontend.backend, imported_interfaces);
-    let local = analyze_bodies(frontend.bodies, frontend.signatures, declarations);
-    let accessed = ProjectedRecordAccessTypeMerge.merge(frontend, local, imported_interfaces);
+    let local = analyze_bodies_profiled(frontend.bodies, frontend.signatures, declarations, profile);
+    let _bodies_reported = report_stage(profile, "local-semantic:base:bodies");
+    let accessed = ProjectedRecordAccessTypeMerge.merge_plan(local, record_plan);
+    let _accessed_reported = report_stage(profile, "local-semantic:base:record-access-1");
     let accessed_callables =
         ProjectedCallableResolution.refine_with_types(
             local.callables,
             body_callable_declarations(frontend.signatures, declarations),
             accessed.types.facts,
         );
+    let _refined_reported = report_stage(profile, "local-semantic:base:callable-refine");
     let typed_accessed =
         LocalSemanticResult(
             accessed.bindings,
             accessed_callables,
-            merge_body_callable_types_fixed(accessed.types, accessed_callables),
+            merge_body_callable_types(accessed.types, accessed_callables),
         );
-    let typed = TypedModuleLowering.lower(ProjectedDeclarationLowering.lower(frontend.surface));
+    let _typed_reported = report_stage(profile, "local-semantic:base:callable-types");
     let pattern_types =
-        ProjectedPatternBindingTypeMerge.merge_with_catalog(
-            frontend.bodies,
+        merge_body_pattern_types_plan(
+            pattern_plan,
             typed_accessed.types,
-            ProjectedPatternAuthority.catalog_with_interfaces(typed, imported_interfaces),
+            typed_accessed.bindings,
+            frontend.signatures,
+            pattern_catalog,
         );
+    let _patterns_reported = report_stage(profile, "local-semantic:base:patterns");
     let patterned = LocalSemanticResult(typed_accessed.bindings, typed_accessed.callables, pattern_types);
-    ProjectedRecordConstructTypeMerge.merge(
-        frontend,
-        imported_interfaces,
-        ProjectedArrayTypeMerge.merge(
-            frontend.bodies,
-            ProjectedRecordUpdateTypeMerge.merge(
-                frontend,
-                imported_interfaces,
-                ProjectedRecordAccessTypeMerge.merge(frontend, patterned, imported_interfaces),
-            ),
-        ),
-    ).
+    let record_accessed = ProjectedRecordAccessTypeMerge.merge_plan(patterned, record_plan);
+    let _record_accessed_reported = report_stage(profile, "local-semantic:base:record-access-2");
+    let updated = ProjectedRecordUpdateTypeMerge.merge(frontend, imported_interfaces, record_accessed);
+    let _updated_reported = report_stage(profile, "local-semantic:base:record-update");
+    let arrays = ProjectedArrayTypeMerge.merge(frontend.bodies, updated);
+    let _arrays_reported = report_stage(profile, "local-semantic:base:arrays");
+    let merged = ProjectedRecordConstructTypeMerge.merge(frontend, imported_interfaces, arrays);
+    let _constructed_reported = report_stage(profile, "local-semantic:base:record-construct");
+    merged.
 
 /**
  * Runs local semantic authority including standalone keyed-map inference.
  */
 analyze_frontend_without_try(
     frontend: ProjectedFrontendModule,
+    pattern_plan: PatternPlan,
+    record_plan: RecordAccessPlan,
     imported_interfaces: List[ModuleInterface],
+    declarations: List[CallableDeclaration],
+    pattern_catalog: PatternAuthorityCatalog,
+    profile: Bool,
 ): LocalSemanticResult ->
-    let local = analyze_frontend_without_map(frontend, imported_interfaces);
-    LocalSemanticResult(
-        local.bindings,
-        local.callables,
-        ProjectedMapTypeMerge.merge(frontend.bodies.values, local.types),
-    ).
+    let local =
+        analyze_frontend_without_map(
+            frontend,
+            pattern_plan,
+            record_plan,
+            imported_interfaces,
+            declarations,
+            pattern_catalog,
+            profile,
+        );
+    let mapped = ProjectedMapTypeMerge.merge(frontend.bodies.values, local.types);
+    let _mapped_reported = report_stage(profile, "local-semantic:base:maps");
+    LocalSemanticResult(local.bindings, local.callables, mapped).
 
 generic_constraint_diagnostic(value: TypeConstraintDiagnostic): Bool ->
     value.code == "type-mismatch"
@@ -301,6 +498,23 @@ specialized_diagnostics(values: List[TypeConstraintDiagnostic]): List[TypeConstr
             }
     }.
 
+provisional_callable_diagnostic(value: TypeConstraintDiagnostic): Bool ->
+    value.code == "call-argument-type-mismatch"
+        or value.code == "unresolved-call-argument-type"
+        or value.code == "inconsistent-generic-call-argument".
+
+without_provisional_callable_diagnostics(
+    values: List[TypeConstraintDiagnostic],
+): List[TypeConstraintDiagnostic] ->
+    case values {
+        [] -> List[TypeConstraintDiagnostic]();
+        [value | rest] ->
+            if {
+                provisional_callable_diagnostic(value) -> without_provisional_callable_diagnostics(rest);
+                true -> [value | without_provisional_callable_diagnostics(rest)]
+            }
+    }.
+
 append_diagnostics(
     left: List[TypeConstraintDiagnostic],
     right: List[TypeConstraintDiagnostic],
@@ -311,13 +525,11 @@ append_diagnostics(
     }.
 
 prefer_existing_fact(existing: InferredTypeFact, propagated: InferredTypeFact): InferredTypeFact ->
-    when {
-        None <- existing.type_name;
-        Some(_) <- propagated.type_name
-    } else {
+    case {existing.type_name, propagated.type_name} {
+        {None, Some(_)} -> propagated;
+        {Some("_"), Some(name)} where name != "_" -> propagated;
         _ -> existing
-    };
-    propagated.
+    }.
 
 prefer_existing_facts(
     existing: List[InferredTypeFact],
@@ -339,21 +551,47 @@ prefer_existing_resolution(
         propagated.diagnostics,
     ).
 
-/**
- * Runs local semantic authority including structured try result typing.
- */
-pub analyze_frontend(
+analyze_frontend_profiled(
     frontend: ProjectedFrontendModule,
     imported_interfaces: List[ModuleInterface],
+    profile: Bool,
 ): LocalSemanticResult ->
-    let local = analyze_frontend_without_try(frontend, imported_interfaces);
-    let completed = ProjectedTryTypeMerge.merge(frontend.bodies.values, local.types);
-    let generic =
-        ProjectedTypeConstraintResolution.refine(
-            ProjectedSemanticEventAdapter.adapt_type_constraints(frontend.bodies),
-            completed,
+    let declarations =
+        if {
+            profile -> ProjectedCallableCatalog.build_profile(frontend.backend, imported_interfaces);
+            true -> ProjectedCallableCatalog.build(frontend.backend, imported_interfaces)
+        };
+    let _callable_catalog_reported = report_stage(profile, "local-semantic:callable-catalog");
+    let typed = TypedModuleLowering.lower(ProjectedDeclarationLowering.lower(frontend.surface));
+    let _typed_reported = report_stage(profile, "local-semantic:typed-lowering");
+    let pattern_catalog = ProjectedPatternAuthority.catalog_with_interfaces(typed, imported_interfaces);
+    let _pattern_catalog_reported = report_stage(profile, "local-semantic:pattern-catalog");
+    let constraints = ProjectedSemanticEventAdapter.adapt_type_constraints(frontend.bodies);
+    let _constraints_reported = report_stage(profile, "local-semantic:constraints");
+    let binding_links =
+        ProjectedSemanticEventAdapter.adapt_binding_type_links_with_signatures(
+            frontend.bodies,
+            frontend.signatures,
         );
-    let generic_callables = merge_body_callable_types_fixed(generic, local.callables);
+    let _binding_links_reported = report_stage(profile, "local-semantic:binding-links");
+    let pattern_plan = ProjectedPatternBindingTypeMerge.plan_with_catalog(frontend.bodies, pattern_catalog);
+    let record_plan = ProjectedRecordAccessTypeMerge.plan(frontend, imported_interfaces);
+    let list_plan = ProjectedListTypeMerge.plan(frontend.bodies);
+    let local =
+        analyze_frontend_without_try(
+            frontend,
+            pattern_plan,
+            record_plan,
+            imported_interfaces,
+            declarations,
+            pattern_catalog,
+            profile,
+        );
+    let _base_reported = report_stage(profile, "local-semantic:base");
+    let completed = ProjectedTryTypeMerge.merge(frontend.bodies.values, local.types);
+    let generic = ProjectedTypeConstraintResolution.refine(constraints, completed);
+    let _generic_reported = report_stage(profile, "local-semantic:generic");
+    let generic_callables = merge_body_callable_types(generic, local.callables);
     let generic_contextual =
         ProjectedContextualLambdaTypeMerge.merge(
             frontend.bodies,
@@ -368,22 +606,19 @@ pub analyze_frontend(
                 specialized_diagnostics(completed.diagnostics),
             ),
         );
-    let typed = TypedModuleLowering.lower(ProjectedDeclarationLowering.lower(frontend.surface));
     let patterned =
-        ProjectedPatternBindingTypeMerge.merge_with_catalog(
-            frontend.bodies,
+        merge_body_pattern_types_plan(
+            pattern_plan,
             refined,
-            ProjectedPatternAuthority.catalog_with_interfaces(typed, imported_interfaces),
+            local.bindings,
+            frontend.signatures,
+            pattern_catalog,
         );
+    let _pattern_reported = report_stage(profile, "local-semantic:pattern");
     let rebound =
         prefer_existing_resolution(
             patterned,
-            merge_body_binding_types(
-                patterned,
-                local.bindings,
-                frontend.bodies,
-                frontend.signatures,
-            ),
+            ProjectedBindingTypeMerge.merge(patterned, local.bindings, binding_links),
         );
     let variants =
         ProjectedVariantValueTypeMerge.merge(
@@ -391,52 +626,129 @@ pub analyze_frontend(
             imported_interfaces,
             LocalSemanticResult(local.bindings, local.callables, rebound),
         );
-    let accessed = ProjectedRecordAccessTypeMerge.merge(frontend, variants, imported_interfaces);
-    let accessed_bindings =
-        ProjectedBindingTypeMerge.merge_source_links(
-            accessed.types,
-            local.bindings,
-            ProjectedSemanticEventAdapter.adapt_binding_type_links_with_signatures(
-                frontend.bodies,
-                frontend.signatures,
-            ),
-        );
-    let propagated =
-        ProjectedTypeConstraintResolution.refine(
-            ProjectedSemanticEventAdapter.adapt_type_constraints(frontend.bodies),
-            accessed_bindings,
-        );
+    let _variants_reported = report_stage(profile, "local-semantic:variants-1");
+    let accessed = ProjectedRecordAccessTypeMerge.merge_plan(variants, record_plan);
+    let _accessed_reported = report_stage(profile, "local-semantic:records-1");
+    let accessed_bindings = ProjectedBindingTypeMerge.merge_source_links(accessed.types, local.bindings, binding_links);
+    let propagated = ProjectedTypeConstraintResolution.refine(constraints, accessed_bindings);
+    let _propagated_reported = report_stage(profile, "local-semantic:propagated");
     let converged_variants =
         ProjectedVariantValueTypeMerge.merge(
             frontend,
             imported_interfaces,
             LocalSemanticResult(local.bindings, local.callables, propagated),
         );
-    let converged = ProjectedRecordAccessTypeMerge.merge(frontend, converged_variants, imported_interfaces);
-    let converged_bindings =
-        ProjectedBindingTypeMerge.merge_source_links(
-            converged.types,
+    let converged = ProjectedRecordAccessTypeMerge.merge_plan(converged_variants, record_plan);
+    let _converged_reported = report_stage(profile, "local-semantic:records-2");
+    let converged_bindings = ProjectedBindingTypeMerge.merge_source_links(converged.types, local.bindings, binding_links);
+    let body_declarations = body_callable_declarations(frontend.signatures, declarations);
+    let callable_convergence =
+        converge_callable_resolution(
+            list_plan,
+            body_declarations,
+            local.callables,
+            converged_bindings,
+        );
+    let converged_callables = callable_convergence.callables;
+    let converged_callable_types = callable_convergence.types;
+    let _callable_convergence_reported = report_stage(profile, "local-semantic:final:callable-convergence");
+    let converged_pattern_types =
+        merge_body_pattern_types_plan(
+            pattern_plan,
+            converged_callable_types,
             local.bindings,
-            ProjectedSemanticEventAdapter.adapt_binding_type_links_with_signatures(
-                frontend.bodies,
-                frontend.signatures,
+            frontend.signatures,
+            pattern_catalog,
+        );
+    let _final_patterns_1_reported = report_stage(profile, "local-semantic:final:patterns-1");
+    let converged_pattern_bindings =
+        prefer_existing_resolution(
+            converged_pattern_types,
+            ProjectedBindingTypeMerge.merge(converged_pattern_types, local.bindings, binding_links),
+        );
+    let _final_bindings_1_reported = report_stage(profile, "local-semantic:final:bindings-1");
+    let authoritative_records =
+        ProjectedRecordAccessTypeMerge.merge_plan(
+            LocalSemanticResult(local.bindings, converged_callables, converged_pattern_bindings),
+            record_plan,
+        );
+    let _final_records_1_reported = report_stage(profile, "local-semantic:final:records-1");
+    let authoritative_constructions =
+        ProjectedRecordConstructTypeMerge.merge(
+            frontend,
+            imported_interfaces,
+            authoritative_records,
+        );
+    let _final_constructions_reported = report_stage(profile, "local-semantic:final:constructions");
+    let final_callable_types =
+        merge_body_callable_types_fixed_plan(
+            list_plan,
+            authoritative_constructions.types,
+            converged_callables,
+        );
+    let _final_callable_types_1_reported = report_stage(profile, "local-semantic:final:callable-types-1");
+    let final_refined_types =
+        ProjectedTypeConstraintResolution.refine(
+            constraints,
+            TypeConstraintResolution(
+                final_callable_types.facts,
+                specialized_diagnostics(final_callable_types.diagnostics),
             ),
         );
-    let declarations =
-        body_callable_declarations(
-            frontend.signatures,
-            ProjectedCallableCatalog.build(frontend.backend, imported_interfaces),
+    let _final_refined_reported = report_stage(profile, "local-semantic:final:refined");
+    let final_converged_types = merge_body_callable_types_fixed_plan(list_plan, final_refined_types, converged_callables);
+    let _final_callable_types_2_reported = report_stage(profile, "local-semantic:final:callable-types-2");
+    let final_bound_types =
+        prefer_existing_resolution(
+            final_converged_types,
+            ProjectedBindingTypeMerge.merge(final_converged_types, local.bindings, binding_links),
         );
-    let converged_callables =
-        ProjectedCallableResolution.refine_with_types(
-            local.callables,
-            declarations,
-            converged_bindings.facts,
+    let _final_bindings_2_reported = report_stage(profile, "local-semantic:final:bindings-2");
+    let final_authoritative_records =
+        converge_record_pattern_types(
+            frontend,
+            pattern_plan,
+            record_plan,
+            list_plan,
+            binding_links,
+            local.bindings,
+            converged_callables,
+            pattern_catalog,
+            final_bound_types,
+            profile,
         );
-    let converged_callable_types = merge_body_callable_types_fixed(converged_bindings, converged_callables);
-    let checked = ProjectedCallableArgumentTypecheck.check(converged_callables, converged_callable_types);
-    LocalSemanticResult(
-        local.bindings,
-        converged_callables,
-        ProjectedDynamicCallTypeMerge.merge(checked, frontend.bodies),
-    ).
+    let _final_records_converged_reported = report_stage(profile, "local-semantic:final:record-pattern-convergence");
+    let authoritative_callable_types =
+        TypeConstraintResolution(
+            final_authoritative_records.facts,
+            without_provisional_callable_diagnostics(final_authoritative_records.diagnostics),
+        );
+    let checked =
+        ProjectedCallableArgumentTypecheck.check_with_catalog(
+            converged_callables,
+            authoritative_callable_types,
+            pattern_catalog,
+        );
+    let _final_checked_reported = report_stage(profile, "local-semantic:final:argument-check");
+    let completed_types = ProjectedDynamicCallTypeMerge.merge(checked, frontend.bodies);
+    let _final_dynamic_calls_reported = report_stage(profile, "local-semantic:final:dynamic-calls");
+    let _callables_reported = report_stage(profile, "local-semantic:callables");
+    LocalSemanticResult(local.bindings, converged_callables, completed_types).
+
+/**
+ * Runs local semantic authority without emitting profile markers.
+ */
+pub analyze_frontend(
+    frontend: ProjectedFrontendModule,
+    imported_interfaces: List[ModuleInterface],
+): LocalSemanticResult ->
+    analyze_frontend_profiled(frontend, imported_interfaces, false).
+
+/**
+ * Runs local semantic authority while emitting deterministic stage markers.
+ */
+pub analyze_frontend_profile(
+    frontend: ProjectedFrontendModule,
+    imported_interfaces: List[ModuleInterface],
+): LocalSemanticResult ->
+    analyze_frontend_profiled(frontend, imported_interfaces, true).

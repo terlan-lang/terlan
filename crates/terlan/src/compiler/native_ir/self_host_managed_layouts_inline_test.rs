@@ -106,6 +106,60 @@ fn nested_collection_types_emit_each_required_schema() {
 }
 
 #[test]
+fn declared_call_operand_collections_enter_the_layout_inventory() {
+    let mut source = envelope(IrStructField::Typed {
+        name: "value".into(),
+        type_name: "Int".into(),
+    });
+    source.module.structs.clear();
+    source
+        .module
+        .functions
+        .push(crate::self_host_ir::IrFunction {
+            module_name: "sample.geometry".into(),
+            name: "bytes".into(),
+            arity: 0,
+            capture_count: 0,
+            receiver_mutable: false,
+            receiver_command: false,
+            type_parameters: Vec::new(),
+            parameters: Vec::new(),
+            return_type: "Bytes".into(),
+            blocks: vec![crate::self_host_ir::IrBlock {
+                label: "entry".into(),
+                instructions: vec![IrInstruction {
+                    opcode: "call-import".into(),
+                    result: Some("bytes".into()),
+                    operands: vec!["std.vm.Bytes".into(), "from_list".into(), "empty".into()],
+                    operand_types: vec![None, None, Some("List[Int]".into())],
+                    type_name: "Bytes".into(),
+                    continuation_ordinal: None,
+                    try_region: None,
+                }],
+                terminator: crate::self_host_ir::IrTerminator {
+                    opcode: "return".into(),
+                    operands: vec!["bytes".into()],
+                    targets: Vec::new(),
+                },
+            }],
+            native_symbol: None,
+        });
+
+    let layouts = encoded_collection_layouts(&[source]).expect("declared operand layouts");
+    let canonical = layouts
+        .iter()
+        .map(|layout| {
+            crate::runtime::native_image::managed::decode_collection_layout(layout)
+                .expect("decode collection")
+                .canonical_type()
+                .to_owned()
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(canonical, vec!["Apply(List;Int)".to_owned()]);
+}
+
+#[test]
 fn closed_managed_abi_types_map_to_native_references() {
     let list = native_type("List[Int]")
         .expect("closed list type")

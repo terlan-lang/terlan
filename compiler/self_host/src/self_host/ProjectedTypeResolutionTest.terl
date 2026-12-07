@@ -3,15 +3,19 @@
  */
 module self_host.ProjectedTypeResolutionTest.
 
+import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
+import self_host.Syntax.{SyntaxSpan, TypeDeclaration}.
 import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedSemanticAnalysis}.
 import std.collections.List.
+import std.core.Option.None.
 import std.core.String.
 
 valid_source(source: String): Bool ->
     let lexed = CanonicalLexer.lex(source);
-    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).valid.
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).type_resolution.valid.
 
-valid_builtin_applications(): Bool ->
+@test
+pub valid_builtin_applications(): Bool ->
     valid_source(
         String.concat(
             [
@@ -21,7 +25,8 @@ valid_builtin_applications(): Bool ->
         ),
     ).
 
-invalid_builtin_arity(): Bool ->
+@test
+pub invalid_builtin_arity(): Bool ->
     let source =
         String.concat(
             [
@@ -43,7 +48,8 @@ invalid_builtin_arity(): Bool ->
         [] -> false
     }.
 
-valid_local_application(): Bool ->
+@test
+pub valid_local_application(): Bool ->
     valid_source(
         String.concat(
             [
@@ -54,7 +60,8 @@ valid_local_application(): Bool ->
         ),
     ).
 
-invalid_local_arity(): Bool ->
+@test
+pub invalid_local_arity(): Bool ->
     not valid_source(
     String.concat(
         [
@@ -65,7 +72,8 @@ invalid_local_arity(): Bool ->
     ),
 ).
 
-valid_declaration_only_atom_union_members(): Bool ->
+@test
+pub valid_declaration_only_atom_union_members(): Bool ->
     valid_source(
         String.concat(
             [
@@ -78,9 +86,53 @@ valid_declaration_only_atom_union_members(): Bool ->
         ),
     ).
 
+@pure
+shared_type_interface(module_name: String): ModuleInterface ->
+    ModuleInterface(
+        "terlan.self-host.interface/v7",
+        module_name,
+        [ExportedSymbol("Shared", -1, TypeDeclaration, None, false, [], [], None, SyntaxSpan(0, 0))],
+    ).
+
+ambiguous_imports(source: String): self_host.ProjectedSemanticSyntax.ProjectedSemanticModule ->
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze_with_interfaces(
+        ProjectedFrontend.compile(source, lexed.tokens),
+        ["alpha.Types.Shared", "beta.Types.Shared"],
+        [shared_type_interface("alpha.Types"), shared_type_interface("beta.Types")],
+    ).
+
+@test
+pub ambiguous_imported_callable_type_is_rejected(): Bool ->
+    not ambiguous_imports(
+    String.concat(
+        [
+            "module demo.AmbiguousCallable.\n",
+            "import alpha.Types.{Shared}.\n",
+            "import beta.Types.{Shared}.\n",
+            "pub keep(value: Shared): Shared -> value.\n",
+        ],
+    ),
+).type_resolution.valid.
+
+@test
+pub ambiguous_imported_declaration_type_is_rejected(): Bool ->
+    not ambiguous_imports(
+    String.concat(
+        [
+            "module demo.AmbiguousDeclaration.\n",
+            "import alpha.Types.{Shared}.\n",
+            "import beta.Types.{Shared}.\n",
+            "pub type Wrapper = {Shared}.\n",
+        ],
+    ),
+).type_resolution.valid.
+
 pub self_test(): Bool ->
     valid_builtin_applications()
         and invalid_builtin_arity()
         and valid_local_application()
         and invalid_local_arity()
-        and valid_declaration_only_atom_union_members().
+        and valid_declaration_only_atom_union_members()
+        and ambiguous_imported_callable_type_is_rejected()
+        and ambiguous_imported_declaration_type_is_rejected().

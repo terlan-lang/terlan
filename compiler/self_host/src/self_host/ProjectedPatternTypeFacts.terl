@@ -73,16 +73,25 @@ find_sum(name: String, values: List[FiniteSumContract]): Option[FiniteSumContrac
     }.
 
 @pure
+constructor_owner_matches(value: PatternConstructorContract, subject_type: String): Bool ->
+    case value.owner {
+        None -> true;
+        Some(owner) -> type_base(owner) == type_base(subject_type)
+    }.
+
+@pure
 find_constructor(
     name: String,
+    subject_type: String,
     values: List[PatternConstructorContract],
 ): Option[PatternConstructorContract] ->
     case values {
         [] -> None;
         [value | rest] ->
             if {
-                type_base(value.name) == type_base(name) -> Some(value);
-                true -> find_constructor(name, rest)
+                type_base(value.name) == type_base(name)
+                    and constructor_owner_matches(value, subject_type) -> Some(value);
+                true -> find_constructor(name, subject_type, rest)
             }
     }.
 
@@ -162,6 +171,19 @@ literal_type(value: String): String ->
     }.
 
 @pure
+expected_pattern_diagnostics(
+    pattern: ProjectedExpressionNode,
+    expected_type: Option[String],
+    catalog: PatternAuthorityCatalog,
+    head: String,
+): List[ProjectedPatternSemanticDiagnostic] ->
+    case expected_type {
+        None -> List[ProjectedPatternSemanticDiagnostic]();
+        Some(type_name) ->
+            pattern_type_diagnostics(unwrapped_pattern(pattern), type_name, catalog, head)
+    }.
+
+@pure
 payload_children_diagnostics(
     patterns: List[ProjectedExpressionNode],
     expected: List[Option[String]],
@@ -175,16 +197,7 @@ payload_children_diagnostics(
                 [] -> List[ProjectedPatternSemanticDiagnostic]();
                 [expected_type | expected_rest] ->
                     append(
-                        case expected_type {
-                            None -> List[ProjectedPatternSemanticDiagnostic]();
-                            Some(type_name) ->
-                                pattern_type_diagnostics(
-                                    unwrapped_pattern(pattern),
-                                    type_name,
-                                    catalog,
-                                    head,
-                                )
-                        },
+                        expected_pattern_diagnostics(pattern, expected_type, catalog, head),
                         payload_children_diagnostics(pattern_rest, expected_rest, catalog, head),
                     )
             }
@@ -201,7 +214,7 @@ constructor_payload_diagnostics(
         Some(sum) where not contains(sum.members, type_base(pattern.text)) ->
             [diagnostic(head, pattern, expected_type)];
         _ ->
-            case find_constructor(pattern.text, catalog.constructors) {
+            case find_constructor(pattern.text, expected_type, catalog.constructors) {
                 None -> List[ProjectedPatternSemanticDiagnostic]();
                 Some(contract) ->
                     payload_children_diagnostics(
@@ -231,6 +244,41 @@ pattern_type_diagnostics(
     }.
 
 @pure
+known_constructor_diagnostics(
+    pattern: ProjectedExpressionNode,
+    subject_type: String,
+    catalog: PatternAuthorityCatalog,
+    head: String,
+): List[ProjectedPatternSemanticDiagnostic] ->
+    case find_constructor(pattern.text, subject_type, catalog.constructors) {
+        None -> List[ProjectedPatternSemanticDiagnostic]();
+        Some(contract) ->
+            payload_children_diagnostics(
+                pattern.children,
+                ProjectedPatternPayloadTypes.instantiate(contract, subject_type),
+                catalog,
+                head,
+            )
+    }.
+
+@pure
+sum_constructor_diagnostics(
+    pattern: ProjectedExpressionNode,
+    rest: List[ProjectedExpressionNode],
+    contract: FiniteSumContract,
+    subject_type: String,
+    catalog: PatternAuthorityCatalog,
+    head: String,
+): List[ProjectedPatternSemanticDiagnostic] ->
+    if {
+        contains(contract.members, type_base(pattern.text)) -> append(
+            known_constructor_diagnostics(pattern, subject_type, catalog, head),
+            sum_clause_diagnostics(rest, contract, subject_type, catalog, head),
+        );
+        true -> [diagnostic(head, pattern, subject_type) | sum_clause_diagnostics(rest, contract, subject_type, catalog, head)]
+    }.
+
+@pure
 sum_clause_diagnostics(
     values: List[ProjectedExpressionNode],
     contract: FiniteSumContract,
@@ -243,25 +291,14 @@ sum_clause_diagnostics(
         [value | rest] ->
             case clause_pattern(value) {
                 Some(pattern) where pattern.kind == "constructor-pattern" ->
-                    if {
-                        contains(contract.members, type_base(pattern.text)) -> append(
-                            case find_constructor(pattern.text, catalog.constructors) {
-                                None -> List[ProjectedPatternSemanticDiagnostic]();
-                                Some(constructor_contract) ->
-                                    payload_children_diagnostics(
-                                        pattern.children,
-                                        ProjectedPatternPayloadTypes.instantiate(
-                                            constructor_contract,
-                                            subject_type,
-                                        ),
-                                        catalog,
-                                        head,
-                                    )
-                            },
-                            sum_clause_diagnostics(rest, contract, subject_type, catalog, head),
-                        );
-                        true -> [diagnostic(head, pattern, subject_type) | sum_clause_diagnostics(rest, contract, subject_type, catalog, head)]
-                    };
+                    sum_constructor_diagnostics(
+                        pattern,
+                        rest,
+                        contract,
+                        subject_type,
+                        catalog,
+                        head,
+                    );
                 _ -> sum_clause_diagnostics(rest, contract, subject_type, catalog, head)
             }
     }.
@@ -324,6 +361,18 @@ children_diagnostics(
     }.
 
 @pure
+node_diagnostics(
+    value: ProjectedExpressionNode,
+    facts: List[InferredTypeFact],
+    catalog: PatternAuthorityCatalog,
+    head: String,
+): List[ProjectedPatternSemanticDiagnostic] ->
+    if {
+        value.kind == "case" -> case_diagnostics(value, facts, catalog, head);
+        true -> List[ProjectedPatternSemanticDiagnostic]()
+    }.
+
+@pure
 expression_diagnostics(
     value: ProjectedExpressionNode,
     facts: List[InferredTypeFact],
@@ -331,10 +380,7 @@ expression_diagnostics(
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     append(
-        if {
-            value.kind == "case" -> case_diagnostics(value, facts, catalog, head);
-            true -> List[ProjectedPatternSemanticDiagnostic]()
-        },
+        node_diagnostics(value, facts, catalog, head),
         children_diagnostics(value.children, facts, catalog, head),
     ).
 
@@ -354,6 +400,17 @@ pub check_expression(
  * Checks every projected body against inferred identifier subject types.
  */
 @pure
+body_diagnostics(
+    value: ProjectedBody,
+    facts: List[InferredTypeFact],
+    catalog: PatternAuthorityCatalog,
+): List[ProjectedPatternSemanticDiagnostic] ->
+    case value.expression.node {
+        None -> List[ProjectedPatternSemanticDiagnostic]();
+        Some(expression) -> check_expression(value.declaration_head, expression, facts, catalog)
+    }.
+
+@pure
 pub check_bodies(
     values: List[ProjectedBody],
     facts: List[InferredTypeFact],
@@ -362,12 +419,5 @@ pub check_bodies(
     case values {
         [] -> List[ProjectedPatternSemanticDiagnostic]();
         [value | rest] ->
-            append(
-                case value.expression.node {
-                    None -> List[ProjectedPatternSemanticDiagnostic]();
-                    Some(expression) ->
-                        check_expression(value.declaration_head, expression, facts, catalog)
-                },
-                check_bodies(rest, facts, catalog),
-            )
+            append(body_diagnostics(value, facts, catalog), check_bodies(rest, facts, catalog))
     }.

@@ -1,0 +1,25 @@
+#!/usr/bin/env -S terlc run
+/**
+ * Profiles self-host local semantic stages against one interface catalog.
+ */
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedLocalSemantic}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Int, String}.
+import std.io.Console.{println}.
+import std.io.File.
+import std.system.Arguments.
+
+when {
+    {Some(source_path), Some(interface_manifest)} <- {Arguments.get(0), Arguments.get(1)};
+    Ok(source) <- File.read_text(source_path)
+} else {
+    _ -> assert(false)
+};
+(let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+let lexed = CanonicalLexer.lex(source);
+let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+let semantics = ProjectedLocalSemantic.analyze_frontend_profile(frontend, catalog.interfaces);
+(println(
+    String.concat(["local-semantic:done facts=", Int.to_string(semantics.types.facts.length())]),
+); Unit)).

@@ -1,0 +1,77 @@
+/**
+ * Released-language witness compiled as part of every self-hosting stage.
+ * This module is not runtime infrastructure; its artifact proves that the
+ * authoritative backend accepts idiomatic language constructs without source
+ * rewriting or a bootstrap-only grammar subset.
+ */
+module self_host.BackendLanguageWitness.
+
+import std.collections.List.
+
+pub struct BackendWitnessPerson {
+    name: String,
+    age: Int,
+}.
+
+pub literal_clause(arg0: Dynamic): Dynamic.
+literal_clause(0) ->
+    "zero";
+literal_clause(_) ->
+    "other".
+
+pub tuple_pattern({first, second}: Dynamic): Dynamic ->
+    {second, first}.
+
+pub list_pattern([first, second]: Dynamic): Dynamic ->
+    {first, second}.
+
+pub cons_pattern([head | tail]: Dynamic): Dynamic ->
+    {head, tail}.
+
+pub keyed_pattern({name: name, age: _}: Dynamic): Dynamic ->
+    name.
+
+pub struct_pattern(BackendWitnessPerson {name: name, age: _}: Dynamic): Dynamic ->
+    name.
+
+pub guarded_clause(arg0: Dynamic): Dynamic.
+guarded_clause(value) where value > 0 ->
+    value;
+guarded_clause(_) ->
+    0.
+
+pub nested_control(flag: Bool, values: List[Int]): Int ->
+    let selected =
+        if {
+            flag -> [1 | values];
+            true -> values
+        };
+    case selected {
+        [value | _rest] -> value;
+        [] -> 0
+    }.
+
+pub array_value(): Dynamic -> #[1, 2, 3].
+
+pub record_value(): BackendWitnessPerson ->
+    BackendWitnessPerson {name: "Ada", age: 42}.
+
+pub record_access(person: BackendWitnessPerson): String ->
+    person#BackendWitnessPerson.name.
+
+pub record_update(person: BackendWitnessPerson): BackendWitnessPerson ->
+    person#BackendWitnessPerson{name: "Grace"}.
+
+pub captured_closure(expected: Bool): Bool ->
+    ((_ignored: Bool) -> expected)(false).
+
+pub try_region(value: Dynamic): Dynamic ->
+    try value {
+        result -> result
+        catch reason -> reason
+        after 0 -> Unit
+    }.
+
+@compiler.intrinsic
+native_identity(value: Int): Int ->
+    value.

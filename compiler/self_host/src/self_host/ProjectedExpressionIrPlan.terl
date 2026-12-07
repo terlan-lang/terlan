@@ -3,7 +3,8 @@
  */
 module self_host.ProjectedExpressionIrPlan.
 
-import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, binding_pattern, concat_instructions, expression_type, indexed_label, lambda_captures, lambda_symbol, last_string, literal_operands, nested_if_result_type, node_opcode, node_size, none_string, parameter_named, parameter_names, pattern_parameters, register, resolved_or_dynamic, some_string}.
+import self_host.ProjectedExpressionIrSupport.{ExpressionPair, ExpressionTriple, call_identity, call_opcode, call_operands, expression_instructions, expression_operand_types, expression_pair, expression_result, expression_triple, leaf_if_long_supported, leaf_if_supported, leaf_if_three_supported, mutable_receiver_callee, mutable_receiver_type, record_field_name, record_source_type, resolved_method, structural_expression}.
+import self_host.ProjectedExpressionSupportIrPlan.{ExpressionPlan, append_ir_parameters, binding_pattern, expression_type, expression_type_at, indexed_label, lambda_captures, lambda_symbol, last_string, literal_operands, nested_if_result_type, node_opcode, node_size, none_string, parameter_named, parameter_names, pattern_parameters, register, resolved_or_dynamic, some_string}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
 import self_host.SelfHostIrSyntax.{IrParameter}.
@@ -24,59 +25,12 @@ constructor ChildrenPlan {
         ChildrenPlan {next_id: next_id, results: results, instructions: instructions}
 }.
 
-struct ExpressionPair {
-    first: ProjectedExpressionNode,
-    second: ProjectedExpressionNode,
+struct ChildrenRequest {
+    values: List[ProjectedExpressionNode],
+    next_id: Int,
+    facts: List[InferredTypeFact],
+    parameters: List[IrParameter],
 }.
-
-constructor ExpressionPair {
-    (first: ProjectedExpressionNode, second: ProjectedExpressionNode): ExpressionPair ->
-        ExpressionPair {first: first, second: second}
-}.
-
-struct ExpressionTriple {
-    first: ProjectedExpressionNode,
-    second: ProjectedExpressionNode,
-    third: ProjectedExpressionNode,
-}.
-
-constructor ExpressionTriple {
-    (first: ProjectedExpressionNode, second: ProjectedExpressionNode, third: ProjectedExpressionNode): ExpressionTriple ->
-        ExpressionTriple {first: first, second: second, third: third}
-}.
-
-expression_pair(values: List[ProjectedExpressionNode]): Option[ExpressionPair] ->
-    case values {
-        [first, second] -> expression_pair_value(first, second);
-        _ -> None
-    }.
-
-expression_pair_value(
-    first: ProjectedExpressionNode,
-    second: ProjectedExpressionNode,
-): Option[ExpressionPair] ->
-    Some(ExpressionPair(first = first, second = second)).
-
-expression_triple(values: List[ProjectedExpressionNode]): Option[ExpressionTriple] ->
-    case values {
-        [first | rest] -> expression_triple_after_first(first, expression_pair(rest));
-        _ -> None
-    }.
-
-expression_triple_after_first(
-    first: ProjectedExpressionNode,
-    value: Option[ExpressionPair],
-): Option[ExpressionTriple] ->
-    case value {
-        Some(pair) -> expression_triple_value(first, pair);
-        _ -> None
-    }.
-
-expression_triple_value(
-    first: ProjectedExpressionNode,
-    pair: ExpressionPair,
-): Option[ExpressionTriple] ->
-    Some(ExpressionTriple(first = first, second = pair.first, third = pair.second)).
 
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
     case values {
@@ -93,26 +47,48 @@ prepend_reversed[T](values: List[T], output: List[T]): List[T] ->
 concat[T](left: List[T], right: List[T]): List[T] ->
     prepend_reversed(reverse_at(left, List[T]()), right).
 
+concat_strings(left: List[String], right: List[String]): List[String] ->
+    prepend_reversed(reverse_at(left, List[String]()), right).
+
+concat_instructions(
+    left: List[SemanticInstructionPlan],
+    right: List[SemanticInstructionPlan],
+): List[SemanticInstructionPlan] ->
+    prepend_reversed(reverse_at(left, List[SemanticInstructionPlan]()), right).
+
 lower_children(
     values: List[ProjectedExpressionNode],
     next_id: Int,
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): ChildrenPlan ->
-    case values {
+    lower_children_at(
+        ChildrenRequest {values: values, next_id: next_id, facts: facts, parameters: parameters},
+    ).
+
+lower_children_at(request: ChildrenRequest): ChildrenPlan ->
+    case request.values {
         [] ->
             ChildrenPlan(
-                next_id = next_id,
+                next_id = request.next_id,
                 results = List[String](),
                 instructions = List[SemanticInstructionPlan](),
             );
         [value | rest] ->
-            let lowered = lower_expression(value, next_id, facts, parameters);
-            let remaining = lower_children(rest, lowered.next_id, facts, parameters);
+            let lowered = lower_expression(value, request.next_id, request.facts, request.parameters);
+            let remaining =
+                lower_children_at(
+                    ChildrenRequest {
+                        values: rest,
+                        next_id: lowered.next_id,
+                        facts: request.facts,
+                        parameters: request.parameters,
+                    },
+                );
             ChildrenPlan(
                 next_id = remaining.next_id,
                 results = [lowered.result | remaining.results],
-                instructions = concat(lowered.instructions, remaining.instructions),
+                instructions = concat_instructions(lowered.instructions, remaining.instructions),
             )
     }.
 
@@ -123,19 +99,27 @@ lower_flattened_child(
     parameters: List[IrParameter],
 ): ChildrenPlan ->
     if {
-        value.kind == "sequence" -> let lowered = lower_flattened_children(value.children, next_id + 1, facts, parameters);
-        ChildrenPlan(
-            next_id = next_id + node_size(value),
-            results = lowered.results,
-            instructions = lowered.instructions,
-        );
-        true -> let lowered = lower_expression(value, next_id, facts, parameters);
-        ChildrenPlan(
-            next_id = lowered.next_id,
-            results = [lowered.result],
-            instructions = lowered.instructions,
-        )
+        value.kind == "sequence" -> lower_flattened_sequence(value, next_id, facts, parameters);
+        true -> lower_flattened_value(value, next_id, facts, parameters)
     }.
+
+lower_flattened_sequence(
+    value: ProjectedExpressionNode,
+    next_id: Int,
+    facts: List[InferredTypeFact],
+    parameters: List[IrParameter],
+): ChildrenPlan ->
+    let lowered = lower_flattened_children(value.children, next_id + 1, facts, parameters);
+    ChildrenPlan(next_id + node_size(value), lowered.results, lowered.instructions).
+
+lower_flattened_value(
+    value: ProjectedExpressionNode,
+    next_id: Int,
+    facts: List[InferredTypeFact],
+    parameters: List[IrParameter],
+): ChildrenPlan ->
+    let lowered = lower_expression(value, next_id, facts, parameters);
+    ChildrenPlan(lowered.next_id, [lowered.result], lowered.instructions).
 
 lower_flattened_children(
     values: List[ProjectedExpressionNode],
@@ -143,20 +127,33 @@ lower_flattened_children(
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): ChildrenPlan ->
-    case values {
+    lower_flattened_children_at(
+        ChildrenRequest {values: values, next_id: next_id, facts: facts, parameters: parameters},
+    ).
+
+lower_flattened_children_at(request: ChildrenRequest): ChildrenPlan ->
+    case request.values {
         [] ->
             ChildrenPlan(
-                next_id = next_id,
+                next_id = request.next_id,
                 results = List[String](),
                 instructions = List[SemanticInstructionPlan](),
             );
         [value | rest] ->
-            let lowered = lower_flattened_child(value, next_id, facts, parameters);
-            let remaining = lower_flattened_children(rest, lowered.next_id, facts, parameters);
+            let lowered = lower_flattened_child(value, request.next_id, request.facts, request.parameters);
+            let remaining =
+                lower_flattened_children_at(
+                    ChildrenRequest {
+                        values: rest,
+                        next_id: lowered.next_id,
+                        facts: request.facts,
+                        parameters: request.parameters,
+                    },
+                );
             ChildrenPlan(
                 next_id = remaining.next_id,
-                results = concat(lowered.results, remaining.results),
-                instructions = concat(lowered.instructions, remaining.instructions),
+                results = concat_strings(lowered.results, remaining.results),
+                instructions = concat_instructions(lowered.instructions, remaining.instructions),
             )
     }.
 
@@ -172,146 +169,6 @@ lower_node_children(
             or node.kind == "tuple"
             or node.kind == "array" -> lower_flattened_children(node.children, next_id, facts, parameters);
         true -> lower_children(node.children, next_id, facts, parameters)
-    }.
-
-call_identity(
-    callee: ProjectedExpressionNode,
-    facts: List[InferredTypeFact],
-    parameters: List[IrParameter],
-): List[String] ->
-    if {
-        callee.kind == "resolved-local-call"
-            or callee.kind == "resolved-local-method"
-            or callee.kind == "resolved-local-mut-method" -> [callee.text];
-        String.starts_with(callee.kind, "resolved-import:") -> [resolved_call_module(callee.kind, 16), callee.text];
-        String.starts_with(callee.kind, "resolved-import-method:") -> [resolved_call_module(callee.kind, 23), callee.text];
-        String.starts_with(callee.kind, "resolved-import-mut-method:") -> [resolved_call_module(callee.kind, 27), callee.text];
-        callee.kind == "field" -> field_call_identity(callee, callee.children, facts, parameters);
-        true -> [callee.text]
-    }.
-
-resolved_call_module(kind: String, prefix_size: Int): String ->
-    kind.utf8_slice(prefix_size, kind.byte_size() - prefix_size).
-
-field_call_identity(
-    callee: ProjectedExpressionNode,
-    values: List[ProjectedExpressionNode],
-    facts: List[InferredTypeFact],
-    parameters: List[IrParameter],
-): List[String] ->
-    case values {
-        [base | _rest] ->
-            if {
-                static_field_base(base) -> [base.text, callee.text];
-                true -> [receiver_module(base, facts, parameters), callee.text]
-            };
-        [] -> [callee.text]
-    }.
-
-static_field_base(base: ProjectedExpressionNode): Bool ->
-    if {
-        base.text == "" -> false;
-        true -> let byte = base.text.utf8_byte_at(0);
-        byte >= 65 and byte <= 90
-    }.
-
-type_base_at(value: String, index: Int): String ->
-    if {
-        index == value.byte_size() -> value;
-        value.utf8_byte_at(index) == 91 -> value.utf8_slice(0, index);
-        true -> type_base_at(value, index + 1)
-    }.
-
-type_module(value: String): String ->
-    let base = type_base_at(value, 0);
-    if {
-        base == "List" -> "std.collections.List";
-        base == "Map" -> "std.collections.Map";
-        base == "Set" -> "std.collections.Set";
-        base == "String" -> "std.core.String";
-        base == "Object" -> "std.core.Object";
-        base == "Json" -> "std.data.Json";
-        true -> base
-    }.
-
-receiver_module(
-    receiver: ProjectedExpressionNode,
-    facts: List[InferredTypeFact],
-    parameters: List[IrParameter],
-): String ->
-    case expression_type(receiver, facts, parameters) {
-        Some(value) ->
-            if {
-                value == "Dynamic" -> dynamic_receiver_module(receiver);
-                true -> type_module(value)
-            };
-        None -> receiver.text
-    }.
-
-dynamic_receiver_module(receiver: ProjectedExpressionNode): String ->
-    if {
-        receiver.kind == "field" and receiver.text == "children" -> "std.collections.List";
-        true -> "Dynamic"
-    }.
-
-call_opcode(callee: ProjectedExpressionNode, parameters: List[IrParameter]): String ->
-    if {
-        callee.kind == "resolved-local-mut-method" -> "call-local-mut-receiver";
-        String.starts_with(callee.kind, "resolved-import-mut-method:") -> "call-import-mut-receiver";
-        callee.kind == "resolved-local-call" or callee.kind == "resolved-local-method" -> "call-local";
-        String.starts_with(callee.kind, "resolved-import:")
-            or String.starts_with(callee.kind, "resolved-import-method:") -> "call-import";
-        callee.kind == "field" -> "call-import";
-        parameter_named(callee.text, parameters) -> "call-value";
-        true -> "call-local"
-    }.
-
-@pure
-mutable_receiver_callee(callee: ProjectedExpressionNode): Bool ->
-    callee.kind == "resolved-local-mut-method"
-        or String.starts_with(callee.kind, "resolved-import-mut-method:").
-
-@pure
-mutable_receiver_place(callee: ProjectedExpressionNode): String ->
-    case callee.children {
-        [receiver | _] -> receiver.text;
-        [] -> ""
-    }.
-
-mutable_receiver_type(
-    callee: ProjectedExpressionNode,
-    fallback: Option[String],
-    facts: List[InferredTypeFact],
-    parameters: List[IrParameter],
-): Option[String] ->
-    case callee.children {
-        [receiver | _] -> resolved_or_dynamic(expression_type(receiver, facts, parameters));
-        [] -> fallback
-    }.
-
-@pure
-call_operands(
-    callee: ProjectedExpressionNode,
-    identity: List[String],
-    receiver: List[String],
-    arguments: List[String],
-): List[String] ->
-    if {
-        mutable_receiver_callee(callee) -> concat(identity, [mutable_receiver_place(callee) | concat(receiver, arguments)]);
-        true -> concat(identity, concat(receiver, arguments))
-    }.
-
-resolved_method(callee: ProjectedExpressionNode): Bool ->
-    callee.kind == "resolved-local-method"
-        or callee.kind == "resolved-local-mut-method"
-        or String.starts_with(callee.kind, "resolved-import-method:")
-        or String.starts_with(callee.kind, "resolved-import-mut-method:")
-        or unresolved_method(callee).
-
-unresolved_method(callee: ProjectedExpressionNode): Bool ->
-    case callee.children {
-        [base | _] -> callee.kind == "field" and not static_field_base(base);
-        [] -> false
     }.
 
 lower_method_receiver(
@@ -356,7 +213,7 @@ lower_call(
             let lowered = lower_call_arguments(arguments, argument_start, facts, parameters);
             let result = register(node_id);
             let instruction_result = some_string(result);
-            let source_type = expression_type(node, facts, parameters);
+            let source_type = expression_type_at(node, node_id, facts, parameters);
             let resolved_type =
                 if {
                     mutable_receiver_callee(callee) -> mutable_receiver_type(callee, source_type, facts, parameters);
@@ -412,7 +269,11 @@ lower_constructor_call(
             let argument_start = node_id + 1 + node_size(callee);
             let lowered = lower_call_arguments(arguments, argument_start, facts, parameters);
             let result = register(node_id);
-            let result_type = some_string(node.text);
+            let result_type =
+                case expression_type_at(node, node_id, facts, parameters) {
+                    Some(type_name) -> Some(type_name);
+                    None -> some_string(node.text)
+                };
             ExpressionPlan(
                 node_id + node_size(node),
                 result,
@@ -493,25 +354,19 @@ build_lower_let(
 ): ExpressionPlan ->
     let source_id = node_id + 1 + node_size(pattern);
     let lowered_source = lower_expression(source, source_id, facts, parameters);
-    let continuation_parameters =
-        append_ir_parameters(
-            parameters,
-            pattern_parameters(pattern, lowered_source.result_type, facts, parameters),
-        );
+    let bound_parameters = pattern_parameters(pattern, lowered_source.result_type, facts, parameters);
+    let continuation_parameters = append_ir_parameters(parameters, bound_parameters);
     let lowered_continuation = lower_expression(continuation, lowered_source.next_id, facts, continuation_parameters);
     let lowered_fallback = lower_children(fallback, lowered_continuation.next_id, facts, parameters);
     let binding = lower_let_binding(pattern, lowered_source);
+    let continuation_instructions = concat_instructions(lowered_continuation.instructions, lowered_fallback.instructions);
+    let binding_instructions = concat_instructions(binding, continuation_instructions);
+    let instructions = concat_instructions(lowered_source.instructions, binding_instructions);
     ExpressionPlan(
         next_id = node_id + node_size(node),
         result = lowered_continuation.result,
         result_type = lowered_continuation.result_type,
-        instructions = concat(
-            lowered_source.instructions,
-            concat(
-                binding,
-                concat(lowered_continuation.instructions, lowered_fallback.instructions),
-            ),
-        ),
+        instructions = instructions,
     ).
 
 lower_let_binding(
@@ -537,145 +392,6 @@ empty_let_plan(node: ProjectedExpressionNode, node_id: Int): ExpressionPlan ->
         result_type = None,
         instructions = List[SemanticInstructionPlan](),
     ).
-
-leaf_selection_value(node: ProjectedExpressionNode): Bool ->
-    node.kind == "integer"
-        or node.kind == "float"
-        or node.kind == "string"
-        or node.kind == "constructor"
-        or node.kind == "primary"
-        or node.kind == "identifier"
-        or node.kind == "atom"
-        or node.kind == "field" and pure_selection_single_child(node.children).
-
-leaf_if_supported(node: ProjectedExpressionNode): Bool ->
-    case node.children {
-        [first, second] -> leaf_if_first_supported(first, second);
-        _ -> false
-    }.
-
-leaf_if_first_supported(first: ProjectedExpressionNode, second: ProjectedExpressionNode): Bool ->
-    case first.children {
-        [_first_condition, first_body] -> leaf_if_second_supported(first_body, second);
-        _ -> false
-    }.
-
-leaf_if_second_supported(
-    first_body: ProjectedExpressionNode,
-    second: ProjectedExpressionNode,
-): Bool ->
-    case second.children {
-        [second_condition, second_body] ->
-            second_condition.text == "true"
-                and leaf_selection_value(first_body)
-                and leaf_selection_value(second_body);
-        _ -> false
-    }.
-
-pure_selection_condition(node: ProjectedExpressionNode): Bool ->
-    if {
-        leaf_selection_value(node) -> true;
-        true -> pure_selection_node(node)
-    }.
-
-pure_selection_node(node: ProjectedExpressionNode): Bool ->
-    if {
-        node.kind == "unary" or node.kind == "tuple-or-group" -> pure_selection_single_child(node.children);
-        true -> pure_selection_binary_node(node)
-    }.
-
-pure_selection_binary_node(node: ProjectedExpressionNode): Bool ->
-    if {
-        node.kind == "binary" -> pure_selection_binary_children(node.children);
-        true -> false
-    }.
-
-pure_selection_single_child(children: List[ProjectedExpressionNode]): Bool ->
-    case children {
-        [value] -> pure_selection_condition(value);
-        _ -> false
-    }.
-
-pure_selection_binary_children(children: List[ProjectedExpressionNode]): Bool ->
-    case children {
-        [first, second] -> pure_selection_condition(first) and pure_selection_condition(second);
-        _ -> false
-    }.
-
-leaf_if_three_supported(node: ProjectedExpressionNode): Bool ->
-    case expression_triple(node.children) {
-        Some(clauses) ->
-            leaf_if_three_supported_first(
-                expression_pair(clauses.first.children),
-                expression_pair(clauses.second.children),
-                expression_pair(clauses.third.children),
-            );
-        _ -> false
-    }.
-
-leaf_if_three_supported_first(
-    first: Option[ExpressionPair],
-    second: Option[ExpressionPair],
-    third: Option[ExpressionPair],
-): Bool ->
-    case first {
-        Some(value) -> leaf_if_three_supported_second(value, second, third);
-        _ -> false
-    }.
-
-leaf_if_three_supported_second(
-    first: ExpressionPair,
-    second: Option[ExpressionPair],
-    third: Option[ExpressionPair],
-): Bool ->
-    case second {
-        Some(value) -> leaf_if_three_supported_third(first, value, third);
-        _ -> false
-    }.
-
-leaf_if_three_supported_third(
-    first: ExpressionPair,
-    second: ExpressionPair,
-    third: Option[ExpressionPair],
-): Bool ->
-    case third {
-        Some(value) ->
-            value.first.text == "true"
-                and pure_selection_condition(first.first)
-                and pure_selection_condition(second.first)
-                and leaf_selection_value(first.second)
-                and leaf_selection_value(second.second)
-                and leaf_selection_value(value.second);
-        _ -> false
-    }.
-
-leaf_if_chain_clauses_supported(values: List[ProjectedExpressionNode]): Bool ->
-    case values {
-        [] -> false;
-        [clause] -> leaf_if_chain_last_supported(clause.children);
-        [clause | rest] -> leaf_if_chain_nonlast_supported(clause.children, rest)
-    }.
-
-leaf_if_chain_last_supported(values: List[ProjectedExpressionNode]): Bool ->
-    case values {
-        [condition, body] -> condition.text == "true" and leaf_selection_value(body);
-        _ -> false
-    }.
-
-leaf_if_chain_nonlast_supported(
-    values: List[ProjectedExpressionNode],
-    rest: List[ProjectedExpressionNode],
-): Bool ->
-    case values {
-        [condition, body] ->
-            pure_selection_condition(condition)
-                and leaf_selection_value(body)
-                and leaf_if_chain_clauses_supported(rest);
-        _ -> false
-    }.
-
-leaf_if_long_supported(node: ProjectedExpressionNode): Bool ->
-    node.children.length() >= 4 and leaf_if_chain_clauses_supported(node.children).
 
 lower_leaf_if(
     node: ProjectedExpressionNode,
@@ -916,7 +632,7 @@ lower_leaf_if_three_bound(
     let third_id = second_id + node_size(second_clause);
     let third_body_id = third_id + 1 + node_size(third_condition);
     let third_body_plan = lower_expression(third_body, third_body_id, facts, parameters);
-    let fallback_type = resolved_or_dynamic(expression_type(node, facts, parameters));
+    let fallback_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
     let tail_type =
         matching_plan_result_type(
             second_body_plan.result_type,
@@ -1128,7 +844,7 @@ lower_lambda(
     parameters: List[IrParameter],
 ): ExpressionPlan ->
     let result = register(node_id);
-    let result_type = resolved_or_dynamic(expression_type(node, facts, parameters));
+    let result_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
     let captures = lambda_captures(node, parameters);
     ExpressionPlan(
         node_id + node_size(node),
@@ -1155,7 +871,7 @@ lower_list_flat_map(
             let source_plan = lower_expression(source, node_id + 1, facts, parameters);
             let callback_plan = lower_expression(callback, node_id + 1 + node_size(source), facts, parameters);
             let result = register(node_id);
-            let result_type = resolved_or_dynamic(expression_type(node, facts, parameters));
+            let result_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
             ExpressionPlan(
                 node_id + node_size(node),
                 result,
@@ -1194,7 +910,7 @@ lower_dynamic_call(
             let callee_plan = lower_expression(callee, node_id + 1, facts, parameters);
             let lowered = lower_call_arguments(arguments, callee_plan.next_id, facts, parameters);
             let result = register(node_id);
-            let result_type = resolved_or_dynamic(expression_type(node, facts, parameters));
+            let result_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
             ExpressionPlan(
                 node_id + node_size(node),
                 result,
@@ -1225,7 +941,7 @@ lower_array(
 ): ExpressionPlan ->
     let lowered = lower_node_children(node, node_id + 1, facts, parameters);
     let result = register(node_id);
-    let result_type = resolved_or_dynamic(expression_type(node, facts, parameters));
+    let result_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
     ExpressionPlan(
         node_id + node_size(node),
         result,
@@ -1331,7 +1047,7 @@ lower_nominal_keyed(
                 );
             let result = register(node_id);
             let result_type =
-                case expression_type(node, facts, parameters) {
+                case expression_type_at(node, node_id, facts, parameters) {
                     Some(name) -> Some(name);
                     None -> some_string(node.text)
                 };
@@ -1355,18 +1071,6 @@ lower_nominal_keyed(
         _ -> unsupported_leaf_if_plan(node, node_id)
     }.
 
-record_source_type(source: ExpressionPlan, type_name: ProjectedExpressionNode): Option[String] ->
-    case source.result_type {
-        Some(name) -> Some(name);
-        None -> some_string(type_name.text)
-    }.
-
-record_field_name(value: String): String ->
-    if {
-        String.starts_with(value, "#") -> String.utf8_slice(value, 1, String.byte_size(value) - 1);
-        true -> value
-    }.
-
 lower_record_access(
     node: ProjectedExpressionNode,
     node_id: Int,
@@ -1377,7 +1081,7 @@ lower_record_access(
         [source, type_name, field] ->
             let source_plan = lower_expression(source, node_id + 1, facts, parameters);
             let result = register(node_id);
-            let result_type = resolved_or_dynamic(expression_type(node, facts, parameters));
+            let result_type = resolved_or_dynamic(expression_type_at(node, node_id, facts, parameters));
             ExpressionPlan(
                 node_id + node_size(node),
                 result,
@@ -1388,8 +1092,8 @@ lower_record_access(
                         SemanticInstructionPlan(
                             "get-map-elements",
                             some_string(result),
-                            [source_plan.result, record_field_name(field.text)],
-                            [record_source_type(source_plan, type_name), some_string("String")],
+                            [record_field_name(field.text), source_plan.result],
+                            [some_string("String"), record_source_type(source_plan, type_name)],
                             result_type,
                         ),
                     ],
@@ -1627,14 +1331,17 @@ lower_generic_expression(
     let children = lower_node_children(node, node_id + 1, facts, parameters);
     let structural = structural_expression(node);
     let result = expression_result(structural, children.results, node_id);
-    let result_type = expression_type(node, facts, parameters);
-    let operands = concat(literal_operands(node), children.results);
+    let result_type = expression_type_at(node, node_id, facts, parameters);
+    let literals = literal_operands(node);
+    let operands = concat(literals, children.results);
+    let operand_types = expression_operand_types(literals, children.results, children.instructions);
     let instructions =
         expression_instructions(
             structural,
             node,
             result,
             operands,
+            operand_types,
             result_type,
             children.instructions,
         );
@@ -1644,41 +1351,6 @@ lower_generic_expression(
         result_type = result_type,
         instructions = instructions,
     ).
-
-structural_expression(node: ProjectedExpressionNode): Bool ->
-    node.kind == "sequence"
-        or node.kind == "call-arguments"
-        or node.kind == "named-argument"
-        or node.kind == "tuple-or-group" and node.children.length() == 1.
-
-expression_result(structural: Bool, results: List[String], node_id: Int): String ->
-    if {
-        structural -> last_string(results);
-        true -> register(node_id)
-    }.
-
-expression_instructions(
-    structural: Bool,
-    node: ProjectedExpressionNode,
-    result: String,
-    operands: List[String],
-    result_type: Option[String],
-    child_instructions: List[SemanticInstructionPlan],
-): List[SemanticInstructionPlan] ->
-    if {
-        structural -> child_instructions;
-        true -> concat(
-            child_instructions,
-            [
-                SemanticInstructionPlan(
-                    opcode = node_opcode(node),
-                    result = some_string(result),
-                    operands = operands,
-                    resolved_type = result_type,
-                ),
-            ],
-        )
-    }.
 
 /**
  * Ordered key/value operands and instructions for one keyed map literal.
@@ -1777,7 +1449,7 @@ map_literal_plan(
 ): ExpressionPlan ->
     let entries = map_literal_entries(node, node_id, facts, parameters);
     let result = register(node_id);
-    let result_type = expression_type(node, facts, parameters);
+    let result_type = expression_type_at(node, node_id, facts, parameters);
     ExpressionPlan(
         node_id + node_size(node),
         result,

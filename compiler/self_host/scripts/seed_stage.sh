@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 1 ]]; then
-    echo "usage: seed_stage.sh OUTPUT_DIRECTORY" >&2
+if [[ $# -gt 1 ]]; then
+    echo "usage: seed_stage.sh [OUTPUT_DIRECTORY]" >&2
     exit 2
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 IMAGE="${TERLAN_SELF_HOST_IMAGE:?set TERLAN_SELF_HOST_IMAGE to the retained compiler image}"
-OUTPUT=$1
+OUTPUT=${1:-$ROOT/target/quality/self-host}
 PACKAGE="$OUTPUT/package"
 MANIFEST="$PACKAGE/sources.manifest"
 EVIDENCE="$OUTPUT/evidence"

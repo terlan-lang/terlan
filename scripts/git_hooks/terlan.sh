@@ -13,10 +13,9 @@ terlan_cache_dir=${TERLAN_HOOK_TERLAN_CACHE_DIR:-}
 receipt_dir=${TERLAN_HOOK_VALIDATION_RECEIPT_DIR:-}
 receipt_schema=terlan-hook-validation-v3
 compiler_identity=${TERLAN_HOOK_COMPILER_INPUT_KEY:-}
-test_batch_size=${TERLAN_HOOK_TEST_BATCH_SIZE:-6}
-case "$test_batch_size" in
-  ''|*[!0-9]*|0) echo 'TERLAN_HOOK_TEST_BATCH_SIZE must be positive' >&2; exit 2 ;;
-esac
+# Native application planning grows with the union of every test root. Keep
+# default admission images isolated; checked dependency artifacts are reused
+# across commands without creating a nonlinear aggregate closure.
 if [[ -n "$compiler_identity" \
   && ! "$compiler_identity" =~ ^[0-9a-f]{40,64}$ ]]; then
   echo 'Invalid staged compiler input identity' >&2
@@ -209,25 +208,19 @@ run_queued_test_batch() {
   run_cached_unit test "$root" run_terlc_unit "${command[@]}"
 }
 run_queued_test_root() {
-  local root=$1 index source batch=0
+  local root=$1 index source
   local tests=() sources=()
   for index in "${!queued_terlan[@]}"; do
     if [[ ${queued_test_roots[$index]} == "$root" ]]; then
       tests+=("${queued_terlan[$index]}")
       source=${coverage_sources[$index]}
       sources+=("$source")
-      if (( ${#tests[@]} == test_batch_size )); then
-        ((batch+=1))
-        run_queued_test_batch "$root" "${tests[@]}" -- "${sources[@]}"
-        tests=(); sources=()
-      fi
     fi
   done
   if (( ${#tests[@]} > 0 )); then
-    ((batch+=1))
     run_queued_test_batch "$root" "${tests[@]}" -- "${sources[@]}"
   fi
-  echo "pre-commit: completed $batch affected Terlan test batch(es): $root"
+  echo "pre-commit: completed affected Terlan tests: $root"
 }
 check_terlan_source() {
   if [[ "$1" == *terlan.toml ]]; then
@@ -241,6 +234,12 @@ while IFS= read -r path; do
   if [[ "$path" == tests/fixtures/* \
     || "$path" == docs/grammar/fixtures/* \
     || "$path" == compiler/self_host/corpus/* ]]; then continue; fi
+  # The typed negative-API owner compiles these fixtures expecting their
+  # declared diagnostic. Running them as ordinary tests reverses that contract.
+  if [[ "$path" == tests/std/negative/* ]]; then
+    echo "pre-commit: negative API owner will execute: $path"
+    continue
+  fi
   # The typed CSS gate checks every generated property in bounded batches
   # and executes the handwritten CSS tests and browser fixture.
   if [[ "$typed_css_checked" == true && "$path" == std/css/* ]]; then continue; fi

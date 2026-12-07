@@ -43,6 +43,19 @@ pub(super) fn result_name(instruction: &IrInstruction) -> Result<&str, String> {
     })
 }
 
+fn next_value_index(values: &ValueCatalog) -> usize {
+    values
+        .values()
+        .map(|(index, _type_name)| *index)
+        .max()
+        .map_or(0, |index| index + 1)
+}
+
+fn permits_source_shadowing(instruction: &IrInstruction, result: &str) -> bool {
+    instruction.opcode == "get-pattern-binding"
+        || (instruction.opcode == "move" && !result.starts_with('%'))
+}
+
 pub(super) fn bind_block_instructions(
     block: &IrBlock,
     predecessor: Option<&str>,
@@ -56,7 +69,7 @@ pub(super) fn bind_block_instructions(
     let mut saw_non_phi = false;
     for instruction in &block.instructions {
         let result = result_name(instruction)?;
-        if values.contains_key(result) {
+        if values.contains_key(result) && !permits_source_shadowing(instruction, result) {
             return Err(adapter_error(
                 "instruction",
                 format!("result `{result}` already has a producer"),
@@ -109,7 +122,7 @@ pub(super) fn bind_block_instructions(
                 expression, site, captures,
             )?;
         }
-        let index = values.len();
+        let index = next_value_index(values);
         values.insert(result.to_owned(), (index, result_type));
         bindings.push(expression);
     }
@@ -518,7 +531,7 @@ pub(super) fn lower_function_with_actor_sites(
                 ),
             )
         })?;
-        if values.contains_key(result) {
+        if values.contains_key(result) && !permits_source_shadowing(instruction, result) {
             return Err(adapter_error(
                 "instruction",
                 format!("result `{result}` already has a producer"),

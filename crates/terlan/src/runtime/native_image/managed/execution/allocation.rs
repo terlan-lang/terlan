@@ -200,11 +200,41 @@ pub(super) fn managed_allocate_inner(
                                     .iter()
                                     .zip(fields)
                                     .map(|(field, word)| {
-                                        (field.name(), field.field_type(), *word)
+                                        let actual_reference_semantic = match field.field_type() {
+                                            super::super::ManagedFieldType::Reference(_) => {
+                                                let encoded = u64::from_ne_bytes(word.to_ne_bytes());
+                                                usize::try_from(encoded)
+                                                    .ok()
+                                                    .and_then(NonZeroUsize::new)
+                                                    .and_then(|encoded| {
+                                                        heap.descriptor(TvmRef::<()>::from_encoded(encoded)).ok()
+                                                    })
+                                                    .map(|actual| {
+                                                        let semantic = actual.semantic_id();
+                                                        let canonical = layouts
+                                                            .collection(semantic)
+                                                            .map(|descriptor| descriptor.canonical_type())
+                                                            .or_else(|| {
+                                                                layouts
+                                                                    .layouts(semantic)
+                                                                    .first()
+                                                                    .map(|descriptor| descriptor.canonical_type())
+                                                            });
+                                                        (semantic.bytes(), canonical)
+                                                    })
+                                            }
+                                            _ => None,
+                                        };
+                                        (
+                                            field.name(),
+                                            field.field_type(),
+                                            actual_reference_semantic,
+                                            *word,
+                                        )
                                     })
                                     .collect::<Vec<_>>();
                                 format!(
-                                    "; aggregate {} supplied fields {supplied:?}",
+                                    "; aggregate {} fields (name, expected, actual-reference-semantic, word) {supplied:?}",
                                     descriptor.canonical_type()
                                 )
                             })

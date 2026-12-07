@@ -98,10 +98,3 @@ pub remove_all(path: String): Result[Unit, DirectoryError].
 /// Measures a directory tree without following symbolic links.
 
 pub tree_usage(path: String): Result[TreeUsage, DirectoryError].
-
-/// Constructs a DirectoryError value.
-
-pub constructor DirectoryError {
-    (code: DirectoryErrorCode, message: String, path: String): DirectoryError ->
-        DirectoryError {code: code, message: message, path: path}
-}.

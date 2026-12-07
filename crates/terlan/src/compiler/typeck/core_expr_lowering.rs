@@ -1,4 +1,6 @@
-use super::core_intrinsic_lowering::core_intrinsic_call_expr_from_syntax;
+use super::core_intrinsic_lowering::{
+    core_intrinsic_call_expr_from_syntax, core_intrinsic_expr_from_parts,
+};
 use super::core_pattern_lowering::{core_pattern_from_syntax, core_patterns_from_syntax_slice};
 use super::core_sql_lowering::sql_query_core_expr_from_syntax;
 use super::*;
@@ -283,9 +285,10 @@ fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
     use super::checked_receiver_calls::{selected, CapturedReceiverCall};
     let (callee, arguments) = expr.children.split_first()?;
     let captured = selected(expr)?;
-    let (checked, argument_order) = match captured {
-        CapturedReceiverCall::Adapter(checked) => (checked, Vec::new()),
-        CapturedReceiverCall::Overload(checked, order) => (checked, order),
+    let (checked, argument_order, primitive) = match captured {
+        CapturedReceiverCall::Adapter(checked) => (checked, Vec::new(), false),
+        CapturedReceiverCall::Overload(checked, order) => (checked, order, false),
+        CapturedReceiverCall::Primitive(checked, order) => (checked, order, true),
         CapturedReceiverCall::Indexed(mut call) => {
             let (receiver, key) = if callee.kind == SyntaxExprKind::FieldAccess {
                 let [key] = arguments else {
@@ -385,11 +388,15 @@ fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
             .map(|index| names.get(index).cloned().map(CoreExpr::Var))
             .collect::<Option<Vec<_>>>()?;
     }
-    let call = CoreExpr::RemoteCall {
-        type_args: checked.type_arguments,
-        module: checked.module,
-        function: checked.function,
-        args,
+    let call = if primitive {
+        core_intrinsic_expr_from_parts(&checked.module, &checked.function, args, expr.span.into())?
+    } else {
+        CoreExpr::RemoteCall {
+            type_args: checked.type_arguments,
+            module: checked.module,
+            function: checked.function,
+            args,
+        }
     };
     Some(if bindings.is_empty() {
         call

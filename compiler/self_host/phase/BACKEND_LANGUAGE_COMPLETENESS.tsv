@@ -1,0 +1,21 @@
+# semantic-construct	compiler-source-witness
+control-flow	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+nested-control-flow	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+function-clauses	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+argument-destructuring	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+guards	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+structural-fields	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+nominal-records	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+lists	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+maps	compiler/self_host/src/self_host/ProjectedBindingTypeMerge.terl
+arrays	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+binary-values	compiler/self_host/src/self_host/SelfHostActorIdentity.terl
+closures	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+imported-calls	compiler/self_host/src/self_host/ProjectedBindingTypeMerge.terl
+receiver-methods	compiler/self_host/src/self_host/ProjectedBindingTypeMerge.terl
+binding-patterns	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+try-regions	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+native-operations	compiler/self_host/src/self_host/BackendLanguageWitness.terl
+pattern-decision-trees	compiler/self_host/src/self_host/ProjectedPatternAuthority.terl
+idiomatic-map-indexes	compiler/self_host/src/self_host/ProjectedBindingTypeMerge.terl
+idiomatic-type-constraint-indexes	compiler/self_host/src/self_host/ProjectedTypeConstraintResolution.terl

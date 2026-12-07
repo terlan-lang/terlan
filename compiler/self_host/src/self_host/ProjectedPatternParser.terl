@@ -578,6 +578,7 @@ binding_keyword(text: String): Bool ->
         or text == "file"
         or text == "function"
         or text == "machine"
+        or text == "markdown"
         or text == "method"
         or text == "shape"
         or text == "target".

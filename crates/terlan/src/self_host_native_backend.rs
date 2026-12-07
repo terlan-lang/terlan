@@ -2,6 +2,9 @@
 
 use crate::self_host_ir::BackendEnvelope;
 
+/// Checked Rust-frontend Core module accepted by native equivalence checks.
+pub type RustCoreModule = crate::terlan_typeck::CoreModule;
+
 /// Canonical NativeIR identity produced independently from Rust Core and ABI-1.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct NativeIrEquivalenceReport {
@@ -92,7 +95,7 @@ fn validate_envelopes(envelopes: &[BackendEnvelope]) -> Result<(), NativeBackend
 /// equality proves that both frontend paths submit the same request to Cranelift.
 #[cfg(feature = "native-codegen")]
 pub fn compare_native_ir(
-    rust_cores: &[crate::terlan_typeck::CoreModule],
+    rust_cores: &[RustCoreModule],
     envelopes: &[BackendEnvelope],
 ) -> Result<NativeIrEquivalenceReport, NativeBackendError> {
     validate_envelopes(envelopes)?;
@@ -233,7 +236,7 @@ pub fn emit_object(envelope: &BackendEnvelope) -> Result<Vec<u8>, NativeBackendE
 /// Reports that NativeIR equivalence requires the native code-generation feature.
 #[cfg(not(feature = "native-codegen"))]
 pub fn compare_native_ir(
-    _rust_cores: &[crate::terlan_typeck::CoreModule],
+    _rust_cores: &[RustCoreModule],
     _envelopes: &[BackendEnvelope],
 ) -> Result<NativeIrEquivalenceReport, NativeBackendError> {
     Err(

@@ -97,7 +97,13 @@ pub(super) fn core_typed_process_intrinsic_expr_from_parts(
 
 fn core_process_lifecycle_value(function: &str, args: Vec<CoreExpr>) -> Option<CoreExpr> {
     match (function, args.len()) {
-        ("timer", 1) | ("exit_reason", 1) => args.into_iter().next(),
+        ("timer", 1) => args.into_iter().next(),
+        // Receiver dispatch still needs this nominal identity. The native cast
+        // erases to the same integer after `.fail()` has selected its owner.
+        ("exit_reason", 1) => Some(CoreExpr::Cast {
+            expr: Box::new(args.into_iter().next()?),
+            target_type: CoreType::Named("std.vm.Process.ExitReason".into()),
+        }),
         ("priority", 0) => Some(CoreExpr::Int(1)),
         ("normal", 0) => Some(CoreExpr::Int(2)),
         ("background", 0) => Some(CoreExpr::Int(3)),

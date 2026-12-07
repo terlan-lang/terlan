@@ -750,11 +750,15 @@ fn batch_byte_writes_preserve_octets_and_rollback_created_tree() {
 #[test]
 fn batch_writes_create_relative_ancestors_and_roll_back_only_created_paths() {
     let scratch = crate::support::test_fs::temp_dir("native_boundary_dispatch", "relative_batch");
-    let root = std::path::PathBuf::from(format!(
+    let relative_name = format!(
         ".terlan-relative-batch-{}-{}",
         std::process::id(),
         scratch.file_name().unwrap().to_string_lossy()
-    ));
+    );
+    let working_directory = std::env::current_dir().unwrap();
+    let absolute_root = working_directory.parent().unwrap().join(&relative_name);
+    let root = std::path::Path::new("..").join(&relative_name);
+    assert!(!absolute_root.exists());
     assert!(!root.exists());
     let first = root.join("nested/report.txt");
     dispatch(
@@ -776,6 +780,7 @@ fn batch_writes_create_relative_ancestors_and_roll_back_only_created_paths() {
     assert_eq!(std::fs::read_to_string(&first).unwrap(), "report");
     assert_eq!(std::fs::read(&second).unwrap(), [0, 255]);
     std::fs::remove_dir_all(&root).unwrap();
+    assert!(!absolute_root.exists());
 
     let blocked = scratch.join("blocked");
     std::fs::write(&blocked, b"not a directory").unwrap();

@@ -1,7 +1,8 @@
 schema = "terlan.self-host.phase/v1"
 phase = 9
 name = "authority-transfer-and-architecture-hardening"
-status = "in-progress"
+status = "implemented-unverified"
+note = "The production decision and evidence pipelines are executable and fail closed; authority remains untransferred until every Phase 4-8 gate, Stage 3 convergence, and resource bound is evidenced."
 
 [authority]
 production_decision_model = true
@@ -42,7 +43,7 @@ production_hardening_decision_model = "implemented-unverified"
 
 [persisted_production_authority_evidence]
 status = "implemented-unverified"
-schema = "terlan.self-host.production-authority/v1"
+schema = "terlan.self-host.production-authority/v2"
 projector = "self_host.ProductionAuthorityEvidence.project"
 decision = "self_host.ProductionAuthorityEvidence.evaluate"
 strict_duplicate_rejection = true
@@ -55,7 +56,7 @@ decision_before_completion_marker = true
 denied_decisions_publish_completion_marker = false
 stale_completion_marker_invalidated_before_evaluation = true
 source_aggregator = "self_host.ProductionAuthorityCatalog.write"
-source_schema = "terlan.self-host.production-authority-sources/v1"
+source_schema = "terlan.self-host.production-authority-sources/v2"
 source_manifest = "compiler/self_host/phase/PRODUCTION_AUTHORITY_SOURCES.tsv"
 phase_4_through_8_artifact_reads = true
 missing_gate_markers_emit_failure = true
@@ -73,7 +74,7 @@ stale_marker_invalidation = true
 [production_evidence_pipeline]
 status = "implemented-unverified"
 plan = "compiler/self_host/phase/PRODUCTION_EVIDENCE_PLAN.tsv"
-schema = "terlan.self-host.production-evidence-plan/v1"
+schema = "terlan.self-host.production-evidence-plan/v2"
 executor = "self_host.ProductionEvidencePipeline.run"
 duplicate_job_rejection = true
 unknown_job_rejection = true
@@ -85,39 +86,49 @@ actor_tooling_authority = "implemented-unverified"
 
 [[gate]]
 id = "self-host-backend-language-completeness-check"
-status = "pending"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase6/backend-language-complete.marker"
+note = "A compiler-owned witness exercises 17 released semantic constructs in every bootstrap stage; converged interfaces and Core artifacts must pass one batched ABI admission before production evidence publication."
 
 [[gate]]
 id = "self-host-bootstrap-workaround-inventory-check"
 status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase9/bootstrap-workarounds-removed.evidence"
 
 [[gate]]
 id = "self-host-idiomatic-source-restoration-check"
 status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase9/idiomatic-source-restored.marker"
 
 [[gate]]
 id = "self-host-pattern-decision-tree-check"
 status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase9/pattern-decision-tree-complete.marker"
 
 [[gate]]
 id = "self-host-self-analysis-resource-bound-check"
 status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase9/self-analysis-resource-bounds.evidence"
 
 [[gate]]
 id = "self-host-compiler-regression-corpus-check"
 status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase9/compiler-regression-corpus-complete.evidence"
 
 [[gate]]
 id = "self-host-minimal-trusted-base-check"
 status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase9/minimal-trusted-base.evidence"
 
 [[gate]]
 id = "self-host-rust-frontend-retirement-check"
 status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase9/rust-frontend-removed-from-normal-paths.evidence"
 
 [[gate]]
 id = "self-host-no-ad-hoc-exclusion-check"
 status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase9/no-ad-hoc-exclusions.evidence"
 
 [[gate]]
 id = "self-host-post-cleanup-convergence-check"
@@ -125,15 +136,20 @@ status = "implemented-unverified"
 
 [[gate]]
 id = "self-host-actor-authority-check"
-status = "pending-regeneration-and-validation"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase8/actor-bootstrap/convergence.marker"
+note = "Production authority consumes exact Stage 1/2 package-wide actor bootstrap convergence evidence."
 
 [[gate]]
 id = "self-host-actor-profile-authority-check"
-status = "pending-regeneration-and-validation"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase8/actor-bootstrap/profile-catalog.marker"
+note = "Runtime profile authority is derived by the self-hosted compiler from typed Core and admitted through the strict actor profile decoder."
 
 [[gate]]
 id = "self-host-actor-profile-fixed-point-check"
 status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase8/actor-bootstrap/profile-fixed-point.marker"
 
 [[gate]]
 id = "self-host-actor-backend-unit"
@@ -144,8 +160,8 @@ id = "self-host-authority-transfer-check"
 status = "implemented-unverified"
 
 [next]
-implementation = "actor-authority-regeneration-and-validation"
-reason = "managed variants now flow through single-module and application object/image paths; actor Core IR, native objects, and stage identities must be regenerated and validated"
+implementation = "production-evidence-regeneration-and-authority-transfer"
+reason = "all named Phase 4-9 gate producers now exist; current Stage 1/2 evidence must be regenerated, validated, and admitted before authority transfer"
 
 [dynamic_call_production_gate]
 required = true

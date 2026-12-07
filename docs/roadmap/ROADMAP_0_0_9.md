@@ -1070,7 +1070,7 @@ The current local correction gives checked `List[Never]` values per-use layouts
 instead of permanently pinning a binding to its first consumer. One empty value
 can reach both Int and String consumers. A producer still executes exactly once;
 only its uninhabited result is adapted. Concrete and user-defined collections are
-not retyped. Generic `List.new()` retains its checked consumer constraints rather
+not retyped. Generic `List()` retains its checked consumer constraints rather
 than acquiring new polymorphic semantics.
 
 Mutation refinement now happens at the write, not at the initial bottom binding:

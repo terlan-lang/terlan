@@ -1,7 +1,8 @@
 schema = "terlan.self-host.phase/v1"
 phase = 4
 name = "bootstrap-parity-and-authority-transfer"
-status = "backend-authority-in-progress"
+status = "implemented-unverified"
+note = "The 800-artifact differential producer now publishes canonical frontend, type-system, and pattern-semantics authority pairs; regeneration and measured performance evidence remain required."
 
 [candidate]
 entry_point = "self_host.Compiler.compile"
@@ -22,10 +23,10 @@ projected_semantic_ir_planner = true
 projected_checked_backend_compile = true
 abi_1_canonical_byte_parity = false
 external_vm_consumption = false
-retained_image = "target/quality/self-host-phase4-current-image-55/bin/terlan-self-host"
-retained_artifact = "target/quality/self-host-phase4-current-stage1-55/bootstrap-artifact.json"
-reference_artifact = "target/quality/self-host-phase4-current-stage0-54/bootstrap-artifact.json"
-evidence_root = "target/quality/self-host-phase4-current-stage1-55/evidence"
+retained_image = "target/quality/self-host/bin/terlan-self-host"
+retained_artifact = "target/quality/self-host/bootstrap-artifact.json"
+reference_artifact = "target/quality/self-host/reference/bootstrap-artifact.json"
+evidence_root = "target/quality/self-host/evidence"
 evidence_artifact_count = 800
 evidence_byte_parity = false
 backend_artifact_count = 200
@@ -36,16 +37,18 @@ interface_artifact_count = 200
 seeded_interface_count = 0
 seeded_interfaces = []
 seeded_interface_byte_parity = false
-seeded_interface_proof = "target/quality/self-host-interface-image-41/proof/interfaces"
+seeded_interface_proof = "target/quality/self-host/package/interfaces"
 source_closure_export = true
 
 [performance]
 required_for_authority_transfer = true
-status = "requires-v4-regeneration"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase4/performance-authority/complete.marker"
+note = "Stage 1 and Stage 2 independently run cold, warm, bounded parallel-mini, and complete-bootstrap measurements against the checked-in budget before canonical pass-contract convergence."
 cold_compile_evidence = false
 warm_incremental_evidence = false
 parallel_package_evidence = false
 bootstrap_throughput_evidence = false
 regression_budget_evidence = false
 affected_incremental_evidence = false
-affected_incremental_result = "target/quality/self-host-phase4-performance/incremental.tsv"
+affected_incremental_result = "target/quality/self-host/evidence/performance/incremental.tsv"

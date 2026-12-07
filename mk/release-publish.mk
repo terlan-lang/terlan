@@ -724,7 +724,7 @@ publish-prepare-locked:
 
 .PHONY: publish-preparation-cold publish-preparation-warm publish-preparation-checks publish-preparation-verified
 # Runs the shared metadata, boundary, extension, and bootstrap checks common to prep
-publish-preparation-checks: release-version-metadata-check release-boundary-check terlan-release-promotion-bootstrap publish-preparation-admission
+publish-preparation-checks: release-version-metadata-check release-boundary-check source-extension-check terlan-release-promotion-bootstrap publish-preparation-admission
 	TERLAN_RELEASE_ROOT="$(CURDIR)" \
 		$(TERLAN_RELEASE_PROMOTION) preflight-self-test
 

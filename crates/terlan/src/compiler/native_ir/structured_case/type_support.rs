@@ -24,7 +24,7 @@ pub(super) fn native_core_type(
 pub(super) fn core_expr_type(
     expr: &CoreExpr,
     types: &HashMap<String, CoreType>,
-    functions: &HashMap<(String, usize), CoreType>,
+    functions: &super::super::NativeFunctionCoreTypes,
 ) -> Option<CoreType> {
     core_expr_type_impl(expr, types, functions, None)
 }
@@ -32,7 +32,7 @@ pub(super) fn core_expr_type(
 fn core_expr_type_impl(
     expr: &CoreExpr,
     types: &HashMap<String, CoreType>,
-    functions: &HashMap<(String, usize), CoreType>,
+    functions: &super::super::NativeFunctionCoreTypes,
     constructors: Option<&NativeConstructorLayouts>,
 ) -> Option<CoreType> {
     let inferred = match expr {
@@ -44,9 +44,9 @@ fn core_expr_type_impl(
         CoreExpr::Var(name) if matches!(name.as_str(), "true" | "false") => Some(CoreType::Bool),
         CoreExpr::Var(name) if name == "Unit" => Some(CoreType::Named("Unit".into())),
         CoreExpr::Var(name) => types.get(name).cloned(),
-        CoreExpr::Call { function, args, .. } => {
-            functions.get(&(function.clone(), args.len())).cloned()
-        }
+        CoreExpr::Call { function, args, .. } => functions
+            .get(&(function.clone(), args.len()))
+            .map(|core_type| core_type.as_ref().clone()),
         CoreExpr::FunctionCall { callee, args } => {
             let CoreType::Arrow {
                 params,
@@ -215,7 +215,7 @@ fn core_expr_type_impl(
 pub(super) fn core_expr_type_with_constructors(
     expr: &CoreExpr,
     types: &HashMap<String, CoreType>,
-    functions: &HashMap<(String, usize), CoreType>,
+    functions: &super::super::NativeFunctionCoreTypes,
     constructors: &NativeConstructorLayouts,
 ) -> Option<CoreType> {
     if let Some(ty) = core_expr_type_impl(expr, types, functions, Some(constructors)) {
@@ -247,7 +247,7 @@ fn case_result_type(
     scrutinee: &CoreExpr,
     clauses: &[crate::terlan_typeck::CoreCaseClause],
     types: &HashMap<String, CoreType>,
-    functions: &HashMap<(String, usize), CoreType>,
+    functions: &super::super::NativeFunctionCoreTypes,
     constructors: Option<&NativeConstructorLayouts>,
 ) -> Option<CoreType> {
     let scrutinee_type = core_expr_type_impl(scrutinee, types, functions, constructors);
@@ -380,7 +380,7 @@ fn tagged_constructor_atom(constructor: &str) -> Option<String> {
 fn control_result_type<'a>(
     expressions: impl Iterator<Item = &'a CoreExpr>,
     types: &HashMap<String, CoreType>,
-    functions: &HashMap<(String, usize), CoreType>,
+    functions: &super::super::NativeFunctionCoreTypes,
     constructors: Option<&NativeConstructorLayouts>,
 ) -> Option<CoreType> {
     let mut result = None;
@@ -576,7 +576,10 @@ fn canonical_control_type_at_boundary(
 }
 
 /// Checks directional coverage, including `Option[T]` covering `Some[T]`.
-pub(super) fn control_type_covers(cover: &CoreType, inferred: &CoreType) -> bool {
+pub(in crate::compiler::native_ir) fn control_type_covers(
+    cover: &CoreType,
+    inferred: &CoreType,
+) -> bool {
     if control_types_equivalent(cover, inferred) {
         return true;
     }

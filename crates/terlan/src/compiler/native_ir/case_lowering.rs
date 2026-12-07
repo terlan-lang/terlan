@@ -1,9 +1,11 @@
 //! Scalar `Case` elimination before NativeIR admission.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 mod eager_operands;
 mod function_heads;
+mod limits;
 
 use crate::terlan_typeck::{
     CoreCaseClause, CoreExpr, CoreFunction, CoreIfClause, CoreLetBinding, CoreModule, CorePattern,
@@ -29,7 +31,7 @@ struct ScalarCaseLowerer {
     /// Next compiler-generated scrutinee identity.
     scrutinee_ordinal: u64,
     /// Checked local return types used to preserve structured case joins.
-    function_core_types: HashMap<(String, usize), CoreType>,
+    function_core_types: super::NativeFunctionCoreTypes,
 }
 
 /// Eliminates supported scalar `Case` expressions from one CoreIR module.
@@ -43,10 +45,13 @@ pub(super) fn lower_scalar_cases(core: &mut CoreModule) -> Result<(), String> {
         let Some(return_type) = &function.core_return_type else {
             continue;
         };
-        function_core_types.insert((function.name.clone(), function.arity), return_type.clone());
+        function_core_types.insert(
+            (function.name.clone(), function.arity),
+            Arc::new(return_type.clone()),
+        );
         function_core_types.insert(
             (format!("{}.{}", core.module, function.name), function.arity),
-            return_type.clone(),
+            Arc::new(return_type.clone()),
         );
     }
     let mut lowerer = ScalarCaseLowerer {
@@ -57,6 +62,7 @@ pub(super) fn lower_scalar_cases(core: &mut CoreModule) -> Result<(), String> {
         lowerer.normalize_function_head(function)?;
         for clause in &mut function.clauses {
             if let Some(body) = &mut clause.body.core_expr {
+                limits::validate(body, MAX_SCALAR_CASE_CLAUSES, MAX_SCALAR_CASE_DEPTH)?;
                 *body = lowerer.rewrite(body, 0)?;
             }
         }
@@ -229,16 +235,27 @@ impl ScalarCaseLowerer {
                         &HashMap::new(),
                         &self.function_core_types,
                     );
+                    // Distributing a continuation without the checked join
+                    // type narrows each lexical binding to its selected
+                    // constructor variant (`Some[T]` or `None`). A later use
+                    // then cannot safely recover the original `Option[T]`
+                    // identity. Retain the ordinary let/case boundary when
+                    // the normalizer lacks enough lexical evidence; structured
+                    // lowering already evaluates that case exactly once.
+                    let Some(result_core_type) = result_core_type else {
+                        return Ok(CoreExpr::Let {
+                            bindings: rewritten_bindings,
+                            body: Box::new(rewritten_body),
+                        });
+                    };
                     let remaining = rewritten_bindings[binding_index + 1..].to_vec();
                     for clause in &mut clauses {
                         let mut continuation_bindings = Vec::with_capacity(1 + remaining.len());
                         continuation_bindings.push(CoreLetBinding {
                             pattern: selected_binding.pattern.clone(),
-                            value: result_core_type.as_ref().map_or_else(
-                                || clause.body.clone(),
-                                |target_type| {
-                                    contextualize_control_result(clause.body.clone(), target_type)
-                                },
+                            value: contextualize_control_result(
+                                clause.body.clone(),
+                                &result_core_type,
                             ),
                         });
                         continuation_bindings.extend(remaining.clone());

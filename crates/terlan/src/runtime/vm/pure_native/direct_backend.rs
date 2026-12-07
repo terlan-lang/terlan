@@ -260,7 +260,7 @@ impl DirectNativeBackend {
         if result.is_managed_reference() {
             context
                 .managed_ref()
-                .validate_boundary_reference(context.owner_id(), result, *value)
+                .validate_boundary_value(context.owner_id(), result, *value)
                 .map_err(|error| {
                     format!("{error}; native entry {entry_id} returned {value:#x} for {result:?}")
                 })?;

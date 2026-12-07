@@ -3,9 +3,39 @@
  */
 module self_host.ProjectedCallableResultFactTest.
 
-import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedSemanticAnalysis}.
+import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
+import self_host.ProjectedCallableSyntax.{CallableDeclaration, CallableResolution, CallableUse, ResolvedCallableUse}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
+import self_host.Syntax.{ConstructorDeclaration, SyntaxSpan}.
+import self_host.{CanonicalLexer, ProjectedCallableTypeMerge, ProjectedFrontend, ProjectedSemanticAnalysis}.
 import std.collections.List.
+import std.core.Option.{None, Some}.
 import std.core.String.
+
+@pure
+list_interface(): ModuleInterface ->
+    ModuleInterface(
+        "terlan.self-host.interface/v6",
+        "std.collections.List",
+        [
+            ExportedSymbol(
+                "List",
+                1,
+                ConstructorDeclaration,
+                None,
+                false,
+                false,
+                false,
+                true,
+                ["T"],
+                [Some("T")],
+                Some("List[T]"),
+                SyntaxSpan(0, 1),
+                [],
+                [],
+            ),
+        ],
+    ).
 
 @test
 pub missing_generic_facts_are_created_from_callable_results(): Bool ->
@@ -26,5 +56,293 @@ pub missing_generic_facts_are_created_from_callable_results(): Bool ->
     let lexed = CanonicalLexer.lex(source);
     ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
 
+@test
+pub unbound_callee_generic_is_not_captured_by_caller_parameter_name(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.UnboundGenericResult.\n",
+                "produce[T](): T -> native.\n",
+                "pub run[T](): T -> produce().\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    not ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
+@test
+pub structural_argument_generics_infer_callable_results(): Bool ->
+    let declaration =
+        CallableDeclaration(
+            "std.collections.Map",
+            "from_entries",
+            1,
+            "function",
+            ["K", "V"],
+            [Some("List[{K, V}]")],
+            Some("Map[K, V]"),
+            0,
+        );
+    let use_site = CallableUse(Some("Map"), "from_entries", 1, [20], 10, 1, [2]);
+    let merged =
+        ProjectedCallableTypeMerge.merge(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(1, None, 10),
+                    InferredTypeFact(2, Some("List[{Int, String}]"), 20),
+                ],
+                [],
+            ),
+            CallableResolution([ResolvedCallableUse(use_site, Some(declaration))], []),
+        );
+    case merged.facts {
+        [call, _argument] -> call.type_name == Some("Map[Int, String]");
+        _ -> false
+    }.
+
+@test
+pub function_argument_generics_infer_callable_results(): Bool ->
+    let declaration =
+        CallableDeclaration(
+            "",
+            "map_list",
+            2,
+            "function",
+            ["A", "B"],
+            [Some("List[A]"), Some("(A) -> B")],
+            Some("List[B]"),
+            0,
+        );
+    let use_site = CallableUse(None, "map_list", 2, [20, 30], 10, 1, [2, 3]);
+    let merged =
+        ProjectedCallableTypeMerge.merge(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(1, None, 10),
+                    InferredTypeFact(2, Some("List[Int]"), 20),
+                    InferredTypeFact(3, Some("(Int) -> String"), 30),
+                ],
+                [],
+            ),
+            CallableResolution([ResolvedCallableUse(use_site, Some(declaration))], []),
+        );
+    case merged.facts {
+        [call, _value, _function] -> call.type_name == Some("List[String]");
+        _ -> false
+    }.
+
+@test
+pub typed_empty_witness_instantiates_a_generic_callable_result(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.TypedEmptyWitness.\n",
+                "import std.collections.List.\n",
+                "struct Reply { success: Bool }.\n",
+                "receive_value[T](_witness: List[T]): T -> native.\n",
+                "pub receive_reply(): Reply -> receive_value(List[Reply]()).\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze_with_interfaces(
+    ProjectedFrontend.compile(source, lexed.tokens),
+    List[String](),
+    [list_interface()],
+).expression_typecheck.valid.
+
+@test
+pub deep_callable_dependencies_reach_a_fixed_point(): Bool ->
+    let declaration = CallableDeclaration("", "identity", 1, "function", ["T"], [Some("T")], Some("T"), 0);
+    let callables =
+        CallableResolution(
+            [
+                ResolvedCallableUse(
+                    CallableUse(None, "identity", 1, [20], 10, 1, [2]),
+                    Some(declaration),
+                ),
+                ResolvedCallableUse(
+                    CallableUse(None, "identity", 1, [30], 20, 2, [3]),
+                    Some(declaration),
+                ),
+                ResolvedCallableUse(
+                    CallableUse(None, "identity", 1, [40], 30, 3, [4]),
+                    Some(declaration),
+                ),
+                ResolvedCallableUse(
+                    CallableUse(None, "identity", 1, [50], 40, 4, [5]),
+                    Some(declaration),
+                ),
+                ResolvedCallableUse(
+                    CallableUse(None, "identity", 1, [60], 50, 5, [6]),
+                    Some(declaration),
+                ),
+            ],
+            [],
+        );
+    let converged =
+        ProjectedCallableTypeMerge.converge(
+            TypeConstraintResolution(
+                [
+                    InferredTypeFact(1, None, 10),
+                    InferredTypeFact(2, None, 20),
+                    InferredTypeFact(3, None, 30),
+                    InferredTypeFact(4, None, 40),
+                    InferredTypeFact(5, None, 50),
+                    InferredTypeFact(6, Some("String"), 60),
+                ],
+                [],
+            ),
+            callables,
+        );
+    case converged.facts {
+        [first | _rest] -> first.type_name == Some("String");
+        [] -> false
+    }.
+
+@test
+pub explicit_generic_recursive_call_is_visible_and_typed(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.ExplicitGenericRecursion.\n",
+                "pub loop[T](value: T): T -> loop[T](value).\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
+@test
+pub inferred_generic_recursive_call_is_typed(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.InferredGenericRecursionDirect.\n",
+                "pub loop[T](value: T): T -> loop(value).\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
+@test
+pub inferred_generic_recursive_call_in_branch_is_typed(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.InferredGenericRecursion.\n",
+                "pub loop[T](value: T): Unit -> if {\n",
+                "    true -> loop(value);\n",
+                "    false -> Unit\n",
+                "}.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
+@test
+pub task_shaped_generic_actor_loop_is_typed(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.TaskShapedGenericActor.\n",
+                "import std.collections.List.\n",
+                "pub type Await.\n",
+                "pub type Cancel.\n",
+                "pub type CommandTag = Atom[\"command\"].\n",
+                "pub type CommandKind = Await | Cancel.\n",
+                "pub type Reply[T] = {Atom[\"reply\"], request_id: Int, value: T}.\n",
+                "pub opaque type Process[T].\n",
+                "pub type Command[T] = {Atom[\"command\"], kind: CommandKind, request_id: Int, reply_to: Process[Reply[T]], witness: T}.\n",
+                "struct SendRequest[T] { process: Process[T], value: T }.\n",
+                "receive_value[T](_witness: List[T]): T -> native.\n",
+                "send_value[T](_request: SendRequest[T]): Unit -> Unit.\n",
+                "pub serve[T](value: T): Unit ->\n",
+                "    let command = receive_value(List[Command[T]]());\n",
+                "    case command {\n",
+                "        {CommandTag, kind, request_id, reply_to, _witness} -> if {\n",
+                "            kind == Await ->\n",
+                "                let reply = Reply(request_id, value);\n",
+                "                let _sent = send_value(SendRequest { process: reply_to, value: reply });\n",
+                "                serve(value);\n",
+                "            true -> Unit\n",
+                "        }\n",
+                "    }.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze_with_interfaces(
+    ProjectedFrontend.compile(source, lexed.tokens),
+    List[String](),
+    [list_interface()],
+).expression_typecheck.valid.
+
+@test
+pub nested_call_result_refines_its_enclosing_call(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.NestedCallConvergence.\n",
+                "length[T](values: List[T]): Int -> 0.\n",
+                "width(count: Int, limit: Int): Int -> count.\n",
+                "pub run(values: List[Int], limit: Int): Int -> width(length(values), limit).\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    ProjectedSemanticAnalysis.analyze(ProjectedFrontend.compile(source, lexed.tokens), List[String]()).expression_typecheck.valid.
+
+@test
+pub generic_callable_concrete_return_needs_no_argument_fact(): Bool ->
+    let declaration = CallableDeclaration("", "length", 1, "function", ["T"], [Some("List[T]")], Some("Int"), 0);
+    let callables =
+        CallableResolution(
+            [
+                ResolvedCallableUse(
+                    CallableUse(None, "length", 1, [20], 10, 1, [2]),
+                    Some(declaration),
+                ),
+            ],
+            [],
+        );
+    case ProjectedCallableTypeMerge.merge(TypeConstraintResolution([], []), callables).facts {
+        [fact] -> fact.node_id == 1 and fact.type_name == Some("Int");
+        _ -> false
+    }.
+
+@test
+pub closed_existing_fact_outranks_open_callable_result(): Bool ->
+    let declaration =
+        CallableDeclaration(
+            "std.core.Option",
+            "Some",
+            1,
+            "constructor",
+            [],
+            [Some("String")],
+            Some("Option"),
+            0,
+        );
+    let callables =
+        CallableResolution(
+            [ResolvedCallableUse(CallableUse(None, "Some", 1, [20], 10, 1, [2]), Some(declaration))],
+            [],
+        );
+    case ProjectedCallableTypeMerge.merge(
+    TypeConstraintResolution(
+        [InferredTypeFact(1, Some("Option[String]"), 10), InferredTypeFact(2, Some("String"), 20)],
+        [],
+    ),
+    callables,
+).facts {
+        [call, _argument] -> call.type_name == Some("Option[String]");
+        _ -> false
+    }.
+
 pub self_test(): Bool ->
-    missing_generic_facts_are_created_from_callable_results().
+    missing_generic_facts_are_created_from_callable_results()
+        and unbound_callee_generic_is_not_captured_by_caller_parameter_name()
+        and structural_argument_generics_infer_callable_results()
+        and function_argument_generics_infer_callable_results()
+        and typed_empty_witness_instantiates_a_generic_callable_result()
+        and deep_callable_dependencies_reach_a_fixed_point()
+        and explicit_generic_recursive_call_is_visible_and_typed()
+        and inferred_generic_recursive_call_is_typed()
+        and inferred_generic_recursive_call_in_branch_is_typed()
+        and task_shaped_generic_actor_loop_is_typed().

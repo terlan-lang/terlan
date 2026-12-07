@@ -3,7 +3,7 @@
  */
 module self_host.Main.
 
-import self_host.{ProjectedInterfaceCatalog, SelfHostCoreOptimizeEvidenceTool, SelfHostCoreOptimizeRuntimeTool, SelfHostPath}.
+import self_host.{ProjectedBackendCatalog, ProjectedInterfaceCatalog, SelfHostCoreOptimizeEvidenceTool, SelfHostCoreOptimizeRuntimeTool, SelfHostPath}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -58,7 +58,7 @@ main_backend_unit(): Unit ->
 (let _completed =
     ensure_directory(SelfHostPath.parent(output))
         and ensure_directory(SelfHostPath.parent(diagnostics))
-        and ProjectedInterfaceCatalog.write_backend(source, interfaces, output, diagnostics);
+        and ProjectedBackendCatalog.write_backend(source, interfaces, output, diagnostics);
 Unit)))).
 
 optimizer_usage(): Unit ->
@@ -109,7 +109,7 @@ main_optimizer_artifacts(): Unit ->
 } else {
     None -> optimizer_artifacts_usage()
 };
-(let _completed = ProjectedInterfaceCatalog.write_optimizer_artifacts(source, interfaces, output); Unit))).
+(let _completed = ProjectedBackendCatalog.write_optimizer_artifacts(source, interfaces, output); Unit))).
 
 main_optimizer_runtime(): Unit ->
     when {
@@ -161,7 +161,7 @@ main_optimizer_cross_target(): Unit ->
     None -> optimizer_artifacts_usage()
 };
 (let _completed =
-    ProjectedInterfaceCatalog.write_optimizer_cross_target(
+    ProjectedBackendCatalog.write_optimizer_cross_target(
         source,
         interfaces,
         target_a,

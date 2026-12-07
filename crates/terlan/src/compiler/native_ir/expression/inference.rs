@@ -309,7 +309,10 @@ pub(super) fn infer_native_type_impl(
             direct.or_else(|| {
                 let constructors = constructors?;
                 let core_variables = core_types_from_native(variables, constructors);
-                let core_functions = core_types_from_native(functions, constructors);
+                let core_functions = core_types_from_native(functions, constructors)
+                    .into_iter()
+                    .map(|(identity, core_type)| (identity, std::sync::Arc::new(core_type)))
+                    .collect();
                 let core_type = super::super::structured_case::core_expr_type(
                     expr,
                     &core_variables,

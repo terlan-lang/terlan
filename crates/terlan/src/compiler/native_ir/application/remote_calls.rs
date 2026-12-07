@@ -13,7 +13,7 @@ pub(super) enum RemoteCallPhase {
 pub(super) fn normalize_remote_calls(
     core: &mut CoreModule,
     phase: RemoteCallPhase,
-    application_functions: &HashMap<(String, usize), Option<String>>,
+    imported_functions: &HashMap<(String, usize), Option<String>>,
 ) {
     let local_functions = core
         .functions
@@ -23,7 +23,7 @@ pub(super) fn normalize_remote_calls(
     for function in &mut core.functions {
         for clause in &mut function.clauses {
             if let Some(body) = &mut clause.body.core_expr {
-                normalize_remote_expr(body, phase, &local_functions, application_functions);
+                normalize_remote_expr(body, phase, &local_functions, imported_functions);
             }
         }
     }
@@ -32,9 +32,12 @@ pub(super) fn normalize_remote_calls(
 fn normalize_remote_expr(
     expr: &mut CoreExpr,
     phase: RemoteCallPhase,
-    local_functions: &HashSet<(String, usize)>,
-    application_functions: &HashMap<(String, usize), Option<String>>,
+    _local_functions: &HashSet<(String, usize)>,
+    _imported_functions: &HashMap<(String, usize), Option<String>>,
 ) {
+    let local_functions = _local_functions;
+    let imported_functions = _imported_functions;
+    let application_functions = imported_functions;
     match expr {
         CoreExpr::RemoteCall {
             type_args,
@@ -43,7 +46,7 @@ fn normalize_remote_expr(
             args,
         } => {
             for arg in args.iter_mut() {
-                normalize_remote_expr(arg, phase, local_functions, application_functions);
+                normalize_remote_expr(arg, phase, local_functions, imported_functions);
             }
             if module == "std.test.Test" {
                 if let Some(lowered) = test_assertion_expr(function, args) {
@@ -52,14 +55,13 @@ fn normalize_remote_expr(
                 }
             }
             if module == "__receiver__" {
-                // Receiver identity is type-directed. A local function with
-                // the same name is not evidence that it owns this receiver.
-                // An explicit, unambiguous provider import is also sufficient;
-                // otherwise keep the marker for mutable_receivers and fail
-                // admission rather than silently calling a local namesake.
+                // Receiver identity is type-directed unless the caller gave
+                // one unique provider explicit import authority. Never use a
+                // sole application-wide survivor here: pruning can leave an
+                // unrelated provider with the same name and arity.
                 let identity = (function.clone(), args.len());
                 if phase == RemoteCallPhase::Final {
-                    if let Some(target) = application_functions.get(&identity).cloned().flatten() {
+                    if let Some(target) = imported_functions.get(&identity).cloned().flatten() {
                         *expr = CoreExpr::Call {
                             type_args: std::mem::take(type_args),
                             function: target,
@@ -88,7 +90,7 @@ fn normalize_remote_expr(
         }
         CoreExpr::Call { function, args, .. } => {
             for arg in args.iter_mut() {
-                normalize_remote_expr(arg, phase, local_functions, application_functions);
+                normalize_remote_expr(arg, phase, local_functions, imported_functions);
             }
             if let Some(function) = function.strip_prefix("std.test.Test.") {
                 if let Some(lowered) = test_assertion_expr(function, args) {
@@ -101,7 +103,7 @@ fn normalize_remote_expr(
         }
         CoreExpr::ConstructorCall { args, .. } => {
             for arg in args.iter_mut() {
-                normalize_remote_expr(arg, phase, local_functions, application_functions);
+                normalize_remote_expr(arg, phase, local_functions, imported_functions);
             }
         }
         CoreExpr::Intrinsic(call) => {
@@ -195,12 +197,7 @@ fn normalize_remote_expr(
             }
             if phase == RemoteCallPhase::Final {
                 let identity = (method.clone(), args.len().saturating_add(1));
-                let target = if local_functions.contains(&identity) {
-                    Some(method.clone())
-                } else {
-                    application_functions.get(&identity).cloned().flatten()
-                };
-                if let Some(target) = target {
+                if let Some(target) = imported_functions.get(&identity).cloned().flatten() {
                     let receiver =
                         std::mem::replace(receiver.as_mut(), CoreExpr::Atom("Unit".to_string()));
                     let mut call_args = vec![receiver];

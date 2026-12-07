@@ -36,6 +36,59 @@ required = true
 status = "pending-v4-regeneration"
 
 [[gate]]
+id = "type-differential"
+producer = "self-host-semantic-parity"
+candidate = "self_host.ProjectedSemanticAnalysis"
+comparison = "canonical-acceptance-rejection-and-diagnostics"
+required = true
+status = "implemented-unverified"
+
+[[gate]]
+id = "trait-conformance"
+producer = "self-host-phase4-semantic-feature-check"
+candidate = "self_host.ProjectedImportedTraitConformance"
+comparison = "positive-and-negative-executable-contracts"
+required = true
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase4/type-system/trait-conformance.marker"
+
+[[gate]]
+id = "shape-conformance"
+producer = "self-host-phase4-semantic-feature-check"
+candidate = "self_host.ProjectedShapeExpansion"
+comparison = "pattern-and-guard-expansion-contracts"
+required = true
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase4/type-system/shape-conformance.marker"
+
+[[gate]]
+id = "implication-conformance"
+producer = "self-host-phase4-semantic-feature-check"
+candidate = "self_host.ProjectedStructuralImplication"
+comparison = "closed-structural-evidence-contracts"
+required = true
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase4/type-system/implication-conformance.marker"
+
+[[gate]]
+id = "pattern-exhaustiveness"
+producer = "self-host-phase4-semantic-feature-check"
+candidate = "self_host.ProjectedPatternSemantics"
+comparison = "finite-sum-coverage-and-unreachable-clauses"
+required = true
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase4/type-system/pattern-exhaustiveness.marker"
+
+[[gate]]
+id = "guard-narrowing"
+producer = "self-host-phase4-semantic-feature-check"
+candidate = "self_host.ProjectedPatternSemantics"
+comparison = "guarded-pattern-non-totality"
+required = true
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase4/type-system/guard-narrowing.marker"
+
+[[gate]]
 id = "backend-contract-parity"
 producer = "rust-backend-adapter"
 candidate = "self_host.Compiler.compile"
@@ -92,7 +145,7 @@ stage1 = "self-host-compiled-self-host"
 comparison = "reproducible-artifact"
 required = true
 status = "pending-v4-regeneration"
-evidence = "target/quality/self-host-phase4-current-stage1-55/bootstrap-artifact.json"
+evidence = "target/quality/self-host/bootstrap-artifact.json"
 
 [[gate]]
 id = "actor-bootstrap-fixed-point"
@@ -101,7 +154,7 @@ stage1 = "self-host-compiled-self-host-actor-sidecar"
 comparison = "canonical-actor-digest-and-native-object"
 required = true
 status = "pending-regeneration"
-evidence = "target/quality/self-host-phase8/actor-bootstrap-artifact.json"
+evidence = "target/quality/self-host/evidence/phase8/actor-bootstrap-artifact.json"
 
 [[gate]]
 id = "actor-profile-catalog-authority"
@@ -110,7 +163,7 @@ candidate = "actor-ir-v2-profile-catalog"
 comparison = "outward-continuation-entry-set"
 required = true
 status = "pending-regeneration-and-validation"
-evidence = "target/quality/self-host-phase8/stage2-actor-profiles.marker"
+evidence = "target/quality/self-host/evidence/phase8/stage2-actor-profiles.marker"
 
 [[gate]]
 id = "actor-profile-projection-fixed-point"
@@ -119,7 +172,7 @@ candidate = "stage2-outward-continuation-profile-set"
 comparison = "seed-to-derived-profile-fixed-point"
 required = true
 status = "implemented-unverified"
-evidence = "target/quality/self-host-phase8/stage2-actor-profiles.marker"
+evidence = "target/quality/self-host/evidence/phase8/stage2-actor-profiles.marker"
 
 [[gate]]
 id = "actor-driver-publication"
@@ -128,7 +181,7 @@ candidate = "committed-core-variant-actor-artifact-set"
 comparison = "completion-marker-and-strict-sidecar-admission"
 required = true
 status = "implemented-unverified"
-evidence = "target/quality/self-host-actor-unit/complete.marker"
+evidence = "target/quality/self-host/evidence/actor-unit/complete.marker"
 
 [[gate]]
 id = "interface-generation-fixed-point"
@@ -137,11 +190,11 @@ candidate = "stage1-self-hosted-compiler"
 comparison = "byte-for-byte"
 required = true
 status = "pending-v4-regeneration"
-evidence = "target/quality/self-host-phase4-current-stage1-55/package/interfaces"
+evidence = "target/quality/self-host/package/interfaces"
 artifact_count = 200
 seeded_units = []
 seeded_unit_byte_parity = false
-seeded_unit_evidence = "target/quality/self-host-interface-image-41/proof/interfaces"
+seeded_unit_evidence = "target/quality/self-host/package/interfaces"
 
 [[gate]]
 id = "compiler-performance-regression"
@@ -150,7 +203,7 @@ candidate = "self-hosted-compiler"
 comparison = "checked-in-regression-budget"
 required = true
 status = "pending-v4-regeneration"
-evidence = "target/quality/self-host-phase4-performance/quick.tsv"
+evidence = "target/quality/self-host/evidence/performance/quick.tsv"
 
 [[gate]]
 id = "incremental-compilation"
@@ -159,7 +212,7 @@ candidate = "self-hosted-compiler"
 comparison = "affected-dependency-closure-only"
 required = true
 status = "pending-v4-regeneration"
-evidence = "target/quality/self-host-phase4-performance/incremental.tsv"
+evidence = "target/quality/self-host/evidence/performance/incremental.tsv"
 
 [[gate]]
 id = "parallel-bootstrap-throughput"
@@ -168,7 +221,7 @@ candidate = "self-hosted-compiler"
 comparison = "deterministic-bounded-throughput"
 required = true
 status = "pending-v4-regeneration"
-evidence = "target/quality/self-host-phase4-performance/full.tsv"
+evidence = "target/quality/self-host/evidence/performance/full.tsv"
 
 [authority_transfer]
 status = "blocked-on-phases-5-through-9"
@@ -296,7 +349,7 @@ requirements = [
 
 [persisted_production_authority_evidence]
 required = true
-schema = "terlan.self-host.production-authority/v1"
+schema = "terlan.self-host.production-authority/v2"
 owner = "compiler/self_host/src/self_host/ProductionAuthorityEvidence.terl"
 requirements = [
     "one strict row per production gate",
@@ -311,7 +364,7 @@ requirements = [
 
 [production_authority_source_aggregation]
 required = true
-schema = "terlan.self-host.production-authority-sources/v1"
+schema = "terlan.self-host.production-authority-sources/v2"
 owner = "compiler/self_host/src/self_host/ProductionAuthorityCatalog.terl"
 manifest = "compiler/self_host/phase/PRODUCTION_AUTHORITY_SOURCES.tsv"
 requirements = [
@@ -344,7 +397,7 @@ requirements = [
 
 [production_evidence_orchestration]
 required = true
-schema = "terlan.self-host.production-evidence-plan/v1"
+schema = "terlan.self-host.production-evidence-plan/v2"
 owner = "compiler/self_host/src/self_host/ProductionEvidencePipeline.terl"
 plan = "compiler/self_host/phase/PRODUCTION_EVIDENCE_PLAN.tsv"
 requirements = [

@@ -52,7 +52,7 @@ empty_module(): ActorModuleProjection ->
  * liveness, and actor continuation planning for one function.
  */
 @pure
-pub function(value: ActorCoreFunctionRequest): Result[ActorFunctionProjection, String] ->
+pub project_function(value: ActorCoreFunctionRequest): Result[ActorFunctionProjection, String] ->
     case SelfHostActorCoreTraversal.function(value.function, value.dynamic_calls) {
         Err(reason) -> Err(reason);
         Ok(traversal) ->
@@ -85,7 +85,7 @@ functions(values: List[ActorCoreFunctionRequest]): Result[ActorModuleProjection,
     case values {
         [] -> Ok(empty_module());
         [value | rest] ->
-            case function(value) {
+            case project_function(value) {
                 Err(reason) -> Err(reason);
                 Ok(current) ->
                     case functions(rest) {
