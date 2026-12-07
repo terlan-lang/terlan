@@ -1384,7 +1384,8 @@ git -C "$temporary/terlan-lane" add .
     > "$temporary/terlan-lane.log" 2>&1
 )
 grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} check src/Legacy.terl src/LegacyTest.terl src/SpecializedTest.terl$" "$temporary/terlan-lane.calls"
-grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} test src/DeclaredTest.terl src/SecondTest.terl --coverage --coverage-source src/Declared.terl --coverage-source src/Second.terl --coverage-threshold 100$" "$temporary/terlan-lane.calls"
+grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} test src/DeclaredTest.terl --coverage --coverage-source src/Declared.terl --coverage-threshold 100$" "$temporary/terlan-lane.calls"
+grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} test src/SecondTest.terl --coverage --coverage-source src/Second.terl --coverage-threshold 100$" "$temporary/terlan-lane.calls"
 if grep -Eq -- ' build ' "$temporary/terlan-lane.calls"; then
   echo 'Hook linked a native image during source validation' >&2; exit 1
 fi
@@ -1411,7 +1412,7 @@ first_call_count=$(wc -l < "$temporary/terlan-lane.calls")
     >> "$temporary/terlan-lane.log" 2>&1
 )
 test "$(wc -l < "$temporary/terlan-lane.calls")" = "$first_call_count"
-test "$(find "$temporary/terlan-lane-receipts" -type f -name '*.passed' | wc -l)" = 2
+test "$(find "$temporary/terlan-lane-receipts" -type f -name '*.passed' | wc -l)" = 3
 grep -Fq 'reuse test validation for . ' "$temporary/terlan-lane.log"
 grep -Fq 'reuse check validation for . ' "$temporary/terlan-lane.log"
 
@@ -1429,8 +1430,8 @@ git -C "$temporary/terlan-lane" add src/Declared.terl
       changes.txt unused "$PWD/terlc" false prechecked.txt specialized.txt \
     >> "$temporary/terlan-lane.log" 2>&1
 )
-test "$(wc -l < "$temporary/terlan-lane.calls")" = "$((first_call_count + 2))"
-test "$(find "$temporary/terlan-lane-receipts" -type f -name '*.passed' | wc -l)" = 4
+test "$(wc -l < "$temporary/terlan-lane.calls")" = "$((first_call_count + 3))"
+test "$(find "$temporary/terlan-lane-receipts" -type f -name '*.passed' | wc -l)" = 6
 test "$(awk '{ print $2 }' "$temporary/terlan-lane.calls" | sort -u | wc -l)" = 1
 while IFS= read -r corrupt_receipt; do
   printf 'corrupt\n' > "$corrupt_receipt"
@@ -1445,7 +1446,7 @@ before_corrupt_retry=$(wc -l < "$temporary/terlan-lane.calls")
       changes.txt unused "$PWD/terlc" false prechecked.txt specialized.txt \
     >> "$temporary/terlan-lane.log" 2>&1
 )
-test "$(wc -l < "$temporary/terlan-lane.calls")" = "$((before_corrupt_retry + 2))"
+test "$(wc -l < "$temporary/terlan-lane.calls")" = "$((before_corrupt_retry + 3))"
 if (
   cd "$temporary/terlan-lane"
   TERLAN_LANE_FAIL=test \
