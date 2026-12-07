@@ -856,6 +856,8 @@ fn mutable_receiver_call_prefers_explicitly_imported_provider() {
     *body_mut(&mut caller, "run") = CoreExpr::MutableReceiverCall {
         receiver: Box::new(CoreExpr::Var("value".to_string())),
         method: "put".to_string(),
+        target: None,
+        type_args: Vec::new(),
         args: vec![CoreExpr::Binary("\"key\"".to_string()), CoreExpr::Int(1)],
         effects: crate::terlan_typeck::CoreEffectSet {
             effects: vec!["receiver_mutation".to_string()],

@@ -330,6 +330,13 @@ pub struct CoreExprSummary {
     pub children: Vec<CoreExprSummary>,
 }
 
+/// Canonical declaration selected by type checking for one callable use.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CoreCallableIdentity {
+    pub module: String,
+    pub function: String,
+}
+
 /// Typed backend-neutral Core expression.
 ///
 /// Inputs: syntax-output expressions after resolver/typechecker lowering.
@@ -427,6 +434,13 @@ pub enum CoreExpr {
     MutableReceiverCall {
         receiver: Box<CoreExpr>,
         method: String,
+        /// Exact declaration selected by type checking. Legacy Core artifacts
+        /// may omit it and are resolved through the compatibility path.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<CoreCallableIdentity>,
+        /// Explicit source type arguments retained until specialization.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        type_args: Vec<CoreType>,
         args: Vec<CoreExpr>,
         effects: CoreEffectSet,
     },

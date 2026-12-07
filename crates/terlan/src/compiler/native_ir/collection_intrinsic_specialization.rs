@@ -584,6 +584,7 @@ pub(super) fn specialize_expr(
             method,
             args,
             effects,
+            ..
         } => {
             let receiver_type = specialize_receiver(receiver, variables, functions, module);
             let argument_types = args

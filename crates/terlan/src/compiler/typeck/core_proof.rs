@@ -1,4 +1,4 @@
-use super::core_expr_lowering::core_expr_from_syntax;
+use super::core_expr_lowering::{core_checked_receiver_call, core_expr_from_syntax};
 use super::core_expr_proof::core_expr_proof_coverage;
 use super::core_intrinsic_lowering::core_mutable_receiver_call_expr_from_syntax;
 use super::core_pattern_lowering::{

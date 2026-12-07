@@ -574,6 +574,8 @@ fn mutable_list_binding_rebinds_persistent_receiver_and_preserves_unit_result() 
             value: CoreExpr::MutableReceiverCall {
                 receiver: Box::new(CoreExpr::Var("values".to_string())),
                 method: "push".to_string(),
+                target: None,
+                type_args: Vec::new(),
                 args: vec![CoreExpr::Int(7)],
                 effects: CoreEffectSet {
                     effects: vec!["receiver_mutation".to_string()],
@@ -746,6 +748,8 @@ fn mutable_set_binding_rebinds_persistent_receiver_and_preserves_unit_result() {
             value: CoreExpr::MutableReceiverCall {
                 receiver: Box::new(CoreExpr::Var("values".to_string())),
                 method: "add".to_string(),
+                target: None,
+                type_args: Vec::new(),
                 args: vec![CoreExpr::Int(7)],
                 effects: CoreEffectSet {
                     effects: vec!["receiver_mutation".to_string()],

@@ -908,6 +908,8 @@ fn intrinsic_receiver_does_not_require_provider_in_application_closure() {
         CoreExpr::MutableReceiverCall {
             receiver: Box::new(CoreExpr::Var("iterator".to_string())),
             method: "next".to_string(),
+            target: None,
+            type_args: Vec::new(),
             args: Vec::new(),
             effects: crate::terlan_typeck::core_intrinsic_lowering::core_pure_effect_set(),
         },
@@ -972,6 +974,8 @@ fn declared_mutable_receiver_precedes_intrinsic_fallback() {
     let mut expression = CoreExpr::MutableReceiverCall {
         receiver: Box::new(CoreExpr::Var("values".to_string())),
         method: "add".to_string(),
+        target: None,
+        type_args: Vec::new(),
         args: vec![CoreExpr::Var("value".to_string())],
         effects: crate::terlan_typeck::core_intrinsic_lowering::core_pure_effect_set(),
     };
@@ -989,6 +993,58 @@ fn declared_mutable_receiver_precedes_intrinsic_fallback() {
     assert!(matches!(
         expression,
         CoreExpr::Call { function, .. } if function == "std.collections.Set.add"
+    ));
+}
+
+#[test]
+fn checked_mutable_receiver_target_bypasses_provider_ambiguity() {
+    let receiver = CoreType::Named("app.Container".to_string());
+    let variables = HashMap::from([("value".to_string(), receiver.clone())]);
+    let candidate = |module: &str| ReceiverTarget {
+        module: module.to_string(),
+        function: "update".to_string(),
+        receiver: receiver.clone(),
+        receiver_storage: None,
+        result: Some(receiver.clone()),
+        public: true,
+        generic_params: Vec::new(),
+        callback_parameters: Vec::new(),
+        field_type_bounds: Vec::new(),
+        field_key_parameters: Vec::new(),
+        trait_fallback: false,
+        scope_preferred_by: Default::default(),
+        mutable: true,
+        command: false,
+    };
+    let targets = HashMap::from([(
+        ("update".to_string(), 1),
+        vec![candidate("provider.First"), candidate("provider.Second")],
+    )]);
+    let mut expression = CoreExpr::MutableReceiverCall {
+        receiver: Box::new(CoreExpr::Var("value".to_string())),
+        method: "update".to_string(),
+        target: Some(crate::terlan_typeck::CoreCallableIdentity {
+            module: "provider.Second".to_string(),
+            function: "update".to_string(),
+        }),
+        type_args: Vec::new(),
+        args: Vec::new(),
+        effects: crate::terlan_typeck::core_intrinsic_lowering::core_receiver_mutation_effect_set(),
+    };
+
+    resolve_expr(
+        &mut expression,
+        "app.Support",
+        &variables,
+        &super::FunctionResults::empty(),
+        &targets,
+        &HashMap::new(),
+    )
+    .expect("checked provider resolves without application-wide ambiguity");
+
+    assert!(matches!(
+        expression,
+        CoreExpr::Call { function, .. } if function == "provider.Second.update"
     ));
 }
 
@@ -1083,6 +1139,8 @@ fn intrinsic_mutable_receiver_writes_back_without_provider_module() {
             value: CoreExpr::MutableReceiverCall {
                 receiver: Box::new(CoreExpr::Var("values".to_string())),
                 method: "add".to_string(),
+                target: None,
+                type_args: Vec::new(),
                 args: vec![CoreExpr::Var("value".to_string())],
                 effects: crate::terlan_typeck::core_intrinsic_lowering::core_pure_effect_set(),
             },
@@ -1162,6 +1220,8 @@ fn command_receiver_continuation_keeps_its_nominal_type() {
             value: CoreExpr::MutableReceiverCall {
                 receiver: Box::new(CoreExpr::Var("values".to_string())),
                 method: "push".to_string(),
+                target: None,
+                type_args: Vec::new(),
                 args: vec![CoreExpr::Int(7)],
                 effects: crate::terlan_typeck::core_intrinsic_lowering::core_pure_effect_set(),
             },

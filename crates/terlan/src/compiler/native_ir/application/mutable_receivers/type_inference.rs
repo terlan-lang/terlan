@@ -6,7 +6,10 @@ use crate::support::js_binding_registry::{IndexedReceiverLookup, RecordFieldBoun
 use crate::support::record_property_projection::{
     has_named_property, overlapping_property_types, ProjectionField,
 };
-use crate::terlan_typeck::{CoreEffectSet, CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CoreType};
+use crate::terlan_typeck::{
+    core_type_from_text, CoreEffectSet, CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CoreModule,
+    CoreType,
+};
 
 use super::super::super::generic_specialization::{
     declared_record_field_type, declared_value_type, indexed_union, projection_field,
@@ -14,9 +17,56 @@ use super::super::super::generic_specialization::{
     substitute, unify,
 };
 use super::{
-    callable_identity, fixed_key_target, projected_key_target, receiver_target, FunctionResults,
-    NominalTypes, ReceiverTarget, ReceiverTargets,
+    callable_identity, fixed_key_target, projected_key_target, receiver_target, NominalTypes,
+    ReceiverTarget, ReceiverTargets,
 };
+
+pub(super) fn function_results(cores: &[CoreModule]) -> HashMap<(String, usize), CoreType> {
+    cores
+        .iter()
+        .flat_map(|core| {
+            core.functions.iter().filter_map(move |function| {
+                function
+                    .core_return_type
+                    .clone()
+                    .or_else(|| core_type_from_text(&function.return_type))
+                    .map(|result| {
+                        (
+                            (format!("{}.{}", core.module, function.name), function.arity),
+                            result,
+                        )
+                    })
+            })
+        })
+        .collect()
+}
+
+pub(super) struct FunctionResults<'a> {
+    pub(super) qualified: &'a HashMap<(String, usize), CoreType>,
+    pub(super) local: HashMap<(String, usize), CoreType>,
+}
+
+impl FunctionResults<'_> {
+    pub(super) fn get(&self, key: &(String, usize)) -> Option<&CoreType> {
+        self.local.get(key).or_else(|| self.qualified.get(key))
+    }
+
+    pub(super) fn contains_key(&self, key: &(String, usize)) -> bool {
+        self.local.contains_key(key) || self.qualified.contains_key(key)
+    }
+}
+
+#[cfg(test)]
+impl FunctionResults<'static> {
+    pub(super) fn empty() -> Self {
+        static EMPTY: std::sync::LazyLock<HashMap<(String, usize), CoreType>> =
+            std::sync::LazyLock::new(HashMap::new);
+        Self {
+            qualified: &EMPTY,
+            local: HashMap::new(),
+        }
+    }
+}
 
 pub(super) fn infer_core_type(
     expr: &CoreExpr,

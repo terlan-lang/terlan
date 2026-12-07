@@ -164,7 +164,8 @@ fn core_expr_summary(
             function_value_locals,
         ));
     }
-    let core_expr = core_mutable_receiver_call_expr_from_syntax(expr, receiver_methods)
+    let core_expr = core_checked_receiver_call(expr)
+        .or_else(|| core_mutable_receiver_call_expr_from_syntax(expr, receiver_methods))
         .or_else(|| core_template_call_expr_from_syntax(expr, template_prop_order))
         .or_else(|| {
             core_function_value_parameter_call_expr_from_syntax(expr, function_value_locals)
