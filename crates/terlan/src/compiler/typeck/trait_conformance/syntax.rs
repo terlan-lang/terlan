@@ -777,6 +777,7 @@ pub(crate) fn check_syntax_public_constructor_return_visibility(
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::Constructor {
             name,
+            params,
             is_public,
             clauses,
             ..
@@ -791,6 +792,10 @@ pub(crate) fn check_syntax_public_constructor_return_visibility(
         for clause in clauses {
             let mut vars = HashMap::new();
             let mut next_var: TypeVarId = 0;
+            for param in params {
+                vars.insert(normalize_type_param_name(param), next_var);
+                next_var += 1;
+            }
             let ret = parse_type_expr(
                 &clause.return_type.text,
                 alias_names,

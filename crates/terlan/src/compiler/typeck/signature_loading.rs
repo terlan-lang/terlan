@@ -649,12 +649,22 @@ pub(super) fn collect_syntax_struct_fields(
     let mut out = HashMap::new();
 
     for declaration in &module.declarations {
-        let SyntaxDeclarationPayload::Struct { name, fields, .. } = &declaration.payload else {
+        let SyntaxDeclarationPayload::Struct {
+            name,
+            generic_params,
+            fields,
+            ..
+        } = &declaration.payload
+        else {
             continue;
         };
 
         let mut vars = HashMap::new();
         let mut next_var: TypeVarId = 0;
+        for param in generic_params {
+            vars.insert(normalize_type_param_name(param), next_var);
+            next_var += 1;
+        }
         let mut field_types = HashMap::new();
 
         for field in fields {
@@ -716,6 +726,15 @@ pub(super) fn collect_imported_struct_fields(
 
         let mut vars = HashMap::new();
         let mut next_var: TypeVarId = 0;
+        for param in interface
+            .type_params
+            .get(&imported.source_name)
+            .into_iter()
+            .flatten()
+        {
+            vars.insert(normalize_type_param_name(param), next_var);
+            next_var += 1;
+        }
         let field_types = fields
             .iter()
             .map(|field| {

@@ -2,8 +2,11 @@ use std::collections::{HashMap, HashSet};
 
 use super::test_support::{check_syntax_output, check_syntax_output_with_std_interfaces};
 use super::*;
-use crate::terlan_hir::{resolve_syntax_module_output, syntax_module_output_to_interface};
-use crate::terlan_syntax::parse_module_as_syntax_output;
+use crate::terlan_hir::{
+    resolve_syntax_module_output, syntax_module_output_to_interface, ImportedItem, ModuleInterface,
+    ResolvedModule, StructFieldSignature, TypeVisibility,
+};
+use crate::terlan_syntax::{parse_module_as_syntax_output, Span};
 
 #[test]
 fn javascript_strings_do_not_export_identity_conversions() {
@@ -26,6 +29,91 @@ fn javascript_strings_do_not_export_identity_conversions() {
             "removed string operation compiled: {expression}"
         );
     }
+}
+
+#[test]
+fn local_struct_field_generic_ids_follow_declared_order() {
+    let module = parse_module_as_syntax_output(
+        r#"
+module tests.LocalGenericFields.
+
+pub struct Transition[State, Observation] {
+    observation: Observation,
+    state: State,
+}.
+"#,
+    )
+    .expect("parse local generic struct");
+    let visible = HashSet::from(["State".into(), "Observation".into()]);
+    let empty_names = HashMap::new();
+    let empty_aliases = HashMap::new();
+    let fields = collect_syntax_struct_fields(
+        &module,
+        TypeResolutionEnvironment {
+            alias_names: &visible,
+            imported_type_names: &empty_names,
+            imported_type_aliases: &empty_aliases,
+            local_aliases: &empty_aliases,
+        },
+    );
+
+    assert_eq!(fields["Transition"]["observation"], Type::Var(1));
+    assert_eq!(fields["Transition"]["state"], Type::Var(0));
+}
+
+#[test]
+fn imported_struct_field_generic_ids_follow_declared_order() {
+    let mut provider = ModuleInterface {
+        module: "provider.Transition".into(),
+        ..Default::default()
+    };
+    provider.type_params.insert(
+        "Transition".into(),
+        vec!["State".into(), "Observation".into()],
+    );
+    provider.struct_fields.insert(
+        "Transition".into(),
+        vec![
+            StructFieldSignature {
+                name: "observation".into(),
+                annotation: "Observation".into(),
+                is_private: false,
+            },
+            StructFieldSignature {
+                name: "state".into(),
+                annotation: "State".into(),
+                is_private: false,
+            },
+        ],
+    );
+    let resolved = ResolvedModule {
+        name: "consumer.Main".into(),
+        function_symbols: HashMap::new(),
+        local_type_names: HashMap::new(),
+        imported_types: HashMap::from([(
+            "Transition".into(),
+            ImportedItem {
+                local_name: "Transition".into(),
+                source_module: "provider.Transition".into(),
+                source_name: "Transition".into(),
+                visibility: TypeVisibility::Public,
+                span: Span::new(0, 0),
+            },
+        )]),
+        imported_traits: HashMap::new(),
+        imported_constants: HashMap::new(),
+        interface_map: HashMap::from([("provider.Transition".into(), provider)]),
+        interface: ModuleInterface {
+            module: "consumer.Main".into(),
+            ..Default::default()
+        },
+        diagnostics: Vec::new(),
+    };
+    let visible = HashSet::from(["State".into(), "Observation".into()]);
+    let fields = collect_imported_struct_fields(&resolved, &visible);
+
+    assert_eq!(fields["Transition"]["observation"], Type::Var(1));
+    assert_eq!(fields["Transition"]["state"], Type::Var(0));
 }
 
 /// The built-in array name preserves its size, including nested empty arrays.
