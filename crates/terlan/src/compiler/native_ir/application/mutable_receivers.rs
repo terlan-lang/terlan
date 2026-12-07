@@ -13,14 +13,14 @@ pub(in crate::compiler::native_ir::application) use type_match::receiver_types_m
 #[path = "mutable_receivers/type_inference.rs"]
 mod type_inference;
 use type_inference::{
-    constrained_receiver_intrinsic, indexed_receiver_type_arguments, infer_core_type,
-    literal_result_receiver_intrinsic,
+    constrained_receiver_intrinsic, function_results, indexed_receiver_type_arguments,
+    infer_core_type, literal_result_receiver_intrinsic, FunctionResults,
 };
 #[path = "mutable_receivers/target_selection.rs"]
 mod target_selection;
 use target_selection::{
-    callable_identity, fixed_key_target, projected_key_target, receiver_call_target,
-    receiver_storage_type, receiver_target, seed_receiver_callbacks,
+    callable_identity, checked_receiver_call_target, fixed_key_target, projected_key_target,
+    receiver_call_target, receiver_storage_type, receiver_target, seed_receiver_callbacks,
 };
 pub(in crate::compiler::native_ir) use target_selection::{receiver_callable, receiver_signature};
 #[cfg(test)]
@@ -322,53 +322,6 @@ fn intrinsic_receiver_command(intrinsic: &crate::terlan_typeck::CorePrimitiveInt
     )
 }
 
-fn function_results(cores: &[CoreModule]) -> HashMap<(String, usize), CoreType> {
-    cores
-        .iter()
-        .flat_map(|core| {
-            core.functions.iter().filter_map(move |function| {
-                function
-                    .core_return_type
-                    .clone()
-                    .or_else(|| core_type_from_text(&function.return_type))
-                    .map(|result| {
-                        (
-                            (format!("{}.{}", core.module, function.name), function.arity),
-                            result,
-                        )
-                    })
-            })
-        })
-        .collect()
-}
-
-struct FunctionResults<'a> {
-    qualified: &'a HashMap<(String, usize), CoreType>,
-    local: HashMap<(String, usize), CoreType>,
-}
-
-impl FunctionResults<'_> {
-    fn get(&self, key: &(String, usize)) -> Option<&CoreType> {
-        self.local.get(key).or_else(|| self.qualified.get(key))
-    }
-
-    fn contains_key(&self, key: &(String, usize)) -> bool {
-        self.local.contains_key(key) || self.qualified.contains_key(key)
-    }
-}
-
-#[cfg(test)]
-impl FunctionResults<'static> {
-    fn empty() -> Self {
-        static EMPTY: std::sync::LazyLock<HashMap<(String, usize), CoreType>> =
-            std::sync::LazyLock::new(HashMap::new);
-        Self {
-            qualified: &EMPTY,
-            local: HashMap::new(),
-        }
-    }
-}
-
 fn resolve_expr(
     expr: &mut CoreExpr,
     module: &str,
@@ -381,6 +334,8 @@ fn resolve_expr(
         CoreExpr::MutableReceiverCall {
             receiver,
             method,
+            target: checked_target,
+            type_args,
             args,
             ..
         } => {
@@ -393,8 +348,39 @@ fn resolve_expr(
             else {
                 return Ok(());
             };
-            let target =
-                receiver_call_target(method, args, &[], &receiver_type, module, targets, types);
+            let target = if let Some(identity) = checked_target.as_ref() {
+                Some(
+                    checked_receiver_call_target(
+                        identity,
+                        method,
+                        args,
+                        &receiver_type,
+                        targets,
+                    )
+                        .ok_or_else(|| {
+                            format!(
+                                "error[native_ir.checked_receiver_target]: `{}.{}/{}` no longer matches its checked receiver type `{:?}`",
+                                identity.module,
+                                identity.function,
+                                args.len() + 1,
+                                receiver_type,
+                            )
+                        })?,
+                )
+            } else {
+                receiver_call_target(
+                    method,
+                    args,
+                    type_args,
+                    &receiver_type,
+                    module,
+                    targets,
+                    types,
+                )
+            };
+            if let Some((target, fixed_keys)) = target {
+                seed_receiver_callbacks(target, &receiver_type, &mut args[fixed_keys..]);
+            }
             if target.is_none_or(|(target, _)| target.trait_fallback) {
                 if let Some(mut call) =
                     constrained_receiver_intrinsic(method, &receiver_type, args, types, |key| {
@@ -433,7 +419,7 @@ fn resolve_expr(
                     target,
                     &receiver_type,
                     args,
-                    &[],
+                    type_args,
                     types,
                     targets,
                     |key| infer_core_type(key, variables, functions, targets, types, module),

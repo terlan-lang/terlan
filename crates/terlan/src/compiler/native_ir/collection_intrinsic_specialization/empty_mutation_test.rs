@@ -149,6 +149,8 @@ fn mutation(method: &str, args: Vec<CoreExpr>) -> CoreExpr {
     CoreExpr::MutableReceiverCall {
         receiver: Box::new(CoreExpr::Var("state".to_string())),
         method: method.to_string(),
+        target: None,
+        type_args: Vec::new(),
         args,
         effects: CoreEffectSet {
             effects: vec!["receiver_mutation".to_string()],

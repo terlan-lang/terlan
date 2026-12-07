@@ -131,6 +131,7 @@ pub(super) fn lowered_host_array(index: usize) -> Option<HostArrayArgument> {
 pub(super) enum CapturedReceiverCall {
     Adapter(ReceiverCall),
     Overload(ReceiverCall, Vec<usize>),
+    Mutable(ReceiverCall, Vec<usize>),
     Primitive(ReceiverCall, Vec<usize>),
     Indexed(CoreIntrinsicCall),
 }
@@ -219,6 +220,14 @@ pub(super) fn record_overload(expr: &SyntaxExprOutput, call: Option<(ReceiverCal
     );
 }
 
+/// Retains the exact provider while preserving mutable receiver semantics.
+pub(super) fn record_mutable(expr: &SyntaxExprOutput, call: Option<(ReceiverCall, Vec<usize>)>) {
+    record_capture(
+        expr,
+        call.map(|(call, order)| CapturedReceiverCall::Mutable(call, order)),
+    );
+}
+
 pub(super) fn record_primitive(expr: &SyntaxExprOutput, call: Option<(ReceiverCall, Vec<usize>)>) {
     record_capture(
         expr,
@@ -287,6 +296,7 @@ pub(super) fn selected(expr: &SyntaxExprOutput) -> Option<CapturedReceiverCall> 
         match call {
             CapturedReceiverCall::Indexed(_)
             | CapturedReceiverCall::Overload(_, _)
+            | CapturedReceiverCall::Mutable(_, _)
             | CapturedReceiverCall::Primitive(_, _) => Some(call.clone()),
             CapturedReceiverCall::Adapter(adapter) => adapter
                 .fixed_keys

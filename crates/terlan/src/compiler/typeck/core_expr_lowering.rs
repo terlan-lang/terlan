@@ -281,14 +281,15 @@ fn core_sequence_expr_from_syntax(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
     })
 }
 
-fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
+pub(crate) fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
     use super::checked_receiver_calls::{selected, CapturedReceiverCall};
     let (callee, arguments) = expr.children.split_first()?;
     let captured = selected(expr)?;
-    let (checked, argument_order, primitive) = match captured {
-        CapturedReceiverCall::Adapter(checked) => (checked, Vec::new(), false),
-        CapturedReceiverCall::Overload(checked, order) => (checked, order, false),
-        CapturedReceiverCall::Primitive(checked, order) => (checked, order, true),
+    let (checked, argument_order, primitive, mutable) = match captured {
+        CapturedReceiverCall::Adapter(checked) => (checked, Vec::new(), false, false),
+        CapturedReceiverCall::Overload(checked, order) => (checked, order, false, false),
+        CapturedReceiverCall::Mutable(checked, order) => (checked, order, false, true),
+        CapturedReceiverCall::Primitive(checked, order) => (checked, order, true, false),
         CapturedReceiverCall::Indexed(mut call) => {
             let (receiver, key) = if callee.kind == SyntaxExprKind::FieldAccess {
                 let [key] = arguments else {
@@ -390,6 +391,22 @@ fn core_checked_receiver_call(expr: &SyntaxExprOutput) -> Option<CoreExpr> {
     }
     let call = if primitive {
         core_intrinsic_expr_from_parts(&checked.module, &checked.function, args, expr.span.into())?
+    } else if mutable {
+        if args.is_empty() {
+            return None;
+        }
+        let receiver = args.remove(0);
+        CoreExpr::MutableReceiverCall {
+            receiver: Box::new(receiver),
+            method: callee.text.clone()?,
+            target: Some(CoreCallableIdentity {
+                module: checked.module,
+                function: checked.function,
+            }),
+            type_args: checked.type_arguments,
+            args,
+            effects: super::core_intrinsic_lowering::core_receiver_mutation_effect_set(),
+        }
     } else {
         CoreExpr::RemoteCall {
             type_args: checked.type_arguments,
@@ -425,6 +442,8 @@ fn core_syntax_mutable_receiver_call_expr_from_syntax(expr: &SyntaxExprOutput) -
     Some(CoreExpr::MutableReceiverCall {
         receiver: Box::new(core_expr_from_syntax(receiver)?),
         method: method.to_string(),
+        target: None,
+        type_args: Vec::new(),
         args: args
             .iter()
             .map(core_expr_from_syntax)

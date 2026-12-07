@@ -140,6 +140,8 @@ fn http_receiver_names_do_not_grant_vm_intrinsic_evidence() {
             let mutable = CoreExpr::MutableReceiverCall {
                 receiver: Box::new(CoreExpr::Var("input".into())),
                 method: method.into(),
+                target: None,
+                type_args: Vec::new(),
                 args: vec![CoreExpr::Int(0); arity],
                 effects: crate::terlan_typeck::CoreEffectSet {
                     effects: Vec::new(),

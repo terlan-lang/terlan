@@ -78,6 +78,8 @@ fn final_normalization_never_guesses_a_mutable_receiver_provider_by_name() {
     let mut expression = CoreExpr::MutableReceiverCall {
         receiver: Box::new(CoreExpr::Var("portfolio".to_string())),
         method: "validate".to_string(),
+        target: None,
+        type_args: Vec::new(),
         args: Vec::new(),
         effects: crate::terlan_typeck::CoreEffectSet {
             effects: Vec::new(),

@@ -306,7 +306,17 @@ pub(super) fn infer_syntax_receiver_method_call(
                         errors.push(format!("cannot lower receiver overload `{method}`"));
                         return Some(Type::Dynamic);
                     };
-                    crate::terlan_typeck::checked_receiver_calls::record_overload(expr, Some(call));
+                    if candidate.receiver_mutable {
+                        crate::terlan_typeck::checked_receiver_calls::record_mutable(
+                            expr,
+                            Some(call),
+                        );
+                    } else {
+                        crate::terlan_typeck::checked_receiver_calls::record_overload(
+                            expr,
+                            Some(call),
+                        );
+                    }
                     crate::terlan_typeck::checked_receiver_calls::record_host_array_arguments(
                         expr, adapters,
                     );
@@ -337,13 +347,20 @@ pub(super) fn infer_syntax_receiver_method_call(
                 // CoreIR lowering replaces them with closed intrinsic IDs.
                 // Recording `std.core.String.length`, for example, would
                 // retain a remote call that JS and Rust emitters cannot lower.
-                let retained_provider = if !candidate.receiver_mutable && !primitive_provider {
+                let retained_provider = if !primitive_provider {
                     checked_receiver_overload(expr, candidate, method, arg_types, ctx, &trial_subst)
                         .map(|call| {
-                            crate::terlan_typeck::checked_receiver_calls::record_overload(
-                                expr,
-                                Some(call),
-                            );
+                            if candidate.receiver_mutable {
+                                crate::terlan_typeck::checked_receiver_calls::record_mutable(
+                                    expr,
+                                    Some(call),
+                                );
+                            } else {
+                                crate::terlan_typeck::checked_receiver_calls::record_overload(
+                                    expr,
+                                    Some(call),
+                                );
+                            }
                         })
                         .is_some()
                 } else {

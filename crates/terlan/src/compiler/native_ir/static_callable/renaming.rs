@@ -98,11 +98,15 @@ pub(in super::super) fn rename_free_variables(
         CoreExpr::MutableReceiverCall {
             receiver,
             method,
+            target,
+            type_args,
             args,
             effects,
         } => CoreExpr::MutableReceiverCall {
             receiver: Box::new(rename_free_variables(receiver, renames, bound)),
             method: method.clone(),
+            target: target.clone(),
+            type_args: type_args.clone(),
             args: rename_many(args, renames, bound),
             effects: effects.clone(),
         },

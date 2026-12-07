@@ -185,6 +185,26 @@ pub(super) fn receiver_call_target<'a>(
     base.map(|target| (target, 0))
 }
 
+/// Validates one provider selected by type checking without re-resolving it.
+pub(super) fn checked_receiver_call_target<'a>(
+    identity: &crate::terlan_typeck::CoreCallableIdentity,
+    source_method: &str,
+    args: &[CoreExpr],
+    receiver_type: &CoreType,
+    targets: &'a ReceiverTargets,
+) -> Option<(&'a ReceiverTarget, usize)> {
+    let mut matching = targets
+        .get(&(source_method.to_string(), args.len() + 1))?
+        .iter()
+        .filter(|target| {
+            target.module == identity.module
+                && target.function == identity.function
+                && receiver_matches(target, receiver_type)
+        });
+    let target = matching.next()?;
+    matching.next().is_none().then_some((target, 0))
+}
+
 pub(super) fn seed_receiver_callbacks(
     target: &ReceiverTarget,
     receiver: &CoreType,

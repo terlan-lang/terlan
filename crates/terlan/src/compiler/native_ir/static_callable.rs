@@ -161,11 +161,15 @@ impl StaticCallableNormalizer<'_> {
             CoreExpr::MutableReceiverCall {
                 receiver,
                 method,
+                target,
+                type_args,
                 args,
                 effects,
             } => Ok(CoreExpr::MutableReceiverCall {
                 receiver: Box::new(self.rewrite(receiver, callables)?),
                 method: method.clone(),
+                target: target.clone(),
+                type_args: type_args.clone(),
                 args: self.rewrite_many(args, callables)?,
                 effects: effects.clone(),
             }),

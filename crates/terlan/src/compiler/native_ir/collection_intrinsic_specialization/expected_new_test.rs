@@ -254,6 +254,8 @@ fn push_specialization_refines_empty_values_without_retyping_initializers() {
     let body = CoreExpr::MutableReceiverCall {
         receiver: Box::new(CoreExpr::Var("state".to_string())),
         method: "push".to_string(),
+        target: None,
+        type_args: Vec::new(),
         args: vec![CoreExpr::Int(1)],
         effects: CoreEffectSet {
             effects: vec!["receiver_mutation".to_string()],
@@ -324,6 +326,8 @@ fn unresolved_list_cast_tracks_specialized_mutation_result() {
             expr: Box::new(CoreExpr::MutableReceiverCall {
                 receiver: Box::new(CoreExpr::Var("state".to_string())),
                 method: "push".to_string(),
+                target: None,
+                type_args: Vec::new(),
                 args: vec![CoreExpr::Int(1)],
                 effects: CoreEffectSet {
                     effects: vec!["receiver_mutation".to_string()],

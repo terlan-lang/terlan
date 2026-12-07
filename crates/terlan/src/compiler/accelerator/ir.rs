@@ -676,6 +676,7 @@ fn lower_expr(
             method,
             args,
             effects,
+            ..
         } if method == "set" && effects.effects.is_empty() => {
             let CoreExpr::Var(buffer) = receiver.as_ref() else {
                 return Err(AcceleratorIrError::UnsupportedOperation(

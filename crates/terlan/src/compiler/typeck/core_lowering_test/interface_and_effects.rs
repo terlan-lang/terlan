@@ -482,7 +482,11 @@ pub run(map: Map): Unit ->\n\
     )
     .unwrap_or_else(|err| panic!("failed to parse mutable receiver fixture: {:?}", err));
     let resolved = resolve_syntax_module_output(&module).module;
-    let core = lower_syntax_module_output_to_core(&module, &resolved);
+    let (diagnostics, receiver_calls) = super::super::checked_receiver_calls::capture(|| {
+        super::super::type_check_syntax_module_output(&module, &resolved)
+    });
+    assert!(diagnostics.is_empty(), "type diagnostics: {diagnostics:?}");
+    let core = receiver_calls.lower(|| lower_syntax_module_output_to_core(&module, &resolved));
     let serialized = serde_json::to_string(&core).expect("serialize mutable receiver ABI");
     let restored: CoreModule = serde_json::from_str(&serialized).expect("restore receiver ABI");
     let method = restored
@@ -501,6 +505,8 @@ pub run(map: Map): Unit ->\n\
     let Some(CoreExpr::MutableReceiverCall {
         receiver,
         method,
+        target,
+        type_args,
         args,
         effects,
     }) = &function.clauses[0].body.core_expr
@@ -513,6 +519,14 @@ pub run(map: Map): Unit ->\n\
 
     assert_eq!(**receiver, CoreExpr::Var("map".to_string()));
     assert_eq!(method, "put");
+    assert_eq!(
+        target,
+        &Some(CoreCallableIdentity {
+            module: "core_mutable_receiver_effect".to_string(),
+            function: "put".to_string(),
+        })
+    );
+    assert!(type_args.is_empty());
     assert!(args.is_empty());
     assert_eq!(effects, &core_receiver_mutation_effect_set());
     assert!(function.clauses[0]
@@ -521,7 +535,7 @@ pub run(map: Map): Unit ->\n\
         .as_ref()
         .unwrap()
         .contract_text()
-        .contains("MutableReceiverCall(Var(map).put;args=;effects=Effects(receiver_mutation))"));
+        .contains("MutableReceiverCall(Var(map).put;target=core_mutable_receiver_effect.put;args=;effects=Effects(receiver_mutation))"));
 }
 
 /// Verifies std collection receiver calls keep executable CoreIR in sequences.

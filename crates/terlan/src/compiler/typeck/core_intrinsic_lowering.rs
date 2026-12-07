@@ -352,6 +352,8 @@ pub(super) fn core_mutable_receiver_call_expr_from_syntax(
     Some(CoreExpr::MutableReceiverCall {
         receiver: Box::new(core_expr_from_syntax(receiver)?),
         method: method.to_string(),
+        target: None,
+        type_args: Vec::new(),
         args: args
             .iter()
             .map(core_expr_from_syntax)

@@ -231,12 +231,19 @@ impl CoreExpr {
             CoreExpr::MutableReceiverCall {
                 receiver,
                 method,
+                target,
+                type_args,
                 args,
                 effects,
             } => format!(
-                "MutableReceiverCall({}.{};args={};effects={})",
+                "MutableReceiverCall({}.{}{};target={};args={};effects={})",
                 receiver.contract_text(),
                 method,
+                call_type_suffix(type_args),
+                target.as_ref().map_or_else(
+                    || "unresolved".to_string(),
+                    |target| format!("{}.{}", target.module, target.function),
+                ),
                 args.iter()
                     .map(CoreExpr::contract_text)
                     .collect::<Vec<_>>()
