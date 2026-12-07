@@ -411,16 +411,16 @@ fn embedded_std_interfaces_include_beam_bridge_contracts() {
         .expect("embedded NativeBridgeRuntime trait contract");
     assert!(native_bridge_runtime
         .super_traits
-        .contains(&"Supervised[NativeBridge[Resource]]".to_string()));
+        .contains(&"std.vm.Supervisor.Supervised[NativeBridge[Resource]]".to_string()));
     assert!(native_bridge_runtime
         .super_traits
-        .contains(&"Backpressure[NativeBridge[Resource]]".to_string()));
+        .contains(&"std.vm.Backpressure[NativeBridge[Resource]]".to_string()));
     assert!(native_bridge_runtime
         .super_traits
-        .contains(&"MessageCodec[Command]".to_string()));
+        .contains(&"std.vm.Message.MessageCodec[Command]".to_string()));
     assert!(native_bridge_runtime
         .super_traits
-        .contains(&"MessageCodec[Reply]".to_string()));
+        .contains(&"std.vm.Message.MessageCodec[Reply]".to_string()));
 
     let task = interfaces
         .get("std.vm.Task")
