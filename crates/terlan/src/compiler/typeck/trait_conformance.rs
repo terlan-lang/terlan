@@ -374,6 +374,7 @@ pub(super) fn check_syntax_declared_implements(
                 check_declared_implements_method(
                     DeclaredMethodConformance {
                         type_name: &implemented_type,
+                        type_params,
                         implemented_trait: &implemented_trait,
                         trait_signature: signature,
                         method_name: &method_name,
