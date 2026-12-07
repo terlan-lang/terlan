@@ -239,7 +239,11 @@ pub run(
         true -> case SelfHostParallelBackendDriver.plan(values, worker_limit) {
             Err(reason) -> report(reason);
             Ok(_) ->
-                let batches = job_batches(values, 1);
+                let batches =
+                    job_batches(
+                        values,
+                        SelfHostProcessBatchPlan.width(List.length(values), worker_limit),
+                    );
                 run_batches(worker_program, interface_manifest, batches, worker_limit)
         }
     }.
