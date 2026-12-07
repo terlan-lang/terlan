@@ -56,6 +56,28 @@ fn importing_helper_modules_preserves_prelude_type_heads() {
 }
 
 #[test]
+fn declared_generic_binders_shadow_imported_type_heads() {
+    let names = HashMap::from([
+        ("State".into(), "provider.Fault.State".into()),
+        ("Payload".into(), "provider.Payload.Payload".into()),
+    ]);
+    assert_eq!(
+        qualify_syntax_type_text_with_binders("Result[State, Payload]", &names, &["State".into()],),
+        "Result[State, provider.Payload.Payload]"
+    );
+
+    let syntax = parse_module_as_syntax_output(
+        "module sample.Generic. import provider.Fault.{State}. pub struct Box[State] { value: State }. pub identity[State](value: State): State -> value.",
+    )
+    .expect("parse generic binder fixture");
+    let interface = syntax_module_output_to_interface(&syntax);
+    assert_eq!(interface.struct_fields["Box"][0].annotation, "State");
+    let identity = &interface.functions[&("identity".into(), 1)];
+    assert_eq!(identity.params[0].annotation, "State");
+    assert_eq!(identity.return_type, "State");
+}
+
+#[test]
 fn spaced_qualified_type_paths_do_not_duplicate_import_providers() {
     let names = HashMap::from([
         ("handler.".into(), "handler.handler".into()),

@@ -24,14 +24,16 @@ pub(super) fn collect_syntax_trait_conformances(
                     implements
                         .iter()
                         .map(|trait_ref| TraitConformanceSignature {
-                            trait_ref: qualify_syntax_type_text(
+                            trait_ref: qualify_syntax_type_text_with_binders(
                                 &normalize_type_text(&trait_ref.text),
                                 &imported_type_refs,
+                                params,
                             ),
                             generic_params: declaration_site_impl_params(params),
-                            for_type: qualify_syntax_type_text(
+                            for_type: qualify_syntax_type_text_with_binders(
                                 &normalize_type_text(&for_type),
                                 &imported_type_refs,
+                                params,
                             ),
                             is_negative: false,
                             source: TraitConformanceSource::Implements,
@@ -51,14 +53,16 @@ pub(super) fn collect_syntax_trait_conformances(
                     implements
                         .iter()
                         .map(|trait_ref| TraitConformanceSignature {
-                            trait_ref: qualify_syntax_type_text(
+                            trait_ref: qualify_syntax_type_text_with_binders(
                                 &normalize_type_text(&trait_ref.text),
                                 &imported_type_refs,
+                                generic_params,
                             ),
                             generic_params: declaration_site_impl_params(generic_params),
-                            for_type: qualify_syntax_type_text(
+                            for_type: qualify_syntax_type_text_with_binders(
                                 &normalize_type_text(&for_type),
                                 &imported_type_refs,
+                                generic_params,
                             ),
                             is_negative: false,
                             source: TraitConformanceSource::Implements,
@@ -79,14 +83,16 @@ pub(super) fn collect_syntax_trait_conformances(
         } = &declaration.payload
         {
             conformances.push(TraitConformanceSignature {
-                trait_ref: qualify_syntax_type_text(
+                trait_ref: qualify_syntax_type_text_with_binders(
                     &normalize_type_text(&trait_ref.text),
                     &imported_type_refs,
+                    generic_params,
                 ),
                 generic_params: generic_params.clone(),
-                for_type: qualify_syntax_type_text(
+                for_type: qualify_syntax_type_text_with_binders(
                     &normalize_type_text(&for_type.text),
                     &imported_type_refs,
+                    generic_params,
                 ),
                 is_negative: *is_negative,
                 source: TraitConformanceSource::ExplicitImpl,

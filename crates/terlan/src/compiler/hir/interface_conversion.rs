@@ -160,10 +160,12 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                     params: qualify_param_signatures(
                         syntax_param_signatures(params),
                         &imported_type_refs,
+                        generic_params,
                     ),
-                    return_type: qualify_syntax_type_text(
+                    return_type: qualify_syntax_type_text_with_binders(
                         &normalize_type_text(&return_type.text),
                         &imported_type_refs,
+                        generic_params,
                     ),
                     generic_bounds: generic_bounds.clone(),
                     receiver_method: false,
@@ -194,15 +196,17 @@ pub(super) fn syntax_module_output_to_prepared_interface(
                 let signature_params = qualify_param_signatures(
                     syntax_method_param_signatures(receiver, params),
                     &imported_type_refs,
+                    generic_params,
                 );
                 let key = (name.clone(), signature_params.len());
                 let signature = FunctionSignature {
                     name: name.clone(),
                     generic_params: generic_params.clone(),
                     params: signature_params,
-                    return_type: qualify_syntax_type_text(
+                    return_type: qualify_syntax_type_text_with_binders(
                         &normalize_type_text(&return_type.text),
                         &imported_type_refs,
+                        generic_params,
                     ),
                     generic_bounds: generic_bounds.clone(),
                     receiver_method: true,
@@ -458,9 +462,10 @@ pub(super) fn collect_syntax_constructor_signatures(
                     .filter(|param| !param.is_varargs)
                     .map(|param| ParamSignature {
                         name: param.name.clone(),
-                        annotation: qualify_syntax_type_text(
+                        annotation: qualify_syntax_type_text_with_binders(
                             &normalize_type_text(&param.annotation.text),
                             imported_type_refs,
+                            type_params,
                         ),
                         is_mutable: false,
                         default: param
@@ -477,9 +482,10 @@ pub(super) fn collect_syntax_constructor_signatures(
                     .find(|param| param.is_varargs)
                     .map(|param| ParamSignature {
                         name: param.name.clone(),
-                        annotation: qualify_syntax_type_text(
+                        annotation: qualify_syntax_type_text_with_binders(
                             &normalize_type_text(&param.annotation.text),
                             imported_type_refs,
+                            type_params,
                         ),
                         is_mutable: false,
                         default: param
@@ -499,9 +505,10 @@ pub(super) fn collect_syntax_constructor_signatures(
                     type_params: type_params.clone(),
                     params,
                     vararg,
-                    return_type: qualify_syntax_type_text(
+                    return_type: qualify_syntax_type_text_with_binders(
                         &normalize_type_text(&clause.return_type.text),
                         imported_type_refs,
+                        type_params,
                     ),
                     body: clause.body_text.clone(),
                     min_arity,
@@ -563,6 +570,7 @@ pub(super) fn collect_syntax_type_bodies(
     for declaration in &module.declarations {
         if let SyntaxDeclarationPayload::Type {
             name,
+            params,
             variants,
             is_public,
             is_opaque,
@@ -575,9 +583,10 @@ pub(super) fn collect_syntax_type_bodies(
                     variants
                         .iter()
                         .map(|variant| {
-                            qualify_syntax_type_text(
+                            qualify_syntax_type_text_with_binders(
                                 &normalize_type_text(&variant.text),
                                 imported_type_refs,
+                                params,
                             )
                         })
                         .collect(),
@@ -640,6 +649,7 @@ pub(super) fn collect_syntax_struct_fields(
     for declaration in &module.declarations {
         let SyntaxDeclarationPayload::Struct {
             name,
+            generic_params,
             fields,
             is_public,
             ..
@@ -658,9 +668,10 @@ pub(super) fn collect_syntax_struct_fields(
                 .iter()
                 .map(|field| StructFieldSignature {
                     name: field.name.clone(),
-                    annotation: qualify_syntax_type_text(
+                    annotation: qualify_syntax_type_text_with_binders(
                         &normalize_type_text(&field.annotation.text),
                         imported_type_refs,
+                        generic_params,
                     ),
                     is_private: field.is_private,
                 })
@@ -730,9 +741,14 @@ pub(super) fn canonical_param_default(param: &SyntaxParamOutput) -> Option<Synta
 pub(super) fn qualify_param_signatures(
     mut params: Vec<ParamSignature>,
     imported_type_refs: &HashMap<String, String>,
+    generic_params: &[String],
 ) -> Vec<ParamSignature> {
     for param in &mut params {
-        param.annotation = qualify_syntax_type_text(&param.annotation, imported_type_refs);
+        param.annotation = qualify_syntax_type_text_with_binders(
+            &param.annotation,
+            imported_type_refs,
+            generic_params,
+        );
     }
     params
 }
