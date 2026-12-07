@@ -246,9 +246,10 @@ pub(super) fn imported_type_aliases(resolved: &ResolvedModule) -> HashMap<String
             .chain(interface.opaque_types.iter())
         {
             let qualified_name = format!("{}.{}", interface.module, name);
-            if !aliases.contains_key(&qualified_name) {
+            if let std::collections::hash_map::Entry::Vacant(entry) = aliases.entry(qualified_name)
+            {
                 if let Some(alias) = interface_identity_type_alias(interface, name) {
-                    aliases.insert(qualified_name, alias);
+                    entry.insert(alias);
                 }
             }
         }

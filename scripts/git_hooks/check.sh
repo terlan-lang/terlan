@@ -1007,7 +1007,12 @@ fi
 typed_css_checked=false
 
 if lane_has clippy; then
-  echo 'pre-commit: defer Clippy to hosted compiler lint and release validation'
+  if [[ "$hosted_clippy" == 1 ]]; then
+    echo 'pre-commit: Clippy owned by hosted compiler lint'
+  else
+    echo 'pre-commit: early canonical workspace Clippy'
+    make --no-print-directory rust-clippy-precommit-check
+  fi
 fi
 
 if lane_has typed-css; then
