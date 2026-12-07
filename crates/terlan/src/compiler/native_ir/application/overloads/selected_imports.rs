@@ -71,6 +71,10 @@ pub(crate) fn resolve(cores: &mut [CoreModule]) -> NativeIrResult<()> {
                         internal_name: function.name.clone(),
                         parameters,
                         result,
+                        generic_params:
+                            crate::compiler::native_ir::generic_specialization::generic_parameters(
+                                function,
+                            ),
                     });
             }
         }

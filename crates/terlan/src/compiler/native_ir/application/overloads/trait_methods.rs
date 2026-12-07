@@ -38,6 +38,8 @@ pub(super) fn collect(
                 internal_name: function.name.clone(),
                 parameters,
                 result,
+                generic_params:
+                    crate::compiler::native_ir::generic_specialization::generic_parameters(function),
             };
             // Bracket syntax carries an implicit trait name without an import.
             // Match the same IndexGet/IndexSet contracts accepted by typechecking.
@@ -169,6 +171,8 @@ fn collect_declaration_site_methods(
                 internal_name: function.name.clone(),
                 parameters,
                 result,
+                generic_params:
+                    crate::compiler::native_ir::generic_specialization::generic_parameters(function),
             };
             let method_name = declaration_site_method_name(&function.name);
             if !identity.type_args.is_empty() {
