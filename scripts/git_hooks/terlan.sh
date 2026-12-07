@@ -209,17 +209,13 @@ run_queued_test_batch() {
 }
 run_queued_test_root() {
   local root=$1 index source
-  local tests=() sources=()
   for index in "${!queued_terlan[@]}"; do
     if [[ ${queued_test_roots[$index]} == "$root" ]]; then
-      tests+=("${queued_terlan[$index]}")
       source=${coverage_sources[$index]}
-      sources+=("$source")
+      run_queued_test_batch \
+        "$root" "${queued_terlan[$index]}" -- "$source"
     fi
   done
-  if (( ${#tests[@]} > 0 )); then
-    run_queued_test_batch "$root" "${tests[@]}" -- "${sources[@]}"
-  fi
   echo "pre-commit: completed affected Terlan tests: $root"
 }
 check_terlan_source() {
