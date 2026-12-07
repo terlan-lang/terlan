@@ -21,15 +21,16 @@ impl TypeCheckTimings {
 
     pub(super) fn mark(&mut self, phase: &str) {
         crate::compiler_timings::phase_completed(format!("typecheck.after.{phase}"));
-        if !self.enabled {
-            return;
-        }
         let now = Instant::now();
-        eprintln!(
-            "terlc timing: typecheck.{phase}: +{}ms total={}ms",
+        if let Some(line) = crate::compiler_timings::timing_line(
+            self.enabled,
+            "terlc timing: typecheck",
+            phase,
             now.duration_since(self.last).as_millis(),
-            now.duration_since(self.started).as_millis()
-        );
+            now.duration_since(self.started).as_millis(),
+        ) {
+            eprintln!("{line}");
+        }
         self.last = now;
     }
 }

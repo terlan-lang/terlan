@@ -90,6 +90,7 @@ impl BuildTimings {
     /// - Converts elapsed wall-clock durations into millisecond diagnostics and
     ///   advances the phase boundary.
     pub(in crate::commands::build) fn mark(&mut self, phase: &str) {
+        crate::compiler_timings::phase_completed(format!("build.after.{phase}"));
         if !self.enabled {
             return;
         }
