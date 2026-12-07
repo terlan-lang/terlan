@@ -8,6 +8,8 @@ hook_mode=${TERLAN_HOOK_MODE:-fast}
 case "$hook_mode" in fast|full) ;; *) echo "unsupported hook mode: $hook_mode" >&2; exit 2 ;; esac
 hosted_source_preflight=${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0}
 case "$hosted_source_preflight" in 0|1) ;; *) echo "unsupported hosted source-preflight mode: $hosted_source_preflight" >&2; exit 2 ;; esac
+hosted_terlan_scope=${TERLAN_HOSTED_TERLAN_SCOPE:-complete}
+case "$hosted_terlan_scope" in complete|checks|tests) ;; *) echo "unsupported hosted Terlan scope: $hosted_terlan_scope" >&2; exit 2 ;; esac
 hosted_dependency_audit=${TERLAN_HOSTED_DEPENDENCY_AUDIT:-0}
 case "$hosted_dependency_audit" in 0|1) ;; *) echo "unsupported hosted dependency-audit mode: $hosted_dependency_audit" >&2; exit 2 ;; esac
 hosted_clippy=${TERLAN_HOSTED_CLIPPY:-0}
@@ -980,7 +982,11 @@ fi
 # source contracts before broad Cargo lanes, then mark them as consumed so
 # directly changed stdlib modules are not executed again by terlan.sh.
 if lane_has vm-contracts; then
-  run_vm_contracts_lane
+  if [[ "$hosted_terlan_scope" == tests ]]; then
+    echo 'pre-commit: VM contracts owned by hosted support checks'
+  else
+    run_vm_contracts_lane
+  fi
   for module in "${vm_contract_modules[@]}"; do
     printf 'std/vm/%s.terl\nstd/vm/%sTest.terl\n' "$module" "$module" \
       >> "$prechecked_terlan"
@@ -990,7 +996,11 @@ if lane_has vm-contracts; then
   mv "$remaining_plan" "$plan"
 fi
 if lane_has core-contracts; then
-  run_core_contracts_lane
+  if [[ "$hosted_terlan_scope" == tests ]]; then
+    echo 'pre-commit: core contracts owned by hosted support checks'
+  else
+    run_core_contracts_lane
+  fi
   for module in "${core_contract_modules[@]}"; do
     printf 'std/core/%s.terl\nstd/core/%sTest.terl\n' "$module" "$module" \
       >> "$prechecked_terlan"
@@ -1043,9 +1053,14 @@ if lane_has terlan; then
   TERLAN_HOOK_TERLAN_CACHE_DIR="$CARGO_TARGET_DIR/terlan-cache" \
     TERLAN_HOOK_VALIDATION_RECEIPT_DIR="${TERLAN_HOOK_VALIDATION_RECEIPT_DIR:-$CARGO_TARGET_DIR/validation-results/terlan}" \
     TERLAN_HOOK_COMPILER_INPUT_KEY="$compiler_validation_identity" \
+    TERLAN_HOOK_TERLAN_SCOPE="$hosted_terlan_scope" \
     bash scripts/git_hooks/terlan.sh \
     "$changes" "$base" "$terlc" "$typed_css_checked" "$prechecked_terlan" \
     "$specialized_tests"
+  if [[ "$hosted_terlan_scope" == tests ]]; then
+    echo 'pre-commit: hosted Terlan test scope completed'
+    exit 0
+  fi
 fi
 if lane_has summaries; then
   echo 'pre-commit: early summary drift'

@@ -9,6 +9,8 @@ prechecked=${5:-/dev/null}
 specialized_tests=${6:-/dev/null}
 timings=${TERLAN_HOOK_TIMINGS:-1}
 case "$timings" in 0|1) ;; *) echo 'TERLAN_HOOK_TIMINGS must be 0 or 1' >&2; exit 2 ;; esac
+scope=${TERLAN_HOOK_TERLAN_SCOPE:-complete}
+case "$scope" in complete|checks|tests) ;; *) echo 'invalid Terlan hook scope' >&2; exit 2 ;; esac
 terlan_cache_dir=${TERLAN_HOOK_TERLAN_CACHE_DIR:-}
 receipt_dir=${TERLAN_HOOK_VALIDATION_RECEIPT_DIR:-}
 receipt_schema=terlan-hook-validation-v3
@@ -279,5 +281,5 @@ done < "$changes"
 # Reject source and interface errors before paying for native test images.
 # One compiler process checks every queued path in a project so dependency
 # discovery and interface loading are shared rather than repeated per file.
-run_queued_checks
-run_queued_terlan_tests
+[[ "$scope" == tests ]] || run_queued_checks
+[[ "$scope" == checks ]] || run_queued_terlan_tests
