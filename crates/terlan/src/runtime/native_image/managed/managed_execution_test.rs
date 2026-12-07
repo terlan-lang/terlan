@@ -410,6 +410,10 @@ fn continuation_capture_transports_nullary_union_without_an_owner_heap() {
     ];
     let values = [none_word, 41];
 
+    runtime
+        .validate_boundary_value(91, &types[0], none_word)
+        .expect("validate compact None result");
+
     let (transported, pending) = runtime
         .park_continuation_captures(91, 93, &types, &values)
         .expect("park compact None");

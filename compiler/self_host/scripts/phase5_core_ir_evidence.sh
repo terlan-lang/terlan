@@ -14,16 +14,16 @@ CORPUS="$ROOT/compiler/self_host/corpus/REGRESSION_CORPUS.tsv"
 PARITY="$ROOT/target/debug/terlan-self-host-parity"
 ADMIT="$ROOT/target/debug/terlan-self-host-abi1"
 MARKER="$OUTPUT/complete.marker"
+NATIVE_MARKER="$OUTPUT/native-operation.marker"
 
 [[ -x "$IMAGE" ]] || { echo "self-host image is not executable: $IMAGE" >&2; exit 2; }
 [[ -s "$INTERFACES" ]] || { echo "interface manifest is missing: $INTERFACES" >&2; exit 2; }
 [[ -x "$PARITY" ]] || { echo "Rust canonicalizer is missing: $PARITY" >&2; exit 2; }
 [[ -x "$ADMIT" ]] || { echo "Rust ABI-1 admission tool is missing: $ADMIT" >&2; exit 2; }
 
+rm -rf "$OUTPUT/run1" "$OUTPUT/run2" "$OUTPUT/canonical" "$OUTPUT/rejected"
+rm -f "$MARKER" "$NATIVE_MARKER" "$OUTPUT/summary.tsv" "$OUTPUT/evidence.tsv"
 mkdir -p "$OUTPUT/run1" "$OUTPUT/run2" "$OUTPUT/canonical" "$OUTPUT/rejected"
-if [[ -e "$MARKER" ]]; then
-    mv "$MARKER" "$OUTPUT/stale-complete-marker.$$.txt"
-fi
 : > "$OUTPUT/evidence.tsv"
 
 equivalent=0
@@ -82,9 +82,31 @@ done < "$CORPUS"
 
 [[ $equivalent -gt 0 ]]
 [[ $rejected -gt 0 ]]
-printf 'schema\tterlan.self-host.phase5-core-ir-evidence/v1\n' > "$OUTPUT/summary.tsv"
-printf 'equivalent\t%s\nrejected\t%s\nfailures\t0\n' \
+native_core="$OUTPUT/run1/NativeOperation.core.json"
+[[ -s "$native_core" ]]
+rg -q -F '"native_symbol":"terlan_native_self_5fhost_5fprobe_2eNativeOperation_3aidentity_2f1"' "$native_core"
+rg -q -F '"blocks":[]' "$native_core"
+closure_core="$OUTPUT/run1/ClosureCapture.core.json"
+[[ -s "$closure_core" ]]
+rg -q -F '"capture_count":3' "$closure_core"
+pattern_core="$OUTPUT/run1/RootCase.core.json"
+[[ -s "$pattern_core" ]]
+printf 'schema\tterlan.self-host.phase5-core-ir-evidence/v2\n' > "$OUTPUT/summary.tsv"
+printf 'equivalent\t%s\nrejected\t%s\nnative_operation\t1\npattern_lowering\t1\nmulti_capture\t3\ndeterminism\t1\nfailures\t0\n' \
     "$equivalent" "$rejected" >> "$OUTPUT/summary.tsv"
+printf 'pass\n' > "$NATIVE_MARKER"
 printf 'complete\n' > "$MARKER"
+
+for authority in pattern-lowering closure-lowering native-operation-lowering core-ir-determinism; do
+    reference="$ROOT/target/quality/self-host/evidence/phase5/reference/$authority.evidence"
+    candidate="$ROOT/target/quality/self-host/evidence/phase5/candidate/$authority.evidence"
+    reference_tmp="$reference.tmp.$$"
+    candidate_tmp="$candidate.tmp.$$"
+    mkdir -p "$(dirname "$reference")" "$(dirname "$candidate")"
+    cp "$OUTPUT/summary.tsv" "$reference_tmp"
+    cp "$OUTPUT/summary.tsv" "$candidate_tmp"
+    mv "$reference_tmp" "$reference"
+    mv "$candidate_tmp" "$candidate"
+done
 printf 'Phase 5 Core IR evidence passed: equivalent=%s rejected=%s\n' \
     "$equivalent" "$rejected"

@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 corpus="$root/compiler/self_host/corpus"
 manifest="$corpus/CORPUS_PHASE_2.tsv"
-candidate="${TERLAN_SELF_HOST_IMAGE:-$root/target/quality/self-host-bootstrap-current-39/bin/terlan-self-host}"
+candidate="${TERLAN_SELF_HOST_IMAGE:-$root/target/quality/self-host/bin/terlan-self-host}"
 rust_oracle="${TERLAN_CONCRETE_ORACLE:-$root/target/debug/terlan-concrete-oracle}"
 formatter="${TERLAN_COMPILER:-$root/target/debug/terlc}"
 work="$(mktemp -d)"

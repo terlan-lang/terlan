@@ -21,7 +21,10 @@ module_matches(expected: Option[String], actual: String): Bool ->
 @pure
 kind_matches(expected: Option[String], callable_kind: String): Bool ->
     case expected {
-        Some("$receiver") -> callable_kind == "method";
+        Some("$receiver") ->
+            callable_kind == "method"
+                or callable_kind == "trait-impl-method"
+                or callable_kind == "trait-method";
         _ -> true
     }.
 
@@ -85,13 +88,17 @@ typed_receiver_matches(
     declaration: CallableDeclaration,
     facts: List[InferredTypeFact],
 ): Bool ->
-    when {
-        Some("$receiver") <- use_site.module_name;
-        Some(actual) <- receiver_type(use_site, facts)
-    } else {
-        _ -> true
-    };
-    receiver_parameter_matches(declaration, actual).
+    case receiver_type(use_site, facts) {
+        Some(actual) -> receiver_parameter_matches(declaration, actual);
+        None -> true
+    }.
+
+@pure
+arity_matches(use_site: CallableUse, declaration: CallableDeclaration): Bool ->
+    if {
+        declaration.variadic -> declaration.arity > 0 and use_site.arity >= declaration.arity - 1;
+        true -> declaration.arity == use_site.arity
+    }.
 
 @pure
 untyped_matching(
@@ -103,7 +110,7 @@ untyped_matching(
         [declaration | rest] ->
             if {
                 declaration.name == use_site.name
-                    and declaration.arity == use_site.arity
+                    and arity_matches(use_site, declaration)
                     and kind_matches(use_site.module_name, declaration.callable_kind)
                     and module_matches(use_site.module_name, declaration.module_name) -> [declaration | untyped_matching(use_site, rest)];
                 true -> untyped_matching(use_site, rest)
@@ -165,9 +172,141 @@ preferred_matches(
     values: List[CallableDeclaration],
     use_site: CallableUse,
 ): List[CallableDeclaration] ->
-    case nearest_binding(values, use_site.byte_offset, None) {
+    let authoritative = receiver_authority_matches(use_site, deduplicated_matches(values));
+    case nearest_binding(authoritative, use_site.byte_offset, None) {
         Some(value) -> [value];
-        None -> values
+        None -> prefer_fixed_arity(authoritative)
+    }.
+
+@pure
+same_callable_target(left: CallableDeclaration, right: CallableDeclaration): Bool ->
+    left.owner_module == right.owner_module
+        and left.name == right.name
+        and left.arity == right.arity
+        and left.callable_kind == right.callable_kind
+        and left.receiver_mutable == right.receiver_mutable
+        and left.variadic == right.variadic
+        and left.type_parameters == right.type_parameters
+        and left.parameter_types == right.parameter_types
+        and left.return_type == right.return_type.
+
+@pure
+without_callable_target(
+    target: CallableDeclaration,
+    values: List[CallableDeclaration],
+): List[CallableDeclaration] ->
+    case values {
+        [] -> List[CallableDeclaration]();
+        [value | rest] ->
+            if {
+                same_callable_target(target, value) -> without_callable_target(target, rest);
+                true -> [value | without_callable_target(target, rest)]
+            }
+    }.
+
+@pure
+deduplicated_matches(values: List[CallableDeclaration]): List[CallableDeclaration] ->
+    case values {
+        [] -> List[CallableDeclaration]();
+        [value | rest] -> [value | deduplicated_matches(without_callable_target(value, rest))]
+    }.
+
+@pure
+callable_kind_matches(
+    values: List[CallableDeclaration],
+    expected: String,
+): List[CallableDeclaration] ->
+    case values {
+        [] -> List[CallableDeclaration]();
+        [value | rest] ->
+            if {
+                value.callable_kind == expected -> [value | callable_kind_matches(rest, expected)];
+                true -> callable_kind_matches(rest, expected)
+            }
+    }.
+
+@pure
+receiver_authority_matches(
+    use_site: CallableUse,
+    values: List[CallableDeclaration],
+): List[CallableDeclaration] ->
+    case use_site.module_name {
+        Some("$receiver") ->
+            let inherent = callable_kind_matches(values, "method");
+            if {
+                inherent != [] -> inherent;
+                true -> let implementations = callable_kind_matches(values, "trait-impl-method");
+                if {
+                    implementations != [] -> implementations;
+                    true -> values
+                }
+            };
+        _ -> trait_implementation_authority(values)
+    }.
+
+@pure
+trait_implementation_authority(values: List[CallableDeclaration]): List[CallableDeclaration] ->
+    let implementations = callable_kind_matches(values, "trait-impl-method");
+    let contracts = callable_kind_matches(values, "trait-method");
+    if {
+        implementations != [] and contracts != [] -> implementations;
+        true -> values
+    }.
+
+@pure
+fixed_arity_matches(values: List[CallableDeclaration]): List[CallableDeclaration] ->
+    case values {
+        [] -> List[CallableDeclaration]();
+        [value | rest] ->
+            if {
+                value.variadic -> fixed_arity_matches(rest);
+                true -> [value | fixed_arity_matches(rest)]
+            }
+    }.
+
+@pure
+prefer_fixed_arity(values: List[CallableDeclaration]): List[CallableDeclaration] ->
+    let fixed = fixed_arity_matches(values);
+    if {
+        fixed == [] -> values;
+        true -> fixed
+    }.
+
+@pure
+repeat_parameter(value: Option[String], count: Int): List[Option[String]] ->
+    if {
+        count <= 0 -> List[Option[String]]();
+        true -> [value | repeat_parameter(value, count - 1)]
+    }.
+
+@pure
+expanded_parameter_types(values: List[Option[String]], count: Int): List[Option[String]] ->
+    if {
+        count <= 0 -> List[Option[String]]();
+        true -> case values {
+            [] -> List[Option[String]]();
+            [value] -> repeat_parameter(value, count);
+            [value | rest] -> [value | expanded_parameter_types(rest, count - 1)]
+        }
+    }.
+
+@pure
+resolved_declaration(value: CallableDeclaration, use_site: CallableUse): CallableDeclaration ->
+    if {
+        not value.variadic -> value;
+        true -> CallableDeclaration(
+            module_name = value.module_name,
+            owner_module = value.owner_module,
+            name = value.name,
+            arity = use_site.arity,
+            callable_kind = value.callable_kind,
+            receiver_mutable = value.receiver_mutable,
+            variadic = true,
+            type_parameters = value.type_parameters,
+            parameter_types = expanded_parameter_types(value.parameter_types, use_site.arity),
+            return_type = value.return_type,
+            byte_offset = value.byte_offset,
+        )
     }.
 
 @pure
@@ -191,6 +330,17 @@ reverse_diagnostics(
     }.
 
 @pure
+candidate_descriptions(values: List[CallableDeclaration]): String ->
+    case values {
+        [] -> "";
+        [value] -> String.concat([value.callable_kind, "@", value.module_name]);
+        [value | rest] ->
+            String.concat(
+                [value.callable_kind, "@", value.module_name, ", ", candidate_descriptions(rest)],
+            )
+    }.
+
+@pure
 walk_after_match_head(
     declaration: CallableDeclaration,
     remaining: List[CallableDeclaration],
@@ -207,10 +357,14 @@ walk_after_match_head(
                 rest,
                 declarations,
                 facts,
-                [ResolvedCallableUse(source = use_site, declaration = Some(declaration)) | resolved],
+                [ResolvedCallableUse(
+    source = use_site,
+    declaration = Some(resolved_declaration(declaration, use_site)),
+) | resolved],
                 diagnostics,
             );
         [_ | _] ->
+            let candidates = [declaration | remaining];
             walk(
                 rest,
                 declarations,
@@ -219,7 +373,14 @@ walk_after_match_head(
                 [CallableDiagnostic(
     code = "ambiguous-callable",
     message = String.concat(
-        ["more than one callable matches ", use_site.name, "/", Int.to_string(use_site.arity)],
+        [
+            "more than one callable matches ",
+            use_site.name,
+            "/",
+            Int.to_string(use_site.arity),
+            ": ",
+            candidate_descriptions(candidates),
+        ],
     ),
     byte_offset = use_site.byte_offset,
 ) | diagnostics],
@@ -324,7 +485,7 @@ refined_use(
     } else {
         _ -> value
     };
-    ResolvedCallableUse(value.source, Some(declaration)).
+    ResolvedCallableUse(value.source, Some(resolved_declaration(declaration, value.source))).
 
 @pure
 unresolved_diagnostic(
@@ -348,6 +509,8 @@ unresolved_diagnostic(
                     use_site.name,
                     "/",
                     Int.to_string(use_site.arity),
+                    ": ",
+                    candidate_descriptions(candidates),
                 ],
             ),
             use_site.byte_offset,

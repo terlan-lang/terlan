@@ -467,10 +467,10 @@ fn resolve_expr(
                 let mut call_args = vec![receiver];
                 call_args.append(args);
                 *expr = CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall {
+                    effects: crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic_effects(&intrinsic),
                     id: crate::terlan_typeck::CoreIntrinsicId::Primitive(intrinsic),
                     args: call_args,
                     return_type,
-                    effects: crate::terlan_typeck::core_intrinsic_lowering::core_pure_effect_set(),
                     span: crate::terlan_syntax::span::Span::new(0, 0),
                 });
                 return Ok(());
@@ -584,10 +584,10 @@ fn resolve_expr(
                 )
             }) {
                 *expr = CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall {
+                    effects: crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic_effects(&intrinsic),
                     id: crate::terlan_typeck::CoreIntrinsicId::Primitive(intrinsic),
                     args: std::mem::take(args),
                     return_type,
-                    effects: crate::terlan_typeck::core_intrinsic_lowering::core_pure_effect_set(),
                     span: crate::terlan_syntax::span::Span::new(0, 0),
                 });
                 return Ok(());
@@ -628,32 +628,62 @@ fn resolve_expr(
                         continue;
                     }
                 }
-                if let CorePattern::Var(name) = &binding.pattern {
-                    if let Some(ty) =
-                        infer_core_type(&binding.value, &locals, functions, targets, types, module)
-                    {
-                        locals.insert(name.clone(), ty);
-                    }
+                let binding_type =
+                    infer_core_type(&binding.value, &locals, functions, targets, types, module);
+                for name in super::super::expression::free_variable_analysis::pattern_bound_names(
+                    &binding.pattern,
+                ) {
+                    locals.remove(&name);
+                }
+                if let Some(binding_type) = binding_type {
+                    super::super::generic_specialization::bind_pattern_types(
+                        &binding.pattern,
+                        &binding_type,
+                        &mut locals,
+                    );
                 }
                 rewritten.push(binding);
             }
             *bindings = rewritten;
             resolve_expr(body, module, &locals, functions, targets, types)?;
         }
-        CoreExpr::Call { function, args, .. } => {
+        CoreExpr::Call {
+            function,
+            type_args,
+            args,
+        } => {
             for argument in args.iter_mut() {
                 resolve_expr(argument, module, variables, functions, targets, types)?;
             }
-            if !function.contains('.') && !functions.contains_key(&(function.clone(), args.len())) {
-                let target = args
-                    .first()
-                    .and_then(|receiver| {
-                        infer_core_type(receiver, variables, functions, targets, types, module)
-                    })
-                    .and_then(|receiver_type| {
-                        receiver_target(function, args.len(), &receiver_type, module, targets)
-                    });
-                if let Some(target) = target {
+            let Some(receiver_type) = args.first().and_then(|receiver| {
+                infer_core_type(receiver, variables, functions, targets, types, module)
+            }) else {
+                return Ok(());
+            };
+            let method = function.rsplit('.').next().unwrap_or(function);
+            let identity = (method.to_string(), args.len());
+            let qualified_receiver_target = targets.get(&identity).and_then(|candidates| {
+                candidates.iter().find(|target| {
+                    callable_identity(target, module) == *function
+                        || format!("{}.{}", target.module, target.function) == *function
+                })
+            });
+            let stale_receiver_target = qualified_receiver_target
+                .is_some_and(|target| !target_selection::receiver_matches(target, &receiver_type));
+            if stale_receiver_target
+                || (!function.contains('.')
+                    && !functions.contains_key(&(function.clone(), args.len())))
+            {
+                let target = receiver_call_target(
+                    method,
+                    &args[1..],
+                    type_args,
+                    &receiver_type,
+                    module,
+                    targets,
+                    types,
+                );
+                if let Some((target, _)) = target {
                     *function = callable_identity(target, module);
                 }
             }

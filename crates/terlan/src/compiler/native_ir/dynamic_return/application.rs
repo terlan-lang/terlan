@@ -1,10 +1,11 @@
 //! Close generated dynamic boundaries using already resolved callable results.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::terlan_typeck::{CoreModule, CoreType};
 
-type Results = HashMap<(String, usize), CoreType>;
+type Results = super::super::NativeFunctionCoreTypes;
 
 fn dynamic(ty: &CoreType) -> bool {
     matches!(ty, CoreType::Dynamic) || matches!(ty, CoreType::Named(name) if name == "Dynamic")
@@ -12,12 +13,13 @@ fn dynamic(ty: &CoreType) -> bool {
 
 /// Retains only unambiguous results for an exact resolved name and arity.
 fn results(cores: &[CoreModule]) -> Results {
-    let mut results = HashMap::<_, Option<CoreType>>::new();
+    let mut results = HashMap::<_, Option<Arc<CoreType>>>::new();
     for core in cores {
         for function in &core.functions {
             let result = super::inferred_dynamic_return_type(function)
                 .or_else(|| function.core_return_type.clone())
-                .filter(|ty| !dynamic(ty));
+                .filter(|ty| !dynamic(ty))
+                .map(Arc::new);
             let key = (format!("{}.{}", core.module, function.name), function.arity);
             results
                 .entry(key)

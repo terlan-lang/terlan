@@ -7,16 +7,35 @@ import self_host.BackendSyntax.{BackendDeclaration, BackendModule}.
 import self_host.ConstructorSyntax.{ConstructorClauseSyntax, ConstructorSyntax}.
 import self_host.DeclarationPayloadSyntax.{StructFieldSyntax, StructSyntax, TypeDeclarationSyntax}.
 import self_host.ImportSyntax.{ImportItemSyntax, ImportSyntax}.
-import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
+import self_host.ModuleInterfaceSyntax.{ExportedStructField, ExportedSymbol, ModuleInterface}.
 import self_host.ProjectedCallableSyntax.{CallableDeclaration}.
-import self_host.Syntax.{ConstFunctionDeclaration, ConstructorDeclaration, FunctionDeclaration, MethodDeclaration, TypeDeclaration}.
+import self_host.Syntax.{ConstFunctionDeclaration, ConstructorDeclaration, DeclarationClass, FunctionDeclaration, MethodDeclaration, StructDeclaration, TraitImplDeclaration, TypeDeclaration}.
 import self_host.TraitSyntax.{TraitMethodSyntax, TraitSyntax}.
 import self_host.TypedModuleSyntax.{ConstructorPayload, FunctionPayload, ImportPayload, MethodPayload, StructPayload, TraitPayload, TypePayload, TypedDeclarationPayload}.
-import self_host.{BackendSyntax, ConstructorSyntax, DeclarationClass, Delimited, ModuleInterfaceSyntax, ParameterSyntax, ProjectedCallableSyntax, TypedModuleSyntax}.
-import std.collections.List.
+import self_host.{BackendSyntax, ConstructorSyntax, Delimited, ModuleInterfaceSyntax, ParameterSyntax, ProjectedCallableSyntax, TypedModuleSyntax}.
+import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
 import std.core.String.{append, byte_size, starts_with, utf8_byte_at, utf8_slice}.
+import std.io.Console.println.
+
+import type std.collections.Map.
+
+struct IndexedCallableOutput {
+    values: List[CallableDeclaration],
+    by_name: Map[String, List[CallableDeclaration]],
+}.
+
+constructor IndexedCallableOutput {
+    (values: List[CallableDeclaration], by_name: Map[String, List[CallableDeclaration]]): IndexedCallableOutput ->
+        IndexedCallableOutput {values: values, by_name: by_name}
+}.
+
+report_catalog_stage(profile: Bool, stage: String): Unit ->
+    if {
+        profile -> println(stage);
+        true -> Unit
+    }.
 
 some_return_type(value: String): Option[String] ->
     Some(value).
@@ -26,11 +45,11 @@ none_return_type(): Option[String] ->
 
 callable_name_at(value: String, index: Int): String ->
     if {
-        index == value.byte_size() -> value;
-        value.utf8_byte_at(index) == 91
-            or value.utf8_byte_at(index) == 123
-            or value.utf8_byte_at(index) == 32
-            or value.utf8_byte_at(index) == 9 -> value.utf8_slice(0, index);
+        index == String.byte_size(value) -> value;
+        String.utf8_byte_at(value, index) == 91
+            or String.utf8_byte_at(value, index) == 123
+            or String.utf8_byte_at(value, index) == 32
+            or String.utf8_byte_at(value, index) == 9 -> String.utf8_slice(value, 0, index);
         true -> callable_name_at(value, index + 1)
     }.
 
@@ -43,6 +62,7 @@ callable(
     arity: Int,
     callable_kind: String,
     receiver_mutable: Bool,
+    variadic: Bool,
     type_parameters: List[String],
     parameter_types: List[Option[String]],
     return_type: Option[String],
@@ -54,11 +74,37 @@ callable(
         arity = arity,
         callable_kind = callable_kind,
         receiver_mutable = receiver_mutable,
+        variadic = variadic,
         type_parameters = type_parameters,
         parameter_types = parameter_types,
         return_type = return_type,
         byte_offset = byte_offset,
     ).
+
+owned_callable(value: CallableDeclaration, owner_module: String): CallableDeclaration ->
+    CallableDeclaration(
+        module_name = value.module_name,
+        owner_module = owner_module,
+        name = value.name,
+        arity = value.arity,
+        callable_kind = value.callable_kind,
+        receiver_mutable = value.receiver_mutable,
+        variadic = value.variadic,
+        type_parameters = value.type_parameters,
+        parameter_types = value.parameter_types,
+        return_type = value.return_type,
+        byte_offset = value.byte_offset,
+    ).
+
+owned_callables(
+    values: List[CallableDeclaration],
+    owner_module: String,
+): List[CallableDeclaration] ->
+    case values {
+        [] -> List[CallableDeclaration]();
+        [value | rest] ->
+            [owned_callable(value, owner_module) | owned_callables(rest, owner_module)]
+    }.
 
 trimmed_strings(values: List[String]): List[String] ->
     case values {
@@ -68,7 +114,7 @@ trimmed_strings(values: List[String]): List[String] ->
 
 generic_tail(value: String): String ->
     if {
-        String.ends_with(value, "]") -> String.utf8_slice(value, 0, value.byte_size() - 1);
+        String.ends_with(value, "]") -> String.utf8_slice(value, 0, String.byte_size(value) - 1);
         true -> value
     }.
 
@@ -88,6 +134,12 @@ parameter_types(values: List[ParameterSyntax]): List[Option[String]] ->
     case values {
         [] -> List[Option[String]]();
         [value | rest] -> [parameter_type(value) | parameter_types(rest)]
+    }.
+
+parameters_variadic(values: List[ParameterSyntax]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] -> value.is_varargs or parameters_variadic(rest)
     }.
 
 declaration_offset(value: BackendDeclaration): Int ->
@@ -118,8 +170,9 @@ constructor_callable(
         module_name,
         name,
         value.parameters.length(),
-        "constructor",
+        "constructor-function",
         false,
+        parameters_variadic(value.parameters),
         List[String](),
         parameter_types(value.parameters),
         selected_return_type(value.return_type.valid, value.return_type.syntax.text),
@@ -160,6 +213,7 @@ local_function_payload(
                     function.typed_parameters.length(),
                     function_kind(function.is_const),
                     false,
+                    parameters_variadic(function.typed_parameters),
                     callable_type_parameters(value.symbol_name),
                     parameter_types(function.typed_parameters),
                     selected_return_type(
@@ -187,6 +241,7 @@ local_method_payload(
                     method.parameters.length() + 1,
                     "method",
                     method.receiver.is_mutable,
+                    parameters_variadic(method.parameters),
                     callable_type_parameters(value.symbol_name),
                     [parameter_type(method.receiver) | parameter_types(method.parameters)],
                     selected_return_type(method.return_type.valid, method.return_type.syntax.text),
@@ -220,7 +275,9 @@ payload_type(value: String): Option[String] ->
         true -> let colon = Delimited.top_level_byte(text, 58);
         if {
             colon < 0 -> Some(text);
-            true -> Some(String.trim(text.utf8_slice(colon + 1, text.byte_size() - colon - 1)))
+            true -> Some(
+                String.trim(String.utf8_slice(text, colon + 1, String.byte_size(text) - colon - 1)),
+            )
         }
     }.
 
@@ -241,12 +298,21 @@ type_constructor_parameter_types(value: TypeDeclarationSyntax): List[Option[Stri
         if {
             not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[Option[String]]();
             true -> type_payload_parameter_types(
-                Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44),
+                Delimited.split_top_level(
+                    String.utf8_slice(text, 1, String.byte_size(text) - 2),
+                    44,
+                ),
             )
         }
     }.
 
 type_constructor_name(value: TypeDeclarationSyntax): String ->
+    if {
+        value.type_parameters == [] -> value.name;
+        true -> String.concat([value.name, "[", String.join(value.type_parameters, ", "), "]"])
+    }.
+
+struct_constructor_name(value: StructSyntax): String ->
     if {
         value.type_parameters == [] -> value.name;
         true -> String.concat([value.name, "[", String.join(value.type_parameters, ", "), "]"])
@@ -311,7 +377,7 @@ local_type_payload(
     declarations: List[BackendDeclaration],
 ): List[CallableDeclaration] ->
     case payload {
-        TypePayload(value) where record_type_alias(value) ->
+        TypePayload(value) where record_type_alias(value) or type_owner_name(value.name, declarations) != None ->
             let parameters = type_constructor_parameter_types(value);
             [
                 callable(
@@ -319,6 +385,7 @@ local_type_payload(
                     value.name,
                     parameters.length(),
                     "constructor",
+                    false,
                     false,
                     value.type_parameters,
                     parameters,
@@ -339,6 +406,213 @@ struct_parameter_types(values: List[StructFieldSyntax]): List[Option[String]] ->
     case values {
         [] -> List[Option[String]]();
         [value | rest] -> [struct_parameter_type(value) | struct_parameter_types(rest)]
+    }.
+
+parameter_type_append(
+    left: List[Option[String]],
+    right: List[Option[String]],
+): List[Option[String]] ->
+    case left {
+        [] -> right;
+        [value | rest] -> [value | parameter_type_append(rest, right)]
+    }.
+
+last_string(values: List[String], current: String): String ->
+    case values {
+        [] -> current;
+        [value | rest] -> last_string(rest, value)
+    }.
+
+include_names(source: String): List[String] ->
+    let open = Delimited.top_level_byte(source, 123);
+    if {
+        open < 0 -> List[String]();
+        true -> let header = String.trim(String.utf8_slice(source, 0, open));
+        case String.split(header, " includes ") {
+            [_only] -> List[String]();
+            [_prefix | names] ->
+                trimmed_strings(Delimited.split_top_level(last_string(names, ""), 44));
+            _ -> List[String]()
+        }
+    }.
+
+contains_name(name: String, values: List[String]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] -> value == name or contains_name(name, rest)
+    }.
+
+exported_field_parameter_types(values: List[ExportedStructField]): List[Option[String]] ->
+    case values {
+        [] -> List[Option[String]]();
+        [value | rest] -> [value.type_name | exported_field_parameter_types(rest)]
+    }.
+
+import_candidate_exposes(module_name: String, symbol_name: String, value: ImportSyntax): Bool ->
+    if {
+        value.module_name == module_name -> not value.is_selected or selected_item(symbol_name, value.items);
+        value.is_selected and selected_submodule(module_name, value.module_name, value.items) -> true;
+        true -> value.module_name == String.concat([module_name, ".", symbol_name])
+    }.
+
+imports_expose(module_name: String, symbol_name: String, values: List[ImportSyntax]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            import_candidate_exposes(module_name, symbol_name, value)
+                or imports_expose(module_name, symbol_name, rest)
+    }.
+
+interface_struct_parameter_types(
+    name: String,
+    values: List[ExportedSymbol],
+): Option[List[Option[String]]] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            if {
+                callable_name(value.name) == name and value.class == StructDeclaration -> Some(exported_field_parameter_types(value.record_fields));
+                true -> interface_struct_parameter_types(name, rest)
+            }
+    }.
+
+imported_struct_parameter_types(
+    name: String,
+    values: List[ModuleInterface],
+    imports: Map[String, List[ImportSyntax]],
+): Option[List[Option[String]]] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            case imports.get(value.module_name) {
+                Some(candidates) where imports_expose(value.module_name, name, candidates) ->
+                    case interface_struct_parameter_types(name, value.symbols) {
+                        Some(fields) -> Some(fields);
+                        None -> imported_struct_parameter_types(name, rest, imports)
+                    };
+                _ -> imported_struct_parameter_types(name, rest, imports)
+            }
+    }.
+
+complete_struct_parameter_types(
+    value: StructSyntax,
+    source: String,
+    declarations: List[BackendDeclaration],
+    interfaces: List[ModuleInterface],
+    imports: Map[String, List[ImportSyntax]],
+    seen: List[String],
+): List[Option[String]] ->
+    parameter_type_append(
+        included_parameter_types(include_names(source), declarations, interfaces, imports, seen),
+        struct_parameter_types(value.fields),
+    ).
+
+local_struct_parameter_types(
+    name: String,
+    values: List[BackendDeclaration],
+    declarations: List[BackendDeclaration],
+    interfaces: List[ModuleInterface],
+    imports: Map[String, List[ImportSyntax]],
+    seen: List[String],
+): Option[List[Option[String]]] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            case value.payload {
+                StructPayload(structure) where structure.valid and structure.name == name ->
+                    Some(
+                        complete_struct_parameter_types(
+                            structure,
+                            value.source_text,
+                            declarations,
+                            interfaces,
+                            imports,
+                            [name | seen],
+                        ),
+                    );
+                _ ->
+                    local_struct_parameter_types(
+                        name,
+                        rest,
+                        declarations,
+                        interfaces,
+                        imports,
+                        seen,
+                    )
+            }
+    }.
+
+parent_struct_parameter_types(
+    name: String,
+    declarations: List[BackendDeclaration],
+    interfaces: List[ModuleInterface],
+    imports: Map[String, List[ImportSyntax]],
+    seen: List[String],
+): List[Option[String]] ->
+    if {
+        contains_name(name, seen) -> List[Option[String]]();
+        true -> case local_struct_parameter_types(name, declarations, declarations, interfaces, imports, seen) {
+            Some(fields) -> fields;
+            None ->
+                case imported_struct_parameter_types(name, interfaces, imports) {
+                    Some(fields) -> fields;
+                    None -> List[Option[String]]()
+                }
+        }
+    }.
+
+included_parameter_types(
+    values: List[String],
+    declarations: List[BackendDeclaration],
+    interfaces: List[ModuleInterface],
+    imports: Map[String, List[ImportSyntax]],
+    seen: List[String],
+): List[Option[String]] ->
+    case values {
+        [] -> List[Option[String]]();
+        [value | rest] ->
+            parameter_type_append(
+                parent_struct_parameter_types(value, declarations, interfaces, imports, seen),
+                included_parameter_types(rest, declarations, interfaces, imports, seen),
+            )
+    }.
+
+included_struct_callables(
+    module_name: String,
+    values: List[BackendDeclaration],
+    declarations: List[BackendDeclaration],
+    interfaces: List[ModuleInterface],
+    imports: Map[String, List[ImportSyntax]],
+): List[CallableDeclaration] ->
+    case values {
+        [] -> List[CallableDeclaration]();
+        [value | rest] ->
+            case value.payload {
+                StructPayload(structure) where structure.valid and include_names(value.source_text) != [] ->
+                    let parameters =
+                        complete_struct_parameter_types(
+                            structure,
+                            value.source_text,
+                            declarations,
+                            interfaces,
+                            imports,
+                            [structure.name],
+                        );
+                    [callable(
+    module_name,
+    structure.name,
+    parameters.length(),
+    "constructor",
+    false,
+    false,
+    structure.type_parameters,
+    parameters,
+    Some(struct_constructor_name(structure)),
+    declaration_offset(value),
+) | included_struct_callables(module_name, rest, declarations, interfaces, imports)];
+                _ ->
+                    included_struct_callables(module_name, rest, declarations, interfaces, imports)
+            }
     }.
 
 constructor_clause_has_arity(values: List[ConstructorClauseSyntax], arity: Int): Bool ->
@@ -374,6 +648,7 @@ local_struct_payload(
         StructPayload(value) where value.valid ->
             let parameters = struct_parameter_types(value.fields);
             if {
+                include_names(declaration.source_text) != [] -> List[CallableDeclaration]();
                 explicit_constructor_has_arity(value.name, parameters.length(), declarations) -> List[CallableDeclaration]();
                 true -> [
                     callable(
@@ -382,9 +657,10 @@ local_struct_payload(
                         parameters.length(),
                         "constructor",
                         false,
-                        callable_type_parameters(declaration.symbol_name),
+                        false,
+                        value.type_parameters,
                         parameters,
-                        Some(declaration.symbol_name),
+                        Some(struct_constructor_name(value)),
                         declaration_offset(declaration),
                     ),
                 ]
@@ -407,6 +683,7 @@ trait_method_callables(
     value.parameters.length(),
     "method",
     false,
+    parameters_variadic(value.parameters),
     type_parameters,
     parameter_types(value.parameters),
     selected_return_type(value.return_type.valid, value.return_type.syntax.text),
@@ -493,12 +770,23 @@ is_constructor_callable_class(value: DeclarationClass): Bool ->
 
 is_callable_symbol(value: ExportedSymbol): Bool ->
     value.owner == None and is_callable_class(value.class)
-        or value.owner != None and value.class == TypeDeclaration and value.arity > 0.
+        or value.owner != None
+    and (value.class == MethodDeclaration
+    or value.class == TraitImplDeclaration
+    or value.class == TypeDeclaration and value.arity > 0).
 
 class_kind(value: DeclarationClass): String ->
     case value {
         ConstFunctionDeclaration -> "const-function";
+        TraitImplDeclaration -> "method";
         _ -> method_class_kind(value)
+    }.
+
+interface_callable_kind(value: ExportedSymbol): String ->
+    if {
+        value.class == TraitImplDeclaration -> "trait-impl-method";
+        value.class == MethodDeclaration and value.owner != None -> "trait-method";
+        true -> class_kind(value.class)
     }.
 
 method_class_kind(value: DeclarationClass): String ->
@@ -509,7 +797,7 @@ method_class_kind(value: DeclarationClass): String ->
 
 constructor_class_kind(value: DeclarationClass): String ->
     case value {
-        ConstructorDeclaration -> "constructor";
+        ConstructorDeclaration -> "constructor-function";
         TypeDeclaration -> "constructor";
         _ -> "function"
     }.
@@ -535,12 +823,90 @@ interface_callable(module_name: String, value: ExportedSymbol): CallableDeclarat
         module_name,
         callable_name(value.name),
         value.arity,
-        class_kind(value.class),
+        interface_callable_kind(value),
         value.receiver_mutable,
+        value.variadic,
         value.type_parameters,
         value.parameter_types,
         value.return_type,
         value.span.start_byte,
+    ).
+
+append_type_parameters(left: List[String], right: List[String]): List[String] ->
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append_type_parameters(rest, right)]
+    }.
+
+owner_type_parameters(owner: Option[String], symbols: List[ExportedSymbol]): List[String] ->
+    case owner {
+        None -> List[String]();
+        Some(name) ->
+            case symbols {
+                [] -> List[String]();
+                [value | rest] ->
+                    if {
+                        callable_name(value.name) == callable_name(name) -> value.type_parameters;
+                        true -> owner_type_parameters(owner, rest)
+                    }
+            }
+    }.
+
+index_owner_type_parameters(
+    values: List[ExportedSymbol],
+    index: Map[String, List[String]],
+): Map[String, List[String]] ->
+    case values {
+        [] -> index;
+        [value | rest] ->
+            let name = callable_name(value.name);
+            if {
+                index.get(name) != None -> index_owner_type_parameters(rest, index);
+                true -> let _inserted = index.put(name, value.type_parameters);
+                index_owner_type_parameters(rest, index)
+            }
+    }.
+
+indexed_owner_type_parameters(
+    owner: Option[String],
+    index: Map[String, List[String]],
+): List[String] ->
+    when {
+        Some(name) <- owner;
+        Some(values) <- index.get(callable_name(name))
+    } else {
+        _ -> List[String]()
+    };
+    values.
+
+interface_callable_with_symbols(
+    module_name: String,
+    owner_module: String,
+    value: ExportedSymbol,
+    owner_types: Map[String, List[String]],
+): CallableDeclaration ->
+    let type_parameters =
+        if {
+            value.class == TraitImplDeclaration -> value.type_parameters;
+            true -> append_type_parameters(
+                indexed_owner_type_parameters(value.owner, owner_types),
+                value.type_parameters,
+            )
+        };
+    owned_callable(
+        callable(
+            module_name,
+            callable_name(value.name),
+            value.arity,
+            interface_callable_kind(value),
+            value.receiver_mutable,
+            value.variadic,
+            type_parameters,
+            value.parameter_types,
+            value.return_type,
+            value.span.start_byte,
+        ),
+        owner_module,
     ).
 
 interface_symbols_at(
@@ -554,13 +920,44 @@ interface_symbols_at(
             interface_symbols_at(module_name, rest, interface_output(module_name, value, output))
     }.
 
+contains_callable(expected: CallableDeclaration, values: List[CallableDeclaration]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] -> value == expected or contains_callable(expected, rest)
+    }.
+
+prepend_callable(
+    value: CallableDeclaration,
+    output: List[CallableDeclaration],
+): List[CallableDeclaration] ->
+    if {
+        contains_callable(value, output) -> output;
+        true -> [value | output]
+    }.
+
+prepend_indexed_callable(
+    value: CallableDeclaration,
+    output: IndexedCallableOutput,
+): IndexedCallableOutput ->
+    let matching =
+        case output.by_name.get(value.name) {
+            None -> List[CallableDeclaration]();
+            Some(values) -> values
+        };
+    if {
+        contains_callable(value, matching) -> output;
+        true -> let by_name = output.by_name;
+        let _inserted = by_name.put(value.name, [value | matching]);
+        IndexedCallableOutput([value | output.values], by_name)
+    }.
+
 interface_output(
     module_name: String,
     value: ExportedSymbol,
     output: List[CallableDeclaration],
 ): List[CallableDeclaration] ->
     if {
-        is_callable_symbol(value) -> [interface_callable(module_name, value) | output];
+        is_callable_symbol(value) -> prepend_callable(interface_callable(module_name, value), output);
         true -> output
     }.
 
@@ -570,12 +967,65 @@ selected_item(name: String, values: List[ImportItemSyntax]): Bool ->
         [value | rest] -> value.name == name or selected_item(name, rest)
     }.
 
-import_exposes_symbol(value: ImportSyntax, symbol: ExportedSymbol): Bool ->
-    not value.is_selected or selected_item(callable_name(symbol.name), value.items).
+selected_owner(owner: Option[String], values: List[ImportItemSyntax]): Bool ->
+    case owner {
+        None -> false;
+        Some(name) -> selected_item(callable_name(name), values)
+    }.
 
-import_visibility(value: ImportSyntax, module_name: String): String ->
+import_exposes_symbol(value: ImportSyntax, symbol: ExportedSymbol): Bool ->
+    not value.is_selected
+        or selected_item(callable_name(symbol.name), value.items)
+        or selected_owner(symbol.owner, value.items).
+
+module_leaf(value: String): String ->
+    case String.split(value, ".") {
+        [] -> value;
+        [name] -> name;
+        [_head | rest] -> module_leaf(String.join(rest, "."))
+    }.
+
+same_named_module_constructor(module_name: String, symbol: ExportedSymbol): Bool ->
+    symbol.class == ConstructorDeclaration
+        and callable_name(symbol.name) == module_leaf(module_name).
+
+submodule_import_visibility(module_name: String, symbol: ExportedSymbol): String ->
     if {
-        value.is_selected -> "";
+        same_named_module_constructor(module_name, symbol) -> "";
+        true -> module_name
+    }.
+
+submodule_interface_symbols_at(
+    module_name: String,
+    values: List[ExportedSymbol],
+    owner_types: Map[String, List[String]],
+    output: IndexedCallableOutput,
+): IndexedCallableOutput ->
+    case values {
+        [] -> output;
+        [value | rest] ->
+            if {
+                is_callable_symbol(value) and value.owner == None -> submodule_interface_symbols_at(
+                    module_name,
+                    rest,
+                    owner_types,
+                    prepend_indexed_callable(
+                        interface_callable_with_symbols(
+                            submodule_import_visibility(module_name, value),
+                            module_name,
+                            value,
+                            owner_types,
+                        ),
+                        output,
+                    ),
+                );
+                true -> submodule_interface_symbols_at(module_name, rest, owner_types, output)
+            }
+    }.
+
+import_visibility(value: ImportSyntax, module_name: String, symbol: ExportedSymbol): String ->
+    if {
+        value.is_selected or same_named_module_constructor(module_name, symbol) -> "";
         true -> module_name
     }.
 
@@ -593,15 +1043,19 @@ direct_import_symbols_at(
     imported_name: String,
     module_name: String,
     values: List[ExportedSymbol],
-    output: List[CallableDeclaration],
-): List[CallableDeclaration] ->
+    owner_types: Map[String, List[String]],
+    output: IndexedCallableOutput,
+): IndexedCallableOutput ->
     case values {
         [] -> output;
         [value | rest] ->
             if {
                 imported_name == append(module_name, append(".", callable_name(value.name)))
-                    and is_callable_symbol(value) -> [interface_callable("", value) | output];
-                true -> direct_import_symbols_at(imported_name, module_name, rest, output)
+                    and is_callable_symbol(value) -> prepend_indexed_callable(
+                    interface_callable_with_symbols("", module_name, value, owner_types),
+                    output,
+                );
+                true -> direct_import_symbols_at(imported_name, module_name, rest, owner_types, output)
             }
     }.
 
@@ -612,8 +1066,9 @@ imported_interface_symbols_at(
     imported: ImportSyntax,
     module_name: String,
     values: List[ExportedSymbol],
-    output: List[CallableDeclaration],
-): List[CallableDeclaration] ->
+    owner_types: Map[String, List[String]],
+    output: IndexedCallableOutput,
+): IndexedCallableOutput ->
     case values {
         [] -> output;
         [value | rest] ->
@@ -622,76 +1077,245 @@ imported_interface_symbols_at(
                     imported,
                     module_name,
                     rest,
-                    [interface_callable(import_visibility(imported, module_name), value) | output],
+                    owner_types,
+                    prepend_indexed_callable(
+                        interface_callable_with_symbols(
+                            import_visibility(imported, module_name, value),
+                            module_name,
+                            value,
+                            owner_types,
+                        ),
+                        output,
+                    ),
                 );
-                true -> imported_interface_symbols_at(imported, module_name, rest, output)
+                true -> imported_interface_symbols_at(imported, module_name, rest, owner_types, output)
             }
     }.
 
-interface_import_at(
+interface_imports_at(
     module_name: String,
     symbols: List[ExportedSymbol],
-    values: List[BackendDeclaration],
-    output: List[CallableDeclaration],
-): List[CallableDeclaration] ->
+    owner_types: Map[String, List[String]],
+    values: List[ImportSyntax],
+    output: IndexedCallableOutput,
+): IndexedCallableOutput ->
     case values {
         [] -> output;
-        [value | rest] ->
-            case value.payload {
-                ImportPayload(imported) ->
-                    if {
-                        imported.valid and imported.module_name == module_name -> imported_interface_symbols_at(imported, module_name, symbols, output);
-                        imported.valid
-                            and imported.is_selected
-                            and selected_submodule(module_name, imported.module_name, imported.items) -> interface_symbols_at(module_name, symbols, output);
-                        imported.valid and direct_symbol_import(imported.module_name, module_name) -> direct_import_symbols_at(imported.module_name, module_name, symbols, output);
-                        true -> interface_import_at(module_name, symbols, rest, output)
-                    };
-                _ -> interface_import_at(module_name, symbols, rest, output)
-            }
+        [imported | rest] ->
+            let included =
+                if {
+                    imported.is_type -> output;
+                    imported.module_name == module_name -> imported_interface_symbols_at(
+                        imported,
+                        module_name,
+                        symbols,
+                        owner_types,
+                        output,
+                    );
+                    imported.is_selected
+                        and selected_submodule(module_name, imported.module_name, imported.items) -> submodule_interface_symbols_at(module_name, symbols, owner_types, output);
+                    direct_symbol_import(imported.module_name, module_name) -> direct_import_symbols_at(
+                        imported.module_name,
+                        module_name,
+                        symbols,
+                        owner_types,
+                        output,
+                    );
+                    true -> output
+                };
+            interface_imports_at(module_name, symbols, owner_types, rest, included)
     }.
 
-interfaces_at(
-    values: List[ModuleInterface],
-    imports: List[BackendDeclaration],
-    output: List[CallableDeclaration],
-): List[CallableDeclaration] ->
+previous_dot(value: String, index: Int): Int ->
+    if {
+        index <= 0 -> -1;
+        String.utf8_byte_at(value, index - 1) == 46 -> index - 1;
+        true -> previous_dot(value, index - 1)
+    }.
+
+parent_module(value: String): String ->
+    let dot = previous_dot(value, String.byte_size(value));
+    if {
+        dot < 0 -> "";
+        true -> String.utf8_slice(value, 0, dot)
+    }.
+
+append_import(values: List[ImportSyntax], value: ImportSyntax): List[ImportSyntax] ->
     case values {
-        [] -> output;
+        [] -> [value];
+        [current | rest] -> [current | append_import(rest, value)]
+    }.
+
+index_import_key(
+    index: Map[String, List[ImportSyntax]],
+    key: String,
+    imported: ImportSyntax,
+): Map[String, List[ImportSyntax]] ->
+    if {
+        key == "" -> index;
+        true -> let current =
+            case index.get(key) {
+                Some(values) -> values;
+                None -> List[ImportSyntax]()
+            };
+        let _inserted = index.put(key, append_import(current, imported));
+        index
+    }.
+
+index_import_prefixes(
+    index: Map[String, List[ImportSyntax]],
+    module_name: String,
+    imported: ImportSyntax,
+): Map[String, List[ImportSyntax]] ->
+    if {
+        module_name == "" -> index;
+        true -> index_import_prefixes(
+            index_import_key(index, module_name, imported),
+            parent_module(module_name),
+            imported,
+        )
+    }.
+
+index_selected_imports(
+    index: Map[String, List[ImportSyntax]],
+    parent: String,
+    values: List[ImportItemSyntax],
+    imported: ImportSyntax,
+): Map[String, List[ImportSyntax]] ->
+    case values {
+        [] -> index;
         [value | rest] ->
-            interfaces_at(
+            index_selected_imports(
+                index_import_key(index, append(parent, append(".", value.name)), imported),
+                parent,
                 rest,
-                imports,
-                interface_import_at(value.module_name, value.symbols, imports, output),
+                imported,
             )
     }.
 
+index_import(
+    index: Map[String, List[ImportSyntax]],
+    imported: ImportSyntax,
+): Map[String, List[ImportSyntax]] ->
+    let prefixed = index_import_prefixes(index, imported.module_name, imported);
+    if {
+        imported.is_selected -> index_selected_imports(prefixed, imported.module_name, imported.items, imported);
+        true -> prefixed
+    }.
+
+import_index_at(
+    values: List[BackendDeclaration],
+    index: Map[String, List[ImportSyntax]],
+): Map[String, List[ImportSyntax]] ->
+    case values {
+        [] -> index;
+        [value | rest] ->
+            case value.payload {
+                ImportPayload(imported) where imported.valid ->
+                    import_index_at(rest, index_import(index, imported));
+                _ -> import_index_at(rest, index)
+            }
+    }.
+
+import_index(values: List[BackendDeclaration]): Map[String, List[ImportSyntax]] ->
+    import_index_at(values, Map[String, List[ImportSyntax]]()).
+
+interfaces_at(
+    values: List[ModuleInterface],
+    imports: Map[String, List[ImportSyntax]],
+    output: IndexedCallableOutput,
+): IndexedCallableOutput ->
+    case values {
+        [] -> output;
+        [value | rest] ->
+            case imports.get(value.module_name) {
+                Some(candidates) ->
+                    let owner_types = index_owner_type_parameters(value.symbols, Map[String, List[String]]());
+                    interfaces_at(
+                        rest,
+                        imports,
+                        interface_imports_at(
+                            value.module_name,
+                            value.symbols,
+                            owner_types,
+                            candidates,
+                            output,
+                        ),
+                    );
+                None -> interfaces_at(rest, imports, output)
+            }
+    }.
+
 pub local(current_module: BackendModule): List[CallableDeclaration] ->
-    reverse(
-        local_at(
+    let imports = import_index(current_module.declarations);
+    prepend_all(
+        included_struct_callables(
             current_module.module_name,
             current_module.declarations,
             current_module.declarations,
-            List[CallableDeclaration](),
-        ),
-    ).
-
-pub build(
-    current_module: BackendModule,
-    imported_interfaces: List[ModuleInterface],
-): List[CallableDeclaration] ->
-    prepend_all(
-        local_at(
-            "",
-            current_module.declarations,
-            current_module.declarations,
-            List[CallableDeclaration](),
+            List[ModuleInterface](),
+            imports,
         ),
         reverse(
-            interfaces_at(
-                imported_interfaces,
+            local_at(
+                current_module.module_name,
+                current_module.declarations,
                 current_module.declarations,
                 List[CallableDeclaration](),
             ),
         ),
     ).
+
+build_profiled(
+    current_module: BackendModule,
+    imported_interfaces: List[ModuleInterface],
+    profile: Bool,
+): List[CallableDeclaration] ->
+    let imports = import_index(current_module.declarations);
+    let _imports_reported = report_catalog_stage(profile, "callable-catalog:imports");
+    let imported =
+        interfaces_at(
+            imported_interfaces,
+            imports,
+            IndexedCallableOutput(
+                List[CallableDeclaration](),
+                Map[String, List[CallableDeclaration]](),
+            ),
+        );
+    let _interfaces_reported = report_catalog_stage(profile, "callable-catalog:interfaces");
+    let included =
+        owned_callables(
+            included_struct_callables(
+                "",
+                current_module.declarations,
+                current_module.declarations,
+                imported_interfaces,
+                imports,
+            ),
+            current_module.module_name,
+        );
+    let _included_reported = report_catalog_stage(profile, "callable-catalog:included-structs");
+    let local_declarations =
+        owned_callables(
+            local_at(
+                "",
+                current_module.declarations,
+                current_module.declarations,
+                List[CallableDeclaration](),
+            ),
+            current_module.module_name,
+        );
+    let _local_reported = report_catalog_stage(profile, "callable-catalog:local");
+    prepend_all(included, prepend_all(local_declarations, reverse(imported.values))).
+
+pub build(
+    current_module: BackendModule,
+    imported_interfaces: List[ModuleInterface],
+): List[CallableDeclaration] ->
+    build_profiled(current_module, imported_interfaces, false).
+
+pub build_profile(
+    current_module: BackendModule,
+    imported_interfaces: List[ModuleInterface],
+): List[CallableDeclaration] ->
+    build_profiled(current_module, imported_interfaces, true).

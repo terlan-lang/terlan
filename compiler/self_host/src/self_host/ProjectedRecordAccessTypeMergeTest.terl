@@ -1,77 +1,228 @@
-/** Declaration-authoritative record access typing contracts. */
+/**
+ * Declaration-authoritative record access typing contracts.
+ */
 module self_host.ProjectedRecordAccessTypeMergeTest.
 
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
-import self_host.ProjectedRecordAccessTypeMerge.
 import self_host.ProjectedRecordAccessTypeMerge.{RecordFieldType, RecordLayoutType}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedLocalSemantic, ProjectedRecordAccessTypeMerge}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
+import std.core.String.
 
-record_access(field: String): ProjectedExpressionNode -> ProjectedExpressionNode(
-    "record-access",
-    field,
-    10,
-    23,
-    [
-        ProjectedExpressionNode("identifier", "point", 10, 15, []),
-        ProjectedExpressionNode("identifier", "Point", 16, 21, []),
-        ProjectedExpressionNode("identifier", field, 22, 23, []),
-    ],
-).
+import type self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 
-layouts(): List[RecordLayoutType] -> [RecordLayoutType(
-    "Point",
-    "sample.Geometry.Point",
-    [RecordFieldType("x", Some("Int"))],
-)].
+record_access_for(type_name: String, field: String): ProjectedExpressionNode ->
+    ProjectedExpressionNode(
+        "record-access",
+        field,
+        10,
+        23,
+        [
+            ProjectedExpressionNode("identifier", "point", 10, 15, []),
+            ProjectedExpressionNode("identifier", type_name, 16, 21, []),
+            ProjectedExpressionNode("identifier", field, 22, 23, []),
+        ],
+    ).
+
+record_access(field: String): ProjectedExpressionNode ->
+    record_access_for("Point", field).
+
+dot_access(field: String): ProjectedExpressionNode ->
+    ProjectedExpressionNode(
+        "field",
+        field,
+        10,
+        23,
+        [ProjectedExpressionNode("identifier", "point", 10, 15, [])],
+    ).
+
+layouts(): List[RecordLayoutType] ->
+    [RecordLayoutType("Point", "sample.Geometry.Point", [RecordFieldType("x", Some("Int"))])].
 
 @test
 pub field_type_replaces_only_the_record_access_fact(): Bool ->
-    let merged = ProjectedRecordAccessTypeMerge.merge_expression(
-        TypeConstraintResolution(
-            [
-                InferredTypeFact(0, None, 10),
-                InferredTypeFact(1, Some("Point"), 10),
-            ],
-            [],
-        ),
-        record_access("x"),
-        layouts(),
-    );
+    let merged =
+        ProjectedRecordAccessTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [InferredTypeFact(0, None, 10), InferredTypeFact(1, Some("Point"), 10)],
+                [],
+            ),
+            record_access("x"),
+            layouts(),
+        );
     case merged.facts {
-        [access, receiver] -> access.type_name == Some("Int")
-            and receiver.type_name == Some("Point")
-            and merged.diagnostics == [];
+        [access, receiver] ->
+            access.type_name == Some("Int")
+                and receiver.type_name == Some("Point")
+                and merged.diagnostics == [];
         _ -> false
     }.
 
 @test
-pub field_type_is_created_when_the_generic_solver_has_no_access_fact(): Bool ->
-    let merged = ProjectedRecordAccessTypeMerge.merge_expression(
-        TypeConstraintResolution(
-            [InferredTypeFact(1, Some("Point"), 10)],
-            [],
-        ),
-        record_access("x"),
-        layouts(),
-    );
+pub dot_field_type_replaces_receiver_propagation(): Bool ->
+    let merged =
+        ProjectedRecordAccessTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [InferredTypeFact(0, Some("Point"), 10), InferredTypeFact(1, Some("Point"), 10)],
+                [],
+            ),
+            dot_access("x"),
+            layouts(),
+        );
     case merged.facts {
-        [receiver, access] -> receiver.node_id == 1
-            and receiver.type_name == Some("Point")
-            and access.node_id == 0
-            and access.type_name == Some("Int")
-            and merged.diagnostics == [];
+        [access, receiver] ->
+            access.type_name == Some("Int")
+                and receiver.type_name == Some("Point")
+                and merged.diagnostics == [];
+        _ -> false
+    }.
+
+has_fact_at(values: List[InferredTypeFact], byte_offset: Int, type_name: String): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            value.byte_offset == byte_offset and value.type_name == Some(type_name)
+                or has_fact_at(rest, byte_offset, type_name)
+    }.
+
+@test
+pub full_pipeline_dot_field_retains_declared_type(): Bool ->
+    let prefix =
+        String.concat(
+            [
+                "module demo.GenericRecordArgument.\n",
+                "import std.collections.List.\n",
+                "pub struct Box { values: List[Int] }.\n",
+                "length[T](values: List[T]): Int -> 0.\n",
+                "pub run(box: Box): Int -> length(",
+            ],
+        );
+    let source = String.concat([prefix, "box.values).\n"]);
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let local = ProjectedLocalSemantic.analyze_frontend(frontend, List[ModuleInterface]());
+    has_fact_at(local.types.facts, String.byte_size(prefix), "List[Int]").
+
+@test
+pub full_pipeline_explicit_record_field_retains_declared_type(): Bool ->
+    let prefix =
+        String.concat(
+            [
+                "module demo.ExplicitRecordAccess.\n",
+                "pub struct Person { name: String }.\n",
+                "pub run(person: Person): String -> ",
+            ],
+        );
+    let source = String.concat([prefix, "person#Person.name.\n"]);
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let local = ProjectedLocalSemantic.analyze_frontend(frontend, List[ModuleInterface]());
+    has_fact_at(local.types.facts, String.byte_size(prefix), "String").
+
+@test
+pub field_type_is_created_when_the_generic_solver_has_no_access_fact(): Bool ->
+    let merged =
+        ProjectedRecordAccessTypeMerge.merge_expression(
+            TypeConstraintResolution([InferredTypeFact(1, Some("Point"), 10)], []),
+            record_access("x"),
+            layouts(),
+        );
+    case merged.facts {
+        [receiver, access] ->
+            receiver.node_id == 1
+                and receiver.type_name == Some("Point")
+                and access.node_id == 0
+                and access.type_name == Some("Int")
+                and merged.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub generic_field_type_is_instantiated_from_the_receiver(): Bool ->
+    let merged =
+        ProjectedRecordAccessTypeMerge.merge_expression(
+            TypeConstraintResolution(
+                [InferredTypeFact(0, None, 10), InferredTypeFact(1, Some("Box[String]"), 10)],
+                [],
+            ),
+            record_access_for("Box[String]", "value"),
+            [
+                RecordLayoutType(
+                    "Box",
+                    "sample.Box",
+                    [RecordFieldType("value", Some("T"))],
+                    ["T"],
+                    [],
+                ),
+            ],
+        );
+    case merged.facts {
+        [access, receiver] ->
+            access.type_name == Some("String")
+                and receiver.type_name == Some("Box[String]")
+                and merged.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub field_resolution_skips_same_named_layouts_without_the_field(): Bool ->
+    let merged =
+        ProjectedRecordAccessTypeMerge.merge_expression(
+            TypeConstraintResolution([InferredTypeFact(0, None, 10)], []),
+            record_access("x"),
+            [
+                RecordLayoutType(
+                    "Point",
+                    "unrelated.Point",
+                    [RecordFieldType("name", Some("String"))],
+                ),
+                RecordLayoutType(
+                    "Point",
+                    "sample.Geometry.Point",
+                    [RecordFieldType("x", Some("Int"))],
+                ),
+            ],
+        );
+    case merged.facts {
+        [access] -> access.type_name == Some("Int") and merged.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub included_record_fields_are_resolved_transitively(): Bool ->
+    let merged =
+        ProjectedRecordAccessTypeMerge.merge_expression(
+            TypeConstraintResolution([InferredTypeFact(0, None, 10)], []),
+            record_access_for("FileError", "message"),
+            [
+                RecordLayoutType(
+                    "FileError",
+                    "std.io.File.FileError",
+                    [RecordFieldType("path", Some("String"))],
+                    ["Error"],
+                ),
+                RecordLayoutType(
+                    "Error",
+                    "std.core.Error.Error",
+                    [RecordFieldType("message", Some("String"))],
+                ),
+            ],
+        );
+    case merged.facts {
+        [access] -> access.type_name == Some("String") and merged.diagnostics == [];
         _ -> false
     }.
 
 @test
 pub unknown_field_is_a_type_diagnostic(): Bool ->
-    let merged = ProjectedRecordAccessTypeMerge.merge_expression(
-        TypeConstraintResolution([InferredTypeFact(0, None, 10)], []),
-        record_access("missing"),
-        layouts(),
-    );
+    let merged =
+        ProjectedRecordAccessTypeMerge.merge_expression(
+            TypeConstraintResolution([InferredTypeFact(0, None, 10)], []),
+            record_access("missing"),
+            layouts(),
+        );
     case merged.diagnostics {
         [diagnostic] -> diagnostic.code == "unknown-record-field";
         _ -> false
@@ -79,15 +230,18 @@ pub unknown_field_is_a_type_diagnostic(): Bool ->
 
 @test
 pub private_fields_require_private_spelling(): Bool ->
-    let merged = ProjectedRecordAccessTypeMerge.merge_expression(
-        TypeConstraintResolution([InferredTypeFact(0, None, 10)], []),
-        record_access("secret"),
-        [RecordLayoutType(
-            "Point",
-            "sample.Geometry.Point",
-            [RecordFieldType("secret", Some("String"), true)],
-        )],
-    );
+    let merged =
+        ProjectedRecordAccessTypeMerge.merge_expression(
+            TypeConstraintResolution([InferredTypeFact(0, None, 10)], []),
+            record_access("secret"),
+            [
+                RecordLayoutType(
+                    "Point",
+                    "sample.Geometry.Point",
+                    [RecordFieldType("secret", Some("String"), true)],
+                ),
+            ],
+        );
     case merged.diagnostics {
         [diagnostic] -> diagnostic.code == "record-field-visibility";
         _ -> false

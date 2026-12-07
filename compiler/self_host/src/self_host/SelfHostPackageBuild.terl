@@ -8,6 +8,7 @@ import self_host.SelfHostParallelBackendDriver.{BackendWorkerJob}.
 import self_host.SelfHostParallelInterfaceDriver.{InterfaceWorkerJob}.
 import self_host.{ProjectedInterfaceCatalog, SelfHostPackageCache, SelfHostPackageDependencies, SelfHostParallelBackendProcessDriver, SelfHostParallelInterfaceDriver}.
 import std.collections.List.
+import std.core.Option.Some.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, Int, String, Unit}.
 import std.io.{Directory, File}.
@@ -15,6 +16,7 @@ import std.io.{Directory, File}.
 struct PackageBuildUnit {
     identity: String,
     source: String,
+    source_size: Int,
     interface_output: String,
     backend_output: String,
     diagnostic_output: String,
@@ -23,10 +25,11 @@ struct PackageBuildUnit {
 }.
 
 constructor PackageBuildUnit {
-    (identity: String, source: String, interface_output: String, backend_output: String, diagnostic_output: String, source_identity: String, interface_identity: String): PackageBuildUnit ->
+    (identity: String, source: String, source_size: Int, interface_output: String, backend_output: String, diagnostic_output: String, source_identity: String, interface_identity: String): PackageBuildUnit ->
         PackageBuildUnit {
             identity: identity,
             source: source,
+            source_size: source_size,
             interface_output: interface_output,
             backend_output: backend_output,
             diagnostic_output: diagnostic_output,
@@ -34,6 +37,12 @@ constructor PackageBuildUnit {
             interface_identity: interface_identity,
         }
 }.
+
+source_size(path: String): Int ->
+    case File.read_text(path) {
+        Err(_reason) -> 0;
+        Ok(source) -> source.byte_size()
+    }.
 
 struct BackendBuildUnit {
     unit: PackageBuildUnit,
@@ -71,6 +80,7 @@ units_at(
             [PackageBuildUnit(
     identity,
     source,
+    source_size(source),
     String.concat([output, "/interfaces/", identity, ".interface"]),
     String.concat([output, "/modules/", identity, ".abi1.json"]),
     String.concat([output, "/diagnostics/", identity, ".txt"]),
@@ -110,8 +120,54 @@ interface_jobs(values: List[PackageBuildUnit]): List[InterfaceWorkerJob] ->
         [value | rest] ->
             if {
                 File.exists(value.interface_output) -> interface_jobs(rest);
-                true -> [InterfaceWorkerJob(value.identity, value.source, value.interface_output) | interface_jobs(rest)]
+                true -> [InterfaceWorkerJob(value.identity, value.source, value.interface_output, value.interface_identity) | interface_jobs(rest)]
             }
+    }.
+
+take_interface_jobs(values: List[InterfaceWorkerJob], count: Int): List[InterfaceWorkerJob] ->
+    if {
+        count <= 0 -> List[InterfaceWorkerJob]();
+        true -> case values {
+            [] -> List[InterfaceWorkerJob]();
+            [value | rest] -> [value | take_interface_jobs(rest, count - 1)]
+        }
+    }.
+
+drop_interface_jobs(values: List[InterfaceWorkerJob], count: Int): List[InterfaceWorkerJob] ->
+    if {
+        count <= 0 -> values;
+        true -> case values {
+            [] -> List[InterfaceWorkerJob]();
+            [_ | rest] -> drop_interface_jobs(rest, count - 1)
+        }
+    }.
+
+publish_interface_jobs(values: List[InterfaceWorkerJob], cache: String): Bool ->
+    case values {
+        [] -> true;
+        [value | rest] ->
+            SelfHostPackageCache.publish_interface(cache, value.cache_key, value.output)
+                and publish_interface_jobs(rest, cache)
+    }.
+
+run_interface_jobs(
+    worker_program: String,
+    values: List[InterfaceWorkerJob],
+    worker_limit: Int,
+    cache: String,
+): Bool ->
+    case values {
+        [] -> true;
+        _ ->
+            let wave_width =
+                if {
+                    worker_limit <= 0 -> 1;
+                    true -> worker_limit
+                };
+            let wave = take_interface_jobs(values, wave_width);
+            SelfHostParallelInterfaceDriver.run(worker_program, wave, worker_limit)
+                and publish_interface_jobs(wave, cache)
+                and run_interface_jobs(worker_program, drop_interface_jobs(values, wave_width), worker_limit, cache)
     }.
 
 publish_interfaces(values: List[PackageBuildUnit], cache: String): Bool ->
@@ -145,6 +201,35 @@ valid_backend_units(values: List[BackendBuildUnit]): Bool ->
         [value | rest] -> value.dependency_identity != "" and valid_backend_units(rest)
     }.
 
+@pure
+backend_cache_key(value: BackendBuildUnit, compiler_identity: String): String ->
+    if {
+        value.dependency_identity == "" -> "";
+        true -> SelfHostPackageCache.backend_key(
+            compiler_identity,
+            value.unit.source_identity,
+            value.dependency_identity,
+        )
+    }.
+
+@pure
+backend_cache_manifest(values: List[BackendBuildUnit], compiler_identity: String): String ->
+    case values {
+        [] -> "";
+        [value | rest] ->
+            String.concat(
+                [
+                    value.unit.identity,
+                    "\t",
+                    value.unit.source,
+                    "\t",
+                    backend_cache_key(value, compiler_identity),
+                    "\n",
+                    backend_cache_manifest(rest, compiler_identity),
+                ],
+            )
+    }.
+
 backend_succeeded(value: BackendBuildUnit): Bool ->
     if {
         not File.exists(value.unit.backend_output) -> false;
@@ -158,15 +243,7 @@ prepare_backends(values: List[BackendBuildUnit], compiler_identity: String, cach
     case values {
         [] -> Unit;
         [value | rest] ->
-            let key =
-                if {
-                    value.dependency_identity == "" -> "";
-                    true -> SelfHostPackageCache.backend_key(
-                        compiler_identity,
-                        value.unit.source_identity,
-                        value.dependency_identity,
-                    )
-                };
+            let key = backend_cache_key(value, compiler_identity);
             let _artifact =
                 if {
                     File.exists(value.unit.backend_output) -> File.delete(value.unit.backend_output);
@@ -186,18 +263,38 @@ prepare_backends(values: List[BackendBuildUnit], compiler_identity: String, cach
             prepare_backends(rest, compiler_identity, cache)
     }.
 
-backend_jobs(values: List[BackendBuildUnit]): List[BackendWorkerJob] ->
+backend_jobs(
+    values: List[BackendBuildUnit],
+    compiler_identity: String,
+    cache: String,
+): List[BackendWorkerJob] ->
     case values {
         [] -> List[BackendWorkerJob]();
         [value | rest] ->
             if {
-                File.exists(value.unit.backend_output) -> backend_jobs(rest);
+                File.exists(value.unit.backend_output) -> backend_jobs(rest, compiler_identity, cache);
                 true -> [BackendWorkerJob(
     value.unit.identity,
     value.unit.source,
     value.unit.backend_output,
     value.unit.diagnostic_output,
-) | backend_jobs(rest)]
+    Some(cache),
+    Some(backend_cache_key(value, compiler_identity)),
+) | backend_jobs(rest, compiler_identity, cache)]
+            }
+    }.
+
+@pure
+insert_backend_unit(
+    value: BackendBuildUnit,
+    values: List[BackendBuildUnit],
+): List[BackendBuildUnit] ->
+    case values {
+        [] -> [value];
+        [current | rest] ->
+            if {
+                value.unit.source_size <= current.unit.source_size -> [value | values];
+                true -> [current | insert_backend_unit(value, rest)]
             }
     }.
 
@@ -207,7 +304,7 @@ backend_pending_units(values: List[BackendBuildUnit]): List[BackendBuildUnit] ->
         [value | rest] ->
             if {
                 File.exists(value.unit.backend_output) -> backend_pending_units(rest);
-                true -> [value | backend_pending_units(rest)]
+                true -> insert_backend_unit(value, backend_pending_units(rest))
             }
     }.
 
@@ -235,15 +332,7 @@ publish_backends(values: List[BackendBuildUnit], compiler_identity: String, cach
     case values {
         [] -> true;
         [value | rest] ->
-            let key =
-                if {
-                    value.dependency_identity == "" -> "";
-                    true -> SelfHostPackageCache.backend_key(
-                        compiler_identity,
-                        value.unit.source_identity,
-                        value.dependency_identity,
-                    )
-                };
+            let key = backend_cache_key(value, compiler_identity);
             let current =
                 if {
                     backend_succeeded(value) -> SelfHostPackageCache.publish_backend(cache, key, value.unit.backend_output);
@@ -271,9 +360,7 @@ run_backend_waves(
     case values {
         [] -> true;
         _ ->
-            let wave = take_backend_units(values, worker_limit);
-            let remaining = drop_backend_units(values, worker_limit);
-            let jobs = backend_jobs(wave);
+            let jobs = backend_jobs(values, compiler_identity, cache);
             if {
                 not SelfHostParallelBackendProcessDriver.run(
     worker_program,
@@ -282,16 +369,8 @@ run_backend_waves(
     catalog,
     worker_limit,
 ) -> false;
-                not publish_backends(wave, compiler_identity, cache) -> false;
-                true -> run_backend_waves(
-                    worker_program,
-                    interface_manifest,
-                    remaining,
-                    catalog,
-                    worker_limit,
-                    compiler_identity,
-                    cache,
-                )
+                not publish_backends(values, compiler_identity, cache) -> false;
+                true -> true
             }
     }.
 
@@ -341,9 +420,20 @@ run_backend(
         Err(_reason) -> false;
         Ok(dependencies) ->
             let backend_values = backend_units(values, dependencies);
+            let _cache_directory = Directory.create_all(cache);
+            let indexed =
+                write(
+                    String.concat([cache, "/current-backends.tsv"]),
+                    String.concat(
+                        [
+                            "schema\tterlan.self-host.current-backends/v1\n",
+                            backend_cache_manifest(backend_values, compiler_identity),
+                        ],
+                    ),
+                );
             let _prepared = prepare_backends(backend_values, compiler_identity, cache);
             let pending = backend_pending_units(backend_values);
-            let jobs = backend_jobs(pending);
+            let jobs = backend_jobs(pending, compiler_identity, cache);
             let backend_job_count = List.length(jobs);
             let compiled =
                 if {
@@ -359,7 +449,8 @@ run_backend(
                     )
                 };
             let published =
-                catalog.valid
+                indexed
+                    and catalog.valid
                     and valid_backend_units(backend_values)
                     and compiled
                     and backends_succeeded(backend_values);
@@ -403,7 +494,7 @@ pub run(
                 let jobs = interface_jobs(values);
                 if {
                     not List.is_empty(jobs)
-                        and not SelfHostParallelInterfaceDriver.run(worker_program, jobs, worker_limit) -> false;
+                        and not run_interface_jobs(worker_program, jobs, worker_limit, cache) -> false;
                     not publish_interfaces(values, cache) -> false;
                     not run_backend(
     worker_program,

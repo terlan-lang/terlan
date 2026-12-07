@@ -1,5 +1,72 @@
 use super::*;
 
+pub(super) fn candidate_core_types(candidates: &[Candidate<'_>]) -> HashMap<usize, Arc<CoreType>> {
+    candidates
+        .iter()
+        .enumerate()
+        .filter_map(|(index, candidate)| {
+            super::super::dynamic_return::inferred_dynamic_return_type(candidate.function)
+                .or_else(|| candidate.function.core_return_type.clone())
+                .map(|core_type| (index, Arc::new(core_type)))
+        })
+        .collect()
+}
+
+pub(super) type ModuleLoweringEnvironment = (
+    HashMap<CallIdentity, usize>,
+    HashMap<CallIdentity, NativeType>,
+    super::super::NativeFunctionCoreTypes,
+    HashMap<CallIdentity, NativeCallableShape>,
+    HashSet<(String, usize)>,
+);
+
+pub(super) fn module_lowering_environments<'a>(
+    cores: &[&'a CoreModule],
+    candidate_resolvers: &HashMap<String, HashMap<CallIdentity, usize>>,
+    candidate_to_native: &HashMap<usize, usize>,
+    candidates: &[Candidate<'_>],
+    constructor_layouts: &HashMap<String, super::super::constructors::NativeConstructorLayouts>,
+    core_types: &HashMap<usize, Arc<CoreType>>,
+    suspending: &HashSet<usize>,
+) -> HashMap<&'a str, ModuleLoweringEnvironment> {
+    cores
+        .iter()
+        .map(|core| {
+            let resolver = &candidate_resolvers[&core.module];
+            let constructors = &constructor_layouts[&core.module];
+            (
+                core.module.as_str(),
+                (
+                    native_resolver(resolver, candidate_to_native),
+                    native_function_types(resolver, candidate_to_native, candidates, constructors),
+                    native_function_core_types(resolver, candidate_to_native, core_types),
+                    native_callable_shapes(resolver, candidate_to_native, candidates, constructors),
+                    resolved_names(resolver, suspending),
+                ),
+            )
+        })
+        .collect()
+}
+
+pub(super) fn selected_module_candidate_indices(
+    cores: &[&CoreModule],
+    candidates: &[Candidate<'_>],
+    selected: &[bool],
+) -> Vec<Vec<usize>> {
+    cores
+        .iter()
+        .map(|core| {
+            candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(index, candidate)| {
+                    (selected[index] && candidate.core.module == core.module).then_some(index)
+                })
+                .collect()
+        })
+        .collect()
+}
+
 pub(super) fn native_resolver(
     resolver: &HashMap<CallIdentity, usize>,
     candidate_to_native: &HashMap<usize, usize>,
@@ -33,16 +100,15 @@ pub(super) fn native_function_types(
 pub(super) fn native_function_core_types(
     resolver: &HashMap<CallIdentity, usize>,
     candidate_to_native: &HashMap<usize, usize>,
-    candidates: &[Candidate<'_>],
-) -> HashMap<CallIdentity, CoreType> {
+    candidate_core_types: &HashMap<usize, Arc<CoreType>>,
+) -> super::super::NativeFunctionCoreTypes {
     resolver
         .iter()
         .filter(|(_, candidate)| candidate_to_native.contains_key(candidate))
         .filter_map(|(identity, candidate)| {
-            let function = candidates[*candidate].function;
-            let core_type = super::super::dynamic_return::inferred_dynamic_return_type(function)
-                .or_else(|| function.core_return_type.clone())?;
-            Some((identity.clone(), core_type))
+            candidate_core_types
+                .get(candidate)
+                .map(|core_type| (identity.clone(), Arc::clone(core_type)))
         })
         .collect()
 }

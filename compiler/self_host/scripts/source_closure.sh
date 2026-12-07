@@ -7,11 +7,9 @@ if [[ $# -ne 1 ]]; then
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-TERLC=${TERLC:-$ROOT/target/bootstrap/terlc1/terlc}
-case "$TERLC" in
-    */target/debug/terlc|*/target/bootstrap/terlc0/terlc|target/debug/terlc|target/bootstrap/terlc0/terlc)
-        echo "recovery compiler is not admitted on the normal source-closure path: $TERLC" >&2
-        exit 2
-        ;;
-esac
-"$TERLC" --incremental run "$ROOT/compiler/self_host/scripts/SourceClosure.terls" -- "$1"
+SELF_HOST_IMAGE="$ROOT/target/quality/self-host/bin/terlan-self-host"
+if [[ ! -x "$SELF_HOST_IMAGE" ]]; then
+    echo "current self-host image is unavailable: $SELF_HOST_IMAGE" >&2
+    exit 2
+fi
+"$SELF_HOST_IMAGE" source-closure "$1"

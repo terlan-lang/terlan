@@ -47,9 +47,23 @@ pub live_channel_sse_handler_records_queued_events(): Bool ->
 ).
 
 @test
-pub live_channel_group_records_sse_and_websocket_endpoints(): Bool ->
-    let empty = Router();
+pub live_channel_callbacks_execute(): Bool ->
     let request = request_fixture("");
+    home(request) == Response.html("<main>live</main>")
+        and require_user(request) == Atom["continue"].
+
+@test
+pub live_channel_sse_route_changes_the_router(): Bool ->
+    let empty = Router();
+    Router.sse(
+    Router.use(empty, require_user),
+    "/events/counter",
+    Sse.endpoint_with_keep_alive(32, 8_192, 10_000),
+) != empty.
+
+@test
+pub live_channel_websocket_route_changes_the_router(): Bool ->
+    let empty = Router();
     let sse_only =
         Router.sse(
             Router.use(empty, require_user),
@@ -57,8 +71,8 @@ pub live_channel_group_records_sse_and_websocket_endpoints(): Bool ->
             Sse.endpoint_with_keep_alive(32, 8_192, 10_000),
         );
     let channels = live_channels(empty);
-    channels != empty
-        and channels != sse_only
-        and application_router() != Router.get(Router(), "/", home)
-        and home(request) == Response.html("<main>live</main>")
-        and require_user(request) == Atom["continue"].
+    channels != sse_only.
+
+@test
+pub live_channel_group_records_nested_routes(): Bool ->
+    application_router() != Router.get(Router(), "/", home).

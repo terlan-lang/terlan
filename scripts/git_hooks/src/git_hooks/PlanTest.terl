@@ -479,6 +479,10 @@ pub standard_library_changes_select_owned_contracts(): Bool ->
     Plan.preflight_lanes(["std/core/Int.terl"]) == ["negative-api", "release-manifest", "terlan-format"].
 
 @test
+pub negative_api_fixtures_select_their_typed_owner(): Bool ->
+    Plan.preflight_lanes(["tests/std/negative/core/SecretRejectsShowTest.terl"]) == ["negative-api", "terlan-format"].
+
+@test
 pub terlan_manifests_trigger_package_validation(): Bool ->
     Plan.lanes(["scripts/git_hooks/terlan.toml"]) == ["shell", "terlan"].
 

@@ -7,7 +7,7 @@ import self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
 import self_host.SelfHostParallelBackendDriver.{BackendWorkerJob}.
 import self_host.{SelfHostParallelBackendDriver, SelfHostProcessBatchPlan}.
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, Int, String}.
 import std.io.Console.{eprintln}.
@@ -63,11 +63,18 @@ drop_batches(values: List[List[BackendWorkerJob]], count: Int): List[List[Backen
     }.
 
 @pure
+option_text(value: Option[String]): String ->
+    case value {
+        None -> "";
+        Some(text) -> text
+    }.
+
+@pure
 job_arguments(values: List[BackendWorkerJob]): List[String] ->
     case values {
         [] -> List[String]();
         [value | rest] ->
-            [value.input | [value.output | [value.diagnostics | job_arguments(rest)]]]
+            [value.input | [value.output | [value.diagnostics | [option_text(value.cache_root) | [option_text(value.cache_key) | job_arguments(rest)]]]]]
     }.
 
 commands(
@@ -80,7 +87,7 @@ commands(
         [] -> List[Command]();
         [value | rest] ->
             [Process.command(worker_program)
-    .with_arguments(["backend-units" | [interface_manifest | job_arguments(value)]])
+    .with_arguments(["backend-cache-units" | [interface_manifest | job_arguments(value)]])
     .with_timeout_ms(timeout_ms) | commands(worker_program, interface_manifest, rest, timeout_ms)]
     }.
 
@@ -196,7 +203,7 @@ completions_succeeded(
         _ -> report("backend process batch returned an invalid completion count")
     }.
 
-run_batch_waves(
+run_batches(
     worker_program: String,
     interface_manifest: String,
     batches: List[List[BackendWorkerJob]],
@@ -205,20 +212,15 @@ run_batch_waves(
     case batches {
         [] -> true;
         _ ->
-            let wave = take_batches(batches, worker_limit);
-            let remaining = drop_batches(batches, worker_limit);
+            let limits = Process.limits();
             case Process.run_many(
                 Process.batch(
-                    commands(worker_program, interface_manifest, wave, 900_000),
+                    commands(worker_program, interface_manifest, batches, limits.maximum_timeout_ms),
                     worker_limit,
                 ),
             ) {
                 Err(reason) -> report_process_error(reason);
-                Ok(output) ->
-                    if {
-                        completions_succeeded(wave, output.completions) -> run_batch_waves(worker_program, interface_manifest, remaining, worker_limit);
-                        true -> false
-                    }
+                Ok(output) -> completions_succeeded(batches, output.completions)
             }
     }.
 
@@ -237,11 +239,7 @@ pub run(
         true -> case SelfHostParallelBackendDriver.plan(values, worker_limit) {
             Err(reason) -> report(reason);
             Ok(_) ->
-                let batches =
-                    job_batches(
-                        values,
-                        SelfHostProcessBatchPlan.width(List.length(values), worker_limit),
-                    );
-                run_batch_waves(worker_program, interface_manifest, batches, worker_limit)
+                let batches = job_batches(values, 1);
+                run_batches(worker_program, interface_manifest, batches, worker_limit)
         }
     }.

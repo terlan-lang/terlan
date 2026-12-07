@@ -1,11 +1,14 @@
 #[path = "lowering/candidate_analysis.rs"]
 mod candidate_analysis;
 
+#[path = "lowering/profile_inputs.rs"]
+mod profile_inputs;
 #[path = "lowering/profile_validation.rs"]
 mod profile_validation;
 
 use super::super::{call_composition::walk_native_expr, model::NativeExpr};
 use super::*;
+use std::sync::Mutex;
 use std::time::Instant;
 
 #[path = "lowering/module_assembly.rs"]
@@ -16,6 +19,7 @@ use module_assembly::{
     assemble_native_module, finalize_native_application, ApplicationFinalizationContext,
     ModuleAssemblyContext,
 };
+use profile_inputs::{profile_input_snapshot, CachedProfileLowering};
 use support::{callable_profile, profile_widths, trace_native_aot, widest_profile_labels};
 
 #[path = "lowering/profile_order.rs"]
@@ -40,8 +44,13 @@ pub(super) fn lower_selected_application(
         opaque_dynamic_boundaries,
         profile_dependencies,
     } = candidate_analysis::analyze_candidates(candidates, selected, candidate_resolvers);
+    let candidate_core_types = candidate_core_types(candidates);
     let dynamic_parameter_targets =
         dynamic_targets::candidate_parameter_targets(candidates, selected, candidate_resolvers);
+    let referenced_dynamic_targets = dynamic_parameter_targets
+        .values()
+        .flat_map(|targets| targets.iter().copied())
+        .collect::<HashSet<_>>();
     let mut suspending = application_suspending_candidates.clone();
     let suspension_count = suspending.len();
     suspending.retain(|candidate| !opaque_dynamic_boundaries.contains(candidate));
@@ -72,28 +81,15 @@ pub(super) fn lower_selected_application(
         "profile-order",
         format_args!("candidates={}", profile_order.len()),
     );
-    let module_lowering_environments = cores
-        .iter()
-        .map(|core| {
-            let resolver = &candidate_resolvers[&core.module];
-            let constructors = &constructor_layouts[&core.module];
-            (
-                core.module.as_str(),
-                (
-                    native_resolver(resolver, &candidate_to_native),
-                    native_function_types(resolver, &candidate_to_native, candidates, constructors),
-                    native_function_core_types(resolver, &candidate_to_native, candidates),
-                    native_callable_shapes(
-                        resolver,
-                        &candidate_to_native,
-                        candidates,
-                        constructors,
-                    ),
-                    resolved_names(resolver, &suspending),
-                ),
-            )
-        })
-        .collect::<HashMap<_, _>>();
+    let module_lowering_environments = module_lowering_environments(
+        cores,
+        candidate_resolvers,
+        &candidate_to_native,
+        candidates,
+        constructor_layouts,
+        &candidate_core_types,
+        &suspending,
+    );
     trace_native_aot(
         started,
         "module-environments",
@@ -119,8 +115,12 @@ pub(super) fn lower_selected_application(
         .map(|native| (*native, profile_generation))
         .collect::<HashMap<_, _>>();
     let mut call_profile_gaps = HashMap::new();
-    let mut dynamic_call_profiles =
-        dynamic_targets::seed_profiles(candidates, selected, constructor_layouts)?;
+    let mut dynamic_call_profiles = dynamic_targets::seed_profiles(
+        candidates,
+        selected,
+        constructor_layouts,
+        &referenced_dynamic_targets,
+    )?;
     let mut dynamic_profile_generation = profile_generation;
     let mut dynamic_signature_generations = dynamic_call_profiles
         .keys()
@@ -133,15 +133,12 @@ pub(super) fn lower_selected_application(
     );
     let mut dynamic_profile_gaps = HashMap::new();
     let mut refined_recursive_profiles = HashSet::new();
-    let mut profile_lowerings = HashMap::new();
+    let mut profile_lowerings = HashMap::<usize, CachedProfileLowering>::new();
     let mut profile_input_snapshots = HashMap::new();
     let mut profile_dynamic_signatures =
         HashMap::<usize, Vec<super::super::call_composition::DynamicCallSignature>>::new();
-    // Recursive components start from their synthetic reduction profiles, then
-    // every ordinary caller is refreshed until the complete profile graph is
-    // unchanged. A fixed number of caller passes is incorrect: candidate
-    // order is not dependency order, so an earlier caller can otherwise cache
-    // the previous generation of a later callee's continuation identities.
+    // Refresh synthetic recursive seeds and ordinary callers to a fixed point;
+    // candidate order is not dependency order.
     let maximum_profile_phases = suspending
         .len()
         .saturating_add(closure_factories.len())
@@ -205,16 +202,6 @@ pub(super) fn lower_selected_application(
                     .flatten()
                     .filter_map(|member| candidate_to_native.get(member).copied())
                     .collect::<Vec<_>>();
-                let recursive_profile_inputs = recursive_seed.then(|| {
-                    let mut inputs = call_profiles.clone();
-                    for member_native in &recursive_component_natives {
-                        if let Some(seed) = recursive_seed_call_profiles.get(member_native) {
-                            inputs.insert(*member_native, seed.clone());
-                        }
-                    }
-                    inputs
-                });
-                let profile_inputs = recursive_profile_inputs.as_ref().unwrap_or(&call_profiles);
                 let (
                     identities,
                     function_types,
@@ -232,39 +219,15 @@ pub(super) fn lower_selected_application(
                 relevant_profiles.extend(recursive_component_natives.iter().copied());
                 relevant_profiles.sort_unstable();
                 relevant_profiles.dedup();
-                let dynamic_snapshot = match profile_dynamic_signatures.get(&native_index) {
-                    Some(signatures) => {
-                        let generations = signatures
-                            .iter()
-                            .map(|signature| {
-                                (
-                                    signature.clone(),
-                                    dynamic_signature_generations
-                                        .get(signature)
-                                        .copied()
-                                        .unwrap_or(0),
-                                )
-                            })
-                            .collect::<Vec<_>>();
-                        (None, generations)
-                    }
-                    None => (Some(dynamic_profile_generation), Vec::new()),
-                };
-                let input_snapshot = (
-                    relevant_profiles
-                        .into_iter()
-                        .map(|dependency| {
-                            (
-                                dependency,
-                                call_profiles.contains_key(&dependency),
-                                call_profile_generations
-                                    .get(&dependency)
-                                    .copied()
-                                    .unwrap_or(0),
-                            )
-                        })
-                        .collect::<Vec<_>>(),
-                    dynamic_snapshot,
+                let input_snapshot = profile_input_snapshot(
+                    &relevant_profiles,
+                    profile_dynamic_signatures
+                        .get(&native_index)
+                        .map(Vec::as_slice),
+                    &call_profiles,
+                    &call_profile_generations,
+                    dynamic_profile_generation,
+                    &dynamic_signature_generations,
                 );
                 if profile_input_snapshots.get(&native_index) == Some(&input_snapshot)
                     && profile_lowerings.contains_key(&native_index)
@@ -273,6 +236,40 @@ pub(super) fn lower_selected_application(
                     phase_refreshed.insert(native_index);
                     continue;
                 }
+                let component_refresh = profile_inputs::RecursiveComponentRefresh {
+                    candidates,
+                    candidate_to_native: &candidate_to_native,
+                    recursive_components: &recursive_components,
+                    referenced_dynamic_targets: &referenced_dynamic_targets,
+                    profile_dependencies: &profile_dependencies,
+                    profile_dynamic_signatures: &profile_dynamic_signatures,
+                    recursive_seed_call_profiles: &recursive_seed_call_profiles,
+                    dynamic_profile_generation,
+                    dynamic_signature_generations: &dynamic_signature_generations,
+                    profile_lowerings: &mut profile_lowerings,
+                    profile_input_snapshots: &mut profile_input_snapshots,
+                    call_profiles: &mut call_profiles,
+                    profile_generation: &mut profile_generation,
+                    call_profile_generations: &mut call_profile_generations,
+                    phase_refreshed: &mut phase_refreshed,
+                    refined_recursive_profiles: &mut refined_recursive_profiles,
+                }
+                .apply(
+                    recursive_seed,
+                    candidate_index,
+                    &recursive_component_natives,
+                );
+                if let Some(component_changed) = component_refresh {
+                    progress |= component_changed;
+                    continue;
+                }
+                let recursive_profile_inputs = profile_inputs::recursive_profile_inputs(
+                    recursive_seed,
+                    &recursive_component_natives,
+                    &call_profiles,
+                    &recursive_seed_call_profiles,
+                );
+                let profile_inputs = recursive_profile_inputs.as_ref().unwrap_or(&call_profiles);
                 profile_input_snapshots.insert(native_index, input_snapshot);
                 phase_lowered = phase_lowered.saturating_add(1);
                 let lowered = super::super::lower_native_function_with_callables(
@@ -416,6 +413,19 @@ pub(super) fn lower_selected_application(
                     profile_lowerings.insert(
                         native_index,
                         (native, continuations, profile_lifted, profile_ids),
+                    );
+                    profile_input_snapshots.insert(
+                        native_index,
+                        profile_input_snapshot(
+                            &relevant_profiles,
+                            profile_dynamic_signatures
+                                .get(&native_index)
+                                .map(Vec::as_slice),
+                            &call_profiles,
+                            &call_profile_generations,
+                            dynamic_profile_generation,
+                            &dynamic_signature_generations,
+                        ),
                     );
                     phase_refreshed.insert(native_index);
                     progress |= dynamic_progress;
@@ -598,18 +608,23 @@ pub(super) fn lower_selected_application(
                         parameters: native.params.clone(),
                         result: native.return_type,
                     };
-                    let merged_dynamic = merge_dynamic_call_profile(
-                        &mut dynamic_call_profiles,
-                        dynamic_signature.clone(),
-                        native.export_id,
-                        format!(
-                            "{}.{}/{}",
-                            candidate.core.module,
-                            candidate.function.name,
-                            candidate.function.arity
-                        ),
-                        profile.clone(),
-                    )?;
+                    let dynamic_target = referenced_dynamic_targets.contains(&native.export_id);
+                    let merged_dynamic = if dynamic_target {
+                        merge_dynamic_call_profile(
+                            &mut dynamic_call_profiles,
+                            dynamic_signature.clone(),
+                            native.export_id,
+                            format!(
+                                "{}.{}/{}",
+                                candidate.core.module,
+                                candidate.function.name,
+                                candidate.function.arity
+                            ),
+                            profile.clone(),
+                        )?
+                    } else {
+                        false
+                    };
                     if merged_dynamic {
                         profile_generation = profile_generation.saturating_add(1);
                         dynamic_profile_generation = profile_generation;
@@ -625,6 +640,19 @@ pub(super) fn lower_selected_application(
                     profile_lowerings.insert(
                         native_index,
                         (native, continuations, profile_lifted, profile_ids),
+                    );
+                    profile_input_snapshots.insert(
+                        native_index,
+                        profile_input_snapshot(
+                            &relevant_profiles,
+                            profile_dynamic_signatures
+                                .get(&native_index)
+                                .map(Vec::as_slice),
+                            &call_profiles,
+                            &call_profile_generations,
+                            dynamic_profile_generation,
+                            &dynamic_signature_generations,
+                        ),
                     );
                     phase_refreshed.insert(native_index);
                     if recursive_seed_profiles.contains(&native_index) {
@@ -720,18 +748,10 @@ pub(super) fn lower_selected_application(
         }
     }
     profile_validation::validate_profiles(started, &call_profiles, &native_function_labels)?;
-    let module_candidate_indices = cores
-        .iter()
-        .map(|core| {
-            candidates
-                .iter()
-                .enumerate()
-                .filter_map(|(index, candidate)| {
-                    (selected[index] && candidate.core.module == core.module).then_some(index)
-                })
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<_>>();
+    // Move each cached lowering into its single owner during final emission,
+    // avoiding a second retained copy of every suspending closure.
+    let profile_lowerings = Mutex::new(profile_lowerings);
+    let module_candidate_indices = selected_module_candidate_indices(cores, candidates, selected);
     let lower_core = |core_index: usize| {
         let core = cores[core_index];
         trace_native_aot(started, "module-start", &core.module);
@@ -744,7 +764,7 @@ pub(super) fn lower_selected_application(
             &constructor_layouts[&core.module],
         );
         let function_core_types =
-            native_function_core_types(resolver, &candidate_to_native, candidates);
+            native_function_core_types(resolver, &candidate_to_native, &candidate_core_types);
         let callable_shapes = native_callable_shapes(
             resolver,
             &candidate_to_native,
@@ -772,15 +792,17 @@ pub(super) fn lower_selected_application(
                 &dynamic_call_profiles,
                 dynamic_parameter_targets.get(&candidate_index),
             );
-            // The converged fixed-point pass already lowered every suspending
-            // function against the final profile graph and interned its
-            // continuations. Re-lowering those functions here duplicated the
-            // complete wrapper closure and made large repository tools pay an
-            // exponential-looking emission cost after convergence. Reuse the
-            // exact lowering that produced the admitted profile; pure
-            // functions, which have no profile entry, are still lowered once
-            // during final emission.
-            let cached_lowering = profile_lowerings.get(&native_index);
+            // Reuse the converged suspending lowering and its interned
+            // continuations. Pure functions still lower once here.
+            let cached_lowering = profile_lowerings
+                .lock()
+                .map_err(|_| {
+                    super::super::NativeIrError::from(
+                        "error[native_ir.profile_cache]: converged lowering cache is poisoned"
+                            .to_string(),
+                    )
+                })?
+                .remove(&native_index);
             let lifted_start = lifted_functions.len();
             let reused_converged_lowering = cached_lowering.is_some();
             let (mut function, mut function_continuations) = if let Some((
@@ -791,7 +813,7 @@ pub(super) fn lower_selected_application(
             )) = cached_lowering
             {
                 for id in cached_ids {
-                    if !export_ids.insert(*id) {
+                    if !export_ids.insert(id) {
                         return Err(format!(
                             "error[native_ir.export_identity]: cached lowering for `{}.{}/{}` duplicates export identity {id}",
                             core.module, candidate.function.name, candidate.function.arity
@@ -799,8 +821,8 @@ pub(super) fn lower_selected_application(
                         .into());
                     }
                 }
-                lifted_functions.extend(cached_lifted.iter().cloned());
-                (function.clone(), continuations.clone())
+                lifted_functions.extend(cached_lifted);
+                (function, continuations)
             } else {
                 super::super::lower_native_function_with_callables(
                     &core.module,

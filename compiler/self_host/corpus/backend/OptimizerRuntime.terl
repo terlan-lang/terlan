@@ -1,0 +1,9 @@
+/** Executable branch-folding witness for target-independent optimizer authority. */
+module self_host_probe.OptimizerRuntime.
+
+pub main(): Bool ->
+    let selected = if {
+        true -> true;
+        true -> false
+    };
+    selected.

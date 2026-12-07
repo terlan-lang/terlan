@@ -69,20 +69,28 @@ pub(super) fn application_composable_candidates(
         .iter()
         .map(|(module, resolver)| (module.as_str(), resolved_names(resolver, suspending)))
         .collect::<HashMap<_, _>>();
+    let mut aliases_by_candidate = vec![Vec::new(); candidates.len()];
+    for (module, resolver) in resolvers {
+        for (identity, candidate) in resolver {
+            if let Some(aliases) = aliases_by_candidate.get_mut(*candidate) {
+                aliases.push((module.as_str(), identity.clone()));
+            }
+        }
+    }
+    let mut composable_names_by_module = resolvers
+        .keys()
+        .map(|module| (module.as_str(), HashSet::new()))
+        .collect::<HashMap<_, HashSet<CallIdentity>>>();
     let mut composable_candidates = HashSet::new();
+    let mut registered_names = HashSet::new();
     loop {
         let before = composable_candidates.len();
         for (candidate_index, candidate) in candidates.iter().enumerate() {
             if !selected[candidate_index] || composable_candidates.contains(&candidate_index) {
                 continue;
             }
-            let resolver = &resolvers[&candidate.core.module];
             let suspending_names = &suspending_names_by_module[candidate.core.module.as_str()];
-            let composable_names = resolver
-                .iter()
-                .filter(|(_, index)| composable_candidates.contains(*index))
-                .map(|(identity, _)| identity.clone())
-                .collect::<HashSet<_>>();
+            let composable_names = &composable_names_by_module[candidate.core.module.as_str()];
             let Some(body) = candidate
                 .function
                 .clauses
@@ -91,20 +99,74 @@ pub(super) fn application_composable_candidates(
             else {
                 continue;
             };
-            if is_composable_suspending_body(body, suspending_names, &composable_names) {
+            if is_composable_suspending_body(body, suspending_names, composable_names) {
                 composable_candidates.insert(candidate_index);
+                register_composable_names(
+                    candidate_index,
+                    &aliases_by_candidate,
+                    &mut composable_names_by_module,
+                );
+                registered_names.insert(candidate_index);
             }
         }
         admit_recursive_reduction_components(
             candidates,
             selected,
-            resolvers,
             &suspending_names_by_module,
+            &aliases_by_candidate,
+            &composable_names_by_module,
             &mut composable_candidates,
         );
+        for candidate_index in 0..candidates.len() {
+            if composable_candidates.contains(&candidate_index)
+                && registered_names.insert(candidate_index)
+            {
+                register_composable_names(
+                    candidate_index,
+                    &aliases_by_candidate,
+                    &mut composable_names_by_module,
+                );
+            }
+        }
         if composable_candidates.len() == before {
             return composable_candidates;
         }
+    }
+}
+
+fn register_composable_names<'a>(
+    candidate: usize,
+    aliases_by_candidate: &[Vec<(&'a str, CallIdentity)>],
+    names_by_module: &mut HashMap<&'a str, HashSet<CallIdentity>>,
+) {
+    for (module, identity) in &aliases_by_candidate[candidate] {
+        names_by_module
+            .get_mut(module)
+            .expect("candidate alias module has a composable-name registry")
+            .insert(identity.clone());
+    }
+}
+
+#[cfg(test)]
+mod composable_name_registry_test {
+    use super::*;
+
+    #[test]
+    fn admitted_candidate_registers_every_visible_alias_once() {
+        let aliases = vec![vec![
+            ("owner", ("run".to_string(), 1)),
+            ("consumer", ("Alias.run".to_string(), 1)),
+        ]];
+        let mut names = HashMap::from([("owner", HashSet::new()), ("consumer", HashSet::new())]);
+
+        register_composable_names(0, &aliases, &mut names);
+        register_composable_names(0, &aliases, &mut names);
+
+        assert_eq!(names["owner"], HashSet::from([("run".to_string(), 1)]));
+        assert_eq!(
+            names["consumer"],
+            HashSet::from([("Alias.run".to_string(), 1)])
+        );
     }
 }
 
@@ -167,8 +229,9 @@ pub(super) fn recursive_reduction_component(
 pub(super) fn admit_recursive_reduction_components(
     candidates: &[Candidate<'_>],
     selected: &[bool],
-    resolvers: &HashMap<String, HashMap<CallIdentity, usize>>,
     suspending_names_by_module: &HashMap<&str, HashSet<CallIdentity>>,
+    aliases_by_candidate: &[Vec<(&str, CallIdentity)>],
+    composable_names_by_module: &HashMap<&str, HashSet<CallIdentity>>,
     composable: &mut HashSet<usize>,
 ) {
     for candidate_index in 0..candidates.len() {
@@ -192,17 +255,17 @@ pub(super) fn admit_recursive_reduction_components(
             else {
                 return false;
             };
-            let resolver = &resolvers[&member.core.module];
             let suspending_names = &suspending_names_by_module[member.core.module.as_str()];
-            let mut composable_names = resolver
-                .iter()
-                .filter(|(_, index)| composable.contains(*index) || members.contains(index))
-                .map(|(identity, _)| identity.clone())
-                .collect::<HashSet<_>>();
-            composable_names.extend(members.iter().map(|index| {
-                let function = &candidates[*index].function;
-                (function.name.clone(), function.arity)
-            }));
+            let mut composable_names =
+                composable_names_by_module[member.core.module.as_str()].clone();
+            for component_member in &members {
+                composable_names.extend(
+                    aliases_by_candidate[*component_member]
+                        .iter()
+                        .filter(|(module, _)| *module == member.core.module)
+                        .map(|(_, identity)| identity.clone()),
+                );
+            }
             is_composable_suspending_body(body, suspending_names, &composable_names)
         });
         if admitted {

@@ -251,7 +251,7 @@ printf 'std/core/Int.terl\nREADME.md\n' > "$temporary/early-bindings/changes.txt
 (
   cd "$temporary/early-bindings"
   {
-    printf '%s\n' terlan-staged-compiler-input-v5
+    printf '%s\n' terlan-staged-compiler-input-v6
     git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo
     git ls-files -s -z -- scripts \
       ':(exclude)crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop'
@@ -782,6 +782,10 @@ grep -Fq '"$terlc" test scripts/git_hooks/src/git_hooks/PlanTest.terl scripts/ci
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'git ls-files -s -z -- "std/summaries/$module.typi"' \
   "$(dirname "$driver")/git_hooks/compiler_input_key.sh"
+grep -Fq 'compiler_source_is_terlan_language_input' \
+  "$(dirname "$driver")/git_hooks/compiler_input_key.sh"
+grep -Fq '*.terl|*.terli|*.terls|*.typi|*.typi.deps' \
+  "$(dirname "$driver")/git_hooks/compiler_input_key.sh"
 mkdir -p "$temporary/toolchain-digest"
 for executable in terlc terlan-vm terlan-native-worker terlan-quality; do
   printf '#!/usr/bin/env bash\nexit 0\n' > "$temporary/toolchain-digest/$executable"
@@ -887,8 +891,8 @@ test -n "$early_grammar_line"
 test -n "$compiler_check_line"
 test "$early_grammar_line" -lt "$early_terlan_format_line"
 test "$early_terlan_format_line" -lt "$deferred_rust_reports_line"
-test "$deferred_rust_reports_line" -lt "$early_terlan_line"
-test "$early_terlan_line" -lt "$early_affected_rust_line"
+test "$deferred_rust_reports_line" -lt "$early_affected_rust_line"
+test "$early_affected_rust_line" -lt "$early_terlan_line"
 
 # Proof semantics depend on the exact staged compiler inputs, not Cargo's
 # optimization profile. Reuse the already validated candidate compiler so the
@@ -1209,7 +1213,7 @@ git -C "$temporary/report-handoff" add .
 (
   cd "$temporary/report-handoff"
   {
-    printf '%s\n' terlan-staged-compiler-input-v5
+    printf '%s\n' terlan-staged-compiler-input-v6
     git ls-files -s -z -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo
     git ls-files -s -z -- scripts \
       ':(exclude)crates/terlan/src/compiler/syntax/terlan_lalrpop.lalrpop'

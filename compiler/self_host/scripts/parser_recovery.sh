@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 fixture="$root/compiler/self_host/corpus/rejected/RecoveryAfterInvalidExpression.terl"
-candidate="${TERLAN_SELF_HOST_IMAGE:-$root/target/quality/self-host-bootstrap-current-39/bin/terlan-self-host}"
+candidate="${TERLAN_SELF_HOST_IMAGE:-$root/target/quality/self-host/bin/terlan-self-host}"
 compiler="${TERLAN_COMPILER:-$root/target/debug/terlc}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

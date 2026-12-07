@@ -1,4 +1,6 @@
-/** Typed Core lowering contracts for explicit record field access. */
+/**
+ * Typed Core lowering contracts for explicit record field access.
+ */
 module self_host.ProjectedRecordAccessIrPlanTest.
 
 import self_host.ProjectedExpressionIrPlan.
@@ -20,27 +22,30 @@ last_instruction(
 
 @test
 pub explicit_record_access_emits_checked_struct_projection(): Bool ->
-    let expression = ProjectedExpressionNode(
-        "record-access",
-        "x",
-        10,
-        23,
-        [
-            ProjectedExpressionNode("identifier", "point", 10, 15, []),
-            ProjectedExpressionNode("identifier", "Point", 16, 21, []),
-            ProjectedExpressionNode("identifier", "x", 22, 23, []),
-        ],
-    );
-    let plan = ProjectedExpressionIrPlan.lower_expression(
-        expression,
-        1,
-        [InferredTypeFact(1, Some("Int"), 10)],
-        [IrParameter("point", "Point")],
-    );
+    let expression =
+        ProjectedExpressionNode(
+            "record-access",
+            "x",
+            10,
+            23,
+            [
+                ProjectedExpressionNode("identifier", "point", 10, 15, []),
+                ProjectedExpressionNode("identifier", "Point", 16, 21, []),
+                ProjectedExpressionNode("identifier", "x", 22, 23, []),
+            ],
+        );
+    let plan =
+        ProjectedExpressionIrPlan.lower_expression(
+            expression,
+            1,
+            [InferredTypeFact(1, Some("Int"), 10)],
+            [IrParameter("point", "Point")],
+        );
     case last_instruction(plan.instructions, None) {
-        None -> false;
-        Some(instruction) -> instruction.opcode == "get-map-elements"
-            and instruction.operands == ["point", "x"]
-            and instruction.operand_types == [Some("Point"), Some("String")]
-            and instruction.resolved_type == Some("Int")
+        Some(instruction) ->
+            instruction.opcode == "get-map-elements"
+                and instruction.operands == ["x", "%2"]
+                and instruction.operand_types == [Some("String"), Some("Point")]
+                and instruction.resolved_type == Some("Int");
+        _ -> false
     }.

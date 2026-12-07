@@ -77,6 +77,7 @@ with_blocks(value: IrFunction, blocks: List[self_host.SelfHostIrSyntax.IrBlock])
         value.capture_count,
         value.receiver_mutable,
         value.receiver_command,
+        value.type_parameters,
         value.parameters,
         value.return_type,
         blocks,
@@ -87,7 +88,7 @@ with_blocks(value: IrFunction, blocks: List[self_host.SelfHostIrSyntax.IrBlock])
  * Projects one function without allowing a partial actor plan to escape.
  */
 @pure
-pub function(value: ActorFunctionRequest): ActorFunctionProjection ->
+pub project_function(value: ActorFunctionRequest): ActorFunctionProjection ->
     let split = SelfHostActorCfgSplit.split(value.function.blocks, value.split_requests);
     if {
         not split.valid -> ActorFunctionProjection(false, value.function, empty_actors(), split.diagnostics);
@@ -109,7 +110,7 @@ functions(values: List[ActorFunctionRequest]): ActorModuleProjection ->
     case values {
         [] -> ActorModuleProjection(true, List[IrFunction](), empty_actors(), List[String]());
         [value | rest] ->
-            let current = function(value);
+            let current = project_function(value);
             let remaining = functions(rest);
             ActorModuleProjection(
                 current.valid and remaining.valid,

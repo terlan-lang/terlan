@@ -63,7 +63,7 @@ fn closure_rejects_missing_ambiguous_unreadable_and_malformed_sources() {
             "app.Root",
             "duplicate application module",
         ),
-        (vec![invalid], "app.Root", "invalid application source"),
+        (vec![invalid], "app.Root", "error[parse_error]"),
         (
             vec![root.path().join("absent.terl")],
             "app.Root",

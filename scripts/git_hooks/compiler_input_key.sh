@@ -51,14 +51,22 @@ compiler_source_is_test_only() {
   return 1
 }
 
+compiler_source_is_terlan_language_input() {
+  case "$1" in
+    *.terl|*.terli|*.terls|*.typi|*.typi.deps) return 0 ;;
+  esac
+  return 1
+}
+
 {
-  printf '%s\n' terlan-staged-compiler-input-v5
+  printf '%s\n' terlan-staged-compiler-input-v6
   git ls-files -s -z -- \
     Cargo.toml Cargo.lock rust-toolchain.toml .cargo
   while IFS= read -r package_root; do
     while IFS= read -r -d '' entry; do
       path=${entry#*$'\t'}
-      if ! compiler_source_is_test_only "$path"; then
+      if ! compiler_source_is_test_only "$path" \
+        && ! compiler_source_is_terlan_language_input "$path"; then
         printf '%s\0' "$entry"
       fi
     done < <(git ls-files -s -z -- "$package_root" \

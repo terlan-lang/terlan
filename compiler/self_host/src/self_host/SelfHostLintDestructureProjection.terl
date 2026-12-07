@@ -16,6 +16,16 @@ append[T](left: List[T], right: List[T]): List[T] ->
         [value | rest] -> [value | append(rest, right)]
     }.
 
+struct ExpressionPair {
+    first: ProjectedExpressionNode,
+    second: ProjectedExpressionNode,
+}.
+
+constructor ExpressionPair {
+    (first: ProjectedExpressionNode, second: ProjectedExpressionNode): ExpressionPair ->
+        ExpressionPair {first: first, second: second}
+}.
+
 token_at(values: List[ToolingToken], start_byte: Int): Option[ToolingToken] ->
     case values {
         [] -> None;
@@ -143,11 +153,9 @@ without_last_two(values: List[ProjectedExpressionNode]): List[ProjectedExpressio
         [value | rest] -> [value | without_last_two(rest)]
     }.
 
-last_two(
-    values: List[ProjectedExpressionNode],
-): Option[{ProjectedExpressionNode, ProjectedExpressionNode}] ->
+last_two(values: List[ProjectedExpressionNode]): Option[ExpressionPair] ->
     case values {
-        [first, second] -> Some({first, second});
+        [first, second] -> Some(ExpressionPair(first, second));
         [_ | rest] -> last_two(rest);
         _ -> None
     }.
@@ -183,8 +191,8 @@ refutable_let_facts(
 ): List[{Int, Bool, List[DestructureBinding]}] ->
     case last_two(value.children) {
         None -> [];
-        Some({_fallback, continuation}) ->
-            grouped_binding_facts(without_last_two(value.children), continuation, tokens)
+        Some(parts) ->
+            grouped_binding_facts(without_last_two(value.children), parts.second, tokens)
     }.
 
 local_facts(

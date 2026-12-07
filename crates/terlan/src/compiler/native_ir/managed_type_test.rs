@@ -731,3 +731,77 @@ fn main() {
     $COMPLETION_ASSERTIONS
 }
 "#;
+
+#[test]
+fn exit_reason_receivers_lower_to_failure_transitions() {
+    use crate::terlan_typeck::CorePrimitiveIntrinsic;
+    let syntax = parse_module_as_syntax_output(
+        r#"
+module receiver_failure.
+import std.vm.Process.
+import type std.vm.Process.ExitReason.
+pub direct(code: Int): Unit -> (Process.exit_reason(code)).fail().
+pub bound(code: Int): Unit -> let reason = Process.exit_reason(code); reason.fail().
+pub typed(reason: ExitReason): Unit -> reason.fail().
+pub guard(kind: Int): String -> if {
+    kind == 0 -> "cpu";
+    true -> let _failed = (Process.exit_reason(7260)).fail(); "cpu"
+}.
+"#,
+    )
+    .expect("parse receiver failure fixture");
+    let resolved = resolve_syntax_module_output(&syntax).module;
+    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    // The short imported parameter type needs its declaring module, as it has
+    // in a closed source application. No method declaration is needed for the
+    // compiler-owned failure intrinsic.
+    let process_syntax =
+        parse_module_as_syntax_output("module std.vm.Process. pub opaque type ExitReason.")
+            .unwrap();
+    let process_resolved = resolve_syntax_module_output(&process_syntax).module;
+    let process_core = lower_syntax_module_output_to_core(&process_syntax, &process_resolved);
+    let modules =
+        NativeModule::lower_application(&[&core, &process_core]).expect("lower failure receivers");
+    for name in ["direct", "bound", "typed"] {
+        let function = modules[0]
+            .functions
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap();
+        assert_eq!(function.params, [NativeType::Int]);
+        let (body, parameter) = if name == "bound" {
+            let NativeExpr::Let { bindings, body } = &function.body else {
+                panic!("expected local binding")
+            };
+            assert_eq!(bindings, &[NativeExpr::Param(0)]);
+            (body.as_ref(), 1)
+        } else {
+            (&function.body, 0)
+        };
+        assert!(
+            matches!(body, NativeExpr::Suspend {
+            operation: NativeTransitionOperation::Failure, arguments, ..
+        } if arguments == &[NativeExpr::Param(parameter)]),
+            "{name}: {body:?}"
+        );
+    }
+    let receiver = CoreType::Named("std.vm.Process.ExitReason".into());
+    let operation = crate::terlan_typeck::core_intrinsic_lowering::core_typed_receiver_intrinsic(
+        &receiver, "fail", 1,
+    )
+    .expect("typed failure intrinsic");
+    assert_eq!(operation, CorePrimitiveIntrinsic::VmProcessFail);
+    assert_eq!(
+        crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic_effects(&operation)
+            .effects,
+        ["vm_effect_execution"]
+    );
+    for ty in [CoreType::Int, CoreType::Named("app.ExitReason".into())] {
+        assert!(
+            crate::terlan_typeck::core_intrinsic_lowering::core_typed_receiver_intrinsic(
+                &ty, "fail", 1
+            )
+            .is_none()
+        );
+    }
+}

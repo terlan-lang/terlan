@@ -10,13 +10,28 @@ import self_host.ProjectedCallableSyntax.{CallableDiagnostic}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedExpressionTypecheckSyntax.{InferredProjectedType, ProjectedExpressionTypeDiagnostic, ProjectedExpressionTypecheck}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
+import self_host.ProjectedLocalSemanticSyntax.{LocalSemanticResult}.
+import self_host.ProjectedPatternAuthority.{PatternAuthorityCatalog}.
 import self_host.ProjectedSignatureSyntax.{ProjectedCallableSignature, ProjectedParameterTree}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic}.
 import self_host.ProjectedTypeSyntax.{ProjectedTypeNode}.
-import self_host.{ProjectedImportedTraitConformance, ProjectedLocalSemantic, ProjectedTypeEquivalence, ProjectedTypeRender}.
-import std.collections.List.
+import self_host.{ProjectedDeclarationLowering, ProjectedImportedTraitConformance, ProjectedLocalSemantic, ProjectedPatternAuthority, ProjectedTypeAssignability, ProjectedTypeRender, TypedModuleLowering}.
+import std.collections.Map.{ToMap}.
+import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Float, Int, String}.
+
+import type std.collections.Map.
+
+struct FactIndex {
+    offsets: Map[Int, String],
+    nodes: Map[Int, String],
+}.
+
+constructor FactIndex {
+    (offsets: Map[Int, String], nodes: Map[Int, String]): FactIndex ->
+        FactIndex {offsets: offsets, nodes: nodes}
+}.
 
 @pure
 known(name: String): InferredProjectedType ->
@@ -219,9 +234,67 @@ infer_list(value: ProjectedExpressionNode): InferredProjectedType ->
     }.
 
 @pure
+try_clause_result(
+    value: ProjectedExpressionNode,
+    source_type: InferredProjectedType,
+): InferredProjectedType ->
+    case value.children {
+        [pattern | rest] ->
+            if {
+                pattern.kind == "binding-pattern"
+                    or pattern.kind == "identifier"
+                    or pattern.kind == "typed-pattern" -> let result = last_inferred(rest);
+                if {
+                    result.known -> result;
+                    true -> source_type
+                };
+                true -> last_inferred(rest)
+            };
+        [] -> unknown()
+    }.
+
+@pure
+try_section_result(
+    values: List[ProjectedExpressionNode],
+    source_type: InferredProjectedType,
+    current: InferredProjectedType,
+): InferredProjectedType ->
+    case values {
+        [] -> current;
+        [value | rest] ->
+            try_section_result(
+                rest,
+                source_type,
+                merge_branch(current, try_clause_result(value, source_type)),
+            )
+    }.
+
+@pure
+try_result(
+    body: ProjectedExpressionNode,
+    success: ProjectedExpressionNode,
+    catches: ProjectedExpressionNode,
+): InferredProjectedType ->
+    let source_type = infer(body);
+    let succeeded = try_section_result(success.children, source_type, unknown());
+    let handled = try_section_result(catches.children, source_type, succeeded);
+    if {
+        handled.known -> handled;
+        true -> source_type
+    }.
+
+@pure
+try_children(values: List[ProjectedExpressionNode]): InferredProjectedType ->
+    case values {
+        [body, success, catches] -> try_result(body, success, catches);
+        [body, success, catches, _after] -> try_result(body, success, catches);
+        _ -> unknown()
+    }.
+
+@pure
 infer_try(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
-        value.kind == "try" -> unknown();
+        value.kind == "try" -> try_children(value.children);
         true -> infer_list(value)
     }.
 
@@ -287,6 +360,7 @@ infer_typed_literal(value: ProjectedExpressionNode): InferredProjectedType ->
         value.kind == "integer" -> known("Int");
         value.kind == "float" -> known("Float");
         value.kind == "string" -> known("String");
+        value.kind == "atom-literal" -> known("Atom");
         true -> infer_html(value)
     }.
 
@@ -301,24 +375,71 @@ pub infer(value: ProjectedExpressionNode): InferredProjectedType ->
     }.
 
 @pure
-fact_type_at(
-    values: List[InferredTypeFact],
-    byte_offset: Int,
-    current: Option[String],
-): Option[String] ->
+fact_offset_entries(values: List[InferredTypeFact]): List[{Int, String}] ->
     case values {
-        [] -> current;
+        [] -> List[{Int, String}]();
         [value | rest] ->
-            if {
-                value.byte_offset == byte_offset and value.type_name != None -> value.type_name;
-                true -> fact_type_at(rest, byte_offset, current)
+            case value.type_name {
+                Some(name) -> [{value.byte_offset, name} | fact_offset_entries(rest)];
+                None -> fact_offset_entries(rest)
             }
     }.
 
 @pure
+fact_node_entries(values: List[InferredTypeFact]): List[{Int, String}] ->
+    case values {
+        [] -> List[{Int, String}]();
+        [value | rest] ->
+            case value.type_name {
+                Some(name) where value.node_id >= 0 ->
+                    [{value.node_id, name} | fact_node_entries(rest)];
+                _ -> fact_node_entries(rest)
+            }
+    }.
+
+@pure
+preferred_offset_fact(candidate: InferredTypeFact, values: List[InferredTypeFact]): Bool ->
+    case values {
+        [] -> true;
+        [value | rest] ->
+            if {
+                value.byte_offset != candidate.byte_offset or value.type_name == None -> preferred_offset_fact(candidate, rest);
+                candidate.node_id < 0 and value.node_id >= 0 -> false;
+                value.node_id >= 0 and value.node_id < candidate.node_id -> false;
+                true -> preferred_offset_fact(candidate, rest)
+            }
+    }.
+
+@pure
+preferred_fact_offset_entries(
+    values: List[InferredTypeFact],
+    all: List[InferredTypeFact],
+): List[{Int, String}] ->
+    case values {
+        [] -> List[{Int, String}]();
+        [value | rest] ->
+            case value.type_name {
+                Some(name) where preferred_offset_fact(value, all) ->
+                    [{value.byte_offset, name} | preferred_fact_offset_entries(rest, all)];
+                _ -> preferred_fact_offset_entries(rest, all)
+            }
+    }.
+
+@pure
+fact_index(values: List[InferredTypeFact]): FactIndex ->
+    FactIndex(
+        preferred_fact_offset_entries(values, values).to_map(),
+        fact_node_entries(values).to_map(),
+    ).
+
+@pure
+fact_type_at(index: FactIndex, byte_offset: Int): Option[String] ->
+    index.offsets.get(byte_offset).
+
+@pure
 resolved_clause_result(
     value: ProjectedExpressionNode,
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
     bindings: List[LocalTypeBinding],
 ): InferredProjectedType ->
@@ -330,7 +451,7 @@ resolved_clause_result(
 @pure
 resolved_merge_branches(
     values: List[ProjectedExpressionNode],
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
     bindings: List[LocalTypeBinding],
     current: InferredProjectedType,
@@ -350,7 +471,7 @@ resolved_merge_branches(
 @pure
 resolved_case_children(
     values: List[ProjectedExpressionNode],
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
     bindings: List[LocalTypeBinding],
 ): InferredProjectedType ->
@@ -361,9 +482,85 @@ resolved_case_children(
     }.
 
 @pure
+resolved_try_clause_result(
+    value: ProjectedExpressionNode,
+    source_type: InferredProjectedType,
+    facts: FactIndex,
+    parameters: List[ProjectedParameterTree],
+    bindings: List[LocalTypeBinding],
+): InferredProjectedType ->
+    case value.children {
+        [pattern | rest] ->
+            resolved_last_inferred(
+                rest,
+                facts,
+                parameters,
+                with_binding(pattern, source_type, bindings),
+            );
+        [] -> unknown()
+    }.
+
+@pure
+resolved_try_section(
+    values: List[ProjectedExpressionNode],
+    source_type: InferredProjectedType,
+    facts: FactIndex,
+    parameters: List[ProjectedParameterTree],
+    bindings: List[LocalTypeBinding],
+    current: InferredProjectedType,
+): InferredProjectedType ->
+    case values {
+        [] -> current;
+        [value | rest] ->
+            resolved_try_section(
+                rest,
+                source_type,
+                facts,
+                parameters,
+                bindings,
+                merge_branch(
+                    current,
+                    resolved_try_clause_result(value, source_type, facts, parameters, bindings),
+                ),
+            )
+    }.
+
+@pure
+resolved_try_result(
+    body: ProjectedExpressionNode,
+    success: ProjectedExpressionNode,
+    catches: ProjectedExpressionNode,
+    facts: FactIndex,
+    parameters: List[ProjectedParameterTree],
+    bindings: List[LocalTypeBinding],
+): InferredProjectedType ->
+    let source_type = resolved_infer_at(body, facts, parameters, bindings);
+    let succeeded = resolved_try_section(success.children, source_type, facts, parameters, bindings, unknown());
+    let handled = resolved_try_section(catches.children, source_type, facts, parameters, bindings, succeeded);
+    if {
+        handled.known -> handled;
+        true -> source_type
+    }.
+
+@pure
+resolved_try_children(
+    values: List[ProjectedExpressionNode],
+    facts: FactIndex,
+    parameters: List[ProjectedParameterTree],
+    bindings: List[LocalTypeBinding],
+): InferredProjectedType ->
+    case values {
+        [body, success, catches] ->
+            resolved_try_result(body, success, catches, facts, parameters, bindings);
+        [body, success, catches, _after] ->
+            resolved_try_result(body, success, catches, facts, parameters, bindings);
+        _ -> unknown()
+    }.
+
+@pure
 resolved_last_inferred(
     values: List[ProjectedExpressionNode],
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
     bindings: List[LocalTypeBinding],
 ): InferredProjectedType ->
@@ -432,7 +629,7 @@ named_type(
 resolved_binary_children(
     value: ProjectedExpressionNode,
     values: List[ProjectedExpressionNode],
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
     bindings: List[LocalTypeBinding],
 ): InferredProjectedType ->
@@ -450,6 +647,8 @@ resolved_binary_children(
                     or value.text == "in"
                     or value.text == "and"
                     or value.text == "or" -> known("Bool");
+                value.text == "+"
+                    and (left.known and left.name == "String" or right.known and right.name == "String") -> known("String");
                 true -> binary_same(left, right)
             };
         _ -> unknown()
@@ -470,39 +669,65 @@ with_binding(
 @pure
 resolved_let_rest(
     rest: List[ProjectedExpressionNode],
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
     bindings: List[LocalTypeBinding],
 ): InferredProjectedType ->
     resolved_last_inferred(rest, facts, parameters, bindings).
 
 @pure
-resolved_let_children(
-    values: List[ProjectedExpressionNode],
-    facts: List[InferredTypeFact],
+resolved_let_source(
+    pattern: ProjectedExpressionNode,
+    source: ProjectedExpressionNode,
+    rest: List[ProjectedExpressionNode],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
     bindings: List[LocalTypeBinding],
 ): InferredProjectedType ->
-    when {
-        [pattern | remaining] <- values;
-        [source | rest] <- remaining
-    } else {
-        _ -> unknown()
-    };
-    (let source_type = resolved_infer_at(source, facts, parameters, bindings); resolved_let_rest(rest, facts, parameters, with_binding(pattern, source_type, bindings))).
+    let source_type = resolved_infer_at(source, facts, parameters, bindings);
+    resolved_let_rest(rest, facts, parameters, with_binding(pattern, source_type, bindings)).
+
+@pure
+resolved_let_remaining(
+    pattern: ProjectedExpressionNode,
+    remaining: List[ProjectedExpressionNode],
+    facts: FactIndex,
+    parameters: List[ProjectedParameterTree],
+    bindings: List[LocalTypeBinding],
+): InferredProjectedType ->
+    case remaining {
+        [source | rest] -> resolved_let_source(pattern, source, rest, facts, parameters, bindings);
+        [] -> unknown()
+    }.
+
+@pure
+resolved_let_children(
+    values: List[ProjectedExpressionNode],
+    facts: FactIndex,
+    parameters: List[ProjectedParameterTree],
+    bindings: List[LocalTypeBinding],
+): InferredProjectedType ->
+    case values {
+        [pattern | remaining] ->
+            resolved_let_remaining(pattern, remaining, facts, parameters, bindings);
+        [] -> unknown()
+    }.
 
 @pure
 resolved_without_fact(
     value: ProjectedExpressionNode,
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
     bindings: List[LocalTypeBinding],
 ): InferredProjectedType ->
     if {
         value.kind == "if" -> resolved_merge_branches(value.children, facts, parameters, bindings, unknown());
         value.kind == "case" -> resolved_case_children(value.children, facts, parameters, bindings);
-        value.kind == "let" or value.kind == "let-refutable" -> resolved_let_children(value.children, facts, parameters, bindings);
+        value.kind == "try" -> resolved_try_children(value.children, facts, parameters, bindings);
+        value.kind == "let" -> resolved_let_children(value.children, facts, parameters, bindings);
+        value.kind == "let-refutable" -> resolved_last_inferred(value.children, facts, parameters, bindings);
         value.kind == "sequence" -> resolved_last_inferred(value.children, facts, parameters, bindings);
+        value.kind == "tuple-or-group" and value.children.length() == 1 -> resolved_last_inferred(value.children, facts, parameters, bindings);
         value.kind == "binary" -> resolved_binary_children(value, value.children, facts, parameters, bindings);
         value.kind == "unary" and (value.text == "not" or value.text == "!") -> known("Bool");
         value.kind == "unary" -> resolved_last_inferred(value.children, facts, parameters, bindings);
@@ -514,21 +739,46 @@ resolved_without_fact(
     }.
 
 @pure
+structural_result_node(value: ProjectedExpressionNode): Bool ->
+    if {
+        value.kind == "if" -> true;
+        value.kind == "case" -> true;
+        value.kind == "try" -> true;
+        value.kind == "let" -> true;
+        value.kind == "let-refutable" -> true;
+        value.kind == "sequence" -> true;
+        value.kind == "binary" -> true;
+        value.kind == "unary" -> true;
+        value.kind == "tuple-or-group" -> value.children.length() == 1;
+        true -> false
+    }.
+
+@pure
 resolved_infer_at(
     value: ProjectedExpressionNode,
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
     bindings: List[LocalTypeBinding],
 ): InferredProjectedType ->
-    case fact_type_at(facts, value.start_byte, None) {
-        Some(name) -> known(name);
-        None -> resolved_without_fact(value, facts, parameters, bindings)
+    if {
+        structural_result_node(value) -> let inferred = resolved_without_fact(value, facts, parameters, bindings);
+        if {
+            inferred.known -> inferred;
+            true -> case fact_type_at(facts, value.start_byte) {
+                Some(name) -> known(name);
+                None -> inferred
+            }
+        };
+        true -> case fact_type_at(facts, value.start_byte) {
+            Some(name) -> known(name);
+            None -> resolved_without_fact(value, facts, parameters, bindings)
+        }
     }.
 
 @pure
 resolved_infer(
     value: ProjectedExpressionNode,
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
 ): InferredProjectedType ->
     resolved_infer_at(value, facts, parameters, List[LocalTypeBinding]()).
@@ -543,7 +793,7 @@ inferred_node(value: Option[ProjectedExpressionNode]): InferredProjectedType ->
 @pure
 resolved_node(
     value: Option[ProjectedExpressionNode],
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
 ): InferredProjectedType ->
     case value {
@@ -552,29 +802,32 @@ resolved_node(
     }.
 
 @pure
-fact_type_at_node(values: List[InferredTypeFact], node_id: Int): Option[String] ->
-    case values {
-        [] -> None;
-        [value | rest] ->
-            if {
-                value.node_id == node_id and value.type_name != None -> value.type_name;
-                true -> fact_type_at_node(rest, node_id)
-            }
-    }.
+fact_type_at_node(index: FactIndex, node_id: Int): Option[String] ->
+    index.nodes.get(node_id).
 
 @pure
 resolved_root_node(
     value: Option[ProjectedExpressionNode],
     node_id: Int,
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
 ): InferredProjectedType ->
     case value {
         None -> unknown();
         Some(node) ->
-            case fact_type_at_node(facts, node_id) {
-                Some(name) -> known(name);
-                None -> resolved_infer(node, facts, parameters)
+            if {
+                structural_result_node(node) -> let inferred = resolved_infer(node, facts, parameters);
+                if {
+                    inferred.known -> inferred;
+                    true -> case fact_type_at_node(facts, node_id) {
+                        Some(name) -> known(name);
+                        None -> inferred
+                    }
+                };
+                true -> case fact_type_at_node(facts, node_id) {
+                    Some(name) -> known(name);
+                    None -> resolved_infer(node, facts, parameters)
+                }
             }
     }.
 
@@ -583,10 +836,11 @@ resolved_body_root(
     value: Option[ProjectedExpressionNode],
     expected: String,
     node_id: Int,
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     parameters: List[ProjectedParameterTree],
 ): InferredProjectedType ->
     case value {
+        None where expected != "" -> known(expected);
         Some(node) where node.text == "native" -> known(expected);
         _ -> resolved_root_node(value, node_id, facts, parameters)
     }.
@@ -610,19 +864,57 @@ optional_node_count(value: Option[ProjectedExpressionNode]): Int ->
     }.
 
 @pure
-type_matches(expected: String, actual: String): Bool ->
-    ProjectedTypeEquivalence.matches(expected, actual).
+type_matches(expected: String, actual: String, catalog: PatternAuthorityCatalog): Bool ->
+    ProjectedTypeAssignability.matches(expected, actual, catalog).
+
+@pure
+without_public_head(value: String): String ->
+    let head = String.trim(value);
+    if {
+        String.starts_with(head, "pub ") -> String.trim(head.utf8_slice(4, head.byte_size() - 4));
+        true -> head
+    }.
+
+@pure
+mutable_receiver_signature(value: ProjectedCallableSignature): Bool ->
+    String.starts_with(without_public_head(value.declaration_head), "(mut ").
+
+@pure
+receiver_type(value: ProjectedCallableSignature): String ->
+    case value.parameters {
+        [receiver | _rest] -> type_name(receiver.annotation);
+        [] -> ""
+    }.
+
+@pure
+mutable_rebinding_result(
+    signature: ProjectedCallableSignature,
+    expected: String,
+    actual: InferredProjectedType,
+    catalog: PatternAuthorityCatalog,
+): Bool ->
+    let receiver = receiver_type(signature);
+    expected == "Unit"
+        and actual.known
+        and mutable_receiver_signature(signature)
+        and receiver != ""
+        and type_matches(receiver, actual.name, catalog).
 
 @pure
 next_diagnostics(
     expected: String,
     actual: InferredProjectedType,
     body: ProjectedBody,
+    signature: ProjectedCallableSignature,
     require_resolved: Bool,
     output: List[ProjectedExpressionTypeDiagnostic],
+    catalog: PatternAuthorityCatalog,
 ): List[ProjectedExpressionTypeDiagnostic] ->
     if {
-        expected != "" and actual.known and not type_matches(expected, actual.name) -> [ProjectedExpressionTypeDiagnostic(
+        expected != ""
+            and actual.known
+            and not type_matches(expected, actual.name, catalog)
+            and not mutable_rebinding_result(signature, expected, actual, catalog) -> [ProjectedExpressionTypeDiagnostic(
     body.declaration_head,
     expected,
     actual.name,
@@ -640,7 +932,7 @@ next_diagnostics(
 @pure
 guard_diagnostics(
     signature: ProjectedCallableSignature,
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     require_resolved: Bool,
     output: List[ProjectedExpressionTypeDiagnostic],
 ): List[ProjectedExpressionTypeDiagnostic] ->
@@ -670,10 +962,11 @@ check_bodies(
     signature: ProjectedCallableSignature,
     signature_rest: List[ProjectedCallableSignature],
     bodies: List[ProjectedBody],
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     require_resolved: Bool,
     next_node_id: Int,
     output: List[ProjectedExpressionTypeDiagnostic],
+    catalog: PatternAuthorityCatalog,
 ): List[ProjectedExpressionTypeDiagnostic] ->
     case bodies {
         [] ->
@@ -684,6 +977,7 @@ check_bodies(
                 require_resolved,
                 next_node_id,
                 guard_diagnostics(signature, facts, require_resolved, output),
+                catalog,
             );
         [body | body_rest] ->
             let expected = type_name(signature.return_type);
@@ -702,7 +996,16 @@ check_bodies(
                 facts,
                 require_resolved,
                 next_node_id + optional_node_count(body.expression.node),
-                next_diagnostics(expected, actual, body, require_resolved, guarded),
+                next_diagnostics(
+                    expected,
+                    actual,
+                    body,
+                    signature,
+                    require_resolved,
+                    guarded,
+                    catalog,
+                ),
+                catalog,
             )
     }.
 
@@ -710,10 +1013,11 @@ check_bodies(
 check_at(
     signatures: List[ProjectedCallableSignature],
     bodies: List[ProjectedBody],
-    facts: List[InferredTypeFact],
+    facts: FactIndex,
     require_resolved: Bool,
     next_node_id: Int,
     output: List[ProjectedExpressionTypeDiagnostic],
+    catalog: PatternAuthorityCatalog,
 ): List[ProjectedExpressionTypeDiagnostic] ->
     case signatures {
         [] -> output;
@@ -726,6 +1030,7 @@ check_at(
                 require_resolved,
                 next_node_id,
                 output,
+                catalog,
             )
     }.
 
@@ -814,19 +1119,24 @@ local_diagnostics(
         append(callable_diagnostics(callables, bodies), constraint_diagnostics(types, bodies)),
     ).
 
-check_with_policy(
+check_with_local_policy(
     source: ProjectedFrontendModule,
     imported_interfaces: List[ModuleInterface],
     require_resolved: Bool,
+    local: LocalSemanticResult,
 ): ProjectedExpressionTypecheck ->
-    let local = ProjectedLocalSemantic.analyze_frontend(source, imported_interfaces);
     let imported_trait_diagnostics = ProjectedImportedTraitConformance.check(source.backend, imported_interfaces);
+    let pattern_catalog =
+        ProjectedPatternAuthority.catalog_with_interfaces(
+            TypedModuleLowering.lower(ProjectedDeclarationLowering.lower(source.surface)),
+            imported_interfaces,
+        );
     let diagnostics =
         reverse_at(
             check_at(
                 source.signatures.callables,
                 source.bodies.values,
-                local.types.facts,
+                fact_index(local.types.facts),
                 require_resolved,
                 0,
                 append(
@@ -838,10 +1148,33 @@ check_with_policy(
                     ),
                     imported_trait_diagnostics,
                 ),
+                pattern_catalog,
             ),
             List[ProjectedExpressionTypeDiagnostic](),
         );
     ProjectedExpressionTypecheck(source.valid and diagnostics == [], local.types.facts, diagnostics).
+
+check_with_policy(
+    source: ProjectedFrontendModule,
+    imported_interfaces: List[ModuleInterface],
+    require_resolved: Bool,
+): ProjectedExpressionTypecheck ->
+    check_with_local_policy(
+        source,
+        imported_interfaces,
+        require_resolved,
+        ProjectedLocalSemantic.analyze_frontend(source, imported_interfaces),
+    ).
+
+/**
+ * Checks every callable using a precomputed local semantic result.
+ */
+pub check_with_interfaces_and_local(
+    source: ProjectedFrontendModule,
+    imported_interfaces: List[ModuleInterface],
+    local: LocalSemanticResult,
+): ProjectedExpressionTypecheck ->
+    check_with_local_policy(source, imported_interfaces, true, local).
 
 /**
  * Checks every callable using local and imported callable type facts.

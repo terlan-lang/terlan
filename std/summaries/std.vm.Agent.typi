@@ -67,4 +67,4 @@ pub (agent: Agent[T]) stop[T](request_id: Int): Unit.
 
 pub (agent: Agent[T]) update[T](value: T): Unit.
 
-export type ReplyRequest, SendRequest.
+export type AwaitRequest, ReplyRequest, SendRequest.

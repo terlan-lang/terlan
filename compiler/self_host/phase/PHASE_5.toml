@@ -1,7 +1,8 @@
 schema = "terlan.self-host.phase/v1"
 phase = 5
 name = "typed-core-ir-and-lowering"
-status = "in-progress"
+status = "implemented-unverified"
+note = "Core IR, optimization, closure, and actor evidence producers exist; complete release-corpus validation remains pending."
 
 [core_ir]
 schema = "terlan.self-host.backend/v1"
@@ -15,10 +16,10 @@ target_independent_validation = true
 [lowering]
 typed_syntax_desugaring = "implemented-comprehension-normalization-and-complete-semantic-binder-identities-validation-pending"
 pattern_decision_trees = "implemented-complete-projected-pattern-surface-validation-pending"
-closure_and_capture = "validated-zero-and-one-capture-core-publication-and-runtime"
+closure_and_capture = "implemented-arbitrary-capture-core-publication-runtime-validation-pending"
 actor_continuations = "implemented-validation-pending"
 native_capabilities = "implemented-complete-projected-surface-with-unsupported-opcode-admission-validation-pending"
-managed_layouts = "partial-list-tuple-array-record-map-and-pattern-environment-implemented-unverified"
+managed_layouts = "implemented-list-tuple-array-record-map-and-pattern-environment-validation-pending"
 target_independent_optimization = "validated-current-optimizer-surface-branch-elimination-phi-rewrite-idempotence-determinism-runtime-and-cross-target"
 structured_try_regions = "implemented-nested-planning-and-abi-1.6-lowering-validation-pending"
 
@@ -29,11 +30,11 @@ sealed_native_image_publication = true
 native_image_validation = true
 
 [validation]
-retained_image = "target/quality/self-host-phase5-core-catalog-fast-v15/bin/terlan-self-host"
-runtime_evidence_image = "target/quality/self-host-phase5-core-catalog-fast-v6/bin/terlan-self-host"
-evidence_root = "target/quality/self-host-phase5-optimizer-runtime-v2"
-closure_evidence_root = "target/quality/self-host-phase5-closure-capture-v15"
-core_ir_evidence_root = "target/quality/self-host-phase5-core-ir-v15-closure"
+retained_image = "target/quality/self-host/bin/terlan-self-host"
+runtime_evidence_image = "target/quality/self-host/bin/terlan-self-host"
+evidence_root = "target/quality/self-host/evidence/phase5/optimizer-runtime"
+closure_evidence_root = "target/quality/self-host/evidence/phase5/closure-capture"
+core_ir_evidence_root = "target/quality/self-host/evidence/phase5/core-ir"
 backend_equivalent_fixtures = 9
 backend_rejection_fixtures = 1
 duplicate_run_byte_determinism = true
@@ -48,27 +49,34 @@ closure_runtime_execution = true
 
 [[gate]]
 id = "self-host-core-ir-differential-check"
-status = "maintained-corpus-contract-pass-v15-reference-regeneration-pending"
+status = "implemented-unverified"
+note = "Maintained corpus contract passes; canonical reference regeneration remains pending."
 
 [[gate]]
 id = "self-host-pattern-lowering-check"
-status = "control-flow-regression-corpus-pass-v15-full-pattern-corpus-pending"
+status = "implemented-unverified"
+note = "Control-flow regression corpus passes; the complete pattern corpus remains pending."
 
 [[gate]]
 id = "self-host-closure-lowering-check"
-status = "pass-zero-and-one-capture-runtime-surface"
+status = "passed"
+note = "Zero- and one-capture runtime execution passes; the maintained Core corpus now requires a three-capture closure to preserve capture_count through deterministic publication, canonicalization, and ABI-1 admission, with current-image regeneration pending."
 
 [[gate]]
 id = "self-host-actor-lowering-check"
-status = "pending-validation"
+status = "implemented-unverified"
+note = "Actor continuation evidence is implemented but has not been regenerated with the current image."
 
 [[gate]]
 id = "self-host-native-operation-lowering-check"
-status = "pending"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase5/core-ir/native-operation.marker"
+note = "The current Core IR corpus requires an intrinsic declaration to lower to an exact deterministic native symbol with no executable blocks, survive canonicalization, and pass ABI-1 admission."
 
 [[gate]]
 id = "self-host-core-ir-determinism-check"
-status = "maintained-backend-corpus-pass-v15-release-corpus-pending"
+status = "implemented-unverified"
+note = "Maintained backend corpus passes duplicate-run comparison; release-corpus evidence remains pending."
 
 [next]
 implementation = "close-remaining-typed-core-ir-and-release-corpus-validation"
@@ -76,4 +84,6 @@ reason = "the current optimizer surface and zero/one-capture closure surface hav
 
 [[gate]]
 id = "self-host-core-optimization-equivalence-check"
-status = "pass-current-optimizer-transformation-surface"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase5/optimizer-authority/complete.marker"
+note = "Stage 1 and Stage 2 independently prove validation, idempotence, deterministic regeneration, diagnostics equality, executable pre/post runtime equivalence, and cross-target target-neutrality."

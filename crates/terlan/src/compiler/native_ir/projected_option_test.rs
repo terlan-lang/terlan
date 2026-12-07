@@ -63,3 +63,40 @@ pub check(): Bool ->
         include_str!("../../../../../std/core/Result.terl"),
     ]);
 }
+
+#[test]
+fn nested_case_option_local_retains_checked_union_identity() {
+    super::source_constructor_test::check_sources(&[
+        r#"
+module nested_case_option_local.
+
+import std.core.Option.{None, Some}.
+import type std.core.Option.{Option}.
+
+collect(values: List[Option[String]]): Option[List[String]] ->
+    case values {
+        [] -> Some([]);
+        [value | rest] ->
+            let type_name = case value {
+                Some(name) where name != "_" -> Some(name);
+                _ -> case rest {
+                    [Some(name) | _] where name != "_" -> Some(name);
+                    _ -> None
+                }
+            };
+            when {
+                Some(name) <- type_name;
+                Some(names) <- collect(rest)
+            } else {
+                _ -> None
+            };
+            Some([name | names])
+    }.
+
+pub check(): Bool ->
+    collect([Some("Int"), Some("String")]) == Some(["Int", "String"])
+        and collect([Some("Int"), None]) == None.
+"#,
+        include_str!("../../../../../std/core/Option.terl"),
+    ]);
+}

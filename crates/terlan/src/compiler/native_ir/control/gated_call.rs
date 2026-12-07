@@ -125,7 +125,7 @@ pub(super) fn lower_gated_prepared_call(
         let call_result_core_type = match &region.target {
             CallTarget::Direct(function) => function_core_types
                 .get(&(function.clone(), region.args.len()))
-                .cloned(),
+                .map(|core_type| core_type.as_ref().clone()),
             CallTarget::Dynamic(callee) => super::super::structured_case::core_expr_type(
                 callee,
                 &entry_core_types,

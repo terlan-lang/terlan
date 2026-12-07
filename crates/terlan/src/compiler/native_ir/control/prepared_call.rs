@@ -101,7 +101,9 @@ pub(super) fn lower_prepared_call(
                     None,
                     vec![(None, profile)],
                     result_type,
-                    function_core_types.get(&identity).cloned(),
+                    function_core_types
+                        .get(&identity)
+                        .map(|core_type| core_type.as_ref().clone()),
                     format!("`{}/{}`", identity.0, identity.1),
                 )
             }

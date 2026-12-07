@@ -3,6 +3,42 @@
 use crate::compiler::native_ir::source_constructor_test::check_sources;
 
 #[test]
+fn distinct_nominal_trait_receivers_keep_their_providers() {
+    check_sources(&[
+        r#"
+module receiver_provider.Consumer.
+import receiver_provider.Left.{Left}.
+import receiver_provider.Right.{Right}.
+pub check(): Bool -> Left(1).compare(Right(2)).
+"#,
+        r#"
+module receiver_provider.Contract.
+pub trait Validate[T] { validate(value: T): Bool. }.
+"#,
+        r#"
+module receiver_provider.Left.
+import type receiver_provider.Contract.{Validate}.
+import type receiver_provider.Right.{Right}.
+pub struct Left implements Validate[Left] { value: Int }.
+pub constructor Left { (value: Int): Left -> Left {value: value} }.
+pub (left: Left) validate(): Bool -> left.value == 1.
+pub (left: Left) compare(right: Right): Bool ->
+    if {
+        not left.validate() or not right.validate() -> false;
+        true -> true
+    }.
+"#,
+        r#"
+module receiver_provider.Right.
+import type receiver_provider.Contract.{Validate}.
+pub struct Right implements Validate[Right] { value: Int }.
+pub constructor Right { (value: Int): Right -> Right {value: value} }.
+pub (right: Right) validate(): Bool -> right.value == 2.
+"#,
+    ]);
+}
+
+#[test]
 fn imported_generic_output_keeps_its_receiver_provider() {
     check_sources(&[
         r#"

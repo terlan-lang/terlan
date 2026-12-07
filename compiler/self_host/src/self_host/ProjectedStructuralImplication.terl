@@ -142,14 +142,26 @@ find_shape(type_name: String, values: List[ClosedStructShape]): ClosedStructShap
             }
     }.
 
+struct FieldLookup {
+    name: String,
+    values: List[StructuralField],
+}.
+
+struct FieldProof {
+    available: List[StructuralField],
+    required: List[StructuralField],
+    shapes: List[ClosedStructShape],
+    path: String,
+}.
+
 @pure
-find_field(name: String, values: List[StructuralField]): StructuralField ->
-    case values {
+find_field(request: FieldLookup): StructuralField ->
+    case request.values {
         [] -> StructuralField("", "");
         [value | rest] ->
             if {
-                value.name == name -> value;
-                true -> find_field(name, rest)
+                value.name == request.name -> value;
+                true -> find_field(FieldLookup {name: request.name, values: rest})
             }
     }.
 
@@ -177,17 +189,12 @@ field_path(prefix: String, name: String): String ->
     }.
 
 @pure
-prove_fields(
-    available: List[StructuralField],
-    required: List[StructuralField],
-    shapes: List[ClosedStructShape],
-    path: String,
-): ImplicationProof ->
-    case required {
+prove_fields(request: FieldProof): ImplicationProof ->
+    case request.required {
         [] -> ImplicationProof(true, "");
         [requirement | rest] ->
-            let actual = find_field(requirement.name, available);
-            let current_path = field_path(path, requirement.name);
+            let actual = find_field(FieldLookup {name: requirement.name, values: request.available});
+            let current_path = field_path(request.path, requirement.name);
             if {
                 actual.name == "" -> ImplicationProof(
                     false,
@@ -198,7 +205,7 @@ prove_fields(
                     path_message(current_path, "field type does not provide closed evidence"),
                 );
                 is_shape_type(requirement.type_text) -> let nested_requirement = shape_requirement(requirement.type_text);
-                let nested_shape = find_shape(actual.type_text, shapes);
+                let nested_shape = find_shape(actual.type_text, request.shapes);
                 if {
                     not nested_requirement.valid -> ImplicationProof(false, nested_requirement.message);
                     nested_shape.name == "" -> ImplicationProof(
@@ -216,14 +223,23 @@ prove_fields(
                     );
                     true -> let nested =
                         prove_fields(
-                            nested_shape.fields,
-                            nested_requirement.fields,
-                            shapes,
-                            current_path,
+                            FieldProof {
+                                available: nested_shape.fields,
+                                required: nested_requirement.fields,
+                                shapes: request.shapes,
+                                path: current_path,
+                            },
                         );
                     if {
                         not nested.valid -> nested;
-                        true -> prove_fields(available, rest, shapes, path)
+                        true -> prove_fields(
+                            FieldProof {
+                                available: request.available,
+                                required: rest,
+                                shapes: request.shapes,
+                                path: request.path,
+                            },
+                        )
                     }
                 };
                 actual.type_text != requirement.type_text -> ImplicationProof(
@@ -235,7 +251,14 @@ prove_fields(
                         ),
                     ),
                 );
-                true -> prove_fields(available, rest, shapes, path)
+                true -> prove_fields(
+                    FieldProof {
+                        available: request.available,
+                        required: rest,
+                        shapes: request.shapes,
+                        path: request.path,
+                    },
+                )
             }
     }.
 
@@ -257,7 +280,14 @@ pub prove(
             false,
             String.concat(["type `", concrete_type, "` has no visible closed-struct evidence"]),
         );
-        true -> prove_fields(shape.fields, requirement.fields, shapes, "")
+        true -> prove_fields(
+            FieldProof {
+                available: shape.fields,
+                required: requirement.fields,
+                shapes: shapes,
+                path: "",
+            },
+        )
     }.
 
 @pure
@@ -342,7 +372,7 @@ pub constrained_field_type(
         true -> case find_constraint(subject, parsed.constraints) {
             None -> None;
             Some(requirement) ->
-                let field = find_field(field_name, requirement.fields);
+                let field = find_field(FieldLookup {name: field_name, values: requirement.fields});
                 if {
                     field.name == "" -> None;
                     true -> Some(field.type_text)

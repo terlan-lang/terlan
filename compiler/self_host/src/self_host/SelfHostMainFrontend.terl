@@ -1,0 +1,263 @@
+/**
+ * Frontend evidence commands and shared command-output helpers.
+ */
+module self_host.SelfHostMainFrontend.
+
+import self_host.{CanonicalLexer, ConcreteSyntaxEvidence, Evidence, ParserErrorEvidence, ProjectedBackendEvidence, ProjectedBodyEvidence, ProjectedFragmentEvidence, ProjectedFrontend, ProjectedParityEvidence, ProjectedParserEvidence, ProjectedSemanticEvidence, ProjectedSignatureEvidence, SelfHostAnalysisResourcesTool, SelfHostPath, TokenEvidence}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{String, Unit}.
+import std.io.Console.{eprintln, println}.
+import std.io.{Directory, File}.
+
+some_string(value: String): Option[String] ->
+    Some(value).
+
+none_string(): Option[String] ->
+    None.
+
+pub ensure_directory(path: String): Bool ->
+    if {
+        path == "" -> true;
+        true -> create_directory(path)
+    }.
+
+create_directory(path: String): Bool ->
+    case Directory.create_all(path) {
+        Ok(_unit) -> true;
+        Err(_reason) -> false
+    }.
+
+normalize_string_option(value: Option[String]): Option[String] ->
+    case value {
+        Some(text) -> some_string(text);
+        None -> none_string()
+    }.
+
+write_or_print(output: Option[String], rendered: String): Bool ->
+    case output {
+        None -> print_true(rendered);
+        Some(path) -> write_or_print_path(path, rendered)
+    }.
+
+print_true(rendered: String): Bool ->
+    let _printed = println(rendered);
+    true.
+
+write_or_print_path(path: String, rendered: String): Bool ->
+    if {
+        not ensure_directory(SelfHostPath.parent(path)) -> false;
+        true -> write_text_or_report(path, String.append(rendered, "\n"))
+    }.
+
+pub write_exact_or_print(output: Option[String], rendered: String): Bool ->
+    case output {
+        None -> print_true(rendered);
+        Some(path) -> write_exact_or_print_path(path, rendered)
+    }.
+
+write_exact_or_print_path(path: String, rendered: String): Bool ->
+    if {
+        not ensure_directory(SelfHostPath.parent(path)) -> false;
+        true -> write_text_or_report(path, rendered)
+    }.
+
+write_text_or_report(path: String, rendered: String): Bool ->
+    case File.write_text(path, rendered) {
+        Ok(_unit) -> true;
+        Err(reason) -> report_false(reason.message)
+    }.
+
+pub report_false(message: String): Bool ->
+    let _reported = eprintln(message);
+    false.
+
+pub report_unit(message: String): Unit ->
+    let _reported = eprintln(message);
+    Unit.
+
+pub analyze_file(input: String, output: Option[String]): Bool ->
+    case File.read_text(input) {
+        Err(reason) -> report_false(reason.message);
+        Ok(source) -> analyze_source(input, output, source)
+    }.
+
+analyze_source(input: String, output: Option[String], source: String): Bool ->
+    case Evidence.render(input, source) {
+        Err(reason) -> report_false(reason.message);
+        Ok(rendered) -> write_or_print(output, rendered)
+    }.
+
+pub frontend_file(mode: String, input: String, output: Option[String]): Bool ->
+    case File.read_text(input) {
+        Err(reason) -> report_false(reason.message);
+        Ok(source) -> frontend_source(mode, output, source)
+    }.
+
+frontend_source(mode: String, output: Option[String], source: String): Bool ->
+    frontend_semantic_mode(mode, output, source).
+
+frontend_semantic_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "semantic" -> write_semantic(output, source);
+        true -> frontend_semantic_full_mode(mode, output, source)
+    }.
+
+frontend_semantic_full_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "semantic-full" -> write_semantic_full(output, source);
+        true -> frontend_signatures_mode(mode, output, source)
+    }.
+
+frontend_signatures_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "signatures" -> write_signatures(output, source);
+        true -> frontend_bodies_mode(mode, output, source)
+    }.
+
+frontend_bodies_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "bodies" -> write_bodies(output, source);
+        true -> frontend_diagnostics_mode(mode, output, source)
+    }.
+
+frontend_diagnostics_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "frontend-diagnostics" -> write_frontend_diagnostic(output, source);
+        true -> frontend_backend_mode(mode, output, source)
+    }.
+
+frontend_backend_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "backend" -> write_backend(output, source);
+        true -> frontend_backend_diagnostics_mode(mode, output, source)
+    }.
+
+frontend_backend_diagnostics_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "backend-diagnostics" -> write_backend_diagnostics(output, source);
+        true -> frontend_fragment_mode(mode, output, source)
+    }.
+
+frontend_fragment_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "expression" or mode == "pattern" or mode == "type" -> write_fragment(mode, output, source);
+        true -> frontend_tokens_mode(mode, output, source)
+    }.
+
+frontend_tokens_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "tokens" -> write_tokens(output, source);
+        true -> frontend_parser_mode(mode, output, source)
+    }.
+
+frontend_parser_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "parser" -> write_parser(output, source);
+        true -> frontend_concrete_mode(mode, output, source)
+    }.
+
+frontend_concrete_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "concrete" -> write_concrete(output, source);
+        true -> frontend_errors_mode(mode, output, source)
+    }.
+
+frontend_errors_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "errors" -> write_rendered(output, parser_error_option(source));
+        true -> frontend_parity_mode(mode, output, source)
+    }.
+
+frontend_parity_mode(mode: String, output: Option[String], source: String): Bool ->
+    if {
+        mode == "parity" -> write_rendered(output, parity_option(source));
+        true -> report_false("self-host frontend evidence generation failed")
+    }.
+
+write_semantic(output: Option[String], source: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    write_exact_or_print(output, ProjectedSemanticEvidence.common(frontend)).
+
+write_semantic_full(output: Option[String], source: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    write_exact_or_print(output, ProjectedSemanticEvidence.supplemental(frontend)).
+
+write_signatures(output: Option[String], source: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    write_exact_or_print(output, ProjectedSignatureEvidence.details(frontend.signatures)).
+
+write_bodies(output: Option[String], source: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    write_exact_or_print(output, ProjectedBodyEvidence.document(frontend.bodies)).
+
+write_frontend_diagnostic(output: Option[String], source: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    write_exact_or_print(output, frontend_diagnostic(frontend.valid, frontend.message)).
+
+write_backend(output: Option[String], source: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    write_rendered(output, ProjectedBackendEvidence.document(frontend, "terlan-vm")).
+
+write_backend_diagnostics(output: Option[String], source: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    write_exact_or_print(output, ProjectedBackendEvidence.diagnostics(frontend, "terlan-vm")).
+
+write_fragment(mode: String, output: Option[String], source: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    write_rendered(
+        output,
+        ProjectedFragmentEvidence.document(mode, source, lexed.valid, lexed.tokens),
+    ).
+
+write_tokens(output: Option[String], source: String): Bool ->
+    write_exact_or_print(output, TokenEvidence.authority_document(source)).
+
+write_parser(output: Option[String], source: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    write_exact_or_print(output, ProjectedParserEvidence.document(frontend.surface)).
+
+write_concrete(output: Option[String], source: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    write_exact_or_print(output, ConcreteSyntaxEvidence.document(frontend.concrete)).
+
+frontend_diagnostic(valid: Bool, message: String): String ->
+    if {
+        valid -> "valid";
+        true -> message
+    }.
+
+parser_error_option(source: String): Option[String] ->
+    let lexed = CanonicalLexer.lex(source);
+    case ParserErrorEvidence.encode(source, lexed.tokens) {
+        Ok(text) -> some_string(text);
+        Err(_) -> none_string()
+    }.
+
+parity_option(source: String): Option[String] ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let syntax_valid =
+        frontend.concrete.valid
+            and frontend.surface.valid
+            and frontend.signatures.valid
+            and frontend.bodies.valid;
+    case ProjectedParityEvidence.encode_with_validity(frontend.backend, syntax_valid) {
+        Ok(text) -> some_string(text);
+        Err(_) -> none_string()
+    }.
+
+write_rendered(output: Option[String], rendered: Option[String]): Bool ->
+    case rendered {
+        Some(text) -> write_exact_or_print(output, text);
+        None -> report_false("self-host frontend evidence generation failed")
+    }.

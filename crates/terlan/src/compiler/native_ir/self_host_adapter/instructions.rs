@@ -1,5 +1,79 @@
 use super::*;
 
+fn instantiated_struct_field_type(
+    constructor: &str,
+    concrete_type: &str,
+    field: &LocalStructField,
+) -> Result<String, String> {
+    if field.type_parameters.is_empty() {
+        return Ok(field.type_name.clone());
+    }
+    let template = format!("{constructor}[{}]", field.type_parameters.join(", "));
+    let mut substitutions = BTreeMap::new();
+    super::super::self_host_managed_layouts::unify_type(
+        &template,
+        concrete_type,
+        &field.type_parameters,
+        &mut substitutions,
+    )
+    .map_err(|error| {
+        adapter_error(
+            "struct_field",
+            format!("cannot instantiate `{template}` as `{concrete_type}`: {error}"),
+        )
+    })?;
+    super::super::self_host_managed_layouts::substitute_type(&field.type_name, &substitutions)
+        .map_err(|error| adapter_error("struct_field", error.to_string()))
+}
+
+fn resolved_struct_source(
+    declared_source: &str,
+    source_type: NativeType,
+    functions: &FunctionCatalog,
+) -> Result<Option<(String, String)>, String> {
+    let (constructor, suffix) = declared_source.find('[').map_or_else(
+        || (declared_source.trim(), ""),
+        |opening| {
+            (
+                declared_source[..opening].trim(),
+                &declared_source[opening..],
+            )
+        },
+    );
+    if functions.structs.contains_key(constructor) {
+        return Ok(Some((constructor.to_owned(), declared_source.to_owned())));
+    }
+    let mut candidates = functions
+        .structs
+        .keys()
+        .filter(|identity| identity.rsplit('.').next() == Some(constructor))
+        .filter_map(|identity| {
+            let concrete = format!("{identity}{suffix}");
+            native_type(&concrete)
+                .ok()
+                .filter(|candidate| *candidate == source_type)
+                .map(|_| (identity.clone(), concrete))
+        })
+        .collect::<Vec<_>>();
+    candidates.sort_by(|left, right| left.0.cmp(&right.0));
+    candidates.dedup();
+    match candidates.as_slice() {
+        [] => Ok(None),
+        [candidate] => Ok(Some(candidate.clone())),
+        _ => Err(adapter_error(
+            "struct_field",
+            format!(
+                "struct source `{declared_source}` has ambiguous semantic owners: {}",
+                candidates
+                    .iter()
+                    .map(|(identity, _)| identity.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )),
+    }
+}
+
 pub(super) fn instruction_expression(
     instruction: &IrInstruction,
     module_name: &str,
@@ -51,7 +125,38 @@ pub(super) fn instruction_expression(
     if instruction.opcode == "make-closure" {
         return make_closure(instruction, module_name, values, functions);
     }
-    let result_type = native_type(&instruction.type_name)?;
+    if instruction.opcode == "move" {
+        let (value, value_type) = value_operand(one_operand(instruction)?, values)?;
+        match super::super::self_host_managed_layouts::native_type(&instruction.type_name)
+            .map_err(|error| adapter_error("move", error.to_string()))?
+        {
+            Some(declared_type) if declared_type != value_type => {
+                return Err(adapter_error("move", "move changes the source value type"));
+            }
+            Some(_) => {}
+            None if instruction.type_name.is_empty()
+                || matches!(instruction.type_name.as_str(), "Dynamic" | "Term") =>
+            {
+                return Err(adapter_error(
+                    "move",
+                    "move result type is unresolved or dynamic",
+                ));
+            }
+            None => {}
+        }
+        return Ok((value, value_type));
+    }
+    let result_type = native_type(&instruction.type_name).map_err(|error| {
+        adapter_error(
+            "instruction-type",
+            format!(
+                "opcode `{}` result `{}` projects `{}`: {error}",
+                instruction.opcode,
+                instruction.result.as_deref().unwrap_or("<none>"),
+                instruction.type_name,
+            ),
+        )
+    })?;
     if instruction.opcode == "load-literal"
         && matches!(result_type, NativeType::ManagedRef(_))
         && instruction.operands.len() == 1
@@ -90,26 +195,29 @@ pub(super) fn instruction_expression(
             .get(1)
             .and_then(Option::as_deref)
             .ok_or_else(|| adapter_error("struct_field", "field source has no type evidence"))?;
-        let constructor = declared_source
-            .split_once('[')
-            .map_or(declared_source, |(name, _)| name)
-            .trim();
-        if let Some(fields) = functions.structs.get(constructor) {
+        if let Some((constructor, concrete_source)) =
+            resolved_struct_source(declared_source, source_type, functions)?
+        {
+            let fields = &functions.structs[&constructor];
             let field = fields.get(field_name).ok_or_else(|| {
                 adapter_error(
                     "struct_field",
                     format!("struct `{constructor}` has no field `{field_name}`"),
                 )
             })?;
-            let field_type = native_type(&field.type_name)?;
+            let concrete_field_type =
+                instantiated_struct_field_type(&constructor, &concrete_source, field)?;
+            let field_type = native_type(&concrete_field_type)?;
             if field_type != result_type {
                 return Err(adapter_error(
                     "struct_field",
                     "field result type disagrees with its ABI layout",
                 ));
             }
+            let mut resolved_instruction = instruction.clone();
+            resolved_instruction.operand_types[1] = Some(concrete_source);
             return super::super::self_host_managed_layouts::aggregate_field_expr(
-                instruction,
+                &resolved_instruction,
                 source,
                 source_type,
                 result_type,
@@ -241,14 +349,16 @@ pub(super) fn instruction_expression(
                     format!("struct `{constructor}` is missing field `{name}`"),
                 )
             })?;
-            let expected = native_type(&field.type_name)?;
+            let concrete_field_type =
+                instantiated_struct_field_type(constructor, &instruction.type_name, field)?;
+            let expected = native_type(&concrete_field_type)?;
             if actual != expected {
                 return Err(adapter_error(
                     "struct_construct",
                     format!("struct `{constructor}` field `{name}` has the wrong type"),
                 ));
             }
-            fields.push((name.clone(), field.type_name.clone(), value));
+            fields.push((name.clone(), concrete_field_type, value));
         }
         return Ok((
             super::super::self_host_managed_layouts::aggregate_record_expr(
@@ -280,13 +390,6 @@ pub(super) fn instruction_expression(
         }
         "load-atom" => {
             return Err(adapter_error("literal", "load-atom must produce Atom"));
-        }
-        "move" => {
-            let (value, value_type) = value_operand(one_operand(instruction)?, values)?;
-            if value_type != result_type {
-                return Err(adapter_error("move", "move changes the source value type"));
-            }
-            value
         }
         "neg-small" => {
             let (value, value_type) = value_operand(one_operand(instruction)?, values)?;

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use terlan_process_owner::ProcessControl;
 
 const MAX_PROGRAM_SET_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_RETAINED_PROGRAM_SETS: usize = 4;
 const PROGRAMS: [(&str, &str); 3] = [
     ("terlc", "TERLAN_RUST_SUITE_TERLC"),
     ("terlan-vm", "TERLAN_RUST_SUITE_VM"),
@@ -207,7 +208,46 @@ fn snapshot(target: &Path, sources: &[(&'static str, PathBuf)]) -> Result<PathBu
     for identity in &identities {
         install(identity, &directory.join(executable_name(identity.name)))?;
     }
+    prune_program_snapshots(
+        &target.join("validation-tools"),
+        &directory,
+        MAX_RETAINED_PROGRAM_SETS,
+    )?;
     Ok(directory)
+}
+
+fn prune_program_snapshots(root: &Path, current: &Path, retained: usize) -> Result<(), String> {
+    let mut stale = fs::read_dir(root)
+        .map_err(|error| error.to_string())?
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let name = name.to_str()?;
+            if !is_program_snapshot_name(name) || entry.path() == current {
+                return None;
+            }
+            let metadata = entry.metadata().ok()?;
+            if !metadata.is_dir() {
+                return None;
+            }
+            Some((metadata.modified().ok()?, entry.path()))
+        })
+        .collect::<Vec<_>>();
+    stale.sort_by(|left, right| right.cmp(left));
+    for (_, path) in stale.into_iter().skip(retained.saturating_sub(1)) {
+        match fs::remove_dir_all(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Ok(())
+}
+
+fn is_program_snapshot_name(name: &str) -> bool {
+    name.strip_prefix("test-programs-").is_some_and(|digest| {
+        digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
 }
 
 fn create_owned_directory(directory: &Path) -> Result<(), String> {

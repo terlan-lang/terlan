@@ -94,7 +94,10 @@ pub(super) fn lower_cast(
                     .collect(),
             };
             let core_types = super::core_types_from_native(param_types, constructors);
-            let function_core_types = super::core_types_from_native(function_types, constructors);
+            let function_core_types = super::core_types_from_native(function_types, constructors)
+                .into_iter()
+                .map(|(identity, core_type)| (identity, std::sync::Arc::new(core_type)))
+                .collect();
             return super::super::structured_case::lower_lexical_expr(
                 &contextual,
                 params,
@@ -130,7 +133,10 @@ pub(super) fn lower_cast(
                     .collect(),
             };
             let core_types = super::core_types_from_native(param_types, constructors);
-            let function_core_types = super::core_types_from_native(function_types, constructors);
+            let function_core_types = super::core_types_from_native(function_types, constructors)
+                .into_iter()
+                .map(|(identity, core_type)| (identity, std::sync::Arc::new(core_type)))
+                .collect();
             return super::super::structured_case::lower_lexical_expr(
                 &contextual,
                 params,

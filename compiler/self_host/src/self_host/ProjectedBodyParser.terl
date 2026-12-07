@@ -7,11 +7,41 @@ import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionResult}.
 import self_host.ProjectedParserSyntax.{ProjectedSurfaceDeclaration}.
 import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
-import self_host.Syntax.{ConstFunctionDeclaration, FunctionDeclaration, MethodDeclaration}.
+import self_host.Syntax.{ConstFunctionDeclaration, ConstructorDeclaration, FunctionDeclaration, MethodDeclaration}.
 import self_host.{Parser, StructuredExpressionParser}.
 import std.collections.List.
 import std.core.Option.{None}.
 import std.core.String.
+
+struct DeclarationTokenSlice {
+    tokens: List[ProjectedCanonicalToken],
+    rest: List[ProjectedCanonicalToken],
+}.
+
+struct DeclarationTokens {
+    declaration: ProjectedSurfaceDeclaration,
+    tokens: List[ProjectedCanonicalToken],
+}.
+
+struct ConstructorClauseSlice {
+    tokens: List[ProjectedCanonicalToken],
+    rest: List[ProjectedCanonicalToken],
+}.
+
+constructor DeclarationTokenSlice {
+    (tokens: List[ProjectedCanonicalToken], rest: List[ProjectedCanonicalToken]): DeclarationTokenSlice ->
+        DeclarationTokenSlice {tokens: tokens, rest: rest}
+}.
+
+constructor DeclarationTokens {
+    (declaration: ProjectedSurfaceDeclaration, tokens: List[ProjectedCanonicalToken]): DeclarationTokens ->
+        DeclarationTokens {declaration: declaration, tokens: tokens}
+}.
+
+constructor ConstructorClauseSlice {
+    (tokens: List[ProjectedCanonicalToken], rest: List[ProjectedCanonicalToken]): ConstructorClauseSlice ->
+        ConstructorClauseSlice {tokens: tokens, rest: rest}
+}.
 
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->
@@ -52,6 +82,60 @@ declaration_tokens(
             [value | declaration_tokens(rest, declaration)];
         [_value | rest] -> declaration_tokens(rest, declaration)
     }.
+
+@pure
+declaration_token_slice_at(
+    values: List[ProjectedCanonicalToken],
+    declaration: ProjectedSurfaceDeclaration,
+    output: List[ProjectedCanonicalToken],
+): DeclarationTokenSlice ->
+    case values {
+        [] -> DeclarationTokenSlice(reverse(output), List[ProjectedCanonicalToken]());
+        [value | _] where value.start_byte > declaration.span.end_byte ->
+            DeclarationTokenSlice(reverse(output), values);
+        [value | rest] where in_span(value, declaration) and not is_trivia(value) ->
+            declaration_token_slice_at(rest, declaration, [value | output]);
+        [_value | rest] -> declaration_token_slice_at(rest, declaration, output)
+    }.
+
+@pure
+declaration_tokens_at(
+    all_tokens: List[ProjectedCanonicalToken],
+    cursor: List[ProjectedCanonicalToken],
+    declarations: List[ProjectedSurfaceDeclaration],
+    covered_end: Int,
+    output: List[DeclarationTokens],
+): List[DeclarationTokens] ->
+    case declarations {
+        [] -> reverse(output);
+        [value | rest] ->
+            let overlapping = value.span.start_byte < covered_end;
+            let sliced =
+                if {
+                    overlapping -> declaration_token_slice_at(all_tokens, value, List[ProjectedCanonicalToken]());
+                    true -> declaration_token_slice_at(cursor, value, List[ProjectedCanonicalToken]())
+                };
+            declaration_tokens_at(
+                all_tokens,
+                if {
+                    overlapping -> cursor;
+                    true -> sliced.rest
+                },
+                rest,
+                if {
+                    overlapping -> covered_end;
+                    true -> value.span.end_byte
+                },
+                [DeclarationTokens(value, sliced.tokens) | output],
+            )
+    }.
+
+@pure
+indexed_declaration_tokens(
+    tokens: List[ProjectedCanonicalToken],
+    declarations: List[ProjectedSurfaceDeclaration],
+): List[DeclarationTokens] ->
+    declaration_tokens_at(tokens, tokens, declarations, -1, List[DeclarationTokens]()).
 
 @pure
 has_tagged_body_arrow(values: List[ProjectedCanonicalToken]): Bool ->
@@ -169,6 +253,90 @@ before_clause_separator(values: List[ProjectedCanonicalToken]): List[ProjectedCa
     }.
 
 @pure
+after_constructor_open(values: List[ProjectedCanonicalToken]): List[ProjectedCanonicalToken] ->
+    case values {
+        [] -> List[ProjectedCanonicalToken]();
+        [value | rest] where value.text == "{" -> rest;
+        [_value | rest] -> after_constructor_open(rest)
+    }.
+
+@pure
+constructor_clause_slice_at(
+    values: List[ProjectedCanonicalToken],
+    parens: Int,
+    brackets: Int,
+    braces: Int,
+    output: List[ProjectedCanonicalToken],
+): ConstructorClauseSlice ->
+    case values {
+        [] -> ConstructorClauseSlice(reverse(output), List[ProjectedCanonicalToken]());
+        [value | rest] where value.text == ";" and parens == 0 and brackets == 0 and braces == 0 ->
+            ConstructorClauseSlice(reverse(output), rest);
+        [value | _rest] where value.text == "}" and parens == 0 and brackets == 0 and braces == 0 ->
+            ConstructorClauseSlice(reverse(output), List[ProjectedCanonicalToken]());
+        [value | rest] ->
+            constructor_clause_slice_at(
+                rest,
+                depth_after(value.text, "(", ")", parens),
+                depth_after(value.text, "[", "]", brackets),
+                depth_after(value.text, "{", "}", braces),
+                [value | output],
+            )
+    }.
+
+@pure
+constructor_clause_slice(values: List[ProjectedCanonicalToken]): ConstructorClauseSlice ->
+    constructor_clause_slice_at(values, 0, 0, 0, List[ProjectedCanonicalToken]()).
+
+@pure
+constructor_body(
+    declaration: ProjectedSurfaceDeclaration,
+    values: List[ProjectedCanonicalToken],
+): ProjectedBody ->
+    ProjectedBody(
+        Parser.declaration_head(declaration.text),
+        declaration.span,
+        StructuredExpressionParser.parse(after_top_level_body_arrow_at(values, 0, 0, 0)),
+    ).
+
+@pure
+constructor_bodies_at(
+    values: List[ProjectedCanonicalToken],
+    declaration: ProjectedSurfaceDeclaration,
+    output: List[ProjectedBody],
+): List[ProjectedBody] ->
+    case values {
+        [] -> reverse(output);
+        _ ->
+            let clause = constructor_clause_slice(values);
+            if {
+                clause.tokens == [] -> reverse(output);
+                true -> constructor_bodies_at(
+                    clause.rest,
+                    declaration,
+                    [constructor_body(declaration, clause.tokens) | output],
+                )
+            }
+    }.
+
+@pure
+constructor_bodies(
+    values: List[ProjectedCanonicalToken],
+    declaration: ProjectedSurfaceDeclaration,
+): List[ProjectedBody] ->
+    constructor_bodies_at(after_constructor_open(values), declaration, List[ProjectedBody]()).
+
+@pure
+prepend_reversed_bodies(
+    values: List[ProjectedBody],
+    output: List[ProjectedBody],
+): List[ProjectedBody] ->
+    case values {
+        [] -> output;
+        [value | rest] -> prepend_reversed_bodies(rest, [value | output])
+    }.
+
+@pure
 declaration_only_native(declaration: ProjectedSurfaceDeclaration): Bool ->
     String.contains(declaration.text, "@compiler.native").
 
@@ -199,16 +367,20 @@ body(
 
 @pure
 bodies_at(
-    tokens: List[ProjectedCanonicalToken],
-    declarations: List[ProjectedSurfaceDeclaration],
+    declarations: List[DeclarationTokens],
     output: List[ProjectedBody],
 ): List[ProjectedBody] ->
     case declarations {
         [] -> reverse(output);
-        [value | rest] where is_callable(value) ->
-            let parsed = body(tokens, value);
-            bodies_at(tokens, rest, [parsed | output]);
-        [_value | rest] -> bodies_at(tokens, rest, output)
+        [value | rest] where value.declaration.class == ConstructorDeclaration ->
+            bodies_at(
+                rest,
+                prepend_reversed_bodies(constructor_bodies(value.tokens, value.declaration), output),
+            );
+        [value | rest] where is_callable(value.declaration) ->
+            let parsed = body(value.tokens, value.declaration);
+            bodies_at(rest, [parsed | output]);
+        [_value | rest] -> bodies_at(rest, output)
     }.
 
 @pure
@@ -226,5 +398,5 @@ pub parse(
     tokens: List[ProjectedCanonicalToken],
     declarations: List[ProjectedSurfaceDeclaration],
 ): ProjectedBodies ->
-    let values = bodies_at(tokens, declarations, List[ProjectedBody]());
+    let values = bodies_at(indexed_declaration_tokens(tokens, declarations), List[ProjectedBody]());
     ProjectedBodies(all_valid(values), values).

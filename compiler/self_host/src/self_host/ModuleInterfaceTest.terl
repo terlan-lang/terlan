@@ -1,17 +1,64 @@
-/** Public/private module interface contracts. */
+/**
+ * Public/private module interface contracts.
+ */
 module self_host.ModuleInterfaceTest.
 
-import std.core.String.
 import self_host.Compiler.
+import self_host.ModuleInterfaceSyntax.ExportedSymbol.
+import std.collections.List.
+import std.core.String.
+
+@pure
+has_symbol(values: List[ExportedSymbol], name: String, arity: Int, variadic: Bool): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            value.name == name and value.arity == arity and value.variadic == variadic
+                or has_symbol(rest, name, arity, variadic)
+    }.
 
 @pure
 visibility_contract(): Bool ->
-    let result = Compiler.compile(
-        "module demo.Interface.\npub visible(x: Int): Int -> x.\nhidden(x: Int): Int -> x.\n",
-    );
+    let result =
+        Compiler.compile(
+            "module demo.Interface.\npub visible(x: Int): Int -> x.\nhidden(x: Int): Int -> x.\n",
+        );
     result.valid
         and String.contains(result.interface_text, "export visible/1.")
         and not String.contains(result.interface_text, "export hidden/1.").
 
+@pure
+constructor_and_union_contract(): Bool ->
+    let result =
+        Compiler.compile(
+            String.concat(
+                [
+                    "module demo.RichInterface.\n",
+                    "pub opaque type Bag[T].\n",
+                    "pub constructor Bag[T] { (...items: T): Bag[T] -> items }.\n",
+                    "pub type Ready.\n",
+                    "pub type Failed = {Atom[\"failed\"], message: String}.\n",
+                    "pub type State = Ready | Failed.\n",
+                ],
+            ),
+        );
+    result.valid
+        and has_symbol(result.interface.symbols, "Bag", 1, true)
+        and has_symbol(result.interface.symbols, "Ready", 0, false)
+        and has_symbol(result.interface.symbols, "Failed", 1, false).
+
+@pure
+interface_declarations_and_exports_are_preserved(): Bool ->
+    let result =
+        Compiler.compile_interface(
+            "module demo.Interface.\npub type State = Int.\nrun(value: Int): Int -> value.\nexport run/1.\n",
+        );
+    result.valid
+        and has_symbol(result.interface.symbols, "State", -1, false)
+        and has_symbol(result.interface.symbols, "run", 1, false).
+
 @test
-pub self_test(): Bool -> visibility_contract().
+pub self_test(): Bool ->
+    visibility_contract()
+        and constructor_and_union_contract()
+        and interface_declarations_and_exports_are_preserved().

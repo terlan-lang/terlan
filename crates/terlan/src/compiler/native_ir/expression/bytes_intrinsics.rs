@@ -9,13 +9,17 @@ use crate::runtime::native_image::managed::{
     encode_bytes_read_int_be_operation, encode_bytes_read_int_le_operation,
     encode_bytes_read_uint_be_operation, encode_bytes_read_uint_le_operation,
     encode_bytes_slice_operation, encode_bytes_starts_with_operation,
-    encode_bytes_to_list_operation, SemanticTypeId,
+    encode_bytes_to_list_operation, encode_list_from_elements_operation, SemanticTypeId,
 };
 use crate::terlan_typeck::{CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic, CoreType};
 
 use super::{
     lower_expr_with_constructors, native_type, NativeConstructorLayouts, NativeExpr, NativeType,
 };
+
+#[cfg(test)]
+#[path = "bytes_intrinsics_test.rs"]
+mod tests;
 
 pub(super) fn lower_bytes_intrinsic(
     call: &CoreIntrinsicCall,
@@ -34,15 +38,22 @@ pub(super) fn lower_bytes_intrinsic(
     let mut lowered = Vec::with_capacity(call.args.len());
     for (index, argument) in call.args.iter().enumerate() {
         let value = if index == 0 && *intrinsic == CorePrimitiveIntrinsic::VmBytesFromList {
-            let literal = super::super::collection_values::lower_boundary_collection_value(
-                argument,
-                Some(&list_type),
-                params,
-                param_types,
-                functions,
-                function_types,
-                constructors,
-            )?;
+            let literal = if is_empty_list(argument) {
+                Some(NativeExpr::ManagedOperation {
+                    encoded: encode_list_from_elements_operation(list_semantic).into(),
+                    args: Vec::new(),
+                })
+            } else {
+                super::super::collection_values::lower_boundary_collection_value(
+                    argument,
+                    Some(&list_type),
+                    params,
+                    param_types,
+                    functions,
+                    function_types,
+                    constructors,
+                )?
+            };
             if let Some(literal) = literal {
                 literal
             } else {
@@ -101,6 +112,18 @@ pub(super) fn lower_bytes_intrinsic(
         encoded: encoded.into(),
         args: lowered,
     })
+}
+
+fn is_empty_list(value: &crate::terlan_typeck::CoreExpr) -> bool {
+    match value {
+        crate::terlan_typeck::CoreExpr::List(items) => items.is_empty(),
+        crate::terlan_typeck::CoreExpr::Intrinsic(call) => {
+            call.id == CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListNew)
+                && call.args.is_empty()
+        }
+        crate::terlan_typeck::CoreExpr::Cast { expr, .. } => is_empty_list(expr),
+        _ => false,
+    }
 }
 
 pub(super) fn infer_bytes_intrinsic_type(call: &CoreIntrinsicCall) -> Option<NativeType> {

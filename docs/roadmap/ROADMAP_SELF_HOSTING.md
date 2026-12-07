@@ -2,7 +2,7 @@
 
 Status: implementation in progress on main
 Created: 2026-08-29
-Latest narrative checkpoint: 2026-10-20 (Phase 4)
+Artifact channel: `target/quality/self-host`
 
 This document's dated checkpoint sections are a historical narrative, written
 by hand per phase, and they lag real progress. `compiler/self_host/phase/`
@@ -19,12 +19,8 @@ semantic IR planning, ABI-1 backend emission, interface-catalog production,
 and a runnable compiler driver. Guarded `case` clauses now survive both parser
 paths and lower through the general root control-flow planner.
 
-The current ABI-1 execution checkpoint is `image39`. Its two compiler modules
-changed after closure 22 were rebuilt by the ABI-1-hosted `image38`, and those
-artifacts and interfaces are byte-identical to the recovery-compiler outputs.
-The promoted slice passes guarded-case backend emission and public-interface
-filtering. This is a fixed point for the changed slice, not a full 200-unit
-bootstrap-convergence claim.
+`self-host` is the only persistent compiler and evidence root. Numeric
+image, closure, stage, attempt, and candidate directory names are prohibited.
 
 Rust remains authoritative until every phase gate passes and a complete clean
 stage-1/stage-2 build converges. The current implementation must not be
@@ -36,33 +32,15 @@ schemas are owned by `compiler/self_host/SCHEMAS.md`, and the maintained corpus
 has an explicit acceptance/rejection inventory in
 `compiler/self_host/corpus/CORPUS.tsv`.
 
-### Current ABI-1 checkpoint
+### Compiler artifact channels
 
-- Recovery compiler: `target/quality/self-host-bootstrap-guard-recovery-36`.
-- Last complete recovery-built closure: `target/quality/self-host-current-production-closure-22-recovery`.
-- ABI-1 fixed-point compiler: `target/quality/self-host-bootstrap-current-39`.
-- Self-produced changed-unit overlay: `target/quality/self-host-current-production-overlay-24`.
-- Changed units at this checkpoint: `ProjectedBindingTypeMerge` and
-  `ProjectedTypeConstraintResolution`.
-- Fixed-point evidence: 2/2 backend artifacts and 2/2 interfaces are
-  byte-identical across the recovery-built and ABI-1-built changed slice;
-  diagnostics are empty.
-- Promotion smoke evidence: guarded root `case` lowering contains
-  `root_case_guard_1`, and the visibility fixture exports only `value/0`.
-
-Known gap: this `bootstrap-current-N` lineage and the phase-local
-`phaseN-image-M` identifiers used in the checkpoints below (for example
-`self-host-phase3-image-21`, `self-host-phase4-image-24`) are not
-cross-referenced anywhere in this document or in `compiler/self_host/`.
-Nothing here states whether they share lineage or are independent snapshots.
-Treat any claim about "the current compiler" as scoped to whichever
-identifier it names until this is reconciled.
-
-Target-directory paths are working evidence, not release provenance. A release
-promotion record must replace them with source revision, source-closure digest,
-artifact digest, compiler ancestry, target identity, and recovery identity.
-That record must also state how the bootstrap-current and phase-local image
-lineages above relate, closing the gap noted.
+- `self-host`: compiler, package, evidence, and reference authority.
+- Build candidates use hidden transaction directories and are deleted after
+  publication or failure.
+- Disposable content-addressed caches live under `target/cache/terlan-self-host`.
+- Publication replaces `current` atomically from a successful transaction.
+- Provenance lives in manifests and content digests, never directory suffixes.
+- Failed and superseded attempts are deleted rather than retained.
 
 ## Status Tracking And Known Gaps
 
@@ -74,17 +52,13 @@ sync:
 2. `compiler/self_host/phase/PHASE_0.toml` through `PHASE_9.toml`, which
    declare per-gate `status` strings and are updated alongside source changes.
 
-As of 2026-11-16, `PHASE_5.toml` through `PHASE_9.toml` declare 42 gates
-across their `[[gate]]` tables. None currently carries a `passed` (or
-equivalent complete) status. Those 42 gates use 14 distinct ad hoc status
-strings (`pending`, `pending-validation`, `implemented-unverified`,
-`pending-regeneration-and-validation`, and ten more bespoke variants) with no
-shared vocabulary. `implemented-unverified` in particular means "the check
-exists in code; nobody has confirmed what it reports" -- it is not evidence of
-a passing gate and must not be read as one. None of these 42 gates has a
-corresponding `make` target today; only Phase 0-4 checks (for example
-`self-host-phase2-complete-check`) are reachable from `make`, so Phase 5-9
-gates cannot yet block a release regardless of their declared status.
+As of 2026-11-25, Phase 5 through Phase 9 exit gates have named `make` targets
+and aggregate `self-host-phaseN-complete-check` targets. Shared evidence
+producers are prerequisites rather than recursively invoked Make graphs, so an
+aggregate run executes each producer once. Gate statuses use only `pending`,
+`implemented-unverified`, or `passed`. `implemented-unverified` means the
+check exists but current persisted evidence has not proved it; it is not a
+passing status and cannot authorize promotion.
 
 Going forward:
 
@@ -199,6 +173,30 @@ order of magnitude is only viable if Phase 7's incremental invalidation and
 parallel workers land before most of that corpus accumulates. Treat Phase 7
 as a load-bearing dependency for the whole objective, not a late-stage
 optimization pass layered on top of an otherwise-finished compiler.
+
+The compiler and driver must maintain the following throughput architecture:
+
+- Semantic fact, binding, callable-use, and source-offset lookup is indexed;
+  no normal pass may repeatedly scan a module-wide fact list per expression.
+- Interdependent semantic propagation runs to a measured fixed point and only
+  reschedules changed dependencies; fixed-count whole-module passes are not an
+  authority-bearing implementation.
+- Every backend worker loads an immutable interface catalog at most once per
+  package wave, and package orchestration minimizes catalog-loading waves.
+- Interface, backend-unit, evidence, and image outputs use content-addressed
+  keys that include compiler identity and the complete semantic dependency
+  closure, allowing safe reuse across evidence directories.
+- Pathological compiler modules execute in a separately bounded heavy lane so
+  they cannot starve the normal package queue or consume every worker slot.
+- Compiler image assembly is incremental and content addressed; an unchanged
+  source/toolchain closure must not relink or republish an equivalent image.
+
+The first implementation tranche indexes callable propagation, replaces its
+four unconditional passes with bounded convergence, persists interface and
+ABI-1 unit caches, collapses normal package work into one catalog-loading wave,
+adds an isolated heavy-module lane, and reuses exact native images by source and
+toolchain digest. Remaining passes must migrate to the same indexed worklist
+contract as their measured profiles justify.
 
 ## Backend Contract
 
@@ -596,17 +594,19 @@ mislead a reader about which workarounds remain.
 
 ### Immediate implementation order
 
-1. Materialize canonical reference evidence for the last recovery-built
-   association-list image and candidate evidence for the restored `Map` image.
-2. Compare tokens, syntax, interfaces, diagnostics, typed Core IR, backend
-   requests, native objects, and runtime behavior for both restored modules.
-3. Record measured compile-time and memory bounds for the restored modules and
-   the complete compiler source closure.
-4. Produce complete stage-1 and stage-2 closures through the self-hosted driver.
-5. Run every Phase 8 and Phase 9 production evidence-plan row, including
-   `post-cleanup-converged`, with last-written completion markers.
-6. Change authority metadata only after the production evidence pipeline emits
-   a ready decision from those persisted artifacts.
+`make self-host-phase9-complete-check` owns the current execution transaction:
+
+1. Materialize every Phase 4 through Phase 8 reference/candidate authority row
+   with bounded parallel producers and content-addressed reuse.
+2. Aggregate complete-closure resource observations from retained frontend,
+   semantic, Core, actor, and native artifacts and admit them through the
+   Terlan resource codec and checked-in limits.
+3. Build a disposable Stage 3 from the current Stage 2 compiler and the same
+   source closure; no persistent numbered Stage 3 package is retained.
+4. Require semantic and byte fixed points between the distinct Stage 2 and
+   Stage 3 artifacts, then run all Phase 9 hardening authorities.
+5. Publish promotion metadata only when the strict production evidence catalog
+   projects a ready decision. Failed transactions retain no promotion marker.
 
 ### Exit gates
 
@@ -756,34 +756,33 @@ expression groups were misclassified as generic unterminated declarations; and
 the Rust formatter emitted invalid `try` clauses and separated raw-macro names
 from their opening brace.
 
-The optimized ABI-1 runner still has a distinct runtime defect: selected
+The optimized ABI-1 runner previously exposed a runtime defect: selected
 same-module `CallImport` instructions can report `MissingExport` even though
 `loaded_program` resolves the same MFA before execution. `CallLocal` is not a
 valid workaround because it is a raw jump and does not establish managed call
 frames. Until VM import dispatch is repaired, affected authority gates use the
-trusted projected executor; token and concrete modes continue to use image 39.
+trusted projected executor.
 ## Phase 2 image authority correction (2026-10-16)
 
 - The previously suspected VM import defect was diagnosed as an incomplete bootstrap native surface: `std.data.Json` constructors and stringifiers were absent from the self-host runner.
 - The VM runner now supplies the required persistent JSON values and `Result`-returning stringifiers.
-- `target/quality/self-host-current-production-overlay-25/artifacts.manifest` replaces the projected type parser and parser-error evidence modules with their current self-hosted artifacts.
-- `target/quality/self-host-bootstrap-current-40/bin/terlan-self-host` is the current root image and executes the Phase 2 authorities directly.
+- The current root compiler executes the Phase 2 authorities directly.
 - `make --no-print-directory self-host-phase2-complete-check` passes: 15 corpus fixtures, 4 token fixtures, 4 accepted surface fixtures, 4 concrete-syntax fixtures, 11 exact rejection diagnostics, 17 fragments, recoverable token streams, deterministic parser mutations, and 4 formatter round trips.
-- Phase 2 is complete. Subsequent bootstrap work must consume image40 or a proven fixed-point successor rather than the projected fallback.
+- Phase 2 is complete. Subsequent bootstrap work consumes `self-host` rather than a numbered fallback.
 
 ## Phase 3 authority checkpoint (2026-10-17)
 
-- `target/quality/self-host-phase3-image-21/bin/terlan-self-host-semantic-evidence` is the retained Phase 3 image.
+- The retained Phase 3 authority is published through `self-host`.
 - Common semantic evidence is byte-identical to the Rust oracle for all 5 semantic and accepted fixtures; supplemental inferred-type evidence is emitted for each fixture.
 - The self-hosted signature path now preserves guards, exact arity, explicit and implicit return types, and Rust-compatible callable offsets.
 - Local semantic events cover keyword-valued dynamic callees, record access, comprehensions, conditional clauses, and refutable lets without fixture-specific source parsing.
 - All 8 backend fixtures emit canonical ABI-1 JSON accepted by the current VM consumer.
-- `make --no-print-directory self-host-phase3-complete-check` is the aggregate Phase 3 authority gate and writes retained evidence under `target/quality/self-host-phase3-evidence-21`.
+- `make --no-print-directory self-host-phase3-complete-check` is the aggregate Phase 3 authority gate and writes retained evidence under `self-host/evidence/phase3`.
 - Phase 3 is validated. The remaining operational risk is self-hosted `backend-unit` latency for large modules; authority transfer must add batched or memoized unit compilation rather than returning to on-demand full package builds.
 
 ## Phase 4 correctness checkpoint (2026-10-20)
 
-- `target/quality/self-host-phase4-image-24/bin/terlan-self-host` is the retained self-hosted compiler image.
+- Phase 4 compares bootstrap stages contained within `self-host`.
 - Stage 1 produced 200 token, 200 syntax, 200 common-semantic, and 200 supplemental-semantic artifacts without projected-oracle substitution.
 - All 800 Stage 1 artifacts are byte-identical to the Rust-seeded Stage 0 evidence.
 - The Stage 0 and Stage 1 bootstrap artifacts are byte-identical with token digest `fnv1a64:52845676e94371f1`, syntax digest `fnv1a64:ae00f4c5f777c686`, semantic digest `fnv1a64:1edcb317e734f67d`, and backend digest `fnv1a64:ab8783086770e0c0`.
@@ -815,10 +814,20 @@ names, or callable targets are rejected. The backend still resolves those
 identities against the converged actor suspension-profile catalog; the artifact
 cannot directly claim suspension behavior or continuation metadata.
 
-**Open question (unresolved):** this closed-world requirement is described
-only in terms of the compiler's own bootstrap corpus. It does not state
-whether ordinary Terlan programs with legitimate dynamic dispatch (trait
-objects, plugin-style callback parameters) must satisfy the same closed-world
-or manifest requirement once the self-hosted compiler compiles general user
-code, or whether the rule is scoped to the bootstrap corpus only. Resolve and
-document the scope before Phase 9 exit.
+This closed-world rule applies to every actor-aware native build, not only to
+the compiler bootstrap corpus. A `call-value` is admitted when the compiler
+derives a finite target set from typed Core SSA flow or when a dependency
+interface supplies the same finite identities through the versioned evidence
+codec. The evidence codec cannot assert that a call suspends and cannot supply
+continuation metadata; the compiler derives both from the converged target
+profile catalog.
+
+An opaque plugin callback whose target set cannot be bounded is therefore not
+an actor-aware callable in the current language contract. Such integration
+must use an explicit capability or message boundary, or a finite callback
+registry represented in dependency interface evidence. This restriction
+applies equally to ordinary applications and self-hosting, so bootstrap does
+not rely on a private dynamic-dispatch rule. A future open-world actor-call
+contract would require a typed conservative suspension profile in the public
+interface schema and is a language change, not an evidence-manifest escape
+hatch.

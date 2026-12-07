@@ -584,11 +584,14 @@ pub(crate) fn compile_syntax_module_with_interfaces(
         return result;
     }
 
-    let template_typecheck = type_check_syntax_module_output_with_template_inputs(
-        &syntax_output,
-        &resolved,
-        Path::new(path),
-    );
+    let (template_typecheck, receiver_calls) =
+        crate::terlan_typeck::checked_receiver_calls::capture(|| {
+            type_check_syntax_module_output_with_template_inputs(
+                &syntax_output,
+                &resolved,
+                Path::new(path),
+            )
+        });
     timings.mark("typecheck");
     let checked_template_inputs = template_typecheck.template_inputs;
     let mut typecheck_diagnostics = template_typecheck.diagnostics;
@@ -642,8 +645,9 @@ pub(crate) fn compile_syntax_module_with_interfaces(
             interfaces,
         });
     } else {
-        let mut core =
-            crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax_output, &resolved);
+        let mut core = receiver_calls.lower(|| {
+            crate::terlan_typeck::lower_syntax_module_output_to_core(&syntax_output, &resolved)
+        });
         if let Some(interface) = declared_interface {
             interface_contract::restrict_module_exports(&mut core, &interface);
         }

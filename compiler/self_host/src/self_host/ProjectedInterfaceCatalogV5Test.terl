@@ -1,41 +1,124 @@
-/** Interface v5 preserves public struct field names and types. */
+/**
+ * Interface v5 preserves public struct field names and types.
+ */
 module self_host.ProjectedInterfaceCatalogV5Test.
 
 import self_host.ModuleInterfaceSyntax.{ExportedStructField, ExportedSymbol, ModuleInterface}.
-import self_host.ProjectedInterfaceCatalog.
-import self_host.Syntax.{StructDeclaration, SyntaxSpan}.
+import self_host.Syntax.{MethodDeclaration, StructDeclaration, SyntaxSpan, TraitImplDeclaration, TypeDeclaration}.
+import self_host.{CanonicalLexer, ModuleInterface, ProjectedDeclarationLowering, ProjectedInterfaceCatalog, ProjectedParser, ProjectionAdapter, TypedModuleLowering}.
+import std.collections.List.
 import std.core.Option.{None, Some}.
+import std.core.String.
 
 @test
 pub struct_fields_round_trip_without_changing_symbol_signatures(): Bool ->
-    let source = ModuleInterface(
-        "terlan.self-host.interface/v5",
-        "sample.Geometry",
-        [ExportedSymbol(
-            "Point",
-            -1,
-            StructDeclaration,
-            None,
-            false,
-            false,
-            [],
-            [],
-            None,
-            SyntaxSpan(0, 20),
+    let source =
+        ModuleInterface(
+            "terlan.self-host.interface/v5",
+            "sample.Geometry",
             [
-                ExportedStructField("x", Some("Int")),
-                ExportedStructField("label", Some("String")),
+                ExportedSymbol(
+                    "Point",
+                    -1,
+                    StructDeclaration,
+                    None,
+                    false,
+                    false,
+                    [],
+                    [],
+                    None,
+                    SyntaxSpan(0, 20),
+                    [
+                        ExportedStructField("x", Some("Int")),
+                        ExportedStructField("label", Some("String")),
+                    ],
+                ),
             ],
-        )],
-    );
-    case ProjectedInterfaceCatalog.decode(ProjectedInterfaceCatalog.render(source)) {
+        );
+    when {
+        Some(decoded) <- ProjectedInterfaceCatalog.decode(ProjectedInterfaceCatalog.render(source));
+        [symbol] <- decoded.symbols
+    } else {
+        _ -> false
+    };
+    symbol.name == "Point"
+        and symbol.record_fields == [ExportedStructField("x", Some("Int")), ExportedStructField("label", Some("String"))].
+
+@test
+pub declaration_terminator_is_not_part_of_exported_type_identity(): Bool ->
+    let source =
+        ModuleInterface(
+            "terlan.self-host.interface/v7",
+            "std.core.Atom",
+            [
+                ExportedSymbol(
+                    "Left.",
+                    -1,
+                    TypeDeclaration,
+                    None,
+                    false,
+                    false,
+                    [],
+                    [],
+                    None,
+                    SyntaxSpan(0, 10),
+                ),
+            ],
+        );
+    when {
+        Some(decoded) <- ProjectedInterfaceCatalog.decode(ProjectedInterfaceCatalog.render(source));
+        [symbol] <- decoded.symbols
+    } else {
+        _ -> false
+    };
+    symbol.name == "Left".
+
+@pure
+lowered_interface(source: String): self_host.ModuleInterfaceSyntax.ModuleInterface ->
+    let lexed = CanonicalLexer.lex(source);
+    let tokens = ProjectionAdapter.rewrite(source, lexed.tokens);
+    let surface = ProjectedParser.parse(source, tokens);
+    ModuleInterface.lower_typed(
+        TypedModuleLowering.lower(ProjectedDeclarationLowering.lower(surface)),
+    ).
+
+@pure
+has_to_map_symbol(
+    values: List[ExportedSymbol],
+    class: self_host.Syntax.DeclarationClass,
+    type_parameters: List[String],
+    parameter_type: String,
+): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            if {
+                value.name == "to_map"
+                    and value.class == class
+                    and value.owner == Some("ToMap")
+                    and value.type_parameters == type_parameters
+                    and value.parameter_types == [Some(parameter_type)] -> true;
+                true -> has_to_map_symbol(rest, class, type_parameters, parameter_type)
+            }
+    }.
+
+@test
+pub trait_and_impl_generic_scopes_are_exported_separately(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module sample.Convert.\n",
+                "pub trait ToMap[Source, K, V] {\n",
+                "    to_map(values: Source): Map[K, V].\n",
+                "}.\n",
+                "pub impl ToMap[List[{K, V}], K, V] for List[{K, V}] {\n",
+                "    to_map(values: List[{K, V}]): Map[K, V] -> Map[K, V]().\n",
+                "}.\n",
+            ],
+        );
+    case ProjectedInterfaceCatalog.decode(ProjectedInterfaceCatalog.render(lowered_interface(source))) {
         None -> false;
-        Some(decoded) -> case decoded.symbols {
-            [symbol] -> symbol.name == "Point"
-                and symbol.record_fields == [
-                    ExportedStructField("x", Some("Int")),
-                    ExportedStructField("label", Some("String")),
-                ];
-            _ -> false
-        }
+        Some(interface) ->
+            has_to_map_symbol(interface.symbols, MethodDeclaration, ["Source", "K", "V"], "Source")
+                and has_to_map_symbol(interface.symbols, TraitImplDeclaration, ["K", "V"], "List[{K, V}]")
     }.

@@ -217,3 +217,80 @@ pub write_actor_backend(
                 }
         }
     }.
+
+run_actor_lines(
+    values: List[String],
+    interfaces: List[ModuleInterface],
+    profiles: List[ActorSuspensionProfile],
+    function_evidence: List[ActorFunctionCompileEvidence],
+): Bool ->
+    case values {
+        [] -> true;
+        [line | rest] ->
+            let normalized = String.trim(line);
+            if {
+                normalized == "" or String.starts_with(normalized, "#") -> run_actor_lines(rest, interfaces, profiles, function_evidence);
+                true -> case String.split(normalized, "\t") {
+                    [source_path, core_output, variant_output, actor_output, diagnostics_output, completion_marker] ->
+                        let _removed = File.delete(completion_marker);
+                        let completed =
+                            case File.read_text(source_path) {
+                                Err(_) ->
+                                    write_failure(
+                                        diagnostics_output,
+                                        "cannot read actor backend source",
+                                    );
+                                Ok(source) ->
+                                    write_actor_source(
+                                        source,
+                                        interfaces,
+                                        profiles,
+                                        function_evidence,
+                                        core_output,
+                                        variant_output,
+                                        actor_output,
+                                        diagnostics_output,
+                                        completion_marker,
+                                    )
+                            };
+                        let remaining = run_actor_lines(rest, interfaces, profiles, function_evidence);
+                        completed and remaining;
+                    _ -> false
+                }
+            }
+    }.
+
+run_actor_manifest(
+    interfaces: List[ModuleInterface],
+    actor_profile_manifest: String,
+    actor_dynamic_evidence_manifest: String,
+    jobs_manifest: String,
+): Bool ->
+    when {
+        Ok(profiles) <- read_actor_profiles(actor_profile_manifest);
+        Ok(function_evidence) <- read_actor_evidence(actor_dynamic_evidence_manifest);
+        Ok(jobs) <- File.read_text(jobs_manifest)
+    } else {
+        _ -> false
+    };
+    run_actor_lines(String.split(jobs, "\n"), interfaces, profiles, function_evidence).
+
+/**
+ * Loads shared actor catalogs once and compiles every package unit.
+ */
+pub write_actor_backends(
+    interface_manifest: String,
+    actor_profile_manifest: String,
+    actor_dynamic_evidence_manifest: String,
+    jobs_manifest: String,
+): Bool ->
+    let interfaces = ProjectedInterfaceCatalog.load(interface_manifest);
+    if {
+        not interfaces.valid -> false;
+        true -> run_actor_manifest(
+            interfaces.interfaces,
+            actor_profile_manifest,
+            actor_dynamic_evidence_manifest,
+            jobs_manifest,
+        )
+    }.

@@ -5,13 +5,14 @@ module self_host.ModuleInterface.
 
 import self_host.CallableArity.{of}.
 import self_host.ConstructorSyntax.{ConstructorClauseSyntax}.
-import self_host.DeclarationPayloadSyntax.{TypeDeclarationSyntax}.
+import self_host.DeclarationMetadataSyntax.{AnnotationUse}.
+import self_host.DeclarationPayloadSyntax.{StructFieldSyntax, TypeDeclarationSyntax}.
 import self_host.ModuleInterfaceSyntax.{ExportedStructField, ExportedSymbol, ModuleInterface}.
 import self_host.SemanticSyntax.{InterfaceSource, ModuleSource, SemanticModule, SemanticSymbol}.
-import self_host.Syntax.{ConstantDeclaration, ExportDeclaration, FunctionDeclaration, MethodDeclaration, TypeDeclaration}.
+import self_host.Syntax.{ConstantDeclaration, ExportDeclaration, FunctionDeclaration, MethodDeclaration, TraitImplDeclaration, TypeDeclaration}.
 import self_host.TraitSyntax.{TraitConstantSyntax, TraitMethodSyntax, TraitSyntax}.
-import self_host.TypedModuleSyntax.{ConstructorPayload, FunctionPayload, MethodPayload, StructPayload, TraitPayload, TypePayload, TypedDeclaration, TypedDeclarationPayload, TypedModule}.
-import self_host.{Delimited, ExportReferenceLowering, ParameterSyntax}.
+import self_host.TypedModuleSyntax.{ConstructorPayload, FunctionPayload, MethodPayload, StructPayload, TraitImplPayload, TraitPayload, TypePayload, TypedDeclaration, TypedDeclarationPayload, TypedModule}.
+import self_host.{Delimited, ExportReferenceLowering, FunctionSyntax, ParameterSyntax, TraitImplSyntax}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, Int, String}.
@@ -127,6 +128,13 @@ parameter_types(values: List[ParameterSyntax]): List[Option[String]] ->
     }.
 
 @pure
+parameters_variadic(values: List[ParameterSyntax]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] -> value.is_varargs or parameters_variadic(rest)
+    }.
+
+@pure
 constructor_parameter_types(
     arity: Int,
     values: List[ConstructorClauseSyntax],
@@ -186,6 +194,61 @@ declaration_receiver_mutable(
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> payload_receiver_mutable(value.payload);
                 true -> declaration_receiver_mutable(name, start_byte, rest)
+            }
+    }.
+
+@pure
+has_pure_annotation(values: List[AnnotationUse]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] -> value.path == "pure" or has_pure_annotation(rest)
+    }.
+
+@pure
+declaration_pure(name: String, start_byte: Int, values: List[TypedDeclaration]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            if {
+                value.symbol_name == name and value.span.start_byte == start_byte -> has_pure_annotation(value.annotations);
+                true -> declaration_pure(name, start_byte, rest)
+            }
+    }.
+
+@pure
+constructor_variadic(arity: Int, values: List[ConstructorClauseSyntax]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            if {
+                value.parameters.length() == arity -> parameters_variadic(value.parameters);
+                true -> constructor_variadic(arity, rest)
+            }
+    }.
+
+@pure
+payload_variadic(value: TypedDeclarationPayload, arity: Int): Bool ->
+    case value {
+        FunctionPayload(function) -> parameters_variadic(function.typed_parameters);
+        MethodPayload(method) -> parameters_variadic(method.parameters);
+        ConstructorPayload(constructor_payload) ->
+            constructor_variadic(arity, constructor_payload.clauses);
+        _ -> false
+    }.
+
+@pure
+declaration_variadic(
+    name: String,
+    start_byte: Int,
+    arity: Int,
+    values: List[TypedDeclaration],
+): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            if {
+                value.symbol_name == name and value.span.start_byte == start_byte -> payload_variadic(value.payload, arity);
+                true -> declaration_variadic(name, start_byte, arity, rest)
             }
     }.
 
@@ -289,6 +352,26 @@ implicit_parameter_types(values: List[ParameterSyntax], output: List[String]): L
     }.
 
 @pure
+constructor_clause_type_parameters(
+    values: List[ConstructorClauseSyntax],
+    output: List[String],
+): List[String] ->
+    case values {
+        [] -> output;
+        [value | rest] ->
+            let parameters = implicit_parameter_types(value.parameters, output);
+            let returned =
+                if {
+                    value.return_type.valid -> implicit_type_text(
+                        value.return_type.syntax.text,
+                        implicit_type_parts(value.return_type.syntax.parts, parameters),
+                    );
+                    true -> parameters
+                };
+            constructor_clause_type_parameters(rest, returned)
+    }.
+
+@pure
 payload_callable_type_parameters(
     value: TypedDeclarationPayload,
     explicit: List[String],
@@ -313,6 +396,8 @@ payload_callable_type_parameters(
                 );
                 true -> parameters
             };
+        ConstructorPayload(constructor_payload) ->
+            constructor_clause_type_parameters(constructor_payload.clauses, explicit);
         _ -> explicit
     }.
 
@@ -336,7 +421,15 @@ payload_type_parameters(value: TypedDeclarationPayload, symbol_name: String): Li
     case value {
         TypePayload(declaration) -> declaration.type_parameters;
         TraitPayload(contract) -> contract.type_parameters;
+        StructPayload(layout) -> layout.type_parameters;
         _ -> payload_callable_type_parameters(value, symbol_type_parameters(symbol_name))
+    }.
+
+@pure
+exported_struct_field_type(value: StructFieldSyntax): Option[String] ->
+    if {
+        value.annotation.valid -> Some(value.annotation.syntax.text);
+        true -> None
     }.
 
 @pure
@@ -344,17 +437,11 @@ exported_struct_fields(
     values: List[self_host.DeclarationPayloadSyntax.StructFieldSyntax],
 ): List[self_host.ModuleInterfaceSyntax.ExportedStructField] ->
     case values {
-        [] -> List[self_host.ModuleInterfaceSyntax.ExportedStructField]();
+        [] -> List[ExportedStructField]();
         [value | rest] ->
             if {
                 value.is_private -> exported_struct_fields(rest);
-                true -> [ExportedStructField(
-    value.name,
-    if {
-        value.annotation.valid -> Some(value.annotation.syntax.text);
-        true -> None
-    },
-) | exported_struct_fields(rest)]
+                true -> [ExportedStructField(value.name, exported_struct_field_type(value)) | exported_struct_fields(rest)]
             }
     }.
 
@@ -399,7 +486,7 @@ declaration_record_fields(
     values: List[TypedDeclaration],
 ): List[self_host.ModuleInterfaceSyntax.ExportedStructField] ->
     case values {
-        [] -> List[self_host.ModuleInterfaceSyntax.ExportedStructField]();
+        [] -> List[ExportedStructField]();
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> case value.payload {
@@ -412,6 +499,93 @@ declaration_record_fields(
     }.
 
 @pure
+declaration_included_types(
+    name: String,
+    start_byte: Int,
+    values: List[TypedDeclaration],
+): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] ->
+            if {
+                value.symbol_name == name and value.span.start_byte == start_byte -> case value.payload {
+                    StructPayload(layout) -> layout.included_types;
+                    _ -> List[String]()
+                };
+                true -> declaration_included_types(name, start_byte, rest)
+            }
+    }.
+
+@pure
+exported_symbol_at_arity(
+    value: SemanticSymbol,
+    arity: Int,
+    declarations: List[TypedDeclaration],
+): ExportedSymbol ->
+    ExportedSymbol(
+        value.name,
+        arity,
+        value.class,
+        None,
+        false,
+        declaration_receiver_mutable(value.name, value.span.start_byte, declarations),
+        declaration_pure(value.name, value.span.start_byte, declarations),
+        declaration_variadic(value.name, value.span.start_byte, arity, declarations),
+        declaration_type_parameters(value.name, value.span.start_byte, declarations),
+        declaration_parameter_types(value.name, value.span.start_byte, arity, declarations),
+        declaration_return_type(value.name, value.span.start_byte, arity, declarations),
+        value.span,
+        declaration_record_fields(value.name, value.span.start_byte, declarations),
+        declaration_included_types(value.name, value.span.start_byte, declarations),
+    ).
+
+@pure
+exported_constructor_clauses(
+    value: SemanticSymbol,
+    clauses: List[ConstructorClauseSyntax],
+    declarations: List[TypedDeclaration],
+): List[ExportedSymbol] ->
+    case clauses {
+        [] -> List[ExportedSymbol]();
+        [clause | rest] ->
+            [exported_symbol_at_arity(value, clause.parameters.length(), declarations) | exported_constructor_clauses(value, rest, declarations)]
+    }.
+
+@pure
+exported_symbol(
+    value: SemanticSymbol,
+    declarations: List[TypedDeclaration],
+    remaining: List[TypedDeclaration],
+): List[ExportedSymbol] ->
+    case remaining {
+        [] ->
+            [
+                exported_symbol_at_arity(
+                    value,
+                    declaration_arity(value.name, value.span.start_byte, declarations),
+                    declarations,
+                ),
+            ];
+        [declaration | rest] ->
+            if {
+                declaration.symbol_name == value.name
+                    and declaration.span.start_byte == value.span.start_byte -> case declaration.payload {
+                    ConstructorPayload(constructor_value) ->
+                        exported_constructor_clauses(value, constructor_value.clauses, declarations);
+                    _ ->
+                        [
+                            exported_symbol_at_arity(
+                                value,
+                                declaration_arity(value.name, value.span.start_byte, declarations),
+                                declarations,
+                            ),
+                        ]
+                };
+                true -> exported_symbol(value, declarations, rest)
+            }
+    }.
+
+@pure
 exported(
     values: List[SemanticSymbol],
     declarations: List[TypedDeclaration],
@@ -419,29 +593,7 @@ exported(
     case values {
         [] -> List[ExportedSymbol]();
         [value | rest] where value.is_public ->
-            [ExportedSymbol(
-    value.name,
-    declaration_arity(value.name, value.span.start_byte, declarations),
-    value.class,
-    None,
-    false,
-    declaration_receiver_mutable(value.name, value.span.start_byte, declarations),
-    declaration_type_parameters(value.name, value.span.start_byte, declarations),
-    declaration_parameter_types(
-        value.name,
-        value.span.start_byte,
-        declaration_arity(value.name, value.span.start_byte, declarations),
-        declarations,
-    ),
-    declaration_return_type(
-        value.name,
-        value.span.start_byte,
-        declaration_arity(value.name, value.span.start_byte, declarations),
-        declarations,
-    ),
-    value.span,
-    declaration_record_fields(value.name, value.span.start_byte, declarations),
-) | exported(rest, declarations)];
+            append(exported_symbol(value, declarations, declarations), exported(rest, declarations));
         [_value | rest] -> exported(rest, declarations)
     }.
 
@@ -523,16 +675,30 @@ trait_method_symbols(
     case values {
         [] -> List[ExportedSymbol]();
         [value | rest] ->
+            let parameters = implicit_parameter_types(value.parameters, type_parameters);
+            let member_type_parameters =
+                if {
+                    value.return_type.valid -> implicit_type_text(
+                        value.return_type.syntax.text,
+                        implicit_type_parts(value.return_type.syntax.parts, parameters),
+                    );
+                    true -> parameters
+                };
             [ExportedSymbol(
     value.name,
     value.parameters.length(),
     MethodDeclaration,
     Some(owner),
     value.has_default,
-    type_parameters,
+    false,
+    value.pure,
+    parameters_variadic(value.parameters),
+    member_type_parameters,
     parameter_types(value.parameters),
     selected_return_type(value.return_type.valid, value.return_type.syntax.text),
     span,
+    List[ExportedStructField](),
+    List[String](),
 ) | trait_method_symbols(owner, type_parameters, rest, span)]
     }.
 
@@ -554,10 +720,77 @@ exported_trait_members(values: List[TypedDeclaration]): List[ExportedSymbol] ->
             case value.payload {
                 TraitPayload(contract) ->
                     append(
-                        trait_symbols(contract, symbol_type_parameters(value.symbol_name)),
+                        trait_symbols(contract, contract.type_parameters),
                         exported_trait_members(rest),
                     );
                 _ -> exported_trait_members(rest)
+            }
+    }.
+
+@pure
+impl_type_parameters(value: TraitImplSyntax, method: FunctionSyntax): List[String] ->
+    let trait_parameters =
+        implicit_type_text(
+            value.trait_type.syntax.text,
+            implicit_type_parts(value.trait_type.syntax.parts, List[String]()),
+        );
+    let target_parameters =
+        implicit_type_text(
+            value.target_type.syntax.text,
+            implicit_type_parts(value.target_type.syntax.parts, trait_parameters),
+        );
+    let parameter_types = implicit_parameter_types(method.typed_parameters, target_parameters);
+    if {
+        method.return_type.valid -> implicit_type_text(
+            method.return_type.syntax.text,
+            implicit_type_parts(method.return_type.syntax.parts, parameter_types),
+        );
+        true -> parameter_types
+    }.
+
+@pure
+trait_impl_method_symbols(
+    owner: String,
+    implementation: TraitImplSyntax,
+    values: List[FunctionSyntax],
+): List[ExportedSymbol] ->
+    case values {
+        [] -> List[ExportedSymbol]();
+        [value | rest] ->
+            [ExportedSymbol(
+    value.name,
+    value.typed_parameters.length(),
+    TraitImplDeclaration,
+    Some(owner),
+    false,
+    false,
+    false,
+    parameters_variadic(value.typed_parameters),
+    impl_type_parameters(implementation, value),
+    parameter_types(value.typed_parameters),
+    selected_return_type(value.return_type.valid, value.return_type.syntax.text),
+    value.span,
+    List[ExportedStructField](),
+    List[String](),
+) | trait_impl_method_symbols(owner, implementation, rest)]
+    }.
+
+@pure
+exported_trait_impl_members(values: List[TypedDeclaration]): List[ExportedSymbol] ->
+    case values {
+        [] -> List[ExportedSymbol]();
+        [value | rest] ->
+            case value.payload {
+                TraitImplPayload(implementation) where implementation.valid and implementation.is_public and not implementation.is_negative ->
+                    append(
+                        trait_impl_method_symbols(
+                            type_base(implementation.trait_type.syntax.text),
+                            implementation,
+                            implementation.methods,
+                        ),
+                        exported_trait_impl_members(rest),
+                    );
+                _ -> exported_trait_impl_members(rest)
             }
     }.
 
@@ -650,19 +883,7 @@ sum_member_symbol(
         Some(declaration) <- member_declaration(name, declarations);
         TypePayload(member) <- declaration.payload
     } else {
-        _ ->
-            ExportedSymbol(
-                name,
-                0,
-                TypeDeclaration,
-                Some(owner),
-                false,
-                false,
-                List[String](),
-                List[Option[String]](),
-                Some(owner),
-                fallback_span,
-            )
+        _ -> sum_member_fallback(owner, name, fallback_span)
     };
     (let parameters = payload_types(payload_parts(member));
 ExportedSymbol(
@@ -677,6 +898,21 @@ ExportedSymbol(
     Some(owner),
     declaration.span,
 )).
+
+@pure
+sum_member_fallback(owner: String, name: String, span: SyntaxSpan): ExportedSymbol ->
+    ExportedSymbol(
+        name,
+        0,
+        TypeDeclaration,
+        Some(owner),
+        false,
+        false,
+        List[String](),
+        List[Option[String]](),
+        Some(owner),
+        span,
+    ).
 
 @pure
 sum_member_symbols(
@@ -729,7 +965,10 @@ module_symbols(source: SemanticModule): List[ExportedSymbol] ->
             exported(source.symbols, source.declarations),
             append(
                 exported_trait_members(source.declarations),
-                exported_sum_members(source.declarations),
+                append(
+                    exported_trait_impl_members(source.declarations),
+                    exported_sum_members(source.declarations),
+                ),
             ),
         )
     }.

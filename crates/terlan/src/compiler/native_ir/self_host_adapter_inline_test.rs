@@ -77,11 +77,48 @@ fn imported_call_uses_global_application_index() {
 }
 
 #[test]
+fn bytes_from_list_contextualizes_the_uninhabited_empty_list() {
+    let instruction = IrInstruction {
+        opcode: "call-import".to_owned(),
+        result: Some("bytes".to_owned()),
+        operands: vec![
+            "std.vm.Bytes".to_owned(),
+            "from_list".to_owned(),
+            "empty".to_owned(),
+        ],
+        operand_types: vec![None, None, Some("List[Int]".to_owned())],
+        type_name: "Bytes".to_owned(),
+        continuation_ordinal: None,
+        try_region: None,
+    };
+    let values = HashMap::from([("empty".to_owned(), (0, native_type("List[Never]").unwrap()))]);
+
+    let expression = bytes_from_list_call(
+        &instruction,
+        &["empty".to_owned()],
+        NativeType::BytesRef,
+        &values,
+    )
+    .expect("contextual empty byte list");
+
+    let NativeExpr::ManagedOperation { args, .. } = expression else {
+        panic!("Bytes.from_list must lower to one managed operation")
+    };
+    assert!(matches!(
+        args.as_slice(),
+        [NativeExpr::ManagedOperation { args, .. }] if args.is_empty()
+    ));
+}
+
+#[test]
 fn missing_import_target_is_rejected() {
     let caller = envelope(
         "caller",
         function("caller", "run", vec![imported_call("missing")], "result"),
     );
     let error = lower_self_hosted_application(&[caller]).expect_err("missing import");
-    assert!(error.contains("not in this ABI module"));
+    assert!(
+        error.contains("has no signature-compatible owner"),
+        "unexpected missing import diagnostic: {error}"
+    );
 }

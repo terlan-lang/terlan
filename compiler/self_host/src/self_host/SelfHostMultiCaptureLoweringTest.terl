@@ -1,0 +1,45 @@
+/**
+ * Arbitrary closure capture counts survive semantic Core publication.
+ */
+module self_host.SelfHostMultiCaptureLoweringTest.
+
+import self_host.SelfHostIrSyntax.{BackendEnvelope, IrParameter}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticModulePlan, SemanticTerminatorPlan}.
+import self_host.{SelfHostIrJson, SelfHostIrValidation, SelfHostSemanticIrLowering}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Ok}.
+import std.core.String.
+
+@test
+pub three_capture_function_survives_lowering_validation_and_encoding(): Bool ->
+    let function =
+        SemanticFunctionPlan(
+            "sample.Captures",
+            "captured",
+            4,
+            3,
+            false,
+            false,
+            [
+                IrParameter("left", "Int"),
+                IrParameter("middle", "Int"),
+                IrParameter("right", "Int"),
+                IrParameter("value", "Int"),
+            ],
+            Some("Int"),
+            [SemanticBlockPlan("entry", [], SemanticTerminatorPlan("return", ["left"], []))],
+            None,
+        );
+    when {
+        Some(ir_module) <- SelfHostSemanticIrLowering.lower(SemanticModulePlan("sample.Captures", [], [function])).ir_module;
+        [lowered] <- ir_module.functions
+    } else {
+        _ -> false
+    };
+    lowered.capture_count == 3
+        and lowered.arity == 4
+        and SelfHostIrValidation.validate(ir_module).valid
+        and (case SelfHostIrJson.encode(BackendEnvelope(1, 6, "terlan-vm", ir_module)) {
+    Ok(json) -> String.contains(json, "\"capture_count\":3");
+    _ -> false
+}).

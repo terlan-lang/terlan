@@ -3,7 +3,7 @@
  */
 module self_host.Main.
 
-import self_host.ProjectedInterfaceCatalog.
+import self_host.{ProjectedBackendCatalog, ProjectedInterfaceCatalog}.
 import std.core.Option.{None, Some}.
 import std.core.{Unit}.
 import std.io.Console.eprintln.
@@ -37,7 +37,7 @@ main_backend_unit(): Unit ->
 } else {
     None -> usage()
 };
-(let _completed = ProjectedInterfaceCatalog.write_backend(source, interfaces, output, diagnostics); Unit)))).
+(let _completed = ProjectedBackendCatalog.write_backend(source, interfaces, output, diagnostics); Unit)))).
 
 main_optimizer_artifacts(): Unit ->
     when {
@@ -55,7 +55,7 @@ main_optimizer_artifacts(): Unit ->
 } else {
     None -> usage()
 };
-(let _completed = ProjectedInterfaceCatalog.write_optimizer_artifacts(source, interfaces, output); Unit))).
+(let _completed = ProjectedBackendCatalog.write_optimizer_artifacts(source, interfaces, output); Unit))).
 
 main_optimizer_cross_target(): Unit ->
     when {
@@ -84,7 +84,7 @@ main_optimizer_cross_target(): Unit ->
     None -> usage()
 };
 (let _completed =
-    ProjectedInterfaceCatalog.write_optimizer_cross_target(
+    ProjectedBackendCatalog.write_optimizer_cross_target(
         source,
         interfaces,
         target_a,

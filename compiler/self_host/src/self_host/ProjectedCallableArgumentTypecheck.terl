@@ -4,9 +4,11 @@
 module self_host.ProjectedCallableArgumentTypecheck.
 
 import self_host.ProjectedCallableSyntax.{CallableDeclaration, CallableResolution, ResolvedCallableUse}.
+import self_host.ProjectedCallableTypeMerge.MergeIndexes.
+import self_host.ProjectedPatternAuthority.{PatternAuthorityCatalog}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
-import self_host.{ProjectedCallableTypeMerge, ProjectedTypeEquivalence}.
-import std.collections.List.
+import self_host.{ProjectedCallableTypeMerge, ProjectedTypeAssignability}.
+import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
 
@@ -30,16 +32,118 @@ constructor ArgumentState {
         ArgumentState {bindings: bindings, diagnostics: diagnostics}
 }.
 
+struct FactIndex {
+    by_offset: Map[Int, List[InferredTypeFact]],
+}.
+
+constructor FactIndex {
+    (by_offset: Map[Int, List[InferredTypeFact]]): FactIndex ->
+        FactIndex {by_offset: by_offset}
+}.
+
+struct StringLookup {
+    values: List[String],
+    target: String,
+}.
+
+struct FactIndexRequest {
+    values: List[InferredTypeFact],
+    index: Map[Int, List[InferredTypeFact]],
+}.
+
+struct FactListRequest {
+    values: List[InferredTypeFact],
+}.
+
+struct FactNodeRequest {
+    values: List[InferredTypeFact],
+    node_id: Int,
+}.
+
+struct FactArgumentRequest {
+    values: List[InferredTypeFact],
+    node_id: Int,
+    byte_offset: Int,
+    best_node_id: Int,
+    current: Option[String],
+}.
+
+struct ArgumentTypeRequest {
+    index: FactIndex,
+    merge_index: MergeIndexes,
+    node_ids: List[Int],
+    byte_offset: Int,
+    expected: Option[String],
+    catalog: PatternAuthorityCatalog,
+}.
+
+struct BindingLookup {
+    name: String,
+    values: List[GenericBinding],
+}.
+
+struct ValueCheckRequest {
+    expected: String,
+    actual: Option[String],
+    byte_offset: Int,
+    state: ArgumentState,
+    catalog: PatternAuthorityCatalog,
+}.
+
+struct ExpectedCheckRequest {
+    expected: Option[String],
+    actual: Option[String],
+    byte_offset: Int,
+    declaration: CallableDeclaration,
+    state: ArgumentState,
+    catalog: PatternAuthorityCatalog,
+}.
+
+struct ArgumentsCheckRequest {
+    expected: List[Option[String]],
+    offsets: List[Int],
+    node_ids: List[Int],
+    declaration: CallableDeclaration,
+    fact_index: FactIndex,
+    merge_index: MergeIndexes,
+    state: ArgumentState,
+    catalog: PatternAuthorityCatalog,
+}.
+
+struct UseCheckRequest {
+    value: ResolvedCallableUse,
+    facts: List[InferredTypeFact],
+    fact_index: FactIndex,
+    index: MergeIndexes,
+    output: List[TypeConstraintDiagnostic],
+    catalog: PatternAuthorityCatalog,
+}.
+
+struct UsesCheckRequest {
+    values: List[ResolvedCallableUse],
+    facts: List[InferredTypeFact],
+    fact_index: FactIndex,
+    index: MergeIndexes,
+    output: List[TypeConstraintDiagnostic],
+    catalog: PatternAuthorityCatalog,
+}.
+
+struct ListPair[T] {
+    left: List[T],
+    right: List[T],
+}.
+
 @pure
-contains(values: List[String], target: String): Bool ->
-    case values {
+contains(request: StringLookup): Bool ->
+    case request.values {
         [] -> false;
-        [value | rest] -> value == target or contains(rest, target)
+        [value | rest] ->
+            value == request.target or contains(StringLookup {values: rest, target: request.target})
     }.
 
 @pure
-type_matches(expected: String, actual: String): Bool ->
-    expected == "Dynamic" or ProjectedTypeEquivalence.matches(expected, actual).
+type_matches(expected: String, actual: String, catalog: PatternAuthorityCatalog): Bool ->
+    ProjectedTypeAssignability.matches(expected, actual, catalog).
 
 @pure
 base_type(value: String): String ->
@@ -49,13 +153,13 @@ base_type(value: String): String ->
     }.
 
 @pure
-uses_parameter(value: String, parameters: List[String]): Bool ->
-    case parameters {
+uses_parameter(request: StringLookup): Bool ->
+    case request.values {
         [] -> false;
         [parameter | rest] ->
-            String.contains(value, String.concat(["[", parameter]))
-                or String.contains(value, String.concat([",", parameter]))
-                or uses_parameter(value, rest)
+            String.contains(request.target, String.concat(["[", parameter]))
+                or String.contains(request.target, String.concat([",", parameter]))
+                or uses_parameter(StringLookup {values: rest, target: request.target})
     }.
 
 @pure
@@ -68,45 +172,146 @@ implicit_constructor_parameter(value: String, declaration: CallableDeclaration):
         byte >= 65 and byte <= 90
     }.
 
-@pure
-fact_type_at(
-    values: List[InferredTypeFact],
-    byte_offset: Int,
-    current: Option[String],
-): Option[String] ->
-    case values {
-        [] -> current;
+fact_index_at(request: FactIndexRequest): Map[Int, List[InferredTypeFact]] ->
+    case request.values {
+        [] -> request.index;
         [value | rest] ->
-            if {
-                value.byte_offset == byte_offset and value.type_name != None -> value.type_name;
-                true -> fact_type_at(rest, byte_offset, current)
+            let current =
+                case request.index.get(value.byte_offset) {
+                    None -> List[InferredTypeFact]();
+                    Some(bucket) -> bucket
+                };
+            let index = request.index;
+            let _inserted = index.put(value.byte_offset, [value | current]);
+            fact_index_at(FactIndexRequest {values: rest, index: index})
+    }.
+
+fact_index(values: List[InferredTypeFact]): FactIndex ->
+    FactIndex(
+        fact_index_at(FactIndexRequest {values: values, index: Map[Int, List[InferredTypeFact]]()}),
+    ).
+
+@pure
+facts_at(index: FactIndex, byte_offset: Int): List[InferredTypeFact] ->
+    case index.by_offset.get(byte_offset) {
+        None -> List[InferredTypeFact]();
+        Some(values) -> values
+    }.
+
+@pure
+fact_type_at(request: FactListRequest): Option[String] ->
+    case request.values {
+        [] -> None;
+        [value | rest] ->
+            case value.type_name {
+                None -> fact_type_at(FactListRequest {values: rest});
+                Some(name) -> Some(name)
             }
     }.
 
 @pure
-fact_type_at_node(values: List[InferredTypeFact], node_id: Int): Option[String] ->
-    case values {
+fact_type_at_node(request: FactNodeRequest): Option[String] ->
+    case request.values {
         [] -> None;
         [value | rest] ->
             if {
-                value.node_id == node_id and value.type_name != None -> value.type_name;
-                true -> fact_type_at_node(rest, node_id)
+                value.node_id == request.node_id and value.type_name != None -> value.type_name;
+                true -> fact_type_at_node(FactNodeRequest {values: rest, node_id: request.node_id})
             }
     }.
 
 @pure
-argument_type(
-    facts: List[InferredTypeFact],
-    node_ids: List[Int],
-    byte_offset: Int,
+matching_fact_type(
+    values: List[InferredTypeFact],
+    expected: String,
+    catalog: PatternAuthorityCatalog,
 ): Option[String] ->
-    when {
-        [node_id | _rest] <- node_ids;
-        Some(type_name) <- fact_type_at_node(facts, node_id)
-    } else {
-        _ -> fact_type_at(facts, byte_offset, None)
-    };
-    Some(type_name).
+    case values {
+        [] -> None;
+        [value | rest] ->
+            case value.type_name {
+                Some(name) where type_matches(expected, name, catalog) -> Some(name);
+                _ -> matching_fact_type(rest, expected, catalog)
+            }
+    }.
+
+@pure
+preferred_argument_type(
+    actual: String,
+    facts: List[InferredTypeFact],
+    expected: Option[String],
+    catalog: PatternAuthorityCatalog,
+): Option[String] ->
+    case expected {
+        Some(name) where not type_matches(name, actual, catalog) ->
+            case matching_fact_type(facts, name, catalog) {
+                Some(matched) -> Some(matched);
+                None -> Some(actual)
+            };
+        _ -> Some(actual)
+    }.
+
+@pure
+fact_type_at_argument(request: FactArgumentRequest): Option[String] ->
+    case request.values {
+        [] -> request.current;
+        [value | rest] ->
+            if {
+                value.byte_offset == request.byte_offset
+                    and value.node_id >= request.node_id
+                    and value.type_name != None
+                    and (request.best_node_id < 0 or value.node_id < request.best_node_id) -> fact_type_at_argument(
+                    FactArgumentRequest {
+                        values: rest,
+                        node_id: request.node_id,
+                        byte_offset: request.byte_offset,
+                        best_node_id: value.node_id,
+                        current: value.type_name,
+                    },
+                );
+                true -> fact_type_at_argument(
+                    FactArgumentRequest {
+                        values: rest,
+                        node_id: request.node_id,
+                        byte_offset: request.byte_offset,
+                        best_node_id: request.best_node_id,
+                        current: request.current,
+                    },
+                )
+            }
+    }.
+
+@pure
+argument_type(request: ArgumentTypeRequest): Option[String] ->
+    let facts = facts_at(request.index, request.byte_offset);
+    case request.node_ids {
+        [node_id | _rest] where node_id >= 0 ->
+            case fact_type_at_node(FactNodeRequest {values: facts, node_id: node_id}) {
+                Some(type_name) ->
+                    preferred_argument_type(type_name, facts, request.expected, request.catalog);
+                None ->
+                    case ProjectedCallableTypeMerge.fact_type_by_node(request.merge_index, node_id) {
+                        None -> None;
+                        Some(type_name) ->
+                            preferred_argument_type(
+                                type_name,
+                                facts,
+                                request.expected,
+                                request.catalog,
+                            )
+                    }
+            };
+        _ ->
+            fact_type_at_argument(
+                FactArgumentRequest {
+                    values: facts,
+                    node_id: 0,
+                    byte_offset: request.byte_offset,
+                    best_node_id: -1,
+                    current: None,
+                },
+            )
+    }.
 
 @pure
 remaining_node_ids(values: List[Int]): List[Int] ->
@@ -116,13 +321,13 @@ remaining_node_ids(values: List[Int]): List[Int] ->
     }.
 
 @pure
-binding_type(name: String, values: List[GenericBinding]): Option[String] ->
-    case values {
+binding_type(request: BindingLookup): Option[String] ->
+    case request.values {
         [] -> None;
         [value | rest] ->
             if {
-                value.name == name -> Some(value.actual);
-                true -> binding_type(name, rest)
+                value.name == request.name -> Some(value.actual);
+                true -> binding_type(BindingLookup {name: request.name, values: rest})
             }
     }.
 
@@ -131,181 +336,248 @@ diagnostic(code: String, message: String, byte_offset: Int): TypeConstraintDiagn
     TypeConstraintDiagnostic(code, message, byte_offset).
 
 @pure
-check_generic(
-    expected: String,
-    actual: Option[String],
-    byte_offset: Int,
-    state: ArgumentState,
-): ArgumentState ->
-    case actual {
+check_generic(request: ValueCheckRequest): ArgumentState ->
+    case request.actual {
         None ->
             ArgumentState(
-                state.bindings,
-                [diagnostic("unresolved-call-argument-type", "call argument type is unresolved", byte_offset) | state.diagnostics],
+                request.state.bindings,
+                [diagnostic("unresolved-call-argument-type", "call argument type is unresolved", request.byte_offset) | request.state.diagnostics],
             );
         Some(actual_name) ->
-            case binding_type(expected, state.bindings) {
+            case binding_type(BindingLookup {name: request.expected, values: request.state.bindings}) {
                 None ->
                     ArgumentState(
-                        [GenericBinding(expected, actual_name) | state.bindings],
-                        state.diagnostics,
+                        [GenericBinding(request.expected, actual_name) | request.state.bindings],
+                        request.state.diagnostics,
                     );
                 Some(bound) ->
                     if {
-                        type_matches(bound, actual_name) -> state;
+                        type_matches(bound, actual_name, request.catalog) -> request.state;
                         true -> ArgumentState(
-                            state.bindings,
+                            request.state.bindings,
                             [diagnostic(
     "inconsistent-generic-call-argument",
     "call arguments infer incompatible types for one generic parameter",
-    byte_offset,
-) | state.diagnostics],
+    request.byte_offset,
+) | request.state.diagnostics],
                         )
                     }
             }
     }.
 
 @pure
-check_concrete(
-    expected: String,
-    actual: Option[String],
-    byte_offset: Int,
-    state: ArgumentState,
-): ArgumentState ->
-    case actual {
+check_concrete(request: ValueCheckRequest): ArgumentState ->
+    case request.actual {
         None ->
             ArgumentState(
-                state.bindings,
-                [diagnostic("unresolved-call-argument-type", "call argument type is unresolved", byte_offset) | state.diagnostics],
+                request.state.bindings,
+                [diagnostic("unresolved-call-argument-type", "call argument type is unresolved", request.byte_offset) | request.state.diagnostics],
             );
         Some(actual_name) ->
             if {
-                type_matches(expected, actual_name) -> state;
+                type_matches(request.expected, actual_name, request.catalog) -> request.state;
                 true -> ArgumentState(
-                    state.bindings,
+                    request.state.bindings,
                     [diagnostic(
     "call-argument-type-mismatch",
-    String.concat(["call argument type mismatch: expected ", expected, ", found ", actual_name]),
-    byte_offset,
-) | state.diagnostics],
+    String.concat(
+        ["call argument type mismatch: expected ", request.expected, ", found ", actual_name],
+    ),
+    request.byte_offset,
+) | request.state.diagnostics],
                 )
             }
     }.
 
 @pure
-check_composite_generic(
-    expected: String,
-    actual: Option[String],
-    byte_offset: Int,
-    state: ArgumentState,
-): ArgumentState ->
-    case actual {
-        None -> check_concrete(expected, actual, byte_offset, state);
+check_composite_generic(request: ValueCheckRequest): ArgumentState ->
+    case request.actual {
+        None -> check_concrete(request);
         Some(actual_name) ->
-            check_concrete(base_type(expected), Some(base_type(actual_name)), byte_offset, state)
-    }.
-
-@pure
-check_expected(
-    expected: Option[String],
-    actual: Option[String],
-    byte_offset: Int,
-    declaration: CallableDeclaration,
-    state: ArgumentState,
-): ArgumentState ->
-    case expected {
-        None -> state;
-        Some(expected_name) ->
-            if {
-                contains(declaration.type_parameters, expected_name)
-                    or implicit_constructor_parameter(expected_name, declaration) -> check_generic(expected_name, actual, byte_offset, state);
-                uses_parameter(expected_name, declaration.type_parameters) -> check_composite_generic(expected_name, actual, byte_offset, state);
-                true -> check_concrete(expected_name, actual, byte_offset, state)
-            }
-    }.
-
-@pure
-check_arguments(
-    expected: List[Option[String]],
-    offsets: List[Int],
-    node_ids: List[Int],
-    declaration: CallableDeclaration,
-    facts: List[InferredTypeFact],
-    state: ArgumentState,
-): ArgumentState ->
-    case {expected, offsets} {
-        {[], _} -> state;
-        {_, []} -> state;
-        {[expected_type | expected_rest], [offset | offset_rest]} ->
-            check_arguments(
-                expected_rest,
-                offset_rest,
-                remaining_node_ids(node_ids),
-                declaration,
-                facts,
-                check_expected(
-                    expected_type,
-                    argument_type(facts, node_ids, offset),
-                    offset,
-                    declaration,
-                    state,
-                ),
+            check_concrete(
+                ValueCheckRequest {
+                    expected: base_type(request.expected),
+                    actual: Some(base_type(actual_name)),
+                    byte_offset: request.byte_offset,
+                    state: request.state,
+                    catalog: request.catalog,
+                },
             )
     }.
 
 @pure
-check_use(
-    value: ResolvedCallableUse,
-    facts: List[InferredTypeFact],
-    output: List[TypeConstraintDiagnostic],
-): List[TypeConstraintDiagnostic] ->
-    case value.declaration {
-        None -> output;
-        Some(declaration) ->
+check_expected(request: ExpectedCheckRequest): ArgumentState ->
+    case request.expected {
+        None -> request.state;
+        Some(expected_name) ->
+            if {
+                contains(StringLookup {values: request.declaration.type_parameters, target: expected_name})
+                    or implicit_constructor_parameter(expected_name, request.declaration) -> check_generic(
+                    ValueCheckRequest {
+                        expected: expected_name,
+                        actual: request.actual,
+                        byte_offset: request.byte_offset,
+                        state: request.state,
+                        catalog: request.catalog,
+                    },
+                );
+                uses_parameter(
+                    StringLookup {
+                        values: request.declaration.type_parameters,
+                        target: expected_name,
+                    },
+                ) -> check_composite_generic(
+                    ValueCheckRequest {
+                        expected: expected_name,
+                        actual: request.actual,
+                        byte_offset: request.byte_offset,
+                        state: request.state,
+                        catalog: request.catalog,
+                    },
+                );
+                true -> check_concrete(
+                    ValueCheckRequest {
+                        expected: expected_name,
+                        actual: request.actual,
+                        byte_offset: request.byte_offset,
+                        state: request.state,
+                        catalog: request.catalog,
+                    },
+                )
+            }
+    }.
+
+@pure
+check_arguments(request: ArgumentsCheckRequest): ArgumentState ->
+    case {request.expected, request.offsets} {
+        {[], _} -> request.state;
+        {_, []} -> request.state;
+        {[expected_type | expected_rest], [offset | offset_rest]} ->
+            let actual =
+                argument_type(
+                    ArgumentTypeRequest {
+                        index: request.fact_index,
+                        merge_index: request.merge_index,
+                        node_ids: request.node_ids,
+                        byte_offset: offset,
+                        expected: expected_type,
+                        catalog: request.catalog,
+                    },
+                );
+            let checked =
+                check_expected(
+                    ExpectedCheckRequest {
+                        expected: expected_type,
+                        actual: actual,
+                        byte_offset: offset,
+                        declaration: request.declaration,
+                        state: request.state,
+                        catalog: request.catalog,
+                    },
+                );
             check_arguments(
-    ProjectedCallableTypeMerge.instantiated_parameter_types(value, facts),
-    value.source.argument_offsets,
-    value.source.argument_node_ids,
-    declaration,
-    facts,
-    ArgumentState(List[GenericBinding](), output),
+                ArgumentsCheckRequest {
+                    expected: expected_rest,
+                    offsets: offset_rest,
+                    node_ids: remaining_node_ids(request.node_ids),
+                    declaration: request.declaration,
+                    fact_index: request.fact_index,
+                    merge_index: request.merge_index,
+                    state: checked,
+                    catalog: request.catalog,
+                },
+            )
+    }.
+
+@pure
+check_use(request: UseCheckRequest): List[TypeConstraintDiagnostic] ->
+    case request.value.declaration {
+        None -> request.output;
+        Some(declaration) ->
+            let expected =
+                ProjectedCallableTypeMerge.instantiated_parameter_types_indexed(
+                    request.value,
+                    request.facts,
+                    request.index,
+                );
+            check_arguments(
+    ArgumentsCheckRequest {
+        expected: expected,
+        offsets: request.value.source.argument_offsets,
+        node_ids: request.value.source.argument_node_ids,
+        declaration: declaration,
+        fact_index: request.fact_index,
+        merge_index: request.index,
+        state: ArgumentState(List[GenericBinding](), request.output),
+        catalog: request.catalog,
+    },
 ).diagnostics
     }.
 
 @pure
-check_uses(
-    values: List[ResolvedCallableUse],
-    facts: List[InferredTypeFact],
-    output: List[TypeConstraintDiagnostic],
-): List[TypeConstraintDiagnostic] ->
-    case values {
-        [] -> output;
-        [value | rest] -> check_uses(rest, facts, check_use(value, facts, output))
+check_uses(request: UsesCheckRequest): List[TypeConstraintDiagnostic] ->
+    case request.values {
+        [] -> request.output;
+        [value | rest] ->
+            let checked =
+                check_use(
+                    UseCheckRequest {
+                        value: value,
+                        facts: request.facts,
+                        fact_index: request.fact_index,
+                        index: request.index,
+                        output: request.output,
+                        catalog: request.catalog,
+                    },
+                );
+            check_uses(
+                UsesCheckRequest {
+                    values: rest,
+                    facts: request.facts,
+                    fact_index: request.fact_index,
+                    index: request.index,
+                    output: checked,
+                    catalog: request.catalog,
+                },
+            )
     }.
 
 @pure
-reverse_at[T](values: List[T], output: List[T]): List[T] ->
-    case values {
-        [] -> output;
-        [value | rest] -> reverse_at(rest, [value | output])
+reverse_at[T](request: ListPair[T]): List[T] ->
+    case request.left {
+        [] -> request.right;
+        [value | rest] -> reverse_at(ListPair {left: rest, right: [value | request.right]})
     }.
 
 @pure
-append[T](left: List[T], right: List[T]): List[T] ->
-    case left {
-        [] -> right;
-        [value | rest] -> [value | append(rest, right)]
+append[T](request: ListPair[T]): List[T] ->
+    case request.left {
+        [] -> request.right;
+        [value | rest] -> [value | append(ListPair {left: rest, right: request.right})]
     }.
 
-@pure
 pub check(callables: CallableResolution, types: TypeConstraintResolution): TypeConstraintResolution ->
+    check_with_catalog(callables, types, PatternAuthorityCatalog([], [])).
+
+pub check_with_catalog(
+    callables: CallableResolution,
+    types: TypeConstraintResolution,
+    catalog: PatternAuthorityCatalog,
+): TypeConstraintResolution ->
+    let indexed_facts = fact_index(types.facts);
+    let checked =
+        check_uses(
+            UsesCheckRequest {
+                values: callables.uses,
+                facts: types.facts,
+                fact_index: indexed_facts,
+                index: ProjectedCallableTypeMerge.indexes(types.facts, callables.uses),
+                output: List[TypeConstraintDiagnostic](),
+                catalog: catalog,
+            },
+        );
+    let ordered = reverse_at(ListPair {left: checked, right: List[TypeConstraintDiagnostic]()});
     TypeConstraintResolution(
         types.facts,
-        append(
-            types.diagnostics,
-            reverse_at(
-                check_uses(callables.uses, types.facts, List[TypeConstraintDiagnostic]()),
-                List[TypeConstraintDiagnostic](),
-            ),
-        ),
+        append(ListPair {left: types.diagnostics, right: ordered}),
     ).

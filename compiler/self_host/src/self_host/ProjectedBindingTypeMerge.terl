@@ -7,11 +7,20 @@ import self_host.ProjectedBindingSyntax.{BindingReference, BindingResolution}.
 import self_host.ProjectedSemanticEventSyntax.{BindingTypeLink}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
 import self_host.{ProjectedBindingSyntax, ProjectedSemanticEventSyntax, ProjectedTypeConstraintSyntax}.
-import std.collections.Map.{ToMap}.
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 
 import type std.collections.Map.
+
+struct OuterFactIndex {
+    nodes: Map[Int, Int],
+    types: Map[Int, String],
+}.
+
+constructor OuterFactIndex {
+    (nodes: Map[Int, Int], types: Map[Int, String]): OuterFactIndex ->
+        OuterFactIndex {nodes: nodes, types: types}
+}.
 
 some_string(value: String): Option[String] ->
     Some(value).
@@ -49,32 +58,111 @@ reference_offset(key: Int, index: Map[Int, Option[Int]]): Option[Int] ->
 link_offset(key: Int, index: Map[Int, Int]): Option[Int] ->
     Map.get(index, key).
 
-reference_entries(values: List[BindingReference]): List[{Int, Option[Int]}] ->
+index_references_at(
+    values: List[BindingReference],
+    index: Map[Int, Option[Int]],
+): Map[Int, Option[Int]] ->
     case values {
-        [] -> List[{Int, Option[Int]}]();
-        [value | rest] -> [{value.byte_offset, value.declaration_offset} | reference_entries(rest)]
+        [] -> index;
+        [value | rest] ->
+            let _inserted = index.put(value.byte_offset, value.declaration_offset);
+            index_references_at(rest, index)
     }.
 
 index_references(values: List[BindingReference]): Map[Int, Option[Int]] ->
-    reference_entries(reverse(values)).to_map().
+    index_references_at(reverse(values), Map[Int, Option[Int]]()).
 
-link_entries(values: List[BindingTypeLink]): List[{Int, Int}] ->
+index_links_at(values: List[BindingTypeLink], index: Map[Int, Int]): Map[Int, Int] ->
     case values {
-        [] -> List[{Int, Int}]();
-        [value | rest] -> [{value.declaration_offset, value.source_offset} | link_entries(rest)]
+        [] -> index;
+        [value | rest] ->
+            let _inserted = index.put(value.declaration_offset, value.source_offset);
+            index_links_at(rest, index)
     }.
 
 index_links(values: List[BindingTypeLink]): Map[Int, Int] ->
-    link_entries(reverse(values)).to_map().
+    index_links_at(reverse(values), Map[Int, Int]()).
 
-fact_entries(values: List[InferredTypeFact]): List[{Int, Option[String]}] ->
+index_nodes_at(values: List[InferredTypeFact], index: Map[Int, Int]): Map[Int, Int] ->
     case values {
-        [] -> List[{Int, Option[String]}]();
-        [value | rest] -> [{value.byte_offset, value.type_name} | fact_entries(rest)]
+        [] -> index;
+        [value | rest] ->
+            case index.get(value.byte_offset) {
+                Some(node_id) where node_id >= value.node_id -> index_nodes_at(rest, index);
+                _ ->
+                    let _inserted = index.put(value.byte_offset, value.node_id);
+                    index_nodes_at(rest, index)
+            }
+    }.
+
+index_nodes(values: List[InferredTypeFact]): Map[Int, Int] ->
+    index_nodes_at(values, Map[Int, Int]()).
+
+concrete_type(value: Option[String]): Bool ->
+    case value {
+        Some(name) -> name != "_";
+        None -> false
+    }.
+
+index_concrete_nodes_at(values: List[InferredTypeFact], index: Map[Int, Int]): Map[Int, Int] ->
+    case values {
+        [] -> index;
+        [value | rest] ->
+            if {
+                not concrete_type(value.type_name) -> index_concrete_nodes_at(rest, index);
+                true -> case index.get(value.byte_offset) {
+                    Some(node_id) where node_id >= value.node_id ->
+                        index_concrete_nodes_at(rest, index);
+                    _ ->
+                        let _inserted = index.put(value.byte_offset, value.node_id);
+                        index_concrete_nodes_at(rest, index)
+                }
+            }
+    }.
+
+selected_fact(
+    value: InferredTypeFact,
+    nodes: Map[Int, Int],
+    concrete_nodes: Map[Int, Int],
+): Bool ->
+    case concrete_nodes.get(value.byte_offset) {
+        Some(node_id) -> node_id == value.node_id;
+        None ->
+            case nodes.get(value.byte_offset) {
+                Some(node_id) -> node_id == value.node_id;
+                None -> false
+            }
+    }.
+
+more_specific_fact(value: InferredTypeFact, index: Map[Int, Int]): Bool ->
+    case index.get(value.byte_offset) {
+        Some(node_id) -> node_id > value.node_id;
+        None -> false
+    }.
+
+index_facts_at(
+    values: List[InferredTypeFact],
+    nodes: Map[Int, Int],
+    concrete_nodes: Map[Int, Int],
+    index: Map[Int, Option[String]],
+): Map[Int, Option[String]] ->
+    case values {
+        [] -> index;
+        [value | rest] ->
+            if {
+                not selected_fact(value, nodes, concrete_nodes) -> index_facts_at(rest, nodes, concrete_nodes, index);
+                true -> let _inserted = index.put(value.byte_offset, value.type_name);
+                index_facts_at(rest, nodes, concrete_nodes, index)
+            }
     }.
 
 index_facts(values: List[InferredTypeFact]): Map[Int, Option[String]] ->
-    fact_entries(values).to_map().
+    index_facts_at(
+        values,
+        index_nodes(values),
+        index_concrete_nodes_at(values, Map[Int, Int]()),
+        Map[Int, Option[String]](),
+    ).
 
 resolve_link(
     value: Option[Int],
@@ -111,23 +199,31 @@ resolve_reference(
             }
     }.
 
-outer_fact_type_at(
-    values: List[InferredTypeFact],
-    byte_offset: Int,
-    best_node_id: Int,
-    current: Option[String],
-): Option[String] ->
+index_outer_facts_at(values: List[InferredTypeFact], index: OuterFactIndex): OuterFactIndex ->
     case values {
-        [] -> current;
+        [] -> index;
         [value | rest] ->
             if {
-                value.byte_offset == byte_offset
-                    and value.node_id >= 0
-                    and value.type_name != None
-                    and (best_node_id < 0 or value.node_id < best_node_id) -> outer_fact_type_at(rest, byte_offset, value.node_id, value.type_name);
-                true -> outer_fact_type_at(rest, byte_offset, best_node_id, current)
+                value.node_id < 0 or value.type_name == None -> index_outer_facts_at(rest, index);
+                true -> case index.nodes.get(value.byte_offset) {
+                    Some(node_id) where node_id <= value.node_id ->
+                        index_outer_facts_at(rest, index);
+                    _ ->
+                        case value.type_name {
+                            None -> index_outer_facts_at(rest, index);
+                            Some(type_name) ->
+                                let nodes = index.nodes;
+                                let types = index.types;
+                                let _node = nodes.put(value.byte_offset, value.node_id);
+                                let _type = types.put(value.byte_offset, type_name);
+                                index_outer_facts_at(rest, OuterFactIndex(nodes, types))
+                        }
+                }
             }
     }.
+
+index_outer_facts(values: List[InferredTypeFact]): Map[Int, String] ->
+    index_outer_facts_at(values, OuterFactIndex(Map[Int, Int](), Map[Int, String]())).types.
 
 linked_source_offset(
     byte_offset: Int,
@@ -149,15 +245,16 @@ linked_source_offset(
 
 source_link_fact(
     value: InferredTypeFact,
-    all: List[InferredTypeFact],
+    outer_types: Map[Int, String],
+    specific_nodes: Map[Int, Int],
     references: Map[Int, Option[Int]],
     links: Map[Int, Int],
 ): InferredTypeFact ->
     if {
-        has_more_specific_fact(value, all) -> value;
+        more_specific_fact(value, specific_nodes) -> value;
         true -> when {
             Some(source_offset) <- linked_source_offset(value.byte_offset, references, links);
-            Some(type_name) <- outer_fact_type_at(all, source_offset, -1, None)
+            Some(type_name) <- outer_types.get(source_offset)
         } else {
             _ -> value
         };
@@ -166,14 +263,15 @@ source_link_fact(
 
 source_link_facts(
     values: List[InferredTypeFact],
-    all: List[InferredTypeFact],
+    outer_types: Map[Int, String],
+    specific_nodes: Map[Int, Int],
     references: Map[Int, Option[Int]],
     links: Map[Int, Int],
 ): List[InferredTypeFact] ->
     case values {
         [] -> List[InferredTypeFact]();
         [value | rest] ->
-            [source_link_fact(value, all, references, links) | source_link_facts(rest, all, references, links)]
+            [source_link_fact(value, outer_types, specific_nodes, references, links) | source_link_facts(rest, outer_types, specific_nodes, references, links)]
     }.
 
 resolve_fact(
@@ -224,26 +322,16 @@ reverse_facts(
         [value | rest] -> reverse_facts(rest, [value | output])
     }.
 
-has_more_specific_fact(value: InferredTypeFact, values: List[InferredTypeFact]): Bool ->
-    case values {
-        [] -> false;
-        [candidate | rest] ->
-            if {
-                candidate.byte_offset == value.byte_offset and candidate.node_id > value.node_id -> true;
-                true -> has_more_specific_fact(value, rest)
-            }
-    }.
-
 merged_type(
     value: InferredTypeFact,
-    all_facts: List[InferredTypeFact],
+    specific_nodes: Map[Int, Int],
     all: Map[Int, Option[String]],
     depth: Int,
     references: Map[Int, Option[Int]],
     links: Map[Int, Int],
 ): Option[String] ->
     case reference_offset(value.byte_offset, references) {
-        Some(declaration_offset) where not has_more_specific_fact(value, all_facts) ->
+        Some(declaration_offset) where not more_specific_fact(value, specific_nodes) ->
             normalize_string(
                 resolve_reference(Some(declaration_offset), depth, all, references, links),
             );
@@ -252,7 +340,7 @@ merged_type(
                 Some(name) -> some_string(name);
                 None ->
                     if {
-                        has_more_specific_fact(value, all_facts) -> none_string();
+                        more_specific_fact(value, specific_nodes) -> none_string();
                         true -> normalize_string(
                             resolve_type(value.byte_offset, depth, all, references, links),
                         )
@@ -262,7 +350,7 @@ merged_type(
 
 merge_facts(
     values: List[InferredTypeFact],
-    all_facts: List[InferredTypeFact],
+    specific_nodes: Map[Int, Int],
     all: Map[Int, Option[String]],
     depth: Int,
     references: Map[Int, Option[Int]],
@@ -272,10 +360,10 @@ merge_facts(
     case values {
         [] -> reverse_facts(output, List[InferredTypeFact]());
         [value | rest] ->
-            let type_name = merged_type(value, all_facts, all, depth, references, links);
+            let type_name = merged_type(value, specific_nodes, all, depth, references, links);
             merge_facts(
                 rest,
-                all_facts,
+                specific_nodes,
                 all,
                 depth,
                 references,
@@ -292,10 +380,11 @@ pub merge(
     let references = index_references(bindings.references);
     let links_by_declaration = index_links(links);
     let facts_by_offset = index_facts(types.facts);
+    let specific_nodes = index_nodes(types.facts);
     TypeConstraintResolution(
         facts = merge_facts(
             types.facts,
-            types.facts,
+            specific_nodes,
             facts_by_offset,
             types.facts.length(),
             references,
@@ -315,7 +404,15 @@ pub merge_source_links(
 ): TypeConstraintResolution ->
     let references = index_references(bindings.references);
     let links_by_declaration = index_links(links);
+    let specific_nodes = index_nodes(types.facts);
+    let outer_types = index_outer_facts(types.facts);
     TypeConstraintResolution(
-        source_link_facts(types.facts, types.facts, references, links_by_declaration),
+        source_link_facts(
+            types.facts,
+            outer_types,
+            specific_nodes,
+            references,
+            links_by_declaration,
+        ),
         types.diagnostics,
     ).

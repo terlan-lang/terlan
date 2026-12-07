@@ -95,3 +95,18 @@ pub instantiated_constructor_payload_accepts_matching_literal_type(): Bool ->
     [InferredTypeFact(1, Some("Option[Int]"), 10)],
     catalog(),
 ) == [].
+
+@test
+pub nested_constructor_payload_uses_its_instantiated_type(): Bool ->
+    let subject = ProjectedExpressionNode("identifier", "value", 10, 15, []);
+    let literal = ProjectedExpressionNode("literal-pattern", "42", 30, 32, []);
+    let nested = ProjectedExpressionNode("constructor-pattern", "Some", 25, 33, [literal]);
+    let pattern = ProjectedExpressionNode("constructor-pattern", "Some", 20, 34, [nested]);
+    let clause = ProjectedExpressionNode("clause", "->", 20, 40, [pattern]);
+    let expression = ProjectedExpressionNode("case", "case", 5, 41, [subject, clause]);
+    check_expression(
+    "check(value)",
+    expression,
+    [InferredTypeFact(1, Some("Option[Option[Int]]"), 10)],
+    catalog(),
+) == [].

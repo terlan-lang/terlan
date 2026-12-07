@@ -18,6 +18,7 @@ pub(super) fn seed_profiles(
     candidates: &[Candidate<'_>],
     selected: &[bool],
     constructor_layouts: &HashMap<String, super::super::constructors::NativeConstructorLayouts>,
+    referenced_targets: &HashSet<u64>,
 ) -> Result<super::super::call_composition::DynamicCallProfiles, super::super::NativeIrError> {
     // A closure passed through a public AOT entry can name any admitted
     // callable with the same checked signature even when there is no internal
@@ -27,6 +28,20 @@ pub(super) fn seed_profiles(
     let mut profiles = HashMap::new();
     for (candidate_index, candidate) in candidates.iter().enumerate() {
         if !selected[candidate_index] {
+            continue;
+        }
+        let export_id = super::super::stable_export_id(
+            &candidate.core.module,
+            &candidate.function.name,
+            candidate.function.arity,
+        );
+        // A public callable entry is not itself a function value. Closed-world
+        // callback flow records every function whose identity is actually
+        // captured or passed. Opaque cross-image callable boundaries are
+        // excluded from in-image suspension convergence separately. Seeding
+        // unreferenced public functions made unrelated same-signature helpers
+        // pollute every dynamic profile.
+        if !referenced_targets.contains(&export_id) {
             continue;
         }
         let constructors = &constructor_layouts[&candidate.core.module];
@@ -53,11 +68,7 @@ pub(super) fn seed_profiles(
         super::merge_dynamic_call_profile(
             &mut profiles,
             super::super::call_composition::DynamicCallSignature { parameters, result },
-            super::super::stable_export_id(
-                &candidate.core.module,
-                &candidate.function.name,
-                candidate.function.arity,
-            ),
+            export_id,
             format!(
                 "{}.{}/{}",
                 candidate.core.module, candidate.function.name, candidate.function.arity
@@ -144,6 +155,35 @@ pub(super) fn candidate_parameter_targets(
                 .body
                 .core_expr
                 .as_ref()?;
+            if let Some((module, function, arity)) = returned_remote_function(body) {
+                return Some((
+                    index,
+                    super::super::stable_export_id(module, function, arity),
+                ));
+            }
+            if let Some(function) = returned_local_function(body).filter(|function| {
+                candidate
+                    .function
+                    .params
+                    .iter()
+                    .all(|parameter| parameter.name != *function)
+            }) {
+                let callback_arity = match candidate.function.core_return_type.as_ref()? {
+                    CoreType::Arrow { params, .. } => params.len(),
+                    _ => return None,
+                };
+                let target = resolvers[&candidate.core.module]
+                    .get(&(function.to_string(), callback_arity))
+                    .and_then(|target| candidates.get(*target))?;
+                return Some((
+                    index,
+                    super::super::stable_export_id(
+                        &target.core.module,
+                        &target.function.name,
+                        target.function.arity,
+                    ),
+                ));
+            }
             let (lambda_params, lambda_body) = returned_lambda(body)?;
             let free = super::super::free_variables(lambda_body);
             let capture_count = candidate
@@ -233,6 +273,36 @@ pub(super) fn candidate_parameter_targets(
         by_candidate.entry(candidate).or_default().extend(values);
     }
     by_candidate
+}
+
+fn returned_local_function(expr: &CoreExpr) -> Option<&str> {
+    match expr {
+        CoreExpr::Var(function) => Some(function),
+        CoreExpr::Let { body, .. } | CoreExpr::Cast { expr: body, .. } => {
+            returned_local_function(body)
+        }
+        CoreExpr::If { clauses } => clauses
+            .iter()
+            .find_map(|clause| returned_local_function(&clause.body)),
+        _ => None,
+    }
+}
+
+fn returned_remote_function(expr: &CoreExpr) -> Option<(&str, &str, usize)> {
+    match expr {
+        CoreExpr::RemoteFunRef {
+            module,
+            function,
+            arity,
+        } => Some((module, function, *arity)),
+        CoreExpr::Let { body, .. } | CoreExpr::Cast { expr: body, .. } => {
+            returned_remote_function(body)
+        }
+        CoreExpr::If { clauses } => clauses
+            .iter()
+            .find_map(|clause| returned_remote_function(&clause.body)),
+        _ => None,
+    }
 }
 
 pub(super) fn returned_lambda(expr: &CoreExpr) -> Option<(usize, &CoreExpr)> {

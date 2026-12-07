@@ -576,33 +576,111 @@ type_space(value: Int): Bool ->
     value == 32 or value == 9 or value == 10 or value == 13.
 
 @pure
+local_type_declared(values: List[TypedDeclaration], name: String): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            if {
+                is_type_class(value.class) and value.symbol_name == name -> true;
+                true -> local_type_declared(rest, name)
+            }
+    }.
+
+@pure
+local_type_identity(module_name: String, name: String): String ->
+    if {
+        String.ends_with(module_name, String.concat([".", name])) -> module_name;
+        true -> String.concat([module_name, ".", name])
+    }.
+
+@pure
 canonical_type_at(
     value: String,
     index: Int,
+    module_name: String,
     all: List[TypedDeclaration],
     output: String,
 ): String ->
     if {
         index >= value.byte_size() -> output;
-        type_space(value.utf8_byte_at(index)) -> canonical_type_at(value, index + 1, all, output);
+        type_space(value.utf8_byte_at(index)) -> canonical_type_at(value, index + 1, module_name, all, output);
         type_identifier_byte(value.utf8_byte_at(index)) -> let end = qualified_type_identifier_end(value, index);
         let identifier = value.utf8_slice(index, end - index);
         let resolved =
             if {
                 String.contains(identifier, ".") -> identifier;
-                true -> resolve_imported_type(all, identifier)
+                true -> let imported = resolve_imported_type(all, identifier);
+                if {
+                    imported != identifier -> imported;
+                    module_name != "" and local_type_declared(all, identifier) -> local_type_identity(module_name, identifier);
+                    true -> identifier
+                }
             };
-        canonical_type_at(value, end, all, String.append(output, resolved));
-        true -> canonical_type_at(value, index + 1, all, String.append(output, value.utf8_slice(index, 1)))
+        canonical_type_at(value, end, module_name, all, String.append(output, resolved));
+        true -> canonical_type_at(
+            value,
+            index + 1,
+            module_name,
+            all,
+            String.append(output, value.utf8_slice(index, 1)),
+        )
     }.
 
 @pure
-canonical_type(value: String, all: List[TypedDeclaration]): String ->
-    canonical_type_at(value, 0, all, "").
+canonical_type(value: String, module_name: String, all: List[TypedDeclaration]): String ->
+    canonical_type_at(value, 0, module_name, all, "").
 
 @pure
-types_match(left: String, right: String, all: List[TypedDeclaration]): Bool ->
-    canonical_type(left, all) == canonical_type(right, all).
+types_match(left: String, right: String, module_name: String, all: List[TypedDeclaration]): Bool ->
+    canonical_type(left, module_name, all) == canonical_type(right, module_name, all).
+
+struct MethodMatchContext {
+    type_parameters: List[String],
+    type_arguments: List[String],
+    module_name: String,
+    all: List[TypedDeclaration],
+}.
+
+struct ParameterMatchRequest {
+    required: List[ParameterSyntax],
+    provided: List[ParameterSyntax],
+    context: MethodMatchContext,
+}.
+
+struct ConstraintMatchRequest {
+    required: List[TypeParse],
+    provided: List[TypeParse],
+    context: MethodMatchContext,
+}.
+
+struct MethodSignatureRequest {
+    required: TraitMethodSyntax,
+    provided: FunctionSyntax,
+    context: MethodMatchContext,
+}.
+
+@pure
+parameters_match_at(request: ParameterMatchRequest): Bool ->
+    case request.required {
+        [] -> request.provided == [];
+        [left | left_rest] ->
+            case request.provided {
+                [] -> false;
+                [right | right_rest] ->
+                    let required_type =
+                        substitute_type(
+                            parameter_annotation(left),
+                            request.context.type_parameters,
+                            request.context.type_arguments,
+                        );
+                    let provided_type = parameter_annotation(right);
+                    left.is_mutable == right.is_mutable
+                        and types_match(required_type, provided_type, request.context.module_name, request.context.all)
+                        and parameters_match_at(
+    ParameterMatchRequest {required: left_rest, provided: right_rest, context: request.context},
+)
+            }
+    }.
 
 @pure
 parameters_match(
@@ -610,45 +688,42 @@ parameters_match(
     provided: List[ParameterSyntax],
     type_parameters: List[String],
     type_arguments: List[String],
+    module_name: String,
     all: List[TypedDeclaration],
 ): Bool ->
-    case required {
-        [] -> provided == [];
-        [left | left_rest] ->
-            case provided {
-                [] -> false;
-                [right | right_rest] ->
-                    left.is_mutable == right.is_mutable
-                        and types_match(
-    substitute_type(parameter_annotation(left), type_parameters, type_arguments),
-    parameter_annotation(right),
-    all,
-)
-                        and parameters_match(left_rest, right_rest, type_parameters, type_arguments, all)
-            }
-    }.
+    parameters_match_at(
+        ParameterMatchRequest {
+            required: required,
+            provided: provided,
+            context: MethodMatchContext {
+                type_parameters: type_parameters,
+                type_arguments: type_arguments,
+                module_name: module_name,
+                all: all,
+            },
+        },
+    ).
 
 @pure
-method_signature_matches(
-    required: TraitMethodSyntax,
-    provided: FunctionSyntax,
-    type_parameters: List[String],
-    type_arguments: List[String],
-    all: List[TypedDeclaration],
-): Bool ->
-    parameters_match(
-    required.parameters,
-    provided.typed_parameters,
-    type_parameters,
-    type_arguments,
-    all,
+constraints_match_at(request: ConstraintMatchRequest): Bool ->
+    case request.required {
+        [] -> request.provided == [];
+        [left | left_rest] ->
+            case request.provided {
+                [] -> false;
+                [right | right_rest] ->
+                    let required_type =
+                        substitute_type(
+                            left.syntax.text,
+                            request.context.type_parameters,
+                            request.context.type_arguments,
+                        );
+                    types_match(required_type, right.syntax.text, request.context.module_name, request.context.all)
+                        and constraints_match_at(
+    ConstraintMatchRequest {required: left_rest, provided: right_rest, context: request.context},
 )
-        and constraints_match(required.constraints, provided.constraints, type_parameters, type_arguments, all)
-        and types_match(
-    substitute_type(required.return_type.syntax.text, type_parameters, type_arguments),
-    provided.return_type.syntax.text,
-    all,
-).
+            }
+    }.
 
 @pure
 constraints_match(
@@ -656,22 +731,76 @@ constraints_match(
     provided: List[TypeParse],
     type_parameters: List[String],
     type_arguments: List[String],
+    module_name: String,
     all: List[TypedDeclaration],
 ): Bool ->
-    case required {
-        [] -> provided == [];
-        [left | left_rest] ->
-            case provided {
-                [] -> false;
-                [right | right_rest] ->
-                    types_match(
-    substitute_type(left.syntax.text, type_parameters, type_arguments),
-    right.syntax.text,
-    all,
-)
-                        and constraints_match(left_rest, right_rest, type_parameters, type_arguments, all)
-            }
-    }.
+    constraints_match_at(
+        ConstraintMatchRequest {
+            required: required,
+            provided: provided,
+            context: MethodMatchContext {
+                type_parameters: type_parameters,
+                type_arguments: type_arguments,
+                module_name: module_name,
+                all: all,
+            },
+        },
+    ).
+
+@pure
+method_signature_matches_at(request: MethodSignatureRequest): Bool ->
+    let parameters_valid =
+        parameters_match_at(
+            ParameterMatchRequest {
+                required: request.required.parameters,
+                provided: request.provided.typed_parameters,
+                context: request.context,
+            },
+        );
+    let constraints_valid =
+        constraints_match_at(
+            ConstraintMatchRequest {
+                required: request.required.constraints,
+                provided: request.provided.constraints,
+                context: request.context,
+            },
+        );
+    let required_return =
+        substitute_type(
+            request.required.return_type.syntax.text,
+            request.context.type_parameters,
+            request.context.type_arguments,
+        );
+    let return_valid =
+        types_match(
+            required_return,
+            request.provided.return_type.syntax.text,
+            request.context.module_name,
+            request.context.all,
+        );
+    parameters_valid and constraints_valid and return_valid.
+
+@pure
+method_signature_matches(
+    required: TraitMethodSyntax,
+    provided: FunctionSyntax,
+    type_parameters: List[String],
+    type_arguments: List[String],
+    module_name: String,
+    all: List[TypedDeclaration],
+): Bool ->
+    method_signature_matches_at(
+        MethodSignatureRequest {
+            required: required,
+            provided: provided,
+            context: MethodMatchContext {
+                type_parameters: type_parameters,
+                type_arguments: type_arguments,
+                module_name: module_name,
+                all: all,
+            },
+        },
+    ).
 
 @pure
 find_method(values: List[FunctionSyntax], name: String): Option[FunctionSyntax] ->
@@ -706,17 +835,63 @@ first_duplicate_method(values: List[FunctionSyntax], seen: List[String]): String
             }
     }.
 
+struct UndeclaredMethodRequest {
+    required: List[TraitMethodSyntax],
+    provided: List[FunctionSyntax],
+}.
+
+struct MethodConformanceRequest {
+    required: TraitMethodSyntax,
+    provided: List[FunctionSyntax],
+    context: MethodMatchContext,
+}.
+
+struct RequiredMethodsRequest {
+    required: List[TraitMethodSyntax],
+    provided: List[FunctionSyntax],
+    context: MethodMatchContext,
+}.
+
+@pure
+first_undeclared_method_at(request: UndeclaredMethodRequest): String ->
+    case request.provided {
+        [] -> "";
+        [value | rest] ->
+            if {
+                method_declared(request.required, value.name) -> first_undeclared_method_at(
+                    UndeclaredMethodRequest {required: request.required, provided: rest},
+                );
+                true -> value.name
+            }
+    }.
+
 @pure
 first_undeclared_method(
     required: List[TraitMethodSyntax],
     provided: List[FunctionSyntax],
 ): String ->
-    case provided {
-        [] -> "";
-        [value | rest] ->
+    first_undeclared_method_at(UndeclaredMethodRequest {required: required, provided: provided}).
+
+@pure
+method_conformance_message_at(request: MethodConformanceRequest): String ->
+    case find_method(request.provided, request.required.name) {
+        Some(value) ->
             if {
-                method_declared(required, value.name) -> first_undeclared_method(required, rest);
-                true -> value.name
+                method_signature_matches_at(
+                    MethodSignatureRequest {
+                        required: request.required,
+                        provided: value,
+                        context: request.context,
+                    },
+                ) -> "";
+                true -> String.concat(["trait method signature mismatch: ", request.required.name])
+            };
+        None ->
+            if {
+                request.required.has_default -> "";
+                true -> String.concat(
+                    ["trait implementation missing required method: ", request.required.name],
+                )
             }
     }.
 
@@ -726,18 +901,44 @@ method_conformance_message(
     provided: List[FunctionSyntax],
     type_parameters: List[String],
     type_arguments: List[String],
+    module_name: String,
     all: List[TypedDeclaration],
 ): String ->
-    case find_method(provided, required.name) {
-        Some(value) ->
+    method_conformance_message_at(
+        MethodConformanceRequest {
+            required: required,
+            provided: provided,
+            context: MethodMatchContext {
+                type_parameters: type_parameters,
+                type_arguments: type_arguments,
+                module_name: module_name,
+                all: all,
+            },
+        },
+    ).
+
+@pure
+required_methods_conformance_message_at(request: RequiredMethodsRequest): String ->
+    case request.required {
+        [] -> "";
+        [value | rest] ->
+            let message =
+                method_conformance_message_at(
+                    MethodConformanceRequest {
+                        required: value,
+                        provided: request.provided,
+                        context: request.context,
+                    },
+                );
             if {
-                method_signature_matches(required, value, type_parameters, type_arguments, all) -> "";
-                true -> String.concat(["trait method signature mismatch: ", required.name])
-            };
-        None ->
-            if {
-                required.has_default -> "";
-                true -> String.concat(["trait implementation missing required method: ", required.name])
+                message != "" -> message;
+                true -> required_methods_conformance_message_at(
+                    RequiredMethodsRequest {
+                        required: rest,
+                        provided: request.provided,
+                        context: request.context,
+                    },
+                )
             }
     }.
 
@@ -747,23 +948,21 @@ required_methods_conformance_message(
     provided: List[FunctionSyntax],
     type_parameters: List[String],
     type_arguments: List[String],
+    module_name: String,
     all: List[TypedDeclaration],
 ): String ->
-    case required {
-        [] -> "";
-        [value | rest] ->
-            let message = method_conformance_message(value, provided, type_parameters, type_arguments, all);
-            if {
-                message != "" -> message;
-                true -> required_methods_conformance_message(
-                    rest,
-                    provided,
-                    type_parameters,
-                    type_arguments,
-                    all,
-                )
-            }
-    }.
+    required_methods_conformance_message_at(
+        RequiredMethodsRequest {
+            required: required,
+            provided: provided,
+            context: MethodMatchContext {
+                type_parameters: type_parameters,
+                type_arguments: type_arguments,
+                module_name: module_name,
+                all: all,
+            },
+        },
+    ).
 
 @pure
 methods_conformance_message(
@@ -771,6 +970,7 @@ methods_conformance_message(
     provided: List[FunctionSyntax],
     type_parameters: List[String],
     type_arguments: List[String],
+    module_name: String,
     all: List[TypedDeclaration],
 ): String ->
     let duplicate = first_duplicate_method(provided, List[String]());
@@ -783,6 +983,7 @@ methods_conformance_message(
             provided,
             type_parameters,
             type_arguments,
+            module_name,
             all,
         )
     }.
@@ -813,19 +1014,63 @@ first_duplicate_constant(values: List[ImplConstantSyntax], seen: List[String]): 
             }
     }.
 
+struct UndeclaredConstantRequest {
+    required: List[TraitConstantSyntax],
+    provided: List[ImplConstantSyntax],
+}.
+
+struct ConstantMatchContext {
+    type_parameters: List[String],
+    type_arguments: List[String],
+}.
+
+struct ConstantSignatureRequest {
+    required: TraitConstantSyntax,
+    provided: ImplConstantSyntax,
+    context: ConstantMatchContext,
+}.
+
+struct ConstantConformanceRequest {
+    required: TraitConstantSyntax,
+    provided: List[ImplConstantSyntax],
+    context: ConstantMatchContext,
+}.
+
+struct RequiredConstantsRequest {
+    required: List[TraitConstantSyntax],
+    provided: List[ImplConstantSyntax],
+    context: ConstantMatchContext,
+}.
+
+@pure
+first_undeclared_constant_at(request: UndeclaredConstantRequest): String ->
+    case request.provided {
+        [] -> "";
+        [value | rest] ->
+            if {
+                constant_declared(request.required, value.name) -> first_undeclared_constant_at(
+                    UndeclaredConstantRequest {required: request.required, provided: rest},
+                );
+                true -> value.name
+            }
+    }.
+
 @pure
 first_undeclared_constant(
     required: List[TraitConstantSyntax],
     provided: List[ImplConstantSyntax],
 ): String ->
-    case provided {
-        [] -> "";
-        [value | rest] ->
-            if {
-                constant_declared(required, value.name) -> first_undeclared_constant(required, rest);
-                true -> value.name
-            }
-    }.
+    first_undeclared_constant_at(UndeclaredConstantRequest {required: required, provided: provided}).
+
+@pure
+constant_signature_matches_at(request: ConstantSignatureRequest): Bool ->
+    let expected =
+        substitute_type(
+            request.required.annotation.syntax.text,
+            request.context.type_parameters,
+            request.context.type_arguments,
+        );
+    not request.provided.has_annotation or expected == request.provided.annotation.syntax.text.
 
 @pure
 constant_signature_matches(
@@ -834,8 +1079,36 @@ constant_signature_matches(
     type_parameters: List[String],
     type_arguments: List[String],
 ): Bool ->
-    not provided.has_annotation
-        or substitute_type(required.annotation.syntax.text, type_parameters, type_arguments) == provided.annotation.syntax.text.
+    constant_signature_matches_at(
+        ConstantSignatureRequest {
+            required: required,
+            provided: provided,
+            context: ConstantMatchContext {type_parameters: type_parameters, type_arguments: type_arguments},
+        },
+    ).
+
+@pure
+constant_conformance_message_at(request: ConstantConformanceRequest): String ->
+    case find_constant(request.provided, request.required.name) {
+        Some(value) ->
+            if {
+                constant_signature_matches_at(
+                    ConstantSignatureRequest {
+                        required: request.required,
+                        provided: value,
+                        context: request.context,
+                    },
+                ) -> "";
+                true -> String.concat(["trait constant signature mismatch: ", request.required.name])
+            };
+        None ->
+            if {
+                request.required.has_default -> "";
+                true -> String.concat(
+                    ["trait implementation missing required constant: ", request.required.name],
+                )
+            }
+    }.
 
 @pure
 constant_conformance_message(
@@ -844,16 +1117,36 @@ constant_conformance_message(
     type_parameters: List[String],
     type_arguments: List[String],
 ): String ->
-    case find_constant(provided, required.name) {
-        Some(value) ->
+    constant_conformance_message_at(
+        ConstantConformanceRequest {
+            required: required,
+            provided: provided,
+            context: ConstantMatchContext {type_parameters: type_parameters, type_arguments: type_arguments},
+        },
+    ).
+
+@pure
+required_constants_conformance_message_at(request: RequiredConstantsRequest): String ->
+    case request.required {
+        [] -> "";
+        [value | rest] ->
+            let message =
+                constant_conformance_message_at(
+                    ConstantConformanceRequest {
+                        required: value,
+                        provided: request.provided,
+                        context: request.context,
+                    },
+                );
             if {
-                constant_signature_matches(required, value, type_parameters, type_arguments) -> "";
-                true -> String.concat(["trait constant signature mismatch: ", required.name])
-            };
-        None ->
-            if {
-                required.has_default -> "";
-                true -> String.concat(["trait implementation missing required constant: ", required.name])
+                message != "" -> message;
+                true -> required_constants_conformance_message_at(
+                    RequiredConstantsRequest {
+                        required: rest,
+                        provided: request.provided,
+                        context: request.context,
+                    },
+                )
             }
     }.
 
@@ -864,20 +1157,13 @@ required_constants_conformance_message(
     type_parameters: List[String],
     type_arguments: List[String],
 ): String ->
-    case required {
-        [] -> "";
-        [value | rest] ->
-            let message = constant_conformance_message(value, provided, type_parameters, type_arguments);
-            if {
-                message != "" -> message;
-                true -> required_constants_conformance_message(
-                    rest,
-                    provided,
-                    type_parameters,
-                    type_arguments,
-                )
-            }
-    }.
+    required_constants_conformance_message_at(
+        RequiredConstantsRequest {
+            required: required,
+            provided: provided,
+            context: ConstantMatchContext {type_parameters: type_parameters, type_arguments: type_arguments},
+        },
+    ).
 
 @pure
 constants_conformance_message(
@@ -991,6 +1277,7 @@ trait_constants_closure(
 trait_conformance_message(
     contract: TraitSyntax,
     implementation: TraitImplSyntax,
+    module_name: String,
     all: List[TypedDeclaration],
 ): String ->
     let arguments = trait_type_arguments(implementation.trait_type.syntax.text);
@@ -1010,6 +1297,7 @@ trait_conformance_message(
                 implementation.methods,
                 contract.type_parameters,
                 arguments,
+                module_name,
                 all,
             );
         if {
@@ -1074,13 +1362,14 @@ trait_conformance_error(
 validate_positive_trait_impl(
     declaration: TypedDeclaration,
     implementation: TraitImplSyntax,
+    module_name: String,
     all: List[TypedDeclaration],
     state: AnalysisState,
 ): AnalysisState ->
     case find_local_trait(all, trait_base_name(implementation)) {
         None -> state;
         Some(contract) ->
-            let message = trait_conformance_message(contract, implementation, all);
+            let message = trait_conformance_message(contract, implementation, module_name, all);
             if {
                 message == "" -> state;
                 true -> trait_conformance_error(state, declaration, message)
@@ -1091,17 +1380,19 @@ validate_positive_trait_impl(
 validate_trait_impl(
     declaration: TypedDeclaration,
     implementation: TraitImplSyntax,
+    module_name: String,
     all: List[TypedDeclaration],
     state: AnalysisState,
 ): AnalysisState ->
     if {
         implementation.is_negative -> state;
-        true -> validate_positive_trait_impl(declaration, implementation, all, state)
+        true -> validate_positive_trait_impl(declaration, implementation, module_name, all, state)
     }.
 
 @pure
 validate_trait_implementations(
     values: List[TypedDeclaration],
+    module_name: String,
     all: List[TypedDeclaration],
     state: AnalysisState,
 ): AnalysisState ->
@@ -1112,10 +1403,11 @@ validate_trait_implementations(
                 TraitImplPayload(implementation) ->
                     validate_trait_implementations(
                         rest,
+                        module_name,
                         all,
-                        validate_trait_impl(value, implementation, all, state),
+                        validate_trait_impl(value, implementation, module_name, all, state),
                     );
-                _ -> validate_trait_implementations(rest, all, state)
+                _ -> validate_trait_implementations(rest, module_name, all, state)
             }
     }.
 
@@ -1139,7 +1431,7 @@ pub analyze_as(source: TypedModule, source_kind: SemanticSourceKind): SemanticMo
             source_kind == InterfaceSource -> validate_interface_exports(source.declarations, source.declarations, declarations_state);
             true -> declarations_state
         };
-    let conformance = validate_trait_implementations(source.declarations, source.declarations, state);
+    let conformance = validate_trait_implementations(source.declarations, source.name, source.declarations, state);
     SemanticModule(
         conformance.valid,
         source.name,

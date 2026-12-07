@@ -16,6 +16,14 @@ if [[ ! -x "$self_host" ]]; then
     exit 64
 fi
 
+rm -rf "$output/first" "$output/second"
+rm -f \
+    "$output/complete.marker" \
+    "$output/evidence.tsv" \
+    "$output/profiles.json" \
+    "$output/profiles.manifest" \
+    "$output/dynamic.manifest" \
+    "$output/interfaces.manifest"
 mkdir -p "$output/first" "$output/second"
 : > "$output/interfaces.manifest"
 : > "$output/dynamic.manifest"
@@ -46,8 +54,14 @@ compile() {
     grep -qx 'complete' "$output/$run/complete.marker"
 }
 
-compile first
-compile second
+compile first &
+first_pid=$!
+compile second &
+second_pid=$!
+compile_status=0
+wait "$first_pid" || compile_status=1
+wait "$second_pid" || compile_status=1
+test "$compile_status" -eq 0
 
 cmp "$output/first/core.json" "$output/second/core.json"
 cmp "$output/first/variant.json" "$output/second/variant.json"
@@ -73,14 +87,25 @@ jq -e '
         .source_function == "main"
         and .callee_module == "self_host_probe.ActorContinuation"
         and .callee_function == "suspend"
-        and .callee_arity == 1)
+        and .callee_arity == 1
+        and any(.resumes[]; .caller_value_start == 0))
 ' "$output/first/actor.json" > /dev/null
 
 printf '%s\n' \
     $'actor-profile-catalog\tpass' \
     $'actor-continuation-projection\tpass' \
     $'actor-suspension-site\tpass' \
+    $'actor-caller-value-offset\tpass' \
     $'actor-byte-determinism\tpass' \
     > "$output/evidence.tsv"
 printf 'complete\n' > "$output/complete.marker"
+reference="$ROOT/target/quality/self-host/evidence/phase5/reference/actor-lowering.evidence"
+candidate="$ROOT/target/quality/self-host/evidence/phase5/candidate/actor-lowering.evidence"
+reference_tmp="$reference.tmp.$$"
+candidate_tmp="$candidate.tmp.$$"
+mkdir -p "$(dirname "$reference")" "$(dirname "$candidate")"
+cp "$output/evidence.tsv" "$reference_tmp"
+cp "$output/evidence.tsv" "$candidate_tmp"
+mv "$reference_tmp" "$reference"
+mv "$candidate_tmp" "$candidate"
 printf 'Phase 5 actor continuation evidence passed\n'

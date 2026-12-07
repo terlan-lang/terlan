@@ -1,34 +1,168 @@
-/** Exact projected type-constraint identity contracts. */
+/**
+ * Exact projected type-constraint identity contracts.
+ */
 module self_host.ProjectedTypeConstraintResolutionTest.
 
-import self_host.ProjectedTypeConstraintResolution.
-import self_host.ProjectedTypeConstraintSyntax.{TypeConstraintEvent}.
+import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
+import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode, ProjectedExpressionResult}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintEvent, TypeConstraintResolution}.
+import self_host.Syntax.SyntaxSpan.
+import self_host.{ProjectedSemanticEventAdapter, ProjectedTypeConstraintResolution}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 
-custom_type_propagates(): Bool ->
-    let resolved = ProjectedTypeConstraintResolution.resolve([
-        TypeConstraintEvent("known", 1, 0, 0, "Widget", 10),
-        TypeConstraintEvent("propagate", 2, 1, 0, "", 20),
-        TypeConstraintEvent("same", 3, 1, 2, "", 30),
-    ]);
+event_node(kind: String, start: Int): ProjectedExpressionNode ->
+    ProjectedExpressionNode(kind, kind, start, start + 1, []).
+
+root_constraint(values: List[TypeConstraintEvent]): TypeConstraintEvent ->
+    case values {
+        [value | _rest] where value.node_id == 0 -> value;
+        [_value | rest] -> root_constraint(rest);
+        [] -> TypeConstraintEvent("missing", -1, -1, -1, "", -1)
+    }.
+
+@test
+pub custom_type_propagates(): Bool ->
+    let resolved =
+        ProjectedTypeConstraintResolution.resolve(
+            [
+                TypeConstraintEvent("known", 1, 0, 0, "Widget", 10),
+                TypeConstraintEvent("propagate", 2, 1, 0, "", 20),
+                TypeConstraintEvent("same", 3, 1, 2, "", 30),
+            ],
+        );
     case resolved.facts {
-        [_first, second, third] -> second.type_name == Some("Widget")
-            and third.type_name == Some("Widget")
-            and resolved.diagnostics == [];
+        [_first, second, third] ->
+            second.type_name == Some("Widget")
+                and third.type_name == Some("Widget")
+                and resolved.diagnostics == [];
         _ -> false
     }.
 
-custom_type_mismatch_is_rejected(): Bool ->
-    let resolved = ProjectedTypeConstraintResolution.resolve([
-        TypeConstraintEvent("known", 1, 0, 0, "Widget", 10),
-        TypeConstraintEvent("known", 2, 0, 0, "String", 20),
-        TypeConstraintEvent("same", 3, 1, 2, "", 30),
-    ]);
+@test
+pub custom_type_mismatch_is_rejected(): Bool ->
+    let resolved =
+        ProjectedTypeConstraintResolution.resolve(
+            [
+                TypeConstraintEvent("known", 1, 0, 0, "Widget", 10),
+                TypeConstraintEvent("known", 2, 0, 0, "String", 20),
+                TypeConstraintEvent("same", 3, 1, 2, "", 30),
+            ],
+        );
     case resolved.facts {
-        [_first, _second, third] -> third.type_name == None
-            and List.length(resolved.diagnostics) == 1;
+        [_first, _second, third] ->
+            third.type_name == None and List.length(resolved.diagnostics) == 1;
         _ -> false
     }.
 
-pub self_test(): Bool -> custom_type_propagates() and custom_type_mismatch_is_rejected().
+@test
+pub branch_refinement_replaces_stale_parent_seed(): Bool ->
+    let refined =
+        ProjectedTypeConstraintResolution.refine(
+            [
+                TypeConstraintEvent("known", 1, -1, -1, "Option", 10),
+                TypeConstraintEvent("known", 2, -1, -1, "Option", 20),
+                TypeConstraintEvent("branch-same", 0, 1, 2, "", 0),
+            ],
+            TypeConstraintResolution([InferredTypeFact(0, Some("Bool"), 0)], []),
+        );
+    case refined.facts {
+        [_left, _right, branch] ->
+            branch.node_id == 0 and branch.type_name == Some("Option") and refined.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub propagation_replaces_stale_parent_seed(): Bool ->
+    let refined =
+        ProjectedTypeConstraintResolution.refine(
+            [
+                TypeConstraintEvent("known", 1, -1, -1, "Option", 10),
+                TypeConstraintEvent("propagate", 2, 1, -1, "", 20),
+                TypeConstraintEvent("propagate", 3, 2, -1, "", 30),
+            ],
+            TypeConstraintResolution(
+                [InferredTypeFact(2, Some("String"), 20), InferredTypeFact(3, Some("Bool"), 30)],
+                [],
+            ),
+        );
+    case refined.facts {
+        [_source, first, second] ->
+            first.type_name == Some("Option")
+                and second.type_name == Some("Option")
+                and refined.diagnostics == [];
+        _ -> false
+    }.
+
+@test
+pub grouped_refutable_propagates_its_last_continuation(): Bool ->
+    let expression =
+        ProjectedExpressionNode(
+            "let-refutable",
+            "when",
+            0,
+            41,
+            [
+                event_node("binding", 1),
+                event_node("binding", 11),
+                event_node("fallback", 21),
+                event_node("integer", 40),
+            ],
+        );
+    let event =
+        root_constraint(
+            ProjectedSemanticEventAdapter.adapt_type_constraints(
+                ProjectedBodies(
+                    true,
+                    [
+                        ProjectedBody(
+                            "value/0",
+                            SyntaxSpan(0, 41),
+                            ProjectedExpressionResult(true, Some(expression), [], ""),
+                        ),
+                    ],
+                ),
+            ),
+        );
+    event.kind == "propagate" and event.left_node == 4.
+
+@test
+pub function_type_parts_preserve_nested_commas_and_arrows(): Bool ->
+    ProjectedTypeConstraintResolution.function_parameters(
+    "(Map[String, Int], (Int, String) -> Bool) -> Result[Int, String]",
+) == Some(["Map[String, Int]", "(Int, String) -> Bool"])
+        and ProjectedTypeConstraintResolution.function_return(
+    "(Map[String, Int], (Int, String) -> Bool) -> Result[Int, String]",
+) == Some("Result[Int, String]").
+
+@test
+pub callable_events_resolve_and_reject_invalid_targets(): Bool ->
+    let resolved =
+        ProjectedTypeConstraintResolution.resolve(
+            [
+                TypeConstraintEvent("known", 1, -1, -1, "Int", 1),
+                TypeConstraintEvent("function", 2, 1, -1, "(String)", 2),
+                TypeConstraintEvent("call-result", 3, 2, -1, "", 3),
+                TypeConstraintEvent("known", 4, -1, -1, "Int", 4),
+                TypeConstraintEvent("call-result", 5, 4, -1, "", 5),
+                TypeConstraintEvent("unsupported", 6, -1, -1, "", 6),
+            ],
+        );
+    case resolved.facts {
+        [_return, callable, result, _scalar, invalid_call, unknown] ->
+            callable.type_name == Some("(String) -> Int")
+                and result.type_name == Some("Int")
+                and invalid_call.type_name == None
+                and unknown.type_name == None
+                and resolved.diagnostics.length() == 2;
+        _ -> false
+    }.
+
+pub self_test(): Bool ->
+    custom_type_propagates()
+        and custom_type_mismatch_is_rejected()
+        and branch_refinement_replaces_stale_parent_seed()
+        and propagation_replaces_stale_parent_seed()
+        and grouped_refutable_propagates_its_last_continuation()
+        and function_type_parts_preserve_nested_commas_and_arrows()
+        and callable_events_resolve_and_reject_invalid_targets().

@@ -6,9 +6,7 @@ use crate::support::js_binding_registry::{IndexedReceiverLookup, RecordFieldBoun
 use crate::support::record_property_projection::{
     has_named_property, overlapping_property_types, ProjectionField,
 };
-use crate::terlan_typeck::{
-    CoreEffectSet, CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CorePattern, CoreType,
-};
+use crate::terlan_typeck::{CoreEffectSet, CoreExpr, CoreIntrinsicCall, CoreIntrinsicId, CoreType};
 
 use super::super::super::generic_specialization::{
     declared_record_field_type, declared_value_type, indexed_union, projection_field,
@@ -113,11 +111,21 @@ pub(super) fn infer_core_type(
         CoreExpr::Let { bindings, body } => {
             let mut locals = variables.clone();
             for binding in bindings {
-                if let (CorePattern::Var(name), Some(ty)) = (
-                    &binding.pattern,
-                    infer_core_type(&binding.value, &locals, functions, targets, types, module),
-                ) {
-                    locals.insert(name.clone(), ty);
+                let binding_type =
+                    infer_core_type(&binding.value, &locals, functions, targets, types, module);
+                for name in
+                    super::super::super::expression::free_variable_analysis::pattern_bound_names(
+                        &binding.pattern,
+                    )
+                {
+                    locals.remove(&name);
+                }
+                if let Some(binding_type) = binding_type {
+                    super::super::super::generic_specialization::bind_pattern_types(
+                        &binding.pattern,
+                        &binding_type,
+                        &mut locals,
+                    );
                 }
             }
             infer_core_type(body, &locals, functions, targets, types, module)
@@ -674,8 +682,17 @@ fn specialized_call_result(
 
 fn common_branch_type(types: impl Iterator<Item = Option<CoreType>>) -> Option<CoreType> {
     let mut types = types;
-    let first = types.next()??;
-    types
-        .all(|candidate| candidate.as_ref() == Some(&first))
-        .then_some(first)
+    let mut common = types.next()??;
+    for candidate in types {
+        let candidate = candidate?;
+        if crate::compiler::native_ir::structured_case::control_type_covers(&common, &candidate) {
+            continue;
+        }
+        if crate::compiler::native_ir::structured_case::control_type_covers(&candidate, &common) {
+            common = candidate;
+            continue;
+        }
+        return None;
+    }
+    Some(common)
 }

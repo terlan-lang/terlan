@@ -1,0 +1,63 @@
+/**
+ * Minimal process coordinator for a complete self-hosted package build.
+ */
+module self_host.Main.
+
+import self_host.SelfHostPackageBuild.
+import std.core.Option.{None, Some}.
+import std.core.{Int, String, Unit}.
+import std.io.Console.eprintln.
+import std.system.Arguments.
+
+report_unit(message: String): Unit ->
+    let _reported = eprintln(message);
+    Unit.
+
+package_usage(): Unit ->
+    report_unit(
+        "usage: terlan-self-host package-build <worker-program> <compiler-identity> <sources.manifest> <output> <cache> <workers>",
+    ).
+
+run_package_build(
+    worker: String,
+    compiler_identity: String,
+    sources: String,
+    output: String,
+    cache: String,
+    workers: String,
+): Unit ->
+    case Int.from_string(workers) {
+        Some(worker_limit) where worker_limit > 0 ->
+            if {
+                SelfHostPackageBuild.run(
+                    worker,
+                    compiler_identity,
+                    sources,
+                    output,
+                    cache,
+                    worker_limit,
+                ) -> Unit;
+                true -> report_unit("self-hosted package build failed")
+            };
+        _ -> report_unit("package-build worker limit must be a positive integer")
+    }.
+
+main_package_build(): Unit ->
+    case {
+        Arguments.get(1),
+        Arguments.get(2),
+        Arguments.get(3),
+        Arguments.get(4),
+        Arguments.get(5),
+        Arguments.get(6),
+    } {
+        {Some(worker), Some(compiler_identity), Some(sources), Some(output), Some(cache), Some(workers)} ->
+            run_package_build(worker, compiler_identity, sources, output, cache, workers);
+        _ -> package_usage()
+    }.
+
+pub main(): Unit ->
+    case Arguments.get(0) {
+        Some("package-build") -> main_package_build();
+        _ -> package_usage()
+    }.

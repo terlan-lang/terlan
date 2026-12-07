@@ -201,22 +201,74 @@ binding_conflict(value: TypeIdentityBinding, values: List[TypeIdentityBinding]):
     }.
 
 @pure
+node_references(value: ProjectedTypeNode, name: String): Bool ->
+    (value.kind == "named-type" or value.kind == "generic-type") and value.text == name
+        or nodes_reference(value.children, name).
+
+@pure
+nodes_reference(values: List[ProjectedTypeNode], name: String): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] -> node_references(value, name) or nodes_reference(rest, name)
+    }.
+
+@pure
+optional_node_references(value: Option[ProjectedTypeNode], name: String): Bool ->
+    case value {
+        Some(node) -> node_references(node, name);
+        None -> false
+    }.
+
+@pure
+parameters_reference(values: List[ProjectedParameterTree], name: String): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            optional_node_references(value.annotation, name) or parameters_reference(rest, name)
+    }.
+
+@pure
+callables_reference(values: List[ProjectedCallableSignature], name: String): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            parameters_reference(value.parameters, name)
+                or optional_node_references(value.return_type, name)
+                or callables_reference(rest, name)
+    }.
+
+@pure
+declarations_reference(values: List[ProjectedTypeDeclarationTree], name: String): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            optional_node_references(value.representation, name)
+                or declarations_reference(rest, name)
+    }.
+
+@pure
 binding_diagnostics_at(
     values: List[TypeIdentityBinding],
+    callables: List[ProjectedCallableSignature],
+    declarations: List[ProjectedTypeDeclarationTree],
     output: List[ProjectedTypeDiagnostic],
 ): List[ProjectedTypeDiagnostic] ->
     case values {
         [] -> output;
         [value | rest] ->
             if {
-                binding_conflict(value, rest) -> binding_diagnostics_at(
+                binding_conflict(value, rest)
+                    and (callables_reference(callables, value.visible_name)
+    or declarations_reference(declarations, value.visible_name)) -> binding_diagnostics_at(
                     rest,
+                    callables,
+                    declarations,
                     [ProjectedTypeDiagnostic(
     value.visible_name,
     String.append("ambiguous imported type: ", value.visible_name),
 ) | output],
                 );
-                true -> binding_diagnostics_at(rest, output)
+                true -> binding_diagnostics_at(rest, callables, declarations, output)
             }
     }.
 
@@ -248,18 +300,36 @@ is_type_constructor_class(value: self_host.Syntax.DeclarationClass): Bool ->
 external_symbol_arities(
     module_name: String,
     values: List[ExportedSymbol],
-    visible: List[String],
+    bindings: List[TypeIdentityBinding],
 ): List[ProjectedTypeConstructorArity] ->
     case values {
         [] -> List[ProjectedTypeConstructorArity]();
         [value | rest] ->
             if {
-                is_type_constructor_class(value.class)
-                    and (contains(visible, value.name) or contains(visible, String.concat([module_name, ".", value.name]))) -> [ProjectedTypeConstructorArity(value.name, value.type_parameters.length()) | [ProjectedTypeConstructorArity(
-    String.concat([module_name, ".", value.name]),
-    value.type_parameters.length(),
-) | external_symbol_arities(module_name, rest, visible)]];
-                true -> external_symbol_arities(module_name, rest, visible)
+                is_type_constructor_class(value.class) -> append_arities(
+                    binding_constructor_arities(
+                        bindings,
+                        String.concat([module_name, ".", value.name]),
+                        value.type_parameters.length(),
+                    ),
+                    external_symbol_arities(module_name, rest, bindings),
+                );
+                true -> external_symbol_arities(module_name, rest, bindings)
+            }
+    }.
+
+@pure
+binding_constructor_arities(
+    values: List[TypeIdentityBinding],
+    canonical_name: String,
+    arity: Int,
+): List[ProjectedTypeConstructorArity] ->
+    case values {
+        [] -> List[ProjectedTypeConstructorArity]();
+        [value | rest] ->
+            if {
+                value.canonical_name == canonical_name -> [ProjectedTypeConstructorArity(value.visible_name, arity) | binding_constructor_arities(rest, canonical_name, arity)];
+                true -> binding_constructor_arities(rest, canonical_name, arity)
             }
     }.
 
@@ -276,14 +346,14 @@ append_arities(
 @pure
 external_constructor_arities(
     values: List[ModuleInterface],
-    visible: List[String],
+    bindings: List[TypeIdentityBinding],
 ): List[ProjectedTypeConstructorArity] ->
     case values {
         [] -> List[ProjectedTypeConstructorArity]();
         [value | rest] ->
             append_arities(
-                external_symbol_arities(value.module_name, value.symbols, visible),
-                external_constructor_arities(rest, visible),
+                external_symbol_arities(value.module_name, value.symbols, bindings),
+                external_constructor_arities(rest, bindings),
             )
     }.
 
@@ -554,6 +624,17 @@ pub validate_generic_parameters(parameters: List[String]): List[ProjectedTypeDia
 pub resolve(source: ProjectedFrontendModule, external_types: List[String]): ProjectedTypeResolution ->
     resolve_with_interfaces(source, external_types, List[ModuleInterface]()).
 
+@pure
+qualified_external_types(values: List[String]): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] ->
+            if {
+                String.contains(value, ".") -> [value | qualified_external_types(rest)];
+                true -> qualified_external_types(rest)
+            }
+    }.
+
 /**
  * Resolves signatures with imported constructor arity contracts.
  */
@@ -575,12 +656,12 @@ pub resolve_with_interfaces(
     let resolved_external =
         if {
             imported_interfaces == [] -> external_types;
-            true -> visible_external
+            true -> append_names(visible_external, qualified_external_types(external_types))
         };
     let constructor_arities =
         append_arities(
             source.signatures.type_constructors,
-            external_constructor_arities(imported_interfaces, resolved_external),
+            external_constructor_arities(imported_interfaces, imported_bindings),
         );
     let callable_diagnostics =
         resolve_callables(
@@ -588,7 +669,12 @@ pub resolve_with_interfaces(
             local,
             resolved_external,
             constructor_arities,
-            binding_diagnostics_at(imported_bindings, List[ProjectedTypeDiagnostic]()),
+            binding_diagnostics_at(
+                imported_bindings,
+                source.signatures.callables,
+                source.signatures.types,
+                List[ProjectedTypeDiagnostic](),
+            ),
         );
     let diagnostics =
         reverse(

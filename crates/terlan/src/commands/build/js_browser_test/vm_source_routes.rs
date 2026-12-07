@@ -41,12 +41,13 @@ pub home(_request: Incoming): Outgoing -> Rendering.body("imported").
     fs::write(app.join("Model.terl"), "module app.Model.\npub type Request = Int.\npub type Response = String.\npub convert(value: Request): Response -> \"unrelated\".\n").unwrap();
     let source = r#"module app.Http.
 import app.Pages.{home as start}.
+import std.http.Router as Routing.
 import std.http.{Response, Sse, WebSocket}.
 import type std.http.Router.Router.
 pub router(): Router ->
     let prefix = "/v1";
-    let _unused = Router().get("/ghost", start);
-    Router().get("/imported", start)
+    let _unused = Routing.new().get("/ghost", start);
+    Routing.new().get("/imported", start)
         .group(prefix, (child) -> child.get("/hello", (_request) -> Response.text(prefix)))
         .map_response((_request, response) -> response.with_header("X-Owner", "router"))
         .sse(prefix + "/events", Sse.endpoint(2, 256))

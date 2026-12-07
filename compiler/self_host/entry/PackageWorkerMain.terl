@@ -1,0 +1,168 @@
+/**
+ * Interface and backend worker process for self-hosted package builds.
+ */
+module self_host.Main.
+
+import self_host.{CanonicalLexer, ProjectedBackendCatalog, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedLocalSemantic, SelfHostPackageCache, SelfHostPath}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Bool, Int, String, Unit}.
+import std.io.Console.eprintln.
+import std.io.{Directory, File}.
+import std.system.Arguments.
+
+import type self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
+
+report_false(message: String): Bool ->
+    let _reported = eprintln(message);
+    false.
+
+report_unit(message: String): Unit ->
+    let _reported = eprintln(message);
+    Unit.
+
+ensure_directory(path: String): Bool ->
+    if {
+        path == "" -> true;
+        true -> case Directory.create_all(path) {
+            Ok(_unit) -> true;
+            Err(reason) -> report_false(reason.message)
+        }
+    }.
+
+run_interface_units(index: Int): Bool ->
+    case {Arguments.get(index), Arguments.get(index + 1)} {
+        {Some(input), Some(output)} ->
+            let completed =
+                ensure_directory(SelfHostPath.parent(output))
+                    and ProjectedInterfaceCatalog.write_interface(input, output);
+            let remaining = run_interface_units(index + 2);
+            completed and remaining;
+        {None, None} -> true;
+        _ -> false
+    }.
+
+main_interface_units(): Unit ->
+    if {
+        run_interface_units(1) -> Unit;
+        true -> report_unit("usage: terlan-self-host interface-units [<source.terl> <interface>]...")
+    }.
+
+run_backend_units(index: Int, catalog: InterfaceCatalog): Bool ->
+    case {Arguments.get(index), Arguments.get(index + 1), Arguments.get(index + 2)} {
+        {Some(input), Some(output), Some(diagnostics)} ->
+            let completed =
+                ensure_directory(SelfHostPath.parent(output))
+                    and ensure_directory(SelfHostPath.parent(diagnostics))
+                    and ProjectedBackendCatalog.write_backend_catalog(input, catalog, output, diagnostics);
+            let remaining = run_backend_units(index + 3, catalog);
+            completed and remaining;
+        {None, None, None} -> true;
+        _ -> false
+    }.
+
+main_backend_units(): Unit ->
+    case Arguments.get(1) {
+        Some(interface_manifest) ->
+            let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+            if {
+                run_backend_units(2, catalog) -> Unit;
+                true -> report_unit(
+                    "usage: terlan-self-host backend-units <interfaces.manifest> [<source.terl> <output> <diagnostics>]...",
+                )
+            };
+        None ->
+            report_unit(
+                "usage: terlan-self-host backend-units <interfaces.manifest> [<source.terl> <output> <diagnostics>]...",
+            )
+    }.
+
+run_backend_cache_units(index: Int, catalog: InterfaceCatalog): Bool ->
+    case {
+        Arguments.get(index),
+        Arguments.get(index + 1),
+        Arguments.get(index + 2),
+        Arguments.get(index + 3),
+        Arguments.get(index + 4),
+    } {
+        {Some(input), Some(output), Some(diagnostics), Some(cache), Some(key)} ->
+            let completed =
+                ensure_directory(SelfHostPath.parent(output))
+                    and ensure_directory(SelfHostPath.parent(diagnostics))
+                    and ProjectedBackendCatalog.write_backend_catalog(input, catalog, output, diagnostics);
+            let published =
+                if {
+                    cache == "" and key == "" -> completed;
+                    cache != "" and key != "" -> completed and SelfHostPackageCache.publish_backend(cache, key, output);
+                    true -> false
+                };
+            let remaining = run_backend_cache_units(index + 5, catalog);
+            published and remaining;
+        {None, None, None, None, None} -> true;
+        _ -> false
+    }.
+
+main_backend_cache_units(): Unit ->
+    case Arguments.get(1) {
+        Some(interface_manifest) ->
+            let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+            if {
+                run_backend_cache_units(2, catalog) -> Unit;
+                true -> report_unit(
+                    "usage: terlan-self-host backend-cache-units <interfaces.manifest> [<source.terl> <output> <diagnostics> <cache> <key>]...",
+                )
+            };
+        None ->
+            report_unit(
+                "usage: terlan-self-host backend-cache-units <interfaces.manifest> [<source.terl> <output> <diagnostics> <cache> <key>]...",
+            )
+    }.
+
+main_semantic_profile_unit(): Unit ->
+    case {Arguments.get(1), Arguments.get(2)} {
+        {Some(interface_manifest), Some(input)} ->
+            let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+            let _interfaces_loaded = report_unit("profile:interfaces-loaded");
+            if {
+                not catalog.valid -> report_unit(catalog.message);
+                true -> case File.read_text(input) {
+                    Err(reason) -> report_unit(reason.message);
+                    Ok(source) ->
+                        let _source_read = report_unit("profile:source-read");
+                        let lexed = CanonicalLexer.lex(source);
+                        let _source_lexed = report_unit("profile:source-lexed");
+                        let frontend = ProjectedFrontend.compile_profile(source, lexed.tokens);
+                        let _frontend_compiled = report_unit("profile:frontend-compiled");
+                        if {
+                            not lexed.valid -> report_unit("canonical lexer rejected profile source");
+                            not frontend.valid -> report_unit(frontend.message);
+                            true -> let analyzed =
+                                ProjectedLocalSemantic.analyze_frontend_profile(
+                                    frontend,
+                                    catalog.interfaces,
+                                );
+                            report_unit(
+                                String.concat(
+                                    ["profile-facts=", Int.to_string(analyzed.types.facts.length())],
+                                ),
+                            )
+                        }
+                }
+            };
+        _ ->
+            report_unit(
+                "usage: terlan-self-host semantic-profile-unit <interfaces.manifest> <source.terl>",
+            )
+    }.
+
+pub main(): Unit ->
+    case Arguments.get(0) {
+        Some("interface-units") -> main_interface_units();
+        Some("backend-units") -> main_backend_units();
+        Some("backend-cache-units") -> main_backend_cache_units();
+        Some("semantic-profile-unit") -> main_semantic_profile_unit();
+        _ ->
+            report_unit(
+                "usage: terlan-self-host interface-units ... | backend-units ... | backend-cache-units ... | semantic-profile-unit ...",
+            )
+    }.

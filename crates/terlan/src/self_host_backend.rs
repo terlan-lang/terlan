@@ -5,7 +5,7 @@ use std::fmt;
 
 use crate::self_host_ir::{
     decode_and_validate, validate, AbiError, BackendEnvelope, IrBlock, IrFunction, IrInstruction,
-    IrParameter, IrStructLayout, IrTerminator,
+    IrParameter, IrRegion, IrStructLayout, IrTerminator, IrTryRegion,
 };
 
 /// Closed instruction set accepted from ABI-1 after structural validation.
@@ -32,14 +32,19 @@ pub enum BackendOpcode {
     PatternMatched,
     Phi,
     PreparePattern,
+    PutArray,
     PutList,
     PutListCons,
+    PutMap,
+    PutStruct,
     PutTuple,
     PutVariant,
     RemSmall,
     Select,
     SubSmall,
+    TryRegion,
     UnaryNot,
+    UpdateStructField,
     Binary(String),
     Unary(String),
 }
@@ -68,14 +73,19 @@ impl BackendOpcode {
             "pattern-matched" => Self::PatternMatched,
             "phi" => Self::Phi,
             "prepare-pattern" => Self::PreparePattern,
+            "put-array" => Self::PutArray,
             "put-list" => Self::PutList,
             "put-list-cons" => Self::PutListCons,
+            "put-map" => Self::PutMap,
+            "put-struct" => Self::PutStruct,
             "put-tuple" => Self::PutTuple,
             "put-variant" => Self::PutVariant,
             "rem-small" => Self::RemSmall,
             "select" => Self::Select,
             "sub-small" => Self::SubSmall,
+            "try-region" => Self::TryRegion,
             "unary-not" => Self::UnaryNot,
+            "update-struct-field" => Self::UpdateStructField,
             value if value.starts_with("binary-") => {
                 Self::Binary(value.trim_start_matches("binary-").to_owned())
             }
@@ -100,7 +110,29 @@ pub struct BackendInstruction {
     pub opcode: BackendOpcode,
     pub result: String,
     pub operands: Vec<BackendOperand>,
+    pub operand_types: Vec<Option<String>>,
     pub type_name: String,
+    pub continuation_ordinal: Option<usize>,
+    pub try_region: Option<BackendTryRegion>,
+}
+
+/// One typed nested CFG region with all local labels resolved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BackendRegion {
+    pub label: String,
+    pub parameters: Vec<IrParameter>,
+    pub blocks: Vec<BackendBlock>,
+    pub result: String,
+    pub type_name: String,
+}
+
+/// Protected, selected, and cleanup regions carried by one backend try operation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BackendTryRegion {
+    pub protected: BackendRegion,
+    pub success: BackendRegion,
+    pub failure: BackendRegion,
+    pub cleanup: Vec<BackendRegion>,
 }
 
 /// Resolved control-flow exit for one backend block.
@@ -132,6 +164,9 @@ pub struct BackendFunction {
     pub name: String,
     pub arity: usize,
     pub capture_count: usize,
+    pub receiver_mutable: bool,
+    pub receiver_command: bool,
+    pub type_parameters: Vec<String>,
     pub parameters: Vec<IrParameter>,
     pub return_type: String,
     pub blocks: Vec<BackendBlock>,
@@ -226,7 +261,14 @@ fn lower_instruction(
         opcode,
         result,
         operands: lower_operands(instruction, labels)?,
+        operand_types: instruction.operand_types.clone(),
         type_name: instruction.type_name.clone(),
+        continuation_ordinal: instruction.continuation_ordinal,
+        try_region: instruction
+            .try_region
+            .as_ref()
+            .map(lower_try_region)
+            .transpose()?,
     })
 }
 
@@ -269,6 +311,40 @@ fn lower_block(
     })
 }
 
+fn lower_region(region: &IrRegion) -> Result<BackendRegion, BackendAdapterError> {
+    let labels = region
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(index, block)| (block.label.as_str(), index))
+        .collect::<HashMap<_, _>>();
+    let blocks = region
+        .blocks
+        .iter()
+        .map(|block| lower_block(block, &labels))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(BackendRegion {
+        label: region.label.clone(),
+        parameters: region.parameters.clone(),
+        blocks,
+        result: region.result.clone(),
+        type_name: region.type_name.clone(),
+    })
+}
+
+fn lower_try_region(region: &IrTryRegion) -> Result<BackendTryRegion, BackendAdapterError> {
+    Ok(BackendTryRegion {
+        protected: lower_region(&region.protected)?,
+        success: lower_region(&region.success)?,
+        failure: lower_region(&region.failure)?,
+        cleanup: region
+            .cleanup
+            .iter()
+            .map(lower_region)
+            .collect::<Result<Vec<_>, _>>()?,
+    })
+}
+
 fn lower_function(function: &IrFunction) -> Result<BackendFunction, BackendAdapterError> {
     let labels = function
         .blocks
@@ -286,6 +362,9 @@ fn lower_function(function: &IrFunction) -> Result<BackendFunction, BackendAdapt
         name: function.name.clone(),
         arity: function.arity,
         capture_count: function.capture_count,
+        receiver_mutable: function.receiver_mutable,
+        receiver_command: function.receiver_command,
+        type_parameters: function.type_parameters.clone(),
         parameters: function.parameters.clone(),
         return_type: function.return_type.clone(),
         blocks,

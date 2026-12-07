@@ -1,27 +1,19 @@
-/** Stable normalized parser error class and enclosing declaration span. */
+/**
+ * Stable normalized parser error class and enclosing declaration span.
+ */
 module self_host.ParserErrorEvidence.
 
-
-
-import std.core.Result.{Result}.
-import std.core.Option.{None, Option, Some}.
-import self_host.CanonicalToken.{CanonicalToken}.
-
-
-import std.collections.List.
-import std.data.Json.
-import self_host.CanonicalParser.
-import self_host.ProjectionAdapter.
-import self_host.ProjectedBodyParser.
-import self_host.ProjectedParser.
-import self_host.ProjectedSignatureParser.
-import self_host.ProjectedBodySyntax.
+import self_host.CanonicalParser.{CanonicalParse}.
 import self_host.ProjectedBodySyntax.{ProjectedBody}.
-import self_host.ProjectedSignatureSyntax.
 import self_host.ProjectedSignatureSyntax.{ProjectedCallableSignature, ProjectedParameterTree, ProjectedTypeDeclarationTree}.
-import self_host.Syntax.
+import self_host.Syntax.{InvalidModuleDeclaration, LexicalParseError, MissingModuleDeclaration, ParseError, ParseErrorClass, SourceBeforeModuleDeclaration, SurfaceModule, UnterminatedDeclaration}.
+import self_host.{CanonicalParser, CanonicalToken, ProjectedBodyParser, ProjectedBodySyntax, ProjectedParser, ProjectedSignatureParser, ProjectedSignatureSyntax, ProjectionAdapter, Syntax}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.
+import std.core.String.{byte_size}.
+import std.data.Json.
 
-import self_host.Syntax.{InvalidModuleDeclaration, LexicalParseError, MissingModuleDeclaration, ParseError, ParseErrorClass, SourceBeforeModuleDeclaration, UnterminatedDeclaration}.
 import type std.data.Json.{Json, JsonError}.
 
 struct NormalizedError {
@@ -32,35 +24,53 @@ struct NormalizedError {
 
 constructor NormalizedError {
     (class_name: String, start_byte: Int, end_byte: Int): NormalizedError ->
-        NormalizedError {
-            class_name: class_name,
-            start_byte: start_byte,
-            end_byte: end_byte,
-        }
+        NormalizedError {class_name: class_name, start_byte: start_byte, end_byte: end_byte}
 }.
 
 class_unterminated(value: ParseErrorClass): String ->
-    if { value == UnterminatedDeclaration -> "unterminated-declaration"; true -> "lexical" }.
+    if {
+        value == UnterminatedDeclaration -> "unterminated-declaration";
+        true -> "lexical"
+    }.
 
 class_lexical(value: ParseErrorClass): String ->
-    if { value == LexicalParseError -> "lexical"; true -> class_unterminated(value) }.
+    if {
+        value == LexicalParseError -> "lexical";
+        true -> class_unterminated(value)
+    }.
 
 class_source_before(value: ParseErrorClass): String ->
-    if { value == SourceBeforeModuleDeclaration -> "source-before-module"; true -> class_lexical(value) }.
+    if {
+        value == SourceBeforeModuleDeclaration -> "source-before-module";
+        true -> class_lexical(value)
+    }.
 
 class_invalid_module(value: ParseErrorClass): String ->
-    if { value == InvalidModuleDeclaration -> "invalid-module"; true -> class_source_before(value) }.
+    if {
+        value == InvalidModuleDeclaration -> "invalid-module";
+        true -> class_source_before(value)
+    }.
 
 class_name(value: ParseErrorClass): String ->
-    if { value == MissingModuleDeclaration -> "missing-module"; true -> class_invalid_module(value) }.
+    if {
+        value == MissingModuleDeclaration -> "missing-module";
+        true -> class_invalid_module(value)
+    }.
 
 first_body_error(values: List[ProjectedBody]): Option[NormalizedError] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            not value.expression.valid -> Some(NormalizedError(class_name = "expression", start_byte = value.span.start_byte, end_byte = value.span.end_byte));
-            true -> first_body_error(rest)
-        }
+        [value | rest] ->
+            if {
+                not value.expression.valid -> Some(
+                    NormalizedError(
+                        class_name = "expression",
+                        start_byte = value.span.start_byte,
+                        end_byte = value.span.end_byte,
+                    ),
+                );
+                true -> first_body_error(rest)
+            }
     }.
 
 parameters_have_invalid_pattern(values: List[ProjectedParameterTree]): Bool ->
@@ -72,31 +82,55 @@ parameters_have_invalid_pattern(values: List[ProjectedParameterTree]): Bool ->
 first_pattern_error(values: List[ProjectedCallableSignature]): Option[NormalizedError] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            parameters_have_invalid_pattern(value.parameters) -> Some(NormalizedError(class_name = "pattern", start_byte = value.span.start_byte, end_byte = value.span.end_byte));
-            true -> first_pattern_error(rest)
-        }
+        [value | rest] ->
+            if {
+                parameters_have_invalid_pattern(value.parameters) -> Some(
+                    NormalizedError(
+                        class_name = "pattern",
+                        start_byte = value.span.start_byte,
+                        end_byte = value.span.end_byte,
+                    ),
+                );
+                true -> first_pattern_error(rest)
+            }
     }.
 
 first_callable_error(values: List[ProjectedCallableSignature]): Option[NormalizedError] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            not value.valid -> Some(NormalizedError(class_name = "signature", start_byte = value.span.start_byte, end_byte = value.span.end_byte));
-            true -> first_callable_error(rest)
-        }
+        [value | rest] ->
+            if {
+                not value.valid -> Some(
+                    NormalizedError(
+                        class_name = "signature",
+                        start_byte = value.span.start_byte,
+                        end_byte = value.span.end_byte,
+                    ),
+                );
+                true -> first_callable_error(rest)
+            }
     }.
 
 first_type_error(values: List[ProjectedTypeDeclarationTree]): Option[NormalizedError] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            not value.valid -> Some(NormalizedError(class_name = "type", start_byte = value.span.start_byte, end_byte = value.span.end_byte));
-            true -> first_type_error(rest)
-        }
+        [value | rest] ->
+            if {
+                not value.valid -> Some(
+                    NormalizedError(
+                        class_name = "type",
+                        start_byte = value.span.start_byte,
+                        end_byte = value.span.end_byte,
+                    ),
+                );
+                true -> first_type_error(rest)
+            }
     }.
 
-prefer_error(value: Option[NormalizedError], fallback: Option[NormalizedError]): Option[NormalizedError] ->
+prefer_error(
+    value: Option[NormalizedError],
+    fallback: Option[NormalizedError],
+): Option[NormalizedError] ->
     case value {
         Some(error) -> Some(error);
         None -> fallback
@@ -111,14 +145,24 @@ projected_error(source: String, tokens: List[CanonicalToken]): Option[Normalized
         first_type_error(signatures.types),
         prefer_error(
             first_pattern_error(signatures.callables),
-            prefer_error(first_body_error(bodies.values), first_callable_error(signatures.callables)),
+            prefer_error(
+                first_body_error(bodies.values),
+                first_callable_error(signatures.callables),
+            ),
         ),
     ).
 
 first_token_error(tokens: List[CanonicalToken], class_name: String): Option[NormalizedError] ->
     case tokens {
         [] -> Some(NormalizedError(class_name = class_name, start_byte = 0, end_byte = 0));
-        [value | _] -> Some(NormalizedError(class_name = class_name, start_byte = value.start_byte, end_byte = value.end_byte))
+        [value | _] ->
+            Some(
+                NormalizedError(
+                    class_name = class_name,
+                    start_byte = value.start_byte,
+                    end_byte = value.end_byte,
+                ),
+            )
     }.
 
 group_depth(text: String, depth: Int): Int ->
@@ -134,26 +178,59 @@ has_unclosed_group_at(tokens: List[CanonicalToken], depth: Int): Bool ->
         [value | rest] -> has_unclosed_group_at(rest, group_depth(value.text, depth))
     }.
 
-has_unclosed_group(tokens: List[CanonicalToken]): Bool -> has_unclosed_group_at(tokens, 0).
+has_unclosed_group(tokens: List[CanonicalToken]): Bool ->
+    has_unclosed_group_at(tokens, 0).
 
-surface_first_error(source: String, tokens: List[CanonicalToken], value: ParseError, surface_name: String): Option[NormalizedError] ->
+surface_first_error(
+    source: String,
+    tokens: List[CanonicalToken],
+    value: ParseError,
+    surface_name: String,
+): Option[NormalizedError] ->
     if {
         value.class == SourceBeforeModuleDeclaration and surface_name == "" -> first_token_error(tokens, "missing-module");
-        value.class == UnterminatedDeclaration and has_unclosed_group(tokens) ->
-            Some(NormalizedError(class_name = "expression", start_byte = value.span.start_byte, end_byte = value.span.end_byte));
-        true -> Some(NormalizedError(class_name = class_name(value.class), start_byte = value.span.start_byte, end_byte = value.span.end_byte))
+        value.class == UnterminatedDeclaration and has_unclosed_group(tokens) -> Some(
+            NormalizedError(
+                class_name = "expression",
+                start_byte = value.span.start_byte,
+                end_byte = value.span.end_byte,
+            ),
+        );
+        true -> Some(
+            NormalizedError(
+                class_name = class_name(value.class),
+                start_byte = value.span.start_byte,
+                end_byte = value.span.end_byte,
+            ),
+        )
     }.
 
-surface_fallback_error(source: String, tokens: List[CanonicalToken], has_unterminated: Bool): Option[NormalizedError] ->
+surface_fallback_error(
+    source: String,
+    tokens: List[CanonicalToken],
+    has_unterminated: Bool,
+): Option[NormalizedError] ->
     if {
         has_unterminated -> prefer_error(
             projected_error(source, tokens),
-            Some(NormalizedError(class_name = "unterminated-declaration", start_byte = source.byte_size(), end_byte = source.byte_size())),
+            Some(
+                NormalizedError(
+                    class_name = "unterminated-declaration",
+                    start_byte = byte_size(source),
+                    end_byte = byte_size(source),
+                ),
+            ),
         );
         true -> projected_error(source, tokens)
     }.
 
-surface_error(source: String, tokens: List[CanonicalToken], values: List[ParseError], surface_name: String, has_unterminated: Bool): Option[NormalizedError] ->
+surface_error(
+    source: String,
+    tokens: List[CanonicalToken],
+    values: List[ParseError],
+    surface_name: String,
+    has_unterminated: Bool,
+): Option[NormalizedError] ->
     case values {
         [value | _] -> surface_first_error(source, tokens, value, surface_name);
         [] -> surface_fallback_error(source, tokens, has_unterminated)
@@ -161,26 +238,43 @@ surface_error(source: String, tokens: List[CanonicalToken], values: List[ParseEr
 
 normalized_error(source: String, tokens: List[CanonicalToken]): Option[NormalizedError] ->
     let canonical = CanonicalParser.parse(source);
-    case canonical.lexical_errors {
-        [value | _] -> Some(NormalizedError(class_name = "lexical", start_byte = value.start_byte, end_byte = value.end_byte));
-        [] -> surface_error(source, tokens, canonical.surface.errors, canonical.surface.name, canonical.has_unterminated_segment)
+    let surface = canonical#CanonicalParse.surface;
+    case canonical#CanonicalParse.lexical_errors {
+        [value | _] ->
+            Some(
+                NormalizedError(
+                    class_name = "lexical",
+                    start_byte = value.start_byte,
+                    end_byte = value.end_byte,
+                ),
+            );
+        [] ->
+            surface_error(
+                source,
+                tokens,
+                surface#SurfaceModule.errors,
+                surface#SurfaceModule.name,
+                canonical#CanonicalParse.has_unterminated_segment,
+            )
     }.
 
 document(source: String, tokens: List[CanonicalToken]): Json ->
     let normalized = normalized_error(source, tokens);
     case normalized {
-        None -> Json.object()
-            .put("class", Json.string("none"))
-            .put("end", Json.int(0))
-            .put("schema", Json.string("terlan.self-host.parser-error/v1"))
-            .put("start", Json.int(0))
-            .put("valid", Json.bool(true));
-        Some(value) -> Json.object()
-            .put("class", Json.string(value.class_name))
-            .put("end", Json.int(value.end_byte))
-            .put("schema", Json.string("terlan.self-host.parser-error/v1"))
-            .put("start", Json.int(value.start_byte))
-            .put("valid", Json.bool(false))
+        None ->
+            Json.object()
+                .put("class", Json.string("none"))
+                .put("end", Json.int(0))
+                .put("schema", Json.string("terlan.self-host.parser-error/v1"))
+                .put("start", Json.int(0))
+                .put("valid", Json.bool(true));
+        Some(value) ->
+            Json.object()
+                .put("class", Json.string(value.class_name))
+                .put("end", Json.int(value.end_byte))
+                .put("schema", Json.string("terlan.self-host.parser-error/v1"))
+                .put("start", Json.int(value.start_byte))
+                .put("valid", Json.bool(false))
     }.
 
 pub encode(source: String, tokens: List[CanonicalToken]): Result[String, JsonError] ->

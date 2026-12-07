@@ -1,4 +1,6 @@
-/** Resolves raw nominal record construction against local struct declarations. */
+/**
+ * Resolves raw nominal record construction against local struct declarations.
+ */
 module self_host.ProjectedRecordConstructTypeMerge.
 
 import self_host.ModuleInterfaceSyntax.ModuleInterface.
@@ -7,10 +9,9 @@ import self_host.ProjectedExpressionSupportIrPlan.node_size.
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.ProjectedFrontendSyntax.ProjectedFrontendModule.
 import self_host.ProjectedLocalSemanticSyntax.LocalSemanticResult.
-import self_host.ProjectedRecordAccessTypeMerge.
 import self_host.ProjectedRecordAccessTypeMerge.{RecordFieldType, RecordLayoutType}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
-import self_host.ProjectedTypeEquivalence.
+import self_host.{Delimited, ProjectedRecordAccessTypeMerge, ProjectedTypeEquivalence}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
@@ -54,39 +55,49 @@ struct ConstructScan {
     sites: List[ConstructSite],
 }.
 
+struct ConstructGenericBinding {
+    name: String,
+    actual: String,
+}.
+
+constructor ConstructGenericBinding {
+    (name: String, actual: String): ConstructGenericBinding ->
+        ConstructGenericBinding {name: name, actual: actual}
+}.
+
 constructor ConstructScan {
     (next_id: Int, sites: List[ConstructSite]): ConstructScan ->
-        ConstructScan { next_id: next_id, sites: sites }
+        ConstructScan {next_id: next_id, sites: sites}
 }.
 
 append[T](left: List[T], right: List[T]): List[T] ->
-    case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
 
-construct_fields(
-    values: List[ProjectedExpressionNode],
-    field_id: Int,
-): List[ConstructField] ->
+construct_fields(values: List[ProjectedExpressionNode], field_id: Int): List[ConstructField] ->
     case values {
         [] -> [];
-        [field | rest] -> case field.children {
-            [value] -> [ConstructField(
-                field_id + 1,
-                field.start_byte,
-                value.start_byte,
-                field.text,
-            ) | construct_fields(rest, field_id + node_size(field))];
-            _ -> construct_fields(rest, field_id + node_size(field))
-        }
+        [field | rest] ->
+            case field.children {
+                [value] ->
+                    [ConstructField(field_id + 1, field.start_byte, value.start_byte, field.text) | construct_fields(rest, field_id + node_size(field))];
+                _ -> construct_fields(rest, field_id + node_size(field))
+            }
     }.
 
 construct_site(value: ProjectedExpressionNode, node_id: Int): Option[ConstructSite] ->
     case value.children {
-        [type_marker | fields] -> Some(ConstructSite(
-            node_id,
-            value.start_byte,
-            value.text,
-            construct_fields(fields, node_id + 1 + node_size(type_marker)),
-        ));
+        [type_marker | fields] ->
+            Some(
+                ConstructSite(
+                    node_id,
+                    value.start_byte,
+                    value.text,
+                    construct_fields(fields, node_id + 1 + node_size(type_marker)),
+                ),
+            );
         _ -> None
     }.
 
@@ -96,10 +107,7 @@ scan_children(values: List[ProjectedExpressionNode], next_id: Int): ConstructSca
         [value | rest] ->
             let current = scan_node(value, next_id);
             let remaining = scan_children(rest, current.next_id);
-            ConstructScan(
-                remaining.next_id,
-                append(current.sites, remaining.sites),
-            )
+            ConstructScan(remaining.next_id, append(current.sites, remaining.sites))
     }.
 
 scan_node(value: ProjectedExpressionNode, node_id: Int): ConstructScan ->
@@ -115,15 +123,14 @@ scan_node(value: ProjectedExpressionNode, node_id: Int): ConstructScan ->
 body_scan(values: List[ProjectedBody], next_id: Int): ConstructScan ->
     case values {
         [] -> ConstructScan(next_id, []);
-        [value | rest] -> case value.expression.node {
-            None -> body_scan(rest, next_id);
-            Some(node) -> let current = scan_node(node, next_id);
-                let remaining = body_scan(rest, current.next_id);
-                ConstructScan(
-                    remaining.next_id,
-                    append(current.sites, remaining.sites),
-                )
-        }
+        [value | rest] ->
+            case value.expression.node {
+                None -> body_scan(rest, next_id);
+                Some(node) ->
+                    let current = scan_node(node, next_id);
+                    let remaining = body_scan(rest, current.next_id);
+                    ConstructScan(remaining.next_id, append(current.sites, remaining.sites))
+            }
     }.
 
 body_sites(values: List[ProjectedBody]): List[ConstructSite] ->
@@ -132,13 +139,15 @@ body_sites(values: List[ProjectedBody]): List[ConstructSite] ->
 layout_at(name: String, values: List[RecordLayoutType]): Option[RecordLayoutType] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            value.name == name or value.qualified_name == name -> Some(value);
-            true -> layout_at(name, rest)
-        }
+        [value | rest] ->
+            if {
+                value.name == name or value.qualified_name == name -> Some(value);
+                true -> layout_at(name, rest)
+            }
     }.
 
-private_name(name: String): Bool -> String.starts_with(name, "#").
+private_name(name: String): Bool ->
+    String.starts_with(name, "#").
 
 canonical_name(name: String): String ->
     if {
@@ -149,32 +158,217 @@ canonical_name(name: String): String ->
 field_at(name: String, values: List[RecordFieldType]): Option[RecordFieldType] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            value.name == canonical_name(name) -> Some(value);
-            true -> field_at(name, rest)
-        }
+        [value | rest] ->
+            if {
+                value.name == canonical_name(name) -> Some(value);
+                true -> field_at(name, rest)
+            }
     }.
 
 construct_field_at(name: String, values: List[ConstructField]): Option[ConstructField] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            canonical_name(value.name) == name -> Some(value);
-            true -> construct_field_at(name, rest)
-        }
+        [value | rest] ->
+            if {
+                canonical_name(value.name) == name -> Some(value);
+                true -> construct_field_at(name, rest)
+            }
     }.
 
-fact_type(
-    node_id: Int,
-    byte_offset: Int,
-    values: List[InferredTypeFact],
-): Option[String] ->
+fact_type(node_id: Int, byte_offset: Int, values: List[InferredTypeFact]): Option[String] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            value.node_id == node_id and value.byte_offset == byte_offset -> value.type_name;
-            true -> fact_type(node_id, byte_offset, rest)
-        }
+        [value | rest] ->
+            if {
+                value.node_id == node_id and value.byte_offset == byte_offset -> value.type_name;
+                true -> fact_type(node_id, byte_offset, rest)
+            }
+    }.
+
+contains_parameter(name: String, values: List[String]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] -> value == name or contains_parameter(name, rest)
+    }.
+
+construct_binding(name: String, values: List[ConstructGenericBinding]): Option[String] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            if {
+                value.name == name -> Some(value.actual);
+                true -> construct_binding(name, rest)
+            }
+    }.
+
+add_construct_binding(
+    name: String,
+    actual: String,
+    values: List[ConstructGenericBinding],
+): List[ConstructGenericBinding] ->
+    case construct_binding(name, values) {
+        Some(_) -> values;
+        None -> [ConstructGenericBinding(name, actual) | values]
+    }.
+
+construct_generic_open_at(value: String, index: Int): Int ->
+    if {
+        index == value.byte_size() -> -1;
+        value.utf8_byte_at(index) == 91 -> index;
+        true -> construct_generic_open_at(value, index + 1)
+    }.
+
+construct_generic_base(value: String): String ->
+    let text = String.trim(value);
+    let opening = construct_generic_open_at(text, 0);
+    if {
+        opening < 0 -> text;
+        true -> String.trim(text.utf8_slice(0, opening))
+    }.
+
+construct_generic_arguments(value: String): List[String] ->
+    let text = String.trim(value);
+    let opening = construct_generic_open_at(text, 0);
+    if {
+        opening < 0 or not String.ends_with(text, "]") -> List[String]();
+        true -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
+    }.
+
+last_construct_name(values: List[String], fallback: String): String ->
+    case values {
+        [] -> fallback;
+        [value | rest] -> last_construct_name(rest, value)
+    }.
+
+construct_bases_match(left: String, right: String): Bool ->
+    last_construct_name(String.split(construct_generic_base(left), "."), "") == last_construct_name(String.split(construct_generic_base(right), "."), "").
+
+bind_construct_types(
+    expected: List[String],
+    actual: List[String],
+    parameters: List[String],
+    values: List[ConstructGenericBinding],
+): List[ConstructGenericBinding] ->
+    case {expected, actual} {
+        {[expected_type | expected_rest], [actual_type | actual_rest]} ->
+            bind_construct_types(
+                expected_rest,
+                actual_rest,
+                parameters,
+                bind_construct_type(expected_type, actual_type, parameters, values),
+            );
+        _ -> values
+    }.
+
+bind_construct_type(
+    expected: String,
+    actual: String,
+    parameters: List[String],
+    values: List[ConstructGenericBinding],
+): List[ConstructGenericBinding] ->
+    let expected_name = String.trim(expected);
+    let actual_name = String.trim(actual);
+    if {
+        actual_name == "_" -> values;
+        contains_parameter(expected_name, parameters) -> add_construct_binding(expected_name, actual_name, values);
+        not construct_bases_match(expected_name, actual_name) -> values;
+        true -> bind_construct_types(
+            construct_generic_arguments(expected_name),
+            construct_generic_arguments(actual_name),
+            parameters,
+            values,
+        )
+    }.
+
+construct_field_bindings(
+    values: List[ConstructField],
+    layout: RecordLayoutType,
+    facts: List[InferredTypeFact],
+    output: List[ConstructGenericBinding],
+): List[ConstructGenericBinding] ->
+    case values {
+        [] -> output;
+        [value | rest] ->
+            construct_field_bindings(
+                rest,
+                layout,
+                facts,
+                construct_field_binding(value, layout, facts, output),
+            )
+    }.
+
+construct_field_binding(
+    value: ConstructField,
+    layout: RecordLayoutType,
+    facts: List[InferredTypeFact],
+    output: List[ConstructGenericBinding],
+): List[ConstructGenericBinding] ->
+    when {
+        Some(field) <- field_at(value.name, layout.fields);
+        {Some(expected), Some(actual)} <- {field.type_name, fact_type(value.value_node_id, value.value_offset, facts)}
+    } else {
+        _ -> output
+    };
+    bind_construct_type(expected, actual, layout.type_parameters, output).
+
+construct_substitute_arguments(
+    values: List[String],
+    bindings: List[ConstructGenericBinding],
+): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] ->
+            [construct_substitute(value, bindings) | construct_substitute_arguments(rest, bindings)]
+    }.
+
+join_construct_types(values: List[String]): String ->
+    case values {
+        [] -> "";
+        [value] -> value;
+        [value | rest] -> String.concat([value, ", ", join_construct_types(rest)])
+    }.
+
+construct_substitute(value: String, bindings: List[ConstructGenericBinding]): String ->
+    let text = String.trim(value);
+    case construct_binding(text, bindings) {
+        Some(actual) -> actual;
+        None ->
+            let arguments = construct_generic_arguments(text);
+            if {
+                arguments == [] -> text;
+                true -> String.concat(
+                    [
+                        construct_generic_base(text),
+                        "[",
+                        join_construct_types(construct_substitute_arguments(arguments, bindings)),
+                        "]",
+                    ],
+                )
+            }
+    }.
+
+all_construct_parameters_bound(
+    values: List[String],
+    bindings: List[ConstructGenericBinding],
+): Bool ->
+    case values {
+        [] -> true;
+        [value | rest] ->
+            construct_binding(value, bindings) != None
+                and all_construct_parameters_bound(rest, bindings)
+    }.
+
+bound_construct_arguments(
+    values: List[String],
+    bindings: List[ConstructGenericBinding],
+): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] ->
+            case construct_binding(value, bindings) {
+                Some(actual) -> [actual | bound_construct_arguments(rest, bindings)];
+                None -> bound_construct_arguments(rest, bindings)
+            }
     }.
 
 type_matches(expected: String, actual: String): Bool ->
@@ -183,8 +377,8 @@ type_matches(expected: String, actual: String): Bool ->
 contains_name(name: String, values: List[String]): Bool ->
     case values {
         [] -> false;
-        [value | rest] -> canonical_name(value) == canonical_name(name)
-            or contains_name(name, rest)
+        [value | rest] ->
+            canonical_name(value) == canonical_name(name) or contains_name(name, rest)
     }.
 
 field_diagnostics(
@@ -192,61 +386,63 @@ field_diagnostics(
     layout: RecordLayoutType,
     facts: List[InferredTypeFact],
     names: List[String],
+    bindings: List[ConstructGenericBinding],
 ): List[TypeConstraintDiagnostic] ->
     case values {
         [] -> [];
         [value | rest] ->
-            let remaining = field_diagnostics(rest, layout, facts, [value.name | names]);
+            let remaining = field_diagnostics(rest, layout, facts, [value.name | names], bindings);
             if {
                 contains_name(value.name, names) -> [TypeConstraintDiagnostic(
-                    "duplicate-record-field",
-                    String.concat(["record construction repeats field: ", value.name]),
-                    value.byte_offset,
-                ) | remaining];
+    "duplicate-record-field",
+    String.concat(["record construction repeats field: ", value.name]),
+    value.byte_offset,
+) | remaining];
                 true -> case field_at(value.name, layout.fields) {
-                    None -> [TypeConstraintDiagnostic(
-                        "unknown-record-field",
-                        String.concat(["record field is not declared: ", value.name]),
-                        value.byte_offset,
-                    ) | remaining];
-                    Some(field) -> if {
-                        private_name(value.name) != field.is_private -> [TypeConstraintDiagnostic(
-                            "record-field-visibility",
-                            if {
-                                field.is_private -> "private record field must be written with #";
-                                true -> "public record field must not be written with #"
-                            },
-                            value.byte_offset,
-                        ) | remaining];
-                        true -> case field.type_name {
-                            None -> [TypeConstraintDiagnostic(
-                                "unresolved-record-field-type",
-                                "record field type is unresolved",
-                                value.byte_offset,
-                            ) | remaining];
-                            Some(expected) -> case fact_type(
-                                value.value_node_id,
-                                value.value_offset,
-                                facts,
-                            ) {
-                                None -> [TypeConstraintDiagnostic(
-                                    "unresolved-record-field-value",
-                                    "record field value type is unresolved",
-                                    value.value_offset,
-                                ) | remaining];
-                                Some(actual) -> if {
-                                    type_matches(expected, actual) -> remaining;
-                                    true -> [TypeConstraintDiagnostic(
-                                        "record-field-type-mismatch",
-                                        String.concat([
-                                            "record field requires ", expected, ", found ", actual,
-                                        ]),
-                                        value.value_offset,
-                                    ) | remaining]
-                                }
+                    None ->
+                        [TypeConstraintDiagnostic(
+    "unknown-record-field",
+    String.concat(["record field is not declared: ", value.name]),
+    value.byte_offset,
+) | remaining];
+                    Some(field) ->
+                        if {
+                            private_name(value.name) != field.is_private -> [TypeConstraintDiagnostic(
+    "record-field-visibility",
+    if {
+        field.is_private -> "private record field must be written with #";
+        true -> "public record field must not be written with #"
+    },
+    value.byte_offset,
+) | remaining];
+                            true -> case field.type_name {
+                                None ->
+                                    [TypeConstraintDiagnostic(
+    "unresolved-record-field-type",
+    "record field type is unresolved",
+    value.byte_offset,
+) | remaining];
+                                Some(raw_expected) ->
+                                    let expected = construct_substitute(raw_expected, bindings);
+                                    case fact_type(value.value_node_id, value.value_offset, facts) {
+                                        None ->
+                                            [TypeConstraintDiagnostic(
+    "unresolved-record-field-value",
+    "record field value type is unresolved",
+    value.value_offset,
+) | remaining];
+                                        Some(actual) ->
+                                            if {
+                                                type_matches(expected, actual) -> remaining;
+                                                true -> [TypeConstraintDiagnostic(
+    "record-field-type-mismatch",
+    String.concat(["record field requires ", expected, ", found ", actual]),
+    value.value_offset,
+) | remaining]
+                                            }
+                                    }
                             }
                         }
-                    }
                 }
             }
     }.
@@ -258,14 +454,16 @@ missing_diagnostics(
 ): List[TypeConstraintDiagnostic] ->
     case values {
         [] -> [];
-        [value | rest] -> case construct_field_at(value.name, supplied) {
-            Some(_) -> missing_diagnostics(rest, supplied, byte_offset);
-            None -> [TypeConstraintDiagnostic(
-                "missing-record-field",
-                String.concat(["record construction is missing field: ", value.name]),
-                byte_offset,
-            ) | missing_diagnostics(rest, supplied, byte_offset)]
-        }
+        [value | rest] ->
+            case construct_field_at(value.name, supplied) {
+                Some(_) -> missing_diagnostics(rest, supplied, byte_offset);
+                None ->
+                    [TypeConstraintDiagnostic(
+    "missing-record-field",
+    String.concat(["record construction is missing field: ", value.name]),
+    byte_offset,
+) | missing_diagnostics(rest, supplied, byte_offset)]
+            }
     }.
 
 site_diagnostics(
@@ -279,41 +477,79 @@ site_diagnostics(
         [value | rest] ->
             let remaining = site_diagnostics(rest, local, all, facts);
             case layout_at(value.type_name, local) {
-                Some(layout) -> append(
-                    field_diagnostics(value.fields, layout, facts, []),
-                    append(missing_diagnostics(layout.fields, value.fields, value.byte_offset), remaining),
-                );
-                None -> [TypeConstraintDiagnostic(
-                    if {
-                        layout_at(value.type_name, all) == None -> "unknown-record-type";
-                        true -> "raw-imported-record-construction"
-                    },
-                    if {
-                        layout_at(value.type_name, all) == None -> "record type is not declared";
-                        true -> "imported structs require an exported constructor"
-                    },
-                    value.byte_offset,
-                ) | remaining]
+                Some(layout) ->
+                    let bindings = construct_field_bindings(value.fields, layout, facts, []);
+                    append(
+                        field_diagnostics(value.fields, layout, facts, [], bindings),
+                        append(
+                            missing_diagnostics(layout.fields, value.fields, value.byte_offset),
+                            remaining,
+                        ),
+                    );
+                None ->
+                    [TypeConstraintDiagnostic(
+    if {
+        layout_at(value.type_name, all) == None -> "unknown-record-type";
+        true -> "raw-imported-record-construction"
+    },
+    if {
+        layout_at(value.type_name, all) == None -> "record type is not declared";
+        true -> "imported structs require an exported constructor"
+    },
+    value.byte_offset,
+) | remaining]
             }
     }.
 
 site_at(node_id: Int, byte_offset: Int, values: List[ConstructSite]): Option[ConstructSite] ->
     case values {
         [] -> None;
-        [value | rest] -> if {
-            value.node_id == node_id and value.byte_offset == byte_offset -> Some(value);
-            true -> site_at(node_id, byte_offset, rest)
-        }
+        [value | rest] ->
+            if {
+                value.node_id == node_id and value.byte_offset == byte_offset -> Some(value);
+                true -> site_at(node_id, byte_offset, rest)
+            }
     }.
 
-merge_facts(values: List[InferredTypeFact], sites: List[ConstructSite]): List[InferredTypeFact] ->
+constructed_site_type(
+    site: ConstructSite,
+    local: List[RecordLayoutType],
+    facts: List[InferredTypeFact],
+): String ->
+    case layout_at(site.type_name, local) {
+        None -> site.type_name;
+        Some(layout) ->
+            let bindings = construct_field_bindings(site.fields, layout, facts, []);
+            if {
+                layout.type_parameters == []
+                    or not all_construct_parameters_bound(layout.type_parameters, bindings) -> site.type_name;
+                true -> String.concat(
+                    [
+                        site.type_name,
+                        "[",
+                        join_construct_types(
+                            bound_construct_arguments(layout.type_parameters, bindings),
+                        ),
+                        "]",
+                    ],
+                )
+            }
+    }.
+
+merge_facts(
+    values: List[InferredTypeFact],
+    sites: List[ConstructSite],
+    local: List[RecordLayoutType],
+    facts: List[InferredTypeFact],
+): List[InferredTypeFact] ->
     case values {
         [] -> [];
-        [value | rest] -> case site_at(value.node_id, value.byte_offset, sites) {
-            None -> [value | merge_facts(rest, sites)];
-            Some(site) -> [InferredTypeFact(value.node_id, Some(site.type_name), value.byte_offset)
-                | merge_facts(rest, sites)]
-        }
+        [value | rest] ->
+            case site_at(value.node_id, value.byte_offset, sites) {
+                None -> [value | merge_facts(rest, sites, local, facts)];
+                Some(site) ->
+                    [InferredTypeFact(value.node_id, Some(constructed_site_type(site, local, facts)), value.byte_offset) | merge_facts(rest, sites, local, facts)]
+            }
     }.
 
 field_offset(byte_offset: Int, values: List[ConstructField]): Bool ->
@@ -325,9 +561,10 @@ field_offset(byte_offset: Int, values: List[ConstructField]): Bool ->
 owned_offset(byte_offset: Int, values: List[ConstructSite]): Bool ->
     case values {
         [] -> false;
-        [value | rest] -> value.byte_offset == byte_offset
-            or field_offset(byte_offset, value.fields)
-            or owned_offset(byte_offset, rest)
+        [value | rest] ->
+            value.byte_offset == byte_offset
+                or field_offset(byte_offset, value.fields)
+                or owned_offset(byte_offset, rest)
     }.
 
 without_deferred(
@@ -336,11 +573,11 @@ without_deferred(
 ): List[TypeConstraintDiagnostic] ->
     case values {
         [] -> [];
-        [value | rest] -> if {
-            value.code == "unknown-type-constraint" and owned_offset(value.byte_offset, sites) ->
-                without_deferred(rest, sites);
-            true -> [value | without_deferred(rest, sites)]
-        }
+        [value | rest] ->
+            if {
+                value.code == "unknown-type-constraint" and owned_offset(value.byte_offset, sites) -> without_deferred(rest, sites);
+                true -> [value | without_deferred(rest, sites)]
+            }
     }.
 
 merge_sites(
@@ -348,31 +585,34 @@ merge_sites(
     sites: List[ConstructSite],
     local: List[RecordLayoutType],
     all: List[RecordLayoutType],
-): TypeConstraintResolution -> TypeConstraintResolution(
-    merge_facts(value.facts, sites),
-    append(
-        without_deferred(value.diagnostics, sites),
-        site_diagnostics(sites, local, all, value.facts),
-    ),
-).
+): TypeConstraintResolution ->
+    TypeConstraintResolution(
+        merge_facts(value.facts, sites, local, value.facts),
+        append(
+            without_deferred(value.diagnostics, sites),
+            site_diagnostics(sites, local, all, value.facts),
+        ),
+    ).
 
 pub merge_expression(
     value: TypeConstraintResolution,
     expression: ProjectedExpressionNode,
     local: List[RecordLayoutType],
-): TypeConstraintResolution -> merge_sites(value, scan_node(expression, 0).sites, local, local).
+): TypeConstraintResolution ->
+    merge_sites(value, scan_node(expression, 0).sites, local, local).
 
 pub merge(
     frontend: ProjectedFrontendModule,
     imported_interfaces: List[ModuleInterface],
     semantics: LocalSemanticResult,
-): LocalSemanticResult -> LocalSemanticResult(
-    semantics.bindings,
-    semantics.callables,
-    merge_sites(
-        semantics.types,
-        body_sites(frontend.bodies.values),
-        ProjectedRecordAccessTypeMerge.local_catalog(frontend),
-        ProjectedRecordAccessTypeMerge.catalog(frontend, imported_interfaces),
-    ),
-).
+): LocalSemanticResult ->
+    LocalSemanticResult(
+        semantics.bindings,
+        semantics.callables,
+        merge_sites(
+            semantics.types,
+            body_sites(frontend.bodies.values),
+            ProjectedRecordAccessTypeMerge.local_catalog(frontend),
+            ProjectedRecordAccessTypeMerge.catalog(frontend, imported_interfaces),
+        ),
+    ).

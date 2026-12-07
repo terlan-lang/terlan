@@ -1,0 +1,9 @@
+/** Dynamic closure-call witness whose finite target crosses a native suspension boundary. */
+module self_host_probe.DynamicActorContinuation.
+
+@compiler.intrinsic
+suspend(value: Bool): Bool -> false.
+
+apply(callback: (Bool) -> Bool, value: Bool): Bool -> callback(value).
+
+pub main(): Bool -> apply((value: Bool) -> suspend(value), true).

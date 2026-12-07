@@ -1,0 +1,185 @@
+/**
+ * File boundary for semantic-only self-hosted development checks.
+ */
+module self_host.ProjectedSemanticCatalog.
+
+import self_host.ProjectedBindingSyntax.{BindingDeclaration, BindingReference}.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedLocalSemantic, ProjectedSemanticCompile}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Bool, Int, String}.
+import std.io.File.
+
+diagnostics_text(values: List[String]): String ->
+    case values {
+        [] -> "";
+        [value | rest] -> String.concat([value, "\n", diagnostics_text(rest)])
+    }.
+
+fact_type(value: InferredTypeFact): String ->
+    case value.type_name {
+        None -> "_";
+        Some(type_name) -> type_name
+    }.
+
+facts_text(values: List[InferredTypeFact]): String ->
+    case values {
+        [] -> "";
+        [value | rest] ->
+            String.concat(
+                [
+                    "type\t",
+                    Int.to_string(value.node_id),
+                    "\t",
+                    Int.to_string(value.byte_offset),
+                    "\t",
+                    fact_type(value),
+                    "\n",
+                    facts_text(rest),
+                ],
+            )
+    }.
+
+declarations_text(values: List[BindingDeclaration]): String ->
+    case values {
+        [] -> "";
+        [value | rest] ->
+            String.concat(
+                [
+                    "declare\t",
+                    value.name,
+                    "\t",
+                    value.binding_kind,
+                    "\t",
+                    Int.to_string(value.scope_depth),
+                    "\t",
+                    Int.to_string(value.byte_offset),
+                    "\n",
+                    declarations_text(rest),
+                ],
+            )
+    }.
+
+reference_target(value: BindingReference): String ->
+    case value.declaration_offset {
+        None -> "_";
+        Some(byte_offset) -> Int.to_string(byte_offset)
+    }.
+
+references_text(values: List[BindingReference]): String ->
+    case values {
+        [] -> "";
+        [value | rest] ->
+            String.concat(
+                [
+                    "reference\t",
+                    value.name,
+                    "\t",
+                    Int.to_string(value.byte_offset),
+                    "\t",
+                    reference_target(value),
+                    "\n",
+                    references_text(rest),
+                ],
+            )
+    }.
+
+write_text(path: String, value: String, success: Bool): Bool ->
+    case File.write_text(path, value) {
+        Err(_error) -> false;
+        Ok(_unit) -> success
+    }.
+
+compile_source(source: String, interfaces: String, diagnostics: String, profile: Bool): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let catalog = ProjectedInterfaceCatalog.load(interfaces);
+    if {
+        not lexed.valid -> write_text(diagnostics, "canonical lexer rejected semantic source\n", false);
+        not frontend.valid -> write_text(
+            diagnostics,
+            String.concat(["projected frontend rejected semantic source: ", frontend.message, "\n"]),
+            false,
+        );
+        not catalog.valid -> write_text(diagnostics, String.concat([catalog.message, "\n"]), false);
+        true -> let result =
+            if {
+                profile -> ProjectedSemanticCompile.compile_profile(frontend, catalog.interfaces);
+                true -> ProjectedSemanticCompile.compile(frontend, catalog.interfaces)
+            };
+        if {
+            List.is_empty(result.diagnostics) -> write_text(diagnostics, "", true);
+            true -> write_text(diagnostics, diagnostics_text(result.diagnostics), false)
+        }
+    }.
+
+/**
+ * Checks one source against an existing complete interface manifest.
+ */
+pub write(source_path: String, interfaces: String, diagnostics: String): Bool ->
+    case File.read_text(source_path) {
+        Err(_error) -> write_text(diagnostics, "cannot read semantic source\n", false);
+        Ok(source) -> compile_source(source, interfaces, diagnostics, false)
+    }.
+
+/**
+ * Checks one source while emitting local-semantic stage markers.
+ */
+pub write_profile(source_path: String, interfaces: String, diagnostics: String): Bool ->
+    case File.read_text(source_path) {
+        Err(_error) -> write_text(diagnostics, "cannot read semantic source\n", false);
+        Ok(source) -> compile_source(source, interfaces, diagnostics, true)
+    }.
+
+facts_source(source: String, interfaces: String, output: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let catalog = ProjectedInterfaceCatalog.load(interfaces);
+    if {
+        not lexed.valid -> write_text(output, "canonical lexer rejected semantic source\n", false);
+        not frontend.valid -> write_text(output, frontend.message, false);
+        not catalog.valid -> write_text(output, catalog.message, false);
+        true -> write_text(
+            output,
+            facts_text(ProjectedSemanticCompile.compile(frontend, catalog.interfaces).facts),
+            true,
+        )
+    }.
+
+/**
+ * Writes the exact final local facts consumed by semantic argument checking.
+ */
+pub write_facts(source_path: String, interfaces: String, output: String): Bool ->
+    case File.read_text(source_path) {
+        Err(_error) -> write_text(output, "cannot read semantic source\n", false);
+        Ok(source) -> facts_source(source, interfaces, output)
+    }.
+
+bindings_source(source: String, interfaces: String, output: String): Bool ->
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let catalog = ProjectedInterfaceCatalog.load(interfaces);
+    if {
+        not lexed.valid -> write_text(output, "canonical lexer rejected semantic source\n", false);
+        not frontend.valid -> write_text(output, frontend.message, false);
+        not catalog.valid -> write_text(output, catalog.message, false);
+        true -> let bindings = ProjectedLocalSemantic.analyze_frontend(frontend, catalog.interfaces).bindings;
+        write_text(
+            output,
+            String.concat(
+                [declarations_text(bindings.declarations), references_text(bindings.references)],
+            ),
+            true,
+        )
+    }.
+
+/**
+ * Writes exact lexical declarations and resolved reference targets.
+ */
+pub write_bindings(source_path: String, interfaces: String, output: String): Bool ->
+    case File.read_text(source_path) {
+        Err(_error) -> write_text(output, "cannot read semantic source\n", false);
+        Ok(source) -> bindings_source(source, interfaces, output)
+    }.

@@ -368,11 +368,16 @@ pub(super) fn render_module_source(module: &NativeBindingModule) -> String {
                 .flat_map(|ty| ty.fields.iter().map(|field| field.ty.as_str())),
         )
         .flat_map(|ty| ty.split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '.'))
-        .filter(|name| matches!(*name, "Option" | "Result"))
+        .filter(|name| matches!(*name, "Option" | "Result" | "Bytes"))
         .filter(|name| !module.types.iter().any(|ty| ty.name == *name))
         .collect::<BTreeSet<_>>();
     for name in &core_imports {
-        source.push_str(&format!("import type std.core.{name}.\n"));
+        let namespace = if *name == "Bytes" {
+            "std.vm"
+        } else {
+            "std.core"
+        };
+        source.push_str(&format!("import type {namespace}.{name}.\n"));
     }
     for imported in &module.type_imports {
         source.push_str(&format!("import type {imported}.\n"));

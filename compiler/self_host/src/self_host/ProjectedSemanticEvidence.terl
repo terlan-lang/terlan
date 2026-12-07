@@ -240,9 +240,12 @@ signature_callable(
         Some(signature) ->
             CallableDeclaration(
                 module_name = value.module_name,
+                owner_module = value.owner_module,
                 name = value.name,
                 arity = parameter_count(signature.parameters),
                 callable_kind = value.callable_kind,
+                receiver_mutable = value.receiver_mutable,
+                variadic = value.variadic,
                 type_parameters = signature.type_parameters,
                 parameter_types = signature_parameter_types(signature.parameters),
                 return_type = signature_return_type(signature.return_type),

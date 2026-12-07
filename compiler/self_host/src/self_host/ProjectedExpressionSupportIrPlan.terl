@@ -101,6 +101,23 @@ lambda_pattern_type(pattern: ProjectedExpressionNode): String ->
 lambda_parameter(pattern: ProjectedExpressionNode): IrParameter ->
     IrParameter(lambda_pattern_name(pattern), lambda_pattern_type(pattern)).
 
+resolved_type_or_dynamic(value: Option[String]): String ->
+    case value {
+        Some(type_name) -> type_name;
+        None -> "Dynamic"
+    }.
+
+lambda_parameter_type_with_facts(
+    pattern: ProjectedExpressionNode,
+    facts: List[InferredTypeFact],
+): String ->
+    let declared = lambda_pattern_type(pattern);
+    if {
+        declared != "" -> declared;
+        true -> let inferred = expression_type(pattern, facts, List[IrParameter]());
+        resolved_type_or_dynamic(inferred)
+    }.
+
 lambda_parameter_nodes(values: List[ProjectedExpressionNode]): List[IrParameter] ->
     case values {
         [] -> List[IrParameter]();
@@ -117,17 +134,9 @@ lambda_parameter_with_facts(
     pattern: ProjectedExpressionNode,
     facts: List[InferredTypeFact],
 ): IrParameter ->
-    let declared = lambda_pattern_type(pattern);
-    IrParameter(
-        lambda_pattern_name(pattern),
-        if {
-            declared != "" -> declared;
-            true -> case expression_type(pattern, facts, List[IrParameter]()) {
-                Some(type_name) -> type_name;
-                None -> "Dynamic"
-            }
-        },
-    ).
+    let name = lambda_pattern_name(pattern);
+    let type_name = lambda_parameter_type_with_facts(pattern, facts);
+    IrParameter(name, type_name).
 
 lambda_parameter_nodes_with_facts(
     values: List[ProjectedExpressionNode],
@@ -428,6 +437,7 @@ indexed_binding(
     parameters: List[IrParameter],
     index: Int,
     source_type: String,
+    root_source_type: String,
     pattern_metadata: List[String],
 ): IndexedPatternBindings ->
     if {
@@ -436,7 +446,7 @@ indexed_binding(
                 SemanticInstructionPlan(
                     "get-pattern-binding",
                     some_string(pattern_binding_name(value)),
-                    concat([environment, Int.to_string(index), source_type], pattern_metadata),
+                    concat([environment, Int.to_string(index), root_source_type], pattern_metadata),
                     resolved_pattern_binding_type(value, source_type, facts, parameters),
                 ),
             ],
@@ -452,6 +462,7 @@ indexed_pattern_bindings(
     parameters: List[IrParameter],
     index: Int,
     source_type: String,
+    root_source_type: String,
     pattern_metadata: List[String],
 ): IndexedPatternBindings ->
     let root =
@@ -462,6 +473,7 @@ indexed_pattern_bindings(
             parameters,
             index,
             source_type,
+            root_source_type,
             pattern_metadata,
         );
     let children =
@@ -474,6 +486,7 @@ indexed_pattern_bindings(
             root.next_index,
             0,
             source_type,
+            root_source_type,
             pattern_metadata,
         );
     IndexedPatternBindings(
@@ -490,6 +503,7 @@ indexed_pattern_children(
     index: Int,
     child_index: Int,
     source_type: String,
+    root_source_type: String,
     pattern_metadata: List[String],
 ): IndexedPatternBindings ->
     case values {
@@ -503,6 +517,7 @@ indexed_pattern_children(
                     parameters,
                     index,
                     pattern_child_source_type(parent_kind, child_index, source_type),
+                    root_source_type,
                     pattern_metadata,
                 );
             let remaining =
@@ -515,6 +530,7 @@ indexed_pattern_children(
                     first.next_index,
                     child_index + 1,
                     source_type,
+                    root_source_type,
                     pattern_metadata,
                 );
             IndexedPatternBindings(
@@ -529,17 +545,18 @@ pub shallow_pattern_bindings(
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): List[SemanticInstructionPlan] ->
+    let inferred = expression_type(pattern, facts, parameters);
+    let source_type = resolved_type_or_dynamic(inferred);
+    let operands = pattern_operands(pattern);
     indexed_pattern_bindings(
     pattern,
     environment,
     facts,
     parameters,
     0,
-    case expression_type(pattern, facts, parameters) {
-        Some(name) -> name;
-        None -> "Dynamic"
-    },
-    pattern_operands(pattern),
+    source_type,
+    source_type,
+    operands,
 ).instructions.
 
 pub shallow_pattern_bindings_with_source(
@@ -549,17 +566,17 @@ pub shallow_pattern_bindings_with_source(
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): List[SemanticInstructionPlan] ->
+    let resolved_source_type = resolved_type_or_dynamic(source_type);
+    let operands = pattern_operands(pattern);
     indexed_pattern_bindings(
     pattern,
     environment,
     facts,
     parameters,
     0,
-    case source_type {
-        Some(name) -> name;
-        None -> "Dynamic"
-    },
-    pattern_operands(pattern),
+    resolved_source_type,
+    resolved_source_type,
+    operands,
 ).instructions.
 
 pattern_parameters_at(
@@ -611,15 +628,8 @@ pub pattern_parameters(
     facts: List[InferredTypeFact],
     parameters: List[IrParameter],
 ): List[IrParameter] ->
-    pattern_parameters_at(
-        pattern,
-        case source_type {
-            Some(name) -> name;
-            None -> "Dynamic"
-        },
-        facts,
-        parameters,
-    ).
+    let resolved_source_type = resolved_type_or_dynamic(source_type);
+    pattern_parameters_at(pattern, resolved_source_type, facts, parameters).
 
 pattern_children_bindings(
     values: List[ProjectedExpressionNode],
@@ -643,7 +653,11 @@ shallow_pattern_binding_tail(
     environment: String,
 ): List[SemanticInstructionPlan] ->
     case rest {
-        [] -> concat_instructions(root, shallow_binding(first, environment));
+        [] ->
+            concat_instructions(
+                root,
+                shallow_binding(first, environment, List[InferredTypeFact](), List[IrParameter]()),
+            );
         [second | tail] -> shallow_pattern_binding_pair(root, first, second, tail, environment)
     }.
 
@@ -658,8 +672,8 @@ shallow_pattern_binding_pair(
         rest == [] -> concat_instructions(
             root,
             concat_instructions(
-                shallow_binding(first, environment),
-                shallow_binding(second, environment),
+                shallow_binding(first, environment, List[InferredTypeFact](), List[IrParameter]()),
+                shallow_binding(second, environment, List[InferredTypeFact](), List[IrParameter]()),
             ),
         );
         true -> List[SemanticInstructionPlan]()
@@ -713,6 +727,16 @@ select_fact_type(
         true -> fact_type(byte_offset, rest)
     }.
 
+fact_type_by_node(node_id: Int, values: List[InferredTypeFact]): Option[String] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            if {
+                value.node_id == node_id and value.type_name != None -> value.type_name;
+                true -> fact_type_by_node(node_id, rest)
+            }
+    }.
+
 parameter_type(name: String, values: List[IrParameter]): Option[String] ->
     case values {
         [] -> None;
@@ -732,7 +756,10 @@ pub none_string(): Option[String] ->
     None.
 
 pub resolved_or_dynamic(value: Option[String]): Option[String] ->
-    value.
+    case value {
+        Some(type_name) where type_name != "" -> Some(type_name);
+        _ -> Some("Dynamic")
+    }.
 
 last_expression_type(
     values: List[ProjectedExpressionNode],
@@ -767,6 +794,34 @@ pub expression_type(
         true -> case fact_type(node.start_byte, facts) {
             Some(name) -> some_string(name);
             None -> expression_type_without_fact(node, facts, parameters)
+        }
+    }.
+
+/**
+ * Resolves one expression by canonical node identity before offset fallback.
+ */
+pub expression_type_at(
+    node: ProjectedExpressionNode,
+    node_id: Int,
+    facts: List[InferredTypeFact],
+    parameters: List[IrParameter],
+): Option[String] ->
+    if {
+        String.starts_with(node.text, "$type:") -> expression_type(node, facts, parameters);
+        node.kind == "identifier"
+            or node.kind == "atom"
+            or node.kind == "binding"
+            or node.kind == "primary" -> case parameter_type(node.text, parameters) {
+            Some(name) -> Some(name);
+            None ->
+                case fact_type_by_node(node_id, facts) {
+                    Some(name) -> Some(name);
+                    None -> expression_type(node, facts, parameters)
+                }
+        };
+        true -> case fact_type_by_node(node_id, facts) {
+            Some(name) -> Some(name);
+            None -> expression_type(node, facts, parameters)
         }
     }.
 

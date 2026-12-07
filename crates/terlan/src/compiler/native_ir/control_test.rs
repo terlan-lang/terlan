@@ -37,7 +37,10 @@ fn mixed_result_constructors_preserve_checked_union_identity_in_both_orders() {
         CoreExpr::Atom("error".to_owned()),
         CoreExpr::Binary("failure".to_owned()),
     ]);
-    let functions = HashMap::from([(("checked".to_owned(), 0), result_type.clone())]);
+    let functions = HashMap::from([(
+        ("checked".to_owned(), 0),
+        std::sync::Arc::new(result_type.clone()),
+    )]);
     let variables = HashMap::from([("flag".to_owned(), CoreType::Bool)]);
     for branches in [
         vec![call.clone(), error.clone()],

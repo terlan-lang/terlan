@@ -378,7 +378,7 @@ pub(super) fn validate_scalar_argument(
         || matches!(
             argument.ty.as_str(),
             "std.vm.Bytes" | "std.vm.Bytes.Bytes" | "Bytes"
-        ) && is_u8_slice_type(&parameter.ty)
+        ) && (is_u8_slice_type(&parameter.ty) || is_borrowed_char_vector_type(&parameter.ty))
         || argument.ty == "List[Int]"
             && (is_i64_slice_type(&parameter.ty)
                 || is_i64_array_ref_type(&parameter.ty)

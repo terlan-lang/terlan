@@ -104,6 +104,34 @@ fn bottom_adaptation_retains_one_evaluation_of_the_producer() {
 }
 
 #[test]
+fn bottom_adaptation_retypes_a_primitive_empty_list_directly() {
+    let expected = CoreType::List(Box::new(CoreType::Int));
+    let mut expression = CoreExpr::Intrinsic(crate::terlan_typeck::CoreIntrinsicCall {
+        id: CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListNew),
+        args: Vec::new(),
+        return_type: CoreType::List(Box::new(CoreType::Never)),
+        effects: crate::terlan_typeck::CoreEffectSet {
+            effects: vec!["pure".to_string()],
+        },
+        span: crate::terlan_syntax::span::Span::new(0, 1),
+    });
+
+    coerce(
+        &mut expression,
+        &CoreType::List(Box::new(CoreType::Never)),
+        &expected,
+    );
+
+    assert_eq!(
+        expression,
+        CoreExpr::Cast {
+            expr: Box::new(CoreExpr::List(Vec::new())),
+            target_type: expected,
+        }
+    );
+}
+
+#[test]
 fn bottom_adaptation_does_not_retype_concrete_or_user_defined_collections() {
     for actual in [
         CoreType::List(Box::new(CoreType::Int)),

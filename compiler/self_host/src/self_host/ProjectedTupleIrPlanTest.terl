@@ -1,0 +1,61 @@
+/**
+ * Typed Core lowering contracts for heterogeneous tuple literals.
+ */
+module self_host.ProjectedTupleIrPlanTest.
+
+import self_host.ProjectedExpressionIrPlan.
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
+import self_host.SelfHostSemanticIrSyntax.SemanticInstructionPlan.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+
+last_instruction(
+    values: List[SemanticInstructionPlan],
+    current: Option[SemanticInstructionPlan],
+): Option[SemanticInstructionPlan] ->
+    case values {
+        [] -> current;
+        [value | rest] -> last_instruction(rest, Some(value))
+    }.
+
+@test
+pub tuple_preserves_heterogeneous_element_types_and_order(): Bool ->
+    let expression =
+        ProjectedExpressionNode(
+            "tuple",
+            "{",
+            10,
+            22,
+            [
+                ProjectedExpressionNode(
+                    "sequence",
+                    ",",
+                    11,
+                    21,
+                    [
+                        ProjectedExpressionNode("integer", "1", 11, 12, []),
+                        ProjectedExpressionNode("string", "name", 14, 20, []),
+                    ],
+                ),
+            ],
+        );
+    let plan =
+        ProjectedExpressionIrPlan.lower_expression(
+            expression,
+            0,
+            [
+                InferredTypeFact(0, Some("(Int, String)"), 10),
+                InferredTypeFact(2, Some("Int"), 11),
+                InferredTypeFact(3, Some("String"), 14),
+            ],
+            [],
+        );
+    case last_instruction(plan.instructions, None) {
+        Some(instruction) ->
+            instruction.opcode == "put-tuple"
+                and instruction.operands == ["%2", "%3"]
+                and instruction.operand_types == [Some("Int"), Some("String")]
+                and instruction.resolved_type == Some("(Int, String)");
+        _ -> false
+    }.

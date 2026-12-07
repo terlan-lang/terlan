@@ -3,9 +3,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 BUDGET="$ROOT/compiler/self_host/phase/PERFORMANCE_BUDGET.toml"
-IMAGE="${TERLAN_SELF_HOST_IMAGE:-$ROOT/target/quality/self-host-phase4-current-image-55/bin/terlan-self-host}"
-MANIFEST="$ROOT/target/quality/self-host-phase4-current-stage1-55/package/sources.manifest"
-RESULT_ROOT="${TERLAN_SELF_HOST_PERFORMANCE_ROOT:-$ROOT/target/quality/self-host-phase4-performance}"
+IMAGE="${TERLAN_SELF_HOST_IMAGE:-$ROOT/target/quality/self-host/bin/terlan-self-host}"
+MANIFEST="$ROOT/target/quality/self-host/package/sources.manifest"
+RESULT_ROOT="${TERLAN_SELF_HOST_PERFORMANCE_ROOT:-$ROOT/target/quality/self-host/evidence/performance}"
 WORK="$(mktemp -d "$RESULT_ROOT.incremental.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -54,6 +54,7 @@ test "$(wc -l < "$WORK/affected.manifest")" -eq \
 
 mkdir -p "$WORK/reference/tokens" "$WORK/reference/syntax" \
     "$WORK/reference/semantic-common" "$WORK/reference/semantic-supplemental"
+reference_pids=()
 while IFS= read -r source; do
     key=${source%.terl}
     key=${key//\//_}
@@ -62,8 +63,14 @@ while IFS= read -r source; do
         "$WORK/reference/tokens/$key.tokens" \
         "$WORK/reference/syntax/$key.syntax" \
         "$WORK/reference/semantic-common/$key.semantic-common" \
-        "$WORK/reference/semantic-supplemental/$key.semantic-supplemental"
+        "$WORK/reference/semantic-supplemental/$key.semantic-supplemental" &
+    reference_pids+=("$!")
 done < "$WORK/affected.manifest"
+reference_status=0
+for pid in "${reference_pids[@]}"; do
+    wait "$pid" || reference_status=1
+done
+test "$reference_status" -eq 0
 
 compile_metrics="$WORK/compile.metrics"
 timed "$compile_metrics" env \

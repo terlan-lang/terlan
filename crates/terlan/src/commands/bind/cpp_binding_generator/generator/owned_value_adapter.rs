@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::{
-    cpp_array_ref_element, cpp_name_matches, function_symbol, is_cpp_scalar_type,
-    is_cpp_string_view_type, is_i64_array_ref_type, is_optional_cpp_scalar_type,
-    is_optional_cpp_string_view_type, is_optional_i64_array_ref_type, is_rust_str_type,
-    mapped_cpp_parameter_count, optional_cpp_inner_type, owned_unique_ptr_name,
+    cpp_array_ref_element, cpp_name_matches, function_symbol, is_borrowed_char_vector_type,
+    is_cpp_scalar_type, is_cpp_string_view_type, is_i64_array_ref_type,
+    is_optional_cpp_scalar_type, is_optional_cpp_string_view_type, is_optional_i64_array_ref_type,
+    is_rust_str_type, mapped_cpp_parameter_count, optional_cpp_inner_type, owned_unique_ptr_name,
     public_cpp_parameter_mappings, rust_bridge_type, terlan_type_matches, CppParameter, CppSymbol,
     CppTypeMetadata, NativeBindingFunction, NativeBindingManifest, NativeBindingModule,
     NativeBindingType, NativeBindingTypeKind, NativeFunctionRole, PublicScalarChoice,

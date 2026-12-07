@@ -73,9 +73,10 @@ first_error(values: List[ExportItemSyntax]): String ->
     }.
 
 @pure
-export_body(text: String, open: Int, body_valid: Bool): String ->
+export_body(text: String, body_valid: Bool): String ->
     if {
-        body_valid -> text.utf8_slice(open + 1, text.byte_size() - open - 3);
+        text == "export {}." -> "";
+        body_valid -> text.utf8_slice(7, text.byte_size() - 8);
         true -> ""
     }.
 
@@ -108,14 +109,19 @@ export_message(supported: Bool, body_valid: Bool, items: List[ExportItemSyntax])
     }.
 
 /**
- * Lowers one canonical `export {name/arity, ...}.` declaration.
+ * Lowers one canonical `export name/arity, ... .` declaration.
  */
 @pure
 pub lower(source: DeclarationSyntax): ExportSyntax ->
     let text = String.trim(source.body);
-    let open = Delimited.top_level_byte(text, 123);
-    let body_valid = open >= 0 and String.ends_with(text, "}.");
-    let body = export_body(text, open, body_valid);
+    let empty_export = text == "export {}.";
+    let body_valid =
+        empty_export
+            or String.starts_with(text, "export ")
+    and String.ends_with(text, ".")
+    and text.byte_size() > 8
+    and not String.starts_with(text, "export {");
+    let body = export_body(text, body_valid);
     let items = export_items(body, body_valid);
     let supported = source.class == ExportDeclaration;
     ExportSyntax(

@@ -45,14 +45,6 @@ pub struct TreeUsage {
 }.
 
 /**
- * Constructs a DirectoryError value.
- */
-pub constructor DirectoryError {
-    (code: DirectoryErrorCode, message: String, path: String): DirectoryError ->
-        DirectoryError {code: code, message: message, path: path}
-}.
-
-/**
  * Returns the sorted immediate children of `path`.
  */
 @compiler.intrinsic

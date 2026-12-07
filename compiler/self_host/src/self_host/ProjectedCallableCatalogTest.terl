@@ -1,0 +1,543 @@
+/**
+ * Complete local generic signature preservation contracts.
+ */
+module self_host.ProjectedCallableCatalogTest.
+
+import self_host.ModuleInterfaceSyntax.{ExportedStructField, ExportedSymbol, ModuleInterface}.
+import self_host.ProjectedCallableSyntax.{CallableDeclaration, CallableUse}.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
+import self_host.Syntax.{ConstructorDeclaration, FunctionDeclaration, MethodDeclaration, StructDeclaration, SyntaxSpan, TraitDeclaration, TraitImplDeclaration}.
+import self_host.{CanonicalLexer, ProjectedCallableCatalog, ProjectedCallableResolution, ProjectedFrontend}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.String.
+
+catalog_preserves_signatures(values: List[CallableDeclaration]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            if {
+                value.name == "parse_line" -> value.parameter_types == [Some("String")]
+                    and value.return_type == Some("Result[Bool, String]")
+                    and catalog_preserves_signatures(rest);
+                value.name == "reverse" -> value.type_parameters == ["T"]
+                    and value.parameter_types == [Some("List[T]")]
+                    and value.return_type == Some("List[T]");
+                true -> catalog_preserves_signatures(rest)
+            }
+    }.
+
+callable_count(name: String, values: List[CallableDeclaration]): Int ->
+    case values {
+        [] -> 0;
+        [value | rest] ->
+            if {
+                value.name == name -> 1 + callable_count(name, rest);
+                true -> callable_count(name, rest)
+            }
+    }.
+
+@test
+pub local_generic_signatures_remain_complete(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.CallableCatalog.\n",
+                "parse_line(value: String): Result[Bool, String] -> Err(\"invalid\").\n",
+                "reverse[T](values: List[T]): List[T] -> values.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    catalog_preserves_signatures(ProjectedCallableCatalog.build(frontend.backend, [])).
+
+@test
+pub variadic_callable_matches_zero_and_many_arguments(): Bool ->
+    let declaration =
+        CallableDeclaration(
+            "std.collections.List",
+            "List",
+            1,
+            "constructor",
+            false,
+            true,
+            ["T"],
+            [Some("T")],
+            Some("List[T]"),
+            0,
+        );
+    let resolution =
+        ProjectedCallableResolution.resolve(
+            [
+                CallableUse(Some("std.collections.List"), "List", 0, [], 10),
+                CallableUse(Some("std.collections.List"), "List", 3, [20, 30, 40], 20),
+            ],
+            [declaration],
+        );
+    resolution.diagnostics == []
+        and (when {
+    [empty, many] <- resolution.uses;
+    Some(empty_declaration) <- empty.declaration;
+    Some(many_declaration) <- many.declaration
+} else {
+    _ -> false
+};
+empty_declaration.arity == 0
+    and empty_declaration.parameter_types == []
+    and many_declaration.arity == 3
+    and many_declaration.parameter_types == [Some("T"), Some("T"), Some("T")]).
+
+@test
+pub same_named_module_constructor_is_unqualified(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.Empty.\n",
+                "import std.collections.List.\n",
+                "empty(): List[Int] -> List[Int]().\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let interface =
+        ModuleInterface(
+            "terlan.self-host.interface/v6",
+            "std.collections.List",
+            [
+                ExportedSymbol(
+                    "List",
+                    1,
+                    ConstructorDeclaration,
+                    None,
+                    false,
+                    false,
+                    false,
+                    true,
+                    ["T"],
+                    [Some("T")],
+                    Some("List[T]"),
+                    SyntaxSpan(0, 1),
+                    [],
+                    [],
+                ),
+            ],
+        );
+    let declarations = ProjectedCallableCatalog.build(frontend.backend, [interface]);
+    let resolution = ProjectedCallableResolution.resolve([CallableUse(None, "List", 0, [], 0)], declarations);
+    resolution.diagnostics == []
+        and (when {
+    [value] <- resolution.uses;
+    Some(declaration) <- value.declaration
+} else {
+    _ -> false
+};
+declaration.module_name == "" and declaration.arity == 0 and declaration.variadic).
+
+@test
+pub grouped_module_constructor_is_unqualified(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.Empty.\n",
+                "import std.collections.{List, Map}.\n",
+                "empty(): List[Int] -> List[Int]().\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let interface =
+        ModuleInterface(
+            "terlan.self-host.interface/v6",
+            "std.collections.List",
+            [
+                ExportedSymbol(
+                    "List",
+                    1,
+                    ConstructorDeclaration,
+                    None,
+                    false,
+                    false,
+                    false,
+                    true,
+                    ["T"],
+                    [Some("T")],
+                    Some("List[T]"),
+                    SyntaxSpan(0, 1),
+                    [],
+                    [],
+                ),
+            ],
+        );
+    let declarations = ProjectedCallableCatalog.build(frontend.backend, [interface]);
+    let resolution = ProjectedCallableResolution.resolve([CallableUse(None, "List", 0, [], 0)], declarations);
+    resolution.diagnostics == []
+        and (when {
+    [value] <- resolution.uses;
+    Some(declaration) <- value.declaration
+} else {
+    _ -> false
+};
+declaration.module_name == "" and declaration.arity == 0 and declaration.variadic).
+
+@test
+pub duplicate_module_import_paths_expose_one_callable_identity(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.DuplicateStringImport.\n",
+                "import std.core.String.\n",
+                "import std.core.{Bool, String}.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let interface =
+        ModuleInterface(
+            "terlan.self-host.interface/v6",
+            "std.core.String",
+            [
+                ExportedSymbol(
+                    "concat",
+                    1,
+                    FunctionDeclaration,
+                    None,
+                    false,
+                    false,
+                    false,
+                    false,
+                    [],
+                    [Some("List[String]")],
+                    Some("String"),
+                    SyntaxSpan(0, 1),
+                    [],
+                    [],
+                ),
+            ],
+        );
+    callable_count("concat", ProjectedCallableCatalog.build(frontend.backend, [interface])) == 1.
+
+@test
+pub selected_trait_exposes_owned_receiver_methods(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.Convert.\n",
+                "import std.collections.{Map}.\n",
+                "import std.collections.Map.{ToMap}.\n",
+                "import type std.collections.Map.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let interface =
+        ModuleInterface(
+            "terlan.self-host.interface/v6",
+            "std.collections.Map",
+            [
+                ExportedSymbol(
+                    "ToMap",
+                    -1,
+                    TraitDeclaration,
+                    None,
+                    false,
+                    false,
+                    false,
+                    false,
+                    ["Source", "K", "V"],
+                    [],
+                    None,
+                    SyntaxSpan(0, 1),
+                    [],
+                    [],
+                ),
+                ExportedSymbol(
+                    "to_map",
+                    1,
+                    MethodDeclaration,
+                    Some("ToMap"),
+                    false,
+                    false,
+                    true,
+                    false,
+                    [],
+                    [Some("Source")],
+                    Some("Map[K, V]"),
+                    SyntaxSpan(0, 1),
+                    [],
+                    [],
+                ),
+            ],
+        );
+    let declarations = ProjectedCallableCatalog.build(frontend.backend, [interface]);
+    let resolution = ProjectedCallableResolution.resolve([CallableUse(None, "to_map", 1, [10], 0)], declarations);
+    resolution.diagnostics == []
+        and (when {
+    [value] <- resolution.uses;
+    Some(declaration) <- value.declaration
+} else {
+    _ -> false
+};
+declaration.module_name == ""
+    and declaration.name == "to_map"
+    and declaration.arity == 1
+    and declaration.type_parameters == ["Source", "K", "V"]).
+
+@test
+pub selected_submodule_exposes_qualified_functions(): Bool ->
+    let source =
+        String.concat(
+            ["module self_host.Driver.\n", "import self_host.{SelfHostProcessBatchPlan}.\n"],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let interface =
+        ModuleInterface(
+            "terlan.self-host.interface/v6",
+            "self_host.SelfHostProcessBatchPlan",
+            [
+                ExportedSymbol(
+                    "width",
+                    2,
+                    MethodDeclaration,
+                    None,
+                    false,
+                    false,
+                    false,
+                    false,
+                    [],
+                    [Some("Int"), Some("Int")],
+                    Some("Int"),
+                    SyntaxSpan(0, 1),
+                    [],
+                    [],
+                ),
+            ],
+        );
+    let declarations = ProjectedCallableCatalog.build(frontend.backend, [interface]);
+    let resolution =
+        ProjectedCallableResolution.resolve(
+            [CallableUse(Some("SelfHostProcessBatchPlan"), "width", 2, [10, 20], 0)],
+            declarations,
+        );
+    resolution.diagnostics == []
+        and (when {
+    [value] <- resolution.uses;
+    Some(declaration) <- value.declaration
+} else {
+    _ -> false
+};
+declaration.module_name == "self_host.SelfHostProcessBatchPlan"
+    and declaration.name == "width"
+    and declaration.arity == 2).
+
+@test
+pub receiver_refinement_selects_trait_impl_specialization(): Bool ->
+    let source = String.concat(["module demo.Convert.\n", "import std.collections.Map.{ToMap}.\n"]);
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let interface =
+        ModuleInterface(
+            "terlan.self-host.interface/v7",
+            "std.collections.Map",
+            [
+                ExportedSymbol(
+                    "ToMap",
+                    -1,
+                    TraitDeclaration,
+                    None,
+                    false,
+                    false,
+                    false,
+                    false,
+                    ["Source", "K", "V"],
+                    [],
+                    None,
+                    SyntaxSpan(0, 1),
+                    [],
+                    [],
+                ),
+                ExportedSymbol(
+                    "to_map",
+                    1,
+                    MethodDeclaration,
+                    Some("ToMap"),
+                    false,
+                    false,
+                    true,
+                    false,
+                    [],
+                    [Some("Source")],
+                    Some("Map[K, V]"),
+                    SyntaxSpan(0, 1),
+                    [],
+                    [],
+                ),
+                ExportedSymbol(
+                    "to_map",
+                    1,
+                    TraitImplDeclaration,
+                    Some("ToMap"),
+                    false,
+                    false,
+                    false,
+                    false,
+                    ["K", "V"],
+                    [Some("List[{K, V}]")],
+                    Some("Map[K, V]"),
+                    SyntaxSpan(2, 3),
+                    [],
+                    [],
+                ),
+            ],
+        );
+    let declarations = ProjectedCallableCatalog.build(frontend.backend, [interface]);
+    let initial =
+        ProjectedCallableResolution.resolve(
+            [CallableUse(None, "to_map", 1, [10], 0, 2, [1])],
+            declarations,
+        );
+    let refined =
+        ProjectedCallableResolution.refine_with_types(
+            initial,
+            declarations,
+            [InferredTypeFact(1, Some("List[{Int, String}]"), 10)],
+        );
+    refined.diagnostics == []
+        and (when {
+    [value] <- refined.uses;
+    Some(declaration) <- value.declaration
+} else {
+    _ -> false
+};
+declaration.type_parameters == ["K", "V"]
+    and declaration.parameter_types == [Some("List[{K, V}]")]
+    and declaration.return_type == Some("Map[K, V]")).
+
+@test
+pub receiver_resolution_obeys_method_authority(): Bool ->
+    let use_site = CallableUse(Some("$receiver"), "convert", 1, [10], 0);
+    let inherent =
+        CallableDeclaration(
+            "demo",
+            "convert",
+            1,
+            "method",
+            false,
+            false,
+            [],
+            [Some("Int")],
+            Some("String"),
+            0,
+        );
+    let implementation =
+        CallableDeclaration(
+            "demo",
+            "convert",
+            1,
+            "trait-impl-method",
+            false,
+            false,
+            [],
+            [Some("Int")],
+            Some("String"),
+            1,
+        );
+    let contract =
+        CallableDeclaration(
+            "demo",
+            "convert",
+            1,
+            "trait-method",
+            false,
+            false,
+            [],
+            [Some("Int")],
+            Some("String"),
+            2,
+        );
+    let with_inherent = ProjectedCallableResolution.resolve([use_site], [contract, implementation, inherent]);
+    let with_impl = ProjectedCallableResolution.resolve([use_site], [contract, implementation]);
+    when {
+        {[inherent_use], [impl_use]} <- {with_inherent.uses, with_impl.uses};
+        {Some(inherent_declaration), Some(impl_declaration)} <- {inherent_use.declaration, impl_use.declaration}
+    } else {
+        _ -> false
+    };
+    with_inherent.diagnostics == []
+        and with_impl.diagnostics == []
+        and inherent_declaration.callable_kind == "method"
+        and impl_declaration.callable_kind == "trait-impl-method".
+
+@pure
+catalog_has(
+    values: List[CallableDeclaration],
+    name: String,
+    parameter_types: List[Option[String]],
+): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            value.name == name and value.parameter_types == parameter_types
+                or catalog_has(rest, name, parameter_types)
+    }.
+
+@test
+pub included_structs_merge_local_and_imported_fields(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.Included.\n",
+                "import library.Base.{Base}.\n",
+                "import library.Base.build.\n",
+                "struct Local { local: Int }.\n",
+                "struct Combined includes Local, Base { own: String }.\n",
+                "trait Identity[T] { identity(value: T): T. }.\n",
+                "fallback(value) -> value.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let interface =
+        ModuleInterface(
+            "terlan.self-host.interface/v7",
+            "library.Base",
+            [
+                ExportedSymbol(
+                    "Base",
+                    -1,
+                    StructDeclaration,
+                    None,
+                    false,
+                    false,
+                    false,
+                    false,
+                    [],
+                    [],
+                    None,
+                    SyntaxSpan(0, 1),
+                    [ExportedStructField("enabled", Some("Bool"))],
+                    [],
+                ),
+                ExportedSymbol(
+                    "build",
+                    0,
+                    FunctionDeclaration,
+                    None,
+                    false,
+                    false,
+                    false,
+                    false,
+                    [],
+                    [],
+                    Some("Base"),
+                    SyntaxSpan(0, 1),
+                    [],
+                    [],
+                ),
+            ],
+        );
+    let declarations = ProjectedCallableCatalog.build_profile(frontend.backend, [interface]);
+    catalog_has(declarations, "Combined", [Some("Int"), Some("Bool"), Some("String")])
+        and catalog_has(declarations, "identity", [Some("T")])
+        and catalog_has(declarations, "fallback", [None])
+        and catalog_has(declarations, "build", []).

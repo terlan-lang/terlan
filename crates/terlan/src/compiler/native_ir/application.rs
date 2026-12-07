@@ -14,7 +14,6 @@ use super::{
     collections::{managed_collection_layouts, managed_expression_collection_layouts},
     contains_process_yield, expr_calls_are_supported, is_composable_suspending_body,
     is_scalar_candidate, native_return_type_with_constructors, native_type_with_constructors,
-    scalar_replacement::scalar_replace_fixed_aggregates,
     ComposedCallProfile, NativeCallableShape, NativeContinuation, NativeModule, NativeType,
     RecursiveReductionMember,
 };
@@ -151,16 +150,10 @@ pub(super) fn normalize_application_remote_calls(
 }
 
 fn normalize_application_calls(cores: &mut [CoreModule], phase: RemoteCallPhase) {
-    let mut functions = HashMap::<(String, usize), Option<String>>::new();
     let mut public_by_import = HashMap::<String, Vec<(String, String, usize, String)>>::new();
     for core in cores.iter() {
         for function in &core.functions {
-            let identity = (function.name.clone(), function.arity);
             let qualified = format!("{}.{}", core.module, function.name);
-            functions
-                .entry(identity)
-                .and_modify(|target| *target = None)
-                .or_insert_with(|| Some(qualified.clone()));
             if function.public {
                 let candidate = (
                     core.module.clone(),
@@ -180,7 +173,6 @@ fn normalize_application_calls(cores: &mut [CoreModule], phase: RemoteCallPhase)
         }
     }
     for core in cores.iter_mut() {
-        let mut visible = functions.clone();
         let mut imported = HashMap::<(String, usize), Option<String>>::new();
         let mut seen = HashSet::<(String, String, usize)>::new();
         for import in core
@@ -203,8 +195,7 @@ fn normalize_application_calls(cores: &mut [CoreModule], phase: RemoteCallPhase)
                     .or_insert_with(|| Some(qualified.clone()));
             }
         }
-        visible.extend(imported);
-        normalize_remote_calls(core, phase, &visible);
+        normalize_remote_calls(core, phase, &imported);
     }
 }
 
@@ -355,6 +346,11 @@ impl NativeModule {
         super::open_std_pruning::prune_unreachable_open_std_functions(&mut normalized_cores);
         timings.mark("first-open-std-pruning");
         let late_collection_baseline = application_function_bodies(&normalized_cores);
+        // Resolve receiver calls while constructor patterns still retain their
+        // payload types. Scalar case lowering erases that contextual evidence
+        // into pattern-environment operations, so deferring this pass can no
+        // longer prove the receiver of a later binding.
+        mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
         structural_patterns::scalar_replace(&mut normalized_cores)?;
         for_each_module(
             &mut normalized_cores,
@@ -390,13 +386,13 @@ impl NativeModule {
             super::template_values::lower_template_values,
         )?;
         normalize_application_remote_calls(&mut normalized_cores, false);
+        mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
         structural_patterns::scalar_replace(&mut normalized_cores)?;
         for_each_module(
             &mut normalized_cores,
             super::case_lowering::lower_scalar_cases,
         )?;
         normalize_application_remote_calls(&mut normalized_cores, false);
-        mutable_receivers::resolve_typed_mutable_receiver_calls(&mut normalized_cores)?;
         super::callee_scalar_replacement::specialize_projection_callees_with_budget(
             &mut normalized_cores,
             &mut specialization_budget,
@@ -493,24 +489,25 @@ impl NativeModule {
             // cases whose recursive resume is intentionally broader than
             // the scalar fast-path checker; suspension-aware lowering is
             // the authoritative shape check for those candidates.
-            let supported = candidate
-                .function
-                .clauses
-                .first()
-                .and_then(|clause| clause.body.core_expr.as_ref())
-                .is_some_and(|body| {
-                    let body = scalar_replace_fixed_aggregates(
-                        body,
-                        &constructor_layouts[&candidate.core.module],
-                    );
-                    expr_calls_are_supported(
-                        &body,
-                        &environment.identities,
-                        &environment.suspending,
-                        &environment.composable,
-                        true,
-                    ) || composable_candidates.contains(&index)
-                });
+            let supported = composable_candidates.contains(&index)
+                || candidate
+                    .function
+                    .clauses
+                    .first()
+                    .and_then(|clause| clause.body.core_expr.as_ref())
+                    .is_some_and(|body| {
+                        // Structural scalar replacement has already run over
+                        // the owned application. Admission only inspects call
+                        // closure here; cloning and rewriting every body again
+                        // changed neither that closure nor the final lowering.
+                        expr_calls_are_supported(
+                            body,
+                            &environment.identities,
+                            &environment.suspending,
+                            &environment.composable,
+                            true,
+                        )
+                    });
             if !supported {
                 let gap = candidate
                     .function

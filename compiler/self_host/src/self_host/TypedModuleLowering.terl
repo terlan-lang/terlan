@@ -96,7 +96,7 @@ symbol_struct(source: DeclarationSyntax, head: String): String ->
 @pure
 symbol_constructor(source: DeclarationSyntax, head: String): String ->
     if {
-        source.class == ConstructorDeclaration -> before(before(without_prefix(head, "constructor "), "["), "(");
+        source.class == ConstructorDeclaration -> before(before(before(before(without_prefix(head, "constructor "), "["), "("), "{"), " ");
         true -> symbol_method(source, head)
     }.
 

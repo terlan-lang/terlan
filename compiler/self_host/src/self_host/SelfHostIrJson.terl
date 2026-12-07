@@ -3,19 +3,16 @@
  */
 module self_host.SelfHostIrJson.
 
-
-
-
-import std.core.Result.{Ok, Result}.
-import std.core.Option.{None, Option, Some}.
-import std.core.Int.
-import std.core.String.
-import std.data.Json.
-import std.collections.List.
-import type std.data.Json.{Json, JsonError}.
 import self_host.SelfHostIrSyntax.
-
 import self_host.SelfHostIrSyntax.{BackendEnvelope, IrBlock, IrFunction, IrInstruction, IrModule, IrParameter, IrRegion, IrStructField, IrStructLayout, IrTerminator, IrTryRegion}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Ok, Result}.
+import std.core.{Int, String}.
+import std.data.Json.
+
+import type std.data.Json.{Json, JsonError}.
+
 string_array_at(values: List[String], output: Json): Json ->
     case values {
         [] -> output;
@@ -130,7 +127,7 @@ blocks_at(values: List[IrBlock], output: Json): Json ->
 blocks(values: List[IrBlock]): Json ->
     blocks_at(values, Json.array()).
 
-function(value: IrFunction): Json ->
+function_json(value: IrFunction): Json ->
     Json.object()
         .put("module_name", Json.string(value.module_name))
         .put("name", Json.string(value.name))
@@ -138,6 +135,7 @@ function(value: IrFunction): Json ->
         .put("capture_count", Json.int(value.capture_count))
         .put("receiver_mutable", Json.bool(value.receiver_mutable))
         .put("receiver_command", Json.bool(value.receiver_command))
+        .put("type_parameters", string_array(value.type_parameters))
         .put("parameters", parameters(value.parameters))
         .put("return_type", Json.string(value.return_type))
         .put("blocks", blocks(value.blocks))
@@ -146,7 +144,7 @@ function(value: IrFunction): Json ->
 functions_at(values: List[IrFunction], output: Json): Json ->
     case values {
         [] -> output;
-        [value | rest] -> functions_at(rest, output.push(function(value)))
+        [value | rest] -> functions_at(rest, output.push(function_json(value)))
     }.
 
 functions(values: List[IrFunction]): Json ->
@@ -155,6 +153,7 @@ functions(values: List[IrFunction]): Json ->
 struct_layout(value: IrStructLayout): Json ->
     Json.object()
         .put("name", Json.string(value.name))
+        .put("type_parameters", string_array(value.type_parameters))
         .put("fields", struct_fields(value.fields)).
 
 struct_field(value: IrStructField): Json ->
@@ -215,11 +214,8 @@ optional_int_text(value: Option[Int]): String ->
 string_items(values: List[String], output: String, separator: String): String ->
     case values {
         [] -> output;
-        [value | rest] -> string_items(
-            rest,
-            String.concat([output, separator, quoted(value)]),
-            ",",
-        )
+        [value | rest] ->
+            string_items(rest, String.concat([output, separator, quoted(value)]), ",")
     }.
 
 @pure
@@ -227,18 +223,15 @@ string_array_text(values: List[String]): String ->
     String.concat(["[", string_items(values, "", ""), "]"]).
 
 @pure
-optional_string_items(
-    values: List[Option[String]],
-    output: String,
-    separator: String,
-): String ->
+optional_string_items(values: List[Option[String]], output: String, separator: String): String ->
     case values {
         [] -> output;
-        [value | rest] -> optional_string_items(
-            rest,
-            String.concat([output, separator, optional_string_text(value)]),
-            ",",
-        )
+        [value | rest] ->
+            optional_string_items(
+                rest,
+                String.concat([output, separator, optional_string_text(value)]),
+                ",",
+            )
     }.
 
 @pure
@@ -254,24 +247,28 @@ optional_try_region_text(value: Option[IrTryRegion]): String ->
 
 @pure
 region_text(value: IrRegion): String ->
-    String.concat([
-        "{\"label\":", quoted(value.label),
-        ",\"parameters\":", parameter_array_text(value.parameters),
-        ",\"blocks\":", block_array_text(value.blocks),
-        ",\"result\":", quoted(value.result),
-        ",\"type_name\":", quoted(value.type_name),
-        "}",
-    ]).
+    String.concat(
+        [
+            "{\"label\":",
+            quoted(value.label),
+            ",\"parameters\":",
+            parameter_array_text(value.parameters),
+            ",\"blocks\":",
+            block_array_text(value.blocks),
+            ",\"result\":",
+            quoted(value.result),
+            ",\"type_name\":",
+            quoted(value.type_name),
+            "}",
+        ],
+    ).
 
 @pure
 region_items(values: List[IrRegion], output: String, separator: String): String ->
     case values {
         [] -> output;
-        [value | rest] -> region_items(
-            rest,
-            String.concat([output, separator, region_text(value)]),
-            ",",
-        )
+        [value | rest] ->
+            region_items(rest, String.concat([output, separator, region_text(value)]), ",")
     }.
 
 @pure
@@ -280,31 +277,32 @@ region_array_text(values: List[IrRegion]): String ->
 
 @pure
 try_region_text(value: IrTryRegion): String ->
-    String.concat([
-        "{\"protected\":", region_text(value.protected),
-        ",\"success\":", region_text(value.success),
-        ",\"failure\":", region_text(value.failure),
-        ",\"cleanup\":", region_array_text(value.cleanup),
-        "}",
-    ]).
+    String.concat(
+        [
+            "{\"protected\":",
+            region_text(value.protected),
+            ",\"success\":",
+            region_text(value.success),
+            ",\"failure\":",
+            region_text(value.failure),
+            ",\"cleanup\":",
+            region_array_text(value.cleanup),
+            "}",
+        ],
+    ).
 
 @pure
 parameter_text(value: IrParameter): String ->
-    String.concat([
-        "{\"name\":", quoted(value.name),
-        ",\"type_name\":", quoted(value.type_name),
-        "}",
-    ]).
+    String.concat(
+        ["{\"name\":", quoted(value.name), ",\"type_name\":", quoted(value.type_name), "}"],
+    ).
 
 @pure
 parameter_items(values: List[IrParameter], output: String, separator: String): String ->
     case values {
         [] -> output;
-        [value | rest] -> parameter_items(
-            rest,
-            String.concat([output, separator, parameter_text(value)]),
-            ",",
-        )
+        [value | rest] ->
+            parameter_items(rest, String.concat([output, separator, parameter_text(value)]), ",")
     }.
 
 @pure
@@ -313,26 +311,36 @@ parameter_array_text(values: List[IrParameter]): String ->
 
 @pure
 instruction_text(value: IrInstruction): String ->
-    String.concat([
-        "{\"opcode\":", quoted(value.opcode),
-        ",\"result\":", optional_string_text(value.result),
-        ",\"operands\":", string_array_text(value.operands),
-        ",\"operand_types\":", optional_string_array_text(value.operand_types),
-        ",\"type_name\":", quoted(value.type_name),
-        ",\"continuation_ordinal\":", optional_int_text(value.continuation_ordinal),
-        ",\"try_region\":", optional_try_region_text(value.try_region),
-        "}",
-    ]).
+    String.concat(
+        [
+            "{\"opcode\":",
+            quoted(value.opcode),
+            ",\"result\":",
+            optional_string_text(value.result),
+            ",\"operands\":",
+            string_array_text(value.operands),
+            ",\"operand_types\":",
+            optional_string_array_text(value.operand_types),
+            ",\"type_name\":",
+            quoted(value.type_name),
+            ",\"continuation_ordinal\":",
+            optional_int_text(value.continuation_ordinal),
+            ",\"try_region\":",
+            optional_try_region_text(value.try_region),
+            "}",
+        ],
+    ).
 
 @pure
 instruction_items(values: List[IrInstruction], output: String, separator: String): String ->
     case values {
         [] -> output;
-        [value | rest] -> instruction_items(
-            rest,
-            String.concat([output, separator, instruction_text(value)]),
-            ",",
-        )
+        [value | rest] ->
+            instruction_items(
+                rest,
+                String.concat([output, separator, instruction_text(value)]),
+                ",",
+            )
     }.
 
 @pure
@@ -341,31 +349,38 @@ instruction_array_text(values: List[IrInstruction]): String ->
 
 @pure
 terminator_text(value: IrTerminator): String ->
-    String.concat([
-        "{\"opcode\":", quoted(value.opcode),
-        ",\"operands\":", string_array_text(value.operands),
-        ",\"targets\":", string_array_text(value.targets),
-        "}",
-    ]).
+    String.concat(
+        [
+            "{\"opcode\":",
+            quoted(value.opcode),
+            ",\"operands\":",
+            string_array_text(value.operands),
+            ",\"targets\":",
+            string_array_text(value.targets),
+            "}",
+        ],
+    ).
 
 @pure
 block_text(value: IrBlock): String ->
-    String.concat([
-        "{\"label\":", quoted(value.label),
-        ",\"instructions\":", instruction_array_text(value.instructions),
-        ",\"terminator\":", terminator_text(value.terminator),
-        "}",
-    ]).
+    String.concat(
+        [
+            "{\"label\":",
+            quoted(value.label),
+            ",\"instructions\":",
+            instruction_array_text(value.instructions),
+            ",\"terminator\":",
+            terminator_text(value.terminator),
+            "}",
+        ],
+    ).
 
 @pure
 block_items(values: List[IrBlock], output: String, separator: String): String ->
     case values {
         [] -> output;
-        [value | rest] -> block_items(
-            rest,
-            String.concat([output, separator, block_text(value)]),
-            ",",
-        )
+        [value | rest] ->
+            block_items(rest, String.concat([output, separator, block_text(value)]), ",")
     }.
 
 @pure
@@ -374,29 +389,46 @@ block_array_text(values: List[IrBlock]): String ->
 
 @pure
 function_text(value: IrFunction): String ->
-    String.concat([
-        "{\"module_name\":", quoted(value.module_name),
-        ",\"name\":", quoted(value.name),
-        ",\"arity\":", Int.to_string(value.arity),
-        ",\"capture_count\":", Int.to_string(value.capture_count),
-        ",\"receiver_mutable\":", if { value.receiver_mutable -> "true"; true -> "false" },
-        ",\"receiver_command\":", if { value.receiver_command -> "true"; true -> "false" },
-        ",\"parameters\":", parameter_array_text(value.parameters),
-        ",\"return_type\":", quoted(value.return_type),
-        ",\"blocks\":", block_array_text(value.blocks),
-        ",\"native_symbol\":", optional_string_text(value.native_symbol),
-        "}",
-    ]).
+    String.concat(
+        [
+            "{\"module_name\":",
+            quoted(value.module_name),
+            ",\"name\":",
+            quoted(value.name),
+            ",\"arity\":",
+            Int.to_string(value.arity),
+            ",\"capture_count\":",
+            Int.to_string(value.capture_count),
+            ",\"receiver_mutable\":",
+            if {
+                value.receiver_mutable -> "true";
+                true -> "false"
+            },
+            ",\"receiver_command\":",
+            if {
+                value.receiver_command -> "true";
+                true -> "false"
+            },
+            ",\"type_parameters\":",
+            string_array_text(value.type_parameters),
+            ",\"parameters\":",
+            parameter_array_text(value.parameters),
+            ",\"return_type\":",
+            quoted(value.return_type),
+            ",\"blocks\":",
+            block_array_text(value.blocks),
+            ",\"native_symbol\":",
+            optional_string_text(value.native_symbol),
+            "}",
+        ],
+    ).
 
 @pure
 function_items(values: List[IrFunction], output: String, separator: String): String ->
     case values {
         [] -> output;
-        [value | rest] -> function_items(
-            rest,
-            String.concat([output, separator, function_text(value)]),
-            ",",
-        )
+        [value | rest] ->
+            function_items(rest, String.concat([output, separator, function_text(value)]), ",")
     }.
 
 @pure
@@ -405,29 +437,34 @@ function_array_text(values: List[IrFunction]): String ->
 
 @pure
 struct_layout_text(value: IrStructLayout): String ->
-    String.concat([
-        "{\"name\":", quoted(value.name),
-        ",\"fields\":", struct_field_array_text(value.fields),
-        "}",
-    ]).
+    String.concat(
+        [
+            "{\"name\":",
+            quoted(value.name),
+            ",\"type_parameters\":",
+            string_array_text(value.type_parameters),
+            ",\"fields\":",
+            struct_field_array_text(value.fields),
+            "}",
+        ],
+    ).
 
 @pure
 struct_field_text(value: IrStructField): String ->
-    String.concat([
-        "{\"name\":", quoted(value.name),
-        ",\"type_name\":", quoted(value.type_name),
-        "}",
-    ]).
+    String.concat(
+        ["{\"name\":", quoted(value.name), ",\"type_name\":", quoted(value.type_name), "}"],
+    ).
 
 @pure
 struct_field_items(values: List[IrStructField], output: String, separator: String): String ->
     case values {
         [] -> output;
-        [value | rest] -> struct_field_items(
-            rest,
-            String.concat([output, separator, struct_field_text(value)]),
-            ",",
-        )
+        [value | rest] ->
+            struct_field_items(
+                rest,
+                String.concat([output, separator, struct_field_text(value)]),
+                ",",
+            )
     }.
 
 @pure
@@ -438,11 +475,12 @@ struct_field_array_text(values: List[IrStructField]): String ->
 struct_layout_items(values: List[IrStructLayout], output: String, separator: String): String ->
     case values {
         [] -> output;
-        [value | rest] -> struct_layout_items(
-            rest,
-            String.concat([output, separator, struct_layout_text(value)]),
-            ",",
-        )
+        [value | rest] ->
+            struct_layout_items(
+                rest,
+                String.concat([output, separator, struct_layout_text(value)]),
+                ",",
+            )
     }.
 
 @pure
@@ -451,26 +489,40 @@ struct_layout_array_text(values: List[IrStructLayout]): String ->
 
 @pure
 module_text(value: IrModule): String ->
-    String.concat([
-        "{\"name\":", quoted(value.name),
-        ",\"structs\":", struct_layout_array_text(value.structs),
-        ",\"functions\":", function_array_text(value.functions),
-        "}",
-    ]).
+    String.concat(
+        [
+            "{\"name\":",
+            quoted(value.name),
+            ",\"structs\":",
+            struct_layout_array_text(value.structs),
+            ",\"functions\":",
+            function_array_text(value.functions),
+            "}",
+        ],
+    ).
 
-/** Canonical target-neutral Core module encoding for optimizer equivalence evidence. */
+/**
+ * Canonical target-neutral Core module encoding for optimizer equivalence evidence.
+ */
 @pure
-pub encode_module(value: IrModule): String -> module_text(value).
+pub encode_module(value: IrModule): String ->
+    module_text(value).
 
 @pure
 envelope_text(envelope: BackendEnvelope): String ->
-    String.concat([
-        "{\"abi_major\":", Int.to_string(envelope.abi_major),
-        ",\"abi_minor\":", Int.to_string(envelope.abi_minor),
-        ",\"target\":", quoted(envelope.target),
-        ",\"module\":", module_text(envelope.ir_module),
-        "}",
-    ]).
+    String.concat(
+        [
+            "{\"abi_major\":",
+            Int.to_string(envelope.abi_major),
+            ",\"abi_minor\":",
+            Int.to_string(envelope.abi_minor),
+            ",\"target\":",
+            quoted(envelope.target),
+            ",\"module\":",
+            module_text(envelope.ir_module),
+            "}",
+        ],
+    ).
 
 pub encode(envelope: BackendEnvelope): Result[String, JsonError] ->
     Ok(envelope_text(envelope)).

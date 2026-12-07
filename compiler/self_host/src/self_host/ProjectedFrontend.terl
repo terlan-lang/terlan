@@ -3,11 +3,13 @@
  */
 module self_host.ProjectedFrontend.
 
+import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
 import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
 import self_host.{BackendHandoff, CanonicalToken, ConcreteSyntaxParser, ProjectedBodyParser, ProjectedDeclarationLowering, ProjectedParser, ProjectedSignatureParser, ProjectionAdapter, SemanticAnalysis, TypedModuleLowering}.
 import std.collections.List.
 import std.core.{Bool, String}.
+import std.io.Console.println.
 
 @pure
 canonical_tokens(values: List[CanonicalToken]): List[ProjectedCanonicalToken] ->
@@ -89,6 +91,24 @@ frontend_message_after_bodies(backend_valid: Bool, backend_message: String): Str
         true -> ""
     }.
 
+@pure
+first_invalid_body_message(values: List[ProjectedBody]): String ->
+    case values {
+        [] -> "unknown callable body";
+        [value | rest] ->
+            if {
+                not value.expression.valid -> String.concat([value.declaration_head, ": ", value.expression.message]);
+                true -> first_invalid_body_message(rest)
+            }
+    }.
+
+@pure
+body_aware_frontend_message(bodies: ProjectedBodies, message: String): String ->
+    if {
+        not bodies.valid -> String.concat([message, ": ", first_invalid_body_message(bodies.values)]);
+        true -> message
+    }.
+
 /**
  * Runs every self-hosted frontend stage exactly once over one canonical token stream.
  */
@@ -106,15 +126,7 @@ pub compile(source: String, canonical: List[CanonicalToken]): ProjectedFrontendM
             ),
         );
     let valid = concrete.valid and surface.valid and signatures.valid and bodies.valid and backend.valid;
-    ProjectedFrontendModule(
-        valid,
-        source,
-        tokens,
-        concrete,
-        surface,
-        signatures,
-        bodies,
-        backend,
+    let message =
         frontend_message(
             concrete.valid,
             concrete.message,
@@ -124,5 +136,66 @@ pub compile(source: String, canonical: List[CanonicalToken]): ProjectedFrontendM
             bodies.valid,
             backend.valid,
             backend.message,
-        ),
+        );
+    ProjectedFrontendModule(
+        valid,
+        source,
+        tokens,
+        concrete,
+        surface,
+        signatures,
+        bodies,
+        backend,
+        body_aware_frontend_message(bodies, message),
+    ).
+
+report_frontend_stage(stage: String): Unit ->
+    println(stage).
+
+/**
+ * Profiles each frontend authority stage without weakening the pure compiler entry.
+ */
+pub compile_profile(source: String, canonical: List[CanonicalToken]): ProjectedFrontendModule ->
+    let tokens = ProjectionAdapter.rewrite(source, canonical);
+    let _projection_reported = report_frontend_stage("frontend:projection");
+    let projected_canonical = canonical_tokens(canonical);
+    let _canonical_reported = report_frontend_stage("frontend:canonical-tokens");
+    let concrete = ConcreteSyntaxParser.parse(projected_canonical);
+    let _concrete_reported = report_frontend_stage("frontend:concrete");
+    let surface = ProjectedParser.parse(source, tokens);
+    let _surface_reported = report_frontend_stage("frontend:surface");
+    let signatures = ProjectedSignatureParser.parse(tokens, surface.declarations);
+    let _signatures_reported = report_frontend_stage("frontend:signatures");
+    let bodies = ProjectedBodyParser.parse(tokens, surface.declarations);
+    let _bodies_reported = report_frontend_stage("frontend:bodies");
+    let lowered = ProjectedDeclarationLowering.lower(surface);
+    let _declarations_reported = report_frontend_stage("frontend:declarations");
+    let typed = TypedModuleLowering.lower(lowered);
+    let _typed_reported = report_frontend_stage("frontend:typed");
+    let semantic = SemanticAnalysis.analyze(typed);
+    let _semantic_reported = report_frontend_stage("frontend:semantic");
+    let backend = BackendHandoff.lower(semantic);
+    let _backend_reported = report_frontend_stage("frontend:backend");
+    let valid = concrete.valid and surface.valid and signatures.valid and bodies.valid and backend.valid;
+    let message =
+        frontend_message(
+            concrete.valid,
+            concrete.message,
+            surface.valid,
+            surface.message,
+            signatures.valid,
+            bodies.valid,
+            backend.valid,
+            backend.message,
+        );
+    ProjectedFrontendModule(
+        valid,
+        source,
+        tokens,
+        concrete,
+        surface,
+        signatures,
+        bodies,
+        backend,
+        body_aware_frontend_message(bodies, message),
     ).

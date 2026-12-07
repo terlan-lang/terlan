@@ -573,6 +573,226 @@ fn unresolved_receiver_call_uses_checked_receiver_type() {
 }
 
 #[test]
+fn constructor_let_binding_retains_its_receiver_type() {
+    let optional_int = CoreType::Apply {
+        constructor: "std.core.Option.Option".to_string(),
+        args: vec![CoreType::Int],
+    };
+    let mut expression = CoreExpr::Let {
+        bindings: vec![crate::terlan_typeck::CoreLetBinding {
+            pattern: crate::terlan_typeck::CorePattern::Constructor {
+                name: "Some".to_string(),
+                constructor_identity: Some("std.core.Option.Some".to_string()),
+                args: vec![crate::terlan_typeck::CorePattern::Var(
+                    "projected".to_string(),
+                )],
+            },
+            value: CoreExpr::Var("optional_projected".to_string()),
+        }],
+        body: Box::new(CoreExpr::RemoteCall {
+            type_args: Vec::new(),
+            module: "__receiver__".to_string(),
+            function: "checked_sub".to_string(),
+            args: vec![
+                CoreExpr::Var("projected".to_string()),
+                CoreExpr::Var("current".to_string()),
+            ],
+        }),
+    };
+    let variables = HashMap::from([
+        ("optional_projected".to_string(), optional_int.clone()),
+        ("current".to_string(), CoreType::Int),
+    ]);
+    let targets = HashMap::from([(
+        ("checked_sub".to_string(), 2),
+        vec![ReceiverTarget {
+            module: "std.core.Int".to_string(),
+            function: "checked_sub".to_string(),
+            receiver: CoreType::Int,
+            receiver_storage: None,
+            result: Some(optional_int),
+            public: true,
+            trait_fallback: false,
+            scope_preferred_by: Default::default(),
+            mutable: false,
+            command: false,
+            generic_params: Vec::new(),
+            callback_parameters: Vec::new(),
+            field_type_bounds: Vec::new(),
+            field_key_parameters: Vec::new(),
+        }],
+    )]);
+
+    resolve_expr(
+        &mut expression,
+        "app.Support",
+        &variables,
+        &super::FunctionResults::empty(),
+        &targets,
+        &HashMap::new(),
+    )
+    .expect("resolve receiver from constructor let binding");
+
+    assert!(matches!(
+        expression,
+        CoreExpr::Let { body, .. }
+            if matches!(body.as_ref(), CoreExpr::Call { function, .. }
+                if function == "std.core.Int.checked_sub")
+    ));
+}
+
+#[test]
+fn option_variant_branch_retains_constructor_binding_receiver_type() {
+    use crate::terlan_typeck::{CoreIfClause, CoreLetBinding, CorePattern, CoreTupleTypeElem};
+
+    let optional_int = CoreType::Union(vec![
+        CoreType::AtomLiteral("none".to_string()),
+        CoreType::Tuple(vec![
+            CoreTupleTypeElem::Type(CoreType::AtomLiteral("some".to_string())),
+            CoreTupleTypeElem::Field {
+                name: "value".to_string(),
+                ty: CoreType::Int,
+            },
+        ]),
+    ]);
+    let mut expression = CoreExpr::Let {
+        bindings: vec![CoreLetBinding {
+            pattern: CorePattern::Constructor {
+                name: "Some".to_string(),
+                constructor_identity: Some("std.core.Option.Some".to_string()),
+                args: vec![CorePattern::Var("projected".to_string())],
+            },
+            value: CoreExpr::If {
+                clauses: vec![
+                    CoreIfClause {
+                        condition: CoreExpr::Var("needs_abs".to_string()),
+                        body: CoreExpr::Call {
+                            function: "std.core.Int.checked_abs".to_string(),
+                            type_args: Vec::new(),
+                            args: vec![CoreExpr::Var("units".to_string())],
+                        },
+                    },
+                    CoreIfClause {
+                        condition: CoreExpr::Var("true".to_string()),
+                        body: CoreExpr::Tuple(vec![
+                            CoreExpr::Atom("some".to_string()),
+                            CoreExpr::Int(0),
+                        ]),
+                    },
+                ],
+            },
+        }],
+        body: Box::new(CoreExpr::RemoteCall {
+            type_args: Vec::new(),
+            module: "__receiver__".to_string(),
+            function: "checked_sub".to_string(),
+            args: vec![
+                CoreExpr::Var("projected".to_string()),
+                CoreExpr::Var("current".to_string()),
+            ],
+        }),
+    };
+    let variables = HashMap::from([
+        ("needs_abs".to_string(), CoreType::Bool),
+        ("units".to_string(), CoreType::Int),
+        ("current".to_string(), CoreType::Int),
+    ]);
+    let targets = HashMap::from([(
+        ("checked_sub".to_string(), 2),
+        vec![ReceiverTarget {
+            module: "std.core.Int".to_string(),
+            function: "checked_sub".to_string(),
+            receiver: CoreType::Int,
+            receiver_storage: None,
+            result: Some(optional_int.clone()),
+            public: true,
+            trait_fallback: false,
+            scope_preferred_by: Default::default(),
+            mutable: false,
+            command: false,
+            generic_params: Vec::new(),
+            callback_parameters: Vec::new(),
+            field_type_bounds: Vec::new(),
+            field_key_parameters: Vec::new(),
+        }],
+    )]);
+    let function_results =
+        HashMap::from([(("std.core.Int.checked_abs".to_string(), 1), optional_int)]);
+
+    let function_results = super::FunctionResults {
+        qualified: &function_results,
+        local: HashMap::new(),
+    };
+    resolve_expr(
+        &mut expression,
+        "app.Support",
+        &variables,
+        &function_results,
+        &targets,
+        &HashMap::new(),
+    )
+    .expect("resolve receiver through option variant branch");
+
+    assert!(matches!(
+        expression,
+        CoreExpr::Let { body, .. }
+            if matches!(body.as_ref(), CoreExpr::Call { function, .. }
+                if function == "std.core.Int.checked_sub")
+    ));
+}
+
+#[test]
+fn stale_qualified_receiver_provider_is_reselected_by_receiver_type() {
+    let mut expression = CoreExpr::Call {
+        function: "app.Price.validate".to_string(),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Var("portfolio".to_string())],
+    };
+    let variables = HashMap::from([(
+        "portfolio".to_string(),
+        CoreType::Named("app.Portfolio.Portfolio".to_string()),
+    )]);
+    let target = |module: &str, receiver: &str| ReceiverTarget {
+        module: module.to_string(),
+        function: "validate".to_string(),
+        receiver: CoreType::Named(receiver.to_string()),
+        receiver_storage: None,
+        result: Some(CoreType::Bool),
+        public: true,
+        trait_fallback: false,
+        scope_preferred_by: Default::default(),
+        mutable: false,
+        command: false,
+        generic_params: Vec::new(),
+        callback_parameters: Vec::new(),
+        field_type_bounds: Vec::new(),
+        field_key_parameters: Vec::new(),
+    };
+    let targets = HashMap::from([(
+        ("validate".to_string(), 1),
+        vec![
+            target("app.Price", "app.Price.Price"),
+            target("app.Portfolio", "app.Portfolio.Portfolio"),
+        ],
+    )]);
+
+    resolve_expr(
+        &mut expression,
+        "app.Portfolio",
+        &variables,
+        &super::FunctionResults::empty(),
+        &targets,
+        &HashMap::new(),
+    )
+    .expect("repair stale receiver provider");
+
+    assert!(matches!(
+        expression,
+        CoreExpr::Call { function, .. } if function == "validate"
+    ));
+}
+
+#[test]
 fn generic_union_receiver_accepts_its_concrete_tuple_variant() {
     let some = |value| {
         CoreExpr::Tuple(vec![

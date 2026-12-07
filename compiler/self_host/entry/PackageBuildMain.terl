@@ -6,13 +6,15 @@
  */
 module self_host.Main.
 
-import self_host.{ProjectedBackendCatalog, ProjectedInterfaceCatalog, SelfHostPackageBuild, SelfHostPath}.
+import self_host.{ProjectedBackendCatalog, ProjectedInterfaceCatalog, SelfHostPackageBuild, SelfHostPackageCache, SelfHostPath}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
 import std.io.Console.eprintln.
 import std.io.Directory.
 import std.system.Arguments.
+
+import type self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
 
 report_false(message: String): Bool ->
     let _reported = eprintln(message);
@@ -92,10 +94,7 @@ main_interface_units(): Unit ->
         true -> report_unit("usage: terlan-self-host interface-units [<source.terl> <interface>]...")
     }.
 
-run_backend_units(
-    index: Int,
-    catalog: self_host.ProjectedInterfaceCatalog.InterfaceCatalog,
-): Bool ->
+run_backend_units(index: Int, catalog: InterfaceCatalog): Bool ->
     case {Arguments.get(index), Arguments.get(index + 1), Arguments.get(index + 2)} {
         {Some(input), Some(output), Some(diagnostics)} ->
             let completed =
@@ -124,13 +123,55 @@ main_backend_units(): Unit ->
             )
     }.
 
+run_backend_cache_units(index: Int, catalog: InterfaceCatalog): Bool ->
+    case {
+        Arguments.get(index),
+        Arguments.get(index + 1),
+        Arguments.get(index + 2),
+        Arguments.get(index + 3),
+        Arguments.get(index + 4),
+    } {
+        {Some(input), Some(output), Some(diagnostics), Some(cache), Some(key)} ->
+            let completed =
+                ensure_directory(SelfHostPath.parent(output))
+                    and ensure_directory(SelfHostPath.parent(diagnostics))
+                    and ProjectedBackendCatalog.write_backend_catalog(input, catalog, output, diagnostics);
+            let published =
+                if {
+                    cache == "" and key == "" -> completed;
+                    cache != "" and key != "" -> completed and SelfHostPackageCache.publish_backend(cache, key, output);
+                    true -> false
+                };
+            let remaining = run_backend_cache_units(index + 5, catalog);
+            published and remaining;
+        {None, None, None, None, None} -> true;
+        _ -> false
+    }.
+
+main_backend_cache_units(): Unit ->
+    case Arguments.get(1) {
+        Some(interface_manifest) ->
+            let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
+            if {
+                run_backend_cache_units(2, catalog) -> Unit;
+                true -> report_unit(
+                    "usage: terlan-self-host backend-cache-units <interfaces.manifest> [<source.terl> <output> <diagnostics> <cache> <key>]...",
+                )
+            };
+        None ->
+            report_unit(
+                "usage: terlan-self-host backend-cache-units <interfaces.manifest> [<source.terl> <output> <diagnostics> <cache> <key>]...",
+            )
+    }.
+
 pub main(): Unit ->
     case Arguments.get(0) {
         Some("package-build") -> main_package_build();
         Some("interface-units") -> main_interface_units();
         Some("backend-units") -> main_backend_units();
+        Some("backend-cache-units") -> main_backend_cache_units();
         _ ->
             report_unit(
-                "usage: terlan-self-host package-build ... | interface-units ... | backend-units ...",
+                "usage: terlan-self-host package-build ... | interface-units ... | backend-units ... | backend-cache-units ...",
             )
     }.

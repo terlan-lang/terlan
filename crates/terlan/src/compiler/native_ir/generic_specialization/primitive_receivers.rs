@@ -1,17 +1,18 @@
 //! Primitive calls reconstructed only after receiver types become concrete.
 
 use crate::terlan_typeck::{
-    core_intrinsic_lowering::core_pure_effect_set, core_primitive_intrinsic_return_type, CoreExpr,
-    CoreIntrinsicCall, CoreIntrinsicId, CorePrimitiveIntrinsic, CoreType,
+    core_intrinsic_lowering::core_primitive_intrinsic_effects,
+    core_primitive_intrinsic_return_type, CoreExpr, CoreIntrinsicCall, CoreIntrinsicId,
+    CorePrimitiveIntrinsic, CoreType,
 };
 
 /// Builds a checked primitive call using the shared result/effect contract.
 pub(super) fn intrinsic(intrinsic: CorePrimitiveIntrinsic, args: Vec<CoreExpr>) -> CoreExpr {
     CoreExpr::Intrinsic(CoreIntrinsicCall {
         return_type: core_primitive_intrinsic_return_type(&intrinsic),
+        effects: core_primitive_intrinsic_effects(&intrinsic),
         id: CoreIntrinsicId::Primitive(intrinsic),
         args,
-        effects: core_pure_effect_set(),
         span: crate::terlan_syntax::span::Span::new(0, 0),
     })
 }

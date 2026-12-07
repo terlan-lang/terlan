@@ -46,6 +46,34 @@ fn snapshots_are_content_addressed_and_independent_from_cargo_outputs() {
 }
 
 #[test]
+fn snapshots_retain_only_the_four_newest_program_sets() {
+    let fixture = temporary_fixture("test-program-snapshot-pruning");
+    let source = fixture.0.join("source");
+    let target = fixture.0.join("target");
+    fs::create_dir(&source).unwrap();
+    let mut snapshots = Vec::new();
+    for generation in 0..6 {
+        snapshots.push(snapshot(&target, &programs(&source, &generation.to_string())).unwrap());
+    }
+    assert_eq!(snapshots.iter().filter(|path| path.exists()).count(), 4);
+    assert!(snapshots.last().unwrap().exists());
+}
+
+#[test]
+fn snapshot_pruning_preserves_foreign_entries() {
+    let fixture = temporary_fixture("test-program-snapshot-pruning-foreign");
+    let source = fixture.0.join("source");
+    let target = fixture.0.join("target");
+    let tools = target.join("validation-tools");
+    fs::create_dir_all(&tools).unwrap();
+    fs::create_dir(&source).unwrap();
+    let foreign = tools.join("test-programs-not-a-digest");
+    fs::create_dir(&foreign).unwrap();
+    snapshot(&target, &programs(&source, "valid")).unwrap();
+    assert!(foreign.is_dir());
+}
+
+#[test]
 fn snapshot_rejects_invalid_inventories_and_repairs_owned_cache_files() {
     let fixture = temporary_fixture("test-program-snapshot-invalid");
     let source = fixture.0.join("source");

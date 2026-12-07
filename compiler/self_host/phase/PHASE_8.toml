@@ -1,7 +1,8 @@
 schema = "terlan.self-host.phase/v1"
 phase = 8
 name = "bootstrap-convergence"
-status = "model-complete-execution-pending"
+status = "implemented-unverified"
+note = "The Terlan package-build command, Stage 1/2 image producer, and canonical convergence comparator are implemented; clean regeneration and validation remain pending."
 
 [comparison]
 versioned_stage_evidence_codec = true
@@ -32,50 +33,67 @@ release_corpus = false
 
 [[gate]]
 id = "self-host-stage1-build-check"
-status = "pending-abi-1.6-regeneration"
+status = "implemented-unverified"
+note = "Stage 1 package compilation and native image publication now use the retained Terlan compiler plus the Rust Core image adapter; regeneration remains pending."
 
 [[gate]]
 id = "self-host-stage2-build-check"
-status = "pending"
+status = "implemented-unverified"
+note = "Stage 2 repeats the complete compiler package build through the Stage 1 Terlan image."
 
 [[gate]]
 id = "self-host-bootstrap-convergence-check"
-status = "pending"
+status = "implemented-unverified"
+note = "The executable gate compares interfaces, Core artifacts, and the final native image byte-for-byte."
 
 [[gate]]
 id = "self-host-actor-bootstrap-convergence-check"
-status = "pending-regeneration"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase8/actor-bootstrap/convergence.marker"
+note = "A retained package-wide producer compares Stage 1 and Stage 2 runtime profiles, actor Core, variant IR, actor IR, diagnostics, and unit order exactly."
 
 [[gate]]
 id = "self-host-actor-native-object-check"
-status = "pending-validation"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase8/actor-bootstrap/native-object.marker"
+note = "Each stage lowers the complete ordered actor compiler closure into one native application object and requires byte equality."
 
 [[gate]]
 id = "self-host-actor-profile-catalog-check"
-status = "pending-regeneration-and-validation"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase8/actor-bootstrap/profile-catalog.marker"
+note = "Runtime-owned profiles are derived directly from typed Core native operations and strictly decoded before transactional publication."
 
 [[gate]]
 id = "self-host-actor-profile-fixed-point-check"
 status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase8/actor-bootstrap/profile-fixed-point.marker"
+note = "Every per-module runtime profile catalog must be byte-identical across Stage 1 and Stage 2."
 
 [[gate]]
 id = "self-host-clean-machine-bootstrap-check"
-status = "pending"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase8/resilience/clean-machine.marker"
+note = "The current seed performs Stage 1 and Stage 2 with isolated empty stage and unit caches and must reach the ordinary bootstrap fixed point."
 
 [[gate]]
 id = "self-host-recovery-bootstrap-check"
-status = "pending"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase8/resilience/recovery.marker"
+note = "A deliberately stale executable, stage manifest, and partial module are replaced from Stage 1 without a stage-cache restore; recovered interfaces, ABI-1 modules, diagnostics, unit order, and image must equal the clean Stage 2 artifacts."
 
 [[gate]]
 id = "self-host-release-corpus-check"
-status = "pending"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase8/release-corpus/complete.marker"
+note = "The converged Stage 2 image must reproduce token, surface, concrete syntax, exact parser-error, semantic, supplemental semantic, Core IR, deterministic backend, and ABI-1 admission evidence before transactional publication."
 
 [next]
 implementation = "stage1-stage2-evidence-production"
 reason = "the ten-layer model and actor-aware consumer exist; compiler stages must populate and validate every canonical layer"
 
 [dynamic_call_authority]
-status = "implemented"
+status = "implemented-unverified"
 requirements = [
     "module-wide closure parameter target fixed point",
     "finite call-value target admission",
@@ -84,7 +102,7 @@ requirements = [
 ]
 
 [persisted_dynamic_call_evidence]
-status = "implemented"
+status = "implemented-unverified"
 schema = "terlan.self-host.actor-dynamic-evidence/v1"
 driver_argument = "actor-dynamic-evidence.manifest"
 

@@ -50,7 +50,7 @@ fn unused_prefix_call_executes_without_becoming_a_continuation_capture() {
             function_types: &HashMap::from([(("effect".to_string(), 0), NativeType::Unit)]),
             function_core_types: &HashMap::from([(
                 ("effect".to_string(), 0),
-                CoreType::Named("Unit".to_string()),
+                std::sync::Arc::new(CoreType::Named("Unit".to_string())),
             )]),
             constructors: &HashMap::new(),
         },

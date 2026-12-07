@@ -288,7 +288,7 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
 }
 
 #[test]
-fn syntax_output_lowering_keeps_entry_operation_and_erases_value_descriptors() {
+fn syntax_output_lowering_keeps_entry_and_exit_reason_identity() {
     let module = parse_module_as_syntax_output(concat!(
         "module core_process_descriptors.\n\nimport std.vm.Process.\n",
         "import type std.vm.Process.{Entry, ExitReason, ResourceKind, SchedulingClass, Timer}.\n\n",
@@ -320,7 +320,7 @@ fn syntax_output_lowering_keeps_entry_operation_and_erases_value_descriptors() {
         }) if matches!(args.as_slice(), [CoreExpr::Var(tag)] if tag == "tag")
             && effects.effects == ["vm_effect_execution"]
     ));
-    for name in ["timer", "kind", "reason"] {
+    for name in ["timer", "kind"] {
         let body = core
             .functions
             .iter()
@@ -330,6 +330,21 @@ fn syntax_output_lowering_keeps_entry_operation_and_erases_value_descriptors() {
             .unwrap_or_else(|| panic!("{name} CoreIR body"));
         assert!(matches!(body, CoreExpr::Var(_)), "{name}: {body:?}");
     }
+    let reason = core
+        .functions
+        .iter()
+        .find(|f| f.name == "reason")
+        .unwrap()
+        .clauses[0]
+        .body
+        .core_expr
+        .as_ref()
+        .unwrap();
+    assert!(
+        matches!(reason, CoreExpr::Cast { expr, target_type: CoreType::Named(name) }
+        if matches!(expr.as_ref(), CoreExpr::Var(code) if code == "code")
+        && name == "std.vm.Process.ExitReason")
+    );
     for (name, expected) in [("priority", 1), ("normal", 2), ("background", 3)] {
         let body = core
             .functions

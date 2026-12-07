@@ -145,6 +145,8 @@ pub(in crate::commands::bind::cpp_binding_generator::generator) fn cpp_call_argu
         optional_resource_input_resource(manifest, public_type, &parameter.ty)
     {
         format!("std::optional<{}>({name})", resource_symbol.overload_set)
+    } else if is_borrowed_char_vector_type(&parameter.ty) {
+        format!("std::vector<char>({name}.begin(), {name}.end())")
     } else if is_i64_array_ref_type(&parameter.ty) {
         format!("{}({name}.data(), {name}.size())", parameter.ty.spelling)
     } else if is_optional_i64_array_ref_type(&parameter.ty) {
@@ -217,6 +219,9 @@ pub(in crate::commands::bind::cpp_binding_generator::generator) fn cpp_parameter
     {
         return format!("const {}& {}", resource_symbol.overload_set, parameter.name);
     }
+    if is_borrowed_char_vector_type(&parameter.ty) {
+        return format!("rust::Slice<const std::uint8_t> {}", parameter.name);
+    }
     if is_i64_array_ref_type(&parameter.ty) || is_optional_i64_array_ref_type(&parameter.ty) {
         return format!("rust::Slice<const std::int64_t> {}", parameter.name);
     }
@@ -266,6 +271,9 @@ pub(in crate::commands::bind::cpp_binding_generator::generator) fn owned_value_b
         optional_resource_input_resource(manifest, public_type, &parameter.ty)
     {
         return Ok(format!("&{}", resource_symbol.cpp_name));
+    }
+    if is_borrowed_char_vector_type(&parameter.ty) {
+        return Ok("&[u8]".into());
     }
     if is_i64_array_ref_type(&parameter.ty) || is_optional_i64_array_ref_type(&parameter.ty) {
         return Ok("&[i64]".into());

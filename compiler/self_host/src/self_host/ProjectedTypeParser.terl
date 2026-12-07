@@ -28,6 +28,20 @@ struct GroupSlice {
     rest: List[ProjectedCanonicalToken],
 }.
 
+struct OpeningParse {
+    values: List[ProjectedCanonicalToken],
+    opening: ProjectedCanonicalToken,
+    rest: List[ProjectedCanonicalToken],
+}.
+
+struct ExistentialParse {
+    values: List[ProjectedCanonicalToken],
+    exists: ProjectedCanonicalToken,
+    binder: ProjectedCanonicalToken,
+    tail: List[ProjectedCanonicalToken],
+    rest: List[ProjectedCanonicalToken],
+}.
+
 constructor GroupSlice {
     (valid: Bool, inner: List[ProjectedCanonicalToken], close: Option[ProjectedCanonicalToken], rest: List[ProjectedCanonicalToken]): GroupSlice ->
         GroupSlice {valid: valid, inner: inner, close: close, rest: rest}
@@ -686,68 +700,60 @@ parse_union(values: List[ProjectedCanonicalToken], union: TokenSplit): Projected
     union_nodes(values, parse(union.left), parse(union.right)).
 
 @pure
-existential_node(
-    exists: ProjectedCanonicalToken,
-    binder: ProjectedCanonicalToken,
-    representation: ProjectedTypeResult,
-    value: ProjectedTypeNode,
-): ProjectedTypeResult ->
-    let existential = node("existential-type", binder.text, exists.start_byte, value.end_byte, [value]);
-    ProjectedTypeResult(
-        representation.valid,
-        Some(existential),
-        representation.rest,
-        representation.message,
-    ).
-
-@pure
-existential_type(
-    exists: ProjectedCanonicalToken,
-    binder: ProjectedCanonicalToken,
-    body: List[ProjectedCanonicalToken],
-): ProjectedTypeResult ->
-    let representation = parse(body);
+existential_type(request: ExistentialParse): ProjectedTypeResult ->
+    let representation = parse(request.tail);
     case representation.node {
-        Some(value) -> existential_node(exists, binder, representation, value);
+        Some(value) ->
+            let existential =
+                node(
+                    "existential-type",
+                    request.binder.text,
+                    request.exists.start_byte,
+                    value.end_byte,
+                    [value],
+                );
+            ProjectedTypeResult(
+                representation.valid,
+                Some(existential),
+                representation.rest,
+                representation.message,
+            );
         None -> representation
     }.
 
 @pure
-opening_or_named(
-    values: List[ProjectedCanonicalToken],
-    opening: ProjectedCanonicalToken,
-    rest: List[ProjectedCanonicalToken],
-): ProjectedTypeResult ->
+opening_or_named(request: OpeningParse): ProjectedTypeResult ->
     if {
-        opening.text == "(" or opening.text == "{" -> parse_grouped(opening, rest);
-        true -> parse_named(values)
+        request.opening.text == "(" or request.opening.text == "{" -> parse_grouped(request.opening, request.rest);
+        true -> parse_named(request.values)
     }.
 
 @pure
-existential_candidate(
-    values: List[ProjectedCanonicalToken],
-    exists: ProjectedCanonicalToken,
-    binder: ProjectedCanonicalToken,
-    dot: ProjectedCanonicalToken,
-    body: List[ProjectedCanonicalToken],
-    rest: List[ProjectedCanonicalToken],
-): ProjectedTypeResult ->
-    if {
-        exists.text == "exists" and dot.text == "." -> existential_type(exists, binder, body);
-        true -> opening_or_named(values, exists, rest)
-    }.
-
-@pure
-existential_tail(
-    values: List[ProjectedCanonicalToken],
-    exists: ProjectedCanonicalToken,
-    binder: ProjectedCanonicalToken,
-    tail: List[ProjectedCanonicalToken],
-    rest: List[ProjectedCanonicalToken],
-): ProjectedTypeResult ->
-    case tail {
-        [dot | body] -> existential_candidate(values, exists, binder, dot, body, rest);
-        [] -> opening_or_named(values, exists, rest)
+existential_candidate(request: ExistentialParse): ProjectedTypeResult ->
+    case request.tail {
+        [dot | body] ->
+            if {
+                request.exists.text == "exists" and dot.text == "." -> existential_type(
+                    ExistentialParse {
+                        values: request.values,
+                        exists: request.exists,
+                        binder: request.binder,
+                        tail: body,
+                        rest: request.rest,
+                    },
+                );
+                true -> opening_or_named(
+                    OpeningParse {
+                        values: request.values,
+                        opening: request.exists,
+                        rest: request.rest,
+                    },
+                )
+            };
+        [] ->
+            opening_or_named(
+                OpeningParse {values: request.values, opening: request.exists, rest: request.rest},
+            )
     }.
 
 @pure
@@ -757,8 +763,17 @@ nonunion_first(
     rest: List[ProjectedCanonicalToken],
 ): ProjectedTypeResult ->
     case rest {
-        [binder | tail] -> existential_tail(values, first, binder, tail, rest);
-        [] -> opening_or_named(values, first, rest)
+        [binder | tail] ->
+            existential_candidate(
+                ExistentialParse {
+                    values: values,
+                    exists: first,
+                    binder: binder,
+                    tail: tail,
+                    rest: rest,
+                },
+            );
+        [] -> opening_or_named(OpeningParse {values: values, opening: first, rest: rest})
     }.
 
 @pure

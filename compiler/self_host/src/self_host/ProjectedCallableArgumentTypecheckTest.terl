@@ -3,11 +3,12 @@
  */
 module self_host.ProjectedCallableArgumentTypecheckTest.
 
-import self_host.ProjectedCallableArgumentTypecheck.
 import self_host.ProjectedCallableSyntax.{CallableDeclaration, CallableResolution, CallableUse, ResolvedCallableUse}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
+import self_host.{CanonicalLexer, ProjectedCallableArgumentTypecheck, ProjectedFrontend, ProjectedLocalSemantic}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
+import std.core.String.
 
 @pure
 resolution(parameters: List[String], expected: List[Option[String]]): CallableResolution ->
@@ -38,31 +39,31 @@ identified_resolution(): CallableResolution ->
     let use_site = CallableUse(None, "call", 2, [10, 10], 5, 9, [2, 3]);
     CallableResolution([ResolvedCallableUse(use_site, Some(declaration))], []).
 
-@pure
-concrete_mismatch_is_rejected(): Bool ->
+@test
+pub concrete_mismatch_is_rejected(): Bool ->
     ProjectedCallableArgumentTypecheck.check(
     resolution(List[String](), [Some("String"), Some("Bool")]),
     facts("String", "Int"),
 ).diagnostics
     .length() == 1.
 
-@pure
-repeated_generic_must_unify(): Bool ->
+@test
+pub repeated_generic_must_unify(): Bool ->
     ProjectedCallableArgumentTypecheck.check(
     resolution(["Value"], [Some("Value"), Some("Value")]),
     facts("String", "Int"),
 ).diagnostics
     .length() == 1.
 
-@pure
-matching_arguments_pass(): Bool ->
+@test
+pub matching_arguments_pass(): Bool ->
     ProjectedCallableArgumentTypecheck.check(
     resolution(List[String](), [Some("String"), Some("Int")]),
     facts("String", "Int"),
 ).diagnostics == [].
 
-@pure
-outer_expression_fact_wins_shared_byte_offset(): Bool ->
+@test
+pub outer_expression_fact_wins_shared_byte_offset(): Bool ->
     ProjectedCallableArgumentTypecheck.check(
     resolution(List[String](), [Some("String"), Some("Int")]),
     TypeConstraintResolution(
@@ -75,8 +76,8 @@ outer_expression_fact_wins_shared_byte_offset(): Bool ->
     ),
 ).diagnostics == [].
 
-@pure
-node_identity_disambiguates_shared_byte_offsets(): Bool ->
+@test
+pub node_identity_disambiguates_shared_byte_offsets(): Bool ->
     ProjectedCallableArgumentTypecheck.check(
     identified_resolution(),
     TypeConstraintResolution(
@@ -89,9 +90,92 @@ node_identity_disambiguates_shared_byte_offsets(): Bool ->
     ),
 ).diagnostics == [].
 
+@test
+pub identified_argument_does_not_fall_back_to_enclosing_fact(): Bool ->
+    case ProjectedCallableArgumentTypecheck.check(
+    identified_resolution(),
+    TypeConstraintResolution(
+        [InferredTypeFact(1, Some("Bool"), 10), InferredTypeFact(3, Some("Int"), 10)],
+        [],
+    ),
+).diagnostics {
+        [diagnostic] -> diagnostic.code == "unresolved-call-argument-type";
+        _ -> false
+    }.
+
+@test
+pub node_identity_survives_wrapper_offset(): Bool ->
+    let declaration =
+        CallableDeclaration(
+            "test",
+            "call",
+            1,
+            "function",
+            List[String](),
+            [Some("String")],
+            Some("Unit"),
+            0,
+        );
+    let use_site = CallableUse(None, "call", 1, [10], 5, 9, [2]);
+    ProjectedCallableArgumentTypecheck.check(
+    CallableResolution([ResolvedCallableUse(use_site, Some(declaration))], []),
+    TypeConstraintResolution([InferredTypeFact(2, Some("String"), 11)], []),
+).diagnostics == [].
+
+@test
+pub expected_type_selects_a_matching_sibling_fact(): Bool ->
+    let declaration =
+        CallableDeclaration(
+            "test",
+            "call",
+            1,
+            "function",
+            List[String](),
+            [Some("String")],
+            Some("Unit"),
+            0,
+        );
+    let use_site = CallableUse(None, "call", 1, [10], 5, 9, [2]);
+    ProjectedCallableArgumentTypecheck.check(
+    CallableResolution([ResolvedCallableUse(use_site, Some(declaration))], []),
+    TypeConstraintResolution(
+        [InferredTypeFact(2, Some("Bool"), 10), InferredTypeFact(3, Some("String"), 10)],
+        [],
+    ),
+).diagnostics == [].
+
+@test
+pub parameter_reference_reaches_late_call_argument(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module demo.ParameterArgument.\n",
+                "pub struct Item { name: String }.\n",
+                "enabled_for(value: Item): Bool -> true.\n",
+                "select(value: Item, enabled: Bool, name: String, arity: Int): Unit -> Unit.\n",
+                "pub run(value: Item): Unit ->\n",
+                "    let native = enabled_for(value);\n",
+                "    let name = value.name;\n",
+                "    let arity = 1;\n",
+                "    select(value, native, name, arity).\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let local =
+        ProjectedLocalSemantic.analyze_frontend(
+            frontend,
+            List[self_host.ModuleInterfaceSyntax.ModuleInterface](),
+        );
+    local.types.diagnostics == [].
+
 pub self_test(): Bool ->
     concrete_mismatch_is_rejected()
         and repeated_generic_must_unify()
         and matching_arguments_pass()
         and outer_expression_fact_wins_shared_byte_offset()
-        and node_identity_disambiguates_shared_byte_offsets().
+        and node_identity_disambiguates_shared_byte_offsets()
+        and identified_argument_does_not_fall_back_to_enclosing_fact()
+        and node_identity_survives_wrapper_offset()
+        and expected_type_selects_a_matching_sibling_fact()
+        and parameter_reference_reaches_late_call_argument().

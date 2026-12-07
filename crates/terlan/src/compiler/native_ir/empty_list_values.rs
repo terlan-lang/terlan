@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 
 use super::{NativeConstructorLayouts, NativeType};
-use crate::terlan_typeck::{CoreExpr, CoreLetBinding, CorePattern, CoreType};
+use crate::terlan_typeck::{
+    CoreExpr, CoreIntrinsicId, CoreLetBinding, CorePattern, CorePrimitiveIntrinsic, CoreType,
+};
 
 #[cfg(test)]
 #[path = "empty_list_values_test.rs"]
@@ -54,6 +56,12 @@ pub(super) fn coerce(expr: &mut CoreExpr, actual: &CoreType, expected: &CoreType
     let source = std::mem::replace(expr, empty.clone());
     let is_pure_empty = matches!(&source, CoreExpr::Var(_))
         || matches!(&source, CoreExpr::List(items) if items.is_empty())
+        || matches!(
+            &source,
+            CoreExpr::Intrinsic(call)
+                if call.id == CoreIntrinsicId::Primitive(CorePrimitiveIntrinsic::ListNew)
+                    && call.args.is_empty()
+        )
         || matches!(&source, CoreExpr::Cast { expr, .. } if matches!(expr.as_ref(), CoreExpr::List(items) if items.is_empty()));
     if !is_pure_empty {
         *expr = CoreExpr::Let {

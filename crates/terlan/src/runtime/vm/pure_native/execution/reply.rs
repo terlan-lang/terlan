@@ -62,8 +62,9 @@ pub(super) fn handle_reply(
             validate_owner_id(owner_id, prepared.owner_id)?;
             validate_transition_arguments(&operation, &arguments)?;
             resume_count = resume_count.saturating_add(1);
-            if resume_count > MAX_NATIVE_RESUME_COUNT {
-                return Err(format!("error[pure_native_resume_budget]: native call exceeded {MAX_NATIVE_RESUME_COUNT} continuation resumes at {continuation_id}"));
+            let resume_limit = max_native_resume_count();
+            if resume_count > resume_limit {
+                return Err(format!("error[pure_native_resume_budget]: native call exceeded {resume_limit} continuation resumes at {continuation_id} while executing {operation:?}"));
             }
             let continuations = prepared.continuations.as_ref().ok_or_else(|| "error[pure_native_continuation_metadata]: transition has no admitted continuation table".to_string())?;
             let continuation = continuations.get(continuation_id).ok_or_else(|| format!("error[pure_native_continuation_unknown]: image yielded undeclared continuation {continuation_id}"))?;

@@ -28,18 +28,16 @@ length[T](values: List[T], count: Int): Int ->
         [_ | rest] -> length(rest, count + 1)
     }.
 
+next_count(equal: Bool, count: Int): Int ->
+    if {
+        equal -> count + 1;
+        true -> count
+    }.
+
 occurrences(target: String, values: List[String], count: Int): Int ->
     case values {
         [] -> count;
-        [value | rest] ->
-            occurrences(
-                target,
-                rest,
-                if {
-                    value == target -> count + 1;
-                    true -> count
-                },
-            )
+        [value | rest] -> occurrences(target, rest, next_count(value == target, count))
     }.
 
 same_counts(values: List[String], left: List[String], right: List[String]): Bool ->
@@ -92,13 +90,14 @@ read_all(paths: List[String]): Result[List[String], String] ->
     case paths {
         [] -> Ok(List[String]());
         [path | rest] ->
-            when {
-                Ok(value) <- File.read_text(path);
-                Ok(values) <- read_all(rest)
-            } else {
-                Err(reason) -> Err(reason)
-            };
-            Ok([value | values])
+            case File.read_text(path) {
+                Err(reason) -> Err(reason.message);
+                Ok(value) ->
+                    case read_all(rest) {
+                        Err(reason) -> Err(reason);
+                        Ok(values) -> Ok([value | values])
+                    }
+            }
     }.
 
 /**
@@ -116,37 +115,34 @@ pub write(
     completion_marker_path: String,
 ): Bool ->
     let _removed = File.delete(completion_marker_path);
-    case read_all(
-        [
-            native_diagnostics_path,
-            self_host_diagnostics_path,
-            native_fixed_path,
-            self_host_fixed_path,
-            native_corpus_path,
-            self_host_corpus_path,
-            bootstrap_marker_path,
-        ],
-    ) {
-        Err(_) -> false;
-        Ok([native_diagnostics, self_host_diagnostics, native_fixed, self_host_fixed, native_corpus, self_host_corpus, bootstrap_marker]) ->
-            when {
-                Ok(_) <-
-                    File.write_text(
-                        evidence_path,
-                        evidence(
-                            native_diagnostics,
-                            self_host_diagnostics,
-                            native_fixed,
-                            self_host_fixed,
-                            native_corpus,
-                            self_host_corpus,
-                            bootstrap_marker,
-                        ),
-                    );
-                Ok(_) <- File.write_text(completion_marker_path, "complete\n")
-            } else {
-                _ -> false
-            };
-            true;
-        Ok(_) -> false
-    }.
+    when {
+        Ok([native_diagnostics, self_host_diagnostics, native_fixed, self_host_fixed, native_corpus, self_host_corpus, bootstrap_marker]) <-
+            read_all(
+                [
+                    native_diagnostics_path,
+                    self_host_diagnostics_path,
+                    native_fixed_path,
+                    self_host_fixed_path,
+                    native_corpus_path,
+                    self_host_corpus_path,
+                    bootstrap_marker_path,
+                ],
+            );
+        Ok(_) <-
+            File.write_text(
+                evidence_path,
+                evidence(
+                    native_diagnostics,
+                    self_host_diagnostics,
+                    native_fixed,
+                    self_host_fixed,
+                    native_corpus,
+                    self_host_corpus,
+                    bootstrap_marker,
+                ),
+            );
+        Ok(_) <- File.write_text(completion_marker_path, "complete\n")
+    } else {
+        _ -> false
+    };
+    true.

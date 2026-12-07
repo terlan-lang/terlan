@@ -1,7 +1,8 @@
 schema = "terlan.self-host.phase/v1"
 phase = 7
 name = "self-hosted-driver-and-tooling"
-status = "in-progress"
+status = "implemented-unverified"
+note = "All named driver and tooling surfaces have Terlan implementations; complete parity and production-path evidence remain pending."
 
 [driver]
 multi_module_compile = true
@@ -25,23 +26,30 @@ compiler_trace = "implemented-deterministic-stage-events-validation-pending"
 
 [[gate]]
 id = "self-host-driver-parity-check"
-status = "pending"
+status = "implemented-unverified"
+note = "The Terlan-owned package-build command now constructs bounded interface and backend waves; parity against the normal package driver remains unverified."
 
 [[gate]]
 id = "self-host-incremental-equivalence-check"
-status = "pending-validation"
+status = "implemented-unverified"
+note = "Interface units are cached by compiler and source identity; backend units add exact direct imported-interface identities and target. Body-only edits rebuild one backend unit, while public-interface edits rebuild the changed module and direct importers. Differential package evidence remains pending."
+evidence = "target/quality/self-host/evidence/phase7/incremental/summary.tsv"
 
 [[gate]]
 id = "self-host-tooling-parity-check"
-status = "pending"
+status = "implemented-unverified"
+evidence = "target/quality/self-host/evidence/phase7/tooling-parity/complete.marker"
+note = "One retained-image batch produces formatter, lint, safe-fix, and Markdown candidates for the accepted frontend corpus. Exact Rust-reference comparisons and Terlan-owned aggregate lint authority must all pass before transactional publication."
 
 [[gate]]
 id = "self-host-cancellation-check"
-status = "pending"
+status = "implemented-unverified"
+note = "Fail-fast worker cancellation tests are executable; production-path validation remains pending."
 
 [[gate]]
 id = "self-host-build-reproducibility-check"
-status = "pending"
+status = "implemented-unverified"
+note = "Artifact publication tests are executable; duplicate full-build comparison remains pending."
 
 [next]
 implementation = "formatter-linter-documentation-and-trace-parity-validation"

@@ -6,12 +6,11 @@ module self_host.ProjectedShapeCatalog.
 import self_host.PatternSyntax.{PatternParse}.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedShapeExpansion.{ProjectedShapeDefinition}.
+import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
 import self_host.{CanonicalLexer, ProjectedExpressionParser, ProjectedPatternParser, ProjectionAdapter, ShapeSyntax}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.String.
-
-import type self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
 
 pub struct ProjectedShapeCatalogResult {
     valid: Bool,

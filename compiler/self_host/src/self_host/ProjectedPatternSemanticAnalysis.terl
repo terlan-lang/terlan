@@ -201,16 +201,24 @@ children_diagnostics(
     }.
 
 @pure
+local_node_diagnostics(
+    value: ProjectedExpressionNode,
+    definitions: List[ProjectedShapeDefinition],
+    head: String,
+): List[ProjectedPatternSemanticDiagnostic] ->
+    if {
+        value.kind == "case" -> case_diagnostics(value, definitions, head);
+        true -> List[ProjectedPatternSemanticDiagnostic]()
+    }.
+
+@pure
 node_diagnostics(
     value: ProjectedExpressionNode,
     definitions: List[ProjectedShapeDefinition],
     head: String,
 ): List[ProjectedPatternSemanticDiagnostic] ->
     append(
-        if {
-            value.kind == "case" -> case_diagnostics(value, definitions, head);
-            true -> List[ProjectedPatternSemanticDiagnostic]()
-        },
+        local_node_diagnostics(value, definitions, head),
         children_diagnostics(value.children, definitions, head),
     ).
 

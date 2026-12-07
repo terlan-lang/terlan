@@ -17,11 +17,17 @@ pub struct InterfaceWorkerJob {
     identity: String,
     input: String,
     output: String,
+    cache_key: String,
 }.
 
 pub constructor InterfaceWorkerJob {
-    (identity: String, input: String, output: String): InterfaceWorkerJob ->
-        InterfaceWorkerJob(identity = identity, input = input, output = output)
+    (identity: String, input: String, output: String, cache_key: String): InterfaceWorkerJob ->
+        InterfaceWorkerJob(
+            identity = identity,
+            input = input,
+            output = output,
+            cache_key = cache_key,
+        )
 }.
 
 @pure

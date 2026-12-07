@@ -3,6 +3,10 @@
 /// Canonical local function identity used by NativeIR analysis and specialization.
 type LocalFunctionIdentity = (String, usize);
 type QualifiedFunctionIdentity = (String, String, usize);
+type NativeFunctionCoreTypes = std::collections::HashMap<
+    LocalFunctionIdentity,
+    std::sync::Arc<crate::terlan_typeck::CoreType>,
+>;
 
 pub(crate) use crate::runtime::native_image::debug::tvm_coverage_callable_id as coverage_callable_id;
 

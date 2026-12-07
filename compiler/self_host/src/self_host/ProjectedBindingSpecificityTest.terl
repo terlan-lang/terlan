@@ -5,6 +5,7 @@ module self_host.ProjectedBindingSpecificityTest.
 
 import self_host.ProjectedBindingSyntax.{BindingReference, BindingResolution}.
 import self_host.ProjectedBindingTypeMerge.
+import self_host.ProjectedSemanticEventSyntax.BindingTypeLink.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
@@ -36,3 +37,36 @@ pub enclosing_node_does_not_inherit_leaf_binding_type(): Bool ->
     let merged = ProjectedBindingTypeMerge.merge(types, bindings, []);
     assert_equal(None, type_at(0, merged.facts))
         and assert_equal(Some("String"), type_at(1, merged.facts)).
+
+@test
+pub reference_uses_concrete_declaration_fact_over_deeper_unknown_wrapper(): Bool ->
+    let types =
+        TypeConstraintResolution(
+            [
+                InferredTypeFact(-6, Some("List[String]"), 5),
+                InferredTypeFact(2, Some("_"), 5),
+                InferredTypeFact(0, None, 10),
+                InferredTypeFact(1, None, 10),
+            ],
+            [],
+        );
+    let bindings = BindingResolution([], [BindingReference("values", 10, Some(5))], []);
+    let merged = ProjectedBindingTypeMerge.merge(types, bindings, []);
+    assert_equal(None, type_at(0, merged.facts))
+        and assert_equal(Some("List[String]"), type_at(1, merged.facts)).
+
+@test
+pub source_link_index_threads_initializer_type_to_declaration_and_reference(): Bool ->
+    let types =
+        TypeConstraintResolution(
+            [
+                InferredTypeFact(0, None, 10),
+                InferredTypeFact(1, Some("DeclarationSyntax"), 30),
+                InferredTypeFact(2, Some("Bool"), 20),
+            ],
+            [],
+        );
+    let bindings = BindingResolution([], [BindingReference("supported", 30, Some(10))], []);
+    let merged = ProjectedBindingTypeMerge.merge_source_links(types, bindings, [BindingTypeLink(10, 20)]);
+    assert_equal(Some("Bool"), type_at(0, merged.facts))
+        and assert_equal(Some("Bool"), type_at(1, merged.facts)).

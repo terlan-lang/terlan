@@ -176,8 +176,7 @@ after_bracket_opening(
  */
 @pure
 pub expression_raw_macro(values: List[ProjectionToken]): Option[ProjectionMark] ->
-    let tokens = significant(values);
-    case tokens {
+    case leading_significant(values) {
         [name | rest] -> expression_raw_name(name, rest);
         [] -> None
     }.
@@ -187,7 +186,7 @@ expression_raw_name(
     name: ProjectionToken,
     values: List[ProjectionToken],
 ): Option[ProjectionMark] ->
-    case values {
+    case leading_significant(values) {
         [opening | rest] -> expression_raw_opening(name, opening, rest);
         [] -> None
     }.
@@ -232,7 +231,7 @@ expression_sql_brace(
     name: ProjectionToken,
     values: List[ProjectionToken],
 ): Option[ProjectionMark] ->
-    case values {
+    case leading_significant(values) {
         [brace | body] -> expression_sql_body(name, brace, body);
         [] -> None
     }.
@@ -253,80 +252,37 @@ expression_sql_body(
  */
 @pure
 pub native_raw_declaration(values: List[ProjectionToken]): Option[ProjectionMark] ->
-    case significant(values) {
-        [native | rest] -> native_raw_core(native, rest);
-        [] -> None
-    }.
-
-@pure
-native_raw_core(native: ProjectionToken, values: List[ProjectionToken]): Option[ProjectionMark] ->
-    case values {
-        [core | rest] -> native_raw_module(native, core, rest);
-        [] -> None
-    }.
-
-@pure
-native_raw_module(
-    native: ProjectionToken,
-    core: ProjectionToken,
-    values: List[ProjectionToken],
-): Option[ProjectionMark] ->
-    case values {
-        [module_token | rest] -> native_raw_name(native, core, module_token, rest);
-        [] -> None
-    }.
-
-@pure
-native_raw_name(
-    native: ProjectionToken,
-    core: ProjectionToken,
-    module_token: ProjectionToken,
-    values: List[ProjectionToken],
-): Option[ProjectionMark] ->
-    case values {
-        [name | rest] -> native_raw_opening(native, core, module_token, name, rest);
-        [] -> None
-    }.
-
-@pure
-native_raw_opening(
-    native: ProjectionToken,
-    core: ProjectionToken,
-    module_token: ProjectionToken,
-    name: ProjectionToken,
-    values: List[ProjectionToken],
-): Option[ProjectionMark] ->
-    case values {
-        [opening | rest] -> validate_native_raw(native, core, module_token, name, opening, rest);
-        [] -> None
-    }.
-
-@pure
-validate_native_raw(
-    native: ProjectionToken,
-    core: ProjectionToken,
-    module_token: ProjectionToken,
-    name: ProjectionToken,
-    opening: ProjectionToken,
-    rest: List[ProjectionToken],
-): Option[ProjectionMark] ->
+    when {
+        [native | after_native] <- leading_significant(values);
+        [core | after_core] <- leading_significant(after_native);
+        [module_token | after_module] <- leading_significant(after_core);
+        [name | after_name] <- leading_significant(after_module);
+        [opening | rest] <- leading_significant(after_name)
+    } else {
+        _ -> None
+    };
     if {
         native.text == "native"
             and core.text == "core"
             and module_token.kind == ModuleProjection
             and name.kind == VarProjection
-            and opening.kind == LBraceProjection -> native_raw_close(native, opening, rest);
+            and opening.kind == LBraceProjection -> native_raw_close(NativeRawClose {first: native, opening: opening, rest: rest});
         true -> None
     }.
 
-@pure
-native_raw_close(
-    native: ProjectionToken,
+struct NativeRawClose {
+    first: ProjectionToken,
     opening: ProjectionToken,
     rest: List[ProjectionToken],
-): Option[ProjectionMark] ->
-    case balanced_brace([opening | rest]) {
-        Some(close) -> Some(mark(NativeRawDeclarationProjection, native, close));
+}.
+
+@pure
+native_raw_close(request: NativeRawClose): Option[ProjectionMark] ->
+    let balanced = [request.opening | request.rest];
+    case balanced_brace(balanced) {
+        Some(close) ->
+            let projection = mark(NativeRawDeclarationProjection, request.first, close);
+            Some(projection);
         None -> None
     }.
 
@@ -335,14 +291,14 @@ native_raw_close(
  */
 @pure
 pub config_raw_declaration(values: List[ProjectionToken]): Option[ProjectionMark] ->
-    case significant(values) {
+    case leading_significant(values) {
         [target | rest] -> config_raw_name(target, rest);
         [] -> None
     }.
 
 @pure
 config_raw_name(target: ProjectionToken, values: List[ProjectionToken]): Option[ProjectionMark] ->
-    case values {
+    case leading_significant(values) {
         [name | rest] -> config_raw_opening(target, name, rest);
         [] -> None
     }.
@@ -353,7 +309,7 @@ config_raw_opening(
     name: ProjectionToken,
     values: List[ProjectionToken],
 ): Option[ProjectionMark] ->
-    case values {
+    case leading_significant(values) {
         [opening | rest] -> validate_config_raw(target, name, opening, rest);
         [] -> None
     }.
@@ -1028,7 +984,7 @@ scan_lambda_nested(
  */
 @pure
 pub lambda_sequence_semicolons(values: List[ProjectionToken]): List[ProjectionMark] ->
-    case significant(values) {
+    case leading_significant(values) {
         [opening | rest] -> lambda_sequence_opening(opening, rest);
         [] -> List[ProjectionMark]()
     }.
@@ -1046,7 +1002,7 @@ lambda_sequence_opening(
 @pure
 lambda_sequence_tail(tail: Option[ParenTail]): List[ProjectionMark] ->
     case tail {
-        Some(value) -> lambda_sequence_arrow(significant(value.rest));
+        Some(value) -> lambda_sequence_arrow(leading_significant(value.rest));
         None -> List[ProjectionMark]()
     }.
 
@@ -1235,7 +1191,7 @@ typed_first(first: Option[ProjectionToken], value: ProjectionToken): Option[Proj
  */
 @pure
 pub typed_lambda_patterns(values: List[ProjectionToken]): List[ProjectionMark] ->
-    case significant(values) {
+    case leading_significant(values) {
         [opening | rest] where opening.kind == LParenProjection ->
             reverse(
                 scan_typed_patterns(

@@ -464,6 +464,7 @@ pub fn catalog_from_interfaces<'a>(
     }
 
     let mut nominal_owners = BTreeMap::<String, Vec<String>>::new();
+    let mut nominal_parameters = BTreeMap::<String, Vec<String>>::new();
     for (module_name, source) in &documents {
         for line in source.lines().skip(1) {
             let fields = line.split('\t').collect::<Vec<_>>();
@@ -482,6 +483,28 @@ pub fn catalog_from_interfaces<'a>(
                 .entry(name.to_owned())
                 .or_default()
                 .push(format!("{module_name}.{name}"));
+            let canonical = if matches!(name, "Option" | "Result") {
+                name.to_owned()
+            } else {
+                format!("{module_name}.{name}")
+            };
+            let parameters = fields
+                .get(5)
+                .into_iter()
+                .flat_map(|parameters| parameters.split(','))
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            match nominal_parameters.get(&canonical) {
+                Some(previous) if previous != &parameters => diagnostics.push(format!(
+                    "nominal owner `{canonical}` has conflicting type parameters"
+                )),
+                None => {
+                    nominal_parameters.insert(canonical, parameters);
+                }
+                Some(_) => {}
+            }
         }
     }
     for owners in nominal_owners.values_mut() {
@@ -521,12 +544,16 @@ pub fn catalog_from_interfaces<'a>(
                     continue;
                 }
             };
-            let type_parameters = fields[5]
+            let constructor_type_parameters = fields[5]
                 .split(',')
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
                 .map(str::to_owned)
                 .collect::<Vec<_>>();
+            let type_parameters = nominal_parameters
+                .get(&canonical_owner)
+                .cloned()
+                .unwrap_or(constructor_type_parameters);
             let mut payload_types = Vec::new();
             let mut invalid_payload = false;
             for name in fields[6]

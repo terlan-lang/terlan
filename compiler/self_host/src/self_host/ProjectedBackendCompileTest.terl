@@ -71,9 +71,62 @@ record_field_receiver_method_reaches_backend(): Bool ->
         None -> false
     }.
 
+typed_length_call(values: List[self_host.SelfHostIrSyntax.IrInstruction]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            case value.operands {
+                [_module, "length", _argument] ->
+                    case value.operand_types {
+                        [_module_type, _name_type, Some("List[Int]")] -> true;
+                        _ -> typed_length_call(rest)
+                    };
+                ["length", _argument] ->
+                    case value.operand_types {
+                        [_name_type, Some("List[Int]")] -> true;
+                        _ -> typed_length_call(rest)
+                    };
+                _ -> typed_length_call(rest)
+            }
+    }.
+
+typed_length_call_blocks(values: List[self_host.SelfHostIrSyntax.IrBlock]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] -> typed_length_call(value.instructions) or typed_length_call_blocks(rest)
+    }.
+
+typed_length_call_functions(values: List[self_host.SelfHostIrSyntax.IrFunction]): Bool ->
+    case values {
+        [] -> false;
+        [value | rest] ->
+            typed_length_call_blocks(value.blocks) or typed_length_call_functions(rest)
+    }.
+
+@test
+pub generic_record_field_call_retains_the_declared_field_type(): Bool ->
+    let backend =
+        compile(
+            String.concat(
+                [
+                    "module demo.GenericRecordArgument.\n",
+                    "import std.collections.List.\n",
+                    "pub struct Box { values: List[Int] }.\n",
+                    "length[T](values: List[T]): Int -> 0.\n",
+                    "pub run(box: Box): Int -> length(box.values).\n",
+                ],
+            ),
+        );
+    case backend.envelope {
+        None -> false;
+        Some(envelope) ->
+            backend.diagnostics == [] and typed_length_call_functions(envelope.ir_module.functions)
+    }.
+
 @test
 pub self_test(): Bool ->
     unknown_type_blocks_backend()
         and valid_semantics_reach_backend()
         and record_field_call_argument_reaches_backend()
-        and record_field_receiver_method_reaches_backend().
+        and record_field_receiver_method_reaches_backend()
+        and generic_record_field_call_retains_the_declared_field_type().

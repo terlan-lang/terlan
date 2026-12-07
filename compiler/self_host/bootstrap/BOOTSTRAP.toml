@@ -12,15 +12,17 @@ source = "crates/terlan"
 
 [stage1]
 implementation = "terlan"
-artifact = "target/bootstrap/terlc1/terlc"
+artifact = "target/bootstrap/terlc1/bin/terlan-self-host"
 source = "compiler/self_host"
 built_by = "stage0"
+publisher = "compiler/self_host/scripts/self_host_stage_image.sh"
 
 [stage2]
 implementation = "terlan"
-artifact = "target/bootstrap/terlc2/terlc"
+artifact = "target/bootstrap/terlc2/bin/terlan-self-host"
 source = "compiler/self_host"
 built_by = "stage1"
+publisher = "compiler/self_host/scripts/self_host_stage_image.sh"
 
 [comparison]
 schema = "terlan.self-host.bootstrap-comparison.v1"

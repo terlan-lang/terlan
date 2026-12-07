@@ -160,10 +160,12 @@ fn qualify_typescript_imports(module: &mut CoreModule, path: Option<&std::path::
         ty: &mut CoreType,
         current: &str,
         option_names: &std::collections::HashSet<String>,
-        js_string_names: &std::collections::HashSet<String>,
-        js_number_names: &std::collections::HashSet<String>,
         imports: &mut BTreeMap<String, String>,
     ) {
+        if let Some(value) = ty.js_string_literal() {
+            *ty = CoreType::AtomLiteral(value.into());
+            return;
+        }
         // Native options cross the JS boundary as their tagged runtime values.
         if let CoreType::Apply { constructor, args } = ty {
             if option_names.contains(constructor) && args.len() == 1 {
@@ -185,8 +187,8 @@ fn qualify_typescript_imports(module: &mut CoreModule, path: Option<&std::path::
             }
         }
         match ty {
-            CoreType::Named(name) if js_number_names.contains(name) => *ty = CoreType::Number,
-            CoreType::Named(name) if js_string_names.contains(name) => *ty = CoreType::String,
+            CoreType::Named(name) if name == "std.js.Number.JsNumber" => *ty = CoreType::Number,
+            CoreType::Named(name) if name == "std.js.String.JsString" => *ty = CoreType::String,
             CoreType::Named(name) if name == "std.core.Unit.Unit" => *name = "Unit".into(),
             CoreType::Named(name) if name == "std.js.Promise.Promise" => *name = "Promise".into(),
             CoreType::Named(name) if name.contains('.') => {
@@ -203,71 +205,29 @@ fn qualify_typescript_imports(module: &mut CoreModule, path: Option<&std::path::
             }
             CoreType::Apply { constructor, args } => {
                 let mut name = CoreType::Named(constructor.clone());
-                rewrite(
-                    &mut name,
-                    current,
-                    option_names,
-                    js_string_names,
-                    js_number_names,
-                    imports,
-                );
+                rewrite(&mut name, current, option_names, imports);
                 if let CoreType::Named(name) = name {
                     *constructor = name;
                 }
                 for argument in args {
-                    rewrite(
-                        argument,
-                        current,
-                        option_names,
-                        js_string_names,
-                        js_number_names,
-                        imports,
-                    );
+                    rewrite(argument, current, option_names, imports);
                 }
             }
             CoreType::Union(args) => {
                 for argument in args {
-                    rewrite(
-                        argument,
-                        current,
-                        option_names,
-                        js_string_names,
-                        js_number_names,
-                        imports,
-                    );
+                    rewrite(argument, current, option_names, imports);
                 }
             }
-            CoreType::List(item) => rewrite(
-                item,
-                current,
-                option_names,
-                js_string_names,
-                js_number_names,
-                imports,
-            ),
+            CoreType::List(item) => rewrite(item, current, option_names, imports),
             CoreType::Tuple(items) => {
                 for item in items {
                     let (CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. }) = item;
-                    rewrite(
-                        ty,
-                        current,
-                        option_names,
-                        js_string_names,
-                        js_number_names,
-                        imports,
-                    );
+                    rewrite(ty, current, option_names, imports);
                 }
             }
             CoreType::Struct { fields, .. } => {
                 for field in fields {
-                    rewrite(
-                        &mut field.ty,
-                        current,
-                        option_names,
-                        js_string_names,
-                        js_number_names,
-                        imports,
-                    );
+                    rewrite(&mut field.ty, current, option_names, imports);
                 }
             }
             CoreType::Arrow {
@@ -275,23 +235,9 @@ fn qualify_typescript_imports(module: &mut CoreModule, path: Option<&std::path::
                 return_type,
             } => {
                 for parameter in params {
-                    rewrite(
-                        parameter,
-                        current,
-                        option_names,
-                        js_string_names,
-                        js_number_names,
-                        imports,
-                    );
+                    rewrite(parameter, current, option_names, imports);
                 }
-                rewrite(
-                    return_type,
-                    current,
-                    option_names,
-                    js_string_names,
-                    js_number_names,
-                    imports,
-                );
+                rewrite(return_type, current, option_names, imports);
             }
             _ => {}
         }
@@ -315,26 +261,6 @@ fn qualify_typescript_imports(module: &mut CoreModule, path: Option<&std::path::
             }
         }
     }
-    let mut js_string_names = ["std.js.String.JsString".to_string()]
-        .into_iter()
-        .collect::<std::collections::HashSet<_>>();
-    if module
-        .imports
-        .iter()
-        .any(|import| import.module == "std.js.String")
-    {
-        js_string_names.insert("JsString".into());
-    }
-    let mut js_number_names = ["std.js.Number.JsNumber".to_string()]
-        .into_iter()
-        .collect::<std::collections::HashSet<_>>();
-    if module
-        .imports
-        .iter()
-        .any(|import| import.module == "std.js.Number")
-    {
-        js_number_names.insert("JsNumber".into());
-    }
     let mut imports = BTreeMap::new();
     for declaration in module
         .types
@@ -342,14 +268,7 @@ fn qualify_typescript_imports(module: &mut CoreModule, path: Option<&std::path::
         .filter(|decl| matches!(decl.visibility, CoreVisibility::Public))
     {
         if let Some(ty) = &mut declaration.core_body {
-            rewrite(
-                ty,
-                &module.module,
-                &option_names,
-                &js_string_names,
-                &js_number_names,
-                &mut imports,
-            );
+            rewrite(ty, &module.module, &option_names, &mut imports);
         }
     }
     for function in module
@@ -359,25 +278,11 @@ fn qualify_typescript_imports(module: &mut CoreModule, path: Option<&std::path::
     {
         for parameter in &mut function.params {
             if let Some(ty) = &mut parameter.core_ty {
-                rewrite(
-                    ty,
-                    &module.module,
-                    &option_names,
-                    &js_string_names,
-                    &js_number_names,
-                    &mut imports,
-                );
+                rewrite(ty, &module.module, &option_names, &mut imports);
             }
         }
         if let Some(ty) = &mut function.core_return_type {
-            rewrite(
-                ty,
-                &module.module,
-                &option_names,
-                &js_string_names,
-                &js_number_names,
-                &mut imports,
-            );
+            rewrite(ty, &module.module, &option_names, &mut imports);
         }
     }
     let directory = module.module.split('.').collect::<Vec<_>>();
@@ -498,6 +403,9 @@ fn typescript_generic_params(params: &[String]) -> String {
 ///   TypeScript declarations without assuming a runtime-specific JS layout
 ///   beyond tuples/lists/struct-like field objects.
 fn core_type_to_typescript(ty: &CoreType) -> String {
+    if let Some(value) = ty.js_string_literal() {
+        return typescript_string_literal(value);
+    }
     match ty {
         CoreType::Int | CoreType::Float | CoreType::Number => "number".to_string(),
         CoreType::String | CoreType::Binary => "string".to_string(),

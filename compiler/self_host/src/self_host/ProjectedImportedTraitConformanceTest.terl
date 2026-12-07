@@ -1,32 +1,43 @@
-/** Imported trait contract conformance through interface v3. */
+/**
+ * Imported trait contract conformance through interface v3.
+ */
 module self_host.ProjectedImportedTraitConformanceTest.
 
-import self_host.CanonicalLexer.
 import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
-import self_host.ProjectedFrontend.
-import self_host.ProjectedSemanticAnalysis.
-import self_host.Syntax.{MethodDeclaration, SyntaxSpan, TraitDeclaration}.
+import self_host.Syntax.{ConstantDeclaration, MethodDeclaration, SyntaxSpan, TraitDeclaration}.
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedSemanticAnalysis}.
 import std.core.Option.{None, Some}.
 import std.core.String.
 
-named_interface(): ModuleInterface -> ModuleInterface(
-    "terlan.self-host.interface/v4",
-    "library.Named",
-    [
-        ExportedSymbol("Named", -1, TraitDeclaration, None, false, ["Value"], [], None, SyntaxSpan(0, 0)),
-        ExportedSymbol(
-            "name",
-            1,
-            MethodDeclaration,
-            Some("Named"),
-            false,
-            ["Value"],
-            [Some("Value")],
-            Some("String"),
-            SyntaxSpan(0, 0),
-        ),
-    ],
-).
+named_interface(): ModuleInterface ->
+    ModuleInterface(
+        "terlan.self-host.interface/v4",
+        "library.Named",
+        [
+            ExportedSymbol(
+                "Named",
+                -1,
+                TraitDeclaration,
+                None,
+                false,
+                ["Value"],
+                [],
+                None,
+                SyntaxSpan(0, 0),
+            ),
+            ExportedSymbol(
+                "name",
+                1,
+                MethodDeclaration,
+                Some("Named"),
+                false,
+                ["Value"],
+                [Some("Value")],
+                Some("String"),
+                SyntaxSpan(0, 0),
+            ),
+        ],
+    ).
 
 analyze(source: String): self_host.ProjectedSemanticSyntax.ProjectedSemanticModule ->
     let lexed = CanonicalLexer.lex(source);
@@ -36,40 +47,108 @@ analyze(source: String): self_host.ProjectedSemanticSyntax.ProjectedSemanticModu
         [named_interface()],
     ).
 
+@test
 matching_imported_impl_passes(): Bool ->
-    analyze(String.concat([
-        "module test.NamedUser.\n",
-        "import library.Named.{Named}.\n",
-        "pub struct User { name: String }.\n",
-        "impl Named[User] for User { name(value: User): String -> value.name. }.\n",
-    ])).expression_typecheck.valid.
+    analyze(
+    String.concat(
+        [
+            "module test.NamedUser.\n",
+            "import library.Named.{Named}.\n",
+            "pub struct User { name: String }.\n",
+            "impl Named[User] for User { name(value: User): String -> value.name. }.\n",
+        ],
+    ),
+).expression_typecheck.valid.
 
+@test
 missing_imported_method_fails(): Bool ->
-    not analyze(String.concat([
-        "module test.MissingNamedUser.\n",
-        "import library.Named.{Named}.\n",
-        "pub struct User { name: String }.\n",
-        "impl Named[User] for User { }.\n",
-    ])).expression_typecheck.valid.
+    not analyze(
+    String.concat(
+        [
+            "module test.MissingNamedUser.\n",
+            "import library.Named.{Named}.\n",
+            "pub struct User { name: String }.\n",
+            "impl Named[User] for User { }.\n",
+        ],
+    ),
+).expression_typecheck.valid.
 
+@test
 wrong_imported_signature_fails(): Bool ->
-    not analyze(String.concat([
-        "module test.WrongNamedUser.\n",
-        "import library.Named.{Named}.\n",
-        "pub struct User { name: String }.\n",
-        "impl Named[User] for User { name(value: User, extra: Int): String -> value.name. }.\n",
-    ])).expression_typecheck.valid.
+    not analyze(
+    String.concat(
+        [
+            "module test.WrongNamedUser.\n",
+            "import library.Named.{Named}.\n",
+            "pub struct User { name: String }.\n",
+            "impl Named[User] for User { name(value: User, extra: Int): String -> value.name. }.\n",
+        ],
+    ),
+).expression_typecheck.valid.
 
+@test
 wrong_imported_trait_arity_fails(): Bool ->
-    not analyze(String.concat([
-        "module test.WrongTraitArity.\n",
-        "import library.Named.{Named}.\n",
-        "pub struct User { name: String }.\n",
-        "impl Named for User { name(value: User): String -> value.name. }.\n",
-    ])).expression_typecheck.valid.
+    not analyze(
+    String.concat(
+        [
+            "module test.WrongTraitArity.\n",
+            "import library.Named.{Named}.\n",
+            "pub struct User { name: String }.\n",
+            "impl Named for User { name(value: User): String -> value.name. }.\n",
+        ],
+    ),
+).expression_typecheck.valid.
+
+@test
+qualified_imported_trait_constant_is_checked(): Bool ->
+    let source =
+        String.concat(
+            [
+                "module test.QualifiedUser.\n",
+                "import library.Qualified.\n",
+                "pub struct User { name: String }.\n",
+                "impl Qualified.Qualified[User] for User { const ZERO: Int = 0. }.\n",
+            ],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    let interface =
+        ModuleInterface(
+            "terlan.self-host.interface/v7",
+            "library.Qualified",
+            [
+                ExportedSymbol(
+                    "Qualified",
+                    -1,
+                    TraitDeclaration,
+                    None,
+                    false,
+                    ["Value"],
+                    [],
+                    None,
+                    SyntaxSpan(0, 0),
+                ),
+                ExportedSymbol(
+                    "ZERO",
+                    0,
+                    ConstantDeclaration,
+                    Some("Qualified"),
+                    false,
+                    ["Value"],
+                    [],
+                    Some("Int"),
+                    SyntaxSpan(0, 0),
+                ),
+            ],
+        );
+    ProjectedSemanticAnalysis.analyze_with_interfaces(
+    ProjectedFrontend.compile(source, lexed.tokens),
+    ["Qualified", "library.Qualified.Qualified"],
+    [interface],
+).expression_typecheck.valid.
 
 pub self_test(): Bool ->
     matching_imported_impl_passes()
         and missing_imported_method_fails()
         and wrong_imported_signature_fails()
-        and wrong_imported_trait_arity_fails().
+        and wrong_imported_trait_arity_fails()
+        and qualified_imported_trait_constant_is_checked().

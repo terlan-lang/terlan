@@ -2,16 +2,19 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-IMAGE="${TERLAN_SELF_HOST_SEMANTIC_IMAGE:-$ROOT/target/quality/self-host-phase3-image-21/bin/terlan-self-host-semantic-evidence}"
-OUTPUT="${TERLAN_SELF_HOST_PHASE3_EVIDENCE:-$ROOT/target/quality/self-host-phase3-evidence-21}/semantic"
-RUST_ORACLE="$ROOT/target/debug/terlan-semantic-oracle"
+IMAGE="${TERLAN_SELF_HOST_SEMANTIC_IMAGE:-$ROOT/target/quality/self-host/bin/terlan-self-host-semantic-evidence}"
+OUTPUT="${TERLAN_SELF_HOST_PHASE3_EVIDENCE:-$ROOT/target/quality/self-host/evidence/phase3}/semantic"
+RUST_ORACLE="${TERLAN_SELF_HOST_SEMANTIC_ORACLE:-$ROOT/target/debug/terlan-semantic-oracle}"
 
 [[ -x "$IMAGE" ]] || {
     echo "retained Phase 3 semantic image is missing: $IMAGE" >&2
     exit 2
 }
+[[ -x "$RUST_ORACLE" ]] || {
+    echo "current semantic oracle is missing: $RUST_ORACLE" >&2
+    exit 2
+}
 
-cargo build --quiet -p terlan --bin terlan-semantic-oracle
 mkdir -p "$OUTPUT"
 count=0
 

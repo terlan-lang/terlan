@@ -1,0 +1,592 @@
+/**
+ * Infers concrete homogeneous list and list-cons expression types.
+ */
+module self_host.ProjectedListTypeMerge.
+
+import self_host.ProjectedBodySyntax.{ProjectedBodies, ProjectedBody}.
+import self_host.ProjectedCallableSyntax.CallableResolution.
+import self_host.ProjectedCallableTypeMerge.
+import self_host.ProjectedExpressionSupportIrPlan.node_size.
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
+import std.collections.{List, Map}.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Int, String, Unit}.
+
+struct ElementRef {
+    node_id: Int,
+    byte_offset: Int,
+}.
+
+constructor ElementRef {
+    (node_id: Int, byte_offset: Int): ElementRef ->
+        ElementRef {node_id: node_id, byte_offset: byte_offset}
+}.
+
+struct ListSite {
+    node_id: Int,
+    byte_offset: Int,
+    kind: String,
+    elements: List[ElementRef],
+    tail: Option[ElementRef],
+}.
+
+pub struct ListPlan {
+    sites: List[ListSite],
+}.
+
+constructor ListPlan {
+    (sites: List[ListSite]): ListPlan ->
+        ListPlan {sites: sites}
+}.
+
+constructor ListSite {
+    (node_id: Int, byte_offset: Int, kind: String, elements: List[ElementRef], tail: Option[ElementRef]): ListSite ->
+        ListSite {
+            node_id: node_id,
+            byte_offset: byte_offset,
+            kind: kind,
+            elements: elements,
+            tail: tail,
+        }
+}.
+
+struct ListScan {
+    next_id: Int,
+    sites: List[ListSite],
+}.
+
+constructor ListScan {
+    (next_id: Int, sites: List[ListSite]): ListScan ->
+        ListScan {next_id: next_id, sites: sites}
+}.
+
+append[T](left: List[T], right: List[T]): List[T] ->
+    case left {
+        [] -> right;
+        [value | rest] -> [value | append(rest, right)]
+    }.
+
+reverse_at[T](values: List[T], output: List[T]): List[T] ->
+    case values {
+        [] -> output;
+        [value | rest] -> reverse_at(rest, [value | output])
+    }.
+
+reverse[T](values: List[T]): List[T] ->
+    reverse_at(values, List[T]()).
+
+size[T](values: List[T]): Int ->
+    case values {
+        [] -> 0;
+        [_ | rest] -> 1 + size(rest)
+    }.
+
+element_refs(values: List[ProjectedExpressionNode], node_id: Int): List[ElementRef] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            [ElementRef(node_id, value.start_byte) | element_refs(rest, node_id + node_size(value))]
+    }.
+
+list_elements(value: ProjectedExpressionNode, node_id: Int): List[ElementRef] ->
+    case value.children {
+        [sequence] where sequence.kind == "sequence" ->
+            element_refs(sequence.children, node_id + 2);
+        values -> element_refs(values, node_id + 1)
+    }.
+
+list_site(value: ProjectedExpressionNode, node_id: Int): Option[ListSite] ->
+    if {
+        value.kind == "list" -> Some(ListSite(node_id, value.start_byte, value.kind, list_elements(value, node_id), None));
+        value.kind == "list-cons" -> case value.children {
+            [head, tail] ->
+                Some(
+                    ListSite(
+                        node_id,
+                        value.start_byte,
+                        value.kind,
+                        [ElementRef(node_id + 1, head.start_byte)],
+                        Some(ElementRef(node_id + 1 + node_size(head), tail.start_byte)),
+                    ),
+                );
+            _ -> None
+        };
+        true -> None
+    }.
+
+scan_children_at(
+    values: List[ProjectedExpressionNode],
+    next_id: Int,
+    output: List[ListSite],
+): ListScan ->
+    case values {
+        [] -> ListScan(next_id, output);
+        [value | rest] ->
+            let current = scan_node_at(value, next_id, output);
+            scan_children_at(rest, current.next_id, current.sites)
+    }.
+
+scan_node_at(value: ProjectedExpressionNode, node_id: Int, output: List[ListSite]): ListScan ->
+    let current =
+        case list_site(value, node_id) {
+            None -> output;
+            Some(site) -> [site | output]
+        };
+    scan_children_at(value.children, node_id + 1, current).
+
+scan_node(value: ProjectedExpressionNode, node_id: Int): ListScan ->
+    let scanned = scan_node_at(value, node_id, List[ListSite]());
+    ListScan(scanned.next_id, reverse(scanned.sites)).
+
+body_scan_at(values: List[ProjectedBody], next_id: Int, output: List[ListSite]): ListScan ->
+    case values {
+        [] -> ListScan(next_id, output);
+        [value | rest] ->
+            case value.expression.node {
+                None -> body_scan_at(rest, next_id, output);
+                Some(node) ->
+                    let current = scan_node_at(node, next_id, output);
+                    body_scan_at(rest, current.next_id, current.sites)
+            }
+    }.
+
+body_scan(values: List[ProjectedBody], next_id: Int): ListScan ->
+    let scanned = body_scan_at(values, next_id, List[ListSite]());
+    ListScan(scanned.next_id, reverse(scanned.sites)).
+
+body_sites(values: List[ProjectedBody]): List[ListSite] ->
+    body_scan(values, 0).sites.
+
+known_type(value: Option[String]): Option[String] ->
+    case value {
+        Some(name) where name != "" and name != "_" -> Some(name);
+        _ -> None
+    }.
+
+index_fact_types(
+    values: List[InferredTypeFact],
+    by_node: Map[Int, String],
+    by_offset: Map[Int, String],
+): FactIndex ->
+    case values {
+        [] -> FactIndex(by_node, by_offset);
+        [value | rest] ->
+            case known_type(value.type_name) {
+                Some(name) ->
+                    let _node = by_node.put(value.node_id, name);
+                    let _offset = by_offset.put(value.byte_offset, name);
+                    index_fact_types(rest, by_node, by_offset);
+                None -> index_fact_types(rest, by_node, by_offset)
+            }
+    }.
+
+struct FactIndex {
+    by_node: Map[Int, String],
+    by_offset: Map[Int, String],
+}.
+
+constructor FactIndex {
+    (by_node: Map[Int, String], by_offset: Map[Int, String]): FactIndex ->
+        FactIndex {by_node: by_node, by_offset: by_offset}
+}.
+
+fact_index(values: List[InferredTypeFact]): FactIndex ->
+    index_fact_types(values, Map[Int, String](), Map[Int, String]()).
+
+list_element_type(value: String): Option[String] ->
+    let length = value.byte_size();
+    if {
+        length >= 6 and value.utf8_slice(0, 5) == "List[" and value.utf8_slice(length - 1, 1) == "]" -> Some(value.utf8_slice(5, length - 6));
+        true -> None
+    }.
+
+indexed_type(node_id: Int, byte_offset: Int, facts: FactIndex): Option[String] ->
+    case facts.by_node.get(node_id) {
+        Some(type_name) -> Some(type_name);
+        None -> facts.by_offset.get(byte_offset)
+    }.
+
+element_type(value: ElementRef, facts: FactIndex): Option[String] ->
+    indexed_type(value.node_id, value.byte_offset, facts).
+
+first_known_type(values: List[ElementRef], facts: FactIndex): Option[String] ->
+    case values {
+        [] -> None;
+        [value | rest] ->
+            case element_type(value, facts) {
+                Some(type_name) -> Some(type_name);
+                None -> first_known_type(rest, facts)
+            }
+    }.
+
+all_known_type(values: List[ElementRef], expected: String, facts: FactIndex): Bool ->
+    case values {
+        [] -> true;
+        [value | rest] ->
+            case element_type(value, facts) {
+                Some(actual) ->
+                    compatible_type(actual, expected) and all_known_type(rest, expected, facts);
+                None -> all_known_type(rest, expected, facts)
+            }
+    }.
+
+type_base(value: String): String ->
+    case String.split(value, "[") {
+        [] -> value;
+        [base | _rest] -> base
+    }.
+
+compatible_type(left: String, right: String): Bool ->
+    left == right
+        or type_base(left) == type_base(right)
+    and (not String.contains(left, "[") or not String.contains(right, "[")).
+
+existing_list_type(site: ListSite, facts: FactIndex): Option[String] ->
+    when {
+        Some(existing) <- indexed_type(site.node_id, site.byte_offset, facts);
+        Some(_) <- list_element_type(existing)
+    } else {
+        _ -> None
+    };
+    Some(existing).
+
+literal_type(site: ListSite, facts: FactIndex): Option[String] ->
+    case existing_list_type(site, facts) {
+        Some(existing) ->
+            case list_element_type(existing) {
+                Some(expected) ->
+                    if {
+                        all_known_type(site.elements, expected, facts) -> Some(existing);
+                        true -> None
+                    };
+                None -> None
+            };
+        None ->
+            case first_known_type(site.elements, facts) {
+                None -> None;
+                Some(element_type) ->
+                    if {
+                        all_known_type(site.elements, element_type, facts) -> Some(String.concat(["List[", element_type, "]"]));
+                        true -> None
+                    }
+            }
+    }.
+
+tail_type(site: ListSite, facts: FactIndex): Option[String] ->
+    case site.tail {
+        None -> None;
+        Some(tail) -> element_type(tail, facts)
+    }.
+
+cons_compatible(site: ListSite, expected: String, facts: FactIndex): Bool ->
+    let heads_match = all_known_type(site.elements, expected, facts);
+    let tail_matches =
+        case tail_type(site, facts) {
+            None -> true;
+            Some(actual) ->
+                case list_element_type(actual) {
+                    Some(element) -> compatible_type(element, expected);
+                    None -> false
+                }
+        };
+    heads_match and tail_matches.
+
+tail_element_type(site: ListSite, facts: FactIndex): Option[String] ->
+    case tail_type(site, facts) {
+        Some(actual) -> list_element_type(actual);
+        None -> None
+    }.
+
+cons_type(site: ListSite, facts: FactIndex): Option[String] ->
+    case existing_list_type(site, facts) {
+        Some(existing) ->
+            case list_element_type(existing) {
+                Some(expected) where cons_compatible(site, expected, facts) -> Some(existing);
+                _ -> None
+            };
+        None ->
+            case tail_element_type(site, facts) {
+                Some(tail_element) ->
+                    if {
+                        cons_compatible(site, tail_element, facts) -> Some(String.concat(["List[", tail_element, "]"]));
+                        true -> None
+                    };
+                None ->
+                    case first_known_type(site.elements, facts) {
+                        Some(head_type) ->
+                            if {
+                                cons_compatible(site, head_type, facts) -> Some(String.concat(["List[", head_type, "]"]));
+                                true -> None
+                            };
+                        None -> None
+                    }
+            }
+    }.
+
+inferred_type(site: ListSite, facts: FactIndex): Option[String] ->
+    if {
+        site.kind == "list-cons" -> cons_type(site, facts);
+        true -> literal_type(site, facts)
+    }.
+
+scalar_type(value: String): Bool ->
+    value == "Atom" or value == "Bool" or value == "Float" or value == "Int" or value == "String".
+
+scalar_element_evidence(value: ListSite, facts: FactIndex, fallback: FactIndex): Bool ->
+    case first_known_type(value.elements, facts) {
+        Some(name) -> scalar_type(name);
+        None ->
+            case first_known_type(value.elements, fallback) {
+                Some(name) -> scalar_type(name);
+                None -> false
+            }
+    }.
+
+put_root_type(site: ListSite, type_name: String, facts: FactIndex): FactIndex ->
+    let nodes = facts.by_node;
+    let offsets = facts.by_offset;
+    let _node = nodes.put(site.node_id, type_name);
+    let _offset = offsets.put(site.byte_offset, type_name);
+    FactIndex(nodes, offsets).
+
+put_expected_type(value: ElementRef, type_name: String, facts: FactIndex): FactIndex ->
+    case indexed_type(value.node_id, value.byte_offset, facts) {
+        Some(existing) ->
+            if {
+                compatible_type(existing, type_name)
+                    and not String.contains(existing, "[")
+                    and String.contains(type_name, "[") -> let nodes = facts.by_node;
+                let offsets = facts.by_offset;
+                let _node = nodes.put(value.node_id, type_name);
+                let _offset = offsets.put(value.byte_offset, type_name);
+                FactIndex(nodes, offsets);
+                true -> facts
+            };
+        None ->
+            let nodes = facts.by_node;
+            let offsets = facts.by_offset;
+            let _node = nodes.put(value.node_id, type_name);
+            let _offset = offsets.put(value.byte_offset, type_name);
+            FactIndex(nodes, offsets)
+    }.
+
+put_expected_elements(values: List[ElementRef], type_name: String, facts: FactIndex): FactIndex ->
+    case values {
+        [] -> facts;
+        [value | rest] ->
+            put_expected_elements(rest, type_name, put_expected_type(value, type_name, facts))
+    }.
+
+put_site_expectations(site: ListSite, type_name: String, facts: FactIndex): FactIndex ->
+    case list_element_type(type_name) {
+        None -> facts;
+        Some(element_type) ->
+            let elements = put_expected_elements(site.elements, element_type, facts);
+            case site.tail {
+                None -> elements;
+                Some(tail) -> put_expected_type(tail, type_name, elements)
+            }
+    }.
+
+infer_site_roots(values: List[ListSite], facts: FactIndex): FactIndex ->
+    case values {
+        [] -> facts;
+        [value | rest] ->
+            case inferred_type(value, facts) {
+                None -> infer_site_roots(rest, facts);
+                Some(type_name) -> infer_site_roots(rest, put_root_type(value, type_name, facts))
+            }
+    }.
+
+propagate_site_expectations(values: List[ListSite], facts: FactIndex): FactIndex ->
+    case values {
+        [] -> facts;
+        [value | rest] ->
+            case inferred_type(value, facts) {
+                None -> propagate_site_expectations(rest, facts);
+                Some(type_name) ->
+                    let rooted = put_root_type(value, type_name, facts);
+                    propagate_site_expectations(
+                        rest,
+                        put_site_expectations(value, type_name, rooted),
+                    )
+            }
+    }.
+
+expected_type(
+    value: InferredTypeFact,
+    by_node: Map[Int, String],
+    by_offset: Map[Int, String],
+): Option[String] ->
+    case by_node.get(value.node_id) {
+        Some(type_name) -> Some(type_name);
+        None -> by_offset.get(value.byte_offset)
+    }.
+
+merge_fact(
+    value: InferredTypeFact,
+    root_nodes: Map[Int, String],
+    root_offsets: Map[Int, String],
+    child_nodes: Map[Int, String],
+    child_offsets: Map[Int, String],
+): InferredTypeFact ->
+    case expected_type(value, root_nodes, root_offsets) {
+        Some(type_name) -> InferredTypeFact(value.node_id, Some(type_name), value.byte_offset);
+        None ->
+            when {
+                None <- known_type(value.type_name);
+                Some(type_name) <- expected_type(value, child_nodes, child_offsets)
+            } else {
+                _ -> value
+            };
+            InferredTypeFact(value.node_id, Some(type_name), value.byte_offset)
+    }.
+
+merge_facts(
+    values: List[InferredTypeFact],
+    root_nodes: Map[Int, String],
+    root_offsets: Map[Int, String],
+    child_nodes: Map[Int, String],
+    child_offsets: Map[Int, String],
+): List[InferredTypeFact] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            [merge_fact(value, root_nodes, root_offsets, child_nodes, child_offsets) | merge_facts(rest, root_nodes, root_offsets, child_nodes, child_offsets)]
+    }.
+
+converge_facts(facts: List[InferredTypeFact], sites: List[ListSite]): List[InferredTypeFact] ->
+    let resolved = propagate_site_expectations(sites, infer_site_roots(reverse(sites), fact_index(facts)));
+    merge_facts(facts, resolved.by_node, resolved.by_offset, Map[Int, String](), Map[Int, String]()).
+
+site_diagnostic(
+    value: ListSite,
+    facts: FactIndex,
+    fallback: FactIndex,
+): Option[TypeConstraintDiagnostic] ->
+    if {
+        value.elements == [] and value.tail == None -> None;
+        existing_list_type(value, facts) == None
+            and existing_list_type(value, fallback) == None
+            and inferred_type(value, facts) == None
+            and inferred_type(value, fallback) == None
+            and scalar_element_evidence(value, facts, fallback)
+            and (first_known_type(value.elements, facts) != None
+    or tail_type(value, facts) != None
+    or first_known_type(value.elements, fallback) != None
+    or tail_type(value, fallback) != None) -> Some(
+            TypeConstraintDiagnostic(
+                "heterogeneous-list",
+                "list elements and cons tail must have one element type",
+                value.byte_offset,
+            ),
+        );
+        true -> None
+    }.
+
+site_diagnostics(
+    values: List[ListSite],
+    facts: FactIndex,
+    fallback: FactIndex,
+): List[TypeConstraintDiagnostic] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            case site_diagnostic(value, facts, fallback) {
+                None -> site_diagnostics(rest, facts, fallback);
+                Some(diagnostic) -> [diagnostic | site_diagnostics(rest, facts, fallback)]
+            }
+    }.
+
+index_site_offsets(values: List[ListSite], offsets: Map[Int, Bool]): Map[Int, Bool] ->
+    case values {
+        [] -> offsets;
+        [value | rest] ->
+            let _offset = offsets.put(value.byte_offset, true);
+            index_site_offsets(rest, offsets)
+    }.
+
+deferred_list_diagnostic(value: TypeConstraintDiagnostic): Bool ->
+    value.code == "unknown-type-constraint"
+        or value.code == "unresolved-list-element"
+        or value.code == "heterogeneous-list".
+
+without_deferred_diagnostics(
+    values: List[TypeConstraintDiagnostic],
+    site_offsets: Map[Int, Bool],
+): List[TypeConstraintDiagnostic] ->
+    case values {
+        [] -> [];
+        [value | rest] ->
+            if {
+                deferred_list_diagnostic(value) and site_offsets.get(value.byte_offset) != None -> without_deferred_diagnostics(rest, site_offsets);
+                true -> [value | without_deferred_diagnostics(rest, site_offsets)]
+            }
+    }.
+
+merge_sites(value: TypeConstraintResolution, sites: List[ListSite]): TypeConstraintResolution ->
+    let initial_facts = fact_index(value.facts);
+    let facts = converge_facts(value.facts, sites);
+    TypeConstraintResolution(
+        facts,
+        append(
+            without_deferred_diagnostics(
+                value.diagnostics,
+                index_site_offsets(sites, Map[Int, Bool]()),
+            ),
+            site_diagnostics(
+                sites,
+                FactIndex(initial_facts.by_node, Map[Int, String]()),
+                FactIndex(Map[Int, String](), initial_facts.by_offset),
+            ),
+        ),
+    ).
+
+pub merge_expression(
+    value: TypeConstraintResolution,
+    expression: ProjectedExpressionNode,
+): TypeConstraintResolution ->
+    merge_sites(value, scan_node(expression, 0).sites).
+
+pub merge_types(bodies: ProjectedBodies, value: TypeConstraintResolution): TypeConstraintResolution ->
+    merge_sites(value, body_sites(bodies.values)).
+
+/**
+ * Indexes list sites once for repeated callable/list convergence.
+ */
+pub plan(bodies: ProjectedBodies): ListPlan ->
+    ListPlan(body_sites(bodies.values)).
+
+merge_callable_types_at(
+    sites: List[ListSite],
+    value: TypeConstraintResolution,
+    callables: CallableResolution,
+    remaining: Int,
+): TypeConstraintResolution ->
+    let listed = merge_sites(value, sites);
+    let merged = ProjectedCallableTypeMerge.merge(listed, callables);
+    if {
+        remaining <= 0 or merged.facts == value.facts -> merged;
+        true -> merge_callable_types_at(sites, merged, callables, remaining - 1)
+    }.
+
+/**
+ * Converges callable and list facts using a previously indexed site plan.
+ */
+pub merge_callable_types_plan(
+    plan: ListPlan,
+    value: TypeConstraintResolution,
+    callables: CallableResolution,
+): TypeConstraintResolution ->
+    merge_callable_types_at(plan.sites, value, callables, size(plan.sites) + 1).
+
+/**
+ * Converges callable and homogeneous-list facts while scanning list sites once.
+ */
+pub merge_callable_types(
+    bodies: ProjectedBodies,
+    value: TypeConstraintResolution,
+    callables: CallableResolution,
+): TypeConstraintResolution ->
+    merge_callable_types_plan(plan(bodies), value, callables).
