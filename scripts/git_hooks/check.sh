@@ -1303,6 +1303,16 @@ while IFS= read -r lane; do
   esac
 done < "$plan"
 
+# Revision-scoped project caches are safe only for one admitted compiler input.
+# Bound their accumulated disk use through the typed filesystem owner while
+# preserving named shared caches and a grace period for concurrent writers.
+if [[ -d "$CARGO_TARGET_DIR/terlan-cache" ]]; then
+  ensure_native_test_companions
+  TERLAN_VALIDATION_CACHE_RETENTION_ROOT="$CARGO_TARGET_DIR/terlan-cache" \
+    "$terlc" --cache-dir "$CARGO_TARGET_DIR/validation-cache-retention" \
+    test scripts/self_validation/ValidationCacheRetentionTest.terl
+fi
+
 if [[ "$workspace_lane_selected" == true ]]; then
   echo 'pre-commit: terminal Cargo artifact retention'
   make --no-print-directory rust-artifact-retention-check
