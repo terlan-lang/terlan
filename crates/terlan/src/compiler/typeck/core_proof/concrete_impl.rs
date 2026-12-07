@@ -31,7 +31,8 @@ pub(crate) fn core_syntax_concrete_impl_functions(
         if !generic_params.is_empty() {
             continue;
         }
-        let Some(type_args) = trait_type_arguments(&trait_ref.text, &type_refs) else {
+        let Some(type_args) = trait_type_arguments(&trait_ref.text, &type_refs, generic_params)
+        else {
             continue;
         };
         let head = trait_ref.text.split('[').next().unwrap_or_default().trim();
@@ -133,9 +134,14 @@ pub(crate) fn rewrite_concrete_trait_calls(
     for function in functions {
         for clause in &mut function.clauses {
             if let Some(guard) = &mut clause.guard {
-                rewrite_trait_summary(guard, &traits, &type_refs);
+                rewrite_trait_summary(guard, &traits, &type_refs, &function.generic_params);
             }
-            rewrite_trait_summary(&mut clause.body, &traits, &type_refs);
+            rewrite_trait_summary(
+                &mut clause.body,
+                &traits,
+                &type_refs,
+                &function.generic_params,
+            );
         }
     }
 }
@@ -152,9 +158,15 @@ fn trait_type_refs(resolved: &ResolvedModule) -> HashMap<String, String> {
     refs
 }
 
-fn trait_type_arguments(reference: &str, refs: &HashMap<String, String>) -> Option<Vec<CoreType>> {
-    match core_type_from_text(&crate::terlan_hir::qualify_syntax_type_text(
-        reference, refs,
+fn trait_type_arguments(
+    reference: &str,
+    refs: &HashMap<String, String>,
+    generic_params: &[String],
+) -> Option<Vec<CoreType>> {
+    match core_type_from_text(&crate::terlan_hir::qualify_syntax_type_text_with_binders(
+        reference,
+        refs,
+        generic_params,
     ))? {
         CoreType::Apply { args, .. } => Some(args),
         CoreType::Named(_) => Some(Vec::new()),
@@ -166,6 +178,7 @@ fn rewrite_trait_summary(
     summary: &mut CoreExprSummary,
     traits: &HashMap<String, String>,
     refs: &HashMap<String, String>,
+    generic_params: &[String],
 ) {
     if let Some(expr) = &mut summary.core_expr {
         let mut changed = false;
@@ -183,7 +196,7 @@ fn rewrite_trait_summary(
             let Some(trait_name) = traits.get(head) else {
                 return;
             };
-            let Some(instance_args) = trait_type_arguments(module, refs) else {
+            let Some(instance_args) = trait_type_arguments(module, refs, generic_params) else {
                 return;
             };
             let identity = CoreTraitMethodIdentity {
@@ -204,6 +217,6 @@ fn rewrite_trait_summary(
         }
     }
     for child in &mut summary.children {
-        rewrite_trait_summary(child, traits, refs);
+        rewrite_trait_summary(child, traits, refs, generic_params);
     }
 }
