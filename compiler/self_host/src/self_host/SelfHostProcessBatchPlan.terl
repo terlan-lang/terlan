@@ -3,7 +3,36 @@
  */
 module self_host.SelfHostProcessBatchPlan.
 
+import std.collections.List.
 import std.core.Int.
+
+@pure
+drop[T](values: List[T], count: Int): List[T] ->
+    if {
+        count <= 0 -> values;
+        true -> case values {
+            [] -> List[T]();
+            [_ | rest] -> drop(rest, count - 1)
+        }
+    }.
+
+@pure
+stride[T](values: List[T], width: Int): List[T] ->
+    case values {
+        [] -> List[T]();
+        [value | rest] -> [value | stride(drop(rest, width - 1), width)]
+    }.
+
+@pure
+shards_at[T](values: List[T], worker_limit: Int, offset: Int): List[List[T]] ->
+    if {
+        offset >= worker_limit -> List[List[T]]();
+        true -> case drop(values, offset) {
+            [] -> List[List[T]]();
+            remaining ->
+                [stride(remaining, worker_limit) | shards_at(values, worker_limit, offset + 1)]
+        }
+    }.
 
 /**
  * Balances all jobs across at most worker_limit independently validated shards.
@@ -13,4 +42,17 @@ pub width(job_count: Int, worker_limit: Int): Int ->
     if {
         job_count <= 0 or worker_limit <= 0 -> 0;
         true -> (job_count + worker_limit - 1) / worker_limit
+    }.
+
+/**
+ * Distributes ordered jobs round-robin across at most worker_limit shards.
+ *
+ * Callers may sort jobs by estimated cost first. Round-robin distribution then
+ * prevents adjacent expensive jobs from collecting in one process shard.
+ */
+@pure
+pub shards[T](values: List[T], worker_limit: Int): List[List[T]] ->
+    if {
+        worker_limit <= 0 -> List[List[T]]();
+        true -> shards_at(values, worker_limit, 0)
     }.

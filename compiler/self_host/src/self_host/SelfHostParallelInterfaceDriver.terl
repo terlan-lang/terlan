@@ -83,40 +83,6 @@ pub plan(
     }.
 
 @pure
-job_count(values: List[InterfaceWorkerJob]): Int ->
-    case values {
-        [] -> 0;
-        [_ | rest] -> 1 + job_count(rest)
-    }.
-
-@pure
-take_jobs(values: List[InterfaceWorkerJob], count: Int): List[InterfaceWorkerJob] ->
-    if {
-        count <= 0 -> List[InterfaceWorkerJob]();
-        true -> case values {
-            [] -> List[InterfaceWorkerJob]();
-            [value | rest] -> [value | take_jobs(rest, count - 1)]
-        }
-    }.
-
-@pure
-drop_jobs(values: List[InterfaceWorkerJob], count: Int): List[InterfaceWorkerJob] ->
-    if {
-        count <= 0 -> values;
-        true -> case values {
-            [] -> List[InterfaceWorkerJob]();
-            [_ | rest] -> drop_jobs(rest, count - 1)
-        }
-    }.
-
-@pure
-job_batches(values: List[InterfaceWorkerJob], width: Int): List[List[InterfaceWorkerJob]] ->
-    case values {
-        [] -> List[List[InterfaceWorkerJob]]();
-        _ -> [take_jobs(values, width) | job_batches(drop_jobs(values, width), width)]
-    }.
-
-@pure
 take_batches(values: List[List[InterfaceWorkerJob]], count: Int): List[List[InterfaceWorkerJob]] ->
     if {
         count <= 0 -> List[List[InterfaceWorkerJob]]();
@@ -282,10 +248,6 @@ pub run(worker_program: String, values: List[InterfaceWorkerJob], worker_limit: 
     case plan(values, worker_limit) {
         Err(reason) -> report(reason);
         Ok(planned) ->
-            let batches =
-                job_batches(
-                    planned,
-                    SelfHostProcessBatchPlan.width(job_count(planned), worker_limit),
-                );
+            let batches = SelfHostProcessBatchPlan.shards(planned, worker_limit);
             run_batch_waves(worker_program, batches, worker_limit)
     }.

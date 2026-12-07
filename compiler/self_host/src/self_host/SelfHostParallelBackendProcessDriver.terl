@@ -16,53 +16,6 @@ import std.system.Process.
 import std.system.Process.{BatchCompletion, Command, Output, ProcessError}.
 
 @pure
-take_jobs(values: List[BackendWorkerJob], count: Int): List[BackendWorkerJob] ->
-    if {
-        count <= 0 -> List[BackendWorkerJob]();
-        true -> case values {
-            [] -> List[BackendWorkerJob]();
-            [value | rest] -> [value | take_jobs(rest, count - 1)]
-        }
-    }.
-
-@pure
-drop_jobs(values: List[BackendWorkerJob], count: Int): List[BackendWorkerJob] ->
-    if {
-        count <= 0 -> values;
-        true -> case values {
-            [] -> List[BackendWorkerJob]();
-            [_ | rest] -> drop_jobs(rest, count - 1)
-        }
-    }.
-
-@pure
-job_batches(values: List[BackendWorkerJob], width: Int): List[List[BackendWorkerJob]] ->
-    case values {
-        [] -> List[List[BackendWorkerJob]]();
-        _ -> [take_jobs(values, width) | job_batches(drop_jobs(values, width), width)]
-    }.
-
-@pure
-take_batches(values: List[List[BackendWorkerJob]], count: Int): List[List[BackendWorkerJob]] ->
-    if {
-        count <= 0 -> List[List[BackendWorkerJob]]();
-        true -> case values {
-            [] -> List[List[BackendWorkerJob]]();
-            [value | rest] -> [value | take_batches(rest, count - 1)]
-        }
-    }.
-
-@pure
-drop_batches(values: List[List[BackendWorkerJob]], count: Int): List[List[BackendWorkerJob]] ->
-    if {
-        count <= 0 -> values;
-        true -> case values {
-            [] -> List[List[BackendWorkerJob]]();
-            [_ | rest] -> drop_batches(rest, count - 1)
-        }
-    }.
-
-@pure
 option_text(value: Option[String]): String ->
     case value {
         None -> "";
@@ -239,11 +192,7 @@ pub run(
         true -> case SelfHostParallelBackendDriver.plan(values, worker_limit) {
             Err(reason) -> report(reason);
             Ok(_) ->
-                let batches =
-                    job_batches(
-                        values,
-                        SelfHostProcessBatchPlan.width(List.length(values), worker_limit),
-                    );
+                let batches = SelfHostProcessBatchPlan.shards(values, worker_limit);
                 run_batches(worker_program, interface_manifest, batches, worker_limit)
         }
     }.
