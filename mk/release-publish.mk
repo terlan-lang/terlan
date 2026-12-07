@@ -847,15 +847,16 @@ TERLAN_RELEASE_CONTROL_SOURCE := $(TERLAN_BOOTSTRAP_COMPILER) run scripts/releas
 
 
 # Reports current release-control status without compiling unchanged tooling.
-# Prefer the existing immutable control image, then use the current compiler as
-# a script runner. Status observation must never bootstrap the Rust compiler.
+# Prefer current source through the existing compiler so observation cannot use
+# stale workflow semantics. The immutable image remains the offline fallback.
+# Status observation must never bootstrap the Rust compiler.
 release-status:
 	@vm="$(TERLAN_BOOTSTRAP_VM)"; \
 	if test ! -x "$$vm" && test -x "$(TERLAN_VALIDATION_VM)"; then vm="$(TERLAN_VALIDATION_VM)"; fi; \
-	if test -x "$$vm" && test -s "$(TERLAN_RELEASE_CONTROL_IMAGE)"; then \
-		"$$vm" run "$(CURDIR)/$(TERLAN_RELEASE_CONTROL_IMAGE)" --script-eval -- status "$(VERSION)"; \
-	elif test -x "$$vm" && test -x "$(TERLAN_BOOTSTRAP_COMPILER)"; then \
+	if test -x "$$vm" && test -x "$(TERLAN_BOOTSTRAP_COMPILER)"; then \
 		TERLAN_VM_RUNNER="$$vm" $(TERLAN_RELEASE_CONTROL_SOURCE) status "$(VERSION)"; \
+	elif test -x "$$vm" && test -s "$(TERLAN_RELEASE_CONTROL_IMAGE)"; then \
+		"$$vm" run "$(CURDIR)/$(TERLAN_RELEASE_CONTROL_IMAGE)" --script-eval -- status "$(VERSION)"; \
 	else \
 		echo 'release status requires existing terlc and VM tools or a release-control image' >&2; \
 		exit 1; \
