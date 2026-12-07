@@ -665,8 +665,8 @@ fn module_scoped_global_aliases<'a>(
 ///
 /// Transformation:
 /// - Parses fixed and vararg constructor parameter types, expands local
-///   aliases, qualifies local type names, and defaults unparseable annotations
-///   to `Dynamic`.
+///   aliases, qualifies local type names, and rejects the complete constructor
+///   list when any annotation is unparseable.
 pub(crate) fn parse_interface_constructor_schemes(
     signatures: Option<&[ConstructorSignature]>,
     interface: &ModuleInterface,
@@ -697,34 +697,34 @@ pub(crate) fn parse_interface_constructor_schemes(
                 .iter()
                 .map(|param| {
                     parse_type_expr(&param.annotation, &alias_names, &mut vars, &mut next_var)
-                        .unwrap_or(Type::Dynamic)
+                        .map(|param| expand_type_aliases(&param, &interface_aliases))
+                        .map(|param| qualify_type_names(&param, &qualified_names))
+                        .map(|param| expand_interface_global_aliases(&param, global_aliases))
                 })
-                .map(|param| expand_type_aliases(&param, &interface_aliases))
-                .map(|param| qualify_type_names(&param, &qualified_names))
-                .map(|param| expand_interface_global_aliases(&param, global_aliases))
-                .collect::<Vec<_>>();
+                .collect::<Option<Vec<_>>>()?;
             let param_names = signature
                 .params
                 .iter()
                 .map(|param| param.name.clone())
                 .collect::<Vec<_>>();
 
-            let vararg = signature.vararg.as_ref().map(|param| {
-                let parsed =
-                    parse_type_expr(&param.annotation, &alias_names, &mut vars, &mut next_var)
-                        .unwrap_or(Type::Dynamic);
-                let parsed = expand_type_aliases(&parsed, &interface_aliases);
-                let parsed = qualify_type_names(&parsed, &qualified_names);
-                expand_interface_global_aliases(&parsed, global_aliases)
-            });
+            let vararg = match signature.vararg.as_ref() {
+                Some(param) => {
+                    let parsed =
+                        parse_type_expr(&param.annotation, &alias_names, &mut vars, &mut next_var)?;
+                    let parsed = expand_type_aliases(&parsed, &interface_aliases);
+                    let parsed = qualify_type_names(&parsed, &qualified_names);
+                    Some(expand_interface_global_aliases(&parsed, global_aliases))
+                }
+                None => None,
+            };
 
             let ret = parse_type_expr(
                 &signature.return_type,
                 &alias_names,
                 &mut vars,
                 &mut next_var,
-            )
-            .unwrap_or(Type::Dynamic);
+            )?;
             let ret = expand_type_aliases(&ret, &interface_aliases);
             let ret = qualify_type_names(&ret, &qualified_names);
             let ret = expand_interface_global_aliases(&ret, global_aliases);
@@ -738,16 +738,16 @@ pub(crate) fn parse_interface_constructor_schemes(
                         constructor_coverage_template(&body, &param_names, &coverage_aliases)
                     });
 
-            ConstructorScheme {
+            Some(ConstructorScheme {
                 param_names,
                 min_arity: signature.min_arity,
                 fixed_params,
                 vararg,
                 ret,
                 coverage_template,
-            }
+            })
         })
-        .collect::<Vec<_>>();
+        .collect::<Option<Vec<_>>>()?;
 
     Some(schemes)
 }
@@ -810,14 +810,17 @@ fn parse_interface_type_aliases(interface: &ModuleInterface) -> HashMap<String, 
             next_var += 1;
         }
 
-        let body = normalize_union(
-            variants
-                .iter()
-                .filter_map(|variant| {
-                    parse_type_expr(variant, &alias_names, &mut vars, &mut next_var)
-                })
-                .collect(),
-        );
+        let Some(parsed_variants) = variants
+            .iter()
+            .map(|variant| parse_type_expr(variant, &alias_names, &mut vars, &mut next_var))
+            .collect::<Option<Vec<_>>>()
+        else {
+            // A partially parsed union is a different type. Omit the complete
+            // malformed alias so consumers diagnose it instead of accepting a
+            // silently narrowed contract.
+            continue;
+        };
+        let body = normalize_union(parsed_variants);
         // Only declared alias parameters are polymorphic. Unknown uppercase
         // dependency names must not silently become unconstrained variables.
         let dependencies = vars

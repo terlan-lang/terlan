@@ -275,3 +275,51 @@ fn malformed_parameter_rejects_complete_function_scheme() {
     };
     assert!(parse_interface_signature(&signature, &interface, &HashMap::new()).is_none());
 }
+
+/// Imported constructors must not replace malformed annotations with Dynamic.
+#[test]
+fn malformed_constructor_annotation_rejects_complete_scheme_list() {
+    let signature = ConstructorSignature {
+        name: "Broken".into(),
+        type_params: Vec::new(),
+        params: vec![ParamSignature {
+            name: "value".into(),
+            annotation: "List[Int, String]".into(),
+            is_mutable: false,
+            default: None,
+            default_text: None,
+        }],
+        vararg: None,
+        return_type: "Int".into(),
+        body: "value".into(),
+        min_arity: 1,
+        varargs: false,
+        public: true,
+        docs: Vec::new(),
+    };
+    let interface = ModuleInterface {
+        module: "broken.Constructor".into(),
+        ..Default::default()
+    };
+
+    assert!(
+        parse_interface_constructor_schemes(Some(&[signature]), &interface, &HashMap::new(),)
+            .is_none()
+    );
+}
+
+/// Dropping one malformed alternative would silently narrow the imported union.
+#[test]
+fn malformed_union_variant_rejects_complete_alias() {
+    let interface = ModuleInterface {
+        module: "broken.Union".into(),
+        public_types: ["Outcome".into()].into_iter().collect(),
+        type_bodies: HashMap::from([(
+            "Outcome".into(),
+            vec!["Int".into(), "List[Int, String]".into()],
+        )]),
+        ..Default::default()
+    };
+
+    assert!(!interface_type_aliases(&interface).contains_key("Outcome"));
+}
