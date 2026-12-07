@@ -777,13 +777,17 @@ jobs:
           retention-days: 90
 
   validation-support:
-    # Source, proof, and affected-test gates compile the exact candidate first.
-    # Their successful cache checkpoint lets the two canonical Rust suite
-    # owners reuse one candidate build instead of rebuilding it concurrently.
+    # Static support checks and native Terlan tests are independent owners.
+    # Run them concurrently so source checking never consumes the native
+    # compilation budget, while the aggregate result still requires both.
     needs: [changes, source-preflight]
-    name: Compiler support validation
+    name: Compiler support validation (${{ matrix.scope }})
     runs-on: ubuntu-24.04
     if: ${{ needs.changes.outputs.compiler == 'true' && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [checks, tests]
     # Toolchain restoration takes about two minutes before validation starts.
     # The validation command owns its separate fifteen-minute hard ceiling.
     timeout-minutes: 18
@@ -843,6 +847,7 @@ jobs:
           # this support job replay it.
           TERLAN_HOSTED_AFFECTED_RUST_LANES: skip
           TERLAN_HOSTED_WORKSPACE_SUITE_MODE: skip
+          TERLAN_HOSTED_TERLAN_SCOPE: ${{ matrix.scope }}
           # Full phase tracing emits hundreds of thousands of hosted log lines.
           # Focused failure reproductions turn it back on when diagnostics need it.
           TERLAN_HOOK_TIMINGS: "0"
@@ -863,13 +868,14 @@ jobs:
           git diff --exit-code
 
       - name: Test local commit policy
+        if: ${{ matrix.scope == 'checks' }}
         run: target/debug/terlc test scripts/git_hooks/src/git_hooks/PlanTest.terl
 
       - name: Upload support failure evidence
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: compiler-support-failure-${{ github.run_id }}
+          name: compiler-support-${{ matrix.scope }}-failure-${{ github.run_id }}
           path: target/quality
           if-no-files-found: ignore
 

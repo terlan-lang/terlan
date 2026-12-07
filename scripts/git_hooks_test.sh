@@ -1400,6 +1400,26 @@ fi
 if grep -Fq 'src/Prechecked.terls' "$temporary/terlan-lane.calls"; then
   echo 'Hook repeated a prechecked Terlan entry build' >&2; exit 1
 fi
+# Hosted validation may separate source admission from native tests without
+# changing the complete local hook contract.
+for scope in checks tests; do
+  (
+    cd "$temporary/terlan-lane"
+    TERLAN_HOOK_TERLAN_SCOPE="$scope" \
+      TERLAN_LANE_CALLS="$temporary/terlan-lane-$scope.calls" \
+      bash "$(dirname "$driver")/git_hooks/terlan.sh" \
+        changes.txt unused "$PWD/terlc" false prechecked.txt specialized.txt \
+      > "$temporary/terlan-lane-$scope.log" 2>&1
+  )
+done
+grep -Eq '(^| )check ' "$temporary/terlan-lane-checks.calls"
+if grep -Eq '(^| )test ' "$temporary/terlan-lane-checks.calls"; then
+  echo 'Terlan checks scope executed native tests' >&2; exit 1
+fi
+grep -Eq '(^| )test ' "$temporary/terlan-lane-tests.calls"
+if grep -Eq '(^| )check ' "$temporary/terlan-lane-tests.calls"; then
+  echo 'Terlan tests scope repeated source checks' >&2; exit 1
+fi
 first_call_count=$(wc -l < "$temporary/terlan-lane.calls")
 (
   cd "$temporary/terlan-lane"
