@@ -271,7 +271,7 @@ pub (class: SchedulingClass) schedule(): Unit.
 /// Transformation: transfers the typed payload into the recipient mailbox and
 /// never exposes its actor-local representation to the sender.
 
-pub (process: Process[T]) send[T]<ActorMessage[T]>(message: std.vm.Message[T]): Unit.
+pub (process: Process[T]) send[T](message: std.vm.Message[T])[ActorMessage[T]]: Unit.
 
 /// Sends one finite image-owned Atom through the typed direct-AOT mailbox boundary.
 ///
@@ -383,7 +383,7 @@ pub trait ActorMessage[T] {
 /// instead of Terlan-specific process operators.
 
 pub trait ProcessLike[P, T] extends ActorMessage[T] {
-    send(process: P, message: Message[T]): Unit.
+    send(process: P, message: std.vm.Message[T]): Unit.
     stop(process: P): Unit.
 }.
 

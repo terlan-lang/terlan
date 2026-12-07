@@ -419,7 +419,7 @@ pub schema_id(name: String, version: Int): SchemaId.
 /// Output: snapshot plan descriptor.
 /// Transformation: pairs actor state with an explicit typed schema id.
 
-pub (actor: ActorId) snapshot[State]<Persistable[State]>(schema: SchemaId, sequence: Int, state: State): SnapshotPlan.
+pub (actor: ActorId) snapshot[State](schema: SchemaId, sequence: Int, state: State)[Persistable[State]]: SnapshotPlan.
 
 /// Builds a timer checkpoint descriptor for an actor restart.
 ///

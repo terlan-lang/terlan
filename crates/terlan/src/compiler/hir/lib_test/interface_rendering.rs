@@ -32,6 +32,83 @@ pub echo(value: Alias): Box -> value.
     );
 }
 
+/// Imported identities in trait contracts must be serialized by the provider,
+/// while lexically declared trait and method binders retain precedence.
+#[test]
+fn trait_contracts_retain_imported_and_generic_identities() {
+    let syntax = parse_module_as_syntax_output(
+        r#"
+module contract.Consumer.
+import type dependency.Types.{Payload, State, Value}.
+import type dependency.Capability.{Capability}.
+pub const DEFAULT: Value = 0.
+pub type Status: Value = ACTIVE = 1.
+pub identity[State](value: Value)[Capability[State]]: Value -> value.
+pub trait Transform[State] extends Capability[State] {
+    transform[Payload](state: State, payload: Payload, value: Value)[Capability[Payload]]: Value.
+}.
+"#,
+    )
+    .expect("parse trait identity contract");
+    let interface = syntax_module_output_to_interface(&syntax);
+    assert_eq!(
+        interface.constants["DEFAULT"].annotation,
+        "dependency.Types.Value"
+    );
+    assert_eq!(
+        interface.valued_unions["Status"].representation,
+        "dependency.Types.Value"
+    );
+    let identity = &interface.functions[&("identity".to_string(), 1)];
+    assert_eq!(identity.generic_params, ["State"]);
+    assert_eq!(identity.params[0].annotation, "dependency.Types.Value");
+    assert_eq!(identity.generic_bounds, ["dependency.Capability[State]"]);
+    assert_eq!(identity.return_type, "dependency.Types.Value");
+    let contract = &interface.traits["Transform"];
+    assert_eq!(contract.type_params, ["State"]);
+    assert_eq!(contract.super_traits, ["dependency.Capability[State]"]);
+
+    let method = &contract.methods["transform"];
+    assert_eq!(method.generic_params, ["Payload"]);
+    assert_eq!(method.params[0].annotation, "State");
+    assert_eq!(method.params[1].annotation, "Payload");
+    assert_eq!(method.params[2].annotation, "dependency.Types.Value");
+    assert_eq!(method.generic_bounds, ["dependency.Capability[Payload]"]);
+    assert_eq!(method.return_type, "dependency.Types.Value");
+
+    let rendered = interface.to_terlan_interface_type_text();
+    let reparsed = parse_interface_module_as_syntax_output(&rendered)
+        .expect("parse qualified trait identity contract");
+    let reparsed = syntax_module_output_to_interface(&reparsed);
+    let reparsed_identity = &reparsed.functions[&("identity".to_string(), 1)];
+    assert_eq!(reparsed_identity.generic_params, identity.generic_params);
+    assert_eq!(reparsed_identity.generic_bounds, identity.generic_bounds);
+    assert_eq!(
+        reparsed_identity.params[0].annotation,
+        identity.params[0].annotation
+    );
+    assert_eq!(reparsed_identity.return_type, identity.return_type);
+    let reparsed_contract = &reparsed.traits["Transform"];
+    assert_eq!(reparsed_contract.type_params, contract.type_params);
+    assert_eq!(reparsed_contract.super_traits, contract.super_traits);
+    let reparsed_method = &reparsed_contract.methods["transform"];
+    assert_eq!(reparsed_method.generic_params, method.generic_params);
+    assert_eq!(
+        reparsed_method
+            .params
+            .iter()
+            .map(|param| (&param.name, &param.annotation))
+            .collect::<Vec<_>>(),
+        method
+            .params
+            .iter()
+            .map(|param| (&param.name, &param.annotation))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(reparsed_method.return_type, method.return_type);
+    assert_eq!(reparsed_method.generic_bounds, method.generic_bounds);
+}
+
 /// Verifies interface rendering preserves same-name same-arity overloads.
 ///
 /// Inputs:
