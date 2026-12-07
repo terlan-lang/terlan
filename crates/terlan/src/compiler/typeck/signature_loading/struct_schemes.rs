@@ -42,14 +42,18 @@ pub(in super::super) fn collect_imported_struct_schemes(
                     &provider_type_names,
                     &mut vars,
                     &mut next_var,
-                )
-                .unwrap_or(Type::Dynamic);
+                )?;
                 let ty = expand_type_aliases(&ty, &provider_aliases);
                 let ty = qualify_type_names(&ty, &qualified_names);
                 let ty = expand_type_aliases(&ty, &global_aliases);
-                (field.name.clone(), ty)
+                Some((field.name.clone(), ty))
             })
-            .collect();
+            .collect::<Option<Vec<_>>>();
+        let Some(fields) = fields else {
+            // Generic specialization must never consume a partial provider
+            // layout or a Dynamic stand-in for an invalid field annotation.
+            continue;
+        };
         let bounds = parse_structural_implication_bounds(generic_params, &vars, alias_names);
 
         out.insert(
