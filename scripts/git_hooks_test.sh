@@ -891,8 +891,8 @@ test -n "$early_grammar_line"
 test -n "$compiler_check_line"
 test "$early_grammar_line" -lt "$early_terlan_format_line"
 test "$early_terlan_format_line" -lt "$deferred_rust_reports_line"
-test "$deferred_rust_reports_line" -lt "$early_affected_rust_line"
-test "$early_affected_rust_line" -lt "$early_terlan_line"
+test "$deferred_rust_reports_line" -lt "$early_terlan_line"
+test "$early_terlan_line" -lt "$early_affected_rust_line"
 
 # Proof semantics depend on the exact staged compiler inputs, not Cargo's
 # optimization profile. Reuse the already validated candidate compiler so the
@@ -908,19 +908,19 @@ proof_pr_line=$(grep -n -F '"$quality" lean-proof-pr' "$proof_evidence_driver" |
 proof_runtime_line=$(grep -n -F '"$quality" lean-proof-runtime' "$proof_evidence_driver" | cut -d: -f1)
 test "$proof_pr_line" -lt "$proof_runtime_line"
 check_driver="$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq 'make --no-print-directory rust-clippy-compiler-precommit-check' "$check_driver"
-test "$(grep -Fc 'make --no-print-directory rust-clippy-compiler-precommit-check' "$check_driver")" -eq 1
-test "$(grep -Fc 'make --no-print-directory rust-clippy-precommit-check' "$check_driver")" -eq 1
+if grep -Fq 'make --no-print-directory rust-clippy-compiler-precommit-check' "$check_driver" \
+  || grep -Fq 'make --no-print-directory rust-clippy-precommit-check' "$check_driver"; then
+  echo 'Pre-commit still recompiles a Clippy-owned compiler graph' >&2
+  exit 1
+fi
 grep -Fq 'clippy -p terlan --lib --features validation-union' \
   "$(dirname "$driver")/../mk/code-quality.mk"
 grep -Fq 'clippy --workspace --lib --bins --features terlan/validation-union' \
   "$(dirname "$driver")/../mk/code-quality.mk"
-grep -Fq 'if ! lane_has workspace; then' "$check_driver"
-grep -Fq 'early affected Rust lane passed: clippy' "$check_driver"
-grep -Fq 'early affected Rust lane failed: clippy' "$check_driver"
-early_clippy_line=$(grep -n -F 'if run_cached_affected_rust_lane clippy; then' "$check_driver" | cut -d: -f1)
+grep -Fq 'defer Clippy to hosted compiler lint and release validation' "$check_driver"
+deferred_clippy_line=$(grep -n -F 'defer Clippy to hosted compiler lint and release validation' "$check_driver" | cut -d: -f1)
 affected_lane_loop_line=$(grep -n -F 'while IFS= read -r lane; do' "$check_driver" | tail -1 | cut -d: -f1)
-test "$early_clippy_line" -lt "$affected_lane_loop_line"
+test "$deferred_clippy_line" -lt "$affected_lane_loop_line"
 if grep -Fq 'make --no-print-directory rust-clippy-check' "$check_driver"; then
   echo 'Pre-commit still invokes the duplicate all-features Clippy owner' >&2
   exit 1
@@ -998,10 +998,9 @@ grep -Fq '.terlan-native-worker-input' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'build --locked -p terlan --bin terlan-native-worker --features validation-union' \
   "$(dirname "$driver")/git_hooks/check.sh"
-compiler_bootstrap=$(grep -F 'make --no-print-directory rust-clippy-compiler-precommit-check' \
-  "$(dirname "$driver")/git_hooks/check.sh" | head -1)
-test -n "$compiler_bootstrap"
-[[ "$compiler_bootstrap" != *'--features validation-union'* ]]
+candidate_compiler_block=$(sed -n '/^build_exact_candidate_compiler()/,/^}/p' \
+  "$(dirname "$driver")/git_hooks/check.sh")
+grep -Fq -- '--features validation-union' <<< "$candidate_compiler_block"
 grep -Fq -- '--bin terlc --bin terlan-vm --bin terlan-native-worker' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq -- '--bin terlan-quality' \

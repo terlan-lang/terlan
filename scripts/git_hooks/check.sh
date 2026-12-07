@@ -823,13 +823,6 @@ run_affected_rust_lane() {
     cli-integration)
       echo 'pre-commit: CLI adapters compiled by candidate workspace Clippy'
       ;;
-    clippy)
-      if ! lane_has workspace; then
-        make --no-print-directory rust-clippy-compiler-precommit-check
-      else
-        make --no-print-directory rust-clippy-precommit-check
-      fi
-      ;;
     test-orchestrator) run_focused_rust_crate terlan-test-orchestrator ;;
     rust-boundary-audit) run_focused_rust_crate terlan-rust-boundary-audit ;;
     *) affected_rust_lane_supported=false; return 2 ;;
@@ -1013,23 +1006,8 @@ fi
 
 typed_css_checked=false
 
-# Clippy is a static candidate contract. Run it before any affected Terlan
-# native image so a Rust lint failure cannot invalidate a multi-minute image.
-early_clippy=false
-if lane_has clippy; then early_clippy=true; fi
-if [[ "$early_clippy" == true && "$hosted_clippy" == 1 ]]; then
-  echo 'pre-commit: reuse Clippy result owned by dedicated hosted job'
-  early_clippy=false
-fi
-if [[ "$early_clippy" == true ]]; then
-  affected_rust_lane_supported=true
-  if run_cached_affected_rust_lane clippy; then
-    echo 'pre-commit: early affected Rust lane passed: clippy'
-  else
-    clippy_status=$?
-    echo 'pre-commit: early affected Rust lane failed: clippy' >&2
-    exit "$clippy_status"
-  fi
+if lane_has clippy; then
+  echo 'pre-commit: defer Clippy to hosted compiler lint and release validation'
 fi
 
 if lane_has typed-css; then
@@ -1091,9 +1069,9 @@ if preflight_has artifact-bootstrap; then
 fi
 
 # Focused Terlan and generated-contract checks above are cheaper and produce
-# more actionable diagnostics than broad Cargo suites. Clippy must precede
-# candidate test compilation: a static lint failure must never invalidate a
-# successfully compiled multi-minute test binary.
+# more actionable diagnostics than broad Cargo suites. The plan's Clippy marker
+# is consumed here because hosted CI and release validation own that distinct
+# compiler graph; local pre-commit retains the complete affected test lanes.
 remaining_plan="${plan%.plan}.remaining-plan"
 : > "$remaining_plan"
 while IFS= read -r lane; do
