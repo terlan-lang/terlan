@@ -742,7 +742,7 @@ fn option_variant_branch_retains_constructor_binding_receiver_type() {
 }
 
 #[test]
-fn stale_qualified_receiver_provider_is_reselected_by_receiver_type() {
+fn qualified_receiver_provider_is_not_reconstructed() {
     let mut expression = CoreExpr::Call {
         function: "app.Price.validate".to_string(),
         type_args: Vec::new(),
@@ -784,12 +784,56 @@ fn stale_qualified_receiver_provider_is_reselected_by_receiver_type() {
         &targets,
         &HashMap::new(),
     )
-    .expect("repair stale receiver provider");
+    .expect("preserve checked receiver provider");
 
-    assert!(matches!(
-        expression,
-        CoreExpr::Call { function, .. } if function == "validate"
-    ));
+    assert!(matches!(expression, CoreExpr::Call { function, .. }
+        if function == "app.Price.validate"));
+}
+
+#[test]
+fn qualified_receiver_family_accepts_matching_specialization() {
+    let mut expression = CoreExpr::Call {
+        function: "app.Values.display".to_string(),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Var("second".to_string())],
+    };
+    let variables = HashMap::from([(
+        "second".to_string(),
+        CoreType::Named("app.Values.Second".to_string()),
+    )]);
+    let target = |receiver: &str| ReceiverTarget {
+        module: "app.Values".to_string(),
+        function: "display".to_string(),
+        receiver: CoreType::Named(receiver.to_string()),
+        receiver_storage: None,
+        result: Some(CoreType::String),
+        public: true,
+        trait_fallback: false,
+        scope_preferred_by: Default::default(),
+        mutable: false,
+        command: false,
+        generic_params: Vec::new(),
+        callback_parameters: Vec::new(),
+        field_type_bounds: Vec::new(),
+        field_key_parameters: Vec::new(),
+    };
+    let targets = HashMap::from([(
+        ("display".to_string(), 1),
+        vec![target("app.Values.First"), target("app.Values.Second")],
+    )]);
+
+    resolve_expr(
+        &mut expression,
+        "app.Caller",
+        &variables,
+        &super::FunctionResults::empty(),
+        &targets,
+        &HashMap::new(),
+    )
+    .expect("retain checked receiver overload family");
+
+    assert!(matches!(expression, CoreExpr::Call { function, .. }
+        if function == "app.Values.display"));
 }
 
 #[test]
