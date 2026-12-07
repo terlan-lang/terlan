@@ -225,3 +225,53 @@ fn symbol_generic_ids_follow_declared_order() {
     assert_eq!(scheme.params, vec![Type::Var(1), Type::Var(0)]);
     assert_eq!(scheme.ret, Type::Var(0));
 }
+
+/// A malformed parameter invalidates the complete imported callable. Dropping
+/// only that parameter would silently change its arity and shift type identity.
+#[test]
+fn malformed_parameter_rejects_complete_function_scheme() {
+    let parameter = |name: &str, annotation: &str| ParamSignature {
+        name: name.into(),
+        annotation: annotation.into(),
+        is_mutable: false,
+        default: None,
+        default_text: None,
+    };
+    let symbol = FunctionSymbol {
+        name: "broken".into(),
+        arity: 2,
+        generic_params: Vec::new(),
+        params: vec![
+            parameter("valid", "Int"),
+            parameter("broken", "List[Int, String]"),
+        ],
+        return_type: "Int".into(),
+        generic_bounds: Vec::new(),
+        receiver_method: false,
+        receiver_mutable: false,
+        public: true,
+        exported: true,
+        pure: true,
+        docs: Vec::new(),
+        span: Span::new(0, 0),
+    };
+    assert!(parse_symbol_scheme(&symbol).is_none());
+
+    let signature = FunctionSignature {
+        name: symbol.name,
+        generic_params: symbol.generic_params,
+        params: symbol.params,
+        return_type: symbol.return_type,
+        generic_bounds: symbol.generic_bounds,
+        receiver_method: false,
+        receiver_mutable: false,
+        public: true,
+        pure: true,
+        docs: Vec::new(),
+    };
+    let interface = ModuleInterface {
+        module: "broken.Provider".into(),
+        ..Default::default()
+    };
+    assert!(parse_interface_signature(&signature, &interface, &HashMap::new()).is_none());
+}

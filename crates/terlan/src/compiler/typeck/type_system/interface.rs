@@ -63,10 +63,8 @@ pub(crate) fn parse_symbol_scheme(symbol: &FunctionSymbol) -> Option<FunctionSch
     let params = symbol
         .params
         .iter()
-        .filter_map(|param| {
-            parse_type_expr(&param.annotation, &HashSet::new(), &mut vars, &mut next_var)
-        })
-        .collect::<Vec<_>>();
+        .map(|param| parse_type_expr(&param.annotation, &HashSet::new(), &mut vars, &mut next_var))
+        .collect::<Option<Vec<_>>>()?;
     let ret = parse_type_expr(
         &symbol.return_type,
         &HashSet::new(),
@@ -198,7 +196,7 @@ fn parse_interface_signature_in_context(
         .params
         .iter()
         .enumerate()
-        .filter_map(|(index, param)| {
+        .map(|(index, param)| {
             let visible_type_names = if signature.receiver_method && index == 0 {
                 local_type_names
             } else {
@@ -211,6 +209,8 @@ fn parse_interface_signature_in_context(
                 &mut next_var,
             )
         })
+        .collect::<Option<Vec<_>>>()?
+        .into_iter()
         .map(|param| expand_type_aliases(&param, interface_aliases))
         .map(|param| qualify_type_names(&param, qualified_names))
         .map(|param| context.expand_global_aliases(&param))
