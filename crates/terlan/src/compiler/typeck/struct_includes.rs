@@ -167,20 +167,19 @@ pub(super) fn imported_struct_fields(
         let Some(fields) = interface.struct_fields.get(&imported.source_name) else {
             continue;
         };
-        let mut provider_types = interface
+        let provider_types = interface
             .public_types
             .iter()
             .chain(interface.traits.keys())
             .map(|name| (name.clone(), format!("{}.{}", interface.module, name)))
             .collect::<HashMap<_, _>>();
-        for parameter in interface
+        let binders = interface
             .type_params
             .get(&imported.source_name)
             .into_iter()
             .flatten()
-        {
-            provider_types.remove(&normalize_type_param_name(parameter));
-        }
+            .cloned()
+            .collect::<Vec<_>>();
 
         structs.insert(
             local_name.clone(),
@@ -189,9 +188,10 @@ pub(super) fn imported_struct_fields(
                 .map(|field| SyntaxStructFieldOutput {
                     name: field.name.clone(),
                     annotation: SyntaxTypeOutput {
-                        text: crate::terlan_hir::qualify_syntax_type_text(
+                        text: crate::terlan_hir::qualify_syntax_type_text_with_binders(
                             &field.annotation,
                             &provider_types,
+                            &binders,
                         ),
                         docs: Vec::new(),
                         span: Default::default(),

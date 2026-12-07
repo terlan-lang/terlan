@@ -52,6 +52,26 @@ fn concrete_trait_rewrite_refreshes_preservation_target() {
     );
 }
 
+/// A function generic remains the selected trait argument beside a namesake type.
+#[test]
+fn concrete_trait_rewrite_preserves_function_generic_binder() {
+    let core = lower("module binder_collision. pub opaque type State. pub trait Identity[T] { identity(value: T): T. }. pub apply[State](value: State)[Identity[State]]: State -> Identity[State].identity(value).");
+    let function = core
+        .functions
+        .iter()
+        .find(|function| function.name == "apply")
+        .expect("generic apply function");
+    let call = function.clauses[0]
+        .body
+        .core_expr
+        .as_ref()
+        .expect("checked trait call");
+    assert!(
+        matches!(call, CoreExpr::Call { function, .. } if function == "binder_collision.Identity[Named(State)].identity"),
+        "{call:?}"
+    );
+}
+
 /// Same-name implementation methods retain distinct identities and exact spans.
 #[test]
 fn concrete_trait_sources_survive_core_serialization() {

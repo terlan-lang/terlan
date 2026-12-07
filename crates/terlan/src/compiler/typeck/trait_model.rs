@@ -197,7 +197,17 @@ pub(super) fn collect_syntax_trait_signatures(
                             &binders,
                         ),
                     ),
-                    generic_bounds: method.generic_bounds.clone(),
+                    generic_bounds: method
+                        .generic_bounds
+                        .iter()
+                        .map(|bound| {
+                            crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                                bound,
+                                &imported_type_refs,
+                                &binders,
+                            )
+                        })
+                        .collect(),
                     has_default: method.default_body.is_some(),
                     pure: method.is_pure,
                 },
@@ -283,19 +293,18 @@ fn imported_trait_signature(
     for (method_name, method_signature) in &imported_signature.methods {
         // A selected trait must retain its provider's types even when the
         // consumer has not imported those types (or declares a namesake).
-        let mut provider_types = interface
+        let provider_types = interface
             .public_types
             .iter()
             .chain(interface.opaque_types.iter())
             .map(|name| (name.clone(), format!("{}.{}", interface.module, name)))
             .collect::<HashMap<_, _>>();
-        for parameter in imported_signature
+        let binders = imported_signature
             .type_params
             .iter()
             .chain(method_signature.generic_params.iter())
-        {
-            provider_types.remove(&normalize_type_param_name(parameter));
-        }
+            .cloned()
+            .collect::<Vec<_>>();
         methods.insert(
             method_name.clone(),
             TraitMethodSignature {
@@ -305,21 +314,33 @@ fn imported_trait_signature(
                     .iter()
                     .map(|param| TraitMethodParamSignature {
                         ty: normalize_trait_type_text(
-                            &crate::terlan_hir::qualify_syntax_type_text(
+                            &crate::terlan_hir::qualify_syntax_type_text_with_binders(
                                 &param.annotation,
                                 &provider_types,
+                                &binders,
                             ),
                         ),
                         is_mutable: param.is_mutable,
                     })
                     .collect(),
                 return_type: normalize_trait_type_text(
-                    &crate::terlan_hir::qualify_syntax_type_text(
+                    &crate::terlan_hir::qualify_syntax_type_text_with_binders(
                         &method_signature.return_type,
                         &provider_types,
+                        &binders,
                     ),
                 ),
-                generic_bounds: method_signature.generic_bounds.clone(),
+                generic_bounds: method_signature
+                    .generic_bounds
+                    .iter()
+                    .map(|bound| {
+                        crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                            bound,
+                            &provider_types,
+                            &binders,
+                        )
+                    })
+                    .collect(),
                 has_default: method_signature.has_default,
                 pure: method_signature.pure,
             },

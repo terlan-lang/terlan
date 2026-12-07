@@ -227,45 +227,45 @@ fn qualify_contract_interface(
     }
     for signatures in interface.function_overloads.values_mut() {
         for signature in signatures {
-            let mut refs = refs.clone();
-            for param in &signature.generic_params {
-                refs.remove(&normalize_type_param_name(param));
-            }
+            let binders = signature.generic_params.clone();
             for param in &mut signature.params {
-                param.annotation =
-                    crate::terlan_hir::qualify_syntax_type_text(&param.annotation, &refs);
+                param.annotation = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                    &param.annotation,
+                    &refs,
+                    &binders,
+                );
             }
-            signature.return_type =
-                crate::terlan_hir::qualify_syntax_type_text(&signature.return_type, &refs);
+            signature.return_type = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                &signature.return_type,
+                &refs,
+                &binders,
+            );
             for bound in &mut signature.generic_bounds {
-                *bound = crate::terlan_hir::qualify_syntax_type_text(bound, &refs);
+                *bound = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                    bound, &refs, &binders,
+                );
             }
             for param in &mut signature.generic_params {
-                *param = crate::terlan_hir::qualify_syntax_type_text(param, &refs);
+                *param = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                    param, &refs, &binders,
+                );
             }
         }
     }
     for (name, bodies) in &mut interface.type_bodies {
-        let mut refs = refs.clone();
-        if let Some(params) = interface.type_params.get(name) {
-            for param in params {
-                refs.remove(&normalize_type_param_name(param));
-            }
-        }
+        let binders = interface.type_params.get(name).cloned().unwrap_or_default();
         for body in bodies {
-            *body = crate::terlan_hir::qualify_syntax_type_text(body, &refs);
+            *body = crate::terlan_hir::qualify_syntax_type_text_with_binders(body, &refs, &binders);
         }
     }
     for (name, fields) in &mut interface.struct_fields {
-        let mut refs = refs.clone();
-        if let Some(params) = interface.type_params.get(name) {
-            for param in params {
-                refs.remove(&normalize_type_param_name(param));
-            }
-        }
+        let binders = interface.type_params.get(name).cloned().unwrap_or_default();
         for field in fields {
-            field.annotation =
-                crate::terlan_hir::qualify_syntax_type_text(&field.annotation, &refs);
+            field.annotation = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                &field.annotation,
+                &refs,
+                &binders,
+            );
         }
     }
     interface
