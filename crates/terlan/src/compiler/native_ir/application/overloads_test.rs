@@ -153,6 +153,34 @@ pub (expression: Expression) replace(
     super::super::super::source_constructor_test::check_sources(&sources);
 }
 
+/// Same-named receiver methods must keep distinct providers inside a helper.
+#[test]
+fn receiver_helper_keeps_both_nominal_providers() {
+    super::super::super::source_constructor_test::check_sources(&[
+        r#"
+module receiver_identity.Caller.
+import receiver_identity.{Mark, Position}.
+pub check(): Bool -> Position.position(7).matches(Mark.mark(7)).
+"#,
+        r#"
+module receiver_identity.Position.
+import receiver_identity.Mark.
+import type receiver_identity.Mark.{Mark}.
+pub struct Position { value: Int }.
+pub position(value: Int): Position -> Position { value: value }.
+pub (position: Position) identity(): Int -> position.value.
+pub (position: Position) matches(mark: Mark): Bool ->
+    mark.identity() == position.identity().
+"#,
+        r#"
+module receiver_identity.Mark.
+pub struct Mark { value: Int }.
+pub mark(value: Int): Mark -> Mark { value: value }.
+pub (mark: Mark) identity(): Int -> mark.value.
+"#,
+    ]);
+}
+
 /// Explicit import families keep the ABI selected by argument types, including
 /// lexical bindings and typed parameters, rather than failing as module imports.
 #[test]
