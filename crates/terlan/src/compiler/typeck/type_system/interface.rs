@@ -683,6 +683,10 @@ pub(crate) fn parse_interface_constructor_schemes(
         .map(|signature| {
             let mut vars = HashMap::new();
             let mut next_var: TypeVarId = 0;
+            for param in &signature.type_params {
+                vars.insert(normalize_type_param_name(param), next_var);
+                next_var += 1;
+            }
 
             let fixed_params = signature
                 .params
