@@ -73,7 +73,7 @@ pub(crate) fn parse_symbol_scheme(symbol: &FunctionSymbol) -> Option<FunctionSch
     )?;
 
     let bounds =
-        parse_structural_implication_bounds(&symbol.generic_params, &vars, &HashSet::new());
+        parse_structural_implication_bounds(&symbol.generic_params, &vars, &HashSet::new())?;
     Some(FunctionScheme {
         skip_inference: Vec::new(),
         params,
@@ -225,12 +225,12 @@ fn parse_interface_signature_in_context(
     let ret = expand_type_aliases(&ret, interface_aliases);
     let ret = qualify_type_names(&ret, qualified_names);
     let ret = context.expand_global_aliases(&ret);
-    let mut parsed_bounds = parse_generic_bounds(&signature.generic_bounds, &vars, alias_names);
+    let mut parsed_bounds = parse_generic_bounds(&signature.generic_bounds, &vars, alias_names)?;
     parsed_bounds.extend(parse_structural_implication_bounds(
         &signature.generic_params,
         &vars,
         alias_names,
-    ));
+    )?);
     let bounds = parsed_bounds
         .into_iter()
         .map(|bound| FunctionBound {
@@ -838,6 +838,16 @@ fn parse_interface_type_aliases(interface: &ModuleInterface) -> HashMap<String, 
             })
             .collect();
         let body = substitute_type_vars(&body, &dependencies);
+        let Some(bounds) = interface
+            .type_params
+            .get(name)
+            .map(|generic_params| {
+                parse_structural_implication_bounds(generic_params, &vars, &alias_names)
+            })
+            .unwrap_or_else(|| Some(Vec::new()))
+        else {
+            continue;
+        };
         aliases.insert(
             name.clone(),
             TypeAlias {
@@ -847,13 +857,7 @@ fn parse_interface_type_aliases(interface: &ModuleInterface) -> HashMap<String, 
                     .get(name)
                     .map(|params| type_param_variances(params))
                     .unwrap_or_default(),
-                bounds: interface
-                    .type_params
-                    .get(name)
-                    .map(|generic_params| {
-                        parse_structural_implication_bounds(generic_params, &vars, &alias_names)
-                    })
-                    .unwrap_or_default(),
+                bounds,
                 body,
                 constructor_param_names: alias_constructor_param_names_from_variants(variants),
                 is_opaque: false,

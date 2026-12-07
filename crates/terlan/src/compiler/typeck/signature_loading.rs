@@ -11,6 +11,8 @@ pub(super) struct TypeResolutionEnvironment<'a> {
 
 mod struct_schemes;
 pub(super) use struct_schemes::{collect_imported_struct_schemes, collect_syntax_struct_schemes};
+#[cfg(test)]
+mod test;
 
 /// Collects callable signatures declared by syntax output.
 ///
@@ -48,7 +50,7 @@ pub(super) fn collect_syntax_function_signatures(
                 generic_bounds,
                 ..
             } => {
-                let scheme = function_decl_to_scheme(
+                let Some(scheme) = function_decl_to_scheme(
                     &params
                         .iter()
                         .map(|param| param.annotation.text.clone())
@@ -62,7 +64,9 @@ pub(super) fn collect_syntax_function_signatures(
                         imported_type_aliases,
                         local_aliases,
                     },
-                );
+                ) else {
+                    continue;
+                };
                 call_observations::register_local(
                     &module.module_name,
                     name,
@@ -80,7 +84,7 @@ pub(super) fn collect_syntax_function_signatures(
                         .iter()
                         .map(|(_, annotation)| annotation.clone())
                         .collect::<Vec<_>>();
-                    let scheme = function_decl_to_scheme(
+                    let Some(scheme) = function_decl_to_scheme(
                         &arg_types,
                         &native_sig.return_type,
                         &Vec::new(),
@@ -91,7 +95,9 @@ pub(super) fn collect_syntax_function_signatures(
                             imported_type_aliases,
                             local_aliases,
                         },
-                    );
+                    ) else {
+                        continue;
+                    };
                     map.entry((native_sig.name, native_sig.arity))
                         .or_insert_with(Vec::new)
                         .push(scheme);
@@ -129,7 +135,7 @@ pub(super) fn function_decl_to_scheme(
     generic_params: &[String],
     generic_bounds: &[String],
     environment: TypeResolutionEnvironment<'_>,
-) -> FunctionScheme {
+) -> Option<FunctionScheme> {
     let TypeResolutionEnvironment {
         alias_names,
         imported_type_names,
@@ -146,19 +152,17 @@ pub(super) fn function_decl_to_scheme(
     let params = param_annotations
         .iter()
         .map(|annotation| {
-            let parsed = parse_type_expr(annotation, alias_names, &mut vars, &mut next_var)
-                .unwrap_or(Type::Dynamic);
+            let parsed = parse_type_expr(annotation, alias_names, &mut vars, &mut next_var)?;
             let parsed = expand_imported_aliases_except_named(
                 &parsed,
                 imported_type_aliases,
                 imported_type_names,
                 local_aliases,
             );
-            qualify_type_names(&parsed, imported_type_names)
+            Some(qualify_type_names(&parsed, imported_type_names))
         })
-        .collect::<Vec<_>>();
-    let ret = parse_type_expr(return_annotation, alias_names, &mut vars, &mut next_var)
-        .unwrap_or(Type::Dynamic);
+        .collect::<Option<Vec<_>>>()?;
+    let ret = parse_type_expr(return_annotation, alias_names, &mut vars, &mut next_var)?;
     let ret = expand_imported_aliases_except_named(
         &ret,
         imported_type_aliases,
@@ -167,12 +171,12 @@ pub(super) fn function_decl_to_scheme(
     );
     let ret = qualify_type_names(&ret, imported_type_names);
 
-    let mut parsed_bounds = parse_generic_bounds(generic_bounds, &vars, alias_names);
+    let mut parsed_bounds = parse_generic_bounds(generic_bounds, &vars, alias_names)?;
     parsed_bounds.extend(parse_structural_implication_bounds(
         generic_params,
         &vars,
         alias_names,
-    ));
+    )?);
     let bounds = parsed_bounds
         .into_iter()
         .map(|bound| FunctionBound {
@@ -193,13 +197,13 @@ pub(super) fn function_decl_to_scheme(
         })
         .collect();
 
-    FunctionScheme {
+    Some(FunctionScheme {
         skip_inference: Vec::new(),
         params,
         ret,
         generic_params: generic_params.to_vec(),
         bounds,
-    }
+    })
 }
 
 /// Parses structural implications carried by generic parameter declarations.
@@ -212,10 +216,11 @@ pub(super) fn parse_structural_implication_bounds(
     generic_params: &[String],
     vars: &HashMap<String, TypeVarId>,
     alias_names: &HashSet<String>,
-) -> Vec<FunctionBound> {
+) -> Option<Vec<FunctionBound>> {
     generic_params
         .iter()
-        .filter_map(|param| {
+        .filter(|param| param.contains("=>"))
+        .map(|param| {
             let (subject, target) = param.split_once("=>")?;
             let subject = normalize_type_param_name(subject);
             let subject = Type::Var(*vars.get(&subject)?);
@@ -257,21 +262,20 @@ pub(super) fn parse_generic_bounds(
     generic_bounds: &[String],
     vars: &HashMap<String, TypeVarId>,
     alias_names: &HashSet<String>,
-) -> Vec<FunctionBound> {
+) -> Option<Vec<FunctionBound>> {
     let mut bounds = Vec::new();
     for bound in generic_bounds {
         if let Some((left, right)) = bound.split_once(':') {
             let type_var = normalize_type_param_name(left.trim());
-            let Some(&type_var_id) = vars.get(&type_var) else {
-                continue;
-            };
+            let &type_var_id = vars.get(&type_var)?;
 
-            for trait_expr in split_top_level_plus(right.trim()) {
-                let Some(mut parsed_bound) =
-                    parse_function_bound_trait_ref(&trait_expr, vars, alias_names)
-                else {
-                    continue;
-                };
+            let trait_expressions = split_top_level_plus(right.trim());
+            if trait_expressions.is_empty() {
+                return None;
+            }
+            for trait_expr in trait_expressions {
+                let mut parsed_bound =
+                    parse_function_bound_trait_ref(&trait_expr, vars, alias_names)?;
                 if parsed_bound.trait_args.is_empty() {
                     parsed_bound.trait_args.push(Type::Var(type_var_id));
                 }
@@ -280,12 +284,10 @@ pub(super) fn parse_generic_bounds(
             continue;
         }
 
-        if let Some(parsed_bound) = parse_function_bound_trait_ref(bound, vars, alias_names) {
-            bounds.push(parsed_bound);
-        }
+        bounds.push(parse_function_bound_trait_ref(bound, vars, alias_names)?);
     }
 
-    bounds
+    Some(bounds)
 }
 
 /// Converts one trait-reference constraint into a function bound.
@@ -545,63 +547,66 @@ pub(super) fn collect_syntax_constructor_signatures(
             next_var += 1;
         }
 
-        let mut schemes = Vec::new();
-        for clause in clauses {
-            let mut fixed_params = Vec::new();
-            let mut param_names = Vec::new();
-            let mut vararg = None;
+        let schemes = clauses
+            .iter()
+            .map(|clause| {
+                let mut fixed_params = Vec::new();
+                let mut param_names = Vec::new();
+                let mut vararg = None;
 
-            for param in &clause.params {
-                let parsed = parse_type_expr(
-                    &param.annotation.text,
+                for param in &clause.params {
+                    let parsed = parse_type_expr(
+                        &param.annotation.text,
+                        alias_names,
+                        &mut vars,
+                        &mut next_var,
+                    )?;
+                    let parsed = expand_type_aliases(&parsed, aliases);
+                    let parsed = qualify_type_names(&parsed, imported_type_names);
+                    if param.is_varargs {
+                        vararg = Some(parsed);
+                    } else {
+                        param_names.push(param.name.clone());
+                        fixed_params.push(parsed);
+                    }
+                }
+
+                let ret = parse_type_expr(
+                    &clause.return_type.text,
                     alias_names,
                     &mut vars,
                     &mut next_var,
-                )
-                .unwrap_or(Type::Dynamic);
-                let parsed = expand_type_aliases(&parsed, aliases);
-                let parsed = qualify_type_names(&parsed, imported_type_names);
-                if param.is_varargs {
-                    vararg = Some(parsed);
-                } else {
-                    param_names.push(param.name.clone());
-                    fixed_params.push(parsed);
-                }
-            }
+                )?;
+                let ret = expand_type_aliases(&ret, aliases);
+                let ret = expand_type_aliases(&ret, imported_type_aliases);
+                let ret = qualify_type_names(&ret, imported_type_names);
 
-            let ret = parse_type_expr(
-                &clause.return_type.text,
-                alias_names,
-                &mut vars,
-                &mut next_var,
-            )
-            .unwrap_or(Type::Dynamic);
-            let ret = expand_type_aliases(&ret, aliases);
-            let ret = expand_type_aliases(&ret, imported_type_aliases);
-            let ret = qualify_type_names(&ret, imported_type_names);
-
-            schemes.push(ConstructorScheme {
-                param_names,
-                fixed_params,
-                min_arity: clause
-                    .params
-                    .iter()
-                    .filter(|param| !param.is_varargs && param.default.is_none())
-                    .count(),
-                vararg,
-                ret,
-                coverage_template: constructor_coverage_template(
-                    &clause.body,
-                    &clause
+                Some(ConstructorScheme {
+                    param_names,
+                    fixed_params,
+                    min_arity: clause
                         .params
                         .iter()
-                        .filter(|param| !param.is_varargs)
-                        .map(|param| param.name.clone())
-                        .collect::<Vec<_>>(),
-                    aliases,
-                ),
-            });
-        }
+                        .filter(|param| !param.is_varargs && param.default.is_none())
+                        .count(),
+                    vararg,
+                    ret,
+                    coverage_template: constructor_coverage_template(
+                        &clause.body,
+                        &clause
+                            .params
+                            .iter()
+                            .filter(|param| !param.is_varargs)
+                            .map(|param| param.name.clone())
+                            .collect::<Vec<_>>(),
+                        aliases,
+                    ),
+                })
+            })
+            .collect::<Option<Vec<_>>>();
+        let Some(schemes) = schemes else {
+            continue;
+        };
 
         out.insert(name.clone(), schemes);
     }
@@ -665,27 +670,28 @@ pub(super) fn collect_syntax_struct_fields(
             vars.insert(normalize_type_param_name(param), next_var);
             next_var += 1;
         }
-        let mut field_types = HashMap::new();
-
-        for field in fields {
-            let ty = parse_type_expr(
-                &field.annotation.text,
-                environment.alias_names,
-                &mut vars,
-                &mut next_var,
-            )
-            .unwrap_or(Type::Dynamic);
-            let ty = expand_imported_aliases_except_named(
-                &ty,
-                environment.imported_type_aliases,
-                environment.imported_type_names,
-                environment.local_aliases,
-            );
-            let ty = qualify_type_names(&ty, environment.imported_type_names);
-            field_types.insert(field.name.clone(), ty);
+        let field_types = fields
+            .iter()
+            .map(|field| {
+                let ty = parse_type_expr(
+                    &field.annotation.text,
+                    environment.alias_names,
+                    &mut vars,
+                    &mut next_var,
+                )?;
+                let ty = expand_imported_aliases_except_named(
+                    &ty,
+                    environment.imported_type_aliases,
+                    environment.imported_type_names,
+                    environment.local_aliases,
+                );
+                let ty = qualify_type_names(&ty, environment.imported_type_names);
+                Some((field.name.clone(), ty))
+            })
+            .collect::<Option<HashMap<_, _>>>();
+        if let Some(field_types) = field_types {
+            out.insert(name.clone(), field_types);
         }
-
-        out.insert(name.clone(), field_types);
     }
 
     out
@@ -901,17 +907,19 @@ pub(super) fn collect_syntax_template_schemes(
             .iter()
             .map(|prop| {
                 let ty =
-                    parse_type_expr(&prop.annotation.text, alias_names, &mut vars, &mut next_var)
-                        .unwrap_or(Type::Dynamic);
-                (
+                    parse_type_expr(&prop.annotation.text, alias_names, &mut vars, &mut next_var)?;
+                Some((
                     prop.name.clone(),
                     TemplatePropScheme {
                         ty,
                         default: prop.default.clone(),
                     },
-                )
+                ))
             })
-            .collect::<HashMap<_, _>>();
+            .collect::<Option<HashMap<_, _>>>();
+        let Some(prop_types) = prop_types else {
+            continue;
+        };
 
         out.insert(
             name.clone(),

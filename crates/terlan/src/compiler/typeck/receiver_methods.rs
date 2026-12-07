@@ -728,20 +728,18 @@ fn receiver_method_dispatch_signature(
                 alias_names,
                 &mut vars,
                 &mut next_var,
-            )
-            .unwrap_or(Type::Dynamic);
+            )?;
             let parsed = expand_imported_aliases_except_named(
                 &parsed,
                 imported_type_aliases,
                 imported_type_names,
                 local_aliases,
             );
-            qualify_type_names(&parsed, imported_type_names)
+            Some(qualify_type_names(&parsed, imported_type_names))
         })
-        .collect::<Vec<_>>();
+        .collect::<Option<Vec<_>>>()?;
 
-    let ret = parse_type_expr(&return_type.text, alias_names, &mut vars, &mut next_var)
-        .unwrap_or(Type::Dynamic);
+    let ret = parse_type_expr(&return_type.text, alias_names, &mut vars, &mut next_var)?;
     let ret = expand_imported_aliases_except_named(
         &ret,
         imported_type_aliases,
@@ -750,12 +748,12 @@ fn receiver_method_dispatch_signature(
     );
     let ret = qualify_type_names(&ret, imported_type_names);
 
-    let mut parsed_bounds = parse_generic_bounds(generic_bounds, &vars, alias_names);
+    let mut parsed_bounds = parse_generic_bounds(generic_bounds, &vars, alias_names)?;
     parsed_bounds.extend(parse_structural_implication_bounds(
         generic_params,
         &vars,
         alias_names,
-    ));
+    )?);
     let bounds = parsed_bounds
         .into_iter()
         .map(|bound| FunctionBound {

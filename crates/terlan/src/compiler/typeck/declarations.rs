@@ -107,7 +107,7 @@ pub(super) fn check_syntax_module_functions(
                         continue;
                     }
                 };
-                let scheme = function_decl_to_scheme(
+                let Some(scheme) = function_decl_to_scheme(
                     &params
                         .iter()
                         .map(|param| param.annotation.text.clone())
@@ -121,7 +121,14 @@ pub(super) fn check_syntax_module_functions(
                         imported_type_aliases,
                         local_aliases,
                     },
-                );
+                ) else {
+                    diagnostics.push(Diagnostic {
+                        span: declaration.span.into(),
+                        message: format!("invalid type signature for function {name}"),
+                        severity: DiagSeverity::Error,
+                    });
+                    continue;
+                };
                 let scheme = schemes
                     .iter()
                     .find(|candidate| {
@@ -228,7 +235,7 @@ pub(super) fn check_syntax_module_functions(
                 let mut receiver_first_params = Vec::with_capacity(params.len() + 1);
                 receiver_first_params.push(receiver.as_ref().clone());
                 receiver_first_params.extend(params.iter().cloned());
-                let scheme = function_decl_to_scheme(
+                let Some(scheme) = function_decl_to_scheme(
                     &receiver_first_params
                         .iter()
                         .map(|param| param.annotation.text.clone())
@@ -242,7 +249,14 @@ pub(super) fn check_syntax_module_functions(
                         imported_type_aliases,
                         local_aliases,
                     },
-                );
+                ) else {
+                    diagnostics.push(Diagnostic {
+                        span: declaration.span.into(),
+                        message: format!("invalid type signature for receiver method {name}"),
+                        severity: DiagSeverity::Error,
+                    });
+                    continue;
+                };
 
                 check_callable_alias_implications(
                     &receiver_first_params,
@@ -294,7 +308,7 @@ pub(super) fn check_syntax_module_functions(
             }
             SyntaxDeclarationPayload::Trait { methods, .. } => {
                 for method in methods {
-                    let scheme = function_decl_to_scheme(
+                    let Some(scheme) = function_decl_to_scheme(
                         &method
                             .params
                             .iter()
@@ -309,7 +323,17 @@ pub(super) fn check_syntax_module_functions(
                             imported_type_aliases,
                             local_aliases,
                         },
-                    );
+                    ) else {
+                        diagnostics.push(Diagnostic {
+                            span: method.span.into(),
+                            message: format!(
+                                "invalid type signature for trait method {}",
+                                method.name
+                            ),
+                            severity: DiagSeverity::Error,
+                        });
+                        continue;
+                    };
                     check_syntax_param_defaults(
                         &method.params,
                         &scheme.params,

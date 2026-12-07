@@ -97,7 +97,15 @@ pub(super) fn check_non_callable_alias_implications(
         };
 
     let (mut vars, mut next_var) = generic_type_variables(generic_params);
-    let bounds = parse_structural_implication_bounds(generic_params, &vars, alias_names);
+    let Some(bounds) = parse_structural_implication_bounds(generic_params, &vars, alias_names)
+    else {
+        diagnostics.push(Diagnostic {
+            span: declaration.span.into(),
+            message: "invalid structural generic constraint".to_string(),
+            severity: DiagSeverity::Error,
+        });
+        return;
+    };
     check_alias_annotations(
         annotations,
         &mut vars,
@@ -123,13 +131,26 @@ fn check_trait_method_alias_implications(
             .cloned()
             .collect::<Vec<_>>();
         let (mut vars, mut next_var) = generic_type_variables(&generic_params);
-        let mut bounds =
-            parse_structural_implication_bounds(&method.generic_params, &vars, alias_names);
-        bounds.extend(parse_generic_bounds(
-            &method.generic_bounds,
-            &vars,
-            alias_names,
-        ));
+        let Some(mut bounds) =
+            parse_structural_implication_bounds(&method.generic_params, &vars, alias_names)
+        else {
+            diagnostics.push(Diagnostic {
+                span: method.span.into(),
+                message: "invalid structural generic constraint".to_string(),
+                severity: DiagSeverity::Error,
+            });
+            continue;
+        };
+        let Some(generic_bounds) = parse_generic_bounds(&method.generic_bounds, &vars, alias_names)
+        else {
+            diagnostics.push(Diagnostic {
+                span: method.span.into(),
+                message: "invalid generic constraint".to_string(),
+                severity: DiagSeverity::Error,
+            });
+            continue;
+        };
+        bounds.extend(generic_bounds);
         let annotations = method
             .params
             .iter()
