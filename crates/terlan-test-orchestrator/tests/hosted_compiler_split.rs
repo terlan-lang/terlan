@@ -112,9 +112,15 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=\"library-shard-$*\""));
     assert!(suite.contains("TERLAN_TEST_SUITE_SCOPE=\"workspace-$*\""));
     assert!(suite.contains("TERLAN_RELEASE_COVERAGE_OWNS_TERLC_TESTS=1"));
-    assert!(prepare.contains("Restore exact candidate toolchain"));
+    assert!(prepare.contains("Build or restore exact candidate toolchain"));
     assert!(prepare.contains("needs: [changes]"));
     assert!(!prepare.contains("needs: [changes, source-preflight]"));
+    assert!(
+        prepare.find("Install Rust toolchain").unwrap()
+            < prepare
+                .find("Build or restore exact candidate toolchain")
+                .unwrap()
+    );
     assert!(prepare.contains("Prepare the union-feature library harness"));
     assert!(owners.contains("Require the exact prepared cache"));
     assert!(owners.contains("test \"$EXACT_CACHE_HIT\" = true"));
@@ -133,10 +139,19 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(lint.contains("Deny Rust warnings"));
     assert!(lint.contains("cache-save: \"false\""));
     assert!(!lint.contains("Restore exact candidate toolchain"));
+    assert!(!workflow.contains("Prepare exact candidate toolchain"));
 
     assert!(hook.contains("complete|only|skip"));
     assert!(hook.contains("run|skip"));
     assert!(hook.contains("canonical hosted suites own affected Rust lane"));
     assert!(hook.contains("run isolated hosted Rust suite"));
     assert!(hook.contains("canonical Rust suite owned by parallel hosted jobs"));
+}
+
+#[test]
+fn compiler_profiles_bound_codegen_fragmentation() {
+    let manifest = fs::read_to_string(repository_root().join("Cargo.toml")).unwrap();
+
+    assert_eq!(manifest.matches("codegen-units = 64").count(), 3);
+    assert!(!manifest.contains("codegen-units = 256"));
 }

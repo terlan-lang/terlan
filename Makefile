@@ -171,7 +171,6 @@ TERLAN_COMPILER_CONSUMER_GATES := \
 	angular-ts-terlan-app-ownership-check \
 	changelog-public-scope-check \
 	rust-code-quality-adversarial-check \
-	rust-artifact-retention-clean-shared-debug \
 	release-version-metadata-check \
 	release-version-bump \
 	binary-syntax-scaffold-check \

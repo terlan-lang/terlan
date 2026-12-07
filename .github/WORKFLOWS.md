@@ -10,7 +10,7 @@ deployment contract.
 Run the publication command from a clean `main` checkout:
 
 ```sh
-make publish VERSION=0.0.10
+make publish VERSION=0.0.11
 ```
 
 The command requires successful Compiler CI and explicit Release validation for
@@ -70,22 +70,24 @@ content-addressed caches own the `terlc`/`terlan-vm` binaries, classifier image,
 and formatting images. The binary key excludes Rust test modules and Terlan
 library/script inputs, so test-only and orchestration-only commits cannot force
 a compiler rebuild; each compiled script key includes its actual standard
-library and source inputs plus the compiler binary that produced it. When real
-compiler inputs change, the candidate compiler self-bootstraps that runner once.
-Source preflight reuses the same compiler for classifier, release-payload, and
-readability checks instead of rebuilding it. Script
-capability is deliberately separate from release
-eligibility: candidate tooling may orchestrate a red build, while only complete
-independent evidence permits publication.
+library and source inputs plus the compiler binary that produced it. Change
+classification, source preflight, and candidate-plan generation deliberately
+use the newest compatible typed script runner: script capability is separate
+from release eligibility, so candidate tooling may orchestrate a red build.
+The compiler-suite preparation job is the sole owner that builds the exact
+candidate compiler, VM, worker, quality tool, and shared Rust harness. It
+restores the suite cache before building those tools, then publishes the exact
+tool cache for every downstream consumer. Only complete independent evidence
+permits publication.
 Source preflight does not restore Cargo registry or multi-gigabyte compiled
 Rust caches and does not compile Rust tests. Its inventory gate runs through the cached Terlan
 script runner; the compiler job is the sole owner of Rust test compilation.
 Compiled dependency caches are keyed by toolchain, target ABI, profile, and
 Cargo manifests rather than commit SHA, so source-only commits reuse the same
-dependency layer while Cargo fingerprints rebuild changed workspace code.
-The changed-scope hook owns the compiler harness build. CI does not prepare and
-checkpoint the same harness first, because the hook deliberately invalidates
-workspace fingerprints before compiling the exact candidate.
+dependency layer while Cargo fingerprints rebuild changed workspace code. The
+suite preparation job restores that layer before the exact candidate build;
+classification never delays source preflight by compiling Rust and no later
+job may independently rebuild the exact candidate toolchain.
 Release-candidate validation runs compiler tests before the destructive clean
 artifact-budget measurement. The measurement remains authoritative, but it can
 no longer erase restored compiler inputs before the first test result appears.
@@ -437,11 +439,11 @@ workflow runs `make release-tag` to wait, prepare, and publish under one lease.
 It never transfers green evidence between commits. Existing attestation,
 checksum, candidate, annotated-tag, and upload verification remain authoritative.
 
-`make release-predict VERSION=0.0.10` is the strict read-only admission check.
+`make release-predict VERSION=0.0.11` is the strict read-only admission check.
 It validates both local Make execution plans, observes the exact hosted revision,
 and succeeds only when the retained candidate can enter preparation without
 discovering another required validation step. It neither builds nor publishes.
-`make release-plan VERSION=0.0.10` uses the already-built local compiler to show
+`make release-plan VERSION=0.0.11` uses the already-built local compiler to show
 the same state without bootstrapping a second release-control artifact.
 `make release-wait` and `make release-tag` use that same working compiler and VM
 to refresh only the content-addressed release-control image. Candidate Rust or
@@ -534,7 +536,7 @@ no publication and is not an AOT completion dependency.
 Run publication from a clean `main` checkout after committing the release contents:
 
 ```sh
-make publish VERSION=0.0.10
+make publish VERSION=0.0.11
 ```
 
 This entry point runs lightweight local publication-contract checks, dispatches

@@ -934,9 +934,9 @@ if grep -Fq -- '--all-targets' <<< "$dependencies_lane"; then
 fi
 profile_manifest="$(dirname "$driver")/../Cargo.toml"
 test "$(sed -n '/^\[profile.dev.package.terlan\]$/,/^$/p' "$profile_manifest" \
-  | grep -Fc 'codegen-units = 256')" -eq 1
+  | grep -Fc 'codegen-units = 64')" -eq 1
 test "$(sed -n '/^\[profile.test.package.terlan\]$/,/^$/p' "$profile_manifest" \
-  | grep -Fc 'codegen-units = 256')" -eq 1
+  | grep -Fc 'codegen-units = 64')" -eq 1
 grep -Fq "echo 'pre-commit: prepare exact candidate toolchain'" \
   "$check_driver"
 if grep -Fq 'ensure_release_tools' <<< "$proof_evidence_block"; then
