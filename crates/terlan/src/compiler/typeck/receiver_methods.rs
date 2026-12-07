@@ -51,6 +51,7 @@ pub(super) struct ReceiverMethodDispatchSignature {
 ///   method checks before dispatch candidates are generated.
 #[derive(Debug, Clone)]
 pub(super) struct ReceiverMethodSignature {
+    pub(super) generic_params: Vec<String>,
     pub(super) params: Vec<String>,
     pub(super) param_mutability: Vec<bool>,
     pub(super) return_type: String,
@@ -78,6 +79,7 @@ pub(super) fn collect_syntax_receiver_method_signatures(
         let SyntaxDeclarationPayload::Method {
             receiver,
             name,
+            generic_params,
             params,
             return_type,
             ..
@@ -92,6 +94,7 @@ pub(super) fn collect_syntax_receiver_method_signatures(
                 name.clone(),
             ),
             ReceiverMethodSignature {
+                generic_params: generic_params.clone(),
                 params: params
                     .iter()
                     .map(|param| normalize_trait_type_text(&param.annotation.text))

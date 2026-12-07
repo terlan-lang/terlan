@@ -510,6 +510,24 @@ pub impl ToTable[List[{K, V}], K, V] for List[{K, V}] {}.
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
+/// A declaration binder shadows an imported provider type of the same name.
+#[test]
+fn declared_implements_binder_shadows_imported_type() {
+    let diagnostics = check_syntax_output_with_interface(
+        r#"module collision.Consumer.
+import collision.Provider.{Inspect, State}.
+pub struct Holder[State] implements Inspect[Holder[State], State] {
+    value: State,
+}.
+"#,
+        r#"module collision.Provider.
+pub opaque type State.
+pub trait Inspect[Value, State] {}.
+"#,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
 /// Declared conformance binders shadow provider types with the same names.
 #[test]
 fn imported_conformance_binders_shadow_provider_types() {

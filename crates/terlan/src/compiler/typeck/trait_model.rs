@@ -167,6 +167,11 @@ pub(super) fn collect_syntax_trait_signatures(
 
         let mut method_signatures = HashMap::new();
         for method in methods {
+            let binders = params
+                .iter()
+                .chain(method.generic_params.iter())
+                .cloned()
+                .collect::<Vec<_>>();
             method_signatures.insert(
                 method.name.clone(),
                 TraitMethodSignature {
@@ -176,18 +181,20 @@ pub(super) fn collect_syntax_trait_signatures(
                         .iter()
                         .map(|param| TraitMethodParamSignature {
                             ty: normalize_trait_type_text(
-                                &crate::terlan_hir::qualify_syntax_type_text(
+                                &crate::terlan_hir::qualify_syntax_type_text_with_binders(
                                     &param.annotation.text,
                                     &imported_type_refs,
+                                    &binders,
                                 ),
                             ),
                             is_mutable: param.is_mutable,
                         })
                         .collect(),
                     return_type: normalize_trait_type_text(
-                        &crate::terlan_hir::qualify_syntax_type_text(
+                        &crate::terlan_hir::qualify_syntax_type_text_with_binders(
                             &method.return_type.text,
                             &imported_type_refs,
+                            &binders,
                         ),
                     ),
                     generic_bounds: method.generic_bounds.clone(),
@@ -205,9 +212,10 @@ pub(super) fn collect_syntax_trait_signatures(
                 super_traits: super_traits
                     .iter()
                     .map(|super_trait| {
-                        crate::terlan_hir::qualify_syntax_type_text(
+                        crate::terlan_hir::qualify_syntax_type_text_with_binders(
                             super_trait,
                             &imported_type_refs,
+                            params,
                         )
                     })
                     .collect(),
@@ -664,14 +672,17 @@ fn collect_syntax_declared_implements_trait_method_calls(
     inheritance_cache: &mut HashMap<String, Option<HashMap<String, TraitMethodSignature>>>,
 ) {
     for declaration in &module.declarations {
-        let Some((_type_name, _type_params, implements)) = syntax_declared_implements(declaration)
+        let Some((_type_name, type_params, implements)) = syntax_declared_implements(declaration)
         else {
             continue;
         };
 
         for trait_ref in implements {
-            let qualified_trait_ref =
-                crate::terlan_hir::qualify_syntax_type_text(&trait_ref.text, imported_type_refs);
+            let qualified_trait_ref = crate::terlan_hir::qualify_syntax_type_text_with_binders(
+                &trait_ref.text,
+                imported_type_refs,
+                type_params,
+            );
             let Some(implemented_trait) = parse_trait_instance_from_text(&qualified_trait_ref)
             else {
                 continue;
@@ -682,7 +693,7 @@ fn collect_syntax_declared_implements_trait_method_calls(
                 &mut synthesized,
                 &ParsedTraitImpl {
                     target: implemented_trait,
-                    generic_params: Vec::new(),
+                    generic_params: type_params.to_vec(),
                     for_type: None,
                     methods: Vec::new(),
                 },
@@ -804,6 +815,10 @@ fn collect_trait_method_candidates(
 
     let mut arg_vars = HashMap::new();
     let mut next_arg_var = 0usize;
+    for param in &impl_decl.generic_params {
+        arg_vars.insert(normalize_type_param_name(param), next_arg_var);
+        next_arg_var += 1;
+    }
     let mut impl_type_args = Vec::new();
     let mut parse_ok = true;
 
