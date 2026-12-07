@@ -20,6 +20,7 @@ impl TypeCheckTimings {
     }
 
     pub(super) fn mark(&mut self, phase: &str) {
+        crate::compiler_timings::phase_completed(format!("typecheck.after.{phase}"));
         if !self.enabled {
             return;
         }

@@ -24,6 +24,7 @@ impl<'a> FormalPipelineTimings<'a> {
 
     /// Records one completed phase without changing compiler behavior.
     pub(super) fn mark(&mut self, phase: &str) {
+        crate::compiler_timings::phase_completed(format!("frontend.after.{phase}:{}", self.path));
         if !self.enabled {
             return;
         }

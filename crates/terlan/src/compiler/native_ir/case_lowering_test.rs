@@ -9,9 +9,39 @@ use crate::{
 };
 
 use super::{
-    case_lowering::lower_scalar_cases, emit_native_application_object,
-    native_object_test_support::assert_native_object_result, NativeModule,
+    case_lowering::{contextualize_control_result, lower_scalar_cases},
+    emit_native_application_object,
+    native_object_test_support::assert_native_object_result,
+    NativeModule,
 };
+
+#[test]
+fn contextual_cast_preserves_outer_case_for_suspension_lowering() {
+    let target = crate::terlan_typeck::CoreType::Named("Document".to_string());
+    let control = CoreExpr::Case {
+        scrutinee: Box::new(CoreExpr::Var("result".to_string())),
+        clauses: vec![CoreCaseClause {
+            pattern: CorePattern::Wildcard,
+            guard: None,
+            body: CoreExpr::Call {
+                function: "document.empty".to_string(),
+                args: Vec::new(),
+                type_args: Vec::new(),
+            },
+        }],
+    };
+    let contextual = contextualize_control_result(
+        CoreExpr::Cast {
+            expr: Box::new(control),
+            target_type: target.clone(),
+        },
+        &target,
+    );
+    let CoreExpr::Case { clauses, .. } = contextual else {
+        panic!("contextual cast obscured the case control node");
+    };
+    assert!(matches!(clauses[0].body, CoreExpr::Cast { .. }));
+}
 
 /// Lowers canonical Terlan source into mutable CoreIR.
 fn core(source: &str) -> CoreModule {

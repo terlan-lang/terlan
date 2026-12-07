@@ -123,6 +123,7 @@ impl ApplicationLoweringTimings {
     }
 
     fn mark(&mut self, phase: &str) {
+        crate::compiler_timings::phase_completed(format!("native-application.after.{phase}"));
         if self.enabled {
             let now = Instant::now();
             eprintln!(

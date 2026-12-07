@@ -350,6 +350,9 @@ release-check: release-evidence-refresh
 # benchmark. Artifact measurement is diagnostic work owned by the explicit
 # build-artifact-budget-record target; release correctness uses the fast policy
 # self-test in the canonical check graph and validates packaged artifacts later.
+release-candidate-check: export TERLAN_COMPILER_HARD_TIMEOUT_SECONDS := $(TERLAN_RELEASE_COMPILER_HARD_TIMEOUT_SECONDS)
+release-candidate-check: export TERLAN_COMPILER_MAX_RSS_MIB := $(TERLAN_RELEASE_COMPILER_MAX_RSS_MIB)
+release-candidate-check: export TERLAN_COMPILER_PROGRESS_INTERVAL_SECONDS := $(TERLAN_RELEASE_COMPILER_PROGRESS_INTERVAL_SECONDS)
 release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap
 	bash scripts/clean_build_outputs.sh --check-partials
 	$(MAKE) --no-print-directory terlan-quality-tools-bootstrap

@@ -1,9 +1,76 @@
 #[test]
 fn command_scope_enables_frontend_and_native_timings() {
-    let scope = super::scope(true);
+    let scope = super::scope(true).expect("timing scope");
     assert!(super::frontend_enabled());
     assert!(super::native_enabled());
     drop(scope);
+}
+
+#[test]
+fn resource_budget_requires_positive_bounded_values() {
+    assert_eq!(super::ResourceBudget::parse(None, None, None), Ok(None));
+    assert_eq!(
+        super::ResourceBudget::parse(Some("15"), Some("4096"), None),
+        Ok(Some(super::ResourceBudget {
+            hard_timeout_seconds: Some(15),
+            max_rss_mib: Some(4096),
+            progress_interval_seconds: 10,
+        }))
+    );
+    assert!(super::ResourceBudget::parse(Some("0"), None, None)
+        .expect_err("zero timeout must fail")
+        .contains("TERLAN_COMPILER_HARD_TIMEOUT_SECONDS"));
+    assert!(super::ResourceBudget::parse(None, Some("invalid"), None)
+        .expect_err("invalid RSS must fail")
+        .contains("TERLAN_COMPILER_MAX_RSS_MIB"));
+    assert!(super::ResourceBudget::parse(None, None, Some("0"))
+        .expect_err("zero progress interval must fail")
+        .contains("TERLAN_COMPILER_PROGRESS_INTERVAL_SECONDS"));
+    assert!(
+        super::ResourceBudget::parse(None, Some(&u64::MAX.to_string()), None)
+            .expect_err("unrepresentable RSS limit must fail")
+            .contains("exceeds the supported range")
+    );
+}
+
+#[test]
+fn resource_budget_reports_attributed_timeout_and_memory_failures() {
+    let budget = super::ResourceBudget {
+        hard_timeout_seconds: Some(15),
+        max_rss_mib: Some(256),
+        progress_interval_seconds: 10,
+    };
+    let below = terlan_native_planning::ProcessMemory {
+        resident_bytes: Some(255 * 1_048_576),
+        peak_resident_bytes: Some(255 * 1_048_576),
+    };
+    assert_eq!(
+        super::budget_violation(budget, 14_999, below, "typecheck.after.context"),
+        None
+    );
+
+    let (timeout_code, timeout) =
+        super::budget_violation(budget, 15_000, below, "typecheck.after.context")
+            .expect("timeout violation");
+    assert_eq!(timeout_code, 124);
+    assert!(timeout.contains("phase=typecheck.after.context"));
+    assert!(timeout.contains("hard-timeout=15s"));
+
+    let memory = terlan_native_planning::ProcessMemory {
+        resident_bytes: Some(257 * 1_048_576),
+        peak_resident_bytes: Some(300 * 1_048_576),
+    };
+    let memory_only = super::ResourceBudget {
+        hard_timeout_seconds: None,
+        ..budget
+    };
+    let (memory_code, diagnostic) =
+        super::budget_violation(memory_only, 250, memory, "native-application.after.pruning")
+            .expect("memory violation");
+    assert_eq!(memory_code, 137);
+    assert!(diagnostic.contains("phase=native-application.after.pruning"));
+    assert!(diagnostic.contains("rss=257MiB peak-rss=300MiB"));
+    assert!(diagnostic.contains("max-rss=256MiB"));
 }
 
 #[test]

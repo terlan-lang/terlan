@@ -679,6 +679,21 @@ pub(in crate::compiler::native_ir) fn contextualize_control_result(
         CoreExpr::Cast {
             expr,
             target_type: existing,
+        } if (existing == *target_type
+            || super::structured_case::control_types_equivalent(&existing, target_type))
+            && matches!(
+                expr.as_ref(),
+                CoreExpr::If { .. } | CoreExpr::Case { .. } | CoreExpr::Let { .. }
+            ) =>
+        {
+            // A checked contextual cast must not obscure the control node.
+            // Suspension lowering discovers and composes calls in individual
+            // branches only while If/Case/Let remains the outer expression.
+            contextualize_control_result(*expr, target_type)
+        }
+        CoreExpr::Cast {
+            expr,
+            target_type: existing,
         } if existing == *target_type
             || super::structured_case::control_types_equivalent(&existing, target_type) =>
         {

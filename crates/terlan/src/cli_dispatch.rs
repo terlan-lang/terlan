@@ -48,7 +48,13 @@ where
     }
 
     let (state, cmd) = parse_args(args);
-    let _timing_scope = crate::compiler_timings::scope(state.timings);
+    let _timing_scope = match crate::compiler_timings::scope(state.timings) {
+        Ok(scope) => scope,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(2);
+        }
+    };
     if cmd.verb.is_none() {
         print_usage();
         return ExitCode::from(2);

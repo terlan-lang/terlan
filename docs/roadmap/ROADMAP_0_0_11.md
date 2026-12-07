@@ -8,6 +8,7 @@ Status date: 2026-11-28
 - [x] Compile pre-commit compiler binaries, Clippy, and affected Rust tests
   under the single `validation-union` feature graph so Cargo reuses one
   library and test harness instead of rebuilding incompatible feature sets.
+- [x] Stop immediately with an attributed phase and resource diagnostic when a
 Focused test interface preparation now indexes source identities without
 parsing their bodies, traverses only imports reachable from the selected test,
 and prefers explicit `.terli` contracts over sibling implementations. The
