@@ -1,0 +1,227 @@
+/**
+ * Bounds revision-scoped local validation caches without touching named caches.
+ */
+module scripts.self_validation.ValidationCacheRetentionTest.
+
+import std.collections.List.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Int, String, Unit}.
+import std.io.Console.{println}.
+import std.io.Directory.{create_all, create_temporary, entries, remove_all, tree_usage}.
+import std.io.File.{exists, read_text, set_timestamps, timestamps, write_text}.
+import std.system.Environment.
+import std.time.Clock.
+
+import type std.collections.List.
+
+pub struct CacheEntry {
+    path: String,
+    bytes: Int,
+    modified_unix_ns: Int,
+}.
+
+pub struct CacheInventory {
+    entries: List[CacheEntry],
+    valid: Bool,
+}.
+
+pub struct CleanupOutcome {
+    reclaimed_bytes: Int,
+    removed_count: Int,
+    valid: Bool,
+}.
+
+@pure
+child(root: String, name: String): String ->
+    if {
+        root.ends_with("/") -> root.append(name);
+        true -> root.append("/").append(name)
+    }.
+
+@pure
+last_segment(parts: List[String], current: String): String ->
+    case parts {
+        [] -> current;
+        [part | rest] -> last_segment(rest, part)
+    }.
+
+@pure
+is_hex_char(character: String): Bool ->
+    "0123456789abcdef".contains(character).
+
+@pure
+all_hex(characters: List[String]): Bool ->
+    case characters {
+        [] -> true;
+        [character | rest] -> is_hex_char(character) and all_hex(rest)
+    }.
+
+@pure
+is_revision_cache(path: String): Bool ->
+    let name = last_segment(path.split("/"), "");
+    name.length() == 64 and all_hex(name.characters()).
+
+@pure
+insert_newest(entry: CacheEntry, cached: List[CacheEntry]): List[CacheEntry] ->
+    case cached {
+        [] -> [entry];
+        [current | rest] ->
+            if {
+                entry.modified_unix_ns >= current.modified_unix_ns -> [entry | cached];
+                true -> [current | insert_newest(entry, rest)]
+            }
+    }.
+
+inventory_at(paths: List[String], inventory: CacheInventory): CacheInventory ->
+    case paths {
+        [] -> inventory;
+        [path | rest] ->
+            if {
+                not is_revision_cache(path) -> inventory_at(rest, inventory);
+                true -> let interface_cache = child(path, "interfaces.tic");
+                when {
+                    Ok(times) <- timestamps(interface_cache);
+                    Ok(usage) <- tree_usage(path)
+                } else {
+                    _ -> inventory_at(rest, inventory)
+                };
+                inventory_at(
+                    rest,
+                    CacheInventory(
+                        entries = insert_newest(
+                            CacheEntry(
+                                path = path,
+                                bytes = usage.allocated_bytes,
+                                modified_unix_ns = times.modified_unix_ns,
+                            ),
+                            inventory.entries,
+                        ),
+                        valid = inventory.valid,
+                    ),
+                )
+            }
+    }.
+
+inventory(root: String): CacheInventory ->
+    case entries(root) {
+        Ok(paths) ->
+            inventory_at(paths, CacheInventory(entries = List[CacheEntry](), valid = true));
+        Err(_reason) -> CacheInventory(entries = List[CacheEntry](), valid = false)
+    }.
+
+cleanup_at(
+    cached: List[CacheEntry],
+    retained: Int,
+    cutoff_unix_ns: Int,
+    outcome: CleanupOutcome,
+): CleanupOutcome ->
+    case cached {
+        [] -> outcome;
+        [entry | rest] ->
+            if {
+                retained > 0 -> cleanup_at(rest, retained - 1, cutoff_unix_ns, outcome);
+                entry.modified_unix_ns > cutoff_unix_ns -> cleanup_at(rest, 0, cutoff_unix_ns, outcome);
+                true -> case remove_all(entry.path) {
+                    Err(_reason) ->
+                        CleanupOutcome(
+                            reclaimed_bytes = outcome.reclaimed_bytes,
+                            removed_count = outcome.removed_count,
+                            valid = false,
+                        );
+                    Ok(Unit) ->
+                        cleanup_at(
+                            rest,
+                            0,
+                            cutoff_unix_ns,
+                            CleanupOutcome(
+                                reclaimed_bytes = outcome.reclaimed_bytes + entry.bytes,
+                                removed_count = outcome.removed_count + 1,
+                                valid = outcome.valid,
+                            ),
+                        )
+                }
+            }
+    }.
+
+cleanup(root: String, retained: Int, cutoff_unix_ns: Int): CleanupOutcome ->
+    let cached = inventory(root);
+    if {
+        not cached.valid -> CleanupOutcome(reclaimed_bytes = 0, removed_count = 0, valid = false);
+        true -> cleanup_at(
+            cached.entries,
+            retained,
+            cutoff_unix_ns,
+            CleanupOutcome(reclaimed_bytes = 0, removed_count = 0, valid = true),
+        )
+    }.
+
+make_fixture(root: String, name: String, modified_unix_ns: Int): Bool ->
+    let directory = child(root, name);
+    when {
+        Ok(Unit) <- create_all(directory);
+        Ok(Unit) <- write_text(child(directory, "interfaces.tic"), name);
+        Ok(Unit) <- set_timestamps(child(directory, "interfaces.tic"), modified_unix_ns, modified_unix_ns)
+    } else {
+        _ -> false
+    };
+    true.
+
+self_test(): Bool ->
+    case create_temporary("terlan-validation-cache-retention") {
+        Err(_reason) -> false;
+        Ok(root) -> run_self_test(root)
+    }.
+
+run_self_test(root: String): Bool ->
+    let newest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let previous = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let stale_a = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+    let stale_b = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
+    let now = Clock.unix_time_ns();
+    let prepared =
+        make_fixture(root, newest, now - 1_000_000_000)
+            and make_fixture(root, previous, now - 2_000_000_000)
+            and make_fixture(root, stale_a, now - 7_200_000_000_000)
+            and make_fixture(root, stale_b, now - 10_800_000_000_000);
+    let outcome = cleanup(root, 2, now - 1_800_000_000_000);
+    let newest_value = read_text(child(child(root, newest), "interfaces.tic"));
+    let previous_value = read_text(child(child(root, previous), "interfaces.tic"));
+    let stale_a_exists = exists(child(child(root, stale_a), "interfaces.tic"));
+    let stale_b_exists = exists(child(child(root, stale_b), "interfaces.tic"));
+    let repository_cleanup_works = run_repository_cleanup(root);
+    let removed = remove_all(root);
+    when {
+        Ok(value_a) <- newest_value;
+        Ok(value_b) <- previous_value;
+        Ok(Unit) <- removed
+    } else {
+        _ -> false
+    };
+    prepared
+        and outcome.valid
+        and outcome.removed_count == 2
+        and outcome.reclaimed_bytes > 0
+        and value_a == newest
+        and value_b == previous
+        and not stale_a_exists
+        and not stale_b_exists
+        and repository_cleanup_works.
+
+repository_gate(): Bool ->
+    case Environment.get("TERLAN_VALIDATION_CACHE_RETENTION_ROOT") {
+        None -> self_test();
+        Some(root) -> run_repository_cleanup(root)
+    }.
+
+run_repository_cleanup(root: String): Bool ->
+    let outcome = cleanup(root, 4, Clock.unix_time_ns() - 1_800_000_000_000);
+    let _status =
+        println(
+            "Validation cache retention removed ${outcome.removed_count} revisions (${outcome.reclaimed_bytes} bytes)",
+        );
+    outcome.valid.
+
+@test
+pub validation_cache_retention_gate(): Bool ->
+    repository_gate().
