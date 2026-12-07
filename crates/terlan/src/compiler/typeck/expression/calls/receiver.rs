@@ -140,17 +140,6 @@ pub(super) fn infer_syntax_receiver_method_call(
     let has_overloads = candidates
         .iter()
         .any(|candidate| candidate.overload.is_some());
-    let has_provider_collision = candidates.iter().enumerate().any(|(index, candidate)| {
-        let Some(provider) = candidate.imported_from.as_deref() else {
-            return false;
-        };
-        candidates[index + 1..].iter().any(|other| {
-            other
-                .imported_from
-                .as_deref()
-                .is_some_and(|other| other != provider)
-        })
-    });
     let mut bound_error = None;
     let mut named_errors = None;
     let source_arguments = SyntaxCallArguments {
@@ -348,10 +337,7 @@ pub(super) fn infer_syntax_receiver_method_call(
                 // CoreIR lowering replaces them with closed intrinsic IDs.
                 // Recording `std.core.String.length`, for example, would
                 // retain a remote call that JS and Rust emitters cannot lower.
-                let retained_provider = if has_provider_collision
-                    && !candidate.receiver_mutable
-                    && !primitive_provider
-                {
+                let retained_provider = if !candidate.receiver_mutable && !primitive_provider {
                     checked_receiver_overload(expr, candidate, method, arg_types, ctx, &trial_subst)
                         .map(|call| {
                             crate::terlan_typeck::checked_receiver_calls::record_overload(
@@ -449,7 +435,14 @@ fn checked_receiver_overload(
     crate::terlan_typeck::checked_receiver_calls::ReceiverCall,
     Vec<usize>,
 )> {
-    let module = candidate.imported_from.as_deref()?;
+    // Type checking has selected this exact declaration. Preserve that
+    // provider for local receiver methods as well as imported methods so Core
+    // and native lowering never have to reconstruct the selection from a
+    // method name and an inferred receiver type.
+    let module = candidate
+        .imported_from
+        .as_deref()
+        .unwrap_or(ctx.current_module);
     let type_arguments = expr
         .type_args
         .iter()
