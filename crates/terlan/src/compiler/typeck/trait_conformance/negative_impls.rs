@@ -184,6 +184,7 @@ pub(crate) fn collect_visible_negative_trait_impl_type_args(
                 }
                 let target_text = qualify_interface_trait_type_text(
                     &conformance.for_type,
+                    &conformance.generic_params,
                     interface,
                     &resolved.interface_map,
                 )
@@ -280,10 +281,15 @@ fn imported_trait_impl_key(
         return None;
     }
     target.name = imported.local_name.clone();
-    target.type_args =
-        qualify_interface_trait_type_args(&target.type_args, interface, &resolved.interface_map);
+    target.type_args = qualify_interface_trait_type_args(
+        &target.type_args,
+        &conformance.generic_params,
+        interface,
+        &resolved.interface_map,
+    );
     let for_type = qualify_interface_trait_type_text(
         &conformance.for_type,
+        &conformance.generic_params,
         interface,
         &resolved.interface_map,
     )

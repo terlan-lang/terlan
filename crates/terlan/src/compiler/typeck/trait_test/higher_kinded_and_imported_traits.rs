@@ -510,6 +510,33 @@ pub impl ToTable[List[{K, V}], K, V] for List[{K, V}] {}.
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
+/// Declared conformance binders shadow provider types with the same names.
+#[test]
+fn imported_conformance_binders_shadow_provider_types() {
+    let mut interface = ModuleInterface {
+        module: "provider.Streaming".into(),
+        ..Default::default()
+    };
+    interface.opaque_types.insert("State".into());
+    interface.opaque_types.insert("Observation".into());
+    let interfaces = HashMap::from([(interface.module.clone(), interface.clone())]);
+    let generic_params = vec!["State".into(), "Observation".into()];
+
+    assert_eq!(
+        qualify_interface_trait_type_args(
+            &["Observation".into(), "State".into()],
+            &generic_params,
+            &interface,
+            &interfaces,
+        ),
+        vec!["Observation", "State"]
+    );
+    assert_eq!(
+        qualify_interface_trait_type_text("State", &generic_params, &interface, &interfaces,),
+        Some("State".into())
+    );
+}
+
 /// Imported constructor results and imported index implementations denote the same nominal type.
 #[test]
 fn imported_constructors_keep_index_trait_identity() {

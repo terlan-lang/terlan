@@ -4,13 +4,16 @@ use crate::terlan_hir::{ModuleInterface, ResolvedModule};
 use crate::terlan_syntax::{span::Span, SyntaxDeclarationPayload, SyntaxModuleOutput};
 
 use super::{
-    imported_type_names_for_module, imported_type_text_refs, interface_qualified_type_names,
-    interface_type_names, normalize_type_param_name, parse_generic_bounds,
-    parse_structural_implication_bounds, parse_type_expr, pretty_type, qualify_type_names,
+    imported_type_names_for_module, imported_type_text_refs, normalize_type_param_name,
+    parse_generic_bounds, parse_structural_implication_bounds, parse_type_expr,
     substitute_type_vars, syntax_declared_implements, syntax_trait_impl_to_parsed, FunctionBound,
     FunctionScheme, Type,
 };
 
+mod interface_qualification;
+pub(super) use interface_qualification::{
+    qualify_interface_trait_type_args, qualify_interface_trait_type_text,
+};
 mod text;
 pub(super) use text::{
     normalize_trait_type_text, parse_trait_instance_from_text, specialize_trait_type_text,
@@ -479,11 +482,13 @@ fn collect_imported_index_trait_method_calls(
             implemented_trait.name = trait_name.clone();
             implemented_trait.type_args = qualify_interface_trait_type_args(
                 &implemented_trait.type_args,
+                &conformance.generic_params,
                 interface,
                 &resolved.interface_map,
             );
             let for_type = qualify_interface_trait_type_text(
                 &conformance.for_type,
+                &conformance.generic_params,
                 interface,
                 &resolved.interface_map,
             )
@@ -564,11 +569,13 @@ fn collect_imported_interface_trait_method_calls(
                 implemented_trait.name = imported.local_name.clone();
                 implemented_trait.type_args = qualify_interface_trait_type_args(
                     &implemented_trait.type_args,
+                    &conformance.generic_params,
                     interface,
                     &resolved.interface_map,
                 );
                 let for_type = qualify_interface_trait_type_text(
                     &conformance.for_type,
+                    &conformance.generic_params,
                     interface,
                     &resolved.interface_map,
                 )
@@ -589,145 +596,6 @@ fn collect_imported_interface_trait_method_calls(
             }
         }
     }
-}
-
-/// Qualifies provider-local trait instance arguments from an interface.
-///
-/// Inputs:
-/// - `type_args`: concrete trait arguments from a provider interface
-///   conformance, such as `ExternalUser`.
-/// - `interface`: provider module interface that defines public type names.
-///
-/// Output:
-/// - Type argument text rendered with provider module qualification where the
-///   argument names refer to provider public types.
-///
-/// Transformation:
-/// - Parses each type argument using the provider interface type namespace,
-///   qualifies public type heads, then renders the internal type back to stable
-///   text for ordinary trait candidate specialization.
-pub(super) fn qualify_interface_trait_type_args(
-    type_args: &[String],
-    interface: &ModuleInterface,
-    interfaces: &HashMap<String, ModuleInterface>,
-) -> Vec<String> {
-    // All arguments belong to one conformance. Reuse its variable namespace so
-    // `Trait[List[{K, V}], K, V]` does not rename both K and V to T0.
-    let mut vars = HashMap::new();
-    let mut next_var = 0usize;
-    let alias_names = interface_type_names(interface);
-    let qualified_names = interface_qualified_type_names(interface);
-    type_args
-        .iter()
-        .map(|arg| {
-            let Some(parsed) = parse_type_expr(arg, &alias_names, &mut vars, &mut next_var) else {
-                return arg.clone();
-            };
-            let qualified = qualify_type_names(&parsed, &qualified_names);
-            let names = vars
-                .iter()
-                .map(|(name, id)| {
-                    (
-                        *id,
-                        Type::Named {
-                            module: None,
-                            name: name.clone(),
-                            args: Vec::new(),
-                        },
-                    )
-                })
-                .collect();
-            let qualified = pretty_type(&substitute_type_vars(&qualified, &names));
-            qualify_default_module_type_text(&qualified, interfaces)
-        })
-        .collect()
-}
-
-/// Qualifies one provider-local type expression from an interface.
-///
-/// Inputs:
-/// - `text`: type expression text from provider interface metadata.
-/// - `interface`: provider module interface that owns public type names.
-///
-/// Output:
-/// - Qualified type text, or `None` when the expression cannot be parsed.
-///
-/// Transformation:
-/// - Parses text in the provider interface namespace, qualifies public
-///   unqualified type names to `module.Type`, and renders the result through
-///   `pretty_type` so imported conformance dispatch matches consumer-side
-///   imported type inference.
-pub(super) fn qualify_interface_trait_type_text(
-    text: &str,
-    interface: &ModuleInterface,
-    interfaces: &HashMap<String, ModuleInterface>,
-) -> Option<String> {
-    let mut vars = HashMap::new();
-    let mut next_var = 0usize;
-    let alias_names = interface_type_names(interface);
-    let qualified_names = interface_qualified_type_names(interface);
-    let parsed = parse_type_expr(text, &alias_names, &mut vars, &mut next_var)?;
-    let qualified = qualify_type_names(&parsed, &qualified_names);
-    let names = vars
-        .iter()
-        .map(|(name, id)| {
-            (
-                *id,
-                Type::Named {
-                    module: None,
-                    name: name.clone(),
-                    args: Vec::new(),
-                },
-            )
-        })
-        .collect();
-    let qualified = pretty_type(&substitute_type_vars(&qualified, &names));
-    Some(qualify_default_module_type_text(&qualified, interfaces))
-}
-
-/// Resolves module shorthand to a loaded module's same-named default type.
-fn qualify_default_module_type_text(
-    text: &str,
-    interfaces: &HashMap<String, ModuleInterface>,
-) -> String {
-    // Imported primitive conformance facts use their owning module's spelling.
-    // Resolve that evidence here without changing source type formatting.
-    if let Some(qualified) = text.strip_prefix("std.core.") {
-        let (owner, name) = qualified.split_once('.').unwrap_or((qualified, qualified));
-        if owner == name
-            && matches!(
-                owner,
-                "Int"
-                    | "Float"
-                    | "Number"
-                    | "Binary"
-                    | "String"
-                    | "Atom"
-                    | "Bool"
-                    | "Term"
-                    | "Dynamic"
-                    | "Never"
-            )
-        {
-            return owner.to_string();
-        }
-    }
-    let Some(mut parsed) = parse_trait_instance_from_text(text) else {
-        return text.to_string();
-    };
-    if let Some(interface) = interfaces.get(&parsed.name) {
-        if let Some(default_name) = parsed.name.rsplit('.').next().filter(|name| {
-            interface.public_types.contains(*name) || interface.opaque_types.contains(*name)
-        }) {
-            parsed.name = format!("{}.{}", parsed.name, default_name);
-        }
-    }
-    parsed.type_args = parsed
-        .type_args
-        .iter()
-        .map(|arg| qualify_default_module_type_text(arg, interfaces))
-        .collect();
-    trait_instance_key(&parsed).unwrap_or_else(|| text.to_string())
 }
 
 /// Seeds trait method lookup keys before concrete impl candidates are added.

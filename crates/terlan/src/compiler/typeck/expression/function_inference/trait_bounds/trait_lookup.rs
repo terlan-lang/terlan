@@ -319,6 +319,7 @@ pub(crate) fn imported_interface_trait_bound_impls(
             let qualified_args =
                 crate::compiler::typeck::trait_model::qualify_interface_trait_type_args(
                     &implemented_trait.type_args,
+                    &conformance.generic_params,
                     interface,
                     ctx.interface_map,
                 );
