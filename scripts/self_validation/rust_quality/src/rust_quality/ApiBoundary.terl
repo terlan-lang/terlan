@@ -1000,20 +1000,15 @@ check_findings(report: ReportLoad, inputs: CheckInputs, enforce_milestone: Bool)
             report.parse_failures > 0 -> ["the Rust AST audit has parse failures"];
             true -> List[String]()
         };
-    let second =
-        if {
-            report.lint_attributes > 0 -> append_finding(first, "lint allowance/expectation attributes remain");
-            true -> first
-        };
     let third =
         if {
             List.length(report.public_strings) > 0 -> append_finding(
-                second,
+                first,
                 String.concat(
                     ["public Result<_, String> APIs remain: ", join(report.public_strings)],
                 ),
             );
-            true -> second
+            true -> first
         };
     let fourth =
         if {

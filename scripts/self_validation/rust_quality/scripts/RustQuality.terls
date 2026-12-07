@@ -4,7 +4,7 @@
  * Terlan AOT image.
  */
 import rust_quality.SourceInventory.{repository_root, self_test as inventory_self_test}.
-import rust_quality.{ApiBoundary, BuildGraphBoundary, BuildGraphPolicy, BuildGraphTimings, CanonicalTypes, CargoMetadata, CompilationInputs, DependencyClassifications, DependencyImpact, DependencyImpactCargo, DependencyImpactGraph, DependencyImpactSource, DocsLight, FileHeadroom, LintAllowances, ModuleStructure, StructureTimings, WorkspacePolicy}.
+import rust_quality.{ApiBoundary, BuildGraphBoundary, BuildGraphPolicy, BuildGraphTimings, CanonicalTypes, CargoMetadata, CompilationInputs, DependencyImpact, DependencyImpactCargo, DependencyImpactGraph, DependencyImpactSource, DocsLight, FileHeadroom, LintAllowances, ModuleStructure, StructureTimings, WorkspacePolicy}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.{Int, String, Unit}.
@@ -90,7 +90,6 @@ entry(): Bool ->
             let result = CompilationInputs.digest(repository_root());
             let _printed = println(String.concat([Int.to_string(result.file_count), " ", result.digest]));
             result.valid;
-        Some("dependency-classifications-self-test") -> DependencyClassifications.self_test();
         Some("dependency-impact-cargo-self-test") -> DependencyImpactCargo.self_test();
         Some("dependency-impact-graph-self-test") -> DependencyImpactGraph.self_test();
         Some("dependency-impact-source-self-test") -> DependencyImpactSource.self_test();
