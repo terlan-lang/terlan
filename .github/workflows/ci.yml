@@ -99,7 +99,7 @@ jobs:
   changes:
     name: Classify validation scope
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
     outputs:
       validation-base: ${{ steps.validation-base.outputs.revision }}
       source: ${{ steps.classify.outputs.source }}
@@ -206,10 +206,6 @@ jobs:
             --script-eval -- \
             "$BASE_REVISION" "$HEAD_REVISION" "$GITHUB_OUTPUT"
 
-      - name: Prepare exact candidate toolchain
-        if: ${{ steps.classify.outputs.compiler == 'true' && !startsWith(github.head_ref || github.ref_name, 'release-validation/') }}
-        uses: ./.github/actions/setup-terlan-script-runner
-
   source-preflight:
     needs: changes
     uses: ./.github/workflows/source-preflight.yml
@@ -267,9 +263,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Restore the exact candidate toolchain
+      - name: Restore the typed planning toolchain
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
+        with:
+          allow-compatible-fallback: "true"
 
       - name: Generate the exact release candidate plan
         run: |
@@ -322,10 +320,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Restore exact candidate toolchain
-        id: script-runner
-        uses: ./.github/actions/setup-terlan-script-runner
-
       - name: Install native build dependencies
         uses: ./.github/actions/setup-native-dependencies
         with:
@@ -339,6 +333,13 @@ jobs:
           cache-build: "true"
           cache-scope: ubuntu-24.04
           cache-profile: compiler-suite-ready
+
+      # This is the only job allowed to compile the exact candidate tools.
+      # Restoring the suite cache first lets the tools and test harness share
+      # one compiler-library build instead of populating competing caches.
+      - name: Build or restore exact candidate toolchain
+        id: script-runner
+        uses: ./.github/actions/setup-terlan-script-runner
 
       - name: Reuse exact candidate toolchain
         run: |
@@ -780,7 +781,7 @@ jobs:
     # Static support checks and native Terlan tests are independent owners.
     # Run them concurrently so source checking never consumes the native
     # compilation budget, while the aggregate result still requires both.
-    needs: [changes, source-preflight]
+    needs: [changes, source-preflight, rust-suite-prepare]
     name: Compiler support validation (${{ matrix.scope }})
     runs-on: ubuntu-24.04
     if: ${{ needs.changes.outputs.compiler == 'true' && (github.event_name != 'push' || !startsWith(github.ref_name, 'release-validation/')) }}

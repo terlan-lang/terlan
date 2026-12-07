@@ -92,3 +92,20 @@ fn complete_check_retains_artifacts_only_after_every_consumer() {
 
     assert!(validation < retention);
 }
+
+#[test]
+fn explicit_cache_cleanup_never_bootstraps_the_compiler() {
+    let makefile =
+        fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Makefile"))
+            .unwrap();
+    let compiler_consumers = makefile
+        .split_once("TERLAN_COMPILER_CONSUMER_GATES := \\\n")
+        .unwrap()
+        .1
+        .split_once("TERLAN_NDARRAY_DIR")
+        .unwrap()
+        .0;
+
+    assert!(!compiler_consumers.contains("rust-artifact-retention-clean-shared-debug"));
+    assert!(makefile.contains("$(TERLAN_COMPILER_CONSUMER_GATES): | terlan-compiler-bootstrap"));
+}

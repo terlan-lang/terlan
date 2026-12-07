@@ -1,4 +1,4 @@
-Status date: 2026-11-28
+Status date: 2026-12-07
 - [x] Report current and process-peak RSS at every enabled frontend,
   type-checking, closure, native-planning, code-generation, linking, and test
   phase boundary and in long-running planning heartbeats.
@@ -17,6 +17,15 @@ complete 14-test crate gate finishes in 0.52 seconds at 195 MiB, and its 795
 regions, 50 functions, and 447 lines have exact 100% coverage. Parsing and
 interface publication remain thin compiler adapters; directory coverage still
 prepares the complete package by design.
+
+Hosted validation now separates typed orchestration from compiler eligibility.
+Classification, source preflight, and candidate-plan generation reuse the
+newest compatible typed script runner. One compiler-suite preparation owner
+restores the shared Rust cache, builds the exact candidate tools, and prepares
+the library harness; downstream owners can only consume that exact cache. This
+removes the former classification-time compiler build and its later duplicate.
+The compiler crate uses 64 development/test codegen units so low-core hosted
+runners do not link and retain 256 fragments while still exposing parallelism.
 
 - [x] Add `Int.checked_mul_div` with widened, overflow-safe intermediate
 - [x] Add atomic bounded file reads that enforce their allocation limit across

@@ -100,6 +100,7 @@ jobs:
         id: script-runner
         uses: ./.github/actions/setup-terlan-script-runner
         with:
+          allow-compatible-fallback: "true"
           quality-programs-required: ${{ inputs.rust_format || inputs.terlan_style }}
       - name: Check Rust lint allowance policy
         if: ${{ inputs.rust_format }}

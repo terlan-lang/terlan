@@ -96,14 +96,16 @@ debug = "line-tables-only"
 # test validation exercise compiler-generated source maps separately; Rust
 # symbol tables are not part of those contracts. Keep dependency profiles
 # unchanged so this optimization does not invalidate the complete dependency
-# cache whenever compiler sources change.
+# cache whenever compiler sources change. Sixty-four compiler units still
+# expose enough parallelism on developer machines without making low-core CI
+# runners link 256 compiler fragments or retain their multi-gigabyte tail.
 [profile.dev.package.terlan]
 debug = 0
-codegen-units = 256
+codegen-units = 64
 
 [profile.test.package.terlan]
 debug = 0
-codegen-units = 256
+codegen-units = 64
 
 # Shipped tools do not need static symbol tables. Keep the canonical release
 # executables within their size budget, including the embedded service runtime.
@@ -120,11 +122,12 @@ opt-level = 1
 lto = false
 
 # Terlan is a large monolithic compiler crate. Match the bounded dev/test
-# partition so release code generation can use every hosted runner core without
-# a workspace-wide LTO merge afterward. Level one keeps the shipped compiler
-# optimized while bounding LLVM work; dependencies retain release level three.
+# partition so release code generation has useful parallelism without asking
+# low-core hosted runners to link 256 compiler fragments. Level one keeps the
+# shipped compiler optimized while bounding LLVM work; dependencies retain
+# release level three.
 [profile.release.package.terlan]
-codegen-units = 256
+codegen-units = 64
 
 # SQL parsing is compiler-only; keep its parser routines compact.
 [profile.release.package.sqlparser]

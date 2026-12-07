@@ -835,7 +835,7 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
     occurrences(normalized, "needs: [changes, source-preflight, check]") == 3
         and occurrences(
     normalized,
-    "needs: [changes, source-preflight]\n    name: Compiler support validation (\${{ matrix.scope }})",
+    "needs: [changes, source-preflight, rust-suite-prepare]\n    name: Compiler support validation (\${{ matrix.scope }})",
 ) == 1
         and occurrences(normalized, "scope: [checks, tests]") == 1
         and occurrences(normalized, "TERLAN_HOSTED_TERLAN_SCOPE: \${{ matrix.scope }}") == 1

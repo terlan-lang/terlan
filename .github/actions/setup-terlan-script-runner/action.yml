@@ -44,16 +44,22 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Validate compatible fallback scope
+    - name: Validate script runner settings
       shell: bash
       env:
         ALLOW_COMPATIBLE_FALLBACK: ${{ inputs.allow-compatible-fallback }}
+        CLASSIFIER_REQUIRED: ${{ inputs.classifier-required }}
         QUALITY_PROGRAMS_REQUIRED: ${{ inputs.quality-programs-required }}
       run: |
-        if [[ "$ALLOW_COMPATIBLE_FALLBACK" == true && "$QUALITY_PROGRAMS_REQUIRED" == true ]]; then
-          echo "quality programs require the exact candidate compiler" >&2
-          exit 1
-        fi
+        for value in \
+          "$ALLOW_COMPATIBLE_FALLBACK" \
+          "$CLASSIFIER_REQUIRED" \
+          "$QUALITY_PROGRAMS_REQUIRED"; do
+          [[ "$value" == true || "$value" == false ]] || {
+            echo "script runner settings must be true or false" >&2
+            exit 1
+          }
+        done
 
     - name: Resolve script-runner cache identity
       id: identity

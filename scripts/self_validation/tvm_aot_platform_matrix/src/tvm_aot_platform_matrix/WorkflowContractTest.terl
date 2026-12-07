@@ -243,8 +243,8 @@ pub script_runner_cache_is_stripped_and_versioned(): Bool ->
         and action.contains("allow-compatible-fallback:")
         and action.contains("classifier-required:")
         and action.contains("quality-programs-required:")
-        and action.contains("quality programs require the exact candidate compiler")
-        and action.contains("\"$ALLOW_COMPATIBLE_FALLBACK\" == true && \"$QUALITY_PROGRAMS_REQUIRED\" == true")
+        and action.contains("script runner settings must be true or false")
+        and action.contains("\"$CLASSIFIER_REQUIRED\"")
         and action.contains("default: \"false\"")
         and compiler_identity.contains("*_test.rs|*_test_support.rs|*_test_fixture.rs")
         and compiler_identity.contains("cargo metadata --locked --no-deps --format-version 1")
@@ -390,11 +390,8 @@ pub hosted_compiler_suite_reuses_one_harness(): Bool ->
         and workflow.contains("name: Prepare compiler Rust suite")
         and workflow
     .contains("name: Prepare compiler Rust suite\n    runs-on: ubuntu-24.04\n    needs: [changes]")
-        and occurrences(workflow, "name: Prepare exact candidate toolchain") == 1
-        and workflow
-    .contains(
-        "name: Prepare exact candidate toolchain\n        if: \${{ steps.classify.outputs.compiler == 'true' && !startsWith(github.head_ref || github.ref_name, 'release-validation/') }}\n        uses: ./.github/actions/setup-terlan-script-runner",
-    )
+        and occurrences(workflow, "name: Prepare exact candidate toolchain") == 0
+        and occurrences(workflow, "name: Build or restore exact candidate toolchain") == 1
         and workflow.contains("name: Compiler Rust owner (\${{ matrix.scope }})")
         and occurrences(workflow, "target: hosted-rust-library-shard-") == 14
         and workflow.contains("target: hosted-rust-contracts-check")
@@ -440,7 +437,7 @@ pub source_preflight_never_compiles_rust_tests(): Bool ->
         "name: Setup Terlan script runner\n        if: \${{ inputs.generated || inputs.ci_contracts || inputs.editor || inputs.rust_format || inputs.release_tooling || inputs.terlan_style || inputs.hooks }}",
     )
         and workflow.contains("quality-programs-required: \${{ inputs.rust_format || inputs.terlan_style }}")
-        and not workflow.contains("allow-compatible-fallback: \"true\"")
+        and workflow.contains("allow-compatible-fallback: \"true\"")
         and workflow.contains("name: Check Rust lint allowance policy\n        if: $")
         and workflow.contains("name: Check Rust file size policy\n        if: $")
         and workflow.contains("file-headroom-changed-check \"$BASE_REVISION\" \"$HEAD_REVISION\"")
@@ -538,7 +535,7 @@ pub script_runner_never_relabels_an_old_compiler_as_current(): Bool ->
     action.contains("terlan-script-runner-v8-")
         and action.contains("key: \${{ steps.identity.outputs.key }}")
         and action.contains("if: \${{ steps.restored.outputs.usable != 'true' }}")
-        and occurrences(workflow, "allow-compatible-fallback: \"true\"") == 1.
+        and occurrences(workflow, "allow-compatible-fallback: \"true\"") == 2.
 
 @test
 pub cancelled_main_validation_is_accumulated_by_the_next_run(): Bool ->
