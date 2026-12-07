@@ -56,6 +56,10 @@ pub(crate) fn interface_default_constructor_name<'a>(
 pub(crate) fn parse_symbol_scheme(symbol: &FunctionSymbol) -> Option<FunctionScheme> {
     let mut vars = HashMap::new();
     let mut next_var: TypeVarId = 0;
+    for param in &symbol.generic_params {
+        vars.insert(normalize_type_param_name(param), next_var);
+        next_var += 1;
+    }
     let params = symbol
         .params
         .iter()
