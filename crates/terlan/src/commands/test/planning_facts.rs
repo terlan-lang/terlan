@@ -13,8 +13,10 @@ pub(super) fn emit(enabled: bool, cores: &[CoreModule], providers: &[(String, Pa
 }
 
 pub(super) fn timed<R>(enabled: bool, phase: &str, operation: impl FnOnce() -> R) -> R {
+    crate::compiler_timings::phase_completed(format!("test.{phase}"));
     let started = Instant::now();
     let result = operation();
+    crate::compiler_timings::phase_completed(format!("test.after.{phase}"));
     if let Some(line) = phase_line(
         enabled,
         phase,

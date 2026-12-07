@@ -55,7 +55,7 @@ and cannot inherit the native image budget below.
   not compile all 8,811 unrelated tests. The focused `commands-build` lane must
   stay below 1 GiB peak RSS; its unpartitioned harness reached about 7.2 GiB
   before executing 380 selected tests on 2026-11-30.
-- [ ] Stop immediately with an attributed phase and resource diagnostic when a
+- [x] Stop immediately with an attributed phase and resource diagnostic when a
   declared budget is exceeded.
 - [x] Replace per-expression linear provider scans and import-set rebuilding
   with an indexed provider catalog and one import scope per function.

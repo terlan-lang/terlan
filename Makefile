@@ -25,6 +25,9 @@ TERLAN_SERVE_RUNTIME_BUILD := $(CARGO) build --profile $(TERLAN_SERVE_RUNTIME_PR
 TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --features terlan/validation-union
 TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS ?= 3600
 TERLAN_CHECK_GRAPH_TIMEOUT_SECONDS ?= 3600
+TERLAN_RELEASE_COMPILER_HARD_TIMEOUT_SECONDS ?= 900
+TERLAN_RELEASE_COMPILER_MAX_RSS_MIB ?= 4096
+TERLAN_RELEASE_COMPILER_PROGRESS_INTERVAL_SECONDS ?= 10
 TERLAN_BOOTSTRAP_LOCK_WAIT_SECONDS ?= 120
 # Only acquisition uses the lock deadline; each producer owns its execution bound.
 TERLAN_BOOTSTRAP_LOCK = flock --exclusive --wait $(TERLAN_BOOTSTRAP_LOCK_WAIT_SECONDS) target/quality/bootstrap-owner.lock

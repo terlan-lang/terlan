@@ -56,6 +56,11 @@ pub(super) fn lower_suspending_let_binding(
                         environment.constructors,
                     )
                 });
+        require_eager_expression(
+            &binding.value,
+            environment.suspending_functions,
+            "let prefix",
+        )?;
         let structured_environment = super::super::structured_case::StructuredCaseEnvironment {
             functions: environment.functions,
             function_types: environment.function_types,

@@ -52,6 +52,7 @@ pub(super) fn lower_gated_prepared_call(
                 .ok_or_else(|| {
                     format!("error[native_ir.call_gate_prefix]: cannot infer prefix `{name}`")
                 })?;
+        require_eager_expression(&binding.value, suspending_functions, "gated call prefix")?;
         let value = super::super::structured_case::lower_lexical_expr(
             &binding.value,
             &entry_vars,
@@ -75,6 +76,11 @@ pub(super) fn lower_gated_prepared_call(
         entry_bindings.push(value);
         next_entry_local = next_entry_local.saturating_add(1);
     }
+    require_eager_expression(
+        &gate.condition,
+        suspending_functions,
+        "gated call condition",
+    )?;
     let condition = super::super::structured_case::lower_lexical_expr(
         &gate.condition,
         &entry_vars,

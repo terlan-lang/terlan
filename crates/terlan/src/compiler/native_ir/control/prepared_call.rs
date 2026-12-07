@@ -195,6 +195,7 @@ pub(super) fn lower_prepared_call(
                 binding.value
             )
                 })?;
+        require_eager_expression(&binding.value, suspending_functions, "composed call prefix")?;
         let value = super::super::structured_case::lower_lexical_expr(
             &binding.value,
             &entry_vars,
@@ -231,6 +232,7 @@ pub(super) fn lower_prepared_call(
                 .args
                 .iter()
                 .map(|argument| {
+                    require_eager_expression(argument, suspending_functions, "tail-call argument")?;
                     super::super::structured_case::lower_lexical_expr(
                         argument,
                         &entry_vars,
@@ -433,6 +435,7 @@ pub(super) fn lower_prepared_call(
         .iter()
         .enumerate()
         .map(|(index, arg)| {
+            require_eager_expression(arg, suspending_functions, "composed call argument")?;
             if let Some((_, _, core_types)) = &dynamic_call {
                 if let Some(expected) = core_types.get(index) {
                     if let Some(value) = super::super::collection_values::try_lower_typed_value(

@@ -29,6 +29,12 @@ pub(super) fn lower_prepared_yield(
     } = *environment;
     let ordinal = &mut *state.ordinal;
     let stable_ids = &mut *state.stable_ids;
+    for binding in &region.prefix {
+        require_eager_expression(&binding.value, suspending_functions, "transition prefix")?;
+    }
+    for argument in &region.arguments {
+        require_eager_expression(argument, suspending_functions, "transition argument")?;
+    }
     let continuation_id = stable_continuation_id(module, function, arity, *ordinal);
     *ordinal = ordinal.saturating_add(1);
     if !stable_ids.insert(continuation_id) {

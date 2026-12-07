@@ -37,6 +37,16 @@ write_inputs(root: String, values: List[String]): Bool ->
 field(document: Json, name: String): String ->
     Support.text(document, name).
 
+budgets_match(document: Json): Bool ->
+    case document.get("budgets") {
+        Err(_reason) -> false;
+        Ok(budgets) ->
+            Support.number(budgets, "ordinary_target_seconds") == 600
+                and Support.number(budgets, "hard_ceiling_seconds") == 900
+                and Support.number(budgets, "max_rss_mib") == 4_096
+                and Support.number(budgets, "progress_interval_seconds") == 10
+    }.
+
 @test
 pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
     case Directory.create_temporary("terlan-candidate-plan-") {
@@ -86,6 +96,7 @@ pub deterministic_candidate_plan_binds_every_release_input(): Bool ->
                             and inputs.length() == Ok(8)
                             and features.length() == Ok(1)
                             and targets.length() == Ok(6)
+                            and budgets_match(document)
                             and CandidatePlan.target(document, "local_validation") == Ok("release-candidate-check")
                             and CandidatePlan.target(document, "preparation") == Ok("publish-prepare")
                             and CandidatePlan.target(document, "publication") == Ok("publish-upload")

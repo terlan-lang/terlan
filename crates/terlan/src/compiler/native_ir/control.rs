@@ -23,6 +23,9 @@ use super::{
 mod type_inference;
 use type_inference::{lexical_core_result_type, lexical_result_type};
 
+mod eager;
+use eager::{require_eager_expression, yield_region_inputs_are_eager};
+
 /// Returns the first unoccupied NativeIR local even when hidden continuation
 /// parameters make the source-variable map sparse.
 pub(super) fn next_local_index(params: &HashMap<String, usize>) -> usize {
@@ -99,7 +102,40 @@ pub(super) fn lower_owned_expr_with_yields(
     let ordinal = &mut *state.ordinal;
     let stable_ids = &mut *state.stable_ids;
     let expr = &owned_expr;
+    if let CoreExpr::Cast {
+        expr: inner,
+        target_type,
+    } = expr
+    {
+        if matches!(
+            inner.as_ref(),
+            CoreExpr::If { .. } | CoreExpr::Case { .. } | CoreExpr::Let { .. }
+        ) {
+            // Checked CoreIR may retain a contextual cast around a complete
+            // control expression. Keep the control node outermost so this
+            // pass can discover and compose suspension calls in every branch.
+            return lower_owned_expr_with_yields(
+                super::case_lowering::contextualize_control_result(
+                    inner.as_ref().clone(),
+                    target_type,
+                ),
+                YieldLoweringScope {
+                    param_names,
+                    params,
+                    param_types,
+                    param_core_types,
+                    completion,
+                },
+                environment,
+                &mut YieldLoweringState {
+                    ordinal,
+                    stable_ids,
+                },
+            );
+        }
+    }
     let lower_current_lexical = |value: &CoreExpr| {
+        require_eager_expression(value, suspending_functions, "lexical expression")?;
         super::structured_case::lower_lexical_expr(
             value,
             params,
@@ -188,10 +224,12 @@ pub(super) fn lower_owned_expr_with_yields(
         );
     }
 
+    // Composition is a property of the checked call graph, not of fixed-point
+    // timing. A suspending callee may not have published its profile yet; the
+    // prepared-call lowerer must then defer this candidate explicitly instead
+    // of leaking an ordinary call into a continuation.
     let is_terminal = |name: &str, call_arity: usize| {
-        functions
-            .get(&(name.to_string(), call_arity))
-            .is_some_and(|index| terminal_profiles.contains_key(index))
+        suspending_functions.contains(&(name.to_string(), call_arity))
     };
     let reserved_names = params.keys().cloned().collect::<HashSet<_>>();
     if let Some(region) =
@@ -227,7 +265,9 @@ pub(super) fn lower_owned_expr_with_yields(
         );
     }
 
-    if let Some(region) = condition_yield_region(expr) {
+    if let Some(region) = condition_yield_region(expr)
+        .filter(|region| yield_region_inputs_are_eager(region, suspending_functions))
+    {
         return lower_prepared_yield(
             &region,
             YieldLoweringScope {
@@ -419,7 +459,9 @@ pub(super) fn lower_owned_expr_with_yields(
         let Some((first, remaining)) = clauses.split_first() else {
             return Err("error[native_ir.if]: native conditional has no clauses".to_string());
         };
-        if let Some(condition_region) = condition_yield_region(&first.condition) {
+        if let Some(condition_region) = condition_yield_region(&first.condition)
+            .filter(|region| yield_region_inputs_are_eager(region, suspending_functions))
+        {
             let mut resumed_clauses = Vec::with_capacity(clauses.len());
             resumed_clauses.push(CoreIfClause {
                 condition: condition_region.resume,
@@ -637,6 +679,45 @@ pub(super) fn lower_owned_expr_with_yields(
             }
         }
 
+        if expr_calls_suspending(&first.condition, suspending_functions)
+            || contains_process_yield(&first.condition)
+        {
+            // A nested control expression can suspend only in a selected
+            // branch, so neither direct yield-region extraction nor direct
+            // call-region extraction can flatten it safely. Bind its Boolean
+            // result through the ordinary suspension-aware let path, then
+            // evaluate the original conditional with that resumed value.
+            let condition_name = (0usize..)
+                .map(|index| format!("$native_if_condition_{index}"))
+                .find(|name| !params.contains_key(name))
+                .expect("generated condition name space is unbounded");
+            let mut resumed_clauses = clauses.to_vec();
+            resumed_clauses[0].condition = CoreExpr::Var(condition_name.clone());
+            return lower_owned_expr_with_yields(
+                CoreExpr::Let {
+                    bindings: vec![crate::terlan_typeck::CoreLetBinding {
+                        pattern: crate::terlan_typeck::CorePattern::Var(condition_name),
+                        value: first.condition.clone(),
+                    }],
+                    body: Box::new(CoreExpr::If {
+                        clauses: resumed_clauses,
+                    }),
+                },
+                YieldLoweringScope {
+                    param_names,
+                    params,
+                    param_types,
+                    param_core_types,
+                    completion,
+                },
+                environment,
+                &mut YieldLoweringState {
+                    ordinal,
+                    stable_ids,
+                },
+            );
+        }
+
         let condition = lower_current_lexical(&first.condition)?;
         let (body, mut continuations) = lower_owned_expr_with_yields(
             first.body.clone(),
@@ -714,7 +795,9 @@ pub(super) fn lower_owned_expr_with_yields(
     } = expr
     {
         if matches!(operator.as_str(), "and" | "or") {
-            if let Some(left_region) = yield_region(left) {
+            if let Some(left_region) = yield_region(left)
+                .filter(|region| yield_region_inputs_are_eager(region, suspending_functions))
+            {
                 let region = YieldRegion {
                     prefix: left_region.prefix,
                     operation: left_region.operation,

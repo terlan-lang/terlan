@@ -108,6 +108,17 @@ typecheck, native-lowering, and AOT phase timing from one flag. The legacy
 `TERLAN_COMPILER_PHASE_TIMINGS=1` and `TERLAN_NATIVE_AOT_TIMINGS=1`
 development switches remain supported.
 
+Every CLI command can also enforce its own compilation budget with
+`TERLAN_COMPILER_HARD_TIMEOUT_SECONDS` and `TERLAN_COMPILER_MAX_RSS_MIB`.
+Setting either limit starts a 250 ms resource sampler and emits attributed
+progress every ten seconds. `TERLAN_COMPILER_PROGRESS_INTERVAL_SECONDS`
+changes that positive interval and can enable progress without a hard limit.
+Invalid values fail before command execution. Timeout and resident-memory
+violations terminate immediately with exit codes 124 and 137 respectively,
+including the latest compiler phase plus current and peak RSS. The release
+candidate plan applies 900 seconds, 4096 MiB, and ten seconds to every compiler
+process it starts.
+
 ## Checked application image reuse
 
 Incremental native application builds may reuse an image after the frontend has
