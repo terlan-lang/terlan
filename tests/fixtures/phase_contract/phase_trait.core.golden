@@ -3,7 +3,6 @@ module=phase_trait
 source_kind=Module
 syntax_contract_fingerprint=fnv1a64:1c2e1c4194dbf03d
 import=std.core.Bool
-import=std.core.Equal
 import=std.core.Float
 import=std.core.Int
 import=std.core.String

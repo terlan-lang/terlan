@@ -1,8 +1,10 @@
-# ---- Compiler self-hosting checks ----
+# ---- Optional compiler self-hosting development checks ----
 
 .PHONY: self-host-seed-image-cli-check
+# Self-hosting is an explicit development experiment. It is not a production,
+# commit, release-candidate, or publication prerequisite.
 self-host-seed-image-cli-check:
-	bash compiler/self_host/scripts/fast_native_seed_image_test.sh
+	compiler/self_host/scripts/fast_native_seed_image_test.sh
 
 # Runs the typed stdlib capability test surface (file/dir/hash/json/regex/string) through the debug compiler.
 terlan-self-validation-capabilities-check:
@@ -35,7 +37,6 @@ terlan-self-validation-capabilities-check:
 # bootstrap boundary.
 terlan-self-validation-check: \
 	terlan-self-validation-clean-checkout-check \
-	self-host-seed-image-cli-check \
 	terlan-self-validation-capabilities-check \
 	terlan-make-recipe-thinness-check \
 	stdlib-summary-drift-check \

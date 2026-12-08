@@ -1,4 +1,8 @@
-Status date: 2026-12-07
+Status date: 2026-12-09
+Terlan 0.0.11 makes compiler development sustainable. Bounded compilation
+performance, compiler correctness, and predictable publication are production
+release requirements. Self-hosting continues in parallel as experimental work;
+it is not a build, commit, release-candidate, or publication prerequisite.
 - [x] Report current and process-peak RSS at every enabled frontend,
   type-checking, closure, native-planning, code-generation, linking, and test
   phase boundary and in long-running planning heartbeats.
@@ -27,6 +31,13 @@ removes the former classification-time compiler build and its later duplicate.
 The compiler crate uses 64 development/test codegen units so low-core hosted
 runners do not link and retain 256 fragments while still exposing parallelism.
 
+## P11-2: Parallel self-hosting development
+
+This track preserves forward progress without placing an incomplete compiler
+on the production critical path. Rust `terlc` remains the release authority.
+Self-host targets are invoked explicitly and cannot be prerequisites of normal
+validation or publication. Authority transfer is a later release decision made
+only after the self-hosted compiler is functional and convergent.
 - [x] Add `Int.checked_mul_div` with widened, overflow-safe intermediate
 - [x] Add atomic bounded file reads that enforce their allocation limit across
 - [x] Make a type import admit its provider's receiver and static operation
@@ -76,3 +87,7 @@ enabled. This attributes memory growth to the same frontend, type-checking,
 closure, NativeIR, object-unit, linking, and test phases that report elapsed
 time.
 
+the certified callable and ownership contracts above remain incomplete, or
+while publication can discover an unplanned late gate or repeat validated work.
+The release makes no self-hosting authority claim. Publication reuses successful
+exact-revision results and does not rerun unchanged work.

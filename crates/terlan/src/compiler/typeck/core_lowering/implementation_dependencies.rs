@@ -55,14 +55,16 @@ pub(super) fn retain(core: &mut CoreModule, resolved: &ResolvedModule) {
             .traits
             .iter()
             .map(|(name, signature)| (resolved.name.as_str(), name.as_str(), signature));
-        let available_traits = resolved.interface_map.values().flat_map(|interface| {
-            interface
-                .traits
-                .iter()
-                .map(|(name, signature)| (interface.module.as_str(), name.as_str(), signature))
+        let imported_traits = resolved.imported_traits.values().filter_map(|import| {
+            let provider = resolved.interface_map.get(&import.source_module)?;
+            Some((
+                import.source_module.as_str(),
+                import.source_name.as_str(),
+                provider.traits.get(&import.source_name)?,
+            ))
         });
         let visible_traits = local_traits
-            .chain(available_traits)
+            .chain(imported_traits)
             .filter(|(_, _, signature)| {
                 signature
                     .methods
@@ -92,21 +94,24 @@ pub(super) fn retain(core: &mut CoreModule, resolved: &ResolvedModule) {
                             && function.receiver_method
                             && receivers.contains(&(function.name.clone(), function.params.len()))
                     });
-            // Public trait capabilities are discoverable from the receiver
-            // type without importing the trait name. Their executable bodies
-            // must follow the same rule or a checked receiver call can reach
-            // native lowering without its conformance provider.
-            let trait_method = interface
-                .trait_conformances
-                .iter()
-                .filter(|conformance| conformance.public && !conformance.is_negative)
-                .filter_map(|conformance| parse_trait_instance_from_text(&conformance.trait_ref))
-                .any(|instance| {
-                    visible_traits.iter().any(|(owner, name, canonical)| {
-                        (interface.module == *owner && instance.name == *name)
-                            || instance.name == *canonical
+            // Interface visibility is typechecking evidence, not executable
+            // reachability. Retain a deferred trait implementation only when
+            // source imports its provider. Checked concrete calls already
+            // carry their exact provider as a qualified CoreIR call.
+            let trait_method = imported_modules.contains(interface.module.as_str())
+                && interface
+                    .trait_conformances
+                    .iter()
+                    .filter(|conformance| conformance.public && !conformance.is_negative)
+                    .filter_map(|conformance| {
+                        parse_trait_instance_from_text(&conformance.trait_ref)
                     })
-                });
+                    .any(|instance| {
+                        visible_traits.iter().any(|(owner, name, canonical)| {
+                            (interface.module == *owner && instance.name == *name)
+                                || instance.name == *canonical
+                        })
+                    });
             if declared_method || trait_method {
                 providers.insert(interface.module.clone());
             }
