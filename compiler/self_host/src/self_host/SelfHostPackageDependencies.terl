@@ -133,14 +133,15 @@ dependency_fields(values: List[DependencyInterface], imported: List[String]): Li
 
 imported_interfaces(
     values: List[ModuleInterface],
+    module_name: String,
     imported: List[String],
 ): List[ModuleInterface] ->
     case values {
         [] -> List[ModuleInterface]();
         [value | rest] ->
             if {
-                matches_import(value.module_name, imported) -> [value | imported_interfaces(rest, imported)];
-                true -> imported_interfaces(rest, imported)
+                value.module_name == module_name or matches_import(value.module_name, imported) -> [value | imported_interfaces(rest, module_name, imported)];
+                true -> imported_interfaces(rest, module_name, imported)
             }
     }.
 
@@ -152,8 +153,12 @@ imported_interfaces(
  * describe the complete interface input supplied to lowering.
  */
 @pure
-pub select(source: String, interfaces: List[ModuleInterface]): List[ModuleInterface] ->
-    imported_interfaces(interfaces, imports(source)).
+pub select(
+    module_name: String,
+    source: String,
+    interfaces: List[ModuleInterface],
+): List[ModuleInterface] ->
+    imported_interfaces(interfaces, module_name, imports(source)).
 
 /**
  * Loads and decodes the package interface catalog exactly once.

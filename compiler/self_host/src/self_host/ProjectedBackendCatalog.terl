@@ -105,7 +105,7 @@ write_backend_source(
 ): Bool ->
     let lexed = CanonicalLexer.lex(source);
     let frontend = ProjectedFrontend.compile(source, lexed.tokens);
-    let imported_interfaces = SelfHostPackageDependencies.select(source, interfaces);
+    let imported_interfaces = SelfHostPackageDependencies.select(frontend.backend.module_name, source, interfaces);
     if {
         not lexed.valid -> write_failure(diagnostics_output, "canonical lexer rejected backend source");
         not frontend.valid -> write_failure(
