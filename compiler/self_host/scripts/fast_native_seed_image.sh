@@ -28,7 +28,9 @@ cache=${TERLAN_SELF_HOST_BUILD_CACHE:-$repo_root/target/cache/terlan-self-host/c
 source_root="$repo_root/compiler/self_host/src/self_host"
 generated_root="$project/src/self_host"
 entry_profile=${TERLAN_SELF_HOST_ENTRY_PROFILE:-package}
-trace=${TERLAN_SELF_HOST_TRACE:-1}
+# Ordinary bootstrap builds must retain native-image reuse. Evidence targets
+# opt into exhaustive timing and profile traces explicitly.
+trace=${TERLAN_SELF_HOST_TRACE:-0}
 if [[ $trace != 0 && $trace != 1 ]]; then
     printf 'TERLAN_SELF_HOST_TRACE must be 0 or 1\n' >&2
     exit 2
