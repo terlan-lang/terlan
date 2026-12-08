@@ -1,12 +1,13 @@
 # Terlan 0.0.11 executable roadmap
 
-Status date: 2026-12-07
+Status date: 2026-12-09
 
 ## Outcome
 
-Terlan 0.0.11 makes compiler development sustainable. The release has two
-co-equal primary tracks: bounded compilation performance and trustworthy
-self-hosting. Feature work does not displace these tracks.
+Terlan 0.0.11 makes compiler development sustainable. Bounded compilation
+performance, compiler correctness, and predictable publication are production
+release requirements. Self-hosting continues in parallel as experimental work;
+it is not a build, commit, release-candidate, or publication prerequisite.
 
 ## P11-1: Bounded compiler planning
 
@@ -85,7 +86,13 @@ Acceptance uses matched focused/combined, narrow/broad dependency, cold/warm
 cache, and reachable/unreachable native-provider fixtures. Test execution time
 is reported separately from compiler planning time.
 
-## P11-2: Self-hosting authority
+## P11-2: Parallel self-hosting development
+
+This track preserves forward progress without placing an incomplete compiler
+on the production critical path. Rust `terlc` remains the release authority.
+Self-host targets are invoked explicitly and cannot be prerequisites of normal
+validation or publication. Authority transfer is a later release decision made
+only after the self-hosted compiler is functional and convergent.
 
 - [ ] Continue the staged [self-hosting roadmap](ROADMAP_SELF_HOSTING.md) without
   stashing, sidelining, or weakening its parallel work.
@@ -274,8 +281,7 @@ whose decisive checks first appear late in CI.
 ## Release exit
 
 0.0.11 is not ready while compiler planning remains unbounded or opaque, while
-a claimed self-hosting authority lacks deterministic differential evidence,
-while the certified callable and ownership contracts above remain incomplete,
-or while publication can discover an unplanned late gate or repeat validated
-work. Publication reuses successful exact-revision results and does not rerun
-unchanged work.
+the certified callable and ownership contracts above remain incomplete, or
+while publication can discover an unplanned late gate or repeat validated work.
+The release makes no self-hosting authority claim. Publication reuses successful
+exact-revision results and does not rerun unchanged work.

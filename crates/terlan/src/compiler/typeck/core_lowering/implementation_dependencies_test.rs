@@ -35,7 +35,7 @@ fn qualified_calls_retain_their_visible_source_provider() {
 }
 
 #[test]
-fn deferred_receivers_retain_public_trait_providers_without_imports() {
+fn deferred_receivers_retain_only_imported_trait_providers() {
     let providers = [
         "module library.Api. pub trait Render[T] { (value: T) render(): String. }.",
         "module library.Visible. pub impl library.Api.Render[Bool] for Bool { (value: Bool) render(): String -> \"visible\". }.",
@@ -48,21 +48,21 @@ fn deferred_receivers_retain_public_trait_providers_without_imports() {
             "module consumer. import library.Api.{Render}. pub deferred[T](value: T): String -> value.render().",
             &providers,
         ),
-        ["library.Api", "library.Unrelated", "library.Visible"]
+        ["library.Api"]
     );
     assert_eq!(
         dependencies(
             "module consumer. import library.Api.{Render}. import library.Visible. pub deferred[T](value: T): String -> value.render().",
             &providers,
         ),
-        ["library.Api", "library.Unrelated", "library.Visible"]
+        ["library.Api", "library.Visible"]
     );
     assert_eq!(
         dependencies(
             "module consumer. pub deferred[T](value: T): String -> value.render().",
             &providers,
         ),
-        ["library.Unrelated", "library.Visible"]
+        Vec::<String>::new()
     );
 }
 
@@ -78,7 +78,7 @@ fn deferred_receivers_retain_declared_methods_but_not_free_functions() {
 }
 
 #[test]
-fn concrete_local_receivers_retain_public_trait_providers_without_imports() {
+fn concrete_local_receivers_do_not_retain_unrelated_trait_providers() {
     assert_eq!(
         dependencies(
             concat!(
@@ -98,7 +98,36 @@ fn concrete_local_receivers_retain_public_trait_providers_without_imports() {
                 ),
             ],
         ),
-        ["library.Api", "library.Unused"]
+        ["library.Api"]
+    );
+}
+
+#[test]
+fn imported_type_exposes_its_receiver_without_retaining_other_providers() {
+    assert_eq!(
+        dependencies(
+            concat!(
+                "module consumer. ",
+                "import library.Visible.{Value}. ",
+                "pub check(value: Value): Bool -> value.validate().",
+            ),
+            &[
+                "module library.Api. pub trait Validate[T] { (value: T) validate(): Bool. }.",
+                concat!(
+                    "module library.Visible. ",
+                    "import library.Api.{Validate}. ",
+                    "pub struct Value implements Validate[Value] { number: Int }. ",
+                    "pub (value: Value) validate(): Bool -> value.number > 0.",
+                ),
+                concat!(
+                    "module library.Unused. ",
+                    "import library.Api.{Validate}. ",
+                    "pub struct Other implements Validate[Other] { number: Int }. ",
+                    "pub (value: Other) validate(): Bool -> value.number > 0.",
+                ),
+            ],
+        ),
+        ["library.Visible"]
     );
 }
 
