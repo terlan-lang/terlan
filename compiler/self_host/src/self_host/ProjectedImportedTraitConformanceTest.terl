@@ -55,7 +55,7 @@ matching_imported_impl_passes(): Bool ->
             "module test.NamedUser.\n",
             "import library.Named.{Named}.\n",
             "pub struct User { name: String }.\n",
-            "impl Named[User] for User { name(value: User): String -> value.name. }.\n",
+            "impl Named[User] for User { (value: User) name(): String -> value.name. }.\n",
         ],
     ),
 ).expression_typecheck.valid.
@@ -81,7 +81,7 @@ wrong_imported_signature_fails(): Bool ->
             "module test.WrongNamedUser.\n",
             "import library.Named.{Named}.\n",
             "pub struct User { name: String }.\n",
-            "impl Named[User] for User { name(value: User, extra: Int): String -> value.name. }.\n",
+            "impl Named[User] for User { (value: User) name(extra: Int): String -> value.name. }.\n",
         ],
     ),
 ).expression_typecheck.valid.
@@ -94,7 +94,7 @@ wrong_imported_trait_arity_fails(): Bool ->
             "module test.WrongTraitArity.\n",
             "import library.Named.{Named}.\n",
             "pub struct User { name: String }.\n",
-            "impl Named for User { name(value: User): String -> value.name. }.\n",
+            "impl Named for User { (value: User) name(): String -> value.name. }.\n",
         ],
     ),
 ).expression_typecheck.valid.

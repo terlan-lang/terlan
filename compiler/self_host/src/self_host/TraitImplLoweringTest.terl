@@ -1,36 +1,50 @@
-/** Positive and negative explicit trait-implementation contracts. */
+/**
+ * Positive and negative explicit trait-implementation contracts.
+ */
 module self_host.TraitImplLoweringTest.
 
+import self_host.{CanonicalSurface, DeclarationLowering, TraitImplLowering}.
 import std.collections.List.
-import self_host.CanonicalSurface.
-import self_host.DeclarationLowering.
-import self_host.TraitImplLowering.
 
 @pure
 positive_impl(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(
-        "module demo.NamedUser.\npub impl Named for User {\n    const EMPTY: String = \"\".\n    name(value: User): String -> value.name.\n}.\n",
-    ));
+    let lowered_module =
+        DeclarationLowering.lower(
+            CanonicalSurface.parse(
+                "module demo.NamedUser.\npub impl Named for User {\n    const EMPTY: String = \"\".\n    (value: User) name(): String -> value.name.\n}.\n",
+            ),
+        );
     case lowered_module.declarations {
         [declaration] ->
             let implementation = TraitImplLowering.lower(declaration);
-            implementation.valid
-                and not implementation.is_negative
-                and List.length(implementation.constants) == 1
-                and List.length(implementation.methods) == 1;
+            case implementation.methods {
+                [method] ->
+                    implementation.valid
+                        and not implementation.is_negative
+                        and List.length(implementation.constants) == 1
+                        and method.name == "name"
+                        and List.length(method.typed_parameters) == 1;
+                _ -> false
+            };
         _ -> false
     }.
 
 @pure
 positive_generic_method_name(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(
-        "module demo.Mapping.\nimpl Mapping[List] for List { map[U](value: List[T], f: (T) -> U)[Mappable[List]]: List[U] -> value. }.\n",
-    ));
+    let lowered_module =
+        DeclarationLowering.lower(
+            CanonicalSurface.parse(
+                "module demo.Mapping.\nimpl Mapping[List] for List { (value: List[T]) map[U](f: (T) -> U)[Mappable[List]]: List[U] -> value. }.\n",
+            ),
+        );
     case lowered_module.declarations {
         [declaration] ->
             let implementation = TraitImplLowering.lower(declaration);
             case implementation.methods {
-                [method] -> implementation.valid and method.name == "map" and List.length(method.constraints) == 1;
+                [method] ->
+                    implementation.valid
+                        and method.name == "map"
+                        and List.length(method.constraints) == 1;
                 _ -> false
             };
         _ -> false
@@ -38,9 +52,10 @@ positive_generic_method_name(): Bool ->
 
 @pure
 positive_negative_impl(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(
-        "module demo.Secret.\npub impl not JsonEncode[Box[Secret]].\n",
-    ));
+    let lowered_module =
+        DeclarationLowering.lower(
+            CanonicalSurface.parse("module demo.Secret.\npub impl not JsonEncode[Box[Secret]].\n"),
+        );
     case lowered_module.declarations {
         [declaration] ->
             let implementation = TraitImplLowering.lower(declaration);
@@ -56,11 +71,16 @@ positive_negative_impl(): Bool ->
 
 @pure
 negative_impl_contract(): Bool ->
-    let lowered_module = DeclarationLowering.lower(CanonicalSurface.parse(
-        "module demo.NamedUser.\nimpl Named User { }.\n",
-    ));
-    case lowered_module.declarations { [declaration] -> not TraitImplLowering.lower(declaration).valid; _ -> false }.
+    let lowered_module =
+        DeclarationLowering.lower(
+            CanonicalSurface.parse("module demo.NamedUser.\nimpl Named User { }.\n"),
+        );
+    case lowered_module.declarations {
+        [declaration] -> not TraitImplLowering.lower(declaration).valid;
+        _ -> false
+    }.
 
+@test
 pub self_test(): Bool ->
     positive_impl()
         and positive_generic_method_name()

@@ -1604,6 +1604,10 @@ run_receipt_scope() {
 : > "$temporary/terlan-receipt-scope.log"
 run_receipt_scope
 test "$(wc -l < "$temporary/terlan-receipt-scope.calls")" = 2
+if grep -Eq -- '--coverage-source|--coverage-threshold' \
+  "$temporary/terlan-receipt-scope.calls"; then
+  echo 'Test-only edits created production coverage obligations' >&2; exit 1
+fi
 printf '\n// alpha test changed\n' \
   >> "$temporary/terlan-receipt-scope/std/alpha/AlphaTest.terl"
 git -C "$temporary/terlan-receipt-scope" add std/alpha/AlphaTest.terl
