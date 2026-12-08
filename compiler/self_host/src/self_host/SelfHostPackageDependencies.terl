@@ -3,6 +3,7 @@
  */
 module self_host.SelfHostPackageDependencies.
 
+import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.ProjectedInterfaceCatalog.
 import std.collections.List.
 import std.core.Option.{None, Some}.
@@ -129,6 +130,30 @@ dependency_fields(values: List[DependencyInterface], imported: List[String]): Li
                 true -> dependency_fields(rest, imported)
             }
     }.
+
+imported_interfaces(
+    values: List[ModuleInterface],
+    imported: List[String],
+): List[ModuleInterface] ->
+    case values {
+        [] -> List[ModuleInterface]();
+        [value | rest] ->
+            if {
+                matches_import(value.module_name, imported) -> [value | imported_interfaces(rest, imported)];
+                true -> imported_interfaces(rest, imported)
+            }
+    }.
+
+/**
+ * Selects only interfaces named by one source unit's imports.
+ *
+ * Backend analysis must not scan unrelated package providers. Keeping this
+ * selection identical to dependency-identity matching also ensures cache keys
+ * describe the complete interface input supplied to lowering.
+ */
+@pure
+pub select(source: String, interfaces: List[ModuleInterface]): List[ModuleInterface] ->
+    imported_interfaces(interfaces, imports(source)).
 
 /**
  * Loads and decodes the package interface catalog exactly once.

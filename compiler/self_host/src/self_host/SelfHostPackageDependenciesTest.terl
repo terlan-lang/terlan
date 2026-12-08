@@ -3,6 +3,7 @@
  */
 module self_host.SelfHostPackageDependenciesTest.
 
+import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.SelfHostPackageDependencies.
 
 @test
@@ -20,3 +21,20 @@ extracts_type_and_aliased_module_imports(): Bool ->
     SelfHostPackageDependencies.imports(
     "module probe.\nimport type std.core.Result.\nimport self_host.Syntax as Syntax.\n",
 ) == ["std.core.Result", "self_host.Syntax"].
+
+@test
+selects_only_directly_imported_interfaces(): Bool ->
+    let selected =
+        SelfHostPackageDependencies.select(
+            "module probe.\nimport self_host.{Foo}.\nimport type std.core.Result.\n",
+            [
+                ModuleInterface("v1", "unrelated.Provider", []),
+                ModuleInterface("v1", "self_host.Foo", []),
+                ModuleInterface("v1", "std.core.Result", []),
+            ],
+        );
+    case selected {
+        [foo, result] ->
+            foo.module_name == "self_host.Foo" and result.module_name == "std.core.Result";
+        _ -> false
+    }.
