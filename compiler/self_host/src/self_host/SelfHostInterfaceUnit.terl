@@ -1,0 +1,19 @@
+/**
+ * Immediate cache publication for one completed self-hosted interface.
+ */
+module self_host.SelfHostInterfaceUnit.
+
+import self_host.SelfHostPackageCache.
+import std.core.{Bool, String}.
+
+/**
+ * Publishes one compiled interface before the worker advances.
+ *
+ * Empty cache coordinates disable publication; partial coordinates are invalid.
+ */
+pub publish(completed: Bool, output: String, cache: String, key: String): Bool ->
+    if {
+        cache == "" and key == "" -> completed;
+        cache != "" and key != "" -> completed and SelfHostPackageCache.publish_interface(cache, key, output);
+        true -> false
+    }.

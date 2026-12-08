@@ -114,43 +114,30 @@ prepare_interfaces(values: List[PackageBuildUnit], cache: String): Unit ->
             prepare_interfaces(rest, cache)
     }.
 
-interface_jobs(values: List[PackageBuildUnit]): List[InterfaceWorkerJob] ->
+interface_jobs(values: List[PackageBuildUnit], cache: String): List[InterfaceWorkerJob] ->
     case values {
         [] -> List[InterfaceWorkerJob]();
         [value | rest] ->
             if {
-                File.exists(value.interface_output) -> interface_jobs(rest);
-                true -> [InterfaceWorkerJob(value.identity, value.source, value.interface_output, value.interface_identity) | interface_jobs(rest)]
+                File.exists(value.interface_output) -> interface_jobs(rest, cache);
+                true -> [InterfaceWorkerJob(
+    value.identity,
+    value.source,
+    value.interface_output,
+    Some(cache),
+    Some(value.interface_identity),
+) | interface_jobs(rest, cache)]
             }
-    }.
-
-publish_interface_jobs(values: List[InterfaceWorkerJob], cache: String): Bool ->
-    case values {
-        [] -> true;
-        [value | rest] ->
-            SelfHostPackageCache.publish_interface(cache, value.cache_key, value.output)
-                and publish_interface_jobs(rest, cache)
     }.
 
 run_interface_jobs(
     worker_program: String,
     values: List[InterfaceWorkerJob],
     worker_limit: Int,
-    cache: String,
 ): Bool ->
     case values {
         [] -> true;
-        _ ->
-            SelfHostParallelInterfaceDriver.run(worker_program, values, worker_limit)
-                and publish_interface_jobs(values, cache)
-    }.
-
-publish_interfaces(values: List[PackageBuildUnit], cache: String): Bool ->
-    case values {
-        [] -> true;
-        [value | rest] ->
-            SelfHostPackageCache.publish_interface(cache, value.interface_identity, value.interface_output)
-                and publish_interfaces(rest, cache)
+        _ -> SelfHostParallelInterfaceDriver.run(worker_program, values, worker_limit)
     }.
 
 @pure
@@ -466,11 +453,10 @@ pub run(
                 List.is_empty(values) or not valid_units(values) -> false;
                 not initialize(output, values) -> false;
                 true -> let _prepared = prepare_interfaces(values, cache);
-                let jobs = interface_jobs(values);
+                let jobs = interface_jobs(values, cache);
                 if {
                     not List.is_empty(jobs)
-                        and not run_interface_jobs(worker_program, jobs, worker_limit, cache) -> false;
-                    not publish_interfaces(values, cache) -> false;
+                        and not run_interface_jobs(worker_program, jobs, worker_limit) -> false;
                     not run_backend(
     worker_program,
     output,
