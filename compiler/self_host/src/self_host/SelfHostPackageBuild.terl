@@ -124,24 +124,6 @@ interface_jobs(values: List[PackageBuildUnit]): List[InterfaceWorkerJob] ->
             }
     }.
 
-take_interface_jobs(values: List[InterfaceWorkerJob], count: Int): List[InterfaceWorkerJob] ->
-    if {
-        count <= 0 -> List[InterfaceWorkerJob]();
-        true -> case values {
-            [] -> List[InterfaceWorkerJob]();
-            [value | rest] -> [value | take_interface_jobs(rest, count - 1)]
-        }
-    }.
-
-drop_interface_jobs(values: List[InterfaceWorkerJob], count: Int): List[InterfaceWorkerJob] ->
-    if {
-        count <= 0 -> values;
-        true -> case values {
-            [] -> List[InterfaceWorkerJob]();
-            [_ | rest] -> drop_interface_jobs(rest, count - 1)
-        }
-    }.
-
 publish_interface_jobs(values: List[InterfaceWorkerJob], cache: String): Bool ->
     case values {
         [] -> true;
@@ -159,15 +141,8 @@ run_interface_jobs(
     case values {
         [] -> true;
         _ ->
-            let wave_width =
-                if {
-                    worker_limit <= 0 -> 1;
-                    true -> worker_limit
-                };
-            let wave = take_interface_jobs(values, wave_width);
-            SelfHostParallelInterfaceDriver.run(worker_program, wave, worker_limit)
-                and publish_interface_jobs(wave, cache)
-                and run_interface_jobs(worker_program, drop_interface_jobs(values, wave_width), worker_limit, cache)
+            SelfHostParallelInterfaceDriver.run(worker_program, values, worker_limit)
+                and publish_interface_jobs(values, cache)
     }.
 
 publish_interfaces(values: List[PackageBuildUnit], cache: String): Bool ->
