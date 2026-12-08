@@ -242,7 +242,7 @@ if [[ "$hook_mode" == fast ]]; then
   fast_terlan_paths=()
   while IFS= read -r path; do
     case "$path" in
-      compiler/self_host/corpus/*|scripts/git_hooks/scripts/Plan.terls) ;;
+      compiler/self_host/*|scripts/git_hooks/scripts/Plan.terls) ;;
       *.terl|*.terli|*.terls) [[ -f "$path" ]] && fast_terlan_paths+=("$path") ;;
     esac
   done < "$changes"
@@ -442,9 +442,9 @@ if preflight_has terlan-format; then
   terlan_paths=()
   while IFS= read -r path; do
     case "$path" in
-      compiler/self_host/corpus/*)
-        # Parser acceptance fixtures intentionally contain syntax that the
-        # production formatter must reject before macro resolution.
+      compiler/self_host/*)
+        # Self-host development is validated by its explicit parallel targets,
+        # never by production commit or release admission.
         ;;
       scripts/git_hooks/scripts/Plan.terls)
         # This bootstrap planner is executed before this point and deliberately

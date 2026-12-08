@@ -37,7 +37,7 @@ pub local_and_hosted_formatting_share_changed_input_ownership(): Bool ->
         and String.contains(preflight, "if: \${{ inputs.hooks }}")
         and String.contains(preflight, "if: \${{ inputs.workflow }}")
         and String.contains(hook, "CheckRustFormatting.terls -- --paths-file \"$changes\"")
-        and String.contains(hook, "compiler/self_host/corpus/*)")
+        and String.contains(hook, "compiler/self_host/*)")
         and String.contains(plan, "RustFormatting.required(paths, false)")
         and String.contains(runner, "terlan-script-runner-v8-")
         and String.contains(runner, "terlan-ci-classifier-v1-")

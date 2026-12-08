@@ -40,18 +40,18 @@ pub compiler_sources_select_compiler_validation(): Bool ->
         and not result.release_tooling.
 
 @test
-pub self_host_sources_select_compiler_validation(): Bool ->
+pub self_host_sources_remain_outside_production_validation(): Bool ->
     let result =
         ChangeClassifier.classify(
             ["compiler/self_host/src/self_host/ProjectedActorInterfaceCatalog.terl"],
             false,
         );
-    result.compiler
-        and result.source
+    not result.compiler
+        and not result.source
         and not result.dependencies
         and not result.generated
         and not result.rust_format
-        and result.terlan_style
+        and not result.terlan_style
         and not result.terlan_style_all
         and not result.ci_contracts
         and not result.editor

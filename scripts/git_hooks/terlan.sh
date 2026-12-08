@@ -186,7 +186,7 @@ run_queued_terlan_tests() {
   for priority in compiler package; do
     for root in "${roots[@]}"; do
       case "$root" in
-        compiler/self_host|compiler/semantic)
+        compiler/semantic)
           [[ "$priority" == compiler ]] || continue
           ;;
         *) [[ "$priority" == package ]] || continue ;;
@@ -241,7 +241,7 @@ check_terlan_source() {
 while IFS= read -r path; do
   if [[ "$path" == tests/fixtures/* \
     || "$path" == docs/grammar/fixtures/* \
-    || "$path" == compiler/self_host/corpus/* ]]; then continue; fi
+    || "$path" == compiler/self_host/* ]]; then continue; fi
   # The typed negative-API owner compiles these fixtures expecting their
   # declared diagnostic. Running them as ordinary tests reverses that contract.
   if [[ "$path" == tests/std/negative/* ]]; then

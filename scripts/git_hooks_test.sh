@@ -865,7 +865,7 @@ if grep -Fq 'run_plan "$reusable_terlc"' \
   "$(dirname "$driver")/git_hooks/check.sh"; then
   echo 'Pre-commit still retries planning with another compiler' >&2; exit 1
 fi
-grep -Fq 'compiler/self_host/corpus/*' \
+grep -Fq 'compiler/self_host/*' \
   "$(dirname "$driver")/git_hooks/terlan.sh"
 grep -Fq 'terlc="$target_terlc"' \
   "$(dirname "$driver")/git_hooks/check.sh"
@@ -1622,17 +1622,17 @@ test "$(wc -l < "$temporary/terlan-receipt-scope.calls")" = 5
 
 # Source-only checks run in one batch before native tests. Changed compiler
 # tests still run before downstream package tests once source admission passes.
-mkdir -p "$temporary/terlan-order/compiler/self_host" \
+mkdir -p "$temporary/terlan-order/compiler/semantic" \
   "$temporary/terlan-order/std/native" \
   "$temporary/terlan-order/tools" \
   "$temporary/terlan-order/scripts/git_hooks"
 cp "$(dirname "$driver")/git_hooks/formatting_only.sh" \
   "$temporary/terlan-order/scripts/git_hooks/"
 cp "$temporary/terlan-lane/terlc" "$temporary/terlan-order/terlc"
-cat > "$temporary/terlan-order/compiler/self_host/Slow.terl" <<'SOURCE'
+cat > "$temporary/terlan-order/compiler/semantic/Slow.terl" <<'SOURCE'
 module fixture.Slow.
 SOURCE
-cat > "$temporary/terlan-order/compiler/self_host/SlowTest.terl" <<'SOURCE'
+cat > "$temporary/terlan-order/compiler/semantic/SlowTest.terl" <<'SOURCE'
 module fixture.SlowTest.
 @test
 slow_test(): Bool -> true.
@@ -1651,7 +1651,7 @@ SOURCE
 cat > "$temporary/terlan-order/tools/Second.terls" <<'SOURCE'
 assert(true).
 SOURCE
-printf '%s\n' compiler/self_host/Slow.terl std/native/Fast.terl \
+printf '%s\n' compiler/semantic/Slow.terl std/native/Fast.terl \
   tools/First.terls tools/Second.terls \
   > "$temporary/terlan-order/changes.txt"
 chmod +x "$temporary/terlan-order/terlc" \
@@ -1669,7 +1669,7 @@ git -C "$temporary/terlan-order" add .
 test "$(sed -n '1p' "$temporary/terlan-order.calls")" = \
   'check tools/First.terls tools/Second.terls'
 test "$(sed -n '2p' "$temporary/terlan-order.calls")" = \
-  'test compiler/self_host/SlowTest.terl --coverage --coverage-source compiler/self_host/Slow.terl --coverage-threshold 100'
+  'test compiler/semantic/SlowTest.terl --coverage --coverage-source compiler/semantic/Slow.terl --coverage-threshold 100'
 test "$(sed -n '3p' "$temporary/terlan-order.calls")" = \
   'test std/native/FastTest.terl --coverage --coverage-source std/native/Fast.terl --coverage-threshold 100'
 
