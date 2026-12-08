@@ -1,0 +1,60 @@
+/**
+ * Cache publication contracts for self-hosted interface workers.
+ */
+module self_host.SelfHostInterfaceUnitTest.
+
+import self_host.{SelfHostInterfaceUnit, SelfHostPackageCache}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Bool, String, Unit}.
+import std.io.{Directory, File}.
+
+child(root: String, name: String): String ->
+    String.concat([root, "/", name]).
+
+cleanup(root: String, passed: Bool): Bool ->
+    case Directory.remove_all(root) {
+        Ok(Unit) -> passed;
+        Err(_reason) -> false
+    }.
+
+@test
+pub compiled_interface_is_published_before_worker_completion(): Bool ->
+    case Directory.create_temporary("terlan-self-host-interface-unit.") {
+        Err(_reason) -> false;
+        Ok(root) ->
+            let output = child(root, "Value.interface");
+            let cache = child(root, "cache");
+            let restored = child(root, "Restored.interface");
+            let key = "interface-key";
+            let interface_written = File.write_text(output, "compiled-interface\n");
+            let passed =
+                case interface_written {
+                    Err(_reason) -> false;
+                    Ok(Unit) ->
+                        let published = SelfHostInterfaceUnit.publish(true, output, cache, key);
+                        let restored_from_cache = SelfHostPackageCache.restore_interface(cache, key, restored);
+                        let output_exists = File.exists(output);
+                        let restored_exists = File.exists(restored);
+                        published and restored_from_cache and output_exists and restored_exists
+                };
+            cleanup(root, passed)
+    }.
+
+@test
+pub cache_coordinates_are_all_or_nothing(): Bool ->
+    case Directory.create_temporary("terlan-self-host-interface-unit-coordinates.") {
+        Err(_reason) -> false;
+        Ok(root) ->
+            let output = child(root, "Value.interface");
+            let interface_written = File.write_text(output, "compiled-interface\n");
+            let passed =
+                case interface_written {
+                    Err(_reason) -> false;
+                    Ok(Unit) ->
+                        let missing_key = SelfHostInterfaceUnit.publish(true, output, child(root, "cache"), "");
+                        let missing_cache = SelfHostInterfaceUnit.publish(true, output, "", "key");
+                        let uncached = SelfHostInterfaceUnit.publish(true, output, "", "");
+                        not missing_key and not missing_cache and uncached
+                };
+            cleanup(root, passed)
+    }.

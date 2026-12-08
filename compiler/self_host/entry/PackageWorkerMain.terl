@@ -3,7 +3,7 @@
  */
 module self_host.Main.
 
-import self_host.{CanonicalLexer, ProjectedBackendCatalog, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedLocalSemantic, SelfHostPackageCache, SelfHostPath}.
+import self_host.{CanonicalLexer, ProjectedBackendCatalog, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedLocalSemantic, SelfHostInterfaceUnit, SelfHostPackageCache, SelfHostPath}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, Int, String, Unit}.
@@ -46,6 +46,32 @@ main_interface_units(): Unit ->
     if {
         run_interface_units(1) -> Unit;
         true -> report_unit("usage: terlan-self-host interface-units [<source.terl> <interface>]...")
+    }.
+
+run_interface_cache_units(index: Int): Bool ->
+    case {
+        Arguments.get(index),
+        Arguments.get(index + 1),
+        Arguments.get(index + 2),
+        Arguments.get(index + 3),
+    } {
+        {Some(input), Some(output), Some(cache), Some(key)} ->
+            let completed =
+                ensure_directory(SelfHostPath.parent(output))
+                    and ProjectedInterfaceCatalog.write_interface(input, output);
+            let published = SelfHostInterfaceUnit.publish(completed, output, cache, key);
+            let remaining = run_interface_cache_units(index + 4);
+            published and remaining;
+        {None, None, None, None} -> true;
+        _ -> false
+    }.
+
+main_interface_cache_units(): Unit ->
+    if {
+        run_interface_cache_units(1) -> Unit;
+        true -> report_unit(
+            "usage: terlan-self-host interface-cache-units [<source.terl> <interface> <cache> <key>]...",
+        )
     }.
 
 run_backend_units(index: Int, catalog: InterfaceCatalog): Bool ->
@@ -158,11 +184,12 @@ main_semantic_profile_unit(): Unit ->
 pub main(): Unit ->
     case Arguments.get(0) {
         Some("interface-units") -> main_interface_units();
+        Some("interface-cache-units") -> main_interface_cache_units();
         Some("backend-units") -> main_backend_units();
         Some("backend-cache-units") -> main_backend_cache_units();
         Some("semantic-profile-unit") -> main_semantic_profile_unit();
         _ ->
             report_unit(
-                "usage: terlan-self-host interface-units ... | backend-units ... | backend-cache-units ... | semantic-profile-unit ...",
+                "usage: terlan-self-host interface-units ... | interface-cache-units ... | backend-units ... | backend-cache-units ... | semantic-profile-unit ...",
             )
     }.

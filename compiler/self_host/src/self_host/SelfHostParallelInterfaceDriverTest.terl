@@ -1,0 +1,46 @@
+/**
+ * Pure admission contracts for parallel interface worker shards.
+ */
+module self_host.SelfHostParallelInterfaceDriverTest.
+
+import self_host.SelfHostParallelInterfaceDriver.
+import self_host.SelfHostParallelInterfaceDriver.{InterfaceWorkerJob}.
+import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
+
+@test
+pub complete_cache_coordinates_are_admitted(): Bool ->
+    case SelfHostParallelInterfaceDriver.plan(
+        [InterfaceWorkerJob("a", "a.terl", "a.interface", Some("cache"), Some("key"))],
+        1,
+    ) {
+        Ok([_]) -> true;
+        _ -> false
+    }.
+
+@test
+pub cache_coordinates_must_be_complete_and_nonempty(): Bool ->
+    let partial = InterfaceWorkerJob("a", "a.terl", "a.interface", Some("cache"), None);
+    let empty = InterfaceWorkerJob("a", "a.terl", "a.interface", Some(""), Some("key"));
+    let uncached = InterfaceWorkerJob("a", "a.terl", "a.interface", None, None);
+    case {
+        SelfHostParallelInterfaceDriver.plan([partial], 1),
+        SelfHostParallelInterfaceDriver.plan([empty], 1),
+        SelfHostParallelInterfaceDriver.plan([uncached], 1),
+    } {
+        {Err(_), Err(_), Ok([_])} -> true;
+        _ -> false
+    }.
+
+@test
+pub aliased_interface_outputs_are_rejected(): Bool ->
+    case SelfHostParallelInterfaceDriver.plan(
+        [
+            InterfaceWorkerJob("a", "a.terl", "same.interface", None, None),
+            InterfaceWorkerJob("b", "b.terl", "same.interface", None, None),
+        ],
+        2,
+    ) {
+        Err(_) -> true;
+        Ok(_) -> false
+    }.

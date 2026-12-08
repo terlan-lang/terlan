@@ -5,7 +5,7 @@ module self_host.SelfHostParallelInterfaceDriver.
 
 import self_host.SelfHostProcessBatchPlan.
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.{Bool, Int, String}.
 import std.io.Console.{eprintln}.
@@ -17,18 +17,28 @@ pub struct InterfaceWorkerJob {
     identity: String,
     input: String,
     output: String,
-    cache_key: String,
+    cache_root: Option[String],
+    cache_key: Option[String],
 }.
 
 pub constructor InterfaceWorkerJob {
-    (identity: String, input: String, output: String, cache_key: String): InterfaceWorkerJob ->
+    (identity: String, input: String, output: String, cache_root: Option[String], cache_key: Option[String]): InterfaceWorkerJob ->
         InterfaceWorkerJob(
             identity = identity,
             input = input,
             output = output,
+            cache_root = cache_root,
             cache_key = cache_key,
         )
 }.
+
+@pure
+cache_coordinates_valid(value: InterfaceWorkerJob): Bool ->
+    case {value.cache_root, value.cache_key} {
+        {None, None} -> true;
+        {Some(root), Some(key)} -> root != "" and key != "";
+        _ -> false
+    }.
 
 @pure
 contains(value: String, values: List[String]): Bool ->
@@ -63,7 +73,11 @@ valid_jobs(values: List[InterfaceWorkerJob]): Bool ->
     case values {
         [] -> true;
         [value | rest] ->
-            value.identity != "" and value.input != "" and value.output != "" and valid_jobs(rest)
+            value.identity != ""
+                and value.input != ""
+                and value.output != ""
+                and cache_coordinates_valid(value)
+                and valid_jobs(rest)
     }.
 
 /**
@@ -103,10 +117,18 @@ drop_batches(values: List[List[InterfaceWorkerJob]], count: Int): List[List[Inte
     }.
 
 @pure
+option_text(value: Option[String]): String ->
+    case value {
+        None -> "";
+        Some(text) -> text
+    }.
+
+@pure
 job_arguments(values: List[InterfaceWorkerJob]): List[String] ->
     case values {
         [] -> List[String]();
-        [value | rest] -> [value.input | [value.output | job_arguments(rest)]]
+        [value | rest] ->
+            [value.input | [value.output | [option_text(value.cache_root) | [option_text(value.cache_key) | job_arguments(rest)]]]]
     }.
 
 commands(
@@ -118,7 +140,7 @@ commands(
         [] -> List[Command]();
         [value | rest] ->
             [Process.command(worker_program)
-    .with_arguments(["interface-units" | job_arguments(value)])
+    .with_arguments(["interface-cache-units" | job_arguments(value)])
     .with_timeout_ms(timeout_ms) | commands(worker_program, rest, timeout_ms)]
     }.
 

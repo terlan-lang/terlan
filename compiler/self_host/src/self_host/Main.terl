@@ -6,7 +6,7 @@ module self_host.Main.
 import self_host.SelfHostMainFrontend.{analyze_file, ensure_directory, frontend_file, report_false, report_unit, write_exact_or_print}.
 import self_host.SelfHostParallelBackendDriver.{BackendWorkerJob}.
 import self_host.SelfHostParallelInterfaceDriver.{InterfaceWorkerJob}.
-import self_host.{CanonicalLexer, ConcreteSyntaxEvidence, Evidence, ParserErrorEvidence, ProductionEvidencePipeline, ProjectedActorInterfaceCatalog, ProjectedBackendCatalog, ProjectedBackendEvidence, ProjectedBodyEvidence, ProjectedFragmentEvidence, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedParityEvidence, ProjectedParserEvidence, ProjectedSemanticEvidence, ProjectedSignatureEvidence, ProjectedStageEvidence, ProjectedTokenEvidence, SelfHostActorProfileCatalog, SelfHostAnalysisResourcesTool, SelfHostBootstrapTool, SelfHostCompatibilityAuthorityTool, SelfHostCompilerTraceTool, SelfHostConvergenceMaterialize, SelfHostCoreOptimizeEvidenceTool, SelfHostDocumentationTool, SelfHostExclusionAuthorityTool, SelfHostFormatterTool, SelfHostLintAuthorityPipeline, SelfHostLintAuthorityTool, SelfHostLintParityTool, SelfHostLintTool, SelfHostNormalPathAuthorityTool, SelfHostPackageBuild, SelfHostPackageCache, SelfHostParallelBackendDriver, SelfHostParallelBackendProcessDriver, SelfHostParallelInterfaceDriver, SelfHostPath, SelfHostRegressionCorpusTool, SelfHostRuntimeProfileCatalog, SelfHostSeedStage, SelfHostSourceClosure, SelfHostTrustedBaseTool, TokenEvidence}.
+import self_host.{CanonicalLexer, ConcreteSyntaxEvidence, Evidence, ParserErrorEvidence, ProductionEvidencePipeline, ProjectedActorInterfaceCatalog, ProjectedBackendCatalog, ProjectedBackendEvidence, ProjectedBodyEvidence, ProjectedFragmentEvidence, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedParityEvidence, ProjectedParserEvidence, ProjectedSemanticEvidence, ProjectedSignatureEvidence, ProjectedStageEvidence, ProjectedTokenEvidence, SelfHostActorProfileCatalog, SelfHostAnalysisResourcesTool, SelfHostBootstrapTool, SelfHostCompatibilityAuthorityTool, SelfHostCompilerTraceTool, SelfHostConvergenceMaterialize, SelfHostCoreOptimizeEvidenceTool, SelfHostDocumentationTool, SelfHostExclusionAuthorityTool, SelfHostFormatterTool, SelfHostInterfaceUnit, SelfHostLintAuthorityPipeline, SelfHostLintAuthorityTool, SelfHostLintParityTool, SelfHostLintTool, SelfHostNormalPathAuthorityTool, SelfHostPackageBuild, SelfHostPackageCache, SelfHostParallelBackendDriver, SelfHostParallelBackendProcessDriver, SelfHostParallelInterfaceDriver, SelfHostPath, SelfHostRegressionCorpusTool, SelfHostRuntimeProfileCatalog, SelfHostSeedStage, SelfHostSourceClosure, SelfHostTrustedBaseTool, TokenEvidence}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
@@ -75,6 +75,7 @@ main_stage_complete_mode(mode: String): Unit ->
 main_interface_unit_mode(mode: String): Unit ->
     if {
         mode == "interface-unit" -> main_interface_unit();
+        mode == "interface-cache-units" -> main_interface_cache_units();
         true -> main_interface_diagnostics_mode(mode)
     }.
 
@@ -837,7 +838,8 @@ parallel_interface_jobs(index: Int): Result[List[InterfaceWorkerJob], String] ->
                 not ensure_directory(SelfHostPath.parent(output)) -> Err("cannot create parallel interface output directory");
                 true -> case parallel_interface_jobs(index + 3) {
                     Err(reason) -> Err(reason);
-                    Ok(rest) -> Ok([InterfaceWorkerJob(identity, input, output, "") | rest])
+                    Ok(rest) ->
+                        Ok([InterfaceWorkerJob(identity, input, output, None, None) | rest])
                 }
             };
         {None, None, None} -> Ok(List[InterfaceWorkerJob]());
@@ -1121,6 +1123,32 @@ run_interface_units(index: Int): Bool ->
             completed and remaining;
         {None, None} -> true;
         _ -> false
+    }.
+
+run_interface_cache_units(index: Int): Bool ->
+    case {
+        Arguments.get(index),
+        Arguments.get(index + 1),
+        Arguments.get(index + 2),
+        Arguments.get(index + 3),
+    } {
+        {Some(input), Some(output), Some(cache), Some(key)} ->
+            let completed =
+                ensure_directory(SelfHostPath.parent(output))
+                    and ProjectedInterfaceCatalog.write_interface(input, output);
+            let published = SelfHostInterfaceUnit.publish(completed, output, cache, key);
+            let remaining = run_interface_cache_units(index + 4);
+            published and remaining;
+        {None, None, None, None} -> true;
+        _ -> false
+    }.
+
+main_interface_cache_units(): Unit ->
+    if {
+        run_interface_cache_units(1) -> Unit;
+        true -> report_unit(
+            "usage: terlan-self-host interface-cache-units [<source.terl> <interface> <cache> <key>]...",
+        )
     }.
 
 main_interface_units(): Unit ->
