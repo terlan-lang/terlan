@@ -7,7 +7,7 @@ import std.collections.List.
 import std.core.String.
 
 pub is_source(path: String): Bool ->
-    not String.starts_with(path, "compiler/self_host/corpus/")
+    not String.starts_with(path, "compiler/self_host/")
         and (String.ends_with(path, ".terl")
     or String.ends_with(path, ".terli")
     or String.ends_with(path, ".terls")).

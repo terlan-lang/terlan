@@ -14,7 +14,7 @@ pub changed_sources_are_the_only_selected_paths(): Bool ->
         and TerlanStyle.is_source("src/value.terl")
         and TerlanStyle.is_source("src/value.terli")
         and TerlanStyle.is_source("scripts/value.terls")
-        and not TerlanStyle.is_source("compiler/self_host/corpus/accepted/Expressions.terl")
+        and not TerlanStyle.is_source("compiler/self_host/src/self_host/Compiler.terl")
         and not TerlanStyle.is_source("src/value.terl.bak").
 
 @test
