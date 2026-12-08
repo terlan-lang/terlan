@@ -368,19 +368,38 @@ trait_method_message(
 trait_method(source: String): TraitMethodSyntax ->
     let prepared = prepare_method(source);
     let value = strip_terminal_dot(prepared.source);
-    let open = Delimited.top_level_byte(value, 40);
-    let close = method_close(value, open);
-    let colon = Delimited.top_level_byte(value, 58);
-    let arrow = Delimited.top_level_pair(value, 45, 62);
+    let receiver_close =
+        if {
+            value.byte_size() > 0 and value.utf8_byte_at(0) == 40 -> matching_parenthesis(value, 1, 1);
+            true -> -1
+        };
+    let callable =
+        if {
+            receiver_close > 0 -> String.trim(
+                value.utf8_slice(receiver_close + 1, value.byte_size() - receiver_close - 1),
+            );
+            true -> ""
+        };
+    let receiver =
+        if {
+            receiver_close > 0 -> ParameterParser.parse(value.utf8_slice(1, receiver_close - 1));
+            true -> ParameterParser.parse("")
+        };
+    let open = Delimited.top_level_byte(callable, 40);
+    let close = method_close(callable, open);
+    let colon = Delimited.top_level_byte(callable, 58);
+    let arrow = Delimited.top_level_pair(callable, 45, 62);
     let parameters_closed = method_parameters_closed(open, close, colon);
-    let parameter_text = method_parameter_text(value, open, close, parameters_closed);
-    let parameters = ParameterParser.parse_all(parameter_text);
-    let constraints = method_constraints(value, close, colon, parameters_closed);
-    let return_end = method_return_end(value, arrow);
-    let return_type = method_return_type(value, colon, return_end);
-    let body = method_body(value, arrow);
+    let parameter_text = method_parameter_text(callable, open, close, parameters_closed);
+    let parameters = [receiver | ParameterParser.parse_all(parameter_text)];
+    let constraints = method_constraints(callable, close, colon, parameters_closed);
+    let return_end = method_return_end(callable, arrow);
+    let return_type = method_return_type(callable, colon, return_end);
+    let body = method_body(callable, arrow);
     let valid =
-        open > 0
+        receiver_close > 0
+            and receiver.valid
+            and open > 0
             and parameters_closed
             and ParameterParser.all_valid(parameters)
             and constraints.valid
@@ -388,7 +407,7 @@ trait_method(source: String): TraitMethodSyntax ->
             and (arrow < 0 or body.valid);
     TraitMethodSyntax(
         valid,
-        method_name(value, open),
+        method_name(callable, open),
         parameters,
         constraints.values,
         return_type,

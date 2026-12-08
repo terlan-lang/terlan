@@ -491,7 +491,7 @@ pub included_structs_merge_local_and_imported_fields(): Bool ->
                 "import library.Base.build.\n",
                 "struct Local { local: Int }.\n",
                 "struct Combined includes Local, Base { own: String }.\n",
-                "trait Identity[T] { identity(value: T): T. }.\n",
+                "trait Identity[T] { (value: T) identity(): T. }.\n",
                 "fallback(value) -> value.\n",
             ],
         );

@@ -142,7 +142,7 @@ run_queued_checks() {
   done
 }
 run_terlan_test() {
-  local coverage_source=$2 previous root
+  local coverage_source=$2 require_coverage=$3 previous root
   for previous in "${tested_terlan[@]}"; do
     if [[ "$previous" == "$1" ]]; then return 0; fi
   done
@@ -166,7 +166,11 @@ run_terlan_test() {
   root=$(project_root "$1")
   queued_terlan+=("$1")
   queued_test_roots+=("$root")
-  coverage_sources+=("$coverage_source")
+  if [[ "$require_coverage" == true ]]; then
+    coverage_sources+=("$coverage_source")
+  else
+    coverage_sources+=("")
+  fi
   tested_terlan+=("$1")
 }
 run_queued_terlan_tests() {
@@ -201,11 +205,13 @@ run_queued_test_batch() {
     for previous in "${sources[@]}"; do [[ "$previous" == "$source" ]] && continue 2; done
     sources+=("$source")
   done
-  command+=(--coverage)
-  if [[ "$coverage_sources_supported" == true ]]; then
-    for source in "${sources[@]}"; do command+=(--coverage-source "$source"); done
+  if (( ${#sources[@]} > 0 )); then
+    command+=(--coverage)
+    if [[ "$coverage_sources_supported" == true ]]; then
+      for source in "${sources[@]}"; do command+=(--coverage-source "$source"); done
+    fi
+    command+=(--coverage-threshold 100)
   fi
-  command+=(--coverage-threshold 100)
   echo "pre-commit: affected Terlan test batch (${#sources[@]} source(s)): $root"
   run_cached_unit test "$root" run_terlc_unit "${command[@]}"
 }
@@ -216,7 +222,7 @@ run_queued_test_root() {
     if [[ ${queued_test_roots[$index]} == "$root" ]]; then
       tests+=("${queued_terlan[$index]}")
       source=${coverage_sources[$index]}
-      sources+=("$source")
+      if [[ -n "$source" ]]; then sources+=("$source"); fi
     fi
   done
   if (( ${#tests[@]} > 0 )); then
@@ -269,9 +275,9 @@ while IFS= read -r path; do
     if [[ "$path" == *Test.terl && -f "$path" ]]; then
       owner=${path%Test.terl}.terl
       if [[ ! -f "$owner" ]]; then owner=$path; fi
-      run_terlan_test "$path" "$owner"
+      run_terlan_test "$path" "$owner" false
     elif [[ -f "${path%.terl}Test.terl" ]]; then
-      run_terlan_test "${path%.terl}Test.terl" "$path"
+      run_terlan_test "${path%.terl}Test.terl" "$path" true
     else
       check_terlan_source "$path"
     fi

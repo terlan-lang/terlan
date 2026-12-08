@@ -1,16 +1,18 @@
-/** Positive and negative contracts for composed canonical parsing. */
+/**
+ * Positive and negative contracts for composed canonical parsing.
+ */
 module self_host.CanonicalParserTest.
 
-import std.core.String.
-
-import std.collections.List.
 import self_host.CanonicalParser.
+import std.collections.List.
+import std.core.String.
 
 @pure
 positive_composition(): Bool ->
-    let parsed = CanonicalParser.parse(
-        "module app.Main.\npub name(user: User): String -> user.profile.name.\n",
-    );
+    let parsed =
+        CanonicalParser.parse(
+            "module app.Main.\npub name(user: User): String -> user.profile.name.\n",
+        );
     parsed.valid
         and List.length(parsed.segments) == 2
         and List.length(parsed.surface.declarations) == 1.
@@ -27,9 +29,10 @@ negative_boundary_composition(): Bool ->
 
 @pure
 positive_multiline_trait_boundary(): Bool ->
-    let parsed = CanonicalParser.parse(
-        "module app.Main.\n\npub trait Named {\n    name(value: User): String.\n    visible(value: User): Bool -> value.name != \"\".\n}.\n",
-    );
+    let parsed =
+        CanonicalParser.parse(
+            "module app.Main.\n\npub trait Named {\n    (value: User) name(): String.\n    (value: User) visible(): Bool -> value.name != \"\".\n}.\n",
+        );
     parsed.valid
         and List.length(parsed.segments) == 2
         and List.length(parsed.surface.declarations) == 1.

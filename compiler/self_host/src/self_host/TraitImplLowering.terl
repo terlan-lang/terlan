@@ -5,11 +5,11 @@ module self_host.TraitImplLowering.
 
 import self_host.CanonicalToken.{CanonicalLexOutput}.
 import self_host.ExpressionSyntax.{ExpressionParse}.
-import self_host.Syntax.{FunctionDeclaration, SyntaxSpan, TraitImplDeclaration}.
+import self_host.Syntax.{MethodDeclaration, SyntaxSpan, TraitImplDeclaration}.
 import self_host.TokenSegment.{TokenSegment, TokenSegments}.
 import self_host.TraitImplSyntax.{ImplConstantSyntax, TraitImplSyntax}.
 import self_host.TypeSyntax.{TypeParse}.
-import self_host.{CanonicalLexer, DeclarationSyntax, Delimited, ExpressionParser, FunctionLowering, FunctionSyntax, TokenContext, TokenSegmenter, TypeParser}.
+import self_host.{CanonicalLexer, DeclarationSyntax, Delimited, ExpressionParser, FunctionSyntax, MethodLowering, TokenContext, TokenSegmenter, TypeParser}.
 import std.collections.List.
 import std.core.{Int, String}.
 
@@ -49,28 +49,32 @@ segment_text(source: String, segment: TokenSegment): String ->
     source.utf8_slice(segment.start_byte, segment.end_byte - segment.start_byte).
 
 @pure
-function_name(source: String): String ->
-    let open = Delimited.top_level_byte(source, 40);
-    if {
-        open <= 0 -> "";
-        true -> case String.split(String.trim(source.utf8_slice(0, open)), "[") {
-            [] -> "";
-            [name | _rest] -> String.trim(name)
-        }
-    }.
-
-@pure
 method(source: String, segment: TokenSegment): FunctionSyntax ->
     let text = String.trim(source);
-    FunctionLowering.lower(
-        DeclarationSyntax(
-            FunctionDeclaration,
-            function_name(text),
-            text,
-            text,
-            false,
-            span(segment.start_byte, segment.end_byte),
-        ),
+    let lowered =
+        MethodLowering.lower(
+            DeclarationSyntax(
+                MethodDeclaration,
+                "",
+                text,
+                text,
+                false,
+                span(segment.start_byte, segment.end_byte),
+            ),
+        );
+    FunctionSyntax(
+        lowered.valid,
+        lowered.name,
+        "",
+        [lowered.receiver | lowered.parameters],
+        lowered.constraints,
+        lowered.return_type,
+        lowered.has_body,
+        lowered.body,
+        lowered.is_public,
+        false,
+        lowered.span,
+        lowered.message,
     ).
 
 @pure

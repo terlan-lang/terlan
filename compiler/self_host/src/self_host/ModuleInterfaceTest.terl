@@ -18,6 +18,13 @@ has_symbol(values: List[ExportedSymbol], name: String, arity: Int, variadic: Boo
     }.
 
 @pure
+all_symbols_named(values: List[ExportedSymbol]): Bool ->
+    case values {
+        [] -> true;
+        [value | rest] -> value.name != "" and all_symbols_named(rest)
+    }.
+
+@pure
 visibility_contract(): Bool ->
     let result =
         Compiler.compile(
@@ -57,8 +64,19 @@ interface_declarations_and_exports_are_preserved(): Bool ->
         and has_symbol(result.interface.symbols, "State", -1, false)
         and has_symbol(result.interface.symbols, "run", 1, false).
 
+@pure
+trait_receiver_names_are_preserved(): Bool ->
+    let result =
+        Compiler.compile(
+            "module demo.Named.\npub struct User { name: String }.\npub trait Named { (value: User) name(): String. }.\npub impl Named for User { (value: User) name(): String -> value.name. }.\n",
+        );
+    result.valid
+        and all_symbols_named(result.interface.symbols)
+        and has_symbol(result.interface.symbols, "name", 1, false).
+
 @test
 pub self_test(): Bool ->
     visibility_contract()
         and constructor_and_union_contract()
-        and interface_declarations_and_exports_are_preserved().
+        and interface_declarations_and_exports_are_preserved()
+        and trait_receiver_names_are_preserved().

@@ -109,10 +109,10 @@ pub trait_and_impl_generic_scopes_are_exported_separately(): Bool ->
             [
                 "module sample.Convert.\n",
                 "pub trait ToMap[Source, K, V] {\n",
-                "    to_map(values: Source): Map[K, V].\n",
+                "    (values: Source) to_map(): Map[K, V].\n",
                 "}.\n",
                 "pub impl ToMap[List[{K, V}], K, V] for List[{K, V}] {\n",
-                "    to_map(values: List[{K, V}]): Map[K, V] -> Map[K, V]().\n",
+                "    (values: List[{K, V}]) to_map(): Map[K, V] -> Map[K, V]().\n",
                 "}.\n",
             ],
         );
