@@ -35,33 +35,35 @@ fn qualified_calls_retain_their_visible_source_provider() {
 }
 
 #[test]
-fn deferred_receivers_retain_only_imported_trait_providers() {
+fn deferred_receivers_retain_public_trait_providers_without_imports() {
     let providers = [
-        "module library.Api. pub trait Render[T] { render(value: T): String. }.",
-        "module library.Visible. pub impl library.Api.Render[Bool] for Bool { render(value: Bool): String -> \"visible\". }.",
-        "module library.Private. impl library.Api.Render[Bool] for Bool { render(value: Bool): String -> \"private\". }.",
+        "module library.Api. pub trait Render[T] { (value: T) render(): String. }.",
+        "module library.Visible. pub impl library.Api.Render[Bool] for Bool { (value: Bool) render(): String -> \"visible\". }.",
+        "module library.Private. impl library.Api.Render[Bool] for Bool { (value: Bool) render(): String -> \"private\". }.",
         "module library.Denied. pub impl not library.Api.Render[Bool].",
-        "module library.Unrelated. pub trait Render[T] { render(value: T): String. }. pub impl Render[Bool] for Bool { render(value: Bool): String -> \"other\". }.",
+        "module library.Unrelated. pub trait Render[T] { (value: T) render(): String. }. pub impl Render[Bool] for Bool { (value: Bool) render(): String -> \"other\". }.",
     ];
     assert_eq!(
         dependencies(
             "module consumer. import library.Api.{Render}. pub deferred[T](value: T): String -> value.render().",
             &providers,
         ),
-        ["library.Api"]
+        ["library.Api", "library.Unrelated", "library.Visible"]
     );
     assert_eq!(
         dependencies(
             "module consumer. import library.Api.{Render}. import library.Visible. pub deferred[T](value: T): String -> value.render().",
             &providers,
         ),
-        ["library.Api", "library.Visible"]
+        ["library.Api", "library.Unrelated", "library.Visible"]
     );
-    assert!(dependencies(
-        "module consumer. pub deferred[T](value: T): String -> value.render().",
-        &providers,
-    )
-    .is_empty());
+    assert_eq!(
+        dependencies(
+            "module consumer. pub deferred[T](value: T): String -> value.render().",
+            &providers,
+        ),
+        ["library.Unrelated", "library.Visible"]
+    );
 }
 
 #[test]
@@ -76,7 +78,7 @@ fn deferred_receivers_retain_declared_methods_but_not_free_functions() {
 }
 
 #[test]
-fn concrete_local_receivers_do_not_retain_unrelated_trait_providers() {
+fn concrete_local_receivers_retain_public_trait_providers_without_imports() {
     assert_eq!(
         dependencies(
             concat!(
@@ -87,7 +89,7 @@ fn concrete_local_receivers_do_not_retain_unrelated_trait_providers() {
                 "pub check(value: Reachable): Bool -> value.validate().",
             ),
             &[
-                "module library.Api. pub trait Validate[T] { validate(value: T): Bool. }.",
+                "module library.Api. pub trait Validate[T] { (value: T) validate(): Bool. }.",
                 concat!(
                     "module library.Unused. ",
                     "import library.Api.{Validate}. ",
@@ -96,7 +98,7 @@ fn concrete_local_receivers_do_not_retain_unrelated_trait_providers() {
                 ),
             ],
         ),
-        ["library.Api"]
+        ["library.Api", "library.Unused"]
     );
 }
 

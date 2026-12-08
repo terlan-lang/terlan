@@ -64,10 +64,10 @@ fn debug_info_artifact_covers_concrete_trait_implementations() {
     let source_path = dir.join("concrete_trait_debug.terl");
     let out_dir = dir.join("build");
     let source = r#"module concrete_trait_debug.
-pub trait Value[T] { value(input: T): Int. }.
-impl Value[Int] for Int { value(input: Int): Int -> input + 1. }.
-impl Value[Bool] for Bool { value(input: Bool): Int -> if { input -> 1; true -> 0 }. }.
-pub main(): Int -> Value[Int].value(40) + Value[Bool].value(true).
+pub trait Value[T] { (input: T) value(): Int. }.
+impl Value[Int] for Int { (input: Int) value(): Int -> input + 1. }.
+impl Value[Bool] for Bool { (input: Bool) value(): Int -> if { input -> 1; true -> 0 }. }.
+pub main(): Int -> 40.value() + true.value().
 "#;
     fs::write(&source_path, source).expect("write trait debug fixture");
     let state = CliState {
@@ -82,10 +82,10 @@ pub main(): Int -> Value[Int].value(40) + Value[Bool].value(true).
     let records = native_debug_records(&out_dir.join("vm/concrete_trait_debug.tvm"));
     let mut callable_ids = std::collections::HashSet::new();
     for (ty, declaration) in [
-        ("Int", "value(input: Int): Int -> input + 1"),
+        ("Int", "(input: Int) value(): Int -> input + 1."),
         (
             "Bool",
-            "value(input: Bool): Int -> if { input -> 1; true -> 0 }",
+            "(input: Bool) value(): Int -> if { input -> 1; true -> 0 }.",
         ),
     ] {
         let origin =

@@ -699,7 +699,7 @@ GeneratedTraitDeclaration: LalrpopSyntaxNode = {
         <name_start:@L> TypeName <name_end:@R>
         <parameters:GeneratedTypeParameters?>
         <super_traits:("extends" <NonEmptyComma<TypeExpression>>)? >
-        "{" <members:GeneratedTraitMember*> "}" "." <end:@R>
+        "{" <members:GeneratedTraitMembers> "}" "." <end:@R>
         => {
             let parameter_count = parameters.as_ref().map_or(0, Vec::len);
             let super_count = super_traits.as_ref().map_or(0, Vec::len);
@@ -720,6 +720,19 @@ GeneratedTraitDeclaration: LalrpopSyntaxNode = {
         },
 };
 
+GeneratedTraitMembers: Vec<LalrpopSyntaxNode> = {
+    => Vec::new(),
+    <member:GeneratedTraitMember> <mut rest:GeneratedTraitMemberTail> => {
+        rest.insert(0, member);
+        rest
+    },
+};
+
+GeneratedTraitMemberTail: Vec<LalrpopSyntaxNode> = {
+    "." <members:GeneratedTraitMembers> => members,
+    => Vec::new(),
+};
+
 GeneratedTraitMember: LalrpopSyntaxNode = {
     GeneratedTraitConstant,
     GeneratedTraitMethod,
@@ -727,7 +740,7 @@ GeneratedTraitMember: LalrpopSyntaxNode = {
 
 GeneratedTraitConstant: LalrpopSyntaxNode = {
     <start:@L> "const" <name_start:@L> "upper-ident" <name_end:@R> ":"
-        <annotation:TypeExpression> <default:("="<AssignmentExpression>)?> "." <end:@R>
+        <annotation:TypeExpression> <default:("="<AssignmentExpression>)?> <end:@R>
         => {
             let mut children = vec![annotation];
             children.extend(default);
@@ -743,13 +756,62 @@ GeneratedTraitConstant: LalrpopSyntaxNode = {
 
 GeneratedTraitMethod: LalrpopSyntaxNode = {
     <annotations:GeneratedAnnotation*>
+        <start:@L> "(" <mutable:"mut"?>
+        <receiver_start:@L> NameToken <receiver_name_end:@R> ":"
+        <receiver_type:TypeExpression> ")"
+        <name_start:@L> NameToken <name_end:@R>
+        <type_parameters:GeneratedCallableTypeParameters?>
+        <head_constraints:GeneratedHeadConstraintList?>
+        "(" <parameters:Comma<GeneratedParameter>> ")"
+        <constraints:GeneratedConstraintList?> ":"
+        <return_type:TypeExpression>
+        <body:(BodyArrow <Expression>)?> <end:@R>
+        => {
+            let annotation_count = annotations.len();
+            let generic_count = type_parameters.as_ref().map_or(0, Vec::len);
+            let head_constraint_count = head_constraints.as_ref().map_or(0, Vec::len);
+            let parameter_count = parameters.len();
+            let constraint_count = constraints.as_ref().map_or(0, Vec::len);
+            let has_body = body.is_some();
+            let receiver_end = receiver_type.span.end;
+            let receiver = LalrpopSyntaxNode::branch(
+                LalrpopSyntaxNodeKind::Receiver,
+                receiver_start,
+                receiver_end,
+                Some(format!(
+                    "{}{}",
+                    if mutable.is_some() { "mut " } else { "" },
+                    source_index.text(source, receiver_start, receiver_name_end),
+                )),
+                vec![receiver_type],
+            );
+            let mut children = annotations;
+            children.push(receiver);
+            children.extend(type_parameters.unwrap_or_default());
+            children.extend(head_constraints.unwrap_or_default());
+            children.extend(parameters);
+            children.extend(constraints.unwrap_or_default());
+            children.push(return_type);
+            children.extend(body);
+            LalrpopSyntaxNode::branch(
+                LalrpopSyntaxNodeKind::FunctionDeclaration,
+                start,
+                end,
+                Some(format!(
+                    "{};receiver:true;annotations:{annotation_count};generics:{generic_count};head_constraints:{head_constraint_count};params:{parameter_count};constraints:{constraint_count};body:{has_body}",
+                    source_index.text(source, name_start, name_end),
+                )),
+                children,
+            )
+        },
+    <annotations:GeneratedAnnotation*>
         <start:@L> <name_start:@L> NameToken <name_end:@R>
         <type_parameters:GeneratedCallableTypeParameters?>
         <head_constraints:GeneratedHeadConstraintList?>
         "(" <parameters:Comma<GeneratedParameter>> ")"
         <constraints:GeneratedConstraintList?> ":"
         <return_type:TypeExpression>
-        <body:(BodyArrow <Expression>)?> "." <end:@R>
+        <body:(BodyArrow <Expression>)?> <end:@R>
         => {
             let annotation_count = annotations.len();
             let generic_count = type_parameters.as_ref().map_or(0, Vec::len);
@@ -837,6 +899,7 @@ GeneratedTraitImplementationBody: Vec<LalrpopSyntaxNode> = {
 
 GeneratedTraitImplementationMember: LalrpopSyntaxNode = {
     GeneratedImplementationConstant,
+    GeneratedMethodDeclaration,
     GeneratedFunctionDeclaration,
 };
 

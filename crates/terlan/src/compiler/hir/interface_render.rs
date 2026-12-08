@@ -394,15 +394,23 @@ impl ModuleInterface {
                 if method.pure {
                     out.push_str("    @pure\n");
                 }
+                let receiver = method
+                    .has_receiver
+                    .then(|| method.params.first())
+                    .flatten()
+                    .map(|receiver| format!("({}) ", render_param_signature(receiver)))
+                    .unwrap_or_default();
                 let params = method
                     .params
                     .iter()
+                    .skip(usize::from(method.has_receiver))
                     .map(render_param_signature)
                     .collect::<Vec<_>>();
                 let head_bounds = render_head_generic_bounds(&method.generic_bounds);
                 let post_bounds = render_post_generic_bounds(&method.generic_bounds);
                 out.push_str(&format!(
-                    "    {}{}{}({}){}: {}",
+                    "    {}{}{}{}({}){}: {}",
+                    receiver,
                     method_name,
                     render_type_params(Some(&method.generic_params)),
                     head_bounds,

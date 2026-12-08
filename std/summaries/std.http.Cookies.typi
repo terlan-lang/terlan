@@ -6,7 +6,6 @@
 //! pending headers are source-owned; wire codecs remain native.
 
 module std.http.Cookies.
-import std.collections.Enumerable.{*}.
 import std.collections.List.{*}.
 import std.collections.Map.{*}.
 import std.core.Atom.{*}.

@@ -78,7 +78,7 @@ fn trait_bound_type_is_concrete(ty: &Type) -> bool {
 ///
 /// Output:
 /// - `Some(return_type)` when an active bound such as `Eq[A]` satisfies
-///   `Eq.equal(...)` and the trait method signature type-checks with the
+///   `value.equal(...)` and the trait method signature type-checks with the
 ///   provided arguments.
 /// - `None` when no active bound applies or the signature does not match.
 ///
@@ -229,18 +229,24 @@ pub(crate) fn trait_has_bound_implementation(
         }
     }
 
-    let candidates = ctx
-        .trait_bound_impl_type_args
-        .get(trait_name)
-        .cloned()
-        .or_else(|| {
-            ctx.trait_bound_impl_type_args
-                .iter()
-                .find_map(|(candidate, args)| {
-                    trait_names_match(trait_name, candidate).then(|| args.clone())
-                })
-        })
-        .unwrap_or_else(|| imported_interface_trait_bound_impls(trait_name, ctx));
+    // Canonical interface identities and their locally imported aliases can
+    // both contribute implementations. Do not stop at an exact canonical key:
+    // doing so would hide a local `impl Show[Value]` whenever the standard
+    // interface had already registered `std.core.String.Show` candidates.
+    let mut candidates = Vec::new();
+    for (candidate, args) in ctx.trait_bound_impl_type_args {
+        if !trait_names_match(trait_name, candidate) {
+            continue;
+        }
+        for args in args {
+            if !candidates.contains(args) {
+                candidates.push(args.clone());
+            }
+        }
+    }
+    if candidates.is_empty() {
+        candidates = imported_interface_trait_bound_impls(trait_name, ctx);
+    }
 
     let mut found = false;
     for impl_args in &candidates {

@@ -30,9 +30,9 @@ pub main(): Unit -> println("answer: ${42}").
 fn string_interpolation_bound_matching_preserves_universal_implementations() {
     let errors = super::test_support::check_syntax_output(
         r#"module blanket.
-pub trait Render[T] { render(value: T): String. }.
-pub impl Render[T] for T { render(value: T): String -> "value". }.
-render[T](value: T)[Render[T]]: String -> Render.render(value).
+pub trait Render[T] { (value: T) render(): String. }.
+pub impl Render[T] for T { (value: T) render(): String -> "value". }.
+render[T](value: T)[Render[T]]: String -> value.render().
 pub generic[V](value: V): String -> render(value).
 "#,
     );
@@ -87,8 +87,8 @@ fn string_interpolation_uses_custom_show_implementation() {
     let errors = diagnostics(
         r#"module custom.
 import std.core.String.{Show}.
-struct Value { x: Int }.
-impl Show[Value] for Value { to_string(value: Value): String -> "${value.x}". }.
+pub struct Value { x: Int }.
+pub impl Show[Value] for Value { (value: Value) to_string(): String -> "${value.x}". }.
 pub render(value: Value): String -> "${value}".
 "#,
     );

@@ -39,14 +39,14 @@ pub type Completed = Pure.
  * of giving `Effect[Bool]` or any other container privileged syntax.
  */
 pub trait GuardResult[R, F[_]] {
-    into_guard(result: R): F[Bool].
+    (result: R) into_guard(): F[Bool].
 }.
 
 /**
  * The standard effect descriptor explicitly opts into comprehension guards.
  */
 pub impl GuardResult[Effect[Bool], std.core.Effect] for Effect[Bool] {
-    into_guard(result: Effect[Bool]): Effect[Bool] ->
+    (result: Effect[Bool]) into_guard(): Effect[Bool] ->
         result.
 }.
 

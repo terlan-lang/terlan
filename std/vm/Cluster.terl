@@ -319,7 +319,7 @@ pub struct ReconnectResult {
  */
 @target.vm {process_mailbox: true}
 pub trait SendAcrossNode[T] {
-    transfer(value: T): T.
+    (value: T) transfer(): T.
 }.
 
 /**
@@ -332,7 +332,7 @@ pub trait SendAcrossNode[T] {
  */
 @target.vm {process_mailbox: true}
 pub impl SendAcrossNode[T] for T {
-    transfer(value: T): T ->
+    (value: T) transfer(): T ->
         value.
 }.
 

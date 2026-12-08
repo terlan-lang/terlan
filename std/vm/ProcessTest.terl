@@ -4,7 +4,7 @@ import std.test.Test.{assert_equal}.
 import std.vm.Process.{ActorMessage}.
 
 identity_message[T](value: T)[ActorMessage[T]]: T ->
-    ActorMessage.message(value).
+    value.message().
 
 @test
 pub process_actor_message_trait_is_available_by_default(): Bool ->

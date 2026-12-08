@@ -19,12 +19,12 @@ import std.core.Unit.{*}.
 /// module equal_trait_example.
 ///
 /// pub trait Equal[T] {
-///    equal(left: T, right: T): Bool.
+///    (left: T) equal(right: T): Bool.
 /// }.
 /// ```
 
 pub trait Equal[T] {
-    equal(left: T, right: T): Bool.
+    (left: T) equal(right: T): Bool.
 }.
 
 pub impl Equal[Bool] for Bool {

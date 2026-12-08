@@ -8,7 +8,7 @@
  */
 module std.http.Cookies.
 
-import std.collections.{Enumerable, List, Map}.
+import std.collections.{List, Map}.
 import std.core.Option.{None, Some}.
 import std.core.{String, Unit}.
 
@@ -135,20 +135,17 @@ decode(header: String): List[{String, String}].
  * Source owns this precedence; the maintained parser preserves all pairs.
  */
 pub from_pairs(incoming: List[{String, String}]): Jar ->
-    from_map(
-        Enumerable[List].fold(
-            incoming,
-            Map[String, String](),
-            (values, pair) ->
-                case pair {
-                    {name, value} ->
-                        if {
-                            values.contains_key(name) -> values;
-                            true -> (values.put(name, value); values)
-                        }
-                },
-        ),
-    ).
+    from_map(pairs_map(incoming, Map[String, String]())).
+
+pairs_map(incoming: List[{String, String}], values: Map[String, String]): Map[String, String] ->
+    case incoming {
+        [] -> values;
+        [{name, value} | rest] ->
+            if {
+                values.contains_key(name) -> pairs_map(rest, values);
+                true -> (values.put(name, value); pairs_map(rest, values))
+            }
+    }.
 
 /**
  * Returns pending response headers.

@@ -779,27 +779,30 @@ pub(super) fn syntax_output_lowering_to_core_remote_call_policy_switch_stays_pro
 }
 
 /// Verifies a local structural generic impl is erased into one private CoreIR
-/// function and its statically checked trait call targets that function.
+/// function and its checked receiver call remains available for typed native
+/// dispatch.
 #[test]
-pub(super) fn syntax_output_lowering_rewrites_structural_impl_call_to_private_function() {
+pub(super) fn syntax_output_lowering_retains_structural_impl_receiver_dispatch() {
     let source = r#"
 module structural_impl_core_dispatch.
 
 pub struct Profile { title: String }.
 
 pub trait Render[T] {
-    render(value: T): String.
+    (value: T) render(): String.
 }.
 
 pub impl Render[T => {title: String}] for T {
-    render(value: T): String -> value.title.
+    (value: T) render(): String -> value.title.
 }.
 
 pub display(profile: Profile): String ->
-    Render.render(profile).
+    profile.render().
 "#;
     let module = parse_module_as_syntax_output(source).expect("structural impl fixture parses");
     let resolved = resolve_syntax_module_output(&module).module;
+    let diagnostics = type_check_syntax_module_output(&module, &resolved);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
     let core = lower_syntax_module_output_to_core(&module, &resolved);
 
     let implementation = core
@@ -816,16 +819,21 @@ pub display(profile: Profile): String ->
     let span = origin.declaration_span.expect("nested method span");
     assert_eq!(
         &source[span.start..span.end],
-        "render(value: T): String -> value.title"
+        "(value: T) render(): String -> value.title."
     );
     let display = core
         .functions
         .iter()
         .find(|function| function.name == "display")
         .expect("display function");
-    assert!(matches!(
-        display.clauses[0].body.core_expr.as_ref(),
-        Some(CoreExpr::Call { function, .. })
-            if function == "__terlan_structural_impl_Render_render_1"
-    ));
+    let display_body = display.clauses[0].body.core_expr.as_ref();
+    assert!(
+        matches!(
+            display_body,
+            Some(CoreExpr::RemoteCall { module, function, args, .. })
+                if module == "__receiver__" && function == "render"
+                    && matches!(args.as_slice(), [CoreExpr::Var(name)] if name == "profile")
+        ),
+        "{display_body:?}"
+    );
 }

@@ -14,16 +14,14 @@ import std.core.Unit.{*}.
 /// it contains.
 ///
 /// Input: collection constructor `C[_]`.
-/// Output: a trait requiring effectful consumption and value transformation
-/// methods.
+/// Output: a trait requiring effectful consumption, filtering, and folding.
 /// Transformation: exposes collection behavior through callbacks while leaving
 /// traversal-state creation to `std.collections.Iterable`.
 
 pub trait Enumerable[C[_]] {
-    each[T](collection: C[T], cb: (T) -> Unit): Unit.
-    filter[T](collection: C[T], predicate: (T) -> Bool): C[T].
-    fold[T, U](collection: C[T], initial: U, reducer: (U, T) -> U): U.
-    map[T, U](collection: C[T], cb: (T) -> U): C[U].
+    (collection: C[T]) each[T](cb: (T) -> Unit): Unit.
+    (collection: C[T]) filter[T](predicate: (T) -> Bool): C[T].
+    (collection: C[T]) fold[T, U](initial: U, reducer: (U, T) -> U): U.
 }.
 
 pub impl Enumerable[std.collections.List] for std.collections.List {

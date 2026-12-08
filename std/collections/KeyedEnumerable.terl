@@ -24,10 +24,10 @@ import type std.collections.{List, Map}.
  * avoiding lossy `List` fallback behavior for keyed collections.
  */
 pub trait KeyedEnumerable[C[_, _]] {
-    each[K, V](collection: C[K, V], cb: ({K, V}) -> Unit): Unit.
-    map[K, V, U](collection: C[K, V], cb: (V) -> U): C[K, U].
-    filter[K, V](collection: C[K, V], predicate: ({K, V}) -> Bool): C[K, V].
-    fold[K, V, U](collection: C[K, V], initial: U, reducer: (U, {K, V}) -> U): U.
+    (collection: C[K, V]) each[K, V](cb: ({K, V}) -> Unit): Unit.
+    (collection: C[K, V]) map[K, V, U](cb: (V) -> U): C[K, U].
+    (collection: C[K, V]) filter[K, V](predicate: ({K, V}) -> Bool): C[K, V].
+    (collection: C[K, V]) fold[K, V, U](initial: U, reducer: (U, {K, V}) -> U): U.
 }.
 
 /**
@@ -40,13 +40,13 @@ pub trait KeyedEnumerable[C[_, _]] {
  * representation and traversal order remain backend-owned.
  */
 pub impl KeyedEnumerable[std.collections.Map] for std.collections.Map {
-    each(collection: Map[K, V], cb: ({K, V}) -> Unit): Unit ->
+    (collection: Map[K, V]) each(cb: ({K, V}) -> Unit): Unit ->
         collection.iterator().each(cb).
-    map[U](collection: Map[K, V], cb: (V) -> U): Map[K, U] ->
+    (collection: Map[K, V]) map[U](cb: (V) -> U): Map[K, U] ->
         map_keyed_iterator(collection.iterator(), cb).to_map().
-    filter(collection: Map[K, V], predicate: ({K, V}) -> Bool): Map[K, V] ->
+    (collection: Map[K, V]) filter(predicate: ({K, V}) -> Bool): Map[K, V] ->
         filter_keyed_iterator(collection.iterator(), predicate).to_map().
-    fold[U](collection: Map[K, V], initial: U, reducer: (U, {K, V}) -> U): U ->
+    (collection: Map[K, V]) fold[U](initial: U, reducer: (U, {K, V}) -> U): U ->
         fold_iterator(collection.iterator(), initial, reducer).
 }.
 

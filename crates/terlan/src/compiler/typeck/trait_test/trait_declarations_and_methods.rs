@@ -52,14 +52,14 @@ module unit_trait_impl_alias_bridge.\n\
 pub type Unit = Atom[\"unit\"].\n\
 \n\
 pub trait Show[T] {\n\
-    to_string(value: T): String.\n\
+    (value: T) to_string(): String.\n\
 }.\n\
 \n\
 pub unit_to_string(value: Unit): String ->\n\
     \"unit\".\n\
 \n\
 pub impl Show[Unit] for Unit {\n\
-    to_string(value: Unit): String ->\n\
+    (value: Unit) to_string(): String ->\n\
         unit_to_string(value).\n\
 }.\n\
 ",
@@ -77,7 +77,7 @@ pub(super) fn syntax_output_checks_trait_decls_on_formal_path() {
         "\
 module trait_extends_bad.\n\
 pub trait Derived[A] extends NoSuch[A] {\n\
-    derived(value: A): A.\n\
+    (value: A) derived(): A.\n\
 }.\n\
 ",
     )
@@ -101,7 +101,7 @@ pub(super) fn syntax_output_checks_declared_implements_receiver_methods_on_forma
         "\
 module declared_implements_ok.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String.\n\
+    (value: T) to_string(): String.\n\
 }.\n\
 \n\
 pub struct User implements Show[User] {\n\
@@ -127,7 +127,7 @@ pub(super) fn syntax_output_inherited_receiver_method_satisfies_declared_impleme
 module derived_receiver_trait_ok.\n\
 \n\
 pub trait Display[T] {\n\
-    display(value: T): String.\n\
+    (value: T) display(): String.\n\
 }.\n\
 \n\
 pub struct Error {\n\
@@ -142,7 +142,7 @@ pub struct FileError includes Error implements Display[FileError] {\n\
 }.\n\
 \n\
 pub show(error: FileError): String ->\n\
-    Display.display(error).\n\
+    error.display().\n\
 ",
     );
 
@@ -159,7 +159,7 @@ pub(super) fn syntax_output_rejects_declared_implements_missing_required_method_
         "\
 module declared_implements_missing_method.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String.\n\
+    (value: T) to_string(): String.\n\
 }.\n\
 \n\
 pub struct User implements Show[User] {\n\
@@ -183,7 +183,7 @@ pub(super) fn syntax_output_accepts_declared_implements_trait_default_methods_on
         "\
 module declared_implements_default_method.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String -> \"<value>\".\n\
+    (value: T) to_string(): String -> \"<value>\".\n\
 }.\n\
 \n\
 pub struct User implements Show[User] {\n\
@@ -206,7 +206,7 @@ pub(super) fn syntax_output_rejects_declared_implements_receiver_signature_misma
         "\
 module declared_implements_signature_mismatch.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String.\n\
+    (value: T) to_string(): String.\n\
 }.\n\
 \n\
 pub struct User implements Show[User] {\n\
@@ -233,7 +233,7 @@ pub(super) fn syntax_output_resolves_declared_implements_trait_method_calls_on_f
         "\
 module declared_implements_dispatch.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String.\n\
+    (value: T) to_string(): String.\n\
 }.\n\
 \n\
 pub struct User implements Show[User] {\n\
@@ -244,7 +244,7 @@ pub (user: User) to_string(): String ->\n\
     user.name.\n\
 \n\
 pub stringify(user: User): String ->\n\
-    Show.to_string(user).\n\
+    user.to_string().\n\
 ",
     );
 
@@ -263,7 +263,7 @@ pub(super) fn syntax_output_accepts_generic_declared_implements_receiver() {
 module generic_declared_implements_receiver.
 
 pub trait Validate[T] {
-    validate(value: T): Bool.
+    (value: T) validate(): Bool.
 }.
 
 pub struct Generic[T] implements Validate[Generic[T]] {
@@ -299,7 +299,7 @@ pub(super) fn syntax_output_accepts_declared_implements_mutable_receiver_require
 module declared_implements_mut_receiver.\n\
 \n\
 pub trait IndexSet[C, I, T] {\n\
-    set_at(mut collection: C, index: I, value: T): Unit.\n\
+    (mut collection: C) set_at(index: I, value: T): Unit.\n\
 }.\n\
 \n\
 pub struct Bag implements IndexSet[Bag, Int, Int] {\n\
@@ -338,7 +338,7 @@ pub(super) fn syntax_output_rejects_declared_implements_missing_mutable_receiver
 module declared_implements_missing_mut_receiver.\n\
 \n\
 pub trait IndexSet[C, I, T] {\n\
-    set_at(mut collection: C, index: I, value: T): Unit.\n\
+    (mut collection: C) set_at(index: I, value: T): Unit.\n\
 }.\n\
 \n\
 pub struct Bag implements IndexSet[Bag, Int, Int] {\n\
@@ -371,7 +371,7 @@ pub (bag: Bag) set_at(index: Int, value: Int): Unit ->\n\
 ///   trait-method call site.
 ///
 /// Transformation:
-/// - Exercises syntax-output typechecking so `Eq.equal(Left, Right)` can be
+/// - Exercises syntax-output typechecking so `left.equal(right)` can be
 ///   checked from the active function bound without synthesizing a global
 ///   implementation candidate.
 #[test]
@@ -380,11 +380,11 @@ pub(super) fn syntax_output_uses_generic_bounds_for_trait_method_dispatch_on_for
         "\
 module generic_trait_bound_dispatch.\n\
 pub trait Eq[A] {\n\
-    equal(left: A, right: A): Bool.\n\
+    (left: A) equal(right: A): Bool.\n\
 }.\n\
 \n\
 pub is_same[A](left: A, right: A)[Eq[A]]: Bool ->\n\
-    Eq.equal(left, right).\n\
+    left.equal(right).\n\
 ",
     );
 
@@ -398,11 +398,11 @@ pub is_same[A](left: A, right: A)[Eq[A]]: Bool ->\n\
         "\
 module generic_trait_bound_dispatch_missing.\n\
 pub trait Eq[A] {\n\
-    equal(left: A, right: A): Bool.\n\
+    (left: A) equal(right: A): Bool.\n\
 }.\n\
 \n\
 pub is_same[A](left: A, right: A): Bool ->\n\
-    Eq.equal(left, right).\n\
+    left.equal(right).\n\
 ",
     );
 
@@ -421,7 +421,7 @@ pub(super) fn syntax_output_checks_explicit_trait_impl_methods_on_formal_path() 
         "\
 module explicit_trait_impl_ok.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String.\n\
+    (value: T) to_string(): String.\n\
 }.\n\
 \n\
 pub struct ExternalUser {\n\
@@ -429,7 +429,7 @@ pub struct ExternalUser {\n\
 }.\n\
 \n\
 pub impl Show[ExternalUser] for ExternalUser {\n\
-    to_string(value: ExternalUser): String ->\n\
+    (value: ExternalUser) to_string(): String ->\n\
         value.name.\n\
 }.\n\
 ",
@@ -448,7 +448,7 @@ pub(super) fn syntax_output_rejects_explicit_trait_impl_missing_required_method_
         "\
 module explicit_trait_impl_missing_method.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String.\n\
+    (value: T) to_string(): String.\n\
 }.\n\
 \n\
 pub struct ExternalUser {\n\
@@ -475,7 +475,7 @@ pub(super) fn syntax_output_accepts_explicit_trait_impl_default_methods_on_forma
         "\
 module explicit_trait_impl_default_method.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String -> \"<value>\".\n\
+    (value: T) to_string(): String -> \"<value>\".\n\
 }.\n\
 \n\
 pub struct ExternalUser {\n\
@@ -499,8 +499,8 @@ pub(super) fn syntax_output_accepts_imported_trait_impl_default_methods_on_forma
     let interface_source = "\
 module lifecycle.\n\
 pub trait Lifecycle[T] {\n\
-    start(value: T): T.\n\
-    stop(value: T): Unit -> terlan_interface_default.\n\
+    (value: T) start(): T.\n\
+    (value: T) stop(): Unit -> terlan_interface_default.\n\
 }.\n";
     let diagnostics = check_syntax_output_with_interface(
         "\
@@ -532,10 +532,10 @@ pub(super) fn syntax_output_resolves_cross_provider_declaration_site_conformance
     let contract = "\
 module multi.Contract.\n\
 pub trait First[T] {\n\
-    first(value: T): Int.\n\
+    (value: T) first(): Int.\n\
 }.\n\
 pub trait Second[T] {\n\
-    second(value: T, increment: Int): Int.\n\
+    (value: T) second(increment: Int): Int.\n\
 }.\n";
     let value = "\
 module multi.Value.\n\
@@ -553,13 +553,13 @@ pub (value: Value) second(increment: Int): Int -> value.number + increment.\n";
 module multi.Consumer.\n\
 import multi.Contract.{First, Second}.\n\
 import multi.Value.{Value}.\n\
-call_first[T](value: T)[First[T]]: Int -> First.first(value).\n\
+call_first[T](value: T)[First[T]]: Int -> value.first().\n\
 call_second[T](value: T, increment: Int)[Second[T]]: Int ->\n\
-    Second.second(value, increment).\n\
+    value.second(increment).\n\
 pub verify(): Bool ->\n\
     let value = Value(4);\n\
-    First.first(value) == 4\n\
-        and Second.second(value, 3) == 7\n\
+    value.first() == 4\n\
+        and value.second(3) == 7\n\
         and call_first(value) == 4\n\
         and call_second(value, 3) == 7.\n",
         &[contract, value],
@@ -588,8 +588,8 @@ module generic.Streaming.
 import type generic.Outcome.{Outcome}.
 import type generic.Transition.{Transition}.
 pub trait Streaming[M, S, I, O, F] {
-    initial(model: M): Outcome[S, F].
-    observe(model: M, state: S, input: I): Outcome[Transition[S, O], F].
+    (model: M) initial(): Outcome[S, F].
+    (model: M) observe(state: S, input: I): Outcome[Transition[S, O], F].
 }.
 "#;
     let model = r#"
@@ -619,9 +619,9 @@ observe_with[M, S, I, O, F](
     state: S,
     input: I,
 )[Streaming[M, S, I, O, F]]: Outcome[Transition[S, O], F] ->
-    Streaming.observe(model, state, input).
+    model.observe(state, input).
 pub initial(model: Model): Outcome[State, Failure] ->
-    Streaming.initial(model).
+    model.initial().
 pub observe(model: Model, state: State, input: Input): Outcome[Transition[State, Observation], Failure] ->
     observe_with(model, state, input).
 "#,
@@ -638,7 +638,7 @@ pub(super) fn local_conformance_preserves_imported_nominal_trait_arguments() {
     let handler = r#"
 module message.Handler.
 pub trait Handler[Owner, Message, Output, Failure] {
-    handle(owner: Owner, message: Message): Output.
+    (owner: Owner) handle(message: Message): Output.
 }.
 "#;
     let envelope = r#"
@@ -657,7 +657,7 @@ handle_with[Owner, Message, Output, Failure](
     owner: Owner,
     message: Message,
 )[Handler[Owner, Message, Output, Failure]]: Output ->
-    Handler.handle(owner, message).
+    owner.handle(message).
 pub run(inbox: Inbox, message: Envelope): Int -> handle_with(inbox, message).
 "#,
         &[handler, envelope],
@@ -696,7 +696,7 @@ pub(super) fn syntax_output_rejects_explicit_trait_impl_signature_mismatch_on_fo
         "\
 module explicit_trait_impl_signature_mismatch.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String.\n\
+    (value: T) to_string(): String.\n\
 }.\n\
 \n\
 pub struct ExternalUser {\n\
@@ -704,7 +704,7 @@ pub struct ExternalUser {\n\
 }.\n\
 \n\
 pub impl Show[ExternalUser] for ExternalUser {\n\
-    to_string(value: ExternalUser): Int ->\n\
+    (value: ExternalUser) to_string(): Int ->\n\
         1.\n\
 }.\n\
 ",
@@ -726,10 +726,10 @@ pub(super) fn syntax_output_accepts_qualified_local_trait_result_in_explicit_imp
 module qualified_local_impl_return.\n\
 pub struct Wrapper[T] { value: T }.\n\
 pub trait Identity[T] {\n\
-    identity(value: Wrapper[T]): qualified_local_impl_return.Wrapper[T].\n\
+    (value: Wrapper[T]) identity(): qualified_local_impl_return.Wrapper[T].\n\
 }.\n\
 pub impl Identity[T] for Wrapper[T] {\n\
-    identity(value: Wrapper[T]): Wrapper[T] -> value.\n\
+    (value: Wrapper[T]) identity(): Wrapper[T] -> value.\n\
 }.\n\
 ",
     );
@@ -743,7 +743,7 @@ pub(super) fn syntax_output_rejects_explicit_trait_impl_body_return_mismatch_on_
         "\
 module explicit_trait_impl_body_mismatch.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String.\n\
+    (value: T) to_string(): String.\n\
 }.\n\
 \n\
 pub struct ExternalUser {\n\
@@ -751,7 +751,7 @@ pub struct ExternalUser {\n\
 }.\n\
 \n\
 pub impl Show[ExternalUser] for ExternalUser {\n\
-    to_string(value: ExternalUser): String ->\n\
+    (value: ExternalUser) to_string(): String ->\n\
         1.\n\
 }.\n\
 ",
@@ -772,7 +772,7 @@ pub(super) fn syntax_output_rejects_duplicate_declared_and_explicit_trait_impl_o
         "\
 module explicit_trait_impl_duplicate_pair.\n\
 pub trait Show[T] {\n\
-    to_string(value: T): String.\n\
+    (value: T) to_string(): String.\n\
 }.\n\
 \n\
 pub struct User implements Show[User] {\n\
@@ -783,7 +783,7 @@ pub (user: User) to_string(): String ->\n\
     user.name.\n\
 \n\
 pub impl Show[User] for User {\n\
-    to_string(value: User): String ->\n\
+    (value: User) to_string(): String ->\n\
         value.name.\n\
 }.\n\
 ",
@@ -804,7 +804,7 @@ pub(super) fn syntax_output_resolves_explicit_trait_impl_method_calls_on_formal_
         "\
 module explicit_trait_impl_dispatch.\n\
 pub trait Identity[T] {\n\
-    id(value: T): T.\n\
+    (value: T) id(): T.\n\
 }.\n\
 \n\
 pub struct ExternalUser {\n\
@@ -812,12 +812,12 @@ pub struct ExternalUser {\n\
 }.\n\
 \n\
 pub impl Identity[ExternalUser] for ExternalUser {\n\
-    id(value: ExternalUser): ExternalUser ->\n\
+    (value: ExternalUser) id(): ExternalUser ->\n\
         value.\n\
 }.\n\
 \n\
 pub roundtrip(value: ExternalUser): ExternalUser ->\n\
-    Identity.id(value).\n\
+    value.id().\n\
 ",
     );
 
@@ -848,7 +848,7 @@ pub(super) fn syntax_output_resolves_explicit_trait_impl_receiver_calls_on_forma
         "\
 module explicit_trait_impl_receiver_dispatch.\n\
 pub trait Show[T] {\n\
-    show(value: T): String.\n\
+    (value: T) show(): String.\n\
 }.\n\
 \n\
 pub struct User {\n\
@@ -856,7 +856,7 @@ pub struct User {\n\
 }.\n\
 \n\
 pub impl Show[User] for User {\n\
-    show(value: User): String ->\n\
+    (value: User) show(): String ->\n\
         value.name.\n\
 }.\n\
 \n\
@@ -870,6 +870,90 @@ pub describe(value: User): String ->\n\
         "unexpected diagnostics: {:?}",
         diagnostics
     );
+}
+
+/// An ordinary first parameter remains an ordinary parameter. Receiver-call
+/// syntax is unavailable unless the trait contract declares a receiver.
+#[test]
+pub(super) fn syntax_output_does_not_infer_trait_receivers_from_first_parameters() {
+    let diagnostics = check_syntax_output(
+        "\
+module associated_trait_method_is_not_receiver.\n\
+pub trait Show[T] {\n\
+    show(value: T): String.\n\
+}.\n\
+\n\
+pub struct User {\n\
+    name: String\n\
+}.\n\
+\n\
+pub impl Show[User] for User {\n\
+    show(value: User): String -> value.name.\n\
+}.\n\
+\n\
+pub describe(value: User): String -> value.show().\n\
+",
+    );
+
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("show")),
+        "diagnostics: {diagnostics:#?}"
+    );
+}
+
+/// Explicit receiver methods cannot be called through the removed
+/// `Trait.method(receiver, ...)` compatibility form.
+#[test]
+pub(super) fn syntax_output_rejects_qualified_receiver_first_trait_calls() {
+    let diagnostics = check_syntax_output(
+        "\
+module qualified_receiver_first_removed.\n\
+pub trait Show[T] {\n\
+    (value: T) show(): String.\n\
+}.\n\
+pub struct User { name: String }.\n\
+pub impl Show[User] for User {\n\
+    (value: User) show(): String -> value.name.\n\
+}.\n\
+pub describe(value: User): String -> Show.show(value).\n\
+",
+    );
+
+    assert!(
+        diagnostics.iter().any(|diagnostic| diagnostic
+            .message
+            .contains("trait `Show` is not callable; invoke `show` through a receiver value")),
+        "diagnostics: {diagnostics:#?}"
+    );
+}
+
+/// Public receiver conformances are discovered from interface metadata even
+/// when the consumer imports the receiver type but not the trait name.
+#[test]
+pub(super) fn syntax_output_discovers_imported_receiver_capabilities_without_trait_imports() {
+    let provider = "\
+module receiver_capability_provider.\n\
+pub struct Box { value: String }.\n\
+pub trait Label[T] {\n\
+    (value: T) label(): String.\n\
+}.\n\
+pub impl Label[Box] for Box {\n\
+    (value: Box) label(): String -> value.value.\n\
+}.\n\
+pub sample(): Box.\n\
+";
+    let diagnostics = check_syntax_output_with_interface(
+        "\
+module receiver_capability_consumer.\n\
+import receiver_capability_provider.{Box, sample}.\n\
+pub describe(): String -> sample().label().\n\
+",
+        provider,
+    );
+
+    assert!(diagnostics.is_empty(), "diagnostics: {diagnostics:#?}");
 }
 
 /// Verifies HKT trait implementations specialize constructor parameters.
@@ -897,11 +981,11 @@ pub type Some[T] = {Atom[\"some\"], value: T}.\n\
 pub type Option[T] = None | Some[T].\n\
 \n\
 pub trait Functor[F[_]] {\n\
-    map[A, B](value: F[A], f: (A) -> B): F[B].\n\
+    (value: F[A]) map[A, B](f: (A) -> B): F[B].\n\
 }.\n\
 \n\
 pub impl Functor[Option] for Option {\n\
-    map(value: Option[A], f: (A) -> B): Option[B] ->\n\
+    (value: Option[A]) map(f: (A) -> B): Option[B] ->\n\
         case value {\n\
             None -> None;\n\
             Some(x) -> Some(f(x))\n\
@@ -912,7 +996,7 @@ pub render(value: Int): String ->\n\
     \"value\".\n\
 \n\
 pub demo(value: Option[Int]): Option[String] ->\n\
-    Functor.map(value, render).\n\
+    value.map(render).\n\
 ",
     );
 
@@ -949,11 +1033,11 @@ pub type Some[T] = {Atom[\"some\"], value: T}.\n\
 pub type Option[T] = None | Some[T].\n\
 \n\
 pub trait Functor[F[_]] {\n\
-    map[A, B](value: F[A], f: (A) -> B): F[B].\n\
+    (value: F[A]) map[A, B](f: (A) -> B): F[B].\n\
 }.\n\
 \n\
 pub impl Functor[Option] for Option {\n\
-    map(value: Option[A], f: (A) -> B): Option[B].\n\
+    (value: Option[A]) map(f: (A) -> B): Option[B].\n\
 }.\n\
 \n\
 pub sample(): Option[Int].\n\
@@ -968,7 +1052,7 @@ pub render(value: Int): String ->\n\
     \"value\".\n\
 \n\
 pub demo(): Option[String] ->\n\
-    Functor.map(sample(), render).\n\
+    sample().map(render).\n\
 ",
         interface_source,
     );

@@ -163,13 +163,13 @@ pub (mut map: Map[K, V]) clear(): Unit ->
  */
 pub trait ToMap[Source, K, V] {
     @pure
-    to_map(values: Source): Map[K, V].
+    (values: Source) to_map(): Map[K, V].
 }.
 
 /**
  * Enables `to_map()` chaining on a portable list.
  */
 pub impl ToMap[List[{K, V}], K, V] for List[{K, V}] {
-    to_map(values: List[{K, V}]): Map[K, V] ->
+    (values: List[{K, V}]) to_map(): Map[K, V] ->
         from_entries(values).
 }.

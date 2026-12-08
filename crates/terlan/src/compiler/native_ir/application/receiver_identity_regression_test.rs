@@ -13,7 +13,7 @@ pub check(): Bool -> Left(1).compare(Right(2)).
 "#,
         r#"
 module receiver_provider.Contract.
-pub trait Validate[T] { validate(value: T): Bool. }.
+pub trait Validate[T] { (value: T) validate(): Bool. }.
 "#,
         r#"
 module receiver_provider.Left.
@@ -131,7 +131,7 @@ pub check(): Bool ->
 "#,
         r#"
 module closed_union.Contract.
-pub trait Validate[T] { validate(value: T): Bool. }.
+pub trait Validate[T] { (value: T) validate(): Bool. }.
 "#,
         r#"
 module closed_union.Command.
@@ -194,7 +194,7 @@ pub check(): Bool ->
 "#,
         r#"
 module imported_list_option.Contract.
-pub trait Validate[T] { validate(value: T): Bool. }.
+pub trait Validate[T] { (value: T) validate(): Bool. }.
 "#,
         r#"
 module imported_list_option.Bar.

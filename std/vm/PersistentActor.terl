@@ -170,7 +170,7 @@ pub opaque type SnapshotPlan.
  */
 @target.vm {process_mailbox: true}
 pub trait Persistable[T] {
-    persist(value: T): T.
+    (value: T) persist(): T.
 }.
 
 /**
@@ -183,7 +183,7 @@ pub trait Persistable[T] {
  */
 @target.vm {process_mailbox: true}
 pub impl Persistable[T] for T {
-    persist(value: T): T ->
+    (value: T) persist(): T ->
         value.
 }.
 

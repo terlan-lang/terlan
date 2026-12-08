@@ -210,6 +210,8 @@ pub struct ConstructorParam {
 #[derive(Debug, Clone)]
 pub struct FunctionDecl {
     pub name: String,
+    /// True only when this callable was declared with an explicit receiver.
+    pub has_receiver: bool,
     pub generic_params: Vec<String>,
     pub params: Vec<Param>,
     pub return_type: TypeExpr,
@@ -684,6 +686,8 @@ pub struct TraitConstDecl {
 #[derive(Debug, Clone)]
 pub struct TraitMethodDecl {
     pub name: String,
+    /// True only for `(receiver: Type) method(...)` declarations.
+    pub has_receiver: bool,
     pub generic_params: Vec<String>,
     pub params: Vec<Param>,
     pub return_type: TypeExpr,

@@ -6,9 +6,9 @@ use super::{
             parse_tree::{
                 AnnotationKeyOption, AnnotationSchemaDecl, AnnotationSchemaEntry,
                 AnnotationValueType, ConstantDecl, Decl, ImplConstDecl, ImportDecl, ImportItem,
-                ImportKind, ShapeDecl, StructDecl, StructFieldDecl, TemplateDecl, TemplatePropDecl,
-                TraitConstDecl, TraitDecl, TraitImplDecl, TraitMethodDecl, TypeDecl, TypeExpr,
-                UnsupportedDecl, ValuedUnionArmDecl,
+                ImportKind, Param, Pattern, ShapeDecl, StructDecl, StructFieldDecl, TemplateDecl,
+                TemplatePropDecl, TraitConstDecl, TraitDecl, TraitImplDecl, TraitMethodDecl,
+                TypeDecl, TypeExpr, UnsupportedDecl, ValuedUnionArmDecl,
             },
             token::TokenKind,
         },
@@ -511,7 +511,10 @@ fn lower_trait_method(
     let head_constraint_count = metadata_count(node, "head_constraints");
     let parameter_count = metadata_count(node, "params");
     let constraint_count = metadata_count(node, "constraints");
-    let head_constraints_start = annotation_count + generic_count;
+    let has_receiver = metadata_bool(node, "receiver");
+    let receiver_count = usize::from(has_receiver);
+    let generic_start = annotation_count + receiver_count;
+    let head_constraints_start = generic_start + generic_count;
     let params_start = head_constraints_start + head_constraint_count;
     let constraints_start = params_start + parameter_count;
     let return_index = constraints_start + constraint_count;
@@ -524,11 +527,39 @@ fn lower_trait_method(
             .next()
             .unwrap_or_default()
             .to_string(),
-        generic_params: text_nodes(context, &node.children[annotation_count..params_start]),
-        params: node.children[params_start..constraints_start]
-            .iter()
-            .map(|parameter| callables::lower_parameter(context, parameter))
-            .collect::<LalrpopLoweringResult<Vec<_>>>()?,
+        has_receiver,
+        generic_params: text_nodes(context, &node.children[generic_start..params_start]),
+        params: {
+            let mut params = Vec::new();
+            if has_receiver {
+                let receiver = &node.children[annotation_count];
+                let receiver_type = receiver
+                    .children
+                    .first()
+                    .map(|child| context.type_expression(child))
+                    .ok_or_else(|| {
+                        context.error(receiver, "trait method receiver type is missing")
+                    })?;
+                let receiver_text = receiver.text.as_deref().unwrap_or_default();
+                params.push(Param {
+                    name: receiver_text
+                        .strip_prefix("mut ")
+                        .unwrap_or(receiver_text)
+                        .to_string(),
+                    annotation: receiver_type,
+                    is_mutable: receiver_text.starts_with("mut "),
+                    default: None,
+                    span: receiver.span,
+                });
+            }
+            params.extend(
+                node.children[params_start..constraints_start]
+                    .iter()
+                    .map(|parameter| callables::lower_parameter(context, parameter))
+                    .collect::<LalrpopLoweringResult<Vec<_>>>()?,
+            );
+            params
+        },
         return_type: context.type_expression(&node.children[return_index]),
         generic_bounds: {
             let mut bounds = head_constraint_texts(
@@ -596,6 +627,38 @@ pub(super) fn lower_trait_impl(
                 return Err(context.error(member, "implementation method lowered incorrectly"));
             };
             methods.push(function);
+        } else if member.kind == Kind::MethodDeclaration {
+            let lowered = callables::lower_method(context, member, Vec::new())?;
+            let Decl::Method(method) = lowered else {
+                return Err(
+                    context.error(member, "implementation receiver method lowered incorrectly")
+                );
+            };
+            let mut params = vec![method.receiver.clone()];
+            params.extend(method.params);
+            let clauses = method
+                .clauses
+                .into_iter()
+                .map(|mut clause| {
+                    clause
+                        .patterns
+                        .insert(0, Pattern::Var(method.receiver.name.clone()));
+                    clause
+                })
+                .collect();
+            methods.push(crate::terlan_syntax::parse_tree::FunctionDecl {
+                name: method.name,
+                has_receiver: true,
+                generic_params: method.generic_params,
+                params,
+                return_type: method.return_type,
+                is_public: method.is_public,
+                is_macro: false,
+                generic_bounds: method.generic_bounds,
+                clauses,
+                docs: method.docs,
+                span: method.span,
+            });
         } else if member.kind == Kind::ConstantDeclaration {
             let (annotation, value) = match member.children.as_slice() {
                 [value] => (None, value),

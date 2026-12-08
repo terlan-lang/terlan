@@ -7,7 +7,7 @@ import std.test.Test.{assert_equal}.
 import type std.core.Ordering.Comparison.
 
 pub ordering_compare(left: Comparison, right: Comparison): Comparison ->
-    Ordering.compare(left, right).
+    left.compare(right).
 
 @test
 pub ordering_trait_orders_lt_before_eq(): Bool ->

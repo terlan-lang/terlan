@@ -704,17 +704,30 @@ pub(super) fn format_trait_decl(trait_decl: &TraitDecl) -> String {
             out.push_str("    @pure\n");
         }
         out.push_str("    ");
+        let params = if method.has_receiver {
+            let receiver = &method.params[0];
+            out.push('(');
+            if receiver.is_mutable {
+                out.push_str("mut ");
+            }
+            out.push_str(&receiver.name);
+            out.push_str(": ");
+            out.push_str(&format_type_expr(&receiver.annotation));
+            out.push_str(") ");
+            &method.params[1..]
+        } else {
+            &method.params[..]
+        };
         out.push_str(&method.name);
         if !method.generic_params.is_empty() {
             out.push('[');
             out.push_str(&method.generic_params.join(", "));
             out.push(']');
         }
-        if !method.params.is_empty() {
+        if !params.is_empty() {
             out.push('(');
             out.push_str(
-                &method
-                    .params
+                &params
                     .iter()
                     .map(format_param)
                     .collect::<Vec<_>>()
@@ -819,10 +832,32 @@ pub(super) fn format_trait_impl_decl(trait_impl: &TraitImplDecl) -> String {
             out.push_str(&docs);
             out.push('\n');
         }
-        let mut method = method.clone();
-        method.is_public = false;
-        method.docs.clear();
-        for line in format_function(&method).lines() {
+        let rendered = if method.has_receiver {
+            let mut clauses = method.clauses.clone();
+            for clause in &mut clauses {
+                if !clause.patterns.is_empty() {
+                    clause.patterns.remove(0);
+                }
+            }
+            format_method(&MethodDecl {
+                receiver: method.params[0].clone(),
+                name: method.name.clone(),
+                generic_params: method.generic_params.clone(),
+                params: method.params[1..].to_vec(),
+                return_type: method.return_type.clone(),
+                is_public: false,
+                generic_bounds: method.generic_bounds.clone(),
+                clauses,
+                docs: Vec::new(),
+                span: method.span,
+            })
+        } else {
+            let mut method = method.clone();
+            method.is_public = false;
+            method.docs.clear();
+            format_function(&method)
+        };
+        for line in rendered.lines() {
             out.push_str("    ");
             out.push_str(line);
             out.push('\n');

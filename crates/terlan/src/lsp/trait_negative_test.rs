@@ -36,12 +36,12 @@ fn open_document_reports_denied_generic_trait_fallback() {
         "\
 module negative_trait_diagnostic.
 pub opaque type SecretKey.
-pub trait JsonEncode[T] { encode(value: T): String. }.
+pub trait JsonEncode[T] { (value: T) encode(): String. }.
 pub impl JsonEncode[T] for T {
-    encode(value: T): String -> \"generic\".
+    (value: T) encode(): String -> \"generic\".
 }.
 pub impl not JsonEncode[SecretKey].
-pub encode_any[T](value: T)[JsonEncode[T]]: String -> JsonEncode.encode(value).
+pub encode_any[T](value: T)[JsonEncode[T]]: String -> value.encode().
 pub leak(value: SecretKey): String -> encode_any(value).
 "
         .to_string(),

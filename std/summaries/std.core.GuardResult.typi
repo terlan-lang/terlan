@@ -95,7 +95,7 @@ pub (result: Completed) value(): Bool.
 /// of giving `Effect[Bool]` or any other container privileged syntax.
 
 pub trait GuardResult[R, F[_]] {
-    into_guard(result: R): F[Bool].
+    (result: R) into_guard(): F[Bool].
 }.
 
 pub impl GuardResult[std.core.Effect[Bool], std.core.Effect] for std.core.Effect[Bool] {

@@ -65,7 +65,7 @@ pub (array: Array[T]) to_list(): List[T].
 /// Chain array operations directly on the result, for example `values.to_array().length()`.
 
 pub trait ToArray[Source, T] {
-    to_array(values: Source): Array[T].
+    (values: Source) to_array(): Array[T].
 }.
 
 pub impl ToArray[std.collections.List[T], T] for std.collections.List[T] {

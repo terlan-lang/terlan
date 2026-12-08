@@ -122,6 +122,7 @@ pub(super) fn lower_function(
     let span = callable_span(context, node, &name);
     Ok(Decl::Function(FunctionDecl {
         name,
+        has_receiver: false,
         generic_params,
         params,
         return_type,
@@ -183,6 +184,7 @@ fn lower_clause_group(
     }
     Ok(FunctionDecl {
         name,
+        has_receiver: false,
         generic_params: Vec::new(),
         params: (0..arity)
             .map(|index| Param {

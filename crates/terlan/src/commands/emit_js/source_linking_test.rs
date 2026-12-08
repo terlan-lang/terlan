@@ -288,9 +288,9 @@ fn interpolation_uses_show_implementations_in_javascript() {
     let source = r#"
 module interpolation_js.
 import std.core.String.{Show}.
-struct Label { value: Int }.
-impl Show[Label] for Label {
-    to_string(value: Label): String -> "label:${value.value}".
+pub struct Label { value: Int }.
+pub impl Show[Label] for Label {
+    (value: Label) to_string(): String -> "label:${value.value}".
 }.
 render[T](value: T)[Show[T]]: String -> "<${value}>".
 pub check(): Bool ->

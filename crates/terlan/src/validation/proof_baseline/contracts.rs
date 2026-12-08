@@ -261,8 +261,8 @@ pub(crate) const fn next_lean_model_candidate_baselines() -> &'static [ContractB
     &[ContractBaseline {
         module_name: "phase_trait",
         required_snippets: &[
-            "body=Call:core=Call(phase_trait.Eq.equal;Var(Left),Var(Right)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Call(phase_trait.Eq.equal;Var(Left),Var(Right))):proof=proof-model-required",
-            "children=[Atom:core=Atom(equal):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Atom(equal)):proof=lean-covered:text=equal:arity=0;Var:core=Var(Left):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(Left)):proof=lean-covered:text=Left:arity=0;Var:core=Var(Right):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(Right)):proof=lean-covered:text=Right:arity=0]",
+            "body=Call:core=RemoteCall(__receiver__:equal;Var(left),Var(right)):preservation=structural-core-expr(freshness=no-runtime-bindings;target=RemoteCall(__receiver__:equal;Var(left),Var(right))):proof=proof-model-required",
+            "children=[FieldAccess:core=FieldAccess(Var(left).equal):preservation=structural-core-expr(freshness=no-runtime-bindings;target=FieldAccess(Var(left).equal)):proof=lean-covered:text=equal:arity=1:children=[Var:core=Var(left):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(left)):proof=lean-covered:text=left:arity=0];Var:core=Var(right):preservation=structural-core-expr(freshness=no-runtime-bindings;target=Var(right)):proof=lean-covered:text=right:arity=0]",
             "metadata=functions:1 types:0 constructors:0 proof_readiness:proof-model-required",
             "typed_core_expr:4 summary_only_expr:0 typed_core_pattern:2 summary_only_pattern:0 typed_core_type:3 summary_only_type:0",
             "checked_preservation_expr:4 checked_preservation_pattern:2 checked_preservation_expr_structural:4 checked_preservation_pattern_structural:2",

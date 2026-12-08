@@ -34,7 +34,7 @@ pub opaque type NativeBridge[Resource].
  */
 @target.vm {process_mailbox: true}
 pub trait NativeTransfer[T] {
-    transfer(value: T): T.
+    (value: T) transfer(): T.
 }.
 
 /**
@@ -47,7 +47,7 @@ pub trait NativeTransfer[T] {
  */
 @target.vm {process_mailbox: true}
 pub impl NativeTransfer[T] for T {
-    transfer(value: T): T ->
+    (value: T) transfer(): T ->
         value.
 }.
 
@@ -63,10 +63,10 @@ pub impl NativeTransfer[T] for T {
  */
 @target.vm {process_mailbox: true}
 pub trait NativeBridgeRuntime[Resource, Command, Reply] extends Supervised[NativeBridge[Resource]], Backpressure[NativeBridge[Resource]], MessageCodec[Command], MessageCodec[Reply], NativeTransfer[Resource], NativeTransfer[Command], NativeTransfer[Reply] {
-    start(resource: Resource): Result[NativeBridge[Resource], Error].
-    call(bridge: NativeBridge[Resource], command: Command): Result[Reply, Error].
-    dispose(bridge: NativeBridge[Resource]): Unit.
-    stop(bridge: NativeBridge[Resource]): Unit.
+    (resource: Resource) start(): Result[NativeBridge[Resource], Error].
+    (bridge: NativeBridge[Resource]) call(command: Command): Result[Reply, Error].
+    (bridge: NativeBridge[Resource]) dispose(): Unit.
+    (bridge: NativeBridge[Resource]) stop(): Unit.
 }.
 
 /**

@@ -553,7 +553,7 @@ pub (membership: Membership) view(): List[Node].
 /// to prohibit cross-node delivery at compile time.
 
 pub trait SendAcrossNode[T] {
-    transfer(value: T): T.
+    (value: T) transfer(): T.
 }.
 
 pub impl SendAcrossNode[T] for T {

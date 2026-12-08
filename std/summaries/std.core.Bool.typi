@@ -59,8 +59,8 @@ pub (Left: Bool) equal(Right: Bool): Bool.
 /// Input: one `String` value.
 /// Output: `Option[Bool]`, where `"true"` returns `Some(true)`, `"false"`
 /// returns `Some(false)`, and any other string returns `None`.
-/// Transformation: recognizes only the canonical spellings used by
-/// `std.core.String.Parse[Bool]` and rejects all other strings.
+/// Transformation: recognizes only the canonical boolean spellings and rejects
+/// all other strings.
 ///
 /// ```terlan
 /// module bool_from_string_example.

@@ -191,7 +191,7 @@ pub within_intensity(restart_count: Int, restart_limit: Int): Bool.
 /// Contract implemented by values that expose their own hard lifecycle primitives.
 
 pub trait Supervised[P] {
-    child_spec(value: P): ChildSpec[P].
-    start(supervisor: Supervisor, spec: ChildSpec[P]): Result[P, std.core.Error].
-    stop(supervisor: Supervisor, value: P): Unit.
+    (value: P) child_spec(): ChildSpec[P].
+    (supervisor: Supervisor) start(spec: ChildSpec[P]): Result[P, std.core.Error].
+    (supervisor: Supervisor) stop(value: P): Unit.
 }.

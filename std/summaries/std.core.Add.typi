@@ -14,7 +14,7 @@ module std.core.Add.
 /// concatenation.
 
 pub trait Add[Left, Right, Result] {
-    add(left: Left, right: Right): Result.
+    (left: Left) add(right: Right): Result.
 }.
 
 pub impl Add[Float, Float, Float] for Float {

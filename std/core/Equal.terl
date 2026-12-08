@@ -22,12 +22,12 @@ import type std.core.Unit.
  * module equal_trait_example.
  *
  * pub trait Equal[T] {
- *    equal(left: T, right: T): Bool.
+ *    (left: T) equal(right: T): Bool.
  * }.
  * ```
  */
 pub trait Equal[T] {
-    equal(left: T, right: T): Bool.
+    (left: T) equal(right: T): Bool.
 }.
 
 /**
@@ -39,7 +39,7 @@ pub trait Equal[T] {
  * domain.
  */
 pub impl Equal[Bool] for Bool {
-    equal(left: Bool, right: Bool): Bool ->
+    (left: Bool) equal(right: Bool): Bool ->
         left == right.
 }.
 
@@ -52,7 +52,7 @@ pub impl Equal[Bool] for Bool {
  * domain.
  */
 pub impl Equal[Int] for Int {
-    equal(left: Int, right: Int): Bool ->
+    (left: Int) equal(right: Int): Bool ->
         left == right.
 }.
 
@@ -66,7 +66,7 @@ pub impl Equal[Int] for Int {
  * domain selected by the source contract.
  */
 pub impl Equal[Float] for Float {
-    equal(left: Float, right: Float): Bool ->
+    (left: Float) equal(right: Float): Bool ->
         left == right.
 }.
 
@@ -79,7 +79,7 @@ pub impl Equal[Float] for Float {
  * domain.
  */
 pub impl Equal[String] for String {
-    equal(left: String, right: String): Bool ->
+    (left: String) equal(right: String): Bool ->
         left == right.
 }.
 
@@ -92,7 +92,7 @@ pub impl Equal[String] for String {
  * inspecting either value.
  */
 pub impl Equal[Unit] for Unit {
-    equal(_left: Unit, _right: Unit): Bool -> true.
+    (_left: Unit) equal(_right: Unit): Bool -> true.
 }.
 
 /**
@@ -104,6 +104,6 @@ pub impl Equal[Unit] for Unit {
  * domain.
  */
 pub impl Equal[Comparison] for Comparison {
-    equal(left: Comparison, right: Comparison): Bool ->
+    (left: Comparison) equal(right: Comparison): Bool ->
         left == right.
 }.

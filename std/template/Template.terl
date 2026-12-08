@@ -59,11 +59,11 @@ pub join(fragments: List[Html]): Html ->
  * Enables receiver-oriented composition for a list of trusted fragments.
  */
 pub trait JoinHtml[Source] {
-    join(fragments: Source): Html.
+    (fragments: Source) join(): Html.
 }.
 
 pub impl JoinHtml[List[Html]] for List[Html] {
-    join(fragments: List[Html]): Html ->
+    (fragments: List[Html]) join(): Html ->
         join_html(fragments).
 }.
 

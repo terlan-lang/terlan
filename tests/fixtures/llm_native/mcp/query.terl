@@ -22,7 +22,7 @@ pub struct Leaf includes Base {
 pub shape Positive(value) = value where value > 0.
 
 pub trait Encode[T] {
-    encode(value: T): String.
+    (value: T) encode(): String.
 }.
 
 pub opaque type Secret.
@@ -33,11 +33,11 @@ pub display[T => {name: String}](value: T): String ->
     value.name.
 
 pub impl Encode[Int] for Int {
-    encode(value: Int): String -> "integer".
+    (value: Int) encode(): String -> "integer".
 }.
 
 pub encode_bound[T](value: T)[Encode[T]]: String ->
-    Encode.encode(value).
+    value.encode().
 
 pub positive(value: Int): Int ->
     case value {

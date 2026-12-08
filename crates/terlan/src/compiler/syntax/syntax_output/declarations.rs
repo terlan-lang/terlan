@@ -457,6 +457,7 @@ fn trait_method_output(method: &TraitMethodDecl) -> SyntaxTraitMethodOutput {
     let span: EbnfSourceSpan = method.span.into();
     SyntaxTraitMethodOutput {
         name: method.name.clone(),
+        has_receiver: method.has_receiver,
         generic_params: method.generic_params.clone(),
         params: method.params.iter().map(param_output).collect(),
         return_type: type_output(&method.return_type),
@@ -486,6 +487,7 @@ fn trait_method_output(method: &TraitMethodDecl) -> SyntaxTraitMethodOutput {
 fn impl_method_output(method: &FunctionDecl) -> SyntaxImplMethodOutput {
     SyntaxImplMethodOutput {
         name: method.name.clone(),
+        has_receiver: method.has_receiver,
         params: method.params.iter().map(param_output).collect(),
         return_type: type_output(&method.return_type),
         generic_bounds: method.generic_bounds.clone(),

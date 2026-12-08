@@ -163,6 +163,34 @@ pub pick(value: String): String.\n\
         .any(|signature| signature.return_type == "String"));
 }
 
+/// Trait receiver syntax survives interface rendering and reparsing so an
+/// imported trait exposes exactly the same receiver capabilities as its
+/// source declaration.
+#[test]
+pub(super) fn interface_rendering_preserves_explicit_trait_receivers() {
+    let source = r#"
+module receiver.Interface.
+
+pub trait Functor[F[_]] {
+    (value: F[A]) map[A, B](f: (A) -> B): F[B].
+}.
+"#;
+    let parsed =
+        parse_interface_module_as_syntax_output(source).expect("parse receiver trait interface");
+    let interface = syntax_module_output_to_interface(&parsed);
+    let rendered = interface.to_terlan_interface_text();
+
+    assert!(
+        rendered.contains("(value: F[A]) map[A, B](f: (A) -> B): F[B]."),
+        "{rendered}"
+    );
+
+    let (_, reparsed) = crate::terlan_hir::parse_interface_text(&rendered)
+        .expect("reparse receiver trait interface");
+    let methods = &reparsed.traits["Functor"].methods;
+    assert!(methods["map"].has_receiver);
+}
+
 /// Verifies resolved source modules preserve implemented overloads in summaries.
 ///
 /// Inputs:

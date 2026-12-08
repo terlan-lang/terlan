@@ -5,7 +5,6 @@
 //! fields after parsing HTTP; no native handle is needed to read a request.
 
 module std.http.Request.
-import std.collections.Enumerable.{*}.
 import std.collections.List.{*}.
 import std.core.Error.{*}.
 import std.core.Option.{*}.

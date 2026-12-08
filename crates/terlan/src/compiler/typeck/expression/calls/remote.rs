@@ -65,7 +65,30 @@ pub(super) fn infer_syntax_remote_call(
     }
 
     let trait_key = (resolved_module_name.to_string(), function_name.to_string());
+    if ctx.trait_method_calls.contains_key(&trait_key) {
+        errors.push(format!(
+            "trait `{}` is not callable; invoke `{}` through a receiver value",
+            resolved_module_name, function_name
+        ));
+        return Type::Dynamic;
+    }
     if let Some(impls) = ctx.trait_method_calls.get(&trait_key) {
+        let mut inheritance_cache = HashMap::new();
+        let is_receiver_method = collect_trait_methods_with_inheritance(
+            ctx.trait_signatures,
+            resolved_module_name,
+            &mut inheritance_cache,
+            &mut HashSet::new(),
+        )
+        .and_then(|methods| methods.get(function_name).cloned())
+        .is_some_and(|method| method.has_receiver);
+        if is_receiver_method {
+            errors.push(format!(
+                "trait receiver method `{}.{}` must be called with receiver syntax",
+                resolved_module_name, function_name
+            ));
+            return Type::Dynamic;
+        }
         let lookup_arg_types = arg_types
             .iter()
             .map(|arg| apply_subst(arg, subst))

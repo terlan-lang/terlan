@@ -155,12 +155,33 @@ fn infer_index_get_trait_call(
         apply_subst(target_type, subst),
         apply_subst(index_type, subst),
     ];
+    if matches!(arg_types[0], Type::Dynamic) {
+        return Some(Type::Dynamic);
+    }
     let mut selected = None::<(Type, HashMap<TypeVarId, Type>)>;
     let mut matches = 0usize;
 
     for ((trait_name, method_name), impls) in ctx.trait_method_calls {
         if method_name != "get_at" || !is_index_get_trait_name(trait_name) {
             continue;
+        }
+        if trait_name.contains('.')
+            && ctx.imported_traits.values().any(|imported| {
+                crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
+                    == *trait_name
+            })
+        {
+            continue;
+        }
+
+        if let Some(return_type) = infer_trait_method_call_from_current_bounds(
+            trait_name,
+            method_name,
+            &arg_types,
+            ctx,
+            subst,
+        ) {
+            return Some(return_type);
         }
 
         for impl_candidate in impls {
@@ -187,18 +208,6 @@ fn infer_index_get_trait_call(
 
         if matches > 1 {
             break;
-        }
-
-        if matches == 0 {
-            if let Some(return_type) = infer_trait_method_call_from_current_bounds(
-                trait_name,
-                method_name,
-                &arg_types,
-                ctx,
-                subst,
-            ) {
-                return Some(return_type);
-            }
         }
     }
 
@@ -252,12 +261,33 @@ fn infer_index_set_trait_call(
         apply_subst(index_type, subst),
         apply_subst(value_type, subst),
     ];
+    if matches!(arg_types[0], Type::Dynamic) {
+        return Some(Type::Dynamic);
+    }
     let mut selected = None::<(Type, HashMap<TypeVarId, Type>)>;
     let mut matches = 0usize;
 
     for ((trait_name, method_name), impls) in ctx.trait_method_calls {
         if method_name != "set_at" || !is_index_set_trait_name(trait_name) {
             continue;
+        }
+        if trait_name.contains('.')
+            && ctx.imported_traits.values().any(|imported| {
+                crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
+                    == *trait_name
+            })
+        {
+            continue;
+        }
+
+        if let Some(return_type) = infer_trait_method_call_from_current_bounds(
+            trait_name,
+            method_name,
+            &arg_types,
+            ctx,
+            subst,
+        ) {
+            return Some(return_type);
         }
 
         for impl_candidate in impls {
@@ -284,18 +314,6 @@ fn infer_index_set_trait_call(
 
         if matches > 1 {
             break;
-        }
-
-        if matches == 0 {
-            if let Some(return_type) = infer_trait_method_call_from_current_bounds(
-                trait_name,
-                method_name,
-                &arg_types,
-                ctx,
-                subst,
-            ) {
-                return Some(return_type);
-            }
         }
     }
 

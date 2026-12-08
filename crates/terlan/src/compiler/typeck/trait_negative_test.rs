@@ -9,7 +9,7 @@ import negative_provider.{JsonEncode}.\n\
 pub opaque type SecretKey.\n\
 pub impl not JsonEncode[SecretKey].\n",
         "module negative_provider.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n",
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n",
     );
 
     assert!(diagnostics.is_empty(), "diagnostics: {:?}", diagnostics);
@@ -24,7 +24,7 @@ import negative_provider.{JsonEncode, SecretKey}.\n\
 pub impl not JsonEncode[SecretKey].\n",
         "module negative_provider.\n\
 pub opaque type SecretKey.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n",
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n",
     );
 
     assert!(
@@ -43,7 +43,7 @@ fn syntax_output_rejects_negative_impl_for_imported_trait_and_primitive_target()
 import negative_provider.{JsonEncode}.\n\
 pub impl not JsonEncode[Int].\n",
         "module negative_provider.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n",
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n",
     );
 
     assert!(
@@ -62,7 +62,7 @@ fn syntax_output_rejects_negative_impl_for_imported_trait_and_structural_target(
 import negative_provider.{JsonEncode}.\n\
 pub impl not JsonEncode[List[Int]].\n",
         "module negative_provider.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n",
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n",
     );
 
     assert!(
@@ -79,12 +79,12 @@ fn syntax_output_rejects_generic_trait_fallback_for_denied_local_target() {
     let diagnostics = check_syntax_output(
         "module denied_local_generic_fallback.\n\
 pub opaque type SecretKey.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 pub impl JsonEncode[T] for T {\n\
-    encode(value: T): String -> \"generic\".\n\
+    (value: T) encode(): String -> \"generic\".\n\
 }.\n\
 pub impl not JsonEncode[SecretKey].\n\
-pub encode_any[T](value: T)[JsonEncode[T]]: String -> JsonEncode.encode(value).\n\
+pub encode_any[T](value: T)[JsonEncode[T]]: String -> value.encode().\n\
 pub leak(value: SecretKey): String -> encode_any(value).\n",
     );
 
@@ -105,12 +105,12 @@ fn syntax_output_accepts_generic_trait_fallback_for_non_denied_target() {
         "module allowed_local_generic_fallback.\n\
 pub opaque type SecretKey.\n\
 pub opaque type PublicValue.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 pub impl JsonEncode[T] for T {\n\
-    encode(value: T): String -> \"generic\".\n\
+    (value: T) encode(): String -> \"generic\".\n\
 }.\n\
 pub impl not JsonEncode[SecretKey].\n\
-pub encode_any[T](value: T)[JsonEncode[T]]: String -> JsonEncode.encode(value).\n\
+pub encode_any[T](value: T)[JsonEncode[T]]: String -> value.encode().\n\
 pub expose(value: PublicValue): String -> encode_any(value).\n",
     );
 
@@ -123,12 +123,12 @@ fn syntax_output_rejects_imported_generic_trait_fallback_for_denied_target() {
     let diagnostics = check_syntax_output_with_interface(
         "module denied_imported_generic_fallback.\n\
 import negative_provider.{JsonEncode, SecretKey}.\n\
-pub encode_any[T](value: T)[JsonEncode[T]]: String -> JsonEncode.encode(value).\n\
+pub encode_any[T](value: T)[JsonEncode[T]]: String -> value.encode().\n\
 pub leak(value: SecretKey): String -> encode_any(value).\n",
         "module negative_provider.\n\
 pub opaque type SecretKey.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
-pub impl JsonEncode[T] for T { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
+pub impl JsonEncode[T] for T { (value: T) encode(): String. }.\n\
 pub impl not JsonEncode[SecretKey].\n",
     );
 
@@ -147,7 +147,7 @@ fn syntax_output_rejects_std_show_fallback_for_secret() {
         "module denied_std_show_fallback.\n\
 import std.core.Secret.{Secret}.\n\
 import std.core.String.{Show}.\n\
-pub render[T](value: T)[Show[T]]: String -> Show.to_string(value).\n\
+pub render[T](value: T)[Show[T]]: String -> value.to_string().\n\
 pub leak(value: Secret): String -> render(value).\n",
         "std/core/Secret.terl",
     );
@@ -198,7 +198,7 @@ fn syntax_output_accepts_std_show_for_int() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         "module allowed_std_show.\n\
 import std.core.String.{Show}.\n\
-pub render[T](value: T)[Show[T]]: String -> Show.to_string(value).\n\
+pub render[T](value: T)[Show[T]]: String -> value.to_string().\n\
 pub expose(value: Int): String -> render(value).\n",
         "std/core/String.terl",
     );
@@ -427,7 +427,7 @@ pub impl not Denied[Secret].\n",
             "module provider.audit.\n\
 pub trait Audit[T] { audit(value: T): String. }.\n",
             "module provider.encode.\n\
-pub trait Encode[T] { encode(value: T): String. }.\n",
+pub trait Encode[T] { (value: T) encode(): String. }.\n",
         ],
     );
 
@@ -452,7 +452,7 @@ pub impl not Denied[Secret].\n",
             "module provider.audit.\n\
 pub trait Audit[T] { audit(value: T): String. }.\n",
             "module provider.encode.\n\
-pub trait Denied[T] { encode(value: T): String. }.\n",
+pub trait Denied[T] { (value: T) encode(): String. }.\n",
         ],
     );
 
@@ -478,7 +478,7 @@ pub impl not EncodeDenied[Secret].\n",
             "module provider.audit.\n\
 pub trait Audit[T] { audit(value: T): String. }.\n",
             "module provider.encode.\n\
-pub trait Encode[T] { encode(value: T): String. }.\n",
+pub trait Encode[T] { (value: T) encode(): String. }.\n",
         ],
     );
 

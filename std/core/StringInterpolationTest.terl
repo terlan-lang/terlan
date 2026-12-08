@@ -10,7 +10,7 @@ struct Label {
 }.
 
 impl Show[Label] for Label {
-    to_string(value: Label): String ->
+    (value: Label) to_string(): String ->
         "label:${value.value}".
 }.
 
@@ -35,7 +35,7 @@ struct Recorded {
 }.
 
 impl Show[Recorded] for Recorded {
-    to_string(value: Recorded): String ->
+    (value: Recorded) to_string(): String ->
         let _event = value.events.push(Json.string("show${value.value}"));
         "${value.value}".
 }.

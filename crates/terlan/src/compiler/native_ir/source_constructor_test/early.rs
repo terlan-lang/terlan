@@ -419,21 +419,21 @@ module result_callback_equality.
 import std.core.Result.{Result, Ok, Err}.
 pub type Problem.
 pub trait Mapper[F[_, _]] {
-    map[A, B, E](value: F[A, E], transform: (A) -> B): F[B, E].
-    map_error[A, E, G](value: F[A, E], transform: (E) -> G): F[A, G].
+    (value: F[A, E]) map[A, B, E](transform: (A) -> B): F[B, E].
+    (value: F[A, E]) map_error[A, E, G](transform: (E) -> G): F[A, G].
 }.
 pub impl Mapper[Result] for Result {
-    map(value: Result[A, E], transform: (A) -> B): Result[B, E] ->
+    (value: Result[A, E]) map(transform: (A) -> B): Result[B, E] ->
         case value { Ok(x) -> Ok(transform(x)); Err(reason) -> Err(reason) }.
-    map_error(value: Result[A, E], transform: (E) -> G): Result[A, G] ->
+    (value: Result[A, E]) map_error(transform: (E) -> G): Result[A, G] ->
         case value { Ok(x) -> Ok(x); Err(reason) -> Err(transform(reason)) }.
 }.
 increment(value: Int): Int -> value + 1.
 error_text(_problem: Problem): String -> "problem".
-pub check(): Bool -> Mapper.map(Ok(1), increment) == Ok(2)
-    and Mapper.map(Ok(1), increment) != Ok(3)
-    and Mapper.map_error(Err(Problem), error_text) == Err("problem")
-    and Mapper.map_error(Err(Problem), error_text) != Err("different").
+pub check(): Bool -> Ok(1).map(increment) == Ok(2)
+    and Ok(1).map(increment) != Ok(3)
+    and Err(Problem).map_error(error_text) == Err("problem")
+    and Err(Problem).map_error(error_text) != Err("different").
 "#,
         include_str!("../../../../../../std/core/Result.terl"),
     ]);

@@ -1,7 +1,7 @@
 module std.collections.IterableTest.
 
 import std.collections.Iterator.{next}.
-import std.collections.{Iterable, List, Map, Set}.
+import std.collections.{List, Map, Set}.
 import std.core.Option.{None, Some}.
 import std.test.Test.{assert_equal}.
 
@@ -22,14 +22,14 @@ sum_entry_values(iterator: Iterator[{String, Int}], sum: Int): Int ->
 @test
 pub list_iterable_yields_values(): Bool ->
     let values = List(1, 2, 3);
-    assert_equal(6, sum_values(Iterable.iterator(values), 0)).
+    assert_equal(6, sum_values(values.iterator(), 0)).
 
 @test
 pub map_iterable_yields_entries(): Bool ->
     let users = Map({"alice", 1}, {"bob", 2});
-    assert_equal(3, sum_entry_values(Iterable.iterator(users), 0)).
+    assert_equal(3, sum_entry_values(users.iterator(), 0)).
 
 @test
 pub set_iterable_yields_unique_values(): Bool ->
     let values = Set(1, 1, 2);
-    assert_equal(3, sum_values(Iterable.iterator(values), 0)).
+    assert_equal(3, sum_values(values.iterator(), 0)).

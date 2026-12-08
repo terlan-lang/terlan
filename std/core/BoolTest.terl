@@ -8,7 +8,7 @@ import std.test.Test.{assert, assert_equal, assert_false}.
 import type std.core.Ordering.Comparison.
 
 pub ordering_compare(left: Bool, right: Bool): Comparison ->
-    Ordering.compare(left, right).
+    left.compare(right).
 
 @test
 pub equal_accepts_matching_values(): Bool ->
