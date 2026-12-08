@@ -5,7 +5,7 @@ module self_host.ProjectedBackendCatalog.
 
 import self_host.ModuleInterfaceSyntax.ModuleInterface.
 import self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
-import self_host.{CanonicalLexer, ProjectedCoreBackendCompile, ProjectedFrontend, ProjectedInterfaceCatalog, SelfHostCoreOptimizeArtifactTool}.
+import self_host.{CanonicalLexer, ProjectedCoreBackendCompile, ProjectedFrontend, ProjectedInterfaceCatalog, SelfHostCoreOptimizeArtifactTool, SelfHostPackageDependencies}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
@@ -105,13 +105,14 @@ write_backend_source(
 ): Bool ->
     let lexed = CanonicalLexer.lex(source);
     let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    let imported_interfaces = SelfHostPackageDependencies.select(source, interfaces);
     if {
         not lexed.valid -> write_failure(diagnostics_output, "canonical lexer rejected backend source");
         not frontend.valid -> write_failure(
             diagnostics_output,
             String.concat(["projected frontend rejected backend source: ", frontend.message]),
         );
-        true -> let backend = ProjectedCoreBackendCompile.compile(frontend, interfaces, "terlan-vm");
+        true -> let backend = ProjectedCoreBackendCompile.compile(frontend, imported_interfaces, "terlan-vm");
         write_backend_result(
             true,
             true,
@@ -135,7 +136,7 @@ read_backend_source(
     }.
 
 /**
- * Compiles one source against a persistent complete-closure interface set.
+ * Compiles one source against its imported subset of a persistent package catalog.
  */
 pub write_backend_catalog(
     source_path: String,
