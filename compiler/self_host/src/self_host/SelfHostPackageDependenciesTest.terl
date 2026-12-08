@@ -23,18 +23,22 @@ extracts_type_and_aliased_module_imports(): Bool ->
 ) == ["std.core.Result", "self_host.Syntax"].
 
 @test
-selects_only_directly_imported_interfaces(): Bool ->
+selects_only_own_and_directly_imported_interfaces(): Bool ->
     let selected =
         SelfHostPackageDependencies.select(
+            "probe",
             "module probe.\nimport self_host.{Foo}.\nimport type std.core.Result.\n",
             [
                 ModuleInterface("v1", "unrelated.Provider", []),
+                ModuleInterface("v1", "probe", []),
                 ModuleInterface("v1", "self_host.Foo", []),
                 ModuleInterface("v1", "std.core.Result", []),
             ],
         );
     case selected {
-        [foo, result] ->
-            foo.module_name == "self_host.Foo" and result.module_name == "std.core.Result";
+        [own, foo, result] ->
+            own.module_name == "probe"
+                and foo.module_name == "self_host.Foo"
+                and result.module_name == "std.core.Result";
         _ -> false
     }.
