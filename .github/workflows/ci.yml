@@ -813,6 +813,7 @@ jobs:
         id: rust
         uses: ./.github/actions/setup-rust
         with:
+          components: ""
           cache-build: "true"
           cache-save: "false"
           cache-scope: ubuntu-24.04

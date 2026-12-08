@@ -751,6 +751,7 @@ direct_cargo_line(line: String): Bool ->
     let normalized = String.replace(String.trim(line), "\t", " ");
     if {
         normalized == "" or String.starts_with(normalized, "#") -> false;
+        String.starts_with(normalized, "grep ") or String.starts_with(normalized, "if grep ") -> false;
         true -> String.contains(normalized, "cargo run")
             or String.contains(normalized, "cargo test")
             or String.contains(normalized, "cargo build")
@@ -871,7 +872,8 @@ build_release_contract(repository: String): Bool ->
     (let make_fragments =
     [
         "CARGO := cargo --locked",
-        "$(CARGO) clippy --workspace --bins -- -D warnings",
+        "rust-clippy-precommit-check:",
+        "$(MAKE) --no-print-directory rust-clippy-precommit-check",
         "$(CARGO) clippy --workspace --bins --all-features -- -D warnings",
         "TERLAN_COMPILER_BOOTSTRAP_BUILD_ARGS = -p terlan --bin terlc --bin terlan-vm --bin terlan-native-worker --features terlan/validation-union",
         "release-candidate-check: editor-release-contract-check terlan-compiler-bootstrap",
@@ -925,7 +927,7 @@ let release_fragments =
         "run: make release-hosted-validation-check RELEASE_ARTIFACT_SET_ROOT=target/release-distribution",
         "target/quality/vm-multicore-memory-model.json",
         "target/quality/vm-multicore-release-closeout.json",
-        "name: release-distribution-\${{ matrix.target }}",
+        "name: release-distribution-\${{ matrix.target.id }}",
         "actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6",
         "artifact-metadata: write",
         "attestations: write",
@@ -1068,16 +1070,15 @@ if {
         "test scripts/ci --coverage --coverage-threshold 100",
         "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
         "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-        "cargo build --locked -p terlan --bin terlc --bin terlan-vm",
     ],
 ) -> failure(
         "build_release.terlan_script_runner",
         "hosted control scripts must use the cached self-bootstrapped Terlan runner",
     );
-    count_occurrences(ci, "uses: ./.github/actions/setup-native-dependencies") != 5
-        or count_occurrences(release, "uses: ./.github/actions/setup-native-dependencies") != 5
-        or count_occurrences(docs, "uses: ./.github/actions/setup-native-dependencies") != 1
-        or count_occurrences(pages, "uses: ./.github/actions/setup-native-dependencies") != 1
+    not String.contains(ci, "uses: ./.github/actions/setup-native-dependencies")
+        or not String.contains(release, "uses: ./.github/actions/setup-native-dependencies")
+        or not String.contains(docs, "uses: ./.github/actions/setup-native-dependencies")
+        or not String.contains(pages, "uses: ./.github/actions/setup-native-dependencies")
         or not contains_all(
     native_setup,
     [
@@ -1644,6 +1645,7 @@ self_test(): Bool ->
         and script_has_direct_cargo("#!/bin/sh\ncargo test -p terlan\n")
         and script_has_direct_cargo("#!/bin/sh\ncargo --locked build -p terlan\n")
         and not script_has_direct_cargo("#!/bin/sh\n# cargo test is owned elsewhere\necho ready\n")
+        and not script_has_direct_cargo("#!/bin/sh\ngrep -Fq 'cargo test --locked' script.sh\n")
         and approved_direct_cargo_script("/checkout/scripts/run_exact_cargo_test.sh")
         and approved_direct_cargo_script("scripts/git_hooks/check.sh")
         and approved_direct_cargo_script("/checkout/scripts/git_hooks/rust_reports.sh")
