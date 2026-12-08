@@ -47,6 +47,25 @@ pub(super) fn infer_syntax_receiver_method_call(
         return None;
     }
     let method = callee.text.as_deref()?;
+    // A generic receiver capability is selected by the enclosing bound, not
+    // by whichever concrete receiver declaration happens to be visible in
+    // the same module. Resolve that parametric contract before ordinary
+    // receiver candidates so it remains late-bound until instantiation.
+    let lookup_arg_types = std::iter::once(receiver_type)
+        .chain(arg_types.iter())
+        .map(|arg| apply_subst(arg, subst))
+        .collect::<Vec<_>>();
+    for trait_name in visible_receiver_trait_names(method, ctx) {
+        if let Some(ty) = infer_trait_method_call_from_current_bounds(
+            trait_name,
+            method,
+            &lookup_arg_types,
+            ctx,
+            subst,
+        ) {
+            return Some(ty);
+        }
+    }
     if let Some(call) = dependent_key_call(expr, method, receiver_type, arg_types, ctx, subst) {
         let mut arguments = arg_types.to_vec();
         arguments[..call.key_arity].fill(Type::Binary);
@@ -499,13 +518,12 @@ fn checked_receiver_overload(
 ///
 /// Output:
 /// - `Some(Type)` when `receiver.method(args...)` resolves to a trait method
-///   by prepending the receiver as the trait method's first argument.
+///   declared with an explicit receiver.
 /// - `None` when no visible trait method matches the receiver call.
 ///
 /// Transformation:
-/// - Reuses ordinary trait-method dispatch candidates, preserving the standard
-///   `Trait.method(receiver, args...)` semantics while allowing collection
-///   traits such as `Enumerable` to expose receiver-style calls.
+/// - Reuses trait implementation candidates while admitting only methods whose
+///   contracts explicitly declare receiver syntax.
 pub(super) fn infer_syntax_trait_receiver_method_call(
     expr: &SyntaxExprOutput,
     arg_types: &[Type],
@@ -523,6 +541,31 @@ pub(super) fn infer_syntax_trait_receiver_method_call(
     infer_trait_receiver_method_call(method, receiver_type, arg_types, ctx, subst, errors)
 }
 
+fn visible_receiver_trait_names<'a>(method: &str, ctx: &'a ExprInferContext<'_>) -> Vec<&'a str> {
+    let mut names = ctx
+        .trait_signatures
+        .iter()
+        .filter_map(|(trait_name, signature)| {
+            let canonical_is_imported_under_alias = trait_name.contains('.')
+                && ctx.imported_traits.values().any(|imported| {
+                    crate::terlan_hir::public_type_path(
+                        &imported.source_module,
+                        &imported.source_name,
+                    ) == *trait_name
+                });
+            (!canonical_is_imported_under_alias
+                && signature
+                    .methods
+                    .get(method)
+                    .is_some_and(|signature| signature.has_receiver))
+            .then_some(trait_name.as_str())
+        })
+        .collect::<Vec<_>>();
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
 /// Resolves a receiver-call shape against visible trait method candidates.
 ///
 /// Inputs:
@@ -537,8 +580,8 @@ pub(super) fn infer_syntax_trait_receiver_method_call(
 /// - `None` when no visible trait method can accept the receiver-first call.
 ///
 /// Transformation:
-/// - Builds the equivalent `Trait.method(receiver, args...)` argument list and
-///   asks the existing trait dispatch matcher/inferencer to select an impl.
+/// - Builds the callable argument list from the explicitly declared receiver
+///   plus ordinary arguments and selects a matching trait implementation.
 fn infer_trait_receiver_method_call(
     method: &str,
     receiver_type: &Type,
@@ -558,14 +601,49 @@ fn infer_trait_receiver_method_call(
 
     let mut success = None::<(Type, HashMap<TypeVarId, Type>)>;
     let mut matches = 0usize;
-    let mut visible_trait_names = Vec::new();
+    let visible_trait_names = visible_receiver_trait_names(method, ctx);
+
+    // A receiver constrained by the enclosing callable's generic bounds has
+    // an exact capability contract even when many concrete implementations
+    // are visible. Resolve that contract before considering global concrete
+    // conformances so `value.method(...)` remains parametric rather than
+    // becoming ambiguous as new implementations are loaded.
+    for trait_name in &visible_trait_names {
+        if let Some(ty) = infer_trait_method_call_from_current_bounds(
+            trait_name,
+            method,
+            &lookup_arg_types,
+            ctx,
+            subst,
+        ) {
+            return Some(ty);
+        }
+    }
 
     for ((trait_name, method_name), impls) in ctx.trait_method_calls {
         if method_name != method {
             continue;
         }
-        visible_trait_names.push(trait_name.as_str());
+        let canonical_is_imported_under_alias = trait_name.contains('.')
+            && ctx.imported_traits.values().any(|imported| {
+                crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
+                    == *trait_name
+            });
+        if canonical_is_imported_under_alias {
+            continue;
+        }
+        let directly_declared_receiver = ctx
+            .trait_signatures
+            .get(trait_name)
+            .and_then(|signature| signature.methods.get(method_name))
+            .is_some_and(|signature| signature.has_receiver);
+        if !directly_declared_receiver {
+            continue;
+        }
         for impl_candidate in impls {
+            if !impl_candidate.has_receiver {
+                continue;
+            }
             if !trait_method_candidate_matches_call(impl_candidate, &dispatch_arg_types, ctx, subst)
             {
                 continue;
@@ -607,16 +685,22 @@ fn infer_trait_receiver_method_call(
         return Some(Type::Dynamic);
     }
 
-    for trait_name in visible_trait_names {
-        if let Some(ty) = infer_trait_method_call_from_current_bounds(
-            trait_name,
+    if visible_trait_names.len() == 1 {
+        errors.push(format!(
+            "no impl for trait method {}.{}",
+            visible_trait_names[0], method
+        ));
+        return Some(Type::Dynamic);
+    }
+    if !visible_trait_names.is_empty() {
+        errors.push(format!(
+            "no impl for receiver method `{}` / {} for {}; matching traits: {}",
             method,
-            &lookup_arg_types,
-            ctx,
-            subst,
-        ) {
-            return Some(ty);
-        }
+            arg_types.len(),
+            pretty_type(receiver_type),
+            visible_trait_names.join(", ")
+        ));
+        return Some(Type::Dynamic);
     }
 
     None

@@ -29,7 +29,7 @@ pub type Credit = Int.
  */
 @target.vm {process_mailbox: true}
 pub trait Backpressure[P] {
-    available(process: P): Credit.
-    request(process: P, credits: Credit): Unit.
-    release(process: P, credits: Credit): Unit.
+    (process: P) available(): Credit.
+    (process: P) request(credits: Credit): Unit.
+    (process: P) release(credits: Credit): Unit.
 }.

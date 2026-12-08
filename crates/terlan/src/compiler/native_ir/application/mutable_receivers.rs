@@ -171,6 +171,7 @@ pub(in crate::compiler::native_ir) fn receiver_targets(cores: &[CoreModule]) -> 
             } else {
                 continue;
             };
+            let method = source_receiver_method_name(method);
             let Some(receiver) = function.params.first().and_then(|parameter| {
                 parameter
                     .core_ty
@@ -237,7 +238,7 @@ pub(in crate::compiler::native_ir) fn receiver_targets(cores: &[CoreModule]) -> 
                 .and_then(|registry| {
                     registry.receiver_method_alias(&core.module, method, function.arity)
                 });
-            for name in std::iter::once(method.as_str()).chain(alias) {
+            for name in std::iter::once(method).chain(alias) {
                 let candidates = targets
                     .entry((name.to_owned(), function.arity))
                     .or_default();
@@ -248,6 +249,21 @@ pub(in crate::compiler::native_ir) fn receiver_targets(cores: &[CoreModule]) -> 
         }
     }
     targets
+}
+
+fn source_receiver_method_name(internal_name: &str) -> &str {
+    let Some((source_name, overload_index)) = internal_name.rsplit_once("__terlan_overload_")
+    else {
+        return internal_name;
+    };
+    if overload_index
+        .chars()
+        .all(|character| character.is_ascii_digit())
+    {
+        source_name
+    } else {
+        internal_name
+    }
 }
 
 fn binding_receiver(

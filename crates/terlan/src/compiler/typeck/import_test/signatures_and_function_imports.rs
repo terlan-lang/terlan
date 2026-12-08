@@ -947,11 +947,11 @@ fn syntax_output_collapsed_uppercase_trait_imports_keep_trait_calls() {
 module std.collections.Enumerable.\n\
 pub type List[T] = Dynamic.\n\
 pub trait Enumerable[C[_]] {\n\
-    each[T](collection: C[T], cb: (T) -> Unit): Unit.\n\
+    (collection: C[T]) each[T](cb: (T) -> Unit): Unit.\n\
 }.\n\
 private_helper(value: Int): Int.\n\
 pub impl Enumerable[List] for List {\n\
-    each(collection: List[T], cb: (T) -> Unit): Unit.\n\
+    (collection: List[T]) each(cb: (T) -> Unit): Unit.\n\
 }.\n\
 ";
     let diagnostics = check_syntax_output_with_interface(
@@ -960,7 +960,7 @@ module collapsed_trait_import_consumer.\n\
 import std.collections.{Enumerable}.\n\
 pub type List[T] = Dynamic.\n\
 pub value(collection: List[Int]): Unit ->\n\
-    Enumerable.each(collection, (_value) -> Unit).\n\
+    collection.each((_value) -> Unit).\n\
 ",
         interface_source,
     );

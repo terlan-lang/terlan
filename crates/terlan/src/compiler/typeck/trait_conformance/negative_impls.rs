@@ -489,6 +489,7 @@ fn syntax_impl_method_signature(
 ) -> ParsedMethodSignature {
     ParsedMethodSignature {
         name: method.name.clone(),
+        has_receiver: method.has_receiver,
         params: method
             .params
             .iter()

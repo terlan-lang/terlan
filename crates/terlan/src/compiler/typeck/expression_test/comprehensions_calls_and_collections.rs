@@ -86,7 +86,7 @@ module syntax_iterable_comprehension.
 pub type Iterator[T] = List[T].
 
 pub trait Iterable[C, T] {
-    iterator(collection: C): Iterator[T].
+    (collection: C) iterator(): Iterator[T].
 }.
 
 pub struct IntCollection implements Iterable[IntCollection, Int] {

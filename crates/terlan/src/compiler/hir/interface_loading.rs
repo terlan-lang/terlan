@@ -244,6 +244,36 @@ pub fn load_imported_interfaces_from_file_set(
         .into_iter()
         .collect::<Vec<_>>();
     pending.extend(collapsed_summary_import_candidates(module));
+
+    // Public conformances provide receiver capabilities and therefore travel
+    // with their receiver types rather than requiring a trait-name import.
+    // Load the comparatively small conformance-bearing subset of the catalog,
+    // then follow its declared dependency edges through the normal closure.
+    if let Ok(entries) = fs::read_dir(&summaries) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|extension| extension.to_str()) != Some("typi") {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            if !text.contains("pub impl ") {
+                continue;
+            }
+            let Some((module_name, interface)) = parse_interface_file(&path) else {
+                continue;
+            };
+            if interface
+                .trait_conformances
+                .iter()
+                .any(|conformance| conformance.public && !conformance.is_negative)
+            {
+                pending.extend(interface.dependency_modules.iter().cloned());
+                insert_interface_if_not_poorer(&mut interfaces, module_name, interface);
+            }
+        }
+    }
     let mut visited = HashSet::new();
 
     while let Some(module_name) = pending.pop() {

@@ -270,7 +270,7 @@ fn project_vm_tests_preserve_generic_trait_result_layouts() {
                 r#"module app.Handler.
 import type std.core.Result.{Result}.
 pub trait Handler[Implementation, Message, Output, Failure] {
-    handle(implementation: Implementation, message: Message): Result[Output, Failure].
+    (implementation: Implementation) handle(message: Message): Result[Output, Failure].
 }.
 "#,
             ),
@@ -302,7 +302,7 @@ handle_with[Implementation, Message, Output, Failure](
     implementation: Implementation,
     message: Message,
 )[Handler[Implementation, Message, Output, Failure]]: Result[Output, Failure] ->
-    Handler.handle(implementation, message).
+    implementation.handle(message).
 @test
 pub preserves_result_layout(): Bool ->
     when { Ok(output) <- handle_with(Implementation(), Message(42)) } else {

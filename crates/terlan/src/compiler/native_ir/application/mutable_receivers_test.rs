@@ -36,9 +36,9 @@ fn trait_receivers_survive_pruning_and_execute_the_typed_implementation() {
 module app.TraitReceivers.
 import std.core.String.
 import std.core.String.{length as count}.
-pub trait Score[T] { score(value: T): Int. }.
-pub impl Score[Int] for Int { score(value: Int): Int -> value + String.length("abc") + count("four"). }.
-pub impl Score[Bool] for Bool { score(_value: Bool): Int -> 11. }.
+pub trait Score[T] { (value: T) score(): Int. }.
+pub impl Score[Int] for Int { (value: Int) score(): Int -> value + String.length("abc") + count("four"). }.
+pub impl Score[Bool] for Bool { (_value: Bool) score(): Int -> 11. }.
 pub integer(value: Int): Int -> value.score().
 pub boolean(value: Bool): Int -> value.score().
 pub boolean_literal(): Int -> let value = true; value.score().

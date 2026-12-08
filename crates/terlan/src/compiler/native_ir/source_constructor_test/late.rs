@@ -470,7 +470,7 @@ import std.core.Result.{Err}.
 import type sample.phantom.Failure.{Failure}.
 import type std.core.Result.{Result}.
 pub trait Provider[Source, Value, Reason] {
-    failure_code(source: Source): Reason.
+    (source: Source) failure_code(): Reason.
 }.
 pub type TestReason: Int = UNAVAILABLE = 7.
 pub struct NumberProvider implements Provider[NumberProvider, Int, TestReason] {}.

@@ -7,10 +7,7 @@ pub struct Transition[State] {
 }.
 
 pub trait Adapter[Implementation, State, Failure] {
-    execute(
-        implementation: Implementation,
-        state: State,
-    ): Result[Transition[State], Failure].
+    (implementation: Implementation) execute(state: State): Result[Transition[State], Failure].
 }.
 
 pub struct AggregateTransition[State, Observation] {
@@ -20,9 +17,5 @@ pub struct AggregateTransition[State, Observation] {
 }.
 
 pub trait Processor[Implementation, State, Input, Observation, Failure] {
-    observe(
-        implementation: Implementation,
-        state: State,
-        input: Input,
-    ): Result[AggregateTransition[State, Observation], Failure].
+    (implementation: Implementation) observe(state: State, input: Input): Result[AggregateTransition[State, Observation], Failure].
 }.

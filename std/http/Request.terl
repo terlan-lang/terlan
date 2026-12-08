@@ -7,7 +7,7 @@
  */
 module std.http.Request.
 
-import std.collections.{Enumerable, List}.
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Error, String}.
@@ -89,18 +89,14 @@ pub (request: Request) query(name: String): Option[String] ->
     }.
 
 last_value(pairs: List[{String, String}], name: String, initial: Option[String]): Option[String] ->
-    Enumerable[List].fold(
-        pairs,
-        initial,
-        (found: Option[String], pair: {String, String}) ->
-            case pair {
-                {key, value} ->
-                    if {
-                        key == name -> Some(value);
-                        true -> found
-                    }
-            },
-    ).
+    case pairs {
+        [] -> initial;
+        [{key, value} | rest] ->
+            if {
+                key == name -> last_value(rest, name, Some(value));
+                true -> last_value(rest, name, initial)
+            }
+    }.
 
 /**
  * Returns the raw query string.

@@ -481,7 +481,7 @@ pub (value: String) utf8_slice(start: Int, length: Int): String.
 /// Enables receiver-oriented concatenation for a list of strings.
 
 pub trait ConcatStrings[Source] {
-    concat(values: Source): String.
+    (values: Source) concat(): String.
 }.
 
 /// Describes explicit conversion from one type into another type.
@@ -496,38 +496,18 @@ pub trait ConcatStrings[Source] {
 /// module convertable_trait_example.
 ///
 /// pub trait Convertable[From, To] {
-///     convert(value: From): To.
+///     (value: From) convert(): To.
 /// }.
 /// ```
 
 pub trait Convertable[From, To] {
-    convert(value: From): To.
+    (value: From) convert(): To.
 }.
 
 /// Enables receiver-oriented joining for a list of strings.
 
 pub trait JoinStrings[Source] {
-    join(values: Source, separator: String): String.
-}.
-
-/// Describes values that can be parsed from a `String`.
-///
-/// Input: a UTF-8 `String`.
-/// Output: `Option[T]`, where `Some(value)` means parsing succeeded and
-/// `None` means the string is not a valid representation of `T`.
-/// Transformation: validates the input string and constructs a typed value
-/// only when the string matches the target type's accepted representation.
-///
-/// ```terlan
-/// module parse_trait_example.
-///
-/// pub trait Parse[T] {
-///    from_string(value: String): Option[T].
-/// }.
-/// ```
-
-pub trait Parse[T] {
-    from_string(value: String): Option[T].
+    (values: Source) join(separator: String): String.
 }.
 
 /// Describes values that can be rendered as a `String`.
@@ -541,33 +521,18 @@ pub trait Parse[T] {
 /// module show_trait_example.
 ///
 /// pub trait Show[T] {
-///    to_string(value: T): String.
+///    (value: T) to_string(): String.
 /// }.
 /// ```
 
 pub trait Show[T] {
-    to_string(value: T): String.
+    (value: T) to_string(): String.
 }.
 
 pub impl ConcatStrings[List[String]] for List[String] {
 }.
 
 pub impl JoinStrings[List[String]] for List[String] {
-}.
-
-pub impl Parse[String] for String {
-}.
-
-pub impl Parse[std.core.Bool] for std.core.Bool {
-}.
-
-pub impl Parse[std.core.Float] for std.core.Float {
-}.
-
-pub impl Parse[std.core.Int] for std.core.Int {
-}.
-
-pub impl Parse[std.core.Unit] for std.core.Unit {
 }.
 
 pub impl Show[String] for String {

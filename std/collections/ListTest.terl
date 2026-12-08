@@ -1,7 +1,6 @@
 module std.collections.ListTest.
 
 import std.collections.List.
-import std.core.Functional.{Functor, Monad}.
 import std.core.Option.{None, Option, Some}.
 import std.test.Test.{assert, assert_equal}.
 
@@ -102,7 +101,7 @@ pub subtract_ignores_missing_values_and_handles_empty_lists(): Bool ->
 @test
 pub enumerable_map_transforms_values(): Bool ->
     let values = List(1, 2);
-    let mapped = Functor[List].map(values, increment);
+    let mapped = values.map(increment);
     case mapped.first() {
         Some(value) -> assert_equal(2, value);
         None -> false
@@ -111,13 +110,13 @@ pub enumerable_map_transforms_values(): Bool ->
 @test
 pub enumerable_filter_keeps_matching_values(): Bool ->
     let values = List(1, 2);
-    let mapped = Functor[List].map(values, increment);
+    let mapped = values.map(increment);
     assert_equal(2, mapped.length()).
 
 @test
 pub enumerable_fold_accumulates_values(): Bool ->
     let values = List(1, 2);
-    let flattened = Monad[List].flat_map(values, duplicate);
+    let flattened = values.flat_map(duplicate);
     assert_equal(4, flattened.length()).
 
 @test

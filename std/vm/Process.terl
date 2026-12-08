@@ -109,7 +109,7 @@ pub opaque type SchedulingClass.
  */
 @target.vm {process_mailbox: true}
 pub trait ActorMessage[T] {
-    message(value: T): T.
+    (value: T) message(): T.
 }.
 
 /**
@@ -122,7 +122,7 @@ pub trait ActorMessage[T] {
  */
 @target.vm {process_mailbox: true}
 pub impl ActorMessage[T] for T {
-    message(value: T): T ->
+    (value: T) message(): T ->
         value.
 }.
 
@@ -517,6 +517,6 @@ pub (class: SchedulingClass) schedule(): Unit ->
  */
 @target.vm {process_mailbox: true}
 pub trait ProcessLike[P, T] extends ActorMessage[T] {
-    send(process: P, message: Message[T]): Unit.
-    stop(process: P): Unit.
+    (process: P) send(message: Message[T]): Unit.
+    (process: P) stop(): Unit.
 }.

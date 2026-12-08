@@ -18,7 +18,7 @@ import type std.collections.{List, Map, Set}.
  * depending on a platform-native iterator protocol.
  */
 pub trait Iterable[C, T] {
-    iterator(collection: C): std.collections.Iterator[T].
+    (collection: C) iterator(): std.collections.Iterator[T].
 }.
 
 /**
@@ -31,7 +31,7 @@ pub trait Iterable[C, T] {
  * same backend-neutral traversal shape.
  */
 pub impl Iterable[std.collections.List[T], T] for std.collections.List[T] {
-    iterator(collection: List[T]): std.collections.Iterator[T] ->
+    (collection: List[T]) iterator(): std.collections.Iterator[T] ->
         List.iterator(collection).
 }.
 
@@ -45,7 +45,7 @@ pub impl Iterable[std.collections.List[T], T] for std.collections.List[T] {
  * same backend-neutral traversal shape.
  */
 pub impl Iterable[std.collections.Map[K, V], {K, V}] for std.collections.Map[K, V] {
-    iterator(collection: Map[K, V]): std.collections.Iterator[{K, V}] ->
+    (collection: Map[K, V]) iterator(): std.collections.Iterator[{K, V}] ->
         Map.iterator(collection).
 }.
 
@@ -59,6 +59,6 @@ pub impl Iterable[std.collections.Map[K, V], {K, V}] for std.collections.Map[K, 
  * same backend-neutral traversal shape.
  */
 pub impl Iterable[std.collections.Set[T], T] for std.collections.Set[T] {
-    iterator(collection: Set[T]): std.collections.Iterator[T] ->
+    (collection: Set[T]) iterator(): std.collections.Iterator[T] ->
         Set.iterator(collection).
 }.

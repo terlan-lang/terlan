@@ -208,6 +208,74 @@ fn formal_trait_conformance_syntax_supports_explicit_impl_blocks() {
     assert_eq!(external_impl.methods[0].clauses.len(), 1);
 }
 
+/// Receiver capability is declared by syntax, not inferred from parameter
+/// position. The internal parse representation retains an explicit receiver
+/// marker so parameter position never grants receiver semantics.
+#[test]
+fn trait_and_impl_receiver_methods_are_explicit() {
+    let module = parse_module(
+        r#"
+            module traits.explicit_receiver.
+
+            pub trait Functor[F[_]] {
+                (value: F[A]) map[A, B](f: (A) -> B): F[B].
+            }.
+
+            pub impl Functor[Option] for Option {
+                (value: Option[A]) map(f: (A) -> B): Option[B] -> None.
+            }.
+        "#,
+    )
+    .expect("parse explicit trait receiver methods");
+
+    let Decl::Trait(trait_decl) = &module.declarations[0] else {
+        panic!("expected trait declaration");
+    };
+    let trait_method = &trait_decl.methods[0];
+    assert!(trait_method.has_receiver);
+    assert_eq!(trait_method.params[0].name, "value");
+    assert_eq!(trait_method.params[1].name, "f");
+
+    let Decl::TraitImpl(impl_decl) = &module.declarations[1] else {
+        panic!("expected trait impl declaration");
+    };
+    let impl_method = &impl_decl.methods[0];
+    assert!(impl_method.has_receiver);
+    assert_eq!(impl_method.params[0].name, "value");
+    assert_eq!(impl_method.params[1].name, "f");
+    assert_eq!(impl_method.clauses[0].patterns.len(), 2);
+}
+
+#[test]
+fn trait_final_member_period_is_optional_but_intermediate_periods_are_required() {
+    let module = parse_module(
+        r#"
+module traits.member_terminators.
+
+pub trait Pair[T] {
+    (value: T) first(): T.
+    (value: T) second(): T
+}.
+"#,
+    )
+    .expect("parse a trait without a period after its final member");
+
+    let Decl::Trait(trait_decl) = &module.declarations[0] else {
+        panic!("expected trait declaration");
+    };
+    assert_eq!(trait_decl.methods.len(), 2);
+
+    let missing_separator = r#"
+module traits.missing_member_separator.
+
+pub trait Pair[T] {
+    (value: T) first(): T
+    (value: T) second(): T
+}.
+"#;
+    parse_module(missing_separator).expect_err("a period must separate non-final trait members");
+}
+
 /// Verifies the older Contract descriptor impl shape fails clearly.
 ///
 /// Inputs:

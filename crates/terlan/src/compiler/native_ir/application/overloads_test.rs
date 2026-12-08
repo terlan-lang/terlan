@@ -5,22 +5,22 @@ use crate::{
 };
 
 /// Trait bounds are selected after generic arguments become concrete, in the
-/// caller's module so a local implementation remains usable without export.
+/// caller's module so a declaration-site implementation remains usable.
 #[test]
 fn generic_trait_dispatch_uses_the_instantiated_argument() {
     super::super::super::source_constructor_test::check_sources(&[
         r#"
 module generic_trait.Caller.
-import generic_trait.Library.{Measure, measure}.
+import generic_trait.Library.{Measure}.
 struct Value { number: Int }.
-impl Measure[Value] for Value { measure(value: Value): Int -> value.number. }.
+impl Measure[Value] for Value { (value: Value) measure(): Int -> value.number. }.
+measure[T](value: T)[Measure[T]]: Int -> value.measure().
 pub check(): Bool -> measure(Value { number: 42 }) == 42 and measure(7) == 7.
 "#,
         r#"
 module generic_trait.Library.
-pub trait Measure[T] { measure(value: T): Int. }.
-pub impl Measure[Int] for Int { measure(value: Int): Int -> value. }.
-pub measure[T](value: T)[Measure[T]]: Int -> Measure.measure(value).
+pub trait Measure[T] { (value: T) measure(): Int. }.
+pub impl Measure[Int] for Int { (value: Int) measure(): Int -> value. }.
 "#,
     ]);
 }
@@ -447,7 +447,7 @@ fn result_pattern_payload_type_selects_nested_overloads() {
 fn nominal_field_receiver_selects_its_concrete_trait_implementation() {
     super::super::super::source_constructor_test::check_sources(&[r#"
 module field_receiver.Validate.
-pub trait Validate[T] { validate(value: T): Bool. }.
+pub trait Validate[T] { (value: T) validate(): Bool. }.
 pub struct Leaf implements Validate[Leaf] { value: Int }.
 pub (leaf: Leaf) validate(): Bool -> leaf.value > 0.
 pub struct Container implements Validate[Container] { leaf: Leaf }.
@@ -461,7 +461,7 @@ pub check(): Bool -> Container {leaf: Leaf {value: 1}}.validate().
 fn applied_field_receiver_selects_its_concrete_trait_implementation() {
     super::super::super::source_constructor_test::check_sources(&[r#"
 module field_receiver.GenericValidate.
-pub trait Validate[T] { validate(value: T): Bool. }.
+pub trait Validate[T] { (value: T) validate(): Bool. }.
 pub struct Leaf implements Validate[Leaf] { value: Int }.
 pub (leaf: Leaf) validate(): Bool -> leaf.value > 0.
 pub struct Wrapper[T] { value: T }.
@@ -536,11 +536,11 @@ fn concrete_trait_calls_select_distinct_typed_bodies() {
     let mut modules = vec![core(
         r#"
 module app.TraitChoice.
-pub trait Score[T] { score(value: T): Int. }.
-pub impl Score[Bool] for Bool { score(_value: Bool): Int -> 11. }.
-pub impl Score[Int] for Int { score(value: Int): Int -> value + 7. }.
-pub integer(value: Int): Int -> Score.score(value).
-pub boolean(value: Bool): Int -> Score.score(value).
+pub trait Score[T] { (value: T) score(): Int. }.
+pub impl Score[Bool] for Bool { (_value: Bool) score(): Int -> 11. }.
+pub impl Score[Int] for Int { (value: Int) score(): Int -> value + 7. }.
+pub integer(value: Int): Int -> value.score().
+pub boolean(value: Bool): Int -> value.score().
 "#,
     )];
     let serialized = serde_json::to_string(&modules[0]).expect("serialize trait metadata");
@@ -549,6 +549,8 @@ pub boolean(value: Bool): Int -> Score.score(value).
     assert!(modules[0]
         .contract_text()
         .contains("trait_method=app.TraitChoice.Score.score"));
+    super::super::mutable_receivers::resolve_typed_mutable_receiver_calls(&mut modules)
+        .expect("resolve concrete trait receivers");
     resolve_typed_overloads(&mut modules).expect("select concrete trait bodies");
     for (name, ty) in [("integer", CoreType::Int), ("boolean", CoreType::Bool)] {
         let target = direct_call_target(&modules[0], name);
@@ -584,18 +586,18 @@ pub boolean(value: Bool): Int -> Score.score(value).
     assert_managed_native_object_invocations("trait-choice", &native, &object, &invocations);
 }
 
-/// Explicit targets distinguish implementations even without value arguments.
+/// Receiver targets distinguish implementations while keeping interfaces non-callable.
 #[test]
 fn explicit_trait_targets_select_return_only_implementations_after_pruning() {
     let syntax = parse_module_as_syntax_output(
         r#"
 module app.ExplicitTrait.
-pub trait Default[T] { value(): T. }.
-pub impl Default[Int] for Int { value(): Int -> 42. }.
-pub impl Default[Bool] for Bool { value(): Bool -> true. }.
-pub impl Default[Float] for Float { value(): Float -> 3.5. }.
-pub integer(): Int -> Default[Int].value().
-pub boolean(): Bool -> Default[Bool].value().
+pub trait Default[T] { (witness: T) value(): T. }.
+pub impl Default[Int] for Int { (_witness: Int) value(): Int -> 42. }.
+pub impl Default[Bool] for Bool { (_witness: Bool) value(): Bool -> true. }.
+pub impl Default[Float] for Float { (_witness: Float) value(): Float -> 3.5. }.
+pub integer(): Int -> 0.value().
+pub boolean(): Bool -> false.value().
 "#,
     )
     .expect("parse explicit trait targets");
@@ -606,6 +608,9 @@ pub boolean(): Bool -> Default[Bool].value().
     let serialized = serde_json::to_string(&module).expect("serialize explicit trait arguments");
     let mut cores =
         vec![serde_json::from_str(&serialized).expect("restore explicit trait arguments")];
+    super::super::mutable_receivers::resolve_typed_mutable_receiver_calls(&mut cores)
+        .expect("resolve receiver targets before pruning");
+    resolve_typed_overloads(&mut cores).expect("select receiver implementations before pruning");
     crate::compiler::native_ir::prune_application_to_function_roots(
         &mut cores,
         &[
@@ -654,16 +659,16 @@ fn imported_concrete_trait_alias_selects_its_owning_module() {
     let provider = core(
         r#"
 module app.TraitProvider.
-pub trait Score[T] { score(value: T): Int. }.
-pub impl Score[Int] for Int { score(value: Int): Int -> value + 7. }.
+pub trait Score[T] { (value: T) score(): Int. }.
+pub impl Score[Int] for Int { (value: Int) score(): Int -> value + 7. }.
 "#,
     );
     let syntax = parse_module_as_syntax_output(
         r#"
 module app.TraitConsumer.
 import app.TraitProvider.{Score as Rating}.
-pub run(value: Int): Int -> Rating.score(value).
-pub explicit(value: Int): Int -> Rating[Int].score(value).
+pub run(value: Int): Int -> value.score().
+pub explicit(value: Int): Int -> value.score().
 "#,
     )
     .expect("parse imported trait alias");
@@ -683,10 +688,16 @@ pub explicit(value: Int): Int -> Rating[Int].score(value).
             function.public = false;
         }
     }
-    let error = resolve_typed_overloads(&mut [private_provider, consumer.clone()])
+    let error = NativeModule::lower_application(&[&private_provider, &consumer])
         .expect_err("private implementation must not cross module boundary");
-    assert!(error.contains("native_ir.overload_no_match"), "{error}");
+    assert!(
+        error.contains("native_ir.unsupported_application_function")
+            && error.contains("RemoteCall(__receiver__:score"),
+        "{error}"
+    );
     let mut modules = vec![provider, consumer];
+    super::super::mutable_receivers::resolve_typed_mutable_receiver_calls(&mut modules)
+        .expect("resolve imported receiver implementation");
     resolve_typed_overloads(&mut modules).expect("select imported implementation");
     let implementation = modules[0]
         .functions
@@ -711,22 +722,22 @@ fn imported_declaration_site_traits_dispatch_and_satisfy_bounds() {
 module multi.Consumer.
 import multi.Contract.{First, Second}.
 import multi.Value.{Value}.
-call_first[T](value: T)[First[T]]: Int -> First.first(value).
+call_first[T](value: T)[First[T]]: Int -> value.first().
 call_second[T](value: T, increment: Int)[Second[T]]: Int ->
-    Second.second(value, increment).
+    value.second(increment).
 pub check(): Bool ->
     let value = Value(4);
     value.first() == 4
         and value.second(3) == 7
-        and First.first(value) == 4
-        and Second.second(value, 3) == 7
+        and value.first() == 4
+        and value.second(3) == 7
         and call_first(value) == 4
         and call_second(value, 3) == 7.
 "#,
         r#"
 module multi.Contract.
-pub trait First[T] { first(value: T): Int. }.
-pub trait Second[T] { second(value: T, increment: Int): Int. }.
+pub trait First[T] { (value: T) first(): Int. }.
+pub trait Second[T] { (value: T) second(increment: Int): Int. }.
 "#,
         r#"
 module multi.Value.
@@ -748,14 +759,14 @@ module generic_owner.Consumer.
 import generic_owner.Contract.{Validate}.
 import generic_owner.Value.{Generic}.
 import type generic_owner.Contract.{Validate}.
-validate_with[T](value: T)[Validate[T]]: Bool -> Validate.validate(value).
+validate_with[T](value: T)[Validate[T]]: Bool -> value.validate().
 pub check(): Bool ->
     let value = Generic(42);
     validate_with(value).
 "#,
         r#"
 module generic_owner.Contract.
-pub trait Validate[T] { validate(value: T): Bool. }.
+pub trait Validate[T] { (value: T) validate(): Bool. }.
 "#,
         r#"
 module generic_owner.Value.
@@ -783,7 +794,7 @@ import type std.core.Option.{Option}.
 same[M, S](model: M, state: S)[Producer[M, S]]: S -> state.
 pub check(): Bool ->
     let model = Model();
-    when { Some(initial) <- Producer.initial(model) } else {
+    when { Some(initial) <- model.initial() } else {
         _ -> false
     };
     same(model, initial).value == 42.
@@ -792,7 +803,7 @@ pub check(): Bool ->
 module bound.Producer.
 import type std.core.Option.{Option}.
 pub trait Producer[M, S] {
-    initial(model: M): Option[S].
+    (model: M) initial(): Option[S].
 }.
 "#,
         r#"
@@ -830,7 +841,7 @@ handle_with[Implementation, Message, Output, Failure](
     implementation: Implementation,
     message: Message,
 )[Handler[Implementation, Message, Output, Failure]]: Result[Output, Failure] ->
-    Handler.handle(implementation, message).
+    implementation.handle(message).
 pub check(): Bool ->
     when { Ok(output) <- handle_with(Implementation(), Message(42)) } else {
         _ -> false
@@ -841,7 +852,7 @@ pub check(): Bool ->
 module handler.Contract.
 import type std.core.Result.{Result}.
 pub trait Handler[Implementation, Message, Output, Failure] {
-    handle(implementation: Implementation, message: Message): Result[Output, Failure].
+    (implementation: Implementation) handle(message: Message): Result[Output, Failure].
 }.
 "#,
         r#"
@@ -869,11 +880,10 @@ import composed.Contract.{Decide, Stream}.
 import composed.Provider.{Control, Input, Model, ModelState, Policy}.
 import std.core.Result.{Err, Ok}.
 pub check(): Bool ->
-    case Stream.observe(Model(), ModelState(1), Input(41)) {
+    case Model().observe(ModelState(1), Input(41)) {
         Err(_reason) -> false;
         Ok(transition) ->
-            case Decide.transition(
-                Policy(),
+            case Policy().transition(
                 Control(0),
                 transition.observation(),
             ) {
@@ -887,15 +897,13 @@ module composed.Contract.
 import type composed.Values.{Transition}.
 import type std.core.Result.{Result}.
 pub trait Stream[Model, ModelState, Input, Observation, Failure] {
-    observe(
-        model: Model,
+    (model: Model) observe(
         state: ModelState,
         input: Input,
     ): Result[Transition[ModelState, Observation], Failure].
 }.
 pub trait Decide[Policy, Control, Observation, Failure] {
-    transition(
-        policy: Policy,
+    (policy: Policy) transition(
         control: Control,
         observation: Observation,
     ): Result[Control, Failure].
@@ -990,7 +998,7 @@ import type std.core.Result.{Result}.
 resolve[ProviderType, Value, FailureType](
     provider: ProviderType,
 )[Lookup[ProviderType, Value, FailureType]]: Result[Value, FailureType] ->
-    Lookup.lookup(provider).
+    provider.lookup().
 pub check(): Bool ->
     when { Ok(value) <- resolve(Provider(42)) } else {
         _ -> false
@@ -1001,7 +1009,7 @@ pub check(): Bool ->
 module generic_result.Contract.
 import type std.core.Result.{Result}.
 pub trait Lookup[ProviderType, Value, FailureType] {
-    lookup(provider: ProviderType): Result[Value, FailureType].
+    (provider: ProviderType) lookup(): Result[Value, FailureType].
 }.
 "#,
         r#"
@@ -1027,14 +1035,18 @@ pub (provider: Provider[Value]) lookup(): Result[Value, Failure] ->
 /// Selecting a trait template must not bypass its generic argument constraints.
 #[test]
 fn explicit_generic_trait_method_checks_arguments_during_specialization() {
-    let module = core(
+    let mut module = core(
         r#"
 module app.GenericTrait.
-pub trait Pair[T] { first[A](left: A, right: A): A. }.
-pub impl Pair[Int] for Int { first(left: A, _right: A): A -> left. }.
-pub run(): Int -> Pair[Int].first[Int](42, 43).
+pub trait Pair[T] { (receiver: T) first[A](left: A, right: A): A. }.
+pub impl Pair[Int] for Int { (_receiver: Int) first(left: A, _right: A): A -> left. }.
+pub run(): Int -> 0.first[Int](42, 43).
 "#,
     );
+    super::super::mutable_receivers::resolve_typed_mutable_receiver_calls(std::slice::from_mut(
+        &mut module,
+    ))
+    .expect("resolve generic trait receiver");
     let native = NativeModule::lower_application(&[&module])
         .expect("specialize a uniquely selected trait method");
     let object =
@@ -1082,13 +1094,17 @@ fn concrete_trait_calls_reject_wrong_types_and_duplicate_candidates() {
     let module = core(
         r#"
 module app.TraitRejection.
-pub trait Score[T] { score(value: T): Int. }.
-pub impl Score[Int] for Int { score(value: Int): Int -> value. }.
-pub run(value: Bool): Int -> Score.score(value).
+pub trait Score[T] { (value: T) score(): Int. }.
+pub impl Score[Int] for Int { (value: Int) score(): Int -> value. }.
+pub run(value: Bool): Int -> value.score().
 "#,
     );
-    let error = resolve_typed_overloads(&mut [module.clone()]).expect_err("wrong argument type");
-    assert!(error.contains("native_ir.overload_no_match"), "{error}");
+    let error = NativeModule::lower_application(&[&module]).expect_err("wrong argument type");
+    assert!(
+        error.contains("native_ir.unsupported_application_function")
+            && error.contains("RemoteCall(__receiver__:score"),
+        "{error}"
+    );
     let mut duplicate = module;
     let mut implementation = duplicate
         .functions
@@ -1104,6 +1120,11 @@ pub run(value: Bool): Int -> Score.score(value).
         .find(|function| function.name == "run")
         .expect("caller");
     run.params[0].core_ty = Some(CoreType::Int);
-    let error = resolve_typed_overloads(&mut [duplicate]).expect_err("ambiguous implementation");
-    assert!(error.contains("native_ir.overload_ambiguous"), "{error}");
+    let error =
+        NativeModule::lower_application(&[&duplicate]).expect_err("ambiguous implementation");
+    assert!(
+        error.contains("native_ir.unsupported_application_function")
+            && error.contains("RemoteCall(__receiver__:score"),
+        "{error}"
+    );
 }

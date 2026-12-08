@@ -55,10 +55,9 @@ pub(super) fn receiver_owner_type_name_from_text(text: &str) -> Option<String> {
 /// - No direct return value.
 ///
 /// Transformation:
-/// - Substitutes trait type parameters with conformance type arguments and then
-///   compares the resulting method signature with the receiver-method shape:
-///   the first trait method parameter maps to the receiver, and remaining
-///   parameters map to ordinary method arguments.
+/// - Requires an explicit receiver declaration, substitutes trait type
+///   parameters with conformance type arguments, and compares that receiver
+///   plus the remaining ordinary arguments with the concrete method shape.
 pub(super) struct DeclaredMethodConformance<'a> {
     pub(super) type_name: &'a str,
     pub(super) type_params: &'a [String],
@@ -122,6 +121,20 @@ pub(super) fn check_declared_implements_method(
         imported_type_refs,
         &qualification_binders,
     );
+
+    if !expected_method.has_receiver {
+        if !expected_method.has_default {
+            diagnostics.push(Diagnostic {
+                span: fallback_span,
+                message: format!(
+                    "associated trait method `{}` in `{}` requires an explicit impl block",
+                    method_name, implemented_trait.name
+                ),
+                severity: DiagSeverity::Error,
+            });
+        }
+        return;
+    }
 
     if specialized_params.is_empty() {
         diagnostics.push(Diagnostic {

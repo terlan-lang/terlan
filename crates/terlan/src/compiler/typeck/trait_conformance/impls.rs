@@ -108,6 +108,24 @@ pub(super) fn check_parsed_trait_impl_signature(
             continue;
         };
 
+        if expected.has_receiver != method.has_receiver {
+            diagnostics.push(Diagnostic {
+                span: method.span,
+                message: format!(
+                    "method `{}` in trait `{}` {} an explicit receiver",
+                    method.name,
+                    impl_decl.target.name,
+                    if expected.has_receiver {
+                        "requires"
+                    } else {
+                        "does not declare"
+                    }
+                ),
+                severity: DiagSeverity::Error,
+            });
+            continue;
+        }
+
         let qualification_binders = impl_decl
             .generic_params
             .iter()

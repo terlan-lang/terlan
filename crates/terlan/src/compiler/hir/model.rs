@@ -189,6 +189,7 @@ pub struct TraitConstantSignature {
 /// Transformation: records params, return type, generic bounds, default-body
 /// availability, and docs.
 pub struct TraitMethodSignature {
+    pub has_receiver: bool,
     pub generic_params: Vec<String>,
     pub params: Vec<ParamSignature>,
     pub return_type: String,

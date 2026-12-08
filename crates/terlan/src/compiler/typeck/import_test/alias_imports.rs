@@ -571,8 +571,8 @@ module std_enumerable_import.\n\
 import std.collections.{Enumerable, List, Set}.\n\
 import std.core.Unit.\n\
 ignore(_value: Int): Unit -> Unit.\n\
-pub lists(values: List[Int]): Unit -> Enumerable[List].each(values, ignore).\n\
-pub sets(values: Set[Int]): Unit -> Enumerable[Set].each(values, ignore).\n\
+pub lists(values: List[Int]): Unit -> values.each(ignore).\n\
+pub sets(values: Set[Int]): Unit -> values.each(ignore).\n\
 ",
         "std/collections/EnumerableTest.terl",
     );

@@ -95,8 +95,8 @@ pub (left: Comparison) compare(right: Comparison): Comparison.
 /// Input: one `String` value.
 /// Output: `Option[Comparison]`, where `"lt"`, `"eq"`, and `"gt"` return their
 /// corresponding comparison values and any other string returns `None`.
-/// Transformation: recognizes only the canonical spellings used by
-/// `std.core.String.Parse[Comparison]` and rejects all other strings.
+/// Transformation: recognizes only the canonical comparison spellings and
+/// rejects all other strings.
 ///
 /// ```terlan
 /// module comparison_from_string_example.
@@ -141,7 +141,7 @@ pub (value: Comparison) to_string(): String.
 /// ```
 
 pub trait Ordering[T] {
-    compare(left: T, right: T): Comparison.
+    (left: T) compare(right: T): Comparison.
 }.
 
 pub impl Ordering[Bool] for Bool {

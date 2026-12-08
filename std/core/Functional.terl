@@ -8,11 +8,11 @@
  */
 module std.core.Functional.
 
-import std.collections.{Iterator, List}.
+import std.collections.{Iterator, List, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 
-import type std.collections.List.
+import type std.collections.{List, Set}.
 
 /**
  * Functor describes values that can map over one contained type parameter.
@@ -23,33 +23,30 @@ import type std.collections.List.
  * present value according to the concrete implementation.
  */
 pub trait Functor[F[_]] {
-    map[A, B](value: F[A], f: (A) -> B): F[B].
+    (value: F[A]) map[A, B](f: (A) -> B): F[B].
 }.
 
 /**
- * Applicative describes functors that can lift values and apply lifted
- * functions.
+ * Apply describes functors that can apply contained functions.
  *
  * Input: a unary type constructor `F[_]`.
- * Output: a trait requiring `pure` and `apply`, while inheriting `Functor`.
- * Transformation: lifts plain values into `F` and applies functions already
- * inside `F` to values inside `F`.
+ * Output: a trait requiring `apply`, while inheriting `Functor`.
+ * Transformation: applies functions already inside `F` to values inside `F`.
  */
-pub trait Applicative[F[_]] extends Functor[F] {
-    pure[A](value: A): F[A].
-    apply[A, B](f: F[(A) -> B], value: F[A]): F[B].
+pub trait Apply[F[_]] extends Functor[F] {
+    (f: F[(A) -> B]) apply[A, B](value: F[A]): F[B].
 }.
 
 /**
- * Monad describes applicatives that can sequence dependent computations.
+ * Monad describes apply-capable functors that can sequence dependent computations.
  *
  * Input: a unary type constructor `F[_]`.
- * Output: a trait requiring `flat_map`, while inheriting `Applicative`.
+ * Output: a trait requiring `flat_map`, while inheriting `Apply`.
  * Transformation: feeds a contained value into a function that returns the
  * same context constructor.
  */
-pub trait Monad[F[_]] extends Applicative[F] {
-    flat_map[A, B](value: F[A], f: (A) -> F[B]): F[B].
+pub trait Monad[F[_]] extends Apply[F] {
+    (value: F[A]) flat_map[A, B](f: (A) -> F[B]): F[B].
 }.
 
 /**
@@ -62,8 +59,8 @@ pub trait Monad[F[_]] extends Applicative[F] {
  * type lambdas can express `Result[E, _]` as a unary `Monad`.
  */
 pub trait ResultFunctor[F[_, _]] {
-    map[A, B, E](value: F[A, E], f: (A) -> B): F[B, E].
-    map_error[A, E, G](value: F[A, E], f: (E) -> G): F[A, G].
+    (value: F[A, E]) map[A, B, E](f: (A) -> B): F[B, E].
+    (value: F[A, E]) map_error[A, E, G](f: (E) -> G): F[A, G].
 }.
 
 /**
@@ -75,7 +72,7 @@ pub trait ResultFunctor[F[_, _]] {
  * computation while preserving errors unchanged.
  */
 pub trait ResultMonad[F[_, _]] extends ResultFunctor[F] {
-    flat_map[A, B, E](value: F[A, E], f: (A) -> F[B, E]): F[B, E].
+    (value: F[A, E]) flat_map[A, B, E](f: (A) -> F[B, E]): F[B, E].
 }.
 
 /**
@@ -86,7 +83,7 @@ pub trait ResultMonad[F[_, _]] extends ResultFunctor[F] {
  * Transformation: preserves `None`; applies callbacks only for `Some`.
  */
 pub impl Functor[Option] for Option {
-    map(value: Option[A], f: (A) -> B): Option[B] ->
+    (value: Option[A]) map(f: (A) -> B): Option[B] ->
         case value {
             None -> None;
             Some(x) -> Some(f(x))
@@ -94,22 +91,20 @@ pub impl Functor[Option] for Option {
 }.
 
 /**
- * Implements `Applicative` for `Option`.
+ * Implements `Apply` for `Option`.
  *
- * Input: plain values and optional wrapped functions.
+ * Input: optional wrapped functions and optional wrapped values.
  * Output: optional wrapped values.
- * Transformation: wraps plain values with `Some` and preserves `None` when
- * either the function or value is missing.
+ * Transformation: preserves `None` when either the function or value is
+ * missing; otherwise applies the wrapped function to the wrapped value.
  */
-pub impl Applicative[Option] for Option {
-    map(value: Option[A], f: (A) -> B): Option[B] ->
+pub impl Apply[Option] for Option {
+    (value: Option[A]) map(f: (A) -> B): Option[B] ->
         case value {
             None -> None;
             Some(x) -> Some(f(x))
         }.
-    pure(value: A): Option[A] ->
-        Some(value).
-    apply(f: Option[(A) -> B], value: Option[A]): Option[B] ->
+    (f: Option[(A) -> B]) apply(value: Option[A]): Option[B] ->
         when {
             Some(unwrapped) <- f;
             Some(x) <- value
@@ -127,14 +122,12 @@ pub impl Applicative[Option] for Option {
  * Transformation: preserves `None`; invokes the callback only for `Some`.
  */
 pub impl Monad[Option] for Option {
-    map(value: Option[A], f: (A) -> B): Option[B] ->
+    (value: Option[A]) map(f: (A) -> B): Option[B] ->
         case value {
             None -> None;
             Some(x) -> Some(f(x))
         }.
-    pure(value: A): Option[A] ->
-        Some(value).
-    apply(f: Option[(A) -> B], value: Option[A]): Option[B] ->
+    (f: Option[(A) -> B]) apply(value: Option[A]): Option[B] ->
         when {
             Some(unwrapped) <- f;
             Some(x) <- value
@@ -142,7 +135,7 @@ pub impl Monad[Option] for Option {
             _ -> None
         };
         Some(unwrapped(x)).
-    flat_map(value: Option[A], f: (A) -> Option[B]): Option[B] ->
+    (value: Option[A]) flat_map(f: (A) -> Option[B]): Option[B] ->
         case value {
             None -> None;
             Some(x) -> f(x)
@@ -158,24 +151,29 @@ pub impl Monad[Option] for Option {
  * to each value in source order.
  */
 pub impl Functor[List] for List {
-    map(value: List[A], f: (A) -> B): List[B] ->
+    (value: List[A]) map(f: (A) -> B): List[B] ->
         map_list(value, f).
 }.
 
 /**
- * Implements `Applicative` for `List`.
- *
- * Input: plain values and lists of functions.
- * Output: list values.
- * Transformation: lifts a value into a singleton list and applies every
- * function to every value in source order.
+ * Maps set values while preserving uniqueness in the result container.
  */
-pub impl Applicative[List] for List {
-    map(value: List[A], f: (A) -> B): List[B] ->
+pub impl Functor[Set] for Set {
+    (value: Set[A]) map(f: (A) -> B): Set[B] ->
+        Set.from_list(map_iterator(value.iterator(), f)).
+}.
+
+/**
+ * Implements `Apply` for `List`.
+ *
+ * Input: lists of functions and lists of values.
+ * Output: list values.
+ * Transformation: applies every function to every value in source order.
+ */
+pub impl Apply[List] for List {
+    (value: List[A]) map(f: (A) -> B): List[B] ->
         map_list(value, f).
-    pure(value: A): List[A] ->
-        List(value).
-    apply(f: List[(A) -> B], value: List[A]): List[B] ->
+    (f: List[(A) -> B]) apply(value: List[A]): List[B] ->
         apply_list(f, value).
 }.
 
@@ -188,13 +186,11 @@ pub impl Applicative[List] for List {
  * source order.
  */
 pub impl Monad[List] for List {
-    map(value: List[A], f: (A) -> B): List[B] ->
+    (value: List[A]) map(f: (A) -> B): List[B] ->
         map_list(value, f).
-    pure(value: A): List[A] ->
-        List(value).
-    apply(f: List[(A) -> B], value: List[A]): List[B] ->
+    (f: List[(A) -> B]) apply(value: List[A]): List[B] ->
         apply_list(f, value).
-    flat_map(value: List[A], f: (A) -> List[B]): List[B] ->
+    (value: List[A]) flat_map(f: (A) -> List[B]): List[B] ->
         flat_map_list(value, f).
 }.
 
@@ -207,12 +203,12 @@ pub impl Monad[List] for List {
  * binary-constructor trait remains behaviorally aligned with the ordinary API.
  */
 pub impl ResultFunctor[Result] for Result {
-    map(value: Result[A, E], f: (A) -> B): Result[B, E] ->
+    (value: Result[A, E]) map(f: (A) -> B): Result[B, E] ->
         case value {
             Ok(x) -> Ok(f(x));
             Err(reason) -> Err(reason)
         }.
-    map_error(value: Result[A, E], f: (E) -> G): Result[A, G] ->
+    (value: Result[A, E]) map_error(f: (E) -> G): Result[A, G] ->
         case value {
             Ok(x) -> Ok(x);
             Err(reason) -> Err(f(reason))
@@ -228,17 +224,17 @@ pub impl ResultFunctor[Result] for Result {
  * and sequencing successes.
  */
 pub impl ResultMonad[Result] for Result {
-    map(value: Result[A, E], f: (A) -> B): Result[B, E] ->
+    (value: Result[A, E]) map(f: (A) -> B): Result[B, E] ->
         case value {
             Ok(x) -> Ok(f(x));
             Err(reason) -> Err(reason)
         }.
-    map_error(value: Result[A, E], f: (E) -> G): Result[A, G] ->
+    (value: Result[A, E]) map_error(f: (E) -> G): Result[A, G] ->
         case value {
             Ok(x) -> Ok(x);
             Err(reason) -> Err(f(reason))
         }.
-    flat_map(value: Result[A, E], f: (A) -> Result[B, E]): Result[B, E] ->
+    (value: Result[A, E]) flat_map(f: (A) -> Result[B, E]): Result[B, E] ->
         case value {
             Ok(x) -> f(x);
             Err(reason) -> Err(reason)

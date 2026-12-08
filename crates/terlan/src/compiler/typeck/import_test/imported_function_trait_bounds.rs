@@ -14,11 +14,11 @@ fn selected_imported_function_finds_separate_provider_conformance() {
 module fixture.Contract.
 
 pub trait Score[T] {
-    score(value: T): Int.
+    (value: T) score(): Int.
 }.
 
 pub score_with[T](value: T)[Score[T]]: Int ->
-    Score.score(value).
+    value.score().
 "#,
     )
     .expect("contract fixture");
@@ -79,11 +79,11 @@ fn selected_imported_function_rejects_unrelated_provider_conformance() {
 module fixture.Contract.
 
 pub trait Score[T] {
-    score(value: T): Int.
+    (value: T) score(): Int.
 }.
 
 pub score_with[T](value: T)[Score[T]]: Int ->
-    Score.score(value).
+    value.score().
 "#,
     )
     .expect("contract fixture");
@@ -92,7 +92,7 @@ pub score_with[T](value: T)[Score[T]]: Int ->
 module fixture.Unrelated.
 
 pub trait Score[T] {
-    score(value: T): Int.
+    (value: T) score(): Int.
 }.
 
 pub struct Value implements Score[Value] {
@@ -151,7 +151,7 @@ module fixture.Lookup.
 import type std.core.Result.{Result}.
 
 pub trait Lookup[Provider, Value, Failure] {
-    lookup(provider: Provider): Result[Value, Failure].
+    (provider: Provider) lookup(): Result[Value, Failure].
 }.
 "#,
     )
@@ -193,7 +193,7 @@ import type fixture.Lookup.{Lookup}.
 pub resolve[Provider, Value, Failure](
     provider: Provider,
 )[Lookup[Provider, Value, Failure]]: Result[Value, Failure] ->
-    Lookup.lookup(provider).
+    provider.lookup().
 "#,
     )
     .expect("consumer contract fixture");

@@ -466,11 +466,11 @@ fn proof_baseline_manifest_artifact_validator_reports_bad_readiness() {
 ///
 /// Transformation:
 /// - Checks the static `phase_trait` baseline is still pinned to a
-///   proof-model-required canonical trait-call Core form. Documentation handoff
+///   proof-model-required receiver-dispatch Core form. Documentation handoff
 ///   wording is validated by internal script tooling rather than crate
 ///   tests so release compiler crates do not include roadmap prose.
 #[test]
-fn proof_baseline_phase_trait_pins_remote_dispatch_contract() {
+fn proof_baseline_phase_trait_pins_receiver_dispatch_contract() {
     let Some(phase_trait_candidate) = next_lean_model_candidate_baselines()
         .iter()
         .find(|candidate| candidate.module_name == "phase_trait")
@@ -483,9 +483,9 @@ fn proof_baseline_phase_trait_pins_remote_dispatch_contract() {
             .required_snippets
             .iter()
             .any(
-                |snippet| snippet.contains("core=Call(phase_trait.Eq.equal;")
+                |snippet| snippet.contains("core=RemoteCall(__receiver__:equal;")
                     && snippet.contains(":proof=proof-model-required")
             ),
-        "phase_trait must remain pinned to a proof-model-required canonical trait call"
+        "phase_trait must remain pinned to proof-model-required receiver dispatch"
     );
 }

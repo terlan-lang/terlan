@@ -47,12 +47,12 @@ import type std.core.Option.
  * module show_trait_example.
  *
  * pub trait Show[T] {
- *    to_string(value: T): String.
+ *    (value: T) to_string(): String.
  * }.
  * ```
  */
 pub trait Show[T] {
-    to_string(value: T): String.
+    (value: T) to_string(): String.
 }.
 
 /**
@@ -60,28 +60,7 @@ pub trait Show[T] {
  * this ordinary generic function, including its compile-time trait obligation.
  */
 pub show[T](value: T)[Show[T]]: String ->
-    Show.to_string(value).
-
-/**
- * Describes values that can be parsed from a `String`.
- *
- * Input: a UTF-8 `String`.
- * Output: `Option[T]`, where `Some(value)` means parsing succeeded and
- * `None` means the string is not a valid representation of `T`.
- * Transformation: validates the input string and constructs a typed value
- * only when the string matches the target type's accepted representation.
- *
- * ```terlan
- * module parse_trait_example.
- *
- * pub trait Parse[T] {
- *    from_string(value: String): Option[T].
- * }.
- * ```
- */
-pub trait Parse[T] {
-    from_string(value: String): Option[T].
-}.
+    value.to_string().
 
 /**
  * Describes explicit conversion from one type into another type.
@@ -96,12 +75,12 @@ pub trait Parse[T] {
  * module convertable_trait_example.
  *
  * pub trait Convertable[From, To] {
- *     convert(value: From): To.
+ *     (value: From) convert(): To.
  * }.
  * ```
  */
 pub trait Convertable[From, To] {
-    convert(value: From): To.
+    (value: From) convert(): To.
 }.
 
 /**
@@ -113,7 +92,7 @@ pub trait Convertable[From, To] {
  * conversion hook.
  */
 pub impl Show[Bool] for Bool {
-    to_string(value: Bool): String ->
+    (value: Bool) to_string(): String ->
         std.core.Bool.to_string(value).
 }.
 
@@ -126,7 +105,7 @@ pub impl Show[Bool] for Bool {
  * conversion hook.
  */
 pub impl Show[Int] for Int {
-    to_string(value: Int): String ->
+    (value: Int) to_string(): String ->
         std.core.Int.to_string(value).
 }.
 
@@ -139,7 +118,7 @@ pub impl Show[Int] for Int {
  * conversion hook.
  */
 pub impl Show[Float] for Float {
-    to_string(value: Float): String ->
+    (value: Float) to_string(): String ->
         std.core.Float.to_string(value).
 }.
 
@@ -151,7 +130,7 @@ pub impl Show[Float] for Float {
  * Transformation: preserves the value because `String` is already textual.
  */
 pub impl Show[String] for String {
-    to_string(value: String): String ->
+    (value: String) to_string(): String ->
         value.to_string().
 }.
 
@@ -164,78 +143,8 @@ pub impl Show[String] for String {
  * conversion hook.
  */
 pub impl Show[Unit] for Unit {
-    to_string(value: Unit): String ->
+    (value: Unit) to_string(): String ->
         std.core.Unit.to_string(value).
-}.
-
-/**
- * Implements `Parse` for `Bool`.
- *
- * Input: one UTF-8 `String` value.
- * Output: `Option[Bool]`, where canonical boolean text returns `Some(value)`
- * and invalid text returns `None`.
- * Transformation: delegates to the primitive `std.core.Bool.from_string`
- * conversion hook.
- */
-pub impl Parse[Bool] for Bool {
-    from_string(value: String): Option[Bool] ->
-        std.core.Bool.from_string(value).
-}.
-
-/**
- * Implements `Parse` for `Int`.
- *
- * Input: one UTF-8 `String` value.
- * Output: `Option[Int]`, where canonical decimal integer text returns
- * `Some(value)` and invalid text returns `None`.
- * Transformation: delegates to the primitive `std.core.Int.from_string`
- * conversion hook.
- */
-pub impl Parse[Int] for Int {
-    from_string(value: String): Option[Int] ->
-        std.core.Int.from_string(value).
-}.
-
-/**
- * Implements `Parse` for `Float`.
- *
- * Input: one UTF-8 `String` value.
- * Output: `Option[Float]`, where canonical finite float text returns
- * `Some(value)` and invalid text returns `None`.
- * Transformation: delegates to the primitive `std.core.Float.from_string`
- * conversion hook.
- */
-pub impl Parse[Float] for Float {
-    from_string(value: String): Option[Float] ->
-        std.core.Float.from_string(value).
-}.
-
-/**
- * Implements `Parse` for `String`.
- *
- * Input: one UTF-8 `String` value.
- * Output: `Some(value)` because every `String` is already valid `String`
- * content.
- * Transformation: delegates to the primitive `String.from_string` receiver
- * hook, preserving the input and wrapping it in `Option[String]`.
- */
-pub impl Parse[String] for String {
-    from_string(value: String): Option[String] ->
-        value.from_string().
-}.
-
-/**
- * Implements `Parse` for `Unit`.
- *
- * Input: one UTF-8 `String` value.
- * Output: `Option[Unit]`, where canonical Unit text returns `Some(Unit)` and
- * invalid text returns `None`.
- * Transformation: delegates to the primitive `std.core.Unit.from_string`
- * conversion hook.
- */
-pub impl Parse[Unit] for Unit {
-    from_string(value: String): Option[Unit] ->
-        std.core.Unit.from_string(value).
 }.
 
 /**
@@ -382,11 +291,11 @@ pub concat(values: List[String]): String -> "".
  * Enables receiver-oriented concatenation for a list of strings.
  */
 pub trait ConcatStrings[Source] {
-    concat(values: Source): String.
+    (values: Source) concat(): String.
 }.
 
 pub impl ConcatStrings[List[String]] for List[String] {
-    concat(values: List[String]): String ->
+    (values: List[String]) concat(): String ->
         case values {
             [] -> "";
             [first | rest] -> join_after(first, rest, "")
@@ -745,11 +654,11 @@ pub join(values: List[String], separator: String): String ->
  * Enables receiver-oriented joining for a list of strings.
  */
 pub trait JoinStrings[Source] {
-    join(values: Source, separator: String): String.
+    (values: Source) join(separator: String): String.
 }.
 
 pub impl JoinStrings[List[String]] for List[String] {
-    join(values: List[String], separator: String): String ->
+    (values: List[String]) join(separator: String): String ->
         case values {
             [] -> "";
             [first | rest] -> join_after(first, rest, separator)

@@ -35,14 +35,14 @@ pub constructor Array[T] {
  * Chain array operations directly on the result, for example `values.to_array().length()`.
  */
 pub trait ToArray[Source, T] {
-    to_array(values: Source): Array[T].
+    (values: Source) to_array(): Array[T].
 }.
 
 /**
  * Enables `to_array()` chaining on a portable list.
  */
 pub impl ToArray[List[T], T] for List[T] {
-    to_array(values: List[T]): Array[T] ->
+    (values: List[T]) to_array(): Array[T] ->
         from_list(values).
 }.
 
@@ -112,7 +112,7 @@ pub (array: Array[T]) iterator(): Iterator[T] ->
  * traversal shape.
  */
 pub impl Iterable[Array[T], T] for Array[T] {
-    iterator(array: Array[T]): Iterator[T] ->
+    (array: Array[T]) iterator(): Iterator[T] ->
         array.iterator().
 }.
 
@@ -125,6 +125,6 @@ pub impl Iterable[Array[T], T] for Array[T] {
  * `array[index]` remains trait-backed and target-specific.
  */
 pub impl IndexGet[Array[T], Int, T] for Array[T] {
-    get_at(array: Array[T], index: Int): T ->
+    (array: Array[T]) get_at(index: Int): T ->
         array.get_at(index).
 }.

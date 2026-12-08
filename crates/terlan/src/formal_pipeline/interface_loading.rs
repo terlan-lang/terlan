@@ -46,6 +46,7 @@ pub(crate) fn load_required_standard_interfaces(
     mut required: BTreeSet<String>,
     interfaces: &mut HashMap<String, ModuleInterface>,
 ) {
+    required.extend(receiver_capability_modules(path));
     let mut visited = BTreeSet::new();
     while let Some(module_name) = required.pop_first() {
         if !visited.insert(module_name.clone()) {
@@ -72,6 +73,44 @@ pub(crate) fn load_required_standard_interfaces(
             required.extend(interface.dependency_modules.iter().cloned());
         }
     }
+}
+
+/// Finds shipped modules that export public trait conformances. Receiver
+/// methods are type capabilities, so their provider interfaces must be
+/// available even when source does not import the trait name.
+fn receiver_capability_modules(path: &str) -> BTreeSet<String> {
+    let Some(summary) = crate::support::library_paths::imported_std_summary_path(
+        "std.core.String",
+        Path::new(path),
+    ) else {
+        return BTreeSet::new();
+    };
+    let Some(directory) = summary.parent() else {
+        return BTreeSet::new();
+    };
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return BTreeSet::new();
+    };
+
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.extension().and_then(|extension| extension.to_str()) != Some("typi") {
+                return None;
+            }
+            let text = std::fs::read_to_string(path).ok()?;
+            if !text.contains("pub impl ") {
+                return None;
+            }
+            let (module, interface) = parse_interface_text(&text)?;
+            interface
+                .trait_conformances
+                .iter()
+                .any(|conformance| conformance.public && !conformance.is_negative)
+                .then_some(module)
+        })
+        .collect()
 }
 
 /// Source-declared dependencies shared with interface extraction.

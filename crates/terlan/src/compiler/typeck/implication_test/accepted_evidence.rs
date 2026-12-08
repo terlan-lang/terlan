@@ -11,11 +11,11 @@ pub(super) fn syntax_output_preserves_generic_trait_impl_structural_implication(
 module implication_generic_impl_output.
 
 pub trait Render[T] {
-    render(value: T): String.
+    (value: T) render(): String.
 }.
 
 pub impl Render[T => {title: String}] for T {
-    render(value: T): String -> value.title.
+    (value: T) render(): String -> value.title.
 }.
 "#,
     )
@@ -50,14 +50,14 @@ pub struct Profile {
 }.
 
 pub trait Render[T] {
-    render(value: T): String.
+    (value: T) render(): String.
 }.
 
 pub impl Render[T => {title: String}] for T {
-    render(value: T): String -> value.title.
+    (value: T) render(): String -> value.title.
 }.
 
-pub display(profile: Profile): String -> Render.render(profile).
+pub display(profile: Profile): String -> profile.render().
 "#;
     let diagnostics = check_syntax_output(source);
 
@@ -69,8 +69,8 @@ pub display(profile: Profile): String -> Render.render(profile).
     let core = lower_syntax_module_output_to_core(&module, &resolved);
     assert!(
         core.contract_text()
-            .contains("core=Call(__terlan_structural_impl_Render_render_1;Var(profile))"),
-        "CoreIR must erase structural trait dispatch:\n{}",
+            .contains("core=RemoteCall(__receiver__:render;Var(profile))"),
+        "CoreIR must preserve receiver dispatch for native specialization:\n{}",
         core.contract_text()
     );
 }
@@ -88,22 +88,21 @@ pub struct Account {
 }.
 
 pub trait Render[T] {
-    render(value: T): String.
+    (value: T) render(): String.
 }.
 
 pub impl Render[T => {title: String}] for T {
-    render(value: T): String -> value.title.
+    (value: T) render(): String -> value.title.
 }.
 
-pub display(account: Account): String -> Render.render(account).
+pub display(account: Account): String -> account.render().
 "#,
     );
 
     assert!(
-        diagnostics.iter().any(|diagnostic| {
-            diagnostic.message
-                == "at `Render.render` call site: no impl for trait method Render.render with provided arguments [Account]"
-        }),
+        diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.message == "no impl for trait method Render.render" }),
         "diagnostics: {diagnostics:?}"
     );
 }
@@ -118,7 +117,7 @@ module implication_generic_impl_consumer.
 
 import implication_generic_impl_provider.{Profile, Render}.
 
-pub display(profile: Profile): String -> Render.render(profile).
+pub display(profile: Profile): String -> profile.render().
 "#,
         r#"
 module implication_generic_impl_provider.
@@ -128,11 +127,11 @@ pub struct Profile {
 }.
 
 pub trait Render[T] {
-    render(value: T): String.
+    (value: T) render(): String.
 }.
 
 pub impl Render[T => {title: String}] for T {
-    render(value: T): String -> value.title.
+    (value: T) render(): String -> value.title.
 }.
 "#,
     );

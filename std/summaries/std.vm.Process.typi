@@ -372,7 +372,7 @@ pub yield_now(): Unit.
 /// time.
 
 pub trait ActorMessage[T] {
-    message(value: T): T.
+    (value: T) message(): T.
 }.
 
 /// ProcessLike defines the minimum typed process operations.
@@ -383,8 +383,8 @@ pub trait ActorMessage[T] {
 /// instead of Terlan-specific process operators.
 
 pub trait ProcessLike[P, T] extends ActorMessage[T] {
-    send(process: P, message: std.vm.Message[T]): Unit.
-    stop(process: P): Unit.
+    (process: P) send(message: std.vm.Message[T]): Unit.
+    (process: P) stop(): Unit.
 }.
 
 pub impl ActorMessage[T] for T {

@@ -348,6 +348,8 @@ pub struct SyntaxFunctionClauseOutput {
 pub struct SyntaxTraitMethodOutput {
     pub name: String,
     #[serde(default)]
+    pub has_receiver: bool,
+    #[serde(default)]
     pub generic_params: Vec<String>,
     pub params: Vec<SyntaxParamOutput>,
     pub return_type: SyntaxTypeOutput,
@@ -368,6 +370,8 @@ pub struct SyntaxTraitMethodOutput {
 /// normalizes implementation clauses for typechecking and trait conformance.
 pub struct SyntaxImplMethodOutput {
     pub name: String,
+    #[serde(default)]
+    pub has_receiver: bool,
     pub params: Vec<SyntaxParamOutput>,
     pub return_type: SyntaxTypeOutput,
     pub generic_bounds: Vec<String>,

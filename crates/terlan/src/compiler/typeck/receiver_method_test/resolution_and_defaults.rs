@@ -39,7 +39,7 @@ pub(super) fn syntax_output_checks_release_traversal_contracts_on_formal_path() 
 module iterable_contract_ok.\n\
 \n\
 pub trait Iterable[C, T] {\n\
-    iterator(collection: C): Iterator[T].\n\
+    (collection: C) iterator(): Iterator[T].\n\
 }.\n\
 \n\
 pub struct IntCollection implements Iterable[IntCollection, Int] {\n\
@@ -84,7 +84,7 @@ module iterable_contract_missing_method.\n\
 pub opaque type Iterator[T].\n\
 \n\
 pub trait Iterable[C, T] {\n\
-    iterator(collection: C): Iterator[T].\n\
+    (collection: C) iterator(): Iterator[T].\n\
 }.\n\
 \n\
 pub struct IntCollection implements Iterable[IntCollection, Int] {\n\

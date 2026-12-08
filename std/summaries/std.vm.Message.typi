@@ -42,6 +42,6 @@ pub wrap[T](value: T): Message[T].
 /// encoding without adding send/receive grammar to Terlan source.
 
 pub trait MessageCodec[T] {
-    unwrap(message: Message[T]): T.
-    wrap(value: T): Message[T].
+    (message: Message[T]) unwrap(): T.
+    (value: T) wrap(): Message[T].
 }.

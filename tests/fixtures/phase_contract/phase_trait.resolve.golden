@@ -2,8 +2,8 @@ module=phase_trait
 diagnostics=0
 function_symbols=1
 fn=is_same/2 public=true exported=true return=Bool
-  param=Left:A
-  param=Right:A
+  param=left:A
+  param=right:A
 local_types=
 imported_types=
 imported_traits=

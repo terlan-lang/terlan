@@ -425,6 +425,7 @@ pub(super) fn collect_syntax_trait_signatures(
             method_signatures.insert(
                 method.name.clone(),
                 TraitMethodSignature {
+                    has_receiver: method.has_receiver,
                     generic_params: method
                         .generic_params
                         .iter()

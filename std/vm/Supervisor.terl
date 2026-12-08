@@ -60,9 +60,9 @@ pub type ChildSpec[P] =
  */
 @target.vm {process_mailbox: true}
 pub trait Supervised[P] {
-    child_spec(value: P): ChildSpec[P].
-    start(supervisor: Supervisor, spec: ChildSpec[P]): Result[P, Error].
-    stop(supervisor: Supervisor, value: P): Unit.
+    (value: P) child_spec(): ChildSpec[P].
+    (supervisor: Supervisor) start(spec: ChildSpec[P]): Result[P, Error].
+    (supervisor: Supervisor) stop(value: P): Unit.
 }.
 
 /**

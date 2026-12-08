@@ -14,7 +14,7 @@ import std.core.Unit.{*}.
 /// hardcoding every indexable collection into the parser or typechecker.
 
 pub trait IndexGet[C, I, T] {
-    get_at(collection: C, index: I): T.
+    (collection: C) get_at(index: I): T.
 }.
 
 /// Describes write access through `collection[index] = value`.
@@ -26,5 +26,5 @@ pub trait IndexGet[C, I, T] {
 /// another backend-specific update strategy.
 
 pub trait IndexSet[C, I, T] {
-    set_at(mut collection: C, index: I, value: T): Unit.
+    (mut collection: C) set_at(index: I, value: T): Unit.
 }.

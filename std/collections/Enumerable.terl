@@ -18,37 +18,33 @@ import type std.collections.{List, Set}.
  * it contains.
  *
  * Input: collection constructor `C[_]`.
- * Output: a trait requiring effectful consumption and value transformation
- * methods.
+ * Output: a trait requiring effectful consumption, filtering, and folding.
  * Transformation: exposes collection behavior through callbacks while leaving
  * traversal-state creation to `std.collections.Iterable`.
  */
 pub trait Enumerable[C[_]] {
-    each[T](collection: C[T], cb: (T) -> Unit): Unit.
-    map[T, U](collection: C[T], cb: (T) -> U): C[U].
-    filter[T](collection: C[T], predicate: (T) -> Bool): C[T].
-    fold[T, U](collection: C[T], initial: U, reducer: (U, T) -> U): U.
+    (collection: C[T]) each[T](cb: (T) -> Unit): Unit.
+    (collection: C[T]) filter[T](predicate: (T) -> Bool): C[T].
+    (collection: C[T]) fold[T, U](initial: U, reducer: (U, T) -> U): U.
 }.
 
 /**
  * Connects the portable List type to Enumerable consumption.
  *
  * Input: one `List[T]` and one callback from `T` to `Unit`.
- * Output: `Unit` for `each`, a transformed `List[U]` for `map`, a filtered
- * `List[T]` for `filter`, or a folded accumulator for `fold`.
+ * Output: `Unit` for `each`, a filtered `List[T]` for `filter`, or a folded
+ * accumulator for `fold`.
  * Transformation: delegates to the compiler-owned `std.collections.List.each`
  * receiver contract for consumption and uses list-comprehension source shape
  * for transformation. Trait dispatch and direct receiver dispatch share the
  * same backend-neutral traversal shape.
  */
 pub impl Enumerable[std.collections.List] for std.collections.List {
-    each(collection: List[T], cb: (T) -> Unit): Unit ->
+    (collection: List[T]) each(cb: (T) -> Unit): Unit ->
         List.each(collection, cb).
-    map[U](collection: List[T], cb: (T) -> U): List[U] ->
-        map_iterator(collection.iterator(), cb).
-    filter(collection: List[T], predicate: (T) -> Bool): List[T] ->
+    (collection: List[T]) filter(predicate: (T) -> Bool): List[T] ->
         filter_iterator(collection.iterator(), predicate).
-    fold[U](collection: List[T], initial: U, reducer: (U, T) -> U): U ->
+    (collection: List[T]) fold[U](initial: U, reducer: (U, T) -> U): U ->
         fold_iterator(collection.iterator(), initial, reducer).
 }.
 
@@ -56,35 +52,19 @@ pub impl Enumerable[std.collections.List] for std.collections.List {
  * Connects the portable Set type to Enumerable consumption.
  *
  * Input: one `Set[T]` and callbacks over `T` values.
- * Output: `Unit` for `each`, a transformed `Set[U]` for `map`, a filtered
- * `Set[T]` for `filter`, or a folded accumulator for `fold`.
+ * Output: `Unit` for `each`, a filtered `Set[T]` for `filter`, or a folded
+ * accumulator for `fold`.
  * Transformation: delegates traversal to `Set.iterator(collection)` so the set
  * representation and traversal order remain backend-owned.
  */
 pub impl Enumerable[std.collections.Set] for std.collections.Set {
-    each(collection: Set[T], cb: (T) -> Unit): Unit ->
+    (collection: Set[T]) each(cb: (T) -> Unit): Unit ->
         collection.iterator().each(cb).
-    map[U](collection: Set[T], cb: (T) -> U): Set[U] ->
-        map_iterator(collection.iterator(), cb).to_set().
-    filter(collection: Set[T], predicate: (T) -> Bool): Set[T] ->
+    (collection: Set[T]) filter(predicate: (T) -> Bool): Set[T] ->
         filter_iterator(collection.iterator(), predicate).to_set().
-    fold[U](collection: Set[T], initial: U, reducer: (U, T) -> U): U ->
+    (collection: Set[T]) fold[U](initial: U, reducer: (U, T) -> U): U ->
         fold_iterator(collection.iterator(), initial, reducer).
 }.
-
-/**
- * Maps iterator values into a list.
- *
- * Input: one `Iterator[T]` and a callback from `T` to `U`.
- * Output: a `List[U]` containing one transformed value for each yielded item.
- * Transformation: recursively consumes explicit iterator state and constructs a
- * persistent result list without relying on platform-native iterator protocols.
- */
-map_iterator[T, U](iterator: Iterator[T], cb: (T) -> U): List[U] ->
-    case Iterator.next(iterator) {
-        Some({value: value, next: next}) -> [cb(value) | map_iterator(next, cb)];
-        None -> []
-    }.
 
 /**
  * Filters iterator values into a list.

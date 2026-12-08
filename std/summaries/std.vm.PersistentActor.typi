@@ -438,7 +438,7 @@ pub (actor: ActorId) timer_checkpoint(name: String, deadline_millis: Int): Timer
 /// compile time.
 
 pub trait Persistable[T] {
-    persist(value: T): T.
+    (value: T) persist(): T.
 }.
 
 pub impl Persistable[T] for T {

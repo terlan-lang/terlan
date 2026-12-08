@@ -126,13 +126,13 @@ pub (mut set: Set[T]) clear(): Unit ->
  */
 pub trait ToSet[Source, T] {
     @pure
-    to_set(values: Source): std.collections.Set[T].
+    (values: Source) to_set(): std.collections.Set[T].
 }.
 
 /**
  * Enables `to_set()` chaining on a portable list.
  */
 pub impl ToSet[List[T], T] for List[T] {
-    to_set(values: List[T]): Set[T] ->
+    (values: List[T]) to_set(): Set[T] ->
         from_list(values).
 }.

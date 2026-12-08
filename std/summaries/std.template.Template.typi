@@ -58,7 +58,7 @@ pub trusted(value: String): Html.
 /// Enables receiver-oriented composition for a list of trusted fragments.
 
 pub trait JoinHtml[Source] {
-    join(fragments: Source): Html.
+    (fragments: Source) join(): Html.
 }.
 
 pub impl JoinHtml[std.collections.List[Html]] for std.collections.List[Html] {

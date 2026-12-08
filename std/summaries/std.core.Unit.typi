@@ -66,8 +66,8 @@ pub (_left: Unit) equal(_right: Unit): Bool.
 /// Input: one `String` value.
 /// Output: `Option[Unit]`, where `"unit"` returns `Some(Unit)` and any other
 /// string returns `None`.
-/// Transformation: recognizes only the canonical spelling used by
-/// `std.core.String.Parse[Unit]` and rejects all other strings.
+/// Transformation: recognizes only the canonical Unit spelling and rejects all
+/// other strings.
 ///
 /// ```terlan
 /// module unit_from_string_example.

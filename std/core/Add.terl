@@ -16,7 +16,7 @@ module std.core.Add.
  * concatenation.
  */
 pub trait Add[Left, Right, Result] {
-    add(left: Left, right: Right): Result.
+    (left: Left) add(right: Right): Result.
 }.
 
 /**
@@ -28,7 +28,7 @@ pub trait Add[Left, Right, Result] {
  * arithmetic.
  */
 pub impl Add[Int, Int, Int] for Int {
-    add(left: Int, right: Int): Int ->
+    (left: Int) add(right: Int): Int ->
         left + right.
 }.
 
@@ -41,7 +41,7 @@ pub impl Add[Int, Int, Int] for Int {
  * arithmetic.
  */
 pub impl Add[Float, Float, Float] for Float {
-    add(left: Float, right: Float): Float ->
+    (left: Float) add(right: Float): Float ->
         left + right.
 }.
 
@@ -54,6 +54,6 @@ pub impl Add[Float, Float, Float] for Float {
  * method.
  */
 pub impl Add[String, String, String] for String {
-    add(left: String, right: String): String ->
+    (left: String) add(right: String): String ->
         left.append(right).
 }.

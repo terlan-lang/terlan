@@ -134,8 +134,8 @@ pub (value: Comparison) to_string(): String ->
  * Input: one `String` value.
  * Output: `Option[Comparison]`, where `"lt"`, `"eq"`, and `"gt"` return their
  * corresponding comparison values and any other string returns `None`.
- * Transformation: recognizes only the canonical spellings used by
- * `std.core.String.Parse[Comparison]` and rejects all other strings.
+ * Transformation: recognizes only the canonical comparison spellings and
+ * rejects all other strings.
  *
  * ```terlan
  * module comparison_from_string_example.
@@ -176,7 +176,7 @@ pub from_string(value: String): Option[Comparison] ->
  * ```
  */
 pub trait Ordering[T] {
-    compare(left: T, right: T): Comparison.
+    (left: T) compare(right: T): Comparison.
 }.
 
 /**
@@ -187,7 +187,7 @@ pub trait Ordering[T] {
  * Transformation: compares the inputs without changing either value.
  */
 pub impl Ordering[Bool] for Bool {
-    compare(left: Bool, right: Bool): Comparison ->
+    (left: Bool) compare(right: Bool): Comparison ->
         case left == right {
             true -> Eq;
             false ->
@@ -206,7 +206,7 @@ pub impl Ordering[Bool] for Bool {
  * Transformation: compares the inputs without changing either value.
  */
 pub impl Ordering[Int] for Int {
-    compare(left: Int, right: Int): Comparison ->
+    (left: Int) compare(right: Int): Comparison ->
         case left == right {
             true -> Eq;
             false ->
@@ -225,7 +225,7 @@ pub impl Ordering[Int] for Int {
  * Transformation: compares the inputs without changing either value.
  */
 pub impl Ordering[Float] for Float {
-    compare(left: Float, right: Float): Comparison ->
+    (left: Float) compare(right: Float): Comparison ->
         case left == right {
             true -> Eq;
             false ->
@@ -244,7 +244,7 @@ pub impl Ordering[Float] for Float {
  * Transformation: compares the inputs without changing either value.
  */
 pub impl Ordering[String] for String {
-    compare(left: String, right: String): Comparison ->
+    (left: String) compare(right: String): Comparison ->
         case left == right {
             true -> Eq;
             false ->
@@ -264,7 +264,7 @@ pub impl Ordering[String] for String {
  * `Ordering[Unit]` trait without inspecting either input.
  */
 pub impl Ordering[Unit] for Unit {
-    compare(_left: Unit, _right: Unit): Comparison ->
+    (_left: Unit) compare(_right: Unit): Comparison ->
         Eq.
 }.
 
@@ -278,7 +278,7 @@ pub impl Ordering[Unit] for Unit {
  * `std.core.Ordering[Comparison]`.
  */
 pub impl Ordering[Comparison] for Comparison {
-    compare(left: Comparison, right: Comparison): Comparison ->
+    (left: Comparison) compare(right: Comparison): Comparison ->
         case left == right {
             true -> Eq;
             false ->

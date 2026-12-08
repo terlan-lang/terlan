@@ -106,7 +106,7 @@ ImplementsClause ::= "implements" TraitRef { "," TraitRef } .
 
 ConstructorDecl ::= [ "pub" ] "constructor" TypeName [ TypeParams ] "{" ConstructorClause { ";" ConstructorClause } "}" .
 FunctionDecl ::= [ "pub" ] [ "macro" ] ( TypedFunction | ClauseFunction ) .
-TraitDecl ::= [ "pub" ] "trait" TypeName [ TypeParams ] [ "extends" TraitRef { "," TraitRef } ] "{" { TraitMember } "}" .
+TraitDecl ::= [ "pub" ] "trait" TypeName [ TypeParams ] [ "extends" TraitRef { "," TraitRef } ] "{" [ TraitMember { "." TraitMember } [ "." ] ] "}" .
 TraitMember ::= TraitMethodDecl | TraitConstDecl .
 TraitConstDecl ::= "const" ConstName ":" TypeExpr [ "=" Expr ] "." .
 TraitImplDecl ::= [ "pub" ] "impl" TraitImplRef "for" TypeExpr "{" { TraitImplMember } "}" .
@@ -225,7 +225,7 @@ StructuralParameterPattern
 TypedFunction ::= LowerIdent [ TypeParams ] "(" [ ParamList ] ")" [ ConstraintList ] ":" TypeExpr [ "->" Expr ] .
 ClauseFunction ::= LowerIdent [ TypeParams ] "(" [ PatternList ] ")" [ "where" Expr ] "->" Expr { ";" LowerIdent "(" [ PatternList ] ")" [ "where" Expr ] "->" Expr } .
 PatternList ::= Pattern { "," Pattern } [ "," ] .
-TraitMethodDecl ::= LowerIdent [ TypeParams ] "(" [ ParamList ] ")" [ ConstraintList ] ":" TypeExpr [ "->" Expr ] .
+TraitMethodDecl ::= Receiver LowerIdent [ TypeParams ] "(" [ ParamList ] ")" [ ConstraintList ] ":" TypeExpr [ "->" Expr ] .
 TraitImplMethod ::= LowerIdent [ TypeParams ] "(" [ ParamList ] ")" [ ConstraintList ] ":" TypeExpr "->" Expr .
 TraitRef ::= AppliedTypeRef .
 AppliedTypeRef ::= TypeRef [ TypeArgs ] .

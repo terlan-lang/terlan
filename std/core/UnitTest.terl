@@ -12,7 +12,7 @@ pub value(): Unit ->
     Unit.
 
 pub ordering_compare(left: Unit, right: Unit): Comparison ->
-    Ordering.compare(left, right).
+    left.compare(right).
 
 @test
 pub unit_value_matches_unit(): Bool ->

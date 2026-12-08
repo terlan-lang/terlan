@@ -82,7 +82,7 @@ pub (object: Object[V]) size(): Int.
 
 pub trait ToObject[Source, V] {
     @pure
-    to_object(values: Source): Object[V].
+    (values: Source) to_object(): Object[V].
 }.
 
 pub impl ToObject[std.collections.List[{String, V}], V] for std.collections.List[{String, V}] {

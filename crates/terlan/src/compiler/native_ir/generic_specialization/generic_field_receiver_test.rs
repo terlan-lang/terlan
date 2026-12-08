@@ -58,7 +58,7 @@ fn let_bound_trait_result_remains_a_value_in_generic_constructor() {
 module receiver_result.Check.
 import receiver_result.Contract.{ObservationContract}.
 import receiver_result.Observation.{Observation}.
-import receiver_result.State.{State, observed_at}.
+import receiver_result.State.{State}.
 import receiver_result.Timestamp.{Timestamp, value}.
 
 pub start[ObservationValue, StrategyState, ExecutionState](
@@ -66,19 +66,19 @@ pub start[ObservationValue, StrategyState, ExecutionState](
     strategy_state: StrategyState,
     execution_state: ExecutionState,
 )[ObservationContract[ObservationValue]]: State[StrategyState, ExecutionState] ->
-    let observed_at = ObservationContract.observed_at(first);
+    let observed_at = first.observed_at();
     State(strategy_state, execution_state, observed_at).
 
 pub check(): Bool ->
     let observation = Observation(Timestamp(42));
     let direct = observation.observed_at();
-    start(observation, 7, 9).observed_at().value() == direct.value().
+    start(observation, 7, 9).timestamp().value() == direct.value().
 "#,
         r#"
 module receiver_result.Contract.
 import type receiver_result.Timestamp.{Timestamp}.
 pub trait ObservationContract[ObservationValue] {
-    observed_at(observation: ObservationValue): Timestamp.
+    (observation: ObservationValue) observed_at(): Timestamp.
 }.
 "#,
         r#"
@@ -121,7 +121,7 @@ pub constructor State[StrategyState, ExecutionState] {
             observed_at: observed_at,
         }
 }.
-pub (state: State[StrategyState, ExecutionState]) observed_at(): Timestamp ->
+pub (state: State[StrategyState, ExecutionState]) timestamp(): Timestamp ->
     state.observed_at.
 "#,
     ]);

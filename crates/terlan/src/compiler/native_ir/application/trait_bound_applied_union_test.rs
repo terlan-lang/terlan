@@ -17,7 +17,7 @@ handle_with[Handler, Message, Output, Failure](
     handler: Handler,
     message: Message,
 )[MessageHandler[Handler, Message, Output, Failure]]: Result[Output, Failure] ->
-    MessageHandler.handle(handler, message).
+    handler.handle(message).
 pub check(): Bool ->
     handle_with(Handler(10), Open[String]("abc")) == Ok(13)
         and handle_with(Handler(10), Close[String]()) == Ok(10).
@@ -26,7 +26,7 @@ pub check(): Bool ->
 module applied_union.MessageHandler.
 import type std.core.Result.{Result}.
 pub trait MessageHandler[Handler, Message, Output, Failure] {
-    handle(handler: Handler, message: Message): Result[Output, Failure].
+    (handler: Handler) handle(message: Message): Result[Output, Failure].
 }.
 "#,
         r#"
@@ -79,7 +79,7 @@ handle_with[Handler, Message, Output, Failure](
     handler: Handler,
     message: Message,
 )[MessageHandler[Handler, Message, Output, Failure]]: Result[Output, Failure] ->
-    MessageHandler.handle(handler, message).
+    handler.handle(message).
 pub check(): Bool ->
     (when {
         Ok(first_transition) <- handle_with(First(1), Open[String]("first"));
@@ -98,7 +98,7 @@ pub check(): Bool ->
 module chained_handler.MessageHandler.
 import type std.core.Result.{Result}.
 pub trait MessageHandler[Handler, Message, Output, Failure] {
-    handle(handler: Handler, message: Message): Result[Output, Failure].
+    (handler: Handler) handle(message: Message): Result[Output, Failure].
 }.
 "#,
         r#"

@@ -22,11 +22,11 @@ pub struct Page[T => {title: String}] {
 pub type Titled[T => {title: String}] = T.
 
 pub trait Render[T] {
-    render(value: T): String.
+    (value: T) render(): String.
 }.
 
 pub impl Render[T => {title: String}] for T {
-    render(value: T): String ->
+    (value: T) render(): String ->
         value.title.
 }.
 
@@ -70,4 +70,4 @@ pub type_alias_structural_implication_executes_on_vm(): Bool ->
 
 @test
 pub generic_impl_structural_implication_executes_on_vm(): Bool ->
-    Render.render(Profile {title: "Rendered"}) == "Rendered".
+    Profile {title: "Rendered"}.render() == "Rendered".

@@ -25,7 +25,7 @@ pub type Credit =
 /// before they are admitted as runtime-supervised adapters.
 
 pub trait Backpressure[P] {
-    available(process: P): Credit.
-    release(process: P, credits: Credit): Unit.
-    request(process: P, credits: Credit): Unit.
+    (process: P) available(): Credit.
+    (process: P) release(credits: Credit): Unit.
+    (process: P) request(credits: Credit): Unit.
 }.

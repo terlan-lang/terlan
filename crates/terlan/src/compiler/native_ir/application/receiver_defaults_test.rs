@@ -91,7 +91,7 @@ import type app.Builder.{Builder}.
 import type app.Pair.{Pair}.
 import type std.core.Option.{Option}.
 build_with[M, First, Second](model: M)[Builder[M, First, Second]]: Option[Pair[First, Second]] ->
-    Builder.build(model).
+    model.build().
 same[T](left: T, right: T): Bool -> left == right.
 pub check(): Bool ->
     when { Some(pair) <- build_with(Model()) } else { _ -> false };
@@ -111,7 +111,7 @@ module app.Builder.
 import type app.Pair.{Pair}.
 import type std.core.Option.{Option}.
 pub trait Builder[Model, First, Second] {
-    build(model: Model): Option[Pair[First, Second]].
+    (model: Model) build(): Option[Pair[First, Second]].
 }.
 "#,
         r#"

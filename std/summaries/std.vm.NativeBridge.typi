@@ -67,10 +67,10 @@ pub (mut bridge: NativeBridge[Resource]) stop[Resource](): Unit.
 /// traits.
 
 pub trait NativeBridgeRuntime[Resource, Command, Reply] extends std.vm.Supervisor.Supervised[NativeBridge[Resource]], std.vm.Backpressure[NativeBridge[Resource]], std.vm.Message.MessageCodec[Command], std.vm.Message.MessageCodec[Reply], NativeTransfer[Resource], NativeTransfer[Command], NativeTransfer[Reply] {
-    call(bridge: NativeBridge[Resource], command: Command): Result[Reply, std.core.Error].
-    dispose(bridge: NativeBridge[Resource]): Unit.
-    start(resource: Resource): Result[NativeBridge[Resource], std.core.Error].
-    stop(bridge: NativeBridge[Resource]): Unit.
+    (bridge: NativeBridge[Resource]) call(command: Command): Result[Reply, std.core.Error].
+    (bridge: NativeBridge[Resource]) dispose(): Unit.
+    (resource: Resource) start(): Result[NativeBridge[Resource], std.core.Error].
+    (bridge: NativeBridge[Resource]) stop(): Unit.
 }.
 
 /// NativeTransfer marks values that may cross the VM native bridge boundary.
@@ -82,7 +82,7 @@ pub trait NativeBridgeRuntime[Resource, Command, Reply] extends std.vm.Superviso
 /// to prohibit native transfer at compile time.
 
 pub trait NativeTransfer[T] {
-    transfer(value: T): T.
+    (value: T) transfer(): T.
 }.
 
 pub impl NativeTransfer[T] for T {

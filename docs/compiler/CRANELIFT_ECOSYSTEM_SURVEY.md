@@ -192,7 +192,7 @@ Terlan also supports higher-kinded type parameters. `F[_]` binds a unary type
 constructor, `F[_, _]` binds a binary constructor, and signatures may apply
 those constructors as `F[A]` or `F[A, E]`. The compiler preserves kind arity
 through interfaces, checks constructor applications during trait resolution,
-and uses the feature for standard `Functor`, `Applicative`, and `Monad`
+and uses the feature for standard `Functor`, `Apply`, and `Monad`
 contracts. Raven documents first-order generic parameters on functions,
 structs, enums, and implementations, but no syntax for abstracting over a type
 constructor. Terlan does not yet provide type lambdas or partial type

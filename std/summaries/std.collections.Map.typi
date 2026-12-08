@@ -118,7 +118,7 @@ pub (map: Map[K, V]) take[K, V](key: K): {std.core.Option[V], Map[K, V]}.
 
 pub trait ToMap[Source, K, V] {
     @pure
-    to_map(values: Source): Map[K, V].
+    (values: Source) to_map(): Map[K, V].
 }.
 
 pub impl ToMap[std.collections.List[{K, V}], K, V] for std.collections.List[{K, V}] {

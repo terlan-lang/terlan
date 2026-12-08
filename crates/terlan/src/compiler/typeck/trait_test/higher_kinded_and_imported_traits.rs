@@ -10,8 +10,8 @@ import std.collections.List.
 import std.core.Functional.{Functor, Monad}.
 increment(value: Int): Int -> value + 1.
 duplicate(value: Int): List[Int] -> [value, value].
-pub mapped(values: List[Int]): List[Int] -> Functor[List].map(values, increment).
-pub flattened(values: List[Int]): List[Int] -> Monad[List].flat_map(values, duplicate).
+pub mapped(values: List[Int]): List[Int] -> values.map(increment).
+pub flattened(values: List[Int]): List[Int] -> values.flat_map(duplicate).
 "#,
     )
     .expect("parse imported List trait calls");
@@ -26,7 +26,7 @@ pub flattened(values: List[Int]): List[Int] -> Monad[List].flat_map(values, dupl
 /// Calls with identical value arguments but different explicit targets cannot
 /// share a trait-dispatch cache entry.
 #[test]
-fn explicit_trait_targets_are_part_of_dispatch_cache_identity() {
+fn interfaces_are_not_callable_for_associated_methods() {
     let diagnostics = check_syntax_output(
         r#"
 module explicit_trait_cache.
@@ -37,7 +37,16 @@ pub integer(): Int -> Default[Int].value().
 pub boolean(): Bool -> Default[Bool].value().
 "#,
     );
-    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic
+                .message
+                .contains("trait `Default` is not callable"))
+            .count(),
+        2,
+        "{diagnostics:#?}"
+    );
 }
 
 /// Verifies local trait impl dispatch works for imported HKT constructors.
@@ -74,11 +83,11 @@ import provider_map.{Map, new}.\n\
 import type provider_map.Map.\n\
 \n\
 pub trait SecondMap[F[_, _]] {\n\
-    map[K, V, U](value: F[K, V], f: (V) -> U): F[K, U].\n\
+    (value: F[K, V]) map[K, V, U](f: (V) -> U): F[K, U].\n\
 }.\n\
 \n\
 pub impl SecondMap[Map] for Map {\n\
-    map(value: Map[K, V], f: (V) -> U): Map[K, U] ->\n\
+    (value: Map[K, V]) map(f: (V) -> U): Map[K, U] ->\n\
         new().\n\
 }.\n\
 \n\
@@ -86,7 +95,7 @@ pub inc(value: Int): Int ->\n\
     value + 1.\n\
 \n\
 pub demo(value: Map[Binary, Int]): Map[Binary, Int] ->\n\
-    SecondMap[Map].map(value, inc).\n\
+    value.map(inc).\n\
 ",
         interface_source,
     );
@@ -101,7 +110,7 @@ pub demo(value: Map[Binary, Int]): Map[Binary, Int] ->\n\
 /// Verifies HKT trait inheritance supports monadic abstractions.
 ///
 /// Inputs:
-/// - `Functor`, `Applicative`, and `Monad` traits parameterized by a unary
+/// - `Functor`, `Apply`, and `Monad` traits parameterized by a unary
 ///   type constructor.
 /// - An `Option` implementation of `Monad`.
 /// - A `Monad.flat_map` call from source.
@@ -124,29 +133,25 @@ pub type Some[T] = {Atom[\"some\"], value: T}.\n\
 pub type Option[T] = None | Some[T].\n\
 \n\
 pub trait Functor[F[_]] {\n\
-    map[A, B](value: F[A], f: (A) -> B): F[B].\n\
+    (value: F[A]) map[A, B](f: (A) -> B): F[B].\n\
 }.\n\
 \n\
-pub trait Applicative[F[_]] extends Functor[F] {\n\
-    pure[A](value: A): F[A].\n\
-    apply[A, B](f: F[(A) -> B], value: F[A]): F[B].\n\
+pub trait Apply[F[_]] extends Functor[F] {\n\
+    (f: F[(A) -> B]) apply[A, B](value: F[A]): F[B].\n\
 }.\n\
 \n\
-pub trait Monad[F[_]] extends Applicative[F] {\n\
-    flat_map[A, B](value: F[A], f: (A) -> F[B]): F[B].\n\
+pub trait Monad[F[_]] extends Apply[F] {\n\
+    (value: F[A]) flat_map[A, B](f: (A) -> F[B]): F[B].\n\
 }.\n\
 \n\
 pub impl Monad[Option] for Option {\n\
-    map(value: Option[A], f: (A) -> B): Option[B] ->\n\
+    (value: Option[A]) map(f: (A) -> B): Option[B] ->\n\
         case value {\n\
             None -> None;\n\
             Some(x) -> Some(f(x))\n\
         }.\n\
 \n\
-    pure(value: A): Option[A] ->\n\
-        Some(value).\n\
-\n\
-    apply(f: Option[(A) -> B], value: Option[A]): Option[B] ->\n\
+    (f: Option[(A) -> B]) apply(value: Option[A]): Option[B] ->\n\
         case f {\n\
             None -> None;\n\
             Some(unwrapped) ->\n\
@@ -156,7 +161,7 @@ pub impl Monad[Option] for Option {\n\
                 }\n\
         }.\n\
 \n\
-    flat_map(value: Option[A], f: (A) -> Option[B]): Option[B] ->\n\
+    (value: Option[A]) flat_map(f: (A) -> Option[B]): Option[B] ->\n\
         case value {\n\
             None -> None;\n\
             Some(x) -> f(x)\n\
@@ -167,7 +172,7 @@ pub positive(value: Int): Option[Int] ->\n\
     Some(value).\n\
 \n\
 pub demo(value: Option[Int]): Option[Int] ->\n\
-    Monad.flat_map(value, positive).\n\
+    value.flat_map(positive).\n\
 ",
     );
 
@@ -184,7 +189,7 @@ pub(super) fn syntax_output_rejects_explicit_trait_impl_method_call_without_impl
         "\
 module explicit_trait_impl_dispatch_missing.\n\
 pub trait Identity[T] {\n\
-    id(value: T): T.\n\
+    (value: T) id(): T.\n\
 }.\n\
 \n\
 pub struct ExternalUser {\n\
@@ -192,7 +197,7 @@ pub struct ExternalUser {\n\
 }.\n\
 \n\
 pub roundtrip(value: ExternalUser): ExternalUser ->\n\
-    Identity.id(value).\n\
+    value.id().\n\
 ",
     );
 
@@ -211,7 +216,7 @@ pub(super) fn syntax_output_implements_trait_methods_are_synthesized_for_calls()
         "\
 module implements_trait_calls.
 pub trait Show[A] {
-    show(value: A): Binary.
+    (value: A) show(): Binary.
 }.
 
 pub struct User implements Show[User] {
@@ -222,7 +227,7 @@ pub (user: User) show(): Binary ->
     \"user\".
 
 pub describe(value: User): Binary ->
-    Show.show(value).
+    value.show().
 ",
     );
 
@@ -244,11 +249,11 @@ module imported_trait_impl_aliases.\n\
 import type provider_box.{Box}.\n\
 \n\
 pub trait Visit[C, T] {\n\
-    visit(collection: C, callback: (T) -> Box[T]): Box[T].\n\
+    (collection: C) visit(callback: (T) -> Box[T]): Box[T].\n\
 }.\n\
 \n\
 pub impl Visit[provider_box.Box[T], T] for provider_box.Box[T] {\n\
-    visit(collection: Box[T], callback: (T) -> Box[T]): Box[T] ->\n\
+    (collection: Box[T]) visit(callback: (T) -> Box[T]): Box[T] ->\n\
         collection.\n\
 }.\n\
 ",
@@ -268,7 +273,7 @@ module negative_trait_impl_resolved.\n\
 pub opaque type SecretKey.\n\
 \n\
 pub trait JsonEncode[T] {\n\
-    encode(value: T): String.\n\
+    (value: T) encode(): String.\n\
 }.\n\
 \n\
 pub impl not JsonEncode[SecretKey].\n\
@@ -285,7 +290,7 @@ pub(super) fn syntax_output_accepts_nested_negative_trait_impl_target() {
         "module nested_negative_target.\n\
 pub opaque type SecretKey.\n\
 pub opaque type Box[T].\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 pub impl not JsonEncode[Box[SecretKey]].\n",
     );
 
@@ -316,7 +321,7 @@ pub(super) fn syntax_output_rejects_unknown_negative_trait_impl_target() {
     let diagnostics = check_syntax_output(
         "module negative_unknown_target.\n\
 pub opaque type Box[T].\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 pub impl not JsonEncode[Box[Missing]].\n",
     );
 
@@ -334,7 +339,7 @@ pub(super) fn syntax_output_accepts_imported_negative_trait_impl_target() {
     let diagnostics = check_syntax_output_with_interface(
         "module imported_negative_target.\n\
 import negative_provider.{SecretKey}.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 pub impl not JsonEncode[SecretKey].\n",
         "module negative_provider.\n\
 pub opaque type SecretKey.\n\
@@ -351,11 +356,11 @@ pub(super) fn syntax_output_rejects_positive_impl_conflicting_with_imported_nega
         "module imported_negative_conflict.\n\
 import negative_provider.{JsonEncode, SecretKey}.\n\
 pub impl JsonEncode[SecretKey] for SecretKey {\n\
-    encode(value: SecretKey): String -> \"secret\".\n\
+    (value: SecretKey) encode(): String -> \"secret\".\n\
 }.\n",
         "module negative_provider.\n\
 pub opaque type SecretKey.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 pub impl not JsonEncode[SecretKey].\n",
     );
 
@@ -374,11 +379,11 @@ pub(super) fn syntax_output_accepts_positive_impl_when_imported_negative_impl_is
         "module private_negative_isolation.\n\
 import negative_provider.{JsonEncode, SecretKey}.\n\
 pub impl JsonEncode[SecretKey] for SecretKey {\n\
-    encode(value: SecretKey): String -> \"secret\".\n\
+    (value: SecretKey) encode(): String -> \"secret\".\n\
 }.\n",
         "module negative_provider.\n\
 pub opaque type SecretKey.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 impl not JsonEncode[SecretKey].\n",
     );
 
@@ -394,9 +399,9 @@ import positive_provider.{JsonEncode, SecretKey}.\n\
 pub impl not JsonEncode[SecretKey].\n",
         "module positive_provider.\n\
 pub opaque type SecretKey.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 pub impl JsonEncode[SecretKey] for SecretKey {\n\
-    encode(value: SecretKey): String.\n\
+    (value: SecretKey) encode(): String.\n\
 }.\n",
     );
 
@@ -414,10 +419,10 @@ pub(super) fn syntax_output_rejects_method_dispatch_from_imported_negative_impl(
     let diagnostics = check_syntax_output_with_interface(
         "module imported_negative_dispatch.\n\
 import negative_provider.{JsonEncode, SecretKey}.\n\
-pub encode(value: SecretKey): String -> JsonEncode.encode(value).\n",
+pub encode(value: SecretKey): String -> value.encode().\n",
         "module negative_provider.\n\
 pub opaque type SecretKey.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 pub impl not JsonEncode[SecretKey].\n",
     );
 
@@ -436,7 +441,7 @@ pub(super) fn syntax_output_rejects_non_unary_negative_trait_impl() {
     let diagnostics = check_syntax_output(
         "module negative_trait_arity.\n\
 pub opaque type SecretKey.\n\
-pub trait Convert[From, To] { convert(value: From): To. }.\n\
+pub trait Convert[From, To] { (value: From) convert(): To. }.\n\
 pub impl not Convert[SecretKey].\n",
     );
 
@@ -454,7 +459,7 @@ pub(super) fn syntax_output_rejects_duplicate_negative_trait_impl() {
     let diagnostics = check_syntax_output(
         "module duplicate_negative_trait.\n\
 pub opaque type SecretKey.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 pub impl not JsonEncode[SecretKey].\n\
 pub impl not JsonEncode[SecretKey].\n",
     );
@@ -473,9 +478,9 @@ pub(super) fn syntax_output_rejects_positive_negative_trait_impl_conflict() {
     let diagnostics = check_syntax_output(
         "module conflicting_negative_trait.\n\
 pub opaque type SecretKey.\n\
-pub trait JsonEncode[T] { encode(value: T): String. }.\n\
+pub trait JsonEncode[T] { (value: T) encode(): String. }.\n\
 pub impl JsonEncode[SecretKey] for SecretKey {\n\
-    encode(value: SecretKey): String -> \"secret\".\n\
+    (value: SecretKey) encode(): String -> \"secret\".\n\
 }.\n\
 pub impl not JsonEncode[SecretKey].\n",
     );
@@ -502,7 +507,7 @@ pub generic[V](values: List[{String, V}]): Table[String, V] -> values.to_table()
         r#"module conversion.Entries.
 pub opaque type Table[K, V].
 pub trait ToTable[Source, K, V] {
-    to_table(values: Source): Table[K, V].
+    (values: Source) to_table(): Table[K, V].
 }.
 pub impl ToTable[List[{K, V}], K, V] for List[{K, V}] {}.
 "#,
@@ -540,7 +545,7 @@ pub (holder: Holder) convert[State](state: State): State -> state.
         r#"module collision.MethodProvider.
 pub opaque type State.
 pub trait Convert[Owner] {
-    convert[State](owner: Owner, state: State): State.
+    (owner: Owner) convert[State](state: State): State.
 }.
 "#,
     );
