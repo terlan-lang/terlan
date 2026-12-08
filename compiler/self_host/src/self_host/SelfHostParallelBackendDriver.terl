@@ -77,12 +77,12 @@ pub constructor BackendWorkerReply {
 }.
 
 pub impl ActorMessage[BackendWorkerCommand] for BackendWorkerCommand {
-    message(value: BackendWorkerCommand): BackendWorkerCommand ->
+    (value: BackendWorkerCommand) message(): BackendWorkerCommand ->
         value.
 }.
 
 pub impl ActorMessage[BackendWorkerReply] for BackendWorkerReply {
-    message(value: BackendWorkerReply): BackendWorkerReply ->
+    (value: BackendWorkerReply) message(): BackendWorkerReply ->
         value.
 }.
 
