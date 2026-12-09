@@ -393,7 +393,7 @@ pub non_negative(X: Int): Bool ->
 /// - Test passes when parsing rejects the source.
 ///
 /// Transformation:
-/// - Exercises the recursive-descent parser after the canonical EBNF
+/// - Exercises the generated LALRPOP parser after the canonical EBNF
 ///   removed `>=>` from `CmpOp`.
 #[test]
 fn rejects_kleisli_compose_operator_from_canonical_syntax() {

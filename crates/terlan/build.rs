@@ -23,12 +23,13 @@ fn generate_lalrpop_parser() {
     let lockfile = Path::new("../../Cargo.lock");
     println!("cargo:rerun-if-changed={}", grammar.display());
     println!("cargo:rerun-if-changed={}", lockfile.display());
-    let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo supplies OUT_DIR"))
-        .join("compiler/syntax/terlan_lalrpop.rs");
-    let cache = env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .map(|path| path.join("terlan-lalrpop-cache"));
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo supplies OUT_DIR"));
+    let output = out_dir.join("compiler/syntax/terlan_lalrpop.rs");
+    let target_dir = env::var_os("CARGO_TARGET_DIR").map(PathBuf::from);
+    let manifest_dir = PathBuf::from(
+        env::var_os("CARGO_MANIFEST_DIR").expect("Cargo supplies CARGO_MANIFEST_DIR"),
+    );
+    let cache = lalrpop_cache::shared_root(target_dir.as_deref(), &out_dir, &manifest_dir);
     let identity = cache.as_ref().map(|_| {
         lalrpop_cache::identity(
             &fs::read(grammar).expect("read Terlan LALRPOP grammar"),

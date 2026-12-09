@@ -164,6 +164,24 @@ impl Backend {
         None
     }
 
+    /// Reports whether a range is the selected name of a document symbol.
+    ///
+    /// Receiver-style method declarations place the method name after the
+    /// receiver pattern, so line-prefix heuristics cannot classify them as
+    /// declarations. The parsed outline is the authoritative declaration
+    /// inventory for those names.
+    pub(in super::super) fn is_document_symbol_selection_range(
+        symbols: &[DocumentSymbol],
+        range: Range,
+    ) -> bool {
+        symbols.iter().any(|symbol| {
+            symbol.selection_range == range
+                || symbol.children.as_ref().is_some_and(|children| {
+                    Self::is_document_symbol_selection_range(children, range)
+                })
+        })
+    }
+
     /// Finds a named child symbol below a named parent symbol.
     ///
     /// Inputs:

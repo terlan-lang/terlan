@@ -8,6 +8,24 @@ use sha2::{Digest, Sha256};
 
 const CONTRACT: &[u8] = b"terlan-lalrpop-cache-v1\0";
 
+/// Resolves one parser cache shared by every feature and profile build.
+///
+/// Cargo omits `CARGO_TARGET_DIR` for the default workspace target directory.
+/// In that common case, `OUT_DIR` still identifies the profile's build tree;
+/// walking above `PROFILE/build/package/out` recovers the shared target root.
+pub(crate) fn shared_root(
+    cargo_target_dir: Option<&Path>,
+    out_dir: &Path,
+    manifest_dir: &Path,
+) -> Option<PathBuf> {
+    let target_dir = match cargo_target_dir {
+        Some(path) if path.is_absolute() => path.to_path_buf(),
+        Some(path) => manifest_dir.join(path),
+        None => out_dir.ancestors().nth(4)?.to_path_buf(),
+    };
+    Some(target_dir.join("terlan-lalrpop-cache"))
+}
+
 /// Identifies output by every input that can change generated parser code.
 pub(crate) fn identity(grammar: &[u8], lockfile: &[u8]) -> String {
     let mut digest = Sha256::new();

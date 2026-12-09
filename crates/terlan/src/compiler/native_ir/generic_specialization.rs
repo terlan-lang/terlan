@@ -375,6 +375,11 @@ fn rewrite_expr(
                 super::empty_list_values::coerce(argument, actual, &expected);
                 apply_contextual_argument_type(argument, &expected);
             }
+            if let Some(intrinsic) = specialized_vm_process_intrinsic(template, args, &substitution)
+            {
+                *expr = intrinsic;
+                return Ok(());
+            }
             let key = (
                 template.name.clone(),
                 argument_types
@@ -834,6 +839,32 @@ fn rewrite_expr(
         | CoreExpr::RemoteFunRef { .. } => {}
     }
     Ok(())
+}
+
+/// Converts a receiver-resolved generic VM process operation into its typed
+/// intrinsic before the source `native` placeholder can be specialized.
+fn specialized_vm_process_intrinsic(
+    template: &CoreFunction,
+    args: &[CoreExpr],
+    substitution: &HashMap<String, CoreType>,
+) -> Option<CoreExpr> {
+    let function = template.name.strip_prefix("std.vm.Process.")?;
+    let parameter = template.generic_params.first()?;
+    let value_type = substitute(
+        &CoreType::Named(parameter.clone()),
+        &template.generic_params,
+        substitution,
+    );
+    if contains_generic_parameter(&value_type, &template.generic_params) {
+        return None;
+    }
+    crate::terlan_typeck::core_intrinsic_lowering::core_typed_process_intrinsic_expr_from_core_parts(
+        "std.vm.Process",
+        function,
+        value_type,
+        args.to_vec(),
+        crate::terlan_syntax::span::Span::new(0, 0),
+    )
 }
 
 fn function_is_generic(function: &CoreFunction) -> bool {

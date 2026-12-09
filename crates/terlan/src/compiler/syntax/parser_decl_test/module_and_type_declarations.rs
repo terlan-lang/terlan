@@ -15,7 +15,7 @@ use crate::terlan_syntax::parse_tree::{
 ///   order and module identity is stored separately from declarations.
 ///
 /// Transformation:
-/// - Parses the module through the recursive-descent parser and maps each
+/// - Parses the module through the generated LALRPOP parser and maps each
 ///   declaration variant to the same inventory classes used by grammar
 ///   fixture validation.
 #[test]
@@ -351,7 +351,7 @@ pub(super) fn parses_annotation_schema_declarations() {
 ///   for later semantic/type-family validation.
 ///
 /// Transformation:
-/// - Parses the module through the recursive-descent parser and inspects
+/// - Parses the module through the generated LALRPOP parser and inspects
 ///   selected preserved `TypeExpr` text and opaque/public flags.
 ///
 /// Verifies the A0.27 type-family syntax inventory.
@@ -366,7 +366,7 @@ pub(super) fn parses_annotation_schema_declarations() {
 ///   for later semantic/type-family validation.
 ///
 /// Transformation:
-/// - Parses the module through the recursive-descent parser and inspects
+/// - Parses the module through the generated LALRPOP parser and inspects
 ///   selected preserved `TypeExpr` text and opaque/public flags.
 #[test]
 pub(super) fn formal_type_family_inventory_preserves_type_expr_text() {
@@ -489,7 +489,7 @@ pub(super) fn formal_type_family_rejects_runtime_expression_tokens() {
 ///   declarations and preserve receiver, method, and body data.
 ///
 /// Transformation:
-/// - Parses the module through the recursive-descent parser and inspects
+/// - Parses the module through the generated LALRPOP parser and inspects
 ///   the structured receiver-method parse tree used by later syntax output,
 ///   typechecking, and backend lowering.
 ///
@@ -505,7 +505,7 @@ pub(super) fn formal_type_family_rejects_runtime_expression_tokens() {
 ///   declarations and preserve receiver, method, and body data.
 ///
 /// Transformation:
-/// - Parses the module through the recursive-descent parser and inspects
+/// - Parses the module through the generated LALRPOP parser and inspects
 ///   the structured receiver-method parse tree used by later syntax output,
 ///   typechecking, and backend lowering.
 #[test]

@@ -389,7 +389,7 @@ async fn implementation_request_returns_same_document_impl_method_location() -> 
 
     write_lsp_message(
             &mut client_to_server,
-            r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/implementation-protocol.terl","languageId":"terlan","version":1,"text":"module implementation_protocol.\n\npub trait Show[T] {\n  show(value: T): String.\n}.\n\npub struct User {\n  name: String\n}.\n\npub impl Show[User] for User {\n  show(value: User): String ->\n    value.name.\n}.\n\npub caller(value: User): String ->\n  value.show().\n"}}}"#,
+            r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/implementation-protocol.terl","languageId":"terlan","version":1,"text":"module implementation_protocol.\n\npub trait Show[T] {\n  (value: T) show(): String.\n}.\n\npub struct User {\n  name: String\n}.\n\npub impl Show[User] for User {\n  (value: User) show(): String ->\n    value.name.\n}.\n\npub caller(value: User): String ->\n  value.show().\n"}}}"#,
         )
         .await?;
     let open_message = timeout(
@@ -413,8 +413,8 @@ async fn implementation_request_returns_same_document_impl_method_location() -> 
     .map_err(|_| std_io::Error::new(ErrorKind::TimedOut, "implementation response timeout"))??;
     assert!(implementation_response.contains(r#""id":2"#));
     assert!(implementation_response.contains(r#""uri":"file:///tmp/implementation-protocol.terl""#));
-    assert!(implementation_response.contains(r#""start":{"character":2,"line":11}"#));
-    assert!(implementation_response.contains(r#""end":{"character":6,"line":11}"#));
+    assert!(implementation_response.contains(r#""start":{"character":16,"line":11}"#));
+    assert!(implementation_response.contains(r#""end":{"character":20,"line":11}"#));
 
     write_lsp_message(
         &mut client_to_server,
@@ -487,7 +487,7 @@ async fn references_request_excludes_trait_and_impl_method_declarations() -> std
 
     write_lsp_message(
             &mut client_to_server,
-            r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/references-method-protocol.terl","languageId":"terlan","version":1,"text":"module references_method_protocol.\n\npub trait Show[T] {\n  show(value: T): String.\n}.\n\npub struct User {\n  name: String\n}.\n\npub impl Show[User] for User {\n  show(value: User): String ->\n    value.name.\n}.\n\npub caller(value: User): String ->\n  value.show().\n"}}}"#,
+            r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/references-method-protocol.terl","languageId":"terlan","version":1,"text":"module references_method_protocol.\n\npub trait Show[T] {\n  (value: T) show(): String.\n}.\n\npub struct User {\n  name: String\n}.\n\npub impl Show[User] for User {\n  (value: User) show(): String ->\n    value.name.\n}.\n\npub caller(value: User): String ->\n  value.show().\n"}}}"#,
         )
         .await?;
     let open_message = timeout(
@@ -515,8 +515,8 @@ async fn references_request_excludes_trait_and_impl_method_declarations() -> std
     .map_err(|_| std_io::Error::new(ErrorKind::TimedOut, "references response timeout"))??;
     assert!(references_response.contains(r#""id":2"#));
     assert!(references_response.contains(r#""uri":"file:///tmp/references-method-protocol.terl""#));
-    assert!(!references_response.contains(r#""start":{"character":2,"line":3}"#));
-    assert!(!references_response.contains(r#""start":{"character":2,"line":11}"#));
+    assert!(!references_response.contains(r#""start":{"character":13,"line":3}"#));
+    assert!(!references_response.contains(r#""start":{"character":16,"line":11}"#));
     assert!(references_response.contains(r#""start":{"character":8,"line":16}"#));
     assert!(references_response.contains(r#""end":{"character":12,"line":16}"#));
 

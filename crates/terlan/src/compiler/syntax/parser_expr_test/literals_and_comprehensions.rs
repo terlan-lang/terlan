@@ -11,7 +11,7 @@ use crate::terlan_syntax::{parse_module, parse_terlan_expr};
 /// - Test passes when the parsed expression carries `BinaryOp::Rem`.
 ///
 /// Transformation:
-/// - Parses one expression through the recursive-descent parser and
+/// - Parses one expression through the generated LALRPOP parser and
 ///   inspects the binary operator identity preserved for syntax-output and
 ///   backend lowering.
 ///
@@ -25,7 +25,7 @@ use crate::terlan_syntax::{parse_module, parse_terlan_expr};
 /// - Test passes when the parsed expression carries `BinaryOp::Rem`.
 ///
 /// Transformation:
-/// - Parses one expression through the recursive-descent parser and
+/// - Parses one expression through the generated LALRPOP parser and
 ///   inspects the binary operator identity preserved for syntax-output and
 ///   backend lowering.
 #[test]
@@ -304,7 +304,7 @@ pub(super) fn formal_list_comprehension_rejects_where_filter_spelling() {
 ///   variant.
 ///
 /// Transformation:
-/// - Parses each expression through the recursive-descent parser and
+/// - Parses each expression through the generated LALRPOP parser and
 ///   inspects the collection-specific parse tree shape.
 ///
 /// Verifies collection expressions accepted by the A0.24 syntax baseline.
@@ -318,7 +318,7 @@ pub(super) fn formal_list_comprehension_rejects_where_filter_spelling() {
 ///   variant.
 ///
 /// Transformation:
-/// - Parses each expression through the recursive-descent parser and
+/// - Parses each expression through the generated LALRPOP parser and
 ///   inspects the collection-specific parse tree shape.
 #[test]
 pub(super) fn formal_collection_exprs_preserve_ast_shapes() {
@@ -470,7 +470,7 @@ pub(super) fn formal_try_expr_parses_after_clause() {
 ///   on its first clause.
 ///
 /// Transformation:
-/// - Parses a module through the recursive-descent parser, locates the
+/// - Parses a module through the generated LALRPOP parser, locates the
 ///   function bodies, and inspects the keyword-expression clause guards.
 ///
 /// Verifies guarded clauses in keyword expressions.
@@ -483,7 +483,7 @@ pub(super) fn formal_try_expr_parses_after_clause() {
 ///   on its first clause.
 ///
 /// Transformation:
-/// - Parses a module through the recursive-descent parser, locates the
+/// - Parses a module through the generated LALRPOP parser, locates the
 ///   function bodies, and inspects the keyword-expression clause guards.
 #[test]
 pub(super) fn formal_keyword_exprs_preserve_clause_guards() {
@@ -575,7 +575,7 @@ pub(super) fn formal_keyword_exprs_reject_when_clause_guards() {
 /// - Test passes when parsing preserves `Expr::Quote(Expr::Unquote(_))`.
 ///
 /// Transformation:
-/// - Parses one expression through the recursive-descent parser and checks
+/// - Parses one expression through the generated LALRPOP parser and checks
 ///   the exact nested keyword-expression parse tree shape.
 ///
 /// Verifies quote and unquote participate in formal keyword-expression
@@ -588,7 +588,7 @@ pub(super) fn formal_keyword_exprs_reject_when_clause_guards() {
 /// - Test passes when parsing preserves `Expr::Quote(Expr::Unquote(_))`.
 ///
 /// Transformation:
-/// - Parses one expression through the recursive-descent parser and checks
+/// - Parses one expression through the generated LALRPOP parser and checks
 ///   the exact nested keyword-expression parse tree shape.
 #[test]
 pub(super) fn formal_quote_unquote_exprs_parse_as_keyword_expressions() {

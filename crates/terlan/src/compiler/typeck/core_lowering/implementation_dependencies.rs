@@ -11,7 +11,10 @@ use super::{
 /// Interface visibility alone supplies no executable body. Record dependencies
 /// from checked interface metadata without a standard-module dispatch table.
 pub(super) fn retain(core: &mut CoreModule, resolved: &ResolvedModule) {
-    let mut providers = BTreeSet::new();
+    let mut providers =
+        crate::terlan_typeck::checked_receiver_calls::selected_trait_provider_modules()
+            .into_iter()
+            .collect::<BTreeSet<_>>();
     let mut receivers = BTreeSet::new();
     let imported_modules = core
         .imports

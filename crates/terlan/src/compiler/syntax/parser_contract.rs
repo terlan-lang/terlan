@@ -287,7 +287,7 @@ pub(crate) fn contract_decl_class(declaration: &Decl) -> &'static str {
 /// Returns whether a raw placeholder kind is a formal config declaration.
 ///
 /// Inputs:
-/// - `kind`: raw declaration kind preserved by the hand-written parser.
+/// - `kind`: raw declaration kind preserved by generated-parser lowering.
 ///
 /// Output:
 /// - `true` for the source-level config declaration heads.

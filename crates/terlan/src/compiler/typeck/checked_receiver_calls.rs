@@ -40,6 +40,7 @@ impl CallSite {
 #[derive(Default)]
 pub(crate) struct ReceiverCalls {
     sites: HashMap<CallSite, Option<CapturedReceiverCall>>,
+    trait_providers: HashMap<CallSite, Option<String>>,
     host_arrays: HashMap<CallSite, Vec<(SyntaxExprOutput, Option<HostArrayArguments>)>>,
     lowered_host_arrays: Vec<HostArrayArgument>,
 }
@@ -233,6 +234,42 @@ pub(super) fn record_primitive(expr: &SyntaxExprOutput, call: Option<(ReceiverCa
         expr,
         call.map(|(call, order)| CapturedReceiverCall::Primitive(call, order)),
     );
+}
+
+/// Records the exact executable module selected for a trait receiver call.
+pub(super) fn record_trait_provider(expr: &SyntaxExprOutput, provider_module: &str) {
+    ACTIVE.with(|active| {
+        let mut active = active.borrow_mut();
+        let (Some(calls), Some(site)) = (active.as_mut(), CallSite::new(expr)) else {
+            return;
+        };
+        let provider = Some(provider_module.to_string());
+        calls
+            .trait_providers
+            .entry(site)
+            .and_modify(|previous| {
+                if *previous != provider {
+                    *previous = None;
+                }
+            })
+            .or_insert(provider);
+    });
+}
+
+/// Returns only providers selected consistently for checked trait calls.
+pub(super) fn selected_trait_provider_modules() -> Vec<String> {
+    ACTIVE.with(|active| {
+        let mut providers = active
+            .borrow()
+            .as_ref()
+            .into_iter()
+            .flat_map(|calls| calls.trait_providers.values())
+            .filter_map(Clone::clone)
+            .collect::<Vec<_>>();
+        providers.sort();
+        providers.dedup();
+        providers
+    })
 }
 
 pub(super) fn record_indexed(

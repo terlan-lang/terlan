@@ -440,9 +440,15 @@ pub(super) fn infer_syntax_receiver_method_call(
         return None;
     }
 
-    if let Some(ty) =
-        infer_trait_receiver_method_call(method, receiver_type, arg_types, ctx, subst, errors)
-    {
+    if let Some(ty) = infer_trait_receiver_method_call(
+        Some(expr),
+        method,
+        receiver_type,
+        arg_types,
+        ctx,
+        subst,
+        errors,
+    ) {
         return Some(ty);
     }
 
@@ -538,7 +544,15 @@ pub(super) fn infer_syntax_trait_receiver_method_call(
     }
     let method = callee.text.as_deref()?;
 
-    infer_trait_receiver_method_call(method, receiver_type, arg_types, ctx, subst, errors)
+    infer_trait_receiver_method_call(
+        Some(expr),
+        method,
+        receiver_type,
+        arg_types,
+        ctx,
+        subst,
+        errors,
+    )
 }
 
 fn visible_receiver_trait_names<'a>(method: &str, ctx: &'a ExprInferContext<'_>) -> Vec<&'a str> {
@@ -583,6 +597,7 @@ fn visible_receiver_trait_names<'a>(method: &str, ctx: &'a ExprInferContext<'_>)
 /// - Builds the callable argument list from the explicitly declared receiver
 ///   plus ordinary arguments and selects a matching trait implementation.
 fn infer_trait_receiver_method_call(
+    expr: Option<&SyntaxExprOutput>,
     method: &str,
     receiver_type: &Type,
     arg_types: &[Type],
@@ -599,7 +614,7 @@ fn infer_trait_receiver_method_call(
         .map(|arg| qualify_imported_named_heads(arg, ctx))
         .collect::<Vec<_>>();
 
-    let mut success = None::<(Type, HashMap<TypeVarId, Type>)>;
+    let mut success = None::<(Type, HashMap<TypeVarId, Type>, String, String, Vec<Type>)>;
     let mut matches = 0usize;
     let visible_trait_names = visible_receiver_trait_names(method, ctx);
 
@@ -658,7 +673,13 @@ fn infer_trait_receiver_method_call(
             ) {
                 matches += 1;
                 if success.is_none() {
-                    success = Some((ty, trial_subst));
+                    success = Some((
+                        ty,
+                        trial_subst,
+                        impl_candidate.provider_module.clone(),
+                        impl_candidate.dispatch_trait_name.clone(),
+                        impl_candidate.impl_type_args.clone(),
+                    ));
                 } else {
                     break;
                 }
@@ -670,7 +691,54 @@ fn infer_trait_receiver_method_call(
     }
 
     if matches == 1 {
-        if let Some((ty, inferred_subst)) = success {
+        if let Some((ty, inferred_subst, provider_module, dispatch_trait_name, impl_type_args)) =
+            success
+        {
+            if let Some(expr) = expr {
+                crate::terlan_typeck::checked_receiver_calls::record_trait_provider(
+                    expr,
+                    &provider_module,
+                );
+                if !expr.arg_names.iter().any(Option::is_some) {
+                    let dispatch_args = impl_type_args
+                        .iter()
+                        .map(|ty| apply_subst(ty, &inferred_subst))
+                        .map(|ty| {
+                            crate::terlan_typeck::checked_receiver_calls::checked_parameter_type(
+                                &ty,
+                            )
+                        })
+                        .collect::<Option<Vec<_>>>();
+                    let type_arguments = expr
+                        .type_args
+                        .iter()
+                        .map(|ty| crate::terlan_typeck::core_type_from_text(&ty.text))
+                        .collect::<Option<Vec<_>>>();
+                    if let Some((dispatch_args, type_arguments)) = dispatch_args.zip(type_arguments)
+                    {
+                        let dispatch_owner = crate::terlan_typeck::CoreTraitMethodIdentity {
+                            trait_name: dispatch_trait_name,
+                            type_args: dispatch_args,
+                            method: method.to_string(),
+                        }
+                        .dispatch_owner();
+                        let call = crate::terlan_typeck::checked_receiver_calls::ReceiverCall::new(
+                            &dispatch_owner,
+                            method,
+                            None,
+                            type_arguments,
+                            arg_types
+                                .iter()
+                                .map(|arg| apply_subst(arg, &inferred_subst))
+                                .enumerate(),
+                        );
+                        crate::terlan_typeck::checked_receiver_calls::record_overload(
+                            expr,
+                            Some((call, Vec::new())),
+                        );
+                    }
+                }
+            }
             *subst = inferred_subst;
             return Some(ty);
         }

@@ -2,7 +2,10 @@ use crate::terlan_hir::{
     resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
 };
 use crate::terlan_syntax::parse_module_as_syntax_output;
-use crate::terlan_typeck::{lower_syntax_module_output_to_core, CoreImportKind};
+use crate::terlan_typeck::{
+    lower_syntax_module_output_to_core, type_check_syntax_module_output, CoreExpr, CoreImportKind,
+    CoreModule,
+};
 
 fn dependencies(source: &str, providers: &[&str]) -> Vec<String> {
     let interfaces = providers
@@ -23,6 +26,25 @@ fn dependencies(source: &str, providers: &[&str]) -> Vec<String> {
         .collect()
 }
 
+fn checked_core(source: &str, providers: &[&str]) -> CoreModule {
+    let interfaces = providers
+        .iter()
+        .map(|source| {
+            let syntax = parse_module_as_syntax_output(source).expect("parse provider");
+            let interface = syntax_module_output_to_interface(&syntax);
+            (interface.module.clone(), interface)
+        })
+        .collect();
+    let syntax = parse_module_as_syntax_output(source).expect("parse caller");
+    let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces).module;
+    let (diagnostics, receiver_calls) =
+        crate::terlan_typeck::checked_receiver_calls::capture(|| {
+            type_check_syntax_module_output(&syntax, &resolved)
+        });
+    assert!(diagnostics.is_empty(), "type diagnostics: {diagnostics:?}");
+    receiver_calls.lower(|| lower_syntax_module_output_to_core(&syntax, &resolved))
+}
+
 #[test]
 fn qualified_calls_retain_their_visible_source_provider() {
     assert_eq!(
@@ -32,6 +54,39 @@ fn qualified_calls_retain_their_visible_source_provider() {
         ),
         ["library.Flags"]
     );
+}
+
+#[test]
+fn checked_trait_receivers_retain_only_the_selected_provider() {
+    let core = checked_core(
+        "module consumer. pub check(value: Bool): String -> value.render().",
+        &[
+            "module library.Api. pub trait Render[T] { (value: T) render(): String. }.",
+            "module library.Selected. pub impl library.Api.Render[Bool] for Bool { (value: Bool) render(): String -> \"selected\". }.",
+            "module library.Unused. pub impl library.Api.Render[Int] for Int { (value: Int) render(): String -> \"unused\". }.",
+        ],
+    );
+    assert_eq!(
+        core.imports
+            .iter()
+            .filter(|import| import.kind == CoreImportKind::Module)
+            .map(|import| import.module.as_str())
+            .collect::<Vec<_>>(),
+        ["library.Selected"]
+    );
+    let body = &core
+        .functions
+        .iter()
+        .find(|function| function.name == "check")
+        .expect("check function")
+        .clauses[0]
+        .body
+        .core_expr;
+    assert!(matches!(
+        body,
+        Some(CoreExpr::RemoteCall { module, function, .. })
+            if module == "library.Api.Render[Bool]" && function == "render"
+    ));
 }
 
 #[test]

@@ -233,6 +233,10 @@ impl Backend {
                 return true;
             }
         }
+        let symbols = Self::document_symbols_for_document(document);
+        if Self::is_document_symbol_selection_range(&symbols, range) {
+            return true;
+        }
         Self::is_declaration_identifier_span(&document.text, start, end)
     }
 

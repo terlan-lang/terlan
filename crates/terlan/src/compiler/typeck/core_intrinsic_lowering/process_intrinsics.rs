@@ -19,6 +19,24 @@ pub(super) fn core_typed_process_intrinsic_expr_from_parts(
         return None;
     }
     let value_type = core_type_from_text(&type_args[0].text)?;
+    core_typed_process_intrinsic_expr_from_core_parts(module, function, value_type, args, span)
+}
+
+/// Builds one typed VM process intrinsic after generic receiver resolution.
+///
+/// Syntax lowering handles explicit type arguments before CoreIR exists.
+/// Receiver dispatch can determine the same argument only during application
+/// specialization, so both paths must share this exact intrinsic mapping.
+pub(crate) fn core_typed_process_intrinsic_expr_from_core_parts(
+    module: &str,
+    function: &str,
+    value_type: CoreType,
+    args: Vec<CoreExpr>,
+    span: Span,
+) -> Option<CoreExpr> {
+    if module != "std.vm.Process" {
+        return None;
+    }
     let (id, return_type) = match (function, args.len()) {
         ("entry", 1) => (
             CoreIntrinsicId::VmProcessEntry(value_type.clone()),

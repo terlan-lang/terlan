@@ -12,6 +12,28 @@ fn temporary_directory() -> PathBuf {
 }
 
 #[test]
+fn shared_cache_root_covers_default_absolute_and_relative_targets() {
+    let workspace = temporary_directory();
+    let manifest = workspace.join("crates/terlan");
+    let default_out = workspace.join("target/debug/build/terlan-hash/out");
+    assert_eq!(
+        shared_root(None, &default_out, &manifest),
+        Some(workspace.join("target/terlan-lalrpop-cache"))
+    );
+
+    let absolute = workspace.join("explicit-target");
+    assert_eq!(
+        shared_root(Some(&absolute), &default_out, &manifest),
+        Some(absolute.join("terlan-lalrpop-cache"))
+    );
+    assert_eq!(
+        shared_root(Some(Path::new("relative-target")), &default_out, &manifest),
+        Some(manifest.join("relative-target/terlan-lalrpop-cache"))
+    );
+    assert_eq!(shared_root(None, Path::new("out"), &manifest), None);
+}
+
+#[test]
 fn cache_identity_covers_grammar_and_generator_lockfile() {
     let baseline = identity(b"grammar", b"lockfile");
     assert_eq!(baseline, identity(b"grammar", b"lockfile"));
