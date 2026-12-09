@@ -135,9 +135,9 @@ pub(super) fn run_compiler_and_runtime_command(
             match run_binary_descriptor_contract(Path::new(".")) {
                 Ok(summary) => {
                     println!(
-                    "[binary-descriptor-contract] {} descriptors, {} unsupported-runtime tests, {} coverage inventories checked.",
+                    "[binary-descriptor-contract] {} descriptors, {} runtime API tests, {} coverage inventories checked.",
                     summary.descriptor_count,
-                    summary.unsupported_runtime_test_count,
+                    summary.runtime_test_count,
                     summary.coverage_inventory_count
                 );
                     ExitCode::SUCCESS

@@ -2,6 +2,12 @@ use super::*;
 use std::time::UNIX_EPOCH;
 
 #[test]
+fn repository_binary_descriptor_contract_is_current() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    run_binary_descriptor_contract(&root).expect("repository binary descriptor contract must pass");
+}
+
+#[test]
 fn binary_descriptor_matrix_accepts_complete_fixture() {
     let root = make_quality_temp_dir("binary_descriptor_complete");
     write_complete_fixture(&root, complete_matrix());
@@ -9,10 +15,7 @@ fn binary_descriptor_matrix_accepts_complete_fixture() {
     let summary = run_binary_descriptor_contract(&root).expect("complete fixture should pass");
 
     assert_eq!(REQUIRED_DESCRIPTOR_TYPES.len(), summary.descriptor_count);
-    assert_eq!(
-        REQUIRED_UNSUPPORTED_TESTS.len(),
-        summary.unsupported_runtime_test_count
-    );
+    assert_eq!(REQUIRED_RUNTIME_TESTS.len(), summary.runtime_test_count);
     assert_eq!(3, summary.coverage_inventory_count);
     fs::remove_dir_all(root).expect("remove temp dir");
 }
@@ -23,11 +26,11 @@ fn binary_descriptor_matrix_rejects_missing_required_descriptor() {
     write_complete_fixture(
         &root,
         r#"{
-  "schema": "terlan.binary-descriptor.v1",
+  "schema": "terlan.binary-descriptor.v2",
   "module": "std.binary.Binary",
-  "stage": "protocol-encoding",
+  "stage": "typed-codecs",
   "descriptors": [],
-  "unsupported_runtime_tests": [],
+  "runtime_tests": [],
   "coverage_inventories": [
     "std/RELEASE_MANIFEST.tsv",
     "tests/std/RELEASE_API_TESTS.tsv",
@@ -80,9 +83,9 @@ fn binary_descriptor_contract_requires_protocol_encoding_docs() {
 
 fn complete_matrix() -> &'static str {
     r#"{
-  "schema": "terlan.binary-descriptor.v1",
+  "schema": "terlan.binary-descriptor.v2",
   "module": "std.binary.Binary",
-  "stage": "protocol-encoding",
+  "stage": "typed-codecs",
   "descriptors": [
     {
       "id": "uint",
@@ -125,6 +128,22 @@ fn complete_matrix() -> &'static str {
       "adversarial_tests": ["rest_descriptor_requires_zero_width"]
     },
     {
+      "id": "typed_codec",
+      "type": "BinaryCodec",
+      "canonical_example": "uint_codec(16, BigEndian)",
+      "runtime": "metadata-only",
+      "positive_tests": ["decode_exact_returns_typed_value", "decode_prefix_returns_value_and_suffix", "construct_returns_exact_bits"],
+      "adversarial_tests": ["decode_exact_rejects_trailing_payload"]
+    },
+    {
+      "id": "counted_length",
+      "type": "CountedLength",
+      "canonical_example": "CountedLength(\"length\", 64)",
+      "runtime": "metadata-only",
+      "positive_tests": ["counted_length_records_explicit_dependency"],
+      "adversarial_tests": ["counted_length_rejects_nonpreceding_sources"]
+    },
+    {
       "id": "protocol_field",
       "type": "ProtocolField",
       "canonical_example": "protocol_field(\"source_port\", make_uint(16))",
@@ -157,10 +176,10 @@ fn complete_matrix() -> &'static str {
       "adversarial_tests": ["protocol_shape_set_rejects_duplicate_direct_names"]
     }
   ],
-  "unsupported_runtime_tests": [
-    "decode_exact_returns_typed_unsupported_runtime",
-    "decode_prefix_returns_typed_unsupported_runtime",
-    "construct_returns_typed_unsupported_runtime"
+  "runtime_tests": [
+    "decode_exact_returns_typed_value",
+    "decode_prefix_returns_value_and_suffix",
+    "construct_returns_exact_bits"
   ],
   "coverage_inventories": [
     "std/RELEASE_MANIFEST.tsv",
@@ -185,7 +204,7 @@ fn write_complete_fixture(root: &Path, matrix: &str) {
     write_file(
         root,
         RELEASE_API_TESTS_PATH,
-        "std.binary.Binary.UInt\tstd/binary/BinaryTest.terl\tuint_descriptor_records_width\nstd.binary.Binary.IntBits\tstd/binary/BinaryTest.terl\tint_bits_descriptor_records_width\nstd.binary.Binary.Bytes\tstd/binary/BinaryTest.terl\tbytes_descriptor_records_width\nstd.binary.Binary.Bits\tstd/binary/BinaryTest.terl\tbits_descriptor_records_width\nstd.binary.Binary.Rest\tstd/binary/BinaryTest.terl\trest_descriptor_is_terminal\nstd.binary.Binary.ProtocolField\tstd/binary/BinaryTest.terl\ttcp_header_first_field_is_source_port_uint16\nstd.binary.Binary.ProtocolShape\tstd/binary/BinaryTest.terl\tcompact_frame_shape_records_terminal_payload\nstd.binary.Binary.ProtocolShapeAlias\tstd/binary/BinaryTest.terl\tprotocol_shape_set_resolves_direct_and_alias_names\nstd.binary.Binary.ProtocolShapeSet\tstd/binary/BinaryTest.terl\tprotocol_shape_set_preserves_declaration_order\n",
+        "std.binary.Binary.UInt\tstd/binary/BinaryTest.terl\tuint_descriptor_records_width\nstd.binary.Binary.IntBits\tstd/binary/BinaryTest.terl\tint_bits_descriptor_records_width\nstd.binary.Binary.Bytes\tstd/binary/BinaryTest.terl\tbytes_descriptor_records_width\nstd.binary.Binary.Bits\tstd/binary/BinaryTest.terl\tbits_descriptor_records_width\nstd.binary.Binary.Rest\tstd/binary/BinaryTest.terl\trest_descriptor_is_terminal\nstd.binary.Binary.BinaryCodec\tstd/binary/BinaryTest.terl\tdecode_exact_returns_typed_value\nstd.binary.Binary.CountedLength\tstd/binary/BinaryTest.terl\tcounted_length_records_explicit_dependency\nstd.binary.Binary.ProtocolField\tstd/binary/BinaryTest.terl\ttcp_header_first_field_is_source_port_uint16\nstd.binary.Binary.ProtocolShape\tstd/binary/BinaryTest.terl\tcompact_frame_shape_records_terminal_payload\nstd.binary.Binary.ProtocolShapeAlias\tstd/binary/BinaryTest.terl\tprotocol_shape_set_resolves_direct_and_alias_names\nstd.binary.Binary.ProtocolShapeSet\tstd/binary/BinaryTest.terl\tprotocol_shape_set_preserves_declaration_order\n",
     );
 }
 
@@ -205,19 +224,27 @@ pub type IntBits[Width] = BinaryDescriptor.
 pub type Bytes[Width] = BinaryDescriptor.
 pub type Bits[Width] = BinaryDescriptor.
 pub type Rest = BinaryDescriptor.
+pub struct BinaryCodec[T] {}.
+pub struct CountedLength { source: String, maximum: Int }.
+pub make_counted_bytes(length: CountedLength): BinaryDescriptor.
+pub make_counted_bits(length: CountedLength): BinaryDescriptor.
 pub struct ProtocolField { name: String, descriptor: BinaryDescriptor }.
 pub struct ProtocolShape { name: String }.
 pub struct ProtocolShapeAlias { name: String, target: String }.
 pub struct ProtocolShapeSet { name: String }.
-pub validate_descriptor(value: BinaryDescriptor): Result[BinaryDescriptor, BinaryDecodeError] -> Ok(value).
-pub validate_protocol_shape(value: ProtocolShape): Result[ProtocolShape, BinaryDecodeError] -> Ok(value).
-pub validate_protocol_shape_set(value: ProtocolShapeSet): Result[ProtocolShapeSet, BinaryDecodeError] -> Ok(value).
+pub (descriptor: BinaryDescriptor) validate_descriptor(): Result[BinaryDescriptor, BinaryDecodeError] -> Ok(descriptor).
+pub (shape: ProtocolShape) validate_protocol_shape(): Result[ProtocolShape, BinaryDecodeError] -> Ok(shape).
+pub (set: ProtocolShapeSet) validate_protocol_shape_set(): Result[ProtocolShapeSet, BinaryDecodeError] -> Ok(set).
 "#
 }
 
 fn complete_tests() -> &'static str {
     r#"
 module std.binary.BinaryTest.
+@test
+pub counted_length_records_explicit_dependency(): Bool -> true.
+@test
+pub counted_length_rejects_nonpreceding_sources(): Bool -> true.
 @test
 pub uint_descriptor_records_width(): Bool -> true.
 @test
@@ -251,16 +278,18 @@ pub protocol_shape_set_preserves_declaration_order(): Bool -> true.
 @test
 pub protocol_shape_set_rejects_duplicate_direct_names(): Bool -> true.
 @test
-pub decode_exact_returns_typed_unsupported_runtime(): Bool -> true.
+pub decode_exact_returns_typed_value(): Bool -> true.
 @test
-pub decode_prefix_returns_typed_unsupported_runtime(): Bool -> true.
+pub decode_exact_rejects_trailing_payload(): Bool -> true.
 @test
-pub construct_returns_typed_unsupported_runtime(): Bool -> true.
+pub decode_prefix_returns_value_and_suffix(): Bool -> true.
+@test
+pub construct_returns_exact_bits(): Bool -> true.
 "#
 }
 
 fn complete_docs() -> &'static str {
-    "descriptor-directed protocol encoding\ndoes not enable source-level binary pattern matching\nUnsupportedRuntime\nProtocolShapeSet\nmake binary-descriptor-check\n"
+    "descriptor-directed protocol encoding\nsource-level binary patterns\nBinaryCodec[T]\nProtocolShapeSet\nmake binary-descriptor-check\n"
 }
 
 fn make_quality_temp_dir(label: &str) -> std::path::PathBuf {

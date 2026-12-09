@@ -4,6 +4,44 @@ use crate::terlan_hir::resolve_syntax_module_output;
 use crate::terlan_syntax::parse_module_as_syntax_output;
 
 #[test]
+fn typed_binary_codec_rejects_a_value_of_the_wrong_type() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        r#"
+module wrong_codec_value.
+import std.binary.Binary.{BigEndian, construct, uint_codec}.
+pub invalid(): Dynamic -> construct(uint_codec(8, BigEndian), "wrong").
+"#,
+        "std/binary/Binary.terl",
+    );
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.message.contains("Int")
+                && (diagnostic.message.contains("String") || diagnostic.message.contains("Binary"))
+        }),
+        "the typed codec must reject a string for an integer value: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn typed_binary_codec_requires_an_explicit_codec_instead_of_a_descriptor() {
+    let diagnostics = check_syntax_output_with_std_interfaces(
+        r#"
+module wrong_codec_descriptor.
+import std.binary.Binary.{decode_exact, make_uint}.
+import std.vm.BitString.
+pub invalid(): Dynamic -> decode_exact(make_uint(8), BitString.from_uint_be(1, 8)).
+"#,
+        "std/binary/Binary.terl",
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("BinaryCodec")),
+        "a descriptor must not become a codec implicitly: {diagnostics:?}"
+    );
+}
+
+#[test]
 fn integer_separators_preserve_binary_layout_widths() {
     for width in ["1_024", "0x4_00", "0b100_0000_0000", "0o2_000"] {
         let source = format!("module grouped_width.Main.\nimport type std.vm.Bytes.Bytes.\npub packet(prefix: Bytes): Dynamic -> Binary[big] {{prefix: Bytes[{width}]}}.\n");

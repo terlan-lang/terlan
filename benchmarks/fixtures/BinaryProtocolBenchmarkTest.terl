@@ -6,12 +6,12 @@
  */
 module benchmark.BinaryProtocolBenchmarkTest.
 
-import std.binary.Binary.{BigEndian, BinaryConstructError, DecodedField, DecodedProtocol, DuplicateField, InvalidWidth, ProtocolShape, UnsupportedRuntime, compact_frame_shape, compose_header_body, decode_exact, decode_prefixed_body, decoded_bytes_field, decoded_int_field, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, make_byte_span, make_rest, make_uint, protocol_field, protocol_shape, validate_protocol_shape}.
+import std.binary.Binary.{BigEndian, BinaryCodec, BinaryConstructError, BinaryDecodeError, DecodedField, DecodedProtocol, DuplicateField, InvalidWidth, ProtocolShape, UnsupportedTarget, compact_frame_shape, compose_header_body, decode_exact, decode_prefixed_body, decoded_bytes_field, decoded_int_field, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, make_byte_span, make_rest, make_uint, protocol_field, protocol_shape, validate_protocol_shape}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert_equal}.
-import std.vm.Bytes.
+import std.vm.{BitString, Bytes}.
 
 import type std.core.{Option, Result}.
 
@@ -21,7 +21,7 @@ option_int_equals(value: Option[Int], expected: Int): Bool ->
         None -> false
     }.
 
-option_bytes_equals(value: Option[std.vm.Bytes], expected: std.vm.Bytes): Bool ->
+option_bytes_equals(value: Option[Bytes], expected: Bytes): Bool ->
     case value {
         Some(actual) -> actual == expected;
         None -> false
@@ -30,10 +30,10 @@ option_bytes_equals(value: Option[std.vm.Bytes], expected: std.vm.Bytes): Bool -
 pub benchmark_int_field(name: String, value: Int): DecodedField ->
     decoded_int_field(name, value).
 
-pub benchmark_bytes_field(name: String, value: std.vm.Bytes): DecodedField ->
+pub benchmark_bytes_field(name: String, value: Bytes): DecodedField ->
     decoded_bytes_field(name, value).
 
-pub benchmark_protocol(fields: List[DecodedField], body: std.vm.Bytes): DecodedProtocol ->
+pub benchmark_protocol(fields: List[DecodedField], body: Bytes): DecodedProtocol ->
     {fields, body}.
 
 pub fixed_header_shape(): ProtocolShape ->
@@ -82,7 +82,7 @@ pub repeat_fixed_header_100(): Bool ->
 pub repeat_fixed_header_1000(): Bool ->
     repeat_fixed_header(1_000).
 
-pub variable_body_value(length: Int, body: std.vm.Bytes): DecodedProtocol ->
+pub variable_body_value(length: Int, body: Bytes): DecodedProtocol ->
     benchmark_protocol(
         List(
             benchmark_int_field("stream_id", 4_660),
@@ -170,12 +170,24 @@ pub repeat_duplicate_capture_100(): Bool ->
 pub repeat_duplicate_capture_1000(): Bool ->
     repeat_duplicate_capture(1_000).
 
+/**
+ * Explicit custom codec for the unavailable-backend error workload.
+ */
+pub unavailable_codec(): BinaryCodec[Int] ->
+    BinaryCodec(unavailable_decode, unavailable_encode).
+
+pub unavailable_decode(_payload: BitString): Result[{Int, BitString}, BinaryDecodeError] ->
+    Err(UnsupportedTarget).
+
+pub unavailable_encode(_value: Int): Result[BitString, BinaryConstructError] ->
+    Err(UnsupportedTarget).
+
 pub repeat_unsupported_backend(count: Int): Bool ->
     if {
         count <= 0 -> true;
-        true -> case decode_exact(make_rest(), "protocol payload") {
+        true -> case decode_exact(unavailable_codec(), BitString.from_bytes(Bytes.from_list([]), 0)) {
             Err(reason) ->
-                assert_equal(UnsupportedRuntime, reason) and repeat_unsupported_backend(count - 1);
+                assert_equal(UnsupportedTarget, reason) and repeat_unsupported_backend(count - 1);
             Ok(_value) -> false
         }
     }.
