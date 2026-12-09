@@ -474,6 +474,15 @@ pub(super) fn run_terlan_vm_test_file(
         }
     };
 
+    if args.no_run {
+        println!(
+            "compiled {} {} in {path}; execution skipped",
+            tests.len(),
+            if tests.len() == 1 { "test" } else { "tests" }
+        );
+        return ExitCode::SUCCESS;
+    }
+
     let report = match super::planning_facts::timed(state.timings, "execution", || {
         run_discovered_terlan_vm_tests(
             module_name.as_str(),

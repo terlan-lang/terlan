@@ -473,6 +473,7 @@ fn run_terlan_vm_test_file_group(
     };
     let cache_enabled = !args.coverage
         && !args.benchmark
+        && !args.no_run
         && args.test_names.is_empty()
         && std::env::var("TERLAN_TEST_FORCE_RERUN").as_deref() != Ok("1");
     let cache_root = result_cache_root(discovered_context.as_ref(), &state);
@@ -717,6 +718,14 @@ fn run_terlan_vm_test_file_group(
                 continue;
             }
         };
+        if args.no_run {
+            println!(
+                "compiled {} tests from {} modules; execution skipped",
+                batch.len(),
+                module_test_batches(&batch).len()
+            );
+            continue;
+        }
         let mut covered_callables = BTreeSet::new();
         for (module_index, test_indices) in module_test_batches(&batch) {
             let module = &runnable_modules[module_index];
@@ -779,6 +788,9 @@ fn run_terlan_vm_test_file_group(
     }
 
     for (module_index, module) in runnable_modules.iter().enumerate() {
+        if args.no_run {
+            continue;
+        }
         if module_success[module_index] {
             if let Some(fingerprint) = module.result_fingerprint.as_deref() {
                 if let Err(message) =

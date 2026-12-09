@@ -1,5 +1,34 @@
 use super::*;
 
+/// Verifies `--no-run` admits the native test image without executing it.
+#[test]
+fn native_no_run_compiles_failing_test_without_claiming_execution() {
+    let dir = crate::support::test_fs::TestDirectory::new("native_no_run", "compile_only");
+    let source = dir.path().join("CompileOnlyTest.terl");
+    fs::write(
+        &source,
+        "module compile_only.\n\n@test\npub fails_if_executed(): Bool -> false.\n",
+    )
+    .expect("write compile-only fixture");
+    let state = CliState {
+        out_dir: dir.path().join("out"),
+        cache_dir: Some(dir.path().join("cache")),
+        native_policy: NativePolicy::NativeBoundaryOptional,
+        ..CliState::default()
+    };
+
+    assert_eq!(
+        run(
+            CliCommand {
+                verb: Some("test".into()),
+                args: vec![source.to_string_lossy().into_owned(), "--no-run".into()],
+            },
+            state,
+        ),
+        ExitCode::SUCCESS
+    );
+}
+
 #[test]
 fn native_declarations_execute_inferred_regex_bindings_on_fresh_and_cached_images() {
     let dir = crate::support::test_fs::TestDirectory::new("native_declarations", "regex_execution");

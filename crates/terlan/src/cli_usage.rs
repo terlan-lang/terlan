@@ -31,7 +31,7 @@ pub(crate) fn public_usage_lines() -> &'static [&'static str] {
         "terlc integration-test [project-dir] [--host <host>] [--port <port>] [--http-check METHOD:PATH:STATUS[:CONTAINS[:BODY]]]",
         "terlc static <emit|serve|check> <file.terl>",
         "terlc support bundle [project-dir|image.tvm] [--diagnostic <report.json>] [--out <bundle.json>]",
-        "terlc test [file.terl|dir]... [--target terlan-vm|js|wasm] [--name <function>]... [--coverage [--coverage-threshold <0..100>] [--coverage-source <file|dir>]...] [--bench [--warmup <count>] [--samples <count>]]",
+        "terlc test [file.terl|dir]... [--target terlan-vm|js|wasm] [--name <function>]... [--no-run] [--coverage [--coverage-threshold <0..100>] [--coverage-source <file|dir>]...] [--bench [--warmup <count>] [--samples <count>]]",
         "terlc doc <file.terl|dir|std> [--format html|markdown|json] [--out-dir <dir>]",
         "terlc api <emit|check|import>",
         "terlc login --cloud <url> --user-id <id> --token-file <path> [--artifact-token-file <path>]",
@@ -135,7 +135,7 @@ pub(super) fn print_command_usage(command: &str) -> bool {
         ),
         "emit-js" => println!("terlc emit-js <file.terl> [--out-dir <dir>] [--declarations]"),
         "test" => println!(
-            "terlc test [file.terl|dir] [--target terlan-vm|js|wasm] [--name <test_function>]... [--coverage [--coverage-threshold <0..100>] [--coverage-source <file|dir>]...] [--emit-test-manifest <path>] [--emit-test-result-manifest <path>]"
+            "terlc test [file.terl|dir] [--target terlan-vm|js|wasm] [--name <test_function>]... [--no-run] [--coverage [--coverage-threshold <0..100>] [--coverage-source <file|dir>]...] [--emit-test-manifest <path>] [--emit-test-result-manifest <path>]"
         ),
         "interface" => println!("terlc interface <file.terl|file.terli> [--out-dir <dir>]"),
         "doc" => println!(

@@ -20,6 +20,7 @@ pub(super) struct TestArgs {
     pub(super) benchmark: bool,
     pub(super) benchmark_warmup: usize,
     pub(super) benchmark_samples: usize,
+    pub(super) no_run: bool,
     pub(super) coverage: bool,
     pub(super) coverage_threshold: Option<u8>,
     pub(super) coverage_sources: Vec<PathBuf>,
@@ -51,6 +52,7 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
     let mut benchmark_warmup = 1usize;
     let mut benchmark_samples = 10usize;
     let mut benchmark_tuning_seen = false;
+    let mut no_run = false;
     let mut coverage = false;
     let mut coverage_threshold = None;
     let mut coverage_sources = Vec::new();
@@ -92,6 +94,13 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
                     return Err("duplicate --bench".to_string());
                 }
                 benchmark = true;
+                i += 1;
+            }
+            "--no-run" => {
+                if no_run {
+                    return Err("duplicate --no-run".to_string());
+                }
+                no_run = true;
                 i += 1;
             }
             "--warmup" => {
@@ -191,6 +200,18 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
     if benchmark && target != TestTarget::TerlanVm {
         return Err("@benchmark execution currently requires --target terlan-vm".to_string());
     }
+    if no_run && target != TestTarget::TerlanVm {
+        return Err("--no-run currently requires --target terlan-vm".to_string());
+    }
+    if no_run && benchmark {
+        return Err("--no-run cannot be combined with --bench".to_string());
+    }
+    if no_run && coverage {
+        return Err("--no-run cannot be combined with declaration coverage".to_string());
+    }
+    if no_run && emit_test_result_manifest.is_some() {
+        return Err("--no-run cannot emit a test result manifest".to_string());
+    }
     if coverage && target != TestTarget::TerlanVm {
         return Err("declaration coverage currently requires --target terlan-vm".to_string());
     }
@@ -212,6 +233,7 @@ pub(super) fn parse_test_args(args: &[String]) -> Result<TestArgs, String> {
         benchmark,
         benchmark_warmup,
         benchmark_samples,
+        no_run,
         coverage,
         coverage_threshold,
         coverage_sources,

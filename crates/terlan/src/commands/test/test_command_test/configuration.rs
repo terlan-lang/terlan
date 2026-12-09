@@ -194,6 +194,50 @@ fn parse_test_args_accepts_native_benchmark_controls() {
 }
 
 #[test]
+fn parse_test_args_accepts_native_compile_without_execution() {
+    let parsed = parse_test_args(&args(&["tests/SlowTest.terl", "--no-run"]))
+        .expect("compile-only test args");
+
+    assert!(parsed.no_run);
+    assert!(!parsed.coverage);
+    assert!(!parsed.benchmark);
+}
+
+#[test]
+fn parse_test_args_rejects_incompatible_no_run_modes() {
+    assert_eq!(
+        parse_test_args(&args(&["tests", "--no-run", "--target", "js"]))
+            .expect_err("JS no-run mode"),
+        "--no-run currently requires --target terlan-vm"
+    );
+    assert_eq!(
+        parse_test_args(&args(&["tests", "--no-run", "--bench"]))
+            .expect_err("benchmark no-run mode"),
+        "--no-run cannot be combined with --bench"
+    );
+    assert_eq!(
+        parse_test_args(&args(&["tests", "--no-run", "--coverage"]))
+            .expect_err("coverage no-run mode"),
+        "--no-run cannot be combined with declaration coverage"
+    );
+    assert_eq!(
+        parse_test_args(&args(&[
+            "tests",
+            "--no-run",
+            "--emit-test-result-manifest",
+            "results.json",
+        ]))
+        .expect_err("result manifest without execution"),
+        "--no-run cannot emit a test result manifest"
+    );
+    assert_eq!(
+        parse_test_args(&args(&["tests", "--no-run", "--no-run"]))
+            .expect_err("duplicate no-run mode"),
+        "duplicate --no-run"
+    );
+}
+
+#[test]
 fn parse_test_args_accepts_declaration_coverage_gate() {
     let parsed = parse_test_args(&args(&[
         "tests",
