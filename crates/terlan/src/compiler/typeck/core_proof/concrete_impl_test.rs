@@ -107,3 +107,21 @@ fn concrete_trait_sources_survive_core_serialization() {
         ]
     );
 }
+
+/// A same-named module and trait share the public nominal identity.
+#[test]
+fn same_named_trait_implementation_uses_public_type_path() {
+    let core = lower(
+        "module collections.Enumerable. pub trait Enumerable[C[_]] { (values: C[T]) filter[T](predicate: (T) -> Bool): C[T]. }. pub impl Enumerable[List] for List { (values: List[T]) filter(predicate: (T) -> Bool): List[T] -> values. }.",
+    );
+    let identity = core
+        .functions
+        .iter()
+        .find_map(|function| function.trait_method.as_ref())
+        .expect("concrete trait identity");
+    assert_eq!(identity.trait_name, "collections.Enumerable");
+    assert_eq!(
+        identity.dispatch_owner(),
+        "collections.Enumerable[Named(List)]"
+    );
+}
