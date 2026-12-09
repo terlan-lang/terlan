@@ -66,16 +66,50 @@ fi
 compiler_build=true
 if [[ "$exact_compiler_inputs" == true ]]; then compiler_build=false; fi
 run_plan() {
-  local compiler=$1
+  local compiler=$1 planner_artifact planner_cache planner_identity planner_receipt
+  local planner_runner planner_tree temporary_artifact temporary_receipt
   local planner_arguments=("$changes")
   if [[ "$hosted_source_preflight" == 1 ]]; then
     planner_arguments+=(--hosted-source-preflight)
   fi
+  planner_cache="$CARGO_TARGET_DIR/terlan-cache/hook-plan"
+  planner_artifact="$planner_cache/scripts_Plan.tvm"
+  planner_receipt="$planner_cache/script-image.receipt"
+  planner_runner="$(dirname "$compiler")/terlan-vm"
+  planner_tree=$(git write-tree)
+  planner_identity=""
+  if [[ -x "$planner_runner" && ! -L "$planner_runner" ]]; then
+    planner_identity=$({
+      git rev-parse \
+        "$planner_tree:scripts/git_hooks/scripts/Plan.terls" \
+        "$planner_tree:scripts/git_hooks/src/git_hooks" \
+        "$planner_tree:scripts/ci/src/ci/RustFormatting.terl" \
+        "$planner_tree:std"
+      sha256sum "$compiler" "$planner_runner" | awk '{print $1}'
+    } | sha256sum | awk '{print $1}')
+  fi
   : > "$raw_plan"
-  if ! "$compiler" run scripts/git_hooks/scripts/Plan.terls -- \
+  if [[ -n "$planner_identity" \
+    && -f "$planner_artifact" && -f "$planner_receipt" \
+    && $(<"$planner_receipt") == "$planner_identity" ]]; then
+    echo "pre-commit: reuse compiled Terlan planner $planner_artifact"
+    if ! "$planner_runner" run "$planner_artifact" --script-eval -- \
+      "${planner_arguments[@]}" > "$raw_plan"; then
+      echo 'pre-commit: cached candidate planner failed' >&2
+      return 1
+    fi
+  elif ! "$compiler" run scripts/git_hooks/scripts/Plan.terls -- \
     "${planner_arguments[@]}" > "$raw_plan"; then
     echo 'pre-commit: candidate compiler could not produce a validation plan' >&2
     return 1
+  elif [[ -n "$planner_identity" && -f _build/vm/scripts_Plan.tvm ]]; then
+    mkdir -p "$planner_cache"
+    temporary_artifact=$(mktemp "$planner_cache/.scripts_Plan.tvm.XXXXXX")
+    temporary_receipt=$(mktemp "$planner_cache/.script-image.receipt.XXXXXX")
+    cp _build/vm/scripts_Plan.tvm "$temporary_artifact"
+    printf '%s\n' "$planner_identity" > "$temporary_receipt"
+    mv "$temporary_artifact" "$planner_artifact"
+    mv "$temporary_receipt" "$planner_receipt"
   fi
   if [[ ! -s "$raw_plan" ]]; then
     echo 'pre-commit: candidate compiler produced an empty validation plan' >&2
@@ -749,6 +783,37 @@ run_focused_rust_crate() {
   cargo test --profile dev --locked -p "$package"
 }
 
+run_test_orchestrator_lane() {
+  local module path test_only=true
+  local modules=()
+  while IFS= read -r path; do
+    case "$path" in
+      crates/terlan-test-orchestrator/tests/integration.rs)
+        test_only=false
+        ;;
+      crates/terlan-test-orchestrator/tests/*.rs|crates/terlan-test-orchestrator/tests/*/*.rs)
+        module=${path#crates/terlan-test-orchestrator/tests/}
+        module=${module%%/*}
+        module=${module%.rs}
+        modules+=("$module")
+        ;;
+      crates/terlan-test-orchestrator/*)
+        test_only=false
+        ;;
+    esac
+  done < "$changes"
+  if [[ "$test_only" == true && ${#modules[@]} -gt 0 ]]; then
+    cargo clippy --locked -p terlan-test-orchestrator --test integration -- -D warnings \
+      || return $?
+    while IFS= read -r module; do
+      cargo test --profile dev --locked -p terlan-test-orchestrator \
+        --test integration "$module" || return $?
+    done < <(printf '%s\n' "${modules[@]}" | sort -u)
+    return 0
+  fi
+  run_focused_rust_crate terlan-test-orchestrator
+}
+
 run_affected_rust_lane() {
   local lane=$1 filter
   affected_rust_lane_supported=true
@@ -823,7 +888,7 @@ run_affected_rust_lane() {
     cli-integration)
       echo 'pre-commit: CLI adapters compiled by candidate workspace Clippy'
       ;;
-    test-orchestrator) run_focused_rust_crate terlan-test-orchestrator ;;
+    test-orchestrator) run_test_orchestrator_lane ;;
     rust-boundary-audit) run_focused_rust_crate terlan-rust-boundary-audit ;;
     *) affected_rust_lane_supported=false; return 2 ;;
   esac
@@ -1208,33 +1273,8 @@ if preflight_has preparation; then
   "$terlc" test scripts/self_validation/release_promotion/src/release_promotion/PreparationEnvironmentTest.terl
 fi
 if preflight_has hook-policy; then
-  echo 'pre-commit: hook policy and snapshot regression tests'
-  "$terlc" test scripts/git_hooks/src/git_hooks/PlanTest.terl scripts/ci \
-    --coverage --coverage-threshold 100
-  hook_policy_status=0
-  "$terlc" run scripts/ci/scripts/CheckRustFormatting.terls -- \
-    --revisions HEAD HEAD false &
-  formatting_pid=$!
-  bash scripts/git_hooks_test.sh &
-  hook_regression_pid=$!
-  bash scripts/git_commit_message_test.sh &
-  commit_message_pid=$!
-  bash scripts/publication_process_preflight_test.sh &
-  publication_preflight_pid=$!
-  node scripts/git_hooks/cache_test.cjs &
-  cache_test_pid=$!
-  node --test scripts/git_hooks/filter_version_changes_test.cjs &
-  version_filter_pid=$!
-  TERLC="$terlc" bash scripts/git_hooks_formatting_test.sh &
-  formatting_test_pid=$!
-  wait "$formatting_pid" || hook_policy_status=1
-  wait "$hook_regression_pid" || hook_policy_status=1
-  wait "$commit_message_pid" || hook_policy_status=1
-  wait "$publication_preflight_pid" || hook_policy_status=1
-  wait "$cache_test_pid" || hook_policy_status=1
-  wait "$version_filter_pid" || hook_policy_status=1
-  wait "$formatting_test_pid" || hook_policy_status=1
-  [[ "$hook_policy_status" == 0 ]]
+  bash scripts/git_hooks/hook_policy.sh \
+    "$terlc" "$CARGO_TARGET_DIR/validation-results/hook-policy"
   printf '%s\n' \
     scripts/git_hooks/src/git_hooks/Plan.terl \
     scripts/git_hooks/src/git_hooks/PlanTest.terl \
