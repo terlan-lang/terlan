@@ -1,0 +1,287 @@
+/**
+ * Compiler facts and checked local rename candidates for the semantic prototype.
+ */
+module self_host.AgentReference.
+
+import self_host.CanonicalToken.{EndToken, LowerIdentifierToken}.
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedLocalSemantic, ProjectedSemanticCompile}.
+import std.collections.List.
+import std.core.Option.{None, Some, with_default}.
+import std.core.Result.{Err, Ok}.
+import std.core.{Bool, Int, String, Unit}.
+import std.crypto.Hash.
+import std.data.Json.
+import std.io.Console.println.
+import std.io.File.
+import std.system.Arguments.
+
+import type self_host.CanonicalToken.CanonicalToken.
+import type self_host.ModuleInterfaceSyntax.ModuleInterface.
+import type self_host.ProjectedBindingSyntax.{BindingDeclaration, BindingReference}.
+import type self_host.ProjectedInterfaceCatalog.InterfaceCatalog.
+import type std.data.Json.
+
+failure(code: String, message: String): Json ->
+    Json.object()
+        .put("status", Json.string("rejected"))
+        .put("code", Json.string(code))
+        .put("message", Json.string(message)).
+
+references_to(references: List[BindingReference], offset: Int): List[Int] ->
+    case references {
+        [] -> [];
+        [reference | rest] where reference.declaration_offset.with_default(-1) == offset ->
+            [reference.byte_offset | references_to(rest, offset)];
+        [_reference | rest] -> references_to(rest, offset)
+    }.
+
+declaration_at(declarations: List[BindingDeclaration], offset: Int): Option[BindingDeclaration] ->
+    case declarations {
+        [] -> None;
+        [binding | _rest] where binding.byte_offset == offset -> Some(binding);
+        [_binding | rest] -> declaration_at(rest, offset)
+    }.
+
+target_at(references: List[BindingReference], offset: Int): Int ->
+    case references {
+        [] -> offset;
+        [reference | _rest] where reference.byte_offset == offset ->
+            reference.declaration_offset.with_default(offset);
+        [_reference | rest] -> target_at(rest, offset)
+    }.
+
+number_array(offsets: List[Int], output: Json): Json ->
+    case offsets {
+        [] -> output;
+        [offset | rest] -> number_array(rest, output.push(Json.int(offset)))
+    }.
+
+interface_documents(interfaces: List[ModuleInterface]): List[String] ->
+    case interfaces {
+        [] -> [];
+        [value | rest] -> [ProjectedInterfaceCatalog.render(value) | interface_documents(rest)]
+    }.
+
+matches_snapshot(expected: Option[String], snapshot: String): Bool ->
+    case expected {
+        None -> true;
+        Some(identity) -> identity == snapshot
+    }.
+
+pub query(): Unit ->
+    case Arguments.get(3) {
+        Some(position) -> dispatch(position, None, None);
+        None ->
+            println(failure("agent.reference.arguments", "Expected a byte offset.").to_string())
+    }.
+
+pub rename(): Unit ->
+    when {
+        Some(position) <- Arguments.get(3);
+        Some(snapshot) <- Arguments.get(4);
+        Some(name) <- Arguments.get(5)
+    } else {
+        _ ->
+            println(
+                failure(
+                    "agent.reference.arguments",
+                    "Expected a byte offset, snapshot, and new name.",
+                )
+                    .to_string(),
+            )
+    };
+    dispatch(position, Some(snapshot), Some(name)).
+
+dispatch(position: String, expected_snapshot: Option[String], new_name: Option[String]): Unit ->
+    when {
+        Some(path) <- Arguments.get(1);
+        Some(manifest) <- Arguments.get(2);
+        Some(offset) <- Int.from_string(position)
+    } else {
+        _ ->
+            println(
+                failure(
+                    "agent.reference.arguments",
+                    "Expected a source, interface manifest, and integer byte offset.",
+                )
+                    .to_string(),
+            )
+    };
+    (let response =
+    case File.read_text(path) {
+        Ok(source) ->
+            analyze(
+                source,
+                ProjectedInterfaceCatalog.load(manifest),
+                offset,
+                expected_snapshot,
+                new_name,
+            );
+        Err(reason) -> failure("agent.reference.source", reason.message)
+    };
+println(response.to_string())).
+
+analyze(
+    source: String,
+    catalog: InterfaceCatalog,
+    offset: Int,
+    expected_snapshot: Option[String],
+    new_name: Option[String],
+): Json ->
+    let snapshot =
+        Hash.sha256_domain_framed(
+            "terlan.self-host.agent-reference/v1",
+            [source | interface_documents(catalog.interfaces)],
+        );
+    let lexed = CanonicalLexer.lex(source);
+    let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+    if {
+        not catalog.valid -> failure("agent.reference.interface", catalog.message);
+        not matches_snapshot(expected_snapshot, snapshot) -> failure("agent.reference.stale_snapshot", "Source or interfaces changed since the query.");
+        not lexed.valid or not frontend.valid -> failure("agent.reference.frontend", "The self-hosted frontend rejected the source.");
+        true -> case ProjectedSemanticCompile.compile(frontend, catalog.interfaces).diagnostics {
+            [diagnostic | _rest] -> failure("agent.reference.semantic", diagnostic);
+            [] ->
+                let bindings = ProjectedLocalSemantic.analyze_frontend(frontend, catalog.interfaces).bindings;
+                let target = target_at(bindings.references, offset);
+                case declaration_at(bindings.declarations, target) {
+                    None ->
+                        failure(
+                            "agent.reference.binding",
+                            "No resolved lexical binding starts at the selected offset.",
+                        );
+                    Some(binding) ->
+                        let references = references_to(bindings.references, target);
+                        let result =
+                            Json.object()
+                                .put("snapshot", Json.string(snapshot))
+                                .put("name", Json.string(binding.name))
+                                .put("kind", Json.string(binding.binding_kind))
+                                .put("declaration_offset", Json.int(target))
+                                .put("reference_offsets", number_array(references, Json.array()));
+                        case new_name {
+                            None -> result.put("status", Json.string("resolved"));
+                            Some(name) ->
+                                prepare(
+                                    source,
+                                    catalog,
+                                    lexed.tokens,
+                                    binding,
+                                    references,
+                                    name,
+                                    result,
+                                )
+                        }
+                }
+        }
+    }.
+
+valid_name(name: String): Bool ->
+    let lexed = CanonicalLexer.lex(name);
+    case lexed.tokens {
+        [token, end] ->
+            lexed.valid
+                and token.category == LowerIdentifierToken
+                and token.text == name
+                and end.category == EndToken;
+        _ -> false
+    }.
+
+contains_name(tokens: List[CanonicalToken], name: String): Bool ->
+    case tokens {
+        [] -> false;
+        [token | rest] -> token.text == name or contains_name(rest, name)
+    }.
+
+contains_offset(offsets: List[Int], offset: Int): Bool ->
+    case offsets {
+        [] -> false;
+        [value | rest] -> value == offset or contains_offset(rest, offset)
+    }.
+
+simple_let(tokens: List[CanonicalToken], offset: Int): Bool ->
+    case tokens {
+        [start | [binding | [equals | _rest]]] where start.text == "let" and binding.start_byte == offset and equals.text == "=" ->
+            true;
+        [_token | rest] -> simple_let(rest, offset);
+        [] -> false
+    }.
+
+rewrite(
+    source: String,
+    tokens: List[CanonicalToken],
+    offsets: List[Int],
+    old_name: String,
+    new_name: String,
+    cursor: Int,
+): {String, Int} ->
+    case tokens {
+        [] -> {source.utf8_slice(cursor, source.byte_size() - cursor), 0};
+        [token | rest] where token.text == old_name and contains_offset(offsets, token.start_byte) ->
+            let {suffix, count} = rewrite(source, rest, offsets, old_name, new_name, token.end_byte);
+            {
+                String.concat(
+                    [source.utf8_slice(cursor, token.start_byte - cursor), new_name, suffix],
+                ),
+                count + 1,
+            };
+        [_token | rest] -> rewrite(source, rest, offsets, old_name, new_name, cursor)
+    }.
+
+prepare(
+    source: String,
+    catalog: InterfaceCatalog,
+    tokens: List[CanonicalToken],
+    binding: BindingDeclaration,
+    references: List[Int],
+    name: String,
+    result: Json,
+): Json ->
+    if {
+        binding.binding_kind != "pattern" or not simple_let(tokens, binding.byte_offset) -> failure(
+            "agent.reference.unsupported_binding",
+            "The reference rename supports simple local let bindings.",
+        );
+        not valid_name(name) -> failure("agent.reference.identifier", "Expected a single lowercase identifier.");
+        contains_name(tokens, name) -> failure("agent.reference.name_collision", "That spelling already occurs in the source.");
+        true -> let {candidate, edited} = rewrite(source, tokens, [binding.byte_offset | references], binding.name, name, 0);
+        if {
+            edited != references.length() + 1 -> failure(
+                "agent.reference.span",
+                "The compiler binding offsets do not match all source tokens.",
+            );
+            true -> verify(candidate, catalog, binding.byte_offset, name, references.length(), result)
+        }
+    }.
+
+verify(
+    candidate: String,
+    catalog: InterfaceCatalog,
+    offset: Int,
+    name: String,
+    count: Int,
+    result: Json,
+): Json ->
+    let lexed = CanonicalLexer.lex(candidate);
+    let frontend = ProjectedFrontend.compile(candidate, lexed.tokens);
+    if {
+        not lexed.valid or not frontend.valid -> failure("agent.reference.candidate", "The candidate failed frontend checks.");
+        true -> case ProjectedSemanticCompile.compile(frontend, catalog.interfaces).diagnostics {
+            [diagnostic | _rest] -> failure("agent.reference.candidate", diagnostic);
+            [] ->
+                let bindings = ProjectedLocalSemantic.analyze_frontend(frontend, catalog.interfaces).bindings;
+                case declaration_at(bindings.declarations, offset) {
+                    Some(binding) where binding.name == name and references_to(bindings.references, offset).length() == count ->
+                        result
+                            .put("status", Json.string("verified_candidate"))
+                            .put("new_name", Json.string(name))
+                            .put("candidate_sha256", Json.string(Hash.sha256(candidate)))
+                            .put("candidate_source", Json.string(candidate));
+                    _ ->
+                        failure(
+                            "agent.reference.candidate_binding",
+                            "Candidate resolution did not preserve the selected binding.",
+                        )
+                }
+        }
+    }.

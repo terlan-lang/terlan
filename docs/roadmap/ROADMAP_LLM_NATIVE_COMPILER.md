@@ -33,6 +33,30 @@ declare successful type checking, test execution, ABI compatibility, ownership
 safety, or proof completion. The deterministic loop must work without a model
 provider or network connection.
 
+## Discovering requirements through prototypes
+
+Specify the next prototype in enough detail to build and measure it. Use what
+it reveals to decide the next requirements and revisit architectural choices.
+The first prototype spans M1 and M2, from querying an immutable snapshot to
+applying a verified multi-module rename. Build and replay that workflow against
+a self-hosted compiler candidate. Use it on a real editing task and record where
+the agent lacks compiler facts, how many round trips a repair takes, and where
+time goes across context gathering, preparation, verification, and application.
+
+The [self-hosted agent reference](../../compiler/self_host/AGENT_REFERENCE.md)
+exercises the query and candidate check for a simple local binding. Its output
+gives the caller the resolved reference offsets and exact checked source.
+
+The later milestones describe the current hypotheses about which transformations,
+concurrency mechanisms, and forms of verification will be useful. For example,
+the actor retry demonstration is a candidate for investigating protocol
+verification. Evidence from real workflows can justify pursuing it, reshaping
+it, or removing it. Record the observation and its effect on the roadmap when
+revising a requirement.
+
+Published changes must match the verified candidate and preserve concurrent
+user edits. Running generated code requires enforceable capability limits.
+
 ## Two first class programming interfaces
 
 Terlan serves humans writing source and agents manipulating typed program
@@ -85,16 +109,11 @@ apply it to diagnostic completeness as well as latency.
 
 Terlan already has a concurrency and isolation model built for exactly this
 shape: actors with bounded capabilities and no shared mutable state. Candidate
-isolation (LNC-007) and concurrent candidate verification (LNC-018) must reuse
-that model rather than invent a second, compiler-specific isolation mechanism
-in Rust. Each prepared candidate runs as a bounded actor with only the
-capabilities its analysis needs; the existing ownership and capability-sandbox
-contracts already establish what such an actor can and cannot do. This is a
-concrete reason the self-hosting roadmap is a prerequisite here, not a parallel
-effort: a self-hosted compiler can express candidate concurrency directly in
-the language's own actor model, where a Rust-hosted compiler would otherwise
-need a second, bespoke isolation mechanism that duplicates what the runtime
-already guarantees.
+isolation (LNC-007) and concurrent candidate verification (LNC-018) reuse that
+model. Each prepared candidate runs as a bounded actor with the capabilities
+its analysis needs. The first prototype exercises one isolated candidate on
+the self-hosted path. Use the resulting capability, latency, and cancellation
+evidence to decide which self-hosted driver and worker features to advance.
 
 ## MCP standardization and Terlan implementation
 
@@ -115,9 +134,10 @@ under `compiler/semantic/`. Reuse Terlan standard-library facilities and existin
 native mechanisms for I/O, processes, sockets, and other platform boundaries.
 Add Rust only for a concrete missing substrate mechanism that cannot reasonably
 be implemented in Terlan. Record that boundary and keep protocol policy,
-compiler orchestration, and new semantic rules in Terlan. Existing authoritative
-Rust analyses can be called through a narrow versioned bootstrap boundary until
-their self-hosted replacement passes its authority-transfer gates.
+compiler orchestration, and new semantic rules in Terlan. The existing
+Rust-backed exporter supplies comparison evidence during the transition.
+Implement the compiler analysis needed by the prototype on the self-hosted
+path and compare its results through the same versioned semantic documents.
 
 | Concern | Standard mechanism | Terlan-specific responsibility |
 | --- | --- | --- |
@@ -306,7 +326,7 @@ These are integration starting points, not completed roadmap milestones:
 | Phase and artifact evidence | [phase manifest internals](../../crates/terlan/src/validation/phase_manifest/README.md) | Bind query, proposal, verification, and application to one candidate |
 | Incremental cache and latency experiments | [incremental contract](../compiler/COMPILER_INCREMENTAL_CACHE.md), `scripts/benchmarks/compilation/` | Add semantic query invalidation, focused verification, and interaction budgets, including cache sharing across sibling candidates |
 | VM ownership and capabilities | [ownership contract](../runtime/TERLAN_VM_OWNERSHIP.md), `crates/terlan/src/runtime/native_boundary/capability_sandbox.rs` | Bound generated execution and expose which guarantees are actually enforced; reuse the same actor/capability isolation for concurrent candidate preparation and verification (LNC-007, 018), not only generated-code execution |
-| Self-hosted compiler schemas | [schemas](../../compiler/self_host/SCHEMAS.md), [self-hosting roadmap](ROADMAP_SELF_HOSTING.md) | Preserve the same public contract through compiler authority transfer; a self-hosted compiler expresses candidate concurrency (M5) as ordinary actors instead of a second, Rust-specific isolation mechanism — self-hosting authority transfer is a prerequisite for that reuse, not an unrelated parallel effort |
+| Self-hosted compiler schemas | [schemas](../../compiler/self_host/SCHEMAS.md), [self-hosting roadmap](ROADMAP_SELF_HOSTING.md) | Use the self-hosted compiler for the prototype, reuse Terlan actors for candidate isolation and concurrency, and replay the supported workflow for service-contract parity at authority transfer |
 
 `terlc inspect --snapshot` currently describes the runtime and installed release
 layout. It is not a semantic query endpoint. Add a separate `semantic` command
@@ -319,9 +339,12 @@ is unavailable or an analysis is incomplete, return that state instead of
 manufacturing a guarantee.
 
 Compiler semantics follow the authority boundary in the self-hosting roadmap.
-Use the currently authoritative compiler first, with versioned public documents;
-do not make this roadmap depend on completing self-hosting or create a permanent
-second semantic implementation in Rust.
+Develop the agent workflow on a self-hosted compiler candidate before production
+authority transfer. Use the authoritative compiler as the comparison reference
+and report missing self-hosted analysis as a prototype gap. The expected
+installed path runs semantic queries and edit transactions with the Terlan
+toolchain and its built runtime and backend artifacts, on a host without
+`cargo` or `rustc`.
 
 ## Milestones and dependency order
 
@@ -337,9 +360,11 @@ second semantic implementation in Rust.
 | M7 | M4, M5, M6 | Actor protocol edits and retry demonstration | LNC-022–024 |
 | M8 | M7 | Shared adapters and release qualification | LNC-025–027 |
 
-Start with M0, M1, and M2. M2 is the first usable product milestone. Start
-performance measurement in M0; M5 hardens reuse and enforces the complete
-budgets. M3 and M5 can progress independently after M2. Operations that run
+Start with M0, M1, and M2. M2 is the first usable product milestone. Review the
+projected M3–M8 sequence against evidence from the first prototype before
+expanding the operation set. Performance measurement starts in M0. The current
+sequence puts cache reuse and the complete interaction budgets in M5 and
+allows M3 and M5 to progress independently after M2. Operations that run
 generated code remain disabled until M6 passes.
 
 ### M0 Contracts and executable evidence
