@@ -93,7 +93,8 @@ mod tests {
     ///
     /// Transformation:
     /// - Builds a generated nesting fixture large enough to exercise repeated
-    ///   recursive descent while keeping the test deterministic and fast.
+    ///   nested grammar reductions while keeping the test deterministic and
+    ///   fast.
     #[test]
     fn adversarial_expr_accepts_guarded_balanced_parentheses_without_panic() {
         let depth = 8;
@@ -102,7 +103,7 @@ mod tests {
         parse_terlan_expr(&source).expect("guarded balanced expression should parse");
     }
 
-    /// Verifies excessive nesting is rejected before recursive descent.
+    /// Verifies excessive nesting is rejected before generated parsing.
     ///
     /// Inputs:
     /// - A parenthesized expression fixture beyond the parser depth budget.
@@ -113,7 +114,7 @@ mod tests {
     ///
     /// Transformation:
     /// - Guards the release parser against generated or malicious source that
-    ///   attempts to exhaust recursive descent.
+    ///   attempts to exhaust nested grammar processing.
     #[test]
     fn adversarial_expr_rejects_excessive_parentheses_without_stack_overflow() {
         let depth = 256;

@@ -1,4 +1,4 @@
-// canonical-ebnf-sha256: 86ec258ee8e454153dead08357b6046f025163840982c9109aa23b740efbe123
+// canonical-ebnf-sha256: f178f31a645bc80418443ac1ef0ece200998b55f48dae9bcbca12d95c8bf9c55
 //
 // This fingerprint is checked by `make lalrpop-parser-parity-check`. Any
 // canonical EBNF edit therefore requires an explicit generated-grammar audit.

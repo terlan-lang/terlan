@@ -160,7 +160,7 @@ pub impl Functor[List] for List {
  */
 pub impl Functor[Set] for Set {
     (value: Set[A]) map(f: (A) -> B): Set[B] ->
-        Set.from_list(map_iterator(value.iterator(), f)).
+        map_iterator(value.iterator(), f).to_set().
 }.
 
 /**

@@ -12,7 +12,7 @@ use crate::terlan_syntax::{parse_interface_module, parse_module};
 ///   signatures, and trait method calls are preserved by the parser.
 ///
 /// Transformation:
-/// - Parses the module through the recursive-descent parser, inspects trait
+/// - Parses the module through the generated LALRPOP parser, inspects trait
 ///   declaration metadata, and confirms trait calls remain ordinary
 ///   function declarations for later semantic conformance resolution.
 ///
@@ -27,7 +27,7 @@ use crate::terlan_syntax::{parse_interface_module, parse_module};
 ///   signatures, and trait method calls are preserved by the parser.
 ///
 /// Transformation:
-/// - Parses the module through the recursive-descent parser, inspects trait
+/// - Parses the module through the generated LALRPOP parser, inspects trait
 ///   declaration metadata, and confirms trait calls remain ordinary
 ///   function declarations for later semantic conformance resolution.
 #[test]
@@ -100,7 +100,7 @@ fn formal_trait_conformance_inventory_preserves_trait_surface() {
 /// - Parsed declaration shapes and conformance metadata.
 ///
 /// Transformation:
-/// - Parses the source through the formal recursive-descent parser and
+/// - Parses the source through the generated LALRPOP parser and
 ///   confirms declaration-site conformance is preserved on the struct while
 ///   behavior remains an ordinary receiver method.
 ///
@@ -115,7 +115,7 @@ fn formal_trait_conformance_inventory_preserves_trait_surface() {
 /// - Parsed declaration shapes and conformance metadata.
 ///
 /// Transformation:
-/// - Parses the source through the formal recursive-descent parser and
+/// - Parses the source through the generated LALRPOP parser and
 ///   confirms declaration-site conformance is preserved on the struct while
 ///   behavior remains an ordinary receiver method.
 #[test]

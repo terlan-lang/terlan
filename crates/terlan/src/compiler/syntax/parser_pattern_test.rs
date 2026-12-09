@@ -75,7 +75,7 @@ mod tests {
     /// - Test passes when each pattern family is preserved in the syntax-output.
     ///
     /// Transformation:
-    /// - Parses the module through the recursive-descent parser, locates case
+    /// - Parses the module through the generated LALRPOP parser, locates case
     ///   clauses, and inspects the pattern variants and selected guard fields.
     #[test]
     fn formal_pattern_expansion_preserves_ast_shapes() {

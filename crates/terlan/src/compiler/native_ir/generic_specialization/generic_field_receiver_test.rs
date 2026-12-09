@@ -1,4 +1,5 @@
-use super::super::source_constructor_test::check_sources;
+use super::super::source_constructor_test::{check_sources, checked_source_cores};
+use super::super::NativeModule;
 
 /// A projected generic field must retain its concrete receiver arguments.
 #[test]
@@ -125,4 +126,47 @@ pub (state: State[StrategyState, ExecutionState]) timestamp(): Timestamp ->
     state.observed_at.
 "#,
     ]);
+}
+
+/// A typed VM receiver operation resolves after syntax lowering, so generic
+/// specialization must still replace its source `native` marker with the
+/// compiler-owned process intrinsic.
+#[test]
+fn receiver_process_send_specializes_to_vm_intrinsic() {
+    let cores = checked_source_cores(&[
+        r#"
+module receiver_process_send.Check.
+import std.vm.Process.{send}.
+import type std.vm.Message.{Message}.
+import type std.vm.Process.{Process}.
+pub deliver(process: Process[Int], message: Message[Int]): Unit ->
+    process.send(message).
+"#,
+        r#"
+module std.vm.Message.
+pub opaque type Message[T].
+"#,
+        r#"
+module std.vm.Process.
+import type std.vm.Message.{Message}.
+pub opaque type Process[T].
+pub trait ActorMessage[T] {
+    (value: T) message(): T.
+}.
+pub impl ActorMessage[T] for T {
+    (value: T) message(): T -> value.
+}.
+pub (process: Process[T]) send[T](message: Message[T])[ActorMessage[T]]: Unit ->
+    native.
+"#,
+    ]);
+    let modules = NativeModule::lower_application(&cores.iter().collect::<Vec<_>>())
+        .expect("receiver process send native module");
+    assert!(modules.iter().any(|module| {
+        module.name == "receiver_process_send.Check"
+            && module
+                .functions
+                .iter()
+                .any(|function| function.source_function == "deliver")
+    }));
 }

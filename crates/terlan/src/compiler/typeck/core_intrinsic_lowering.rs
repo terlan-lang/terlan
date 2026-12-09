@@ -15,6 +15,7 @@ pub(crate) use effects::{
     core_io_effect_set, core_pure_effect_set, core_receiver_mutation_effect_set,
     core_vm_effect_execution_set,
 };
+pub(crate) use process_intrinsics::core_typed_process_intrinsic_expr_from_core_parts;
 use process_intrinsics::{
     core_typed_message_expr_from_parts, core_typed_process_intrinsic_expr_from_parts,
 };

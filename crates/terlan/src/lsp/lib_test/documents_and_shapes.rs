@@ -574,7 +574,7 @@ pub(super) fn open_document_accepts_trait_backed_receiver_method_call() {
         "\
 module trait_receiver_editor.\n\
 pub trait Show[T] {\n\
-    show(value: T): String.\n\
+    (value: T) show(): String.\n\
 }.\n\
 \n\
 pub struct User {\n\
@@ -582,7 +582,7 @@ pub struct User {\n\
 }.\n\
 \n\
 pub impl Show[User] for User {\n\
-    show(value: User): String ->\n\
+    (value: User) show(): String ->\n\
         value.name.\n\
 }.\n\
 \n\

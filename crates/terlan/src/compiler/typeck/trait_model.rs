@@ -56,6 +56,16 @@ pub(super) struct ResolvedTraitMethod {
     pub(super) scheme: FunctionScheme,
     pub(super) impl_type_args: Vec<Type>,
     pub(super) has_receiver: bool,
+    /// Canonical trait identity used by NativeIR overload selection.
+    pub(super) dispatch_trait_name: String,
+    /// Module that owns the executable implementation selected by checking.
+    pub(super) provider_module: String,
+}
+
+#[derive(Clone, Copy)]
+struct TraitMethodProvider<'a> {
+    module: &'a str,
+    trait_name: &'a str,
 }
 
 /// Method requirement declared by a trait.
@@ -423,6 +433,10 @@ fn collect_implicit_receiver_trait_method_calls(
                             for_type: Some(for_type),
                             methods: Vec::new(),
                         },
+                        TraitMethodProvider {
+                            module: provider_module,
+                            trait_name: &canonical_trait,
+                        },
                         &canonical_trait,
                         trait_signatures,
                         alias_names,
@@ -473,6 +487,11 @@ fn collect_imported_index_trait_method_calls(
             } else {
                 continue;
             };
+            let dispatch_trait_name = if implemented_trait.name.contains('.') {
+                implemented_trait.name.clone()
+            } else {
+                crate::terlan_hir::public_type_path(&interface.module, &implemented_trait.name)
+            };
             implemented_trait.name = trait_name.clone();
             implemented_trait.type_args = qualify_interface_trait_type_args(
                 &implemented_trait.type_args,
@@ -496,6 +515,10 @@ fn collect_imported_index_trait_method_calls(
                     for_type: Some(for_type),
                     methods: Vec::new(),
                 },
+                TraitMethodProvider {
+                    module: &interface.module,
+                    trait_name: &dispatch_trait_name,
+                },
                 &trait_name,
                 trait_signatures,
                 alias_names,
@@ -504,10 +527,10 @@ fn collect_imported_index_trait_method_calls(
             for (key, candidates) in synthesized {
                 let existing = methods.entry(key).or_default();
                 for candidate in candidates {
-                    if !existing
-                        .iter()
-                        .any(|current| current.impl_type_args == candidate.impl_type_args)
-                    {
+                    if !existing.iter().any(|current| {
+                        current.impl_type_args == candidate.impl_type_args
+                            && current.provider_module == candidate.provider_module
+                    }) {
                         existing.push(candidate);
                     }
                 }
@@ -581,6 +604,10 @@ fn collect_imported_interface_trait_method_calls(
                         generic_params: conformance.generic_params.clone(),
                         for_type: Some(for_type),
                         methods: Vec::new(),
+                    },
+                    TraitMethodProvider {
+                        module: provider_module,
+                        trait_name: &canonical_trait,
                     },
                     &imported.local_name,
                     trait_signatures,
@@ -674,6 +701,11 @@ fn collect_syntax_declared_implements_trait_method_calls(
                 continue;
             };
             let trait_name = implemented_trait.name.clone();
+            let dispatch_trait_name = if trait_name.contains('.') {
+                trait_name.clone()
+            } else {
+                crate::terlan_hir::public_type_path(&module.module_name, &trait_name)
+            };
             let mut synthesized = HashMap::new();
             collect_trait_method_candidates(
                 &mut synthesized,
@@ -682,6 +714,10 @@ fn collect_syntax_declared_implements_trait_method_calls(
                     generic_params: type_params.to_vec(),
                     for_type: None,
                     methods: Vec::new(),
+                },
+                TraitMethodProvider {
+                    module: &module.module_name,
+                    trait_name: &dispatch_trait_name,
                 },
                 &trait_name,
                 trait_signatures,
@@ -692,10 +728,10 @@ fn collect_syntax_declared_implements_trait_method_calls(
             for (key, candidates) in synthesized {
                 let existing = methods.entry(key).or_default();
                 for method in candidates {
-                    if !existing
-                        .iter()
-                        .any(|existing| existing.impl_type_args == method.impl_type_args)
-                    {
+                    if !existing.iter().any(|existing| {
+                        existing.impl_type_args == method.impl_type_args
+                            && existing.provider_module == method.provider_module
+                    }) {
                         existing.push(method);
                     }
                 }
@@ -742,10 +778,19 @@ fn collect_syntax_explicit_trait_method_calls(
             continue;
         };
         let trait_name = impl_decl.target.name.clone();
+        let dispatch_trait_name = if trait_name.contains('.') {
+            trait_name.clone()
+        } else {
+            crate::terlan_hir::public_type_path(&module.module_name, &trait_name)
+        };
         let mut synthesized = HashMap::new();
         collect_trait_method_candidates(
             &mut synthesized,
             &impl_decl,
+            TraitMethodProvider {
+                module: &module.module_name,
+                trait_name: &dispatch_trait_name,
+            },
             &trait_name,
             trait_signatures,
             alias_names,
@@ -755,10 +800,10 @@ fn collect_syntax_explicit_trait_method_calls(
         for (key, candidates) in synthesized {
             let existing = methods.entry(key).or_default();
             for method in candidates {
-                if !existing
-                    .iter()
-                    .any(|existing| existing.impl_type_args == method.impl_type_args)
-                {
+                if !existing.iter().any(|existing| {
+                    existing.impl_type_args == method.impl_type_args
+                        && existing.provider_module == method.provider_module
+                }) {
                     existing.push(method);
                 }
             }
@@ -786,6 +831,7 @@ fn collect_syntax_explicit_trait_method_calls(
 fn collect_trait_method_candidates(
     methods: &mut HashMap<(String, String), Vec<ResolvedTraitMethod>>,
     impl_decl: &ParsedTraitImpl,
+    provider: TraitMethodProvider<'_>,
     trait_name: &str,
     trait_signatures: &HashMap<String, ParsedTraitSignature>,
     alias_names: &HashSet<String>,
@@ -931,6 +977,8 @@ fn collect_trait_method_candidates(
                 scheme: specialized,
                 impl_type_args: impl_type_args.clone(),
                 has_receiver: method_sig.has_receiver,
+                dispatch_trait_name: provider.trait_name.to_string(),
+                provider_module: provider.module.to_string(),
             });
     }
 }

@@ -1570,7 +1570,7 @@ lalrpop-grammar-contract-check:
 	target/debug/terlc test scripts/self_validation/LalrpopGrammarContractTest.terl
 
 
-# Validates parity between the LALRPOP grammar and the hand-written parser.
+# Validates parity across generated parsing and the canonical syntax contract.
 lalrpop-parser-parity-check: tree-sitter-package-check tree-sitter-cli-check editor-check lalrpop-grammar-contract-check
 	$(POLICY_CARGO_TEST) --locked -p terlan --lib compiler::syntax:: -- --test-threads=1
 

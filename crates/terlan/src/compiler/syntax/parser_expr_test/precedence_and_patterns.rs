@@ -664,7 +664,7 @@ fn assert_typed_string_capture_pattern(
 /// - Test passes when parsing preserves `or < and < cmp`.
 ///
 /// Transformation:
-/// - Parses one expression through the recursive-descent parser and
+/// - Parses one expression through the generated LALRPOP parser and
 ///   inspects the nested binary operator tree.
 ///
 #[test]
