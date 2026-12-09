@@ -90,6 +90,37 @@ fn checked_trait_receivers_retain_only_the_selected_provider() {
 }
 
 #[test]
+fn default_module_trait_import_keeps_canonical_nominal_dispatch_identity() {
+    let core = checked_core(
+        concat!(
+            "module library.Reachable. ",
+            "import library.Validate. ",
+            "pub struct Reachable { value: Int }. ",
+            "pub impl Validate[Reachable] for Reachable { ",
+            "(value: Reachable) validate(): Bool -> value.value > 0. ",
+            "}. ",
+            "pub check(value: Reachable): Bool -> value.validate().",
+        ),
+        &["module library.Validate. pub trait Validate[T] { (value: T) validate(): Bool. }."],
+    );
+    let body = &core
+        .functions
+        .iter()
+        .find(|function| function.name == "check")
+        .expect("check function")
+        .clauses[0]
+        .body
+        .core_expr;
+
+    assert!(matches!(
+        body,
+        Some(CoreExpr::RemoteCall { module, function, .. })
+            if module == "library.Validate[Named(library.Reachable)]"
+                && function == "validate"
+    ));
+}
+
+#[test]
 fn deferred_receivers_retain_only_imported_trait_providers() {
     let providers = [
         "module library.Api. pub trait Render[T] { (value: T) render(): String. }.",
