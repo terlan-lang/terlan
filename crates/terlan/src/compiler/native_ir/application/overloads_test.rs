@@ -25,6 +25,60 @@ pub impl Measure[Int] for Int { (value: Int) measure(): Int -> value. }.
     ]);
 }
 
+/// Rooting preserves an implementation whose nominal type owns its module path.
+#[test]
+fn same_named_nominal_trait_implementation_survives_rooting() {
+    super::super::super::source_constructor_test::check_sources(&[
+        r#"
+module trait_identity.Main.
+import trait_identity.{Model, Validate}.
+pub check(): Bool -> Model().validate().
+"#,
+        r#"
+module trait_identity.Model.
+import trait_identity.Validate.
+pub struct Model {}.
+pub constructor Model { (): Model -> Model {} }.
+pub impl Validate[Model] for Model {
+    (_model: Model) validate(): Bool -> true.
+}.
+"#,
+        r#"
+module trait_identity.Validate.
+pub trait Validate[T] { (value: T) validate(): Bool. }.
+"#,
+    ]);
+}
+
+/// A generic bound invokes its trait implementation, not an ordinary method.
+#[test]
+fn generic_bound_preserves_its_checked_trait_provider() {
+    let sources = [
+        r#"
+module bound_dispatch.Main.
+import bound_dispatch.Model.{Model}.
+import bound_dispatch.Rank.{Rank}.
+rank[T](value: T)[Rank[T]]: Int -> value.rank().
+pub check(): Bool -> Model().rank() == 1 and rank(Model()) == 2.
+"#,
+        r#"
+module bound_dispatch.Model.
+import bound_dispatch.Rank.{Rank}.
+pub struct Model {}.
+pub constructor Model { (): Model -> Model {} }.
+pub (_model: Model) rank(): Int -> 1.
+pub impl Rank[Model] for Model {
+    (_model: Model) rank(): Int -> 2.
+}.
+"#,
+        r#"
+module bound_dispatch.Rank.
+pub trait Rank[T] { (value: T) rank(): Int. }.
+"#,
+    ];
+    super::super::super::source_constructor_test::check_sources(&sources);
+}
+
 /// Imported receiver syntax keeps its provider through generic lowering.
 #[test]
 fn imported_builder_receiver_calls_keep_their_provider() {

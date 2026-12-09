@@ -236,6 +236,21 @@ fn rewrite_expr(
                 function, args, type_args, variables, templates, module,
             ) {
                 *function = resolved;
+            } else if let Some(method) = function.rsplit_once('.').and_then(|(owner, method)| {
+                crate::terlan_typeck::bound_trait_dispatch_name(owner).map(|_| method.to_string())
+            }) {
+                for argument in args.iter_mut() {
+                    rewrite_expr(
+                        argument, variables, templates, cache, generated, module, budget,
+                    )?;
+                }
+                *expr = CoreExpr::RemoteCall {
+                    type_args: std::mem::take(type_args),
+                    module: "__receiver__".to_string(),
+                    function: method,
+                    args: std::mem::take(args),
+                };
+                return Ok(());
             }
             let contextual_parameters = callable_templates(templates, module, function, args.len())
                 .and_then(common_concrete_parameter_types);

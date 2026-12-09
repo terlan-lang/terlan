@@ -2,7 +2,9 @@ use super::*;
 use crate::support::js_binding_registry::{FixedKeyOperation, RecordKeys};
 use crate::support::record_property_projection::{overlapping_property_types, ProjectionField};
 
+mod bound_dispatch;
 mod keyed;
+use bound_dispatch::infer_current_bound_receiver_call;
 pub(crate) use keyed::qualified_constrained_methods;
 use keyed::{
     checked_key_callback_arguments, contextualize_string_literals,
@@ -56,7 +58,8 @@ pub(super) fn infer_syntax_receiver_method_call(
         .map(|arg| apply_subst(arg, subst))
         .collect::<Vec<_>>();
     for trait_name in visible_receiver_trait_names(method, ctx) {
-        if let Some(ty) = infer_trait_method_call_from_current_bounds(
+        if let Some(ty) = infer_current_bound_receiver_call(
+            expr,
             trait_name,
             method,
             &lookup_arg_types,
@@ -624,14 +627,28 @@ fn infer_trait_receiver_method_call(
     // conformances so `value.method(...)` remains parametric rather than
     // becoming ambiguous as new implementations are loaded.
     for trait_name in &visible_trait_names {
-        if let Some(ty) = infer_trait_method_call_from_current_bounds(
-            trait_name,
-            method,
-            &lookup_arg_types,
-            ctx,
-            subst,
-        ) {
+        if let Some(ty) = expr.and_then(|expr| {
+            infer_current_bound_receiver_call(
+                expr,
+                trait_name,
+                method,
+                &lookup_arg_types,
+                ctx,
+                subst,
+            )
+        }) {
             return Some(ty);
+        }
+        if expr.is_none() {
+            if let Some(ty) = infer_trait_method_call_from_current_bounds(
+                trait_name,
+                method,
+                &lookup_arg_types,
+                ctx,
+                subst,
+            ) {
+                return Some(ty);
+            }
         }
     }
 

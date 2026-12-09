@@ -71,6 +71,14 @@ pub(super) fn collect(
                     function.arity,
                 ))
                 .or_default()
+                .push(candidate.clone());
+            groups
+                .entry((
+                    crate::terlan_typeck::bound_trait_dispatch_owner(&identity.trait_name),
+                    identity.method.clone(),
+                    function.arity,
+                ))
+                .or_default()
                 .push(candidate);
         }
 
@@ -130,6 +138,8 @@ fn collect_declaration_site_methods(
             continue;
         }
         let dispatch_owner = identity.dispatch_owner();
+        let bound_dispatch_owner =
+            crate::terlan_typeck::bound_trait_dispatch_owner(&identity.trait_name);
 
         for function in &core.functions {
             if !function.receiver_method
@@ -182,7 +192,15 @@ fn collect_declaration_site_methods(
                     .push(candidate.clone());
             }
             groups
-                .entry((identity.trait_name.clone(), method_name, function.arity))
+                .entry((
+                    identity.trait_name.clone(),
+                    method_name.clone(),
+                    function.arity,
+                ))
+                .or_default()
+                .push(candidate.clone());
+            groups
+                .entry((bound_dispatch_owner.clone(), method_name, function.arity))
                 .or_default()
                 .push(candidate);
         }

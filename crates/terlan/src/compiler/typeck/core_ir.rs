@@ -264,6 +264,18 @@ impl CoreTraitMethodIdentity {
     }
 }
 
+const BOUND_TRAIT_DISPATCH_PREFIX: &str = "$terlan.trait.bound:";
+
+/// Names a late-bound trait call without colliding with an ordinary function.
+pub(crate) fn bound_trait_dispatch_owner(trait_name: &str) -> String {
+    format!("{BOUND_TRAIT_DISPATCH_PREFIX}{trait_name}")
+}
+
+/// Recovers the canonical trait name from a late-bound dispatch owner.
+pub(crate) fn bound_trait_dispatch_name(owner: &str) -> Option<&str> {
+    owner.strip_prefix(BOUND_TRAIT_DISPATCH_PREFIX)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 /// Function or constructor parameter summarized in CoreIR.
 ///

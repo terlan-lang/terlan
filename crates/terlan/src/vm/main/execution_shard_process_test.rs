@@ -82,6 +82,48 @@ fn response_codec_preserves_output_and_application_failure() {
 }
 
 #[test]
+fn application_output_policy_separates_runs_tests_and_protocol_operations() {
+    let run = Request::Run {
+        image: PathBuf::from("application.tvm"),
+        entry: "app.main".to_string(),
+        result_mode: RunResultMode::Script,
+        program_arguments: Vec::new(),
+        storage_bindings: Vec::new(),
+    };
+    let suite = Request::TestSuite(ShardTestSuiteRequest {
+        image: PathBuf::from("suite.tvm"),
+        entries: Vec::new(),
+        helper_environment: Vec::new(),
+        benchmark: None,
+        capture_case_entries: false,
+    });
+
+    assert_eq!(
+        application_output_policy(&run),
+        ApplicationOutputPolicy::Return
+    );
+    assert_eq!(
+        application_output_policy(&suite),
+        ApplicationOutputPolicy::Discard
+    );
+    for request in [
+        Request::Load {
+            image: PathBuf::from("load.tvm"),
+        },
+        Request::SupportBundle {
+            image: PathBuf::from("support.tvm"),
+        },
+        Request::MemoryFaultProbe,
+        Request::AbortProbe,
+    ] {
+        assert_eq!(
+            application_output_policy(&request),
+            ApplicationOutputPolicy::Reject
+        );
+    }
+}
+
+#[test]
 fn process_crash_enters_the_shared_restart_state_machine() {
     let _persistent_owner: fn(&mut Command, &str) -> Result<ExitCode, String> =
         supervise_runtime_owner;
@@ -185,6 +227,7 @@ fn protocol_revalidates_storage_authority_in_the_child() {
 #[cfg(unix)]
 #[test]
 fn protocol_preserves_non_utf8_paths() {
+    use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt;
 
     let path = PathBuf::from(OsString::from_vec(vec![b'/', b't', b'm', b'p', b'/', 0xff]));
