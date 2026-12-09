@@ -720,11 +720,7 @@ fn infer_trait_receiver_method_call(
                     let dispatch_args = impl_type_args
                         .iter()
                         .map(|ty| apply_subst(ty, &inferred_subst))
-                        .map(|ty| {
-                            crate::terlan_typeck::checked_receiver_calls::checked_parameter_type(
-                                &ty,
-                            )
-                        })
+                        .map(|ty| checked_dispatch_parameter_type(&ty, &provider_module))
                         .collect::<Option<Vec<_>>>();
                     let type_arguments = expr
                         .type_args
@@ -789,6 +785,16 @@ fn infer_trait_receiver_method_call(
     }
 
     None
+}
+
+fn checked_dispatch_parameter_type(ty: &Type, provider_module: &str) -> Option<CoreType> {
+    let mut ty = crate::terlan_typeck::checked_receiver_calls::checked_parameter_type(ty)?;
+    ty.visit_names_mut(&mut |name| {
+        if !name.contains('.') {
+            *name = crate::terlan_hir::public_type_path(provider_module, name);
+        }
+    });
+    Some(ty)
 }
 
 /// Returns receiver-method candidates that accept a supplied argument count.

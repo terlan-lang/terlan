@@ -336,6 +336,7 @@ pub(super) fn collect_syntax_trait_method_calls(
     seed_syntax_trait_method_call_keys(trait_signatures, &mut methods, &mut inheritance_cache);
     collect_syntax_declared_implements_trait_method_calls(
         module,
+        resolved,
         &mut methods,
         trait_signatures,
         alias_names,
@@ -344,6 +345,7 @@ pub(super) fn collect_syntax_trait_method_calls(
     );
     collect_syntax_explicit_trait_method_calls(
         module,
+        resolved,
         &mut methods,
         trait_signatures,
         alias_names,
@@ -678,6 +680,7 @@ fn seed_syntax_trait_method_call_keys(
 ///   declared conformance to type inference.
 fn collect_syntax_declared_implements_trait_method_calls(
     module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
     methods: &mut HashMap<(String, String), Vec<ResolvedTraitMethod>>,
     trait_signatures: &HashMap<String, ParsedTraitSignature>,
     alias_names: &HashSet<String>,
@@ -701,11 +704,7 @@ fn collect_syntax_declared_implements_trait_method_calls(
                 continue;
             };
             let trait_name = implemented_trait.name.clone();
-            let dispatch_trait_name = if trait_name.contains('.') {
-                trait_name.clone()
-            } else {
-                crate::terlan_hir::public_type_path(&module.module_name, &trait_name)
-            };
+            let dispatch_trait_name = canonical_trait_name(&trait_name, module, resolved);
             let mut synthesized = HashMap::new();
             collect_trait_method_candidates(
                 &mut synthesized,
@@ -761,6 +760,7 @@ fn collect_syntax_declared_implements_trait_method_calls(
 ///   source blocks.
 fn collect_syntax_explicit_trait_method_calls(
     module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
     methods: &mut HashMap<(String, String), Vec<ResolvedTraitMethod>>,
     trait_signatures: &HashMap<String, ParsedTraitSignature>,
     alias_names: &HashSet<String>,
@@ -778,11 +778,7 @@ fn collect_syntax_explicit_trait_method_calls(
             continue;
         };
         let trait_name = impl_decl.target.name.clone();
-        let dispatch_trait_name = if trait_name.contains('.') {
-            trait_name.clone()
-        } else {
-            crate::terlan_hir::public_type_path(&module.module_name, &trait_name)
-        };
+        let dispatch_trait_name = canonical_trait_name(&trait_name, module, resolved);
         let mut synthesized = HashMap::new();
         collect_trait_method_candidates(
             &mut synthesized,
@@ -809,6 +805,25 @@ fn collect_syntax_explicit_trait_method_calls(
             }
         }
     }
+}
+
+fn canonical_trait_name(
+    trait_name: &str,
+    module: &SyntaxModuleOutput,
+    resolved: &ResolvedModule,
+) -> String {
+    resolved.imported_traits.get(trait_name).map_or_else(
+        || {
+            if trait_name.contains('.') {
+                trait_name.to_string()
+            } else {
+                crate::terlan_hir::public_type_path(&module.module_name, trait_name)
+            }
+        },
+        |imported| {
+            crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
+        },
+    )
 }
 
 /// Adds trait method candidates for one conformance declaration.
