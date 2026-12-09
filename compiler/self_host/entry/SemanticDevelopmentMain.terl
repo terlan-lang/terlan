@@ -3,7 +3,7 @@
  */
 module self_host.Main.
 
-import self_host.{ProjectedInterfaceCatalog, ProjectedSemanticCatalog, SelfHostPath}.
+import self_host.{AgentReference, ProjectedInterfaceCatalog, ProjectedSemanticCatalog, SelfHostPath}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
@@ -125,8 +125,10 @@ pub main(): Unit ->
         Some("semantic-profile") -> main_semantic_unit(true);
         Some("semantic-facts") -> main_semantic_facts();
         Some("semantic-bindings") -> main_semantic_bindings();
+        Some("agent-query") -> AgentReference.query();
+        Some("agent-rename") -> AgentReference.rename();
         _ ->
             report_unit(
-                "usage: terlan-self-host interface-unit ... | semantic-unit ... | semantic-profile ... | semantic-facts ... | semantic-bindings ...",
+                "usage: terlan-self-host interface-unit ... | semantic-unit ... | semantic-profile ... | semantic-facts ... | semantic-bindings ... | agent-query ... | agent-rename ...",
             )
     }.

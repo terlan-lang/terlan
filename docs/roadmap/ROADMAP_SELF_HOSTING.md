@@ -78,6 +78,12 @@ Move language semantics, compiler policy, and developer tooling from Rust into
 Terlan while retaining Rust as the small trusted substrate for execution,
 unsafe platform integration, and initial bootstrap.
 
+The promoted self-hosted compiler is the default for routine development.
+The installed Terlan toolchain, including the built runtime and backend
+artifacts, must support ordinary checks, builds, tests, and compiler rebuilds
+on a host without `cargo` or `rustc`. Building the Rust substrate from source
+and recovering from stage zero use the documented bootstrap path.
+
 Self-hosting is complete when a compiler written primarily in Terlan can build
 its own source and the resulting compiler can repeat that build with equivalent
 canonical outputs. Completion also requires the self-hosted compiler to meet
@@ -457,6 +463,13 @@ without invoking Rust frontend or type-system code.
 Compiler transformations remain ordinary deterministic functions. Actors are
 used for module ownership, bounded parallelism, cancellation, and isolation,
 not as a mandatory abstraction for every compiler pass.
+
+The [LLM roadmap's first prototype](ROADMAP_LLM_NATIVE_COMPILER.md#discovering-requirements-through-prototypes)
+exercises a self-hosted compiler candidate before authority transfer. Use the
+query and verified rename workflow to discover which semantic facts,
+invalidation behavior, and worker capabilities the driver needs. Replay the
+supported workflow against the authoritative compiler to check resolved
+declarations, diagnostics, and verified edits through the same service contract.
 
 ### Exit gates
 
