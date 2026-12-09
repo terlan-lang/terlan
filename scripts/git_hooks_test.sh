@@ -778,8 +778,8 @@ CACHED_SCRIPT_CALLS="$temporary/cached-script.calls" \
     source-identity \
     -- third
 test "$(grep -c '^compiler:' "$temporary/cached-script.calls")" = 2
-grep -Fq '"$terlc" test scripts/git_hooks/src/git_hooks/PlanTest.terl scripts/ci' \
-  "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq '"$compiler" test scripts/git_hooks/src/git_hooks/PlanTest.terl scripts/ci' \
+  "$(dirname "$driver")/git_hooks/hook_policy.sh"
 grep -Fq 'git ls-files -s -z -- "std/summaries/$module.typi"' \
   "$(dirname "$driver")/git_hooks/compiler_input_key.sh"
 grep -Fq 'compiler_source_is_terlan_language_input' \
