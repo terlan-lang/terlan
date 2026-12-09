@@ -4002,6 +4002,7 @@ dependencies = [
  "serde_norway",
  "sha2",
  "shell-words",
+ "signal-hook",
  "smallvec",
  "socket2",
  "spdx",

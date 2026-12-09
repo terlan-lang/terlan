@@ -55,21 +55,50 @@ impl VmStorageBinding {
             Some((name, identity)) => (name, Some(parse_identity(identity)?)),
             None => (name, None),
         };
+        Self::from_parts(
+            name.to_string(),
+            expected_identity,
+            PathBuf::from(directory),
+        )
+    }
+
+    /// Reconstructs one trusted supervisor binding after bounded shard IPC.
+    pub(crate) fn from_parts(
+        name: String,
+        expected_identity: Option<[u8; 32]>,
+        directory: PathBuf,
+    ) -> VmRuntimeResult<Self> {
         if name.is_empty()
             || name.len() > 64
             || !name.as_bytes()[0].is_ascii_lowercase()
             || !name
                 .bytes()
                 .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-            || !Path::new(directory).is_absolute()
+            || !directory.is_absolute()
+            || expected_identity == Some([0; 32])
         {
             return Err("error[vm.distributed_storage.binding]: expected canonical lowercase name and absolute directory".into());
         }
         Ok(Self {
-            name: name.into(),
+            name,
             expected_identity,
-            directory: directory.into(),
+            directory,
         })
+    }
+
+    /// Returns the supervisor-selected source-visible binding name.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns the optional full storage identity pin.
+    pub(crate) const fn expected_identity(&self) -> Option<[u8; 32]> {
+        self.expected_identity
+    }
+
+    /// Returns the absolute directory granted to the shard.
+    pub(crate) fn directory(&self) -> &Path {
+        &self.directory
     }
 }
 

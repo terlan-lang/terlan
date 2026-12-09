@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::runtime::vm::execution_shard_protocol::{
-    VmExecutionShardId, VmSealedShardImage, VmShardEpoch,
+    VmExecutionShardId, VmSealedShardImage, VmShardEpoch, VM_EXECUTION_SHARD_PROTOCOL_VERSION,
 };
 use crate::runtime::vm::execution_shard_supervisor::{
     VmExecutionShardSupervisor, VmShardProtocolVersion, VmShardSupervisorPolicy,
@@ -17,7 +17,6 @@ use super::super::VmNativeGenerationReferenceSnapshot;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use super::super::{PureNativeBoundary, PureNativeExecutionRuntime};
 
-const LOCAL_SHARD_PROTOCOL_VERSION: u16 = 1;
 const LOCAL_SHARD_RESTART_BUDGET: u32 = 3;
 const LOCAL_SHARD_RESTART_INITIAL_TICKS: u64 = 10;
 const LOCAL_SHARD_RESTART_MAX_TICKS: u64 = 1_000;
@@ -63,7 +62,7 @@ pub(super) fn admit_supervisor(
 }
 
 pub(super) fn local_protocol_version() -> VmShardProtocolVersion {
-    VmShardProtocolVersion::new(LOCAL_SHARD_PROTOCOL_VERSION)
+    VmShardProtocolVersion::new(VM_EXECUTION_SHARD_PROTOCOL_VERSION)
         .expect("constant local shard protocol version must be nonzero")
 }
 

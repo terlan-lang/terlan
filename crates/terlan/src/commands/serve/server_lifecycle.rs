@@ -178,15 +178,6 @@ pub(super) fn run_parsed(mut args: ServeArgs) -> ExitCode {
     if std::env::var_os("TERLAN_SERVE_COMPILER_DAEMON").is_some() {
         return handler_cache::run_compiler_daemon(&args.web_root);
     }
-    if args.check_only {
-        observability.begin_shutdown("check-complete");
-        observability.finish_shutdown(false);
-        if let Err(message) = observability.flush(&args.web_root) {
-            eprintln!("{message}");
-            return ExitCode::from(1);
-        }
-        return ExitCode::SUCCESS;
-    }
     #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     match enter_lean_serve_runtime() {
         Ok(None) => {}
@@ -195,6 +186,15 @@ pub(super) fn run_parsed(mut args: ServeArgs) -> ExitCode {
             eprintln!("{message}");
             return ExitCode::from(1);
         }
+    }
+    if args.check_only {
+        observability.begin_shutdown("check-complete");
+        observability.finish_shutdown(false);
+        if let Err(message) = observability.flush(&args.web_root) {
+            eprintln!("{message}");
+            return ExitCode::from(1);
+        }
+        return ExitCode::SUCCESS;
     }
     #[cfg(all(
         feature = "serve-runtime-bin",
@@ -285,11 +285,11 @@ pub(super) fn run_parsed(mut args: ServeArgs) -> ExitCode {
     dev_dependencies::finish_dependency_session(dependency_session, outcome)
 }
 
-/// Replaces the compiler-bearing process image after persisted AOT admission.
+/// Starts the compiler-free runtime under the execution-shard supervisor.
 ///
-/// The replacement process loads only persisted generation metadata during
-/// steady-state serving. Source changes are compiled by short-lived helpers,
-/// preventing compiler stacks and allocator arenas from becoming runtime RSS.
+/// The runtime child alone loads persisted native generations. Source changes
+/// are compiled by short-lived helpers, while the parent remains available to
+/// attribute crashes and apply restart/backoff/quarantine policy.
 #[cfg(test)]
 pub(super) fn enter_lean_serve_runtime() -> Result<Option<ExitCode>, String> {
     Ok(None)
@@ -321,26 +321,8 @@ pub(super) fn enter_lean_serve_runtime() -> Result<Option<ExitCode>, String> {
         .env(RUNTIME_ONLY_ENV, "1")
         .env("TERLAN_COMPILER", compiler)
         .args(std::env::args_os().skip(1));
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        let error = command.exec();
-        Err(format!(
-            "error[serve.runtime_exec]: replace compiler process: {error}"
-        ))
-    }
-    #[cfg(not(unix))]
-    {
-        let status = command
-            .status()
-            .map_err(|error| format!("error[serve.runtime_exec]: start runtime: {error}"))?;
-        Ok(Some(
-            status
-                .code()
-                .and_then(|code| u8::try_from(code).ok())
-                .map_or_else(|| ExitCode::from(1), ExitCode::from),
-        ))
-    }
+    crate::vm::execution_shard_process::supervise_runtime_owner(&mut command, "serve-runtime")
+        .map(Some)
 }
 
 /// Validates dynamic handler runtime selection for `terlc serve`.
@@ -361,7 +343,9 @@ pub(super) fn validate_handler_runtime_contract(args: &ServeArgs) -> Result<(), 
     let requires_runtime = manifest::web_package_requires_handler_runtime(&args.web_root)?;
     if requires_runtime {
         validate_dynamic_handler_sources(&args.web_root)?;
-        prewarm_dynamic_handler_sources(&args.web_root)?;
+        if cfg!(test) || std::env::var_os("TERLAN_SERVE_RUNTIME_ONLY").is_some() {
+            prewarm_dynamic_handler_sources(&args.web_root)?;
+        }
     }
     Ok(())
 }

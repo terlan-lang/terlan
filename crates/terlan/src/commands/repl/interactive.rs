@@ -312,6 +312,17 @@ fn redraw_repl_line(prompt: &str, buffer: &str, cursor: usize) -> Result<(), Str
 /// - Creates a temporary REPL module, optionally loads seed declarations, then
 ///   reads interactive commands and expressions until the session exits.
 pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
+    #[cfg(not(test))]
+    if !is_repl_help_args(&cmd.args) {
+        match crate::vm::execution_shard_process::enter_interactive_command_owner("repl") {
+            Ok(None) => {}
+            Ok(Some(exit_code)) => return exit_code,
+            Err(message) => {
+                eprintln!("{message}");
+                return ExitCode::from(1);
+            }
+        }
+    }
     let stdin = std::io::stdin();
     let input_is_terminal = stdin.is_terminal();
     run_with_input(cmd, state, &mut stdin.lock(), input_is_terminal)

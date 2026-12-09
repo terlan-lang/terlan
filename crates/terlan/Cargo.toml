@@ -180,6 +180,7 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["unbounded_depth"] }
 serde_yaml = { package = "serde_norway", version = "0.9.42" }
 sha2.workspace = true
+signal-hook.workspace = true
 shell-words = { version = "1.1.1", optional = true }
 socket2 = { workspace = true, features = ["all"] }
 smallvec = "1.15.2"
@@ -209,11 +210,8 @@ docker-compose-types = { version = "0.24.0", default-features = false, features 
 wasm-encoder = "0.264.0"
 wasmparser = "0.264.0"
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "1.1.4", features = ["fs", "process"] }
-
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
-rustix = { version = "1.1.4", features = ["process"] }
 
 [dev-dependencies]
 instant-acme.workspace = true

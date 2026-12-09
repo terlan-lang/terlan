@@ -1,0 +1,196 @@
+use super::*;
+
+fn binding() -> VmStorageBinding {
+    VmStorageBinding::from_parts(
+        "primary".to_string(),
+        Some([7; 32]),
+        if cfg!(windows) {
+            PathBuf::from(r"C:\terlan\storage")
+        } else {
+            PathBuf::from("/srv/terlan/storage")
+        },
+    )
+    .unwrap()
+}
+
+fn admission() -> VmSealedShardImage {
+    VmSealedShardImage::new("test-image", [3; 32])
+        .unwrap()
+        .with_continuations(vec![7, 11])
+}
+
+#[test]
+fn request_codec_round_trips_all_production_operations() {
+    let requests = [
+        Request::Run {
+            image: PathBuf::from("application.tvm"),
+            entry: "app.main".to_string(),
+            result_mode: RunResultMode::Script,
+            program_arguments: vec!["--flag".to_string(), "value\nwith-newline".to_string()],
+            storage_bindings: vec![binding()],
+        },
+        Request::Load {
+            image: PathBuf::from("load.tvm"),
+        },
+        Request::SupportBundle {
+            image: PathBuf::from("support.tvm"),
+        },
+        Request::TestSuite(ShardTestSuiteRequest {
+            image: PathBuf::from("suite.tvm"),
+            entries: vec![
+                ShardTestEntry {
+                    assertion_entry: "tests.$test_assertions_passes".to_string(),
+                    fallback_entry: "tests.passes".to_string(),
+                },
+                ShardTestEntry {
+                    assertion_entry: "tests.$test_assertions_fails".to_string(),
+                    fallback_entry: "tests.fails".to_string(),
+                },
+            ],
+            helper_environment: vec![
+                ("package-a".to_string(), PathBuf::from("helpers/package-a")),
+                ("package-b".to_string(), PathBuf::from("helpers/package-b")),
+            ],
+            benchmark: Some((3, 11)),
+            capture_case_entries: true,
+        }),
+        Request::MemoryFaultProbe,
+        Request::AbortProbe,
+    ];
+    for request in requests {
+        let encoded = encode_request(&request).unwrap();
+        assert_eq!(decode_request(&encoded).unwrap(), request);
+    }
+}
+
+#[test]
+fn response_codec_preserves_output_and_application_failure() {
+    let output = vec!["first".to_string(), "second\nline".to_string()];
+    let response = OperationResponse {
+        admission: admission(),
+        fields: output.clone(),
+    };
+    assert_eq!(
+        decode_response(&encode_response(Ok(response.clone())).unwrap()).unwrap(),
+        response
+    );
+    let error = "error[native.image]: rejected".to_string();
+    assert_eq!(
+        decode_response(&encode_response(Err(error.clone())).unwrap()).unwrap_err(),
+        error
+    );
+}
+
+#[test]
+fn process_crash_enters_the_shared_restart_state_machine() {
+    let _persistent_owner: fn(&mut Command, &str) -> Result<ExitCode, String> =
+        supervise_runtime_owner;
+    let _interactive_owner: fn(&mut Command, &str) -> Result<ExitCode, String> =
+        supervise_interactive_owner;
+    let _interactive_entry: fn(&str) -> Result<Option<ExitCode>, String> =
+        enter_interactive_command_owner;
+    let mut lifecycle = ProcessShardLifecycle::new("test-process-41").unwrap();
+    let rendered = lifecycle.crash("error[execution_shard.crash]: signal 11".to_string());
+
+    assert_eq!(
+        lifecycle.supervisor.phase(),
+        crate::runtime::vm::execution_shard_supervisor::VmShardPhase::RestartBackoff
+    );
+    assert_eq!(lifecycle.supervisor.restart_count(), 1);
+    assert!(rendered.contains("lifecycle_phase=RestartBackoff"));
+
+    lifecycle.restart_after_backoff().unwrap();
+    assert_eq!(
+        lifecycle.supervisor.phase(),
+        crate::runtime::vm::execution_shard_supervisor::VmShardPhase::Admitting
+    );
+}
+
+#[test]
+fn persistent_admissions_advance_epochs_and_attach_crash_evidence() {
+    let mut lifecycle = ProcessShardLifecycle::new("persistent-test").unwrap();
+    let first = admission();
+    lifecycle.admit_persistent(first.clone()).unwrap();
+    assert_eq!(lifecycle.supervisor.epoch().unwrap().as_u64(), 1);
+    assert_eq!(lifecycle.supervisor.image(), Some(&first));
+
+    let second = VmSealedShardImage::new("replacement", [9; 32])
+        .unwrap()
+        .with_continuations(vec![13]);
+    lifecycle.admit_persistent(second.clone()).unwrap();
+    assert_eq!(lifecycle.supervisor.epoch().unwrap().as_u64(), 2);
+    assert_eq!(lifecycle.supervisor.image(), Some(&second));
+
+    lifecycle.crash("error[execution_shard.crash]: signal 11".to_string());
+    let crash = lifecycle.supervisor.last_crash().unwrap();
+    assert_eq!(crash.epoch.unwrap().as_u64(), 2);
+    assert_eq!(
+        crash.native_image.as_ref().unwrap().image_identity,
+        "replacement"
+    );
+}
+
+#[test]
+fn persistent_process_can_stop_before_or_after_admission() {
+    let mut empty = ProcessShardLifecycle::new("empty-test").unwrap();
+    empty.stop_persistent().unwrap();
+    assert_eq!(empty.supervisor.phase(), VmShardPhase::Stopped);
+
+    let mut admitted = ProcessShardLifecycle::new("admitted-test").unwrap();
+    admitted.admit_persistent(admission()).unwrap();
+    admitted.stop_persistent().unwrap();
+    assert_eq!(admitted.supervisor.phase(), VmShardPhase::Stopped);
+}
+
+#[test]
+fn framed_protocol_rejects_trailing_and_oversized_input() {
+    let mut frame = Vec::new();
+    write_frame(&mut frame, REQUEST_MAGIC, b"payload").unwrap();
+    assert_eq!(
+        read_frame(frame.as_slice(), REQUEST_MAGIC).unwrap(),
+        b"payload"
+    );
+    frame.push(0);
+    assert!(read_frame(frame.as_slice(), REQUEST_MAGIC)
+        .unwrap_err()
+        .contains("trailing frame bytes"));
+
+    let mut oversized = REQUEST_MAGIC.to_vec();
+    oversized.extend_from_slice(&((MAX_FRAME_BYTES as u32) + 1).to_le_bytes());
+    assert!(read_frame(oversized.as_slice(), REQUEST_MAGIC)
+        .unwrap_err()
+        .contains("exceeds"));
+}
+
+#[test]
+fn protocol_revalidates_storage_authority_in_the_child() {
+    let mut request = encode_request(&Request::Run {
+        image: PathBuf::from("app.tvm"),
+        entry: "main".to_string(),
+        result_mode: RunResultMode::Discard,
+        program_arguments: Vec::new(),
+        storage_bindings: vec![binding()],
+    })
+    .unwrap();
+    let name = request
+        .windows("primary".len())
+        .position(|window| window == b"primary")
+        .unwrap();
+    request[name] = b'P';
+    assert!(decode_request(&request)
+        .unwrap_err()
+        .contains("canonical lowercase name"));
+}
+
+#[cfg(unix)]
+#[test]
+fn protocol_preserves_non_utf8_paths() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let path = PathBuf::from(OsString::from_vec(vec![b'/', b't', b'm', b'p', b'/', 0xff]));
+    let request = Request::Load {
+        image: path.clone(),
+    };
+    let decoded = decode_request(&encode_request(&request).unwrap()).unwrap();
+    assert_eq!(decoded, Request::Load { image: path });
+}

@@ -180,8 +180,8 @@ pub(super) fn run() -> ExitCode {
                 eprintln!("{}", tvm_json_runtime_removed_error(&artifact));
                 ExitCode::from(1)
             } else {
-                match PureNativeExecutionShard::load_image(&artifact) {
-                    Ok(_shard) => {
+                match execution_shard_process::load_image(&artifact) {
+                    Ok(()) => {
                         println!("loaded native TVM image {}", artifact.display());
                         ExitCode::SUCCESS
                     }

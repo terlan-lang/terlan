@@ -118,6 +118,7 @@ impl PureNativeExecutionImage {
     /// Loads and admits one image without allocating actor runtime state.
     pub(crate) fn load(path: &Path) -> Result<Self, String> {
         let (boundary, managed) = PureNativeBoundary::load_image(path)?;
+        crate::runtime::vm::persistent_shard_control::publish_admission(&boundary.sealed_image()?)?;
         Ok(Self {
             boundary,
             execution: PureNativeExecutionRuntime::from_managed(managed),
@@ -131,6 +132,7 @@ impl PureNativeExecutionImage {
         services: NativeServices,
     ) -> Result<Self, String> {
         let (boundary, mut managed) = PureNativeBoundary::load_image(path)?;
+        crate::runtime::vm::persistent_shard_control::publish_admission(&boundary.sealed_image()?)?;
         managed.attach_native_services(services);
         Ok(Self {
             boundary,
@@ -274,6 +276,12 @@ impl PureNativeExecutionShard {
     /// Returns the whole-image digest bound to the loaded executable mapping.
     pub(crate) fn whole_image_digest(&self) -> Result<[u8; 32], String> {
         self.boundary.whole_image_digest()
+    }
+
+    /// Returns child-verified descriptor evidence for parent supervisor admission.
+    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
+    pub(crate) fn sealed_image_evidence(&self) -> Result<VmSealedShardImage, String> {
+        self.boundary.sealed_image()
     }
 
     /// Resumes one parked generated continuation for its exact local actor.

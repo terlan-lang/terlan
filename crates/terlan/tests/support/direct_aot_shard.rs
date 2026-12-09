@@ -7,8 +7,7 @@ use std::time::Duration;
 
 use terlan_process_owner::ProcessControl;
 
-#[path = "aot_failure.rs"]
-mod failure;
+use crate::aot_failure as failure;
 
 // Each expression is a separate entrypoint so one actor's mailbox, exit, or
 // scheduling state cannot influence a later assertion. All entries share the
