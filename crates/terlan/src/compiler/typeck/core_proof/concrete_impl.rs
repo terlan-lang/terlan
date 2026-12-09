@@ -41,10 +41,12 @@ pub(crate) fn core_syntax_concrete_impl_functions(
                 if head.contains('.') {
                     head.to_string()
                 } else {
-                    format!("{}.{}", resolved.name, head)
+                    crate::terlan_hir::public_type_path(&resolved.name, head)
                 }
             },
-            |imported| format!("{}.{}", imported.source_module, imported.source_name),
+            |imported| {
+                crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
+            },
         );
         for method in methods {
             let locals = function_value_parameter_names(&method.params);
