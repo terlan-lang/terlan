@@ -1,12 +1,9 @@
 //! Portable binary descriptor contract.
 //!
-//! `std.binary.Binary` defines inert type-level segment descriptors for future
-//! binary construction and matching. These descriptors do not enable runtime
-//! binary pattern execution; they give the compiler, VM, docs, and tests one
-//! canonical vocabulary before syntax sugar lands. VM-owned helpers validate
-//! shapes, split frames, and decode fields.
-//! VM-owned helpers provide descriptor-directed protocol encoding.
-//! The 0.0.7 baseline does not enable source-level binary pattern matching.
+//! `std.binary.Binary` provides descriptor-directed protocol encoding and
+//! decoding. Counted byte and bit segments declare their length dependency and
+//! resource bound as ordinary typed metadata. The source-level binary patterns
+//! and `Binary[big]` / `Binary[little]` construction are compiler-owned forms.
 //! Run `make binary-descriptor-check` to validate the contract.
 
 module std.binary.Binary.
@@ -24,10 +21,22 @@ import std.vm.Bytes.{*}.
 pub type BigEndian =
     Atom["big"].
 
+/// BinaryCodec explicitly connects a value type to its wire representation.
+///
+/// The decoder returns a value and the exact unconsumed bit suffix. The encoder
+/// returns the value's exact logical bits. Callers supply these operations;
+/// neither user records nor field meanings are discovered automatically.
+
+pub struct BinaryCodec[T] {
+    decoder: (std.vm.BitString) -> std.core.Result[{T, std.vm.BitString}, BinaryDecodeError],
+    encoder: (T) -> std.core.Result[std.vm.BitString, BinaryConstructError]
+}.
+
 /// BinaryConstructError is the typed error set for descriptor-directed construction.
 
 pub type BinaryConstructError =
-    InvalidWidth
+    InvalidValue
+  | InvalidWidth
   | InvalidUtf8
   | InvalidAlignment
   | DuplicateField
@@ -45,6 +54,8 @@ pub type BinaryConstructError =
 
 pub type BinaryDecodeError =
     TruncatedPayload
+  | TrailingPayload
+  | InvalidValue
   | InvalidWidth
   | InvalidUtf8
   | InvalidAlignment
@@ -59,18 +70,19 @@ pub type BinaryDecodeError =
   | UnsupportedTarget
   | UnsupportedRuntime.
 
-/// BinaryDescriptor stores inert descriptor metadata.
+/// BinaryDescriptor stores explicit fixed or counted segment metadata.
 ///
-/// Input: descriptor kind, width in bits or bytes depending on kind, and
-/// terminal marker.
+/// Fixed descriptors use width in bits or bytes depending on kind. Counted
+/// descriptors use zero width and an explicit CountedLength dependency.
 /// Output: a source-level descriptor value.
-/// Transformation: keeps binary layout intent as ordinary Terlan data while
-/// runtime construction and matching remain explicitly unsupported.
+/// Transformation: keeps binary layout intent as ordinary Terlan data for
+/// validation and the descriptor-directed protocol codecs.
 
 pub struct BinaryDescriptor {
     kind: DescriptorKind,
     width: Int,
-    terminal: Bool
+    terminal: Bool,
+    counted: std.core.Option[CountedLength]
 }.
 
 /// Bits describes a fixed-size bit segment with a compile-time width.
@@ -92,6 +104,18 @@ pub type Bytes[Width] =
 
 pub type BytesSegment =
     Atom["bytes"].
+
+/// CountedLength declares a segment sized by an earlier integer field.
+///
+/// `source` names a preceding signed or unsigned integer in the same shape.
+/// `maximum` bounds the decoded length in bytes for BytesSegment and bits for
+/// BitsSegment. Zero lengths are allowed. The count is never inferred or
+/// rewritten during encoding.
+
+pub struct CountedLength {
+    source: String,
+    maximum: Int
+}.
 
 pub type DecodedBitsFieldTag =
     Atom["decoded_bits_field"].
@@ -181,6 +205,11 @@ pub type InvalidShapeSet =
 pub type InvalidUtf8 =
     Atom["invalid_utf_8"].
 
+/// InvalidValue reports a value rejected by an explicit codec mapping.
+
+pub type InvalidValue =
+    Atom["invalid_value"].
+
 /// InvalidWidth reports an invalid or unsupported segment width.
 
 pub type InvalidWidth =
@@ -199,9 +228,8 @@ pub type MultipleRest =
 /// ProtocolField stores one named binary descriptor in source order.
 ///
 /// Input: field name and descriptor value.
-/// Output: one inert protocol field descriptor.
-/// Transformation: records packet layout intent without enabling binary
-/// construction or decoding.
+/// Output: one protocol field descriptor.
+/// Transformation: records explicit packet layout for checked codecs.
 
 pub struct ProtocolField {
     name: String,
@@ -211,9 +239,9 @@ pub struct ProtocolField {
 /// ProtocolShape stores a named ordered protocol layout.
 ///
 /// Input: layout name, endian policy, ordered fields, and terminal-rest marker.
-/// Output: one inert protocol shape descriptor.
+/// Output: one protocol shape descriptor.
 /// Transformation: keeps reusable packet layout metadata as ordinary Terlan
-/// data until VM binary execution lands.
+/// data for the checked VM byte and bit codecs.
 
 pub struct ProtocolShape {
     name: String,
@@ -258,6 +286,11 @@ pub type RestNotTerminal =
 pub type RestSegment =
     Atom["rest"].
 
+/// TrailingPayload reports unconsumed bits after exact decoding.
+
+pub type TrailingPayload =
+    Atom["trailing_payload"].
+
 /// TruncatedPayload reports that input ended before a descriptor was satisfied.
 
 pub type TruncatedPayload =
@@ -283,7 +316,7 @@ pub type UnknownDescriptor =
 pub type UnknownShape =
     Atom["unknown_shape"].
 
-/// UnsupportedRuntime reports that runtime binary execution is not enabled yet.
+/// UnsupportedRuntime reports an unavailable runtime in a custom codec.
 
 pub type UnsupportedRuntime =
     Atom["unsupported_runtime"].
@@ -297,6 +330,18 @@ pub type UnsupportedTarget =
 
 @pure
 pub (reason: BinaryDecodeError) binary_construct_error(): BinaryConstructError.
+
+/// Creates a codec for exactly width bits, including an explicit zero width.
+
+pub bits_codec(width: Int): BinaryCodec[std.vm.BitString].
+
+/// Creates an explicitly bounded byte codec for a runtime-computed length.
+
+pub bounded_bytes_codec(width: Int, maximum: Int): BinaryCodec[std.vm.Bytes].
+
+/// Creates a codec for exactly width bytes without inserting bit padding.
+
+pub bytes_codec(width: Int): BinaryCodec[std.vm.Bytes].
 
 /// Returns a golden compact frame shape with a terminal payload.
 
@@ -327,27 +372,17 @@ pub (header: ProtocolShape) compose_valid_header_body(body: ProtocolShape): std.
 
 pub (header: ProtocolShape) composed_protocol_shape(body: ProtocolShape): ProtocolShape.
 
-/// Reserves descriptor-directed binary construction.
-///
-/// Input: an inert descriptor and an opaque source value.
-/// Output: `Err(UnsupportedRuntime)` until VM binary construction exists.
-/// Transformation: lets user code typecheck against the future construction API
-/// while preserving explicit unsupported-runtime behavior.
+/// Constructs exact logical bits from a value accepted by the explicit codec.
 
-pub (descriptor: BinaryDescriptor) construct(value: T): std.core.Result[T, BinaryConstructError].
+pub (codec: BinaryCodec[T]) construct(value: T): std.core.Result[std.vm.BitString, BinaryConstructError].
 
 /// Copies protocol fields into a fresh ordered list.
 
 pub copy_protocol_fields(fields: List[ProtocolField], output: List[ProtocolField]): List[ProtocolField].
 
-/// Reserves exact descriptor-directed binary decoding.
-///
-/// Input: an inert descriptor and an opaque payload value.
-/// Output: `Err(UnsupportedRuntime)` until VM binary decoding exists.
-/// Transformation: exposes the final typed Result shape without enabling binary
-/// execution or accepting raw host errors.
+/// Decodes one value and rejects any unconsumed logical bits.
 
-pub (descriptor: BinaryDescriptor) decode_exact(payload: T): std.core.Result[T, BinaryDecodeError].
+pub (codec: BinaryCodec[T]) decode_exact(payload: std.vm.BitString): std.core.Result[T, BinaryDecodeError].
 
 /// Decodes the fixed byte boundary of a protocol frame.
 ///
@@ -358,14 +393,9 @@ pub (descriptor: BinaryDescriptor) decode_exact(payload: T): std.core.Result[T, 
 
 pub (shape: ProtocolShape) decode_fixed_header(payload: std.vm.Bytes): std.core.Result[{std.vm.Bytes, std.vm.Bytes}, BinaryDecodeError].
 
-/// Reserves prefix descriptor-directed binary decoding.
-///
-/// Input: an inert descriptor and an opaque payload value.
-/// Output: `Err(UnsupportedRuntime)` until VM binary decoding exists.
-/// Transformation: keeps future partial-decode callers on the same typed error
-/// surface as exact decoding.
+/// Decodes one value and returns its exact unconsumed bit suffix.
 
-pub (descriptor: BinaryDescriptor) decode_prefix(payload: T): std.core.Result[T, BinaryDecodeError].
+pub (codec: BinaryCodec[T]) decode_prefix(payload: std.vm.BitString): std.core.Result[{T, std.vm.BitString}, BinaryDecodeError].
 
 /// Decodes descriptor-directed scalar fields and returns the remaining body.
 ///
@@ -373,8 +403,8 @@ pub (descriptor: BinaryDescriptor) decode_prefix(payload: T): std.core.Result[T,
 /// Output: ordered named integer, bitstring, and byte field values plus the
 /// immutable terminal body.
 /// Transformation: walks fields in declaration order, applies the shape's
-/// endian policy to integer descriptors, slices byte descriptors, and preserves
-/// a byte-aligned suffix without exposing backend binary syntax.
+/// endian policy to integer descriptors, resolves explicit count dependencies,
+/// slices byte and bit descriptors, and preserves a byte-aligned suffix.
 
 pub (shape: ProtocolShape) decode_prefixed_body(payload: std.vm.Bytes): std.core.Result[DecodedProtocol, BinaryDecodeError].
 
@@ -460,20 +490,25 @@ pub (decoded: DecodedProtocol) decoded_protocol_remaining_bytes(): std.vm.Bytes.
 
 pub (decoded: DecodedProtocol) decoded_protocol_value(name: String): std.core.Option[DecodedValue].
 
-/// Encodes every fixed protocol field and the declared terminal body.
+/// Selects the second codec explicitly from the first value, in both directions.
+
+pub dependent_codec[A, B](first: BinaryCodec[A], next: (A) -> BinaryCodec[B]): BinaryCodec[{A, B}].
+
+/// Encodes every fixed or counted protocol field and the declared terminal body.
 ///
 /// Input: one protocol shape and its typed decoded values.
 /// Output: an immutable VM-owned byte frame or a typed construction error.
 /// Transformation: validates the complete shape and field set, packs integer
 /// segments under the shape endian policy, preserves fixed bytes, and appends
-/// the body only when the shape declares terminal `Rest`.
+/// the body only when the shape declares terminal `Rest`. Counted segments must
+/// match their explicitly supplied integer length and maximum bound.
 
 pub (shape: ProtocolShape) encode_exact(value: DecodedProtocol): std.core.Result[std.vm.Bytes, BinaryConstructError].
 
 /// Encodes only the fixed prefix of a protocol shape.
 ///
 /// Input: one protocol shape and its typed decoded values.
-/// Output: the immutable fixed header without a terminal `Rest` body.
+/// Output: the immutable header before the first counted or terminal Rest field.
 /// Transformation: applies the same checked field packing as `encode_exact`
 /// while deliberately omitting the decoded protocol body.
 
@@ -527,6 +562,10 @@ pub (endian: EndianPolicy) encode_protocol_uint_value(decoded: DecodedProtocol, 
 
 pub finish_protocol_encoding(encoded: std.vm.BitString): std.core.Result[std.vm.Bytes, BinaryConstructError].
 
+/// Creates a checked signed two's-complement integer codec.
+
+pub int_bits_codec(width: Int, endian: EndianPolicy): BinaryCodec[Int].
+
 /// Creates a fixed bit descriptor value.
 
 pub make_bit_span(width: Int): BinaryDescriptor.
@@ -534,6 +573,14 @@ pub make_bit_span(width: Int): BinaryDescriptor.
 /// Creates a fixed byte descriptor value.
 
 pub make_byte_span(width: Int): BinaryDescriptor.
+
+/// Creates a bit segment with an explicit count source and maximum bit size.
+
+pub make_counted_bits(length: CountedLength): BinaryDescriptor.
+
+/// Creates a byte segment with an explicit count source and maximum byte size.
+
+pub make_counted_bytes(length: CountedLength): BinaryDescriptor.
 
 /// Creates a signed integer descriptor value.
 
@@ -547,10 +594,22 @@ pub make_rest(): BinaryDescriptor.
 
 pub make_uint(width: Int): BinaryDescriptor.
 
+/// Maps an explicit wire codec to a user type with checked operations both ways.
+
+pub mapped_codec[A, B](wire: BinaryCodec[A], decode: (A) -> std.core.Result[B, BinaryDecodeError], encode: (B) -> std.core.Result[A, BinaryConstructError]): BinaryCodec[B].
+
+/// Composes two explicitly typed codecs in wire order without padding.
+
+pub pair_codec[A, B](first: BinaryCodec[A], second: BinaryCodec[B]): BinaryCodec[{A, B}].
+
 /// Returns two raised to a non-negative exponent within the checked Int range.
 
 @pure
 pub power_of_two(exponent: Int): Int.
+
+/// Wraps an explicit protocol shape for composition and checked user-type mapping.
+
+pub protocol_codec(shape: ProtocolShape): BinaryCodec[DecodedProtocol].
 
 /// Creates a named protocol field descriptor.
 
@@ -593,6 +652,10 @@ pub (set: ProtocolShapeSet) protocol_shape_set_encode_prefix(name: String, value
 
 pub (set: ProtocolShapeSet) protocol_shape_set_resolve(name: String): std.core.Result[ProtocolShape, BinaryDecodeError].
 
+/// Repeats a typed record codec with an explicit count and resource bound.
+
+pub repeated_codec[T](item: BinaryCodec[T], count: Int, maximum: Int): BinaryCodec[List[T]].
+
 /// Resolves direct names before consulting aliases.
 
 pub resolve_direct_protocol_shape(shapes: List[ProtocolShape], all_shapes: List[ProtocolShape], aliases: List[ProtocolShapeAlias], name: String): std.core.Result[ProtocolShape, BinaryDecodeError].
@@ -604,6 +667,10 @@ pub resolve_named_protocol_shape(shapes: List[ProtocolShape], name: String): std
 /// Resolves an exact alias and then looks up its direct target.
 
 pub resolve_protocol_shape_alias(aliases: List[ProtocolShapeAlias], shapes: List[ProtocolShape], name: String): std.core.Result[ProtocolShape, BinaryDecodeError].
+
+/// Creates a byte codec consuming the complete byte-aligned remainder.
+
+pub rest_codec(): BinaryCodec[std.vm.Bytes].
 
 /// Splits a VM byte frame into a fixed header and remaining body.
 ///
@@ -621,8 +688,8 @@ pub split_header_body(payload: std.vm.Bytes, header_length: Int): std.core.Resul
 /// Output: `Ok({header, body})` at the descriptor-derived byte boundary, or a
 /// typed shape, alignment, or truncation error.
 /// Transformation: totals ordered fixed segments in bits, stops before a
-/// terminal rest segment, requires byte alignment, and delegates slicing to the
-/// canonical checked byte splitter.
+/// counted or terminal rest segment, requires byte alignment, and delegates
+/// slicing to the canonical checked byte splitter.
 
 pub (shape: ProtocolShape) split_protocol_header(payload: std.vm.Bytes): std.core.Result[{std.vm.Bytes, std.vm.Bytes}, BinaryDecodeError].
 
@@ -634,13 +701,17 @@ pub split_protocol_header_fields(fields: List[ProtocolField], total: Int, payloa
 
 pub tcp_header_shape(): ProtocolShape.
 
-/// Validates one inert descriptor.
+/// Creates a checked unsigned integer codec with explicit width and endian.
+
+pub uint_codec(width: Int, endian: EndianPolicy): BinaryCodec[Int].
+
+/// Validates one fixed or explicitly counted descriptor.
 ///
 /// Input: one descriptor value.
 /// Output: `Ok(descriptor)` when the kind, width, and terminal marker agree;
 /// otherwise a typed binary descriptor error.
-/// Transformation: enforces the std.binary descriptor invariant before runtime
-/// binary construction and matching are implemented.
+/// Transformation: checks the descriptor kind, width, count bound, and terminal
+/// marker before any payload access.
 
 pub (descriptor: BinaryDescriptor) validate_descriptor(): std.core.Result[BinaryDescriptor, BinaryDecodeError].
 
@@ -660,7 +731,8 @@ pub validate_protocol_fields(fields: List[ProtocolField], seen: Map[String, Bool
 ///
 /// Input: one shape descriptor.
 /// Output: `Ok(shape)` when every field has a valid descriptor, names are unique,
-/// and terminal rest appears at most once at the end.
+/// terminal rest appears at most once at the end, and each count source names
+/// a preceding integer field.
 /// Transformation: scans fields in declaration order with explicit iterator
 /// state so the metadata contract stays backend-neutral.
 
@@ -682,11 +754,25 @@ pub validate_protocol_shapes(shapes: List[ProtocolShape], names: Map[String, Boo
 
 pub validate_remaining_protocol_fields(next: List[ProtocolField], name: String, descriptor: BinaryDescriptor, seen: Map[String, Bool]): std.core.Result[Bool, BinaryDecodeError].
 
+/// Constructs a codec from explicit typed decoding and encoding operations.
+
+pub constructor BinaryCodec[T] {
+    (decoder: (std.vm.BitString) -> std.core.Result[{T, std.vm.BitString}, BinaryDecodeError], encoder: (T) -> std.core.Result[std.vm.BitString, BinaryConstructError]): BinaryCodec[T] ->
+        BinaryCodec {decoder: decoder, encoder: encoder}
+}.
+
 /// Constructs a binary descriptor from explicit fields.
 
 pub constructor BinaryDescriptor {
     (kind: DescriptorKind, width: Int, terminal: Bool): BinaryDescriptor ->
-        BinaryDescriptor {kind: kind, width: width, terminal: terminal}
+        BinaryDescriptor {kind: kind, width: width, terminal: terminal, counted: None}
+}.
+
+/// Constructs an explicit count dependency in the segment's byte or bit units.
+
+pub constructor CountedLength {
+    (source: String, maximum: Int): CountedLength ->
+        CountedLength {source: source, maximum: maximum}
 }.
 
 /// Constructs a protocol field descriptor from explicit fields.

@@ -1,0 +1,370 @@
+module std.binary.CountedLengthTest.
+
+import std.binary.Binary.{BigEndian, BinaryDescriptor, CountedLength, DecodedField, EndianPolicy, InvalidAlignment, InvalidWidth, LittleEndian, ProtocolShape, TruncatedPayload, UnknownDescriptor, decode_prefixed_body, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_fields, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_field, protocol_shape, protocol_shape_alias, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, split_protocol_header, validate_descriptor, validate_protocol_shape}.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok}.
+import std.test.Test.{assert_equal}.
+import std.vm.{BitString, Bytes}.
+
+/**
+ * A counted payload followed by a structured trailer, with a separate suffix.
+ */
+pub frame_shape(endian: EndianPolicy, maximum: Int): ProtocolShape ->
+    protocol_shape(
+        "counted_frame",
+        endian,
+        List(
+            protocol_field("length", make_uint(16)),
+            protocol_field("payload", make_counted_bytes(CountedLength("length", maximum))),
+            protocol_field("trailer", make_uint(8)),
+        ),
+        false,
+    ).
+
+/**
+ * Checks a malformed count source before any payload access can occur.
+ */
+pub rejects_source(source: String, first: BinaryDescriptor): Bool ->
+    let shape =
+        protocol_shape(
+            "invalid_source",
+            BigEndian,
+            List(
+                protocol_field("length", first),
+                protocol_field("payload", make_counted_bytes(CountedLength(source, 8))),
+            ),
+            false,
+        );
+    case validate_protocol_shape(shape) {
+        Err(reason) -> assert_equal(UnknownDescriptor, reason);
+        _ -> false
+    }.
+
+@test
+pub counted_bytes_preserve_trailer_and_unconsumed_suffix(): Bool ->
+    when {
+        Ok(decoded) <-
+            decode_prefixed_body(
+                frame_shape(BigEndian, 8),
+                Bytes.from_list([0, 2, 170, 187, 7, 99]),
+            );
+        Some(payload) <- decoded_protocol_bytes_value(decoded, "payload")
+    } else {
+        _ -> false
+    };
+    assert_equal([170, 187], payload.to_list())
+        and assert_equal(Some(7), decoded_protocol_int_value(decoded, "trailer"))
+        and assert_equal([99], decoded_protocol_remaining_bytes(decoded).to_list())
+        and assert_equal(3, decoded_protocol_fields(decoded).length()).
+
+@test
+pub counted_bytes_allow_empty_payload_with_zero_bound(): Bool ->
+    when {
+        Ok(decoded) <- decode_prefixed_body(frame_shape(BigEndian, 0), Bytes.from_list([0, 0, 7]));
+        Some(payload) <- decoded_protocol_bytes_value(decoded, "payload");
+        Ok(encoded) <- encode_exact(frame_shape(BigEndian, 0), decoded)
+    } else {
+        _ -> false
+    };
+    assert_equal([], payload.to_list()) and assert_equal([0, 0, 7], encoded.to_list()).
+
+@test
+pub counted_bytes_roundtrip_little_endian_and_alias(): Bool ->
+    let value =
+        decoded_protocol(
+            List(
+                decoded_int_field("length", 2),
+                decoded_bytes_field("payload", Bytes.from_list([170, 187])),
+                decoded_int_field("trailer", 7),
+            ),
+            Bytes.from_list([]),
+        );
+    when {
+        Ok(set) <-
+            protocol_shape_set(
+                "wire",
+                List(frame_shape(LittleEndian, 8)),
+                List(protocol_shape_alias("current", "counted_frame")),
+            );
+        Ok(encoded) <- protocol_shape_set_encode_exact(set, "current", value);
+        Ok(decoded) <- protocol_shape_set_decode(set, "current", encoded);
+        Some(payload) <- decoded_protocol_bytes_value(decoded, "payload")
+    } else {
+        _ -> false
+    };
+    assert_equal([2, 0, 170, 187, 7], encoded.to_list())
+        and assert_equal([170, 187], payload.to_list()).
+
+@test
+pub counted_bytes_reject_missing_forward_self_and_noninteger_sources(): Bool ->
+    rejects_source("missing", make_uint(16))
+        and rejects_source("payload", make_uint(16))
+        and rejects_source("length", make_byte_span(2))
+        and rejects_source("length", make_bit_span(16)).
+
+@test
+pub counted_bytes_reject_forward_source(): Bool ->
+    let shape =
+        protocol_shape(
+            "forward",
+            BigEndian,
+            List(
+                protocol_field("payload", make_counted_bytes(CountedLength("length", 8))),
+                protocol_field("length", make_uint(16)),
+            ),
+            false,
+        );
+    case validate_protocol_shape(shape) {
+        Err(reason) -> assert_equal(UnknownDescriptor, reason);
+        _ -> false
+    }.
+
+@test
+pub counted_lengths_reject_invalid_metadata(): Bool ->
+    when {
+        Err(empty_source) <- validate_descriptor(make_counted_bytes(CountedLength("", 8)));
+        Err(negative_bound) <- validate_descriptor(make_counted_bits(CountedLength("length", -1)));
+        Err(overflow_bound) <-
+            validate_descriptor(
+                make_counted_bytes(CountedLength("length", 1_152_921_504_606_846_976)),
+            )
+    } else {
+        _ -> false
+    };
+    assert_equal(UnknownDescriptor, empty_source)
+        and assert_equal(InvalidWidth, negative_bound)
+        and assert_equal(InvalidWidth, overflow_bound).
+
+@test
+pub counted_lengths_reject_negative_and_over_limit_values_before_slicing(): Bool ->
+    let signed =
+        protocol_shape(
+            "signed",
+            BigEndian,
+            List(
+                protocol_field("length", make_int_bits(8)),
+                protocol_field("payload", make_counted_bytes(CountedLength("length", 8))),
+            ),
+            false,
+        );
+    when {
+        Err(negative) <- decode_prefixed_body(signed, Bytes.from_list([255]));
+        Err(over_limit) <- decode_prefixed_body(frame_shape(BigEndian, 1), Bytes.from_list([0, 2]))
+    } else {
+        _ -> false
+    };
+    assert_equal(InvalidWidth, negative) and assert_equal(InvalidWidth, over_limit).
+
+@test
+pub counted_bytes_reject_truncated_count_payload_and_trailer(): Bool ->
+    let shape = frame_shape(BigEndian, 8);
+    when {
+        Err(count) <- decode_prefixed_body(shape, Bytes.from_list([0]));
+        Err(payload) <- decode_prefixed_body(shape, Bytes.from_list([0, 2, 170]));
+        Err(trailer) <- decode_prefixed_body(shape, Bytes.from_list([0, 2, 170, 187]))
+    } else {
+        _ -> false
+    };
+    assert_equal(TruncatedPayload, count)
+        and assert_equal(TruncatedPayload, payload)
+        and assert_equal(TruncatedPayload, trailer).
+
+@test
+pub counted_bytes_encoding_checks_explicit_count_and_value_type(): Bool ->
+    let shape = frame_shape(BigEndian, 8);
+    let mismatch =
+        decoded_protocol(
+            List(
+                decoded_int_field("length", 2),
+                decoded_bytes_field("payload", Bytes.from_list([170])),
+                decoded_int_field("trailer", 7),
+            ),
+            Bytes.from_list([]),
+        );
+    let wrong_type =
+        decoded_protocol(
+            List(
+                decoded_int_field("length", 2),
+                decoded_int_field("payload", 170),
+                decoded_int_field("trailer", 7),
+            ),
+            Bytes.from_list([]),
+        );
+    when {
+        Err(mismatch_reason) <- encode_exact(shape, mismatch);
+        Err(type_reason) <- encode_exact(shape, wrong_type)
+    } else {
+        _ -> false
+    };
+    assert_equal(InvalidWidth, mismatch_reason) and assert_equal(UnknownDescriptor, type_reason).
+
+@test
+pub counted_lengths_enforce_bounds_during_encoding(): Bool ->
+    let value =
+        decoded_protocol(
+            List(
+                decoded_int_field("length", 2),
+                decoded_bytes_field("payload", Bytes.from_list([170, 187])),
+                decoded_int_field("trailer", 7),
+            ),
+            Bytes.from_list([]),
+        );
+    when {
+        Ok(encoded) <- encode_exact(frame_shape(BigEndian, 2), value);
+        Err(reason) <- encode_exact(frame_shape(BigEndian, 1), value);
+        Err(prefix_reason) <- encode_prefix(frame_shape(BigEndian, 1), value)
+    } else {
+        _ -> false
+    };
+    assert_equal([0, 2, 170, 187, 7], encoded.to_list())
+        and assert_equal(InvalidWidth, reason)
+        and assert_equal(InvalidWidth, prefix_reason).
+
+@test
+pub counted_lengths_reject_large_wire_counts_without_allocation(): Bool ->
+    let shape =
+        protocol_shape(
+            "large_count",
+            BigEndian,
+            List(
+                protocol_field("length", make_uint(56)),
+                protocol_field("payload", make_counted_bytes(CountedLength("length", 8))),
+            ),
+            false,
+        );
+    case decode_prefixed_body(shape, Bytes.from_list([255, 255, 255, 255, 255, 255, 255])) {
+        Err(reason) -> assert_equal(InvalidWidth, reason);
+        _ -> false
+    }.
+
+@test
+pub counted_fixed_header_helpers_stop_at_first_variable_field(): Bool ->
+    let shape = frame_shape(BigEndian, 8);
+    let only_header = decoded_protocol(List(decoded_int_field("length", 2)), Bytes.from_list([]));
+    when {
+        Ok(encoded) <- encode_prefix(shape, only_header);
+        Ok({header, rest}) <- split_protocol_header(shape, Bytes.from_list([0, 2, 170, 187, 7]))
+    } else {
+        _ -> false
+    };
+    assert_equal([0, 2], encoded.to_list())
+        and assert_equal([0, 2], header.to_list())
+        and assert_equal([170, 187, 7], rest.to_list()).
+
+@test
+pub counted_bits_pack_unaligned_payload_and_following_fields(): Bool ->
+    let shape =
+        protocol_shape(
+            "bits",
+            BigEndian,
+            List(
+                protocol_field("length", make_uint(3)),
+                protocol_field("payload", make_counted_bits(CountedLength("length", 7))),
+                protocol_field("trailer", make_uint(8)),
+            ),
+            false,
+        );
+    when {
+        Ok(decoded) <- decode_prefixed_body(shape, Bytes.from_list([182, 154, 99]));
+        Some(bits) <- decoded_protocol_bits_value(decoded, "payload");
+        Ok(encoded) <- encode_exact(shape, decoded)
+    } else {
+        _ -> false
+    };
+    assert_equal(5, bits.bit_length())
+        and assert_equal(22, bits.to_uint_be())
+        and assert_equal(Some(154), decoded_protocol_int_value(decoded, "trailer"))
+        and assert_equal([99], decoded_protocol_remaining_bytes(decoded).to_list())
+        and assert_equal([182, 154], encoded.to_list()).
+
+@test
+pub counted_bits_allow_zero_and_require_exact_width(): Bool ->
+    let shape =
+        protocol_shape(
+            "bits",
+            BigEndian,
+            List(
+                protocol_field("length", make_uint(8)),
+                protocol_field("payload", make_counted_bits(CountedLength("length", 8))),
+            ),
+            false,
+        );
+    let invalid =
+        decoded_protocol(
+            List(
+                decoded_int_field("length", 8),
+                decoded_bits_field("payload", BitString.from_uint_be(1, 7)),
+            ),
+            Bytes.from_list([]),
+        );
+    when {
+        Ok(decoded) <- decode_prefixed_body(shape, Bytes.from_list([0]));
+        Some(bits) <- decoded_protocol_bits_value(decoded, "payload");
+        Ok(encoded) <- encode_exact(shape, decoded);
+        Err(reason) <- encode_exact(shape, invalid)
+    } else {
+        _ -> false
+    };
+    assert_equal(0, bits.bit_length())
+        and assert_equal([0], encoded.to_list())
+        and assert_equal(InvalidWidth, reason).
+
+@test
+pub counted_bytes_require_alignment_and_bits_reject_truncation(): Bool ->
+    let bytes =
+        protocol_shape(
+            "unaligned",
+            BigEndian,
+            List(
+                protocol_field("length", make_uint(3)),
+                protocol_field("payload", make_counted_bytes(CountedLength("length", 8))),
+            ),
+            false,
+        );
+    let bits =
+        protocol_shape(
+            "truncated_bits",
+            BigEndian,
+            List(
+                protocol_field("length", make_uint(8)),
+                protocol_field("payload", make_counted_bits(CountedLength("length", 16))),
+            ),
+            false,
+        );
+    when {
+        Err(alignment) <- decode_prefixed_body(bytes, Bytes.from_list([32, 0]));
+        Err(truncation) <- decode_prefixed_body(bits, Bytes.from_list([9, 255]))
+    } else {
+        _ -> false
+    };
+    assert_equal(InvalidAlignment, alignment) and assert_equal(TruncatedPayload, truncation).
+
+@test
+pub multiple_counted_fields_keep_independent_lengths_and_terminal_rest(): Bool ->
+    let shape =
+        protocol_shape(
+            "multiple",
+            BigEndian,
+            List(
+                protocol_field("first_length", make_uint(8)),
+                protocol_field("first", make_counted_bytes(CountedLength("first_length", 8))),
+                protocol_field("second_length", make_uint(8)),
+                protocol_field("second", make_counted_bytes(CountedLength("second_length", 8))),
+                protocol_field("rest", make_rest()),
+            ),
+            true,
+        );
+    let frame = Bytes.from_list([1, 170, 2, 187, 204, 99]);
+    when {
+        Ok(decoded) <- decode_prefixed_body(shape, frame);
+        Some(first) <- decoded_protocol_bytes_value(decoded, "first");
+        Some(second) <- decoded_protocol_bytes_value(decoded, "second");
+        Ok(encoded) <- encode_exact(shape, decoded)
+    } else {
+        _ -> false
+    };
+    assert_equal([170], first.to_list())
+        and assert_equal([187, 204], second.to_list())
+        and assert_equal([99], decoded_protocol_remaining_bytes(decoded).to_list())
+        and assert_equal(frame, encoded).

@@ -1,7 +1,7 @@
 {
-  "schema": "terlan.binary-descriptor.v1",
+  "schema": "terlan.binary-descriptor.v2",
   "module": "std.binary.Binary",
-  "stage": "protocol-encoding",
+  "stage": "typed-codecs",
   "descriptors": [
     {
       "id": "uint",
@@ -44,6 +44,22 @@
       "adversarial_tests": ["rest_descriptor_requires_zero_width", "rest_descriptor_must_be_terminal"]
     },
     {
+      "id": "typed_codec",
+      "type": "BinaryCodec",
+      "canonical_example": "uint_codec(16, BigEndian)",
+      "runtime": "metadata-only",
+      "positive_tests": ["decode_exact_returns_typed_value", "decode_prefix_returns_value_and_suffix", "construct_returns_exact_bits"],
+      "adversarial_tests": ["decode_exact_rejects_trailing_payload"]
+    },
+    {
+      "id": "counted_length",
+      "type": "CountedLength",
+      "canonical_example": "CountedLength(\"length\", 64)",
+      "runtime": "metadata-only",
+      "positive_tests": ["counted_length_records_explicit_dependency"],
+      "adversarial_tests": ["counted_length_rejects_nonpreceding_sources"]
+    },
+    {
       "id": "protocol_field",
       "type": "ProtocolField",
       "canonical_example": "protocol_field(\"source_port\", make_uint(16))",
@@ -76,10 +92,10 @@
       "adversarial_tests": ["protocol_shape_set_rejects_missing_metadata", "protocol_shape_set_rejects_duplicate_direct_names", "protocol_shape_set_reports_unknown_resolution", "protocol_shape_set_codecs_reject_unknown_names"]
     }
   ],
-  "unsupported_runtime_tests": [
-    "decode_exact_returns_typed_unsupported_runtime",
-    "decode_prefix_returns_typed_unsupported_runtime",
-    "construct_returns_typed_unsupported_runtime"
+  "runtime_tests": [
+    "decode_exact_returns_typed_value",
+    "decode_prefix_returns_value_and_suffix",
+    "construct_returns_exact_bits"
   ],
   "coverage_inventories": [
     "std/RELEASE_MANIFEST.tsv",

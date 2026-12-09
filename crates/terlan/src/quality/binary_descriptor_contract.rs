@@ -20,22 +20,24 @@ const REQUIRED_DESCRIPTOR_TYPES: &[&str] = &[
     "Bytes",
     "Bits",
     "Rest",
+    "CountedLength",
+    "BinaryCodec",
     "ProtocolField",
     "ProtocolShape",
     "ProtocolShapeAlias",
     "ProtocolShapeSet",
 ];
 
-const REQUIRED_UNSUPPORTED_TESTS: &[&str] = &[
-    "decode_exact_returns_typed_unsupported_runtime",
-    "decode_prefix_returns_typed_unsupported_runtime",
-    "construct_returns_typed_unsupported_runtime",
+const REQUIRED_RUNTIME_TESTS: &[&str] = &[
+    "decode_exact_returns_typed_value",
+    "decode_prefix_returns_value_and_suffix",
+    "construct_returns_exact_bits",
 ];
 
 const REQUIRED_DOC_TERMS: &[&str] = &[
     "descriptor-directed protocol encoding",
-    "does not enable source-level binary pattern matching",
-    "UnsupportedRuntime",
+    "source-level binary patterns",
+    "BinaryCodec[T]",
     "ProtocolShapeSet",
     "make binary-descriptor-check",
 ];
@@ -46,20 +48,24 @@ const REQUIRED_SOURCE_TERMS: &[&str] = &[
     "pub type Bytes[Width]",
     "pub type Bits[Width]",
     "pub type Rest",
+    "pub struct CountedLength",
+    "pub struct BinaryCodec[T]",
+    "pub make_counted_bytes",
+    "pub make_counted_bits",
     "pub struct ProtocolField",
     "pub struct ProtocolShape",
     "pub struct ProtocolShapeAlias",
     "pub struct ProtocolShapeSet",
-    "pub validate_descriptor",
-    "pub validate_protocol_shape",
-    "pub validate_protocol_shape_set",
+    "pub (descriptor: BinaryDescriptor) validate_descriptor",
+    "pub (shape: ProtocolShape) validate_protocol_shape",
+    "pub (set: ProtocolShapeSet) validate_protocol_shape_set",
 ];
 
 /// Summary produced by the binary descriptor contract gate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BinaryDescriptorContractSummary {
     pub descriptor_count: usize,
-    pub unsupported_runtime_test_count: usize,
+    pub runtime_test_count: usize,
     pub coverage_inventory_count: usize,
 }
 
@@ -69,7 +75,7 @@ struct BinaryDescriptorMatrix {
     module: String,
     stage: String,
     descriptors: Vec<BinaryDescriptorRow>,
-    unsupported_runtime_tests: Vec<String>,
+    runtime_tests: Vec<String>,
     coverage_inventories: Vec<String>,
     gate: String,
 }
@@ -98,8 +104,8 @@ struct BinaryDescriptorRow {
 ///   drifts from the source contract.
 ///
 /// Transformation:
-/// - Treats `std.binary.Binary` as a descriptor and protocol-encoding release
-///   surface while source-level binary matching remains unsupported.
+/// - Treats `std.binary.Binary` as a descriptor and typed-codecs release
+///   surface alongside compiler-owned source-level binary patterns.
 pub fn run_binary_descriptor_contract(
     root: &Path,
 ) -> QualityResult<BinaryDescriptorContractSummary> {
@@ -113,12 +119,12 @@ pub fn run_binary_descriptor_contract(
     let release_api_tests = read_text(root, RELEASE_API_TESTS_PATH, &mut diagnostics);
 
     let mut descriptor_count = 0;
-    let mut unsupported_runtime_test_count = 0;
+    let mut runtime_test_count = 0;
     let mut coverage_inventory_count = 0;
 
     if let Some(matrix) = matrix.as_ref() {
         descriptor_count = matrix.descriptors.len();
-        unsupported_runtime_test_count = matrix.unsupported_runtime_tests.len();
+        runtime_test_count = matrix.runtime_tests.len();
         coverage_inventory_count = matrix.coverage_inventories.len();
         diagnostics.extend(validate_matrix_header(matrix));
         diagnostics.extend(validate_descriptor_rows(
@@ -127,7 +133,7 @@ pub fn run_binary_descriptor_contract(
             &test_source,
             &release_api_tests,
         ));
-        diagnostics.extend(validate_unsupported_runtime_tests(matrix, &test_source));
+        diagnostics.extend(validate_runtime_tests(matrix, &test_source));
         diagnostics.extend(validate_coverage_inventories(matrix, root));
     }
 
@@ -139,7 +145,7 @@ pub fn run_binary_descriptor_contract(
     if diagnostics.is_empty() {
         Ok(BinaryDescriptorContractSummary {
             descriptor_count,
-            unsupported_runtime_test_count,
+            runtime_test_count,
             coverage_inventory_count,
         })
     } else {
@@ -173,18 +179,16 @@ fn read_text(root: &Path, relative: &str, diagnostics: &mut Vec<String>) -> Stri
 
 fn validate_matrix_header(matrix: &BinaryDescriptorMatrix) -> Vec<String> {
     let mut diagnostics = Vec::new();
-    if matrix.schema != "terlan.binary-descriptor.v1" {
+    if matrix.schema != "terlan.binary-descriptor.v2" {
         diagnostics.push(format!(
-            "{MATRIX_PATH}: schema must be `terlan.binary-descriptor.v1`"
+            "{MATRIX_PATH}: schema must be `terlan.binary-descriptor.v2`"
         ));
     }
     if matrix.module != "std.binary.Binary" {
         diagnostics.push(format!("{MATRIX_PATH}: module must be `std.binary.Binary`"));
     }
-    if matrix.stage != "protocol-encoding" {
-        diagnostics.push(format!(
-            "{MATRIX_PATH}: stage must be `protocol-encoding` while source binary matching remains unsupported"
-        ));
+    if matrix.stage != "typed-codecs" {
+        diagnostics.push(format!("{MATRIX_PATH}: stage must be `typed-codecs`"));
     }
     if matrix.gate != "binary-descriptor-check" {
         diagnostics.push(format!(
@@ -298,27 +302,22 @@ fn validate_test_list(
     }
 }
 
-fn validate_unsupported_runtime_tests(
-    matrix: &BinaryDescriptorMatrix,
-    test_source: &str,
-) -> Vec<String> {
+fn validate_runtime_tests(matrix: &BinaryDescriptorMatrix, test_source: &str) -> Vec<String> {
     let mut diagnostics = Vec::new();
     let listed = matrix
-        .unsupported_runtime_tests
+        .runtime_tests
         .iter()
         .map(String::as_str)
         .collect::<BTreeSet<_>>();
-    for required in REQUIRED_UNSUPPORTED_TESTS {
+    for required in REQUIRED_RUNTIME_TESTS {
         if !listed.contains(required) {
-            diagnostics.push(format!(
-                "{MATRIX_PATH}: missing unsupported runtime test `{required}`"
-            ));
+            diagnostics.push(format!("{MATRIX_PATH}: missing runtime test `{required}`"));
         }
     }
-    for test in &matrix.unsupported_runtime_tests {
+    for test in &matrix.runtime_tests {
         if !test_source.contains(&format!("pub {test}(")) {
             diagnostics.push(format!(
-                "{MATRIX_PATH}: unsupported runtime test `{test}` is not declared in `{STD_TEST_PATH}`"
+                "{MATRIX_PATH}: runtime test `{test}` is not declared in `{STD_TEST_PATH}`"
             ));
         }
     }

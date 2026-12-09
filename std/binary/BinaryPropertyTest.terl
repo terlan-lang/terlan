@@ -7,7 +7,7 @@
  */
 module std.binary.BinaryPropertyTest.
 
-import std.binary.Binary.{BigEndian, BitsSegment, BytesSegment, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, IntSegment, InvalidAlignment, InvalidWidth, LittleEndian, RestNotTerminal, UIntSegment, UnknownShape, UnsupportedRuntime, compact_frame_shape, construct, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decoded_int_field, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_int_bits, make_rest, make_uint, protocol_field, protocol_shape, protocol_shape_alias, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_resolve, split_protocol_header, validate_descriptor, validate_protocol_shape}.
+import std.binary.Binary.{BigEndian, BitsSegment, BytesSegment, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, IntSegment, InvalidAlignment, InvalidWidth, LittleEndian, RestNotTerminal, UIntSegment, UnknownShape, compact_frame_shape, construct, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decoded_int_field, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_int_bits, make_rest, make_uint, protocol_field, protocol_shape, protocol_shape_alias, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_resolve, rest_codec, split_protocol_header, validate_descriptor, validate_protocol_shape}.
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -18,7 +18,7 @@ import std.vm.{BitString, Bytes}.
 pub property_decoded_int_field(name: String, value: Int): DecodedField ->
     decoded_int_field(name, value).
 
-pub property_decoded_protocol(fields: List[DecodedField], body: std.vm.Bytes): DecodedProtocol ->
+pub property_decoded_protocol(fields: List[DecodedField], body: Bytes): DecodedProtocol ->
     {fields, body}.
 
 /**
@@ -286,30 +286,30 @@ pub generated_rest_then_field_shape_is_rejected(width: Int): Bool ->
     }.
 
 /**
- * Verifies generated payloads keep the typed unsupported-runtime surface.
- *
- * Input: generated opaque payload strings.
- * Output: `true` when every reserved descriptor-level runtime API reports
- * `UnsupportedRuntime`.
- * Transformation: checks decode and construct placeholders against generated
- * payload samples without depending on host runtime errors.
+ * Checks typed codec roundtrips for generated UTF-8 byte payloads.
  */
 @test
-pub generated_payloads_keep_descriptor_runtime_unsupported(): Bool ->
-    for_all(
-        strings(),
-        (payload) ->
-            when {
-                Err(exact_reason) <- decode_exact(make_rest(), payload);
-                Err(prefix_reason) <- decode_prefix(make_rest(), payload);
-                Err(construct_reason) <- construct(make_rest(), payload)
-            } else {
-                _ -> false
-            };
-            assert_equal(UnsupportedRuntime, exact_reason)
-                and assert_equal(UnsupportedRuntime, prefix_reason)
-                and assert_equal(UnsupportedRuntime, construct_reason),
-    ).
+pub generated_payloads_roundtrip_typed_codec(): Bool ->
+    for_all(strings(), generated_payload_roundtrips_typed_codec).
+
+/**
+ * Retains every input octet through explicit decode and construct operations.
+ */
+pub generated_payload_roundtrips_typed_codec(payload: String): Bool ->
+    let bytes = Bytes.from_utf8(payload);
+    let bits = BitString.from_bytes(bytes, bytes.length() * 8);
+    let codec = rest_codec();
+    when {
+        Ok(decoded) <- decode_exact(codec, bits);
+        Ok(encoded) <- construct(codec, decoded);
+        Ok({prefix, remaining}) <- decode_prefix(codec, bits)
+    } else {
+        _ -> false
+    };
+    assert_equal(bytes, decoded)
+        and assert_equal(bytes, encoded.to_bytes())
+        and assert_equal(bytes, prefix)
+        and assert_equal(0, remaining.bit_length()).
 
 /**
  * Verifies generated scalar payloads decode through protocol descriptors.

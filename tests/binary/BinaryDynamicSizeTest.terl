@@ -8,14 +8,14 @@ import type std.vm.Bytes.
 
 pub word_counted_payload_length(frame: Bytes): Int ->
     let word_count = frame.read_uint_be(0, 32);
-    word_count - 1 * 4.
+    (word_count - 1) * 4.
 
 pub word_counted_payload(frame: Bytes): Bytes ->
     frame.slice(4, word_counted_payload_length(frame)).
 
 pub word_counted_payload_with_word_size(frame: Bytes, word_size: Int): Bytes ->
     let word_count = frame.read_uint_be(0, word_size * 8);
-    frame.slice(word_size, word_count - 1 * word_size).
+    frame.slice(word_size, (word_count - 1) * word_size).
 
 pub word_counted_remaining(frame: Bytes): Bytes ->
     let payload_length = word_counted_payload_length(frame);

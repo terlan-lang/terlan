@@ -1,0 +1,312 @@
+module std.binary.BinaryCodecTest.
+
+import std.binary.Binary.{BigEndian, BinaryCodec, BinaryConstructError, BinaryDecodeError, CountedLength, DecodedProtocol, InvalidAlignment, InvalidValue, InvalidWidth, LittleEndian, ProtocolShape, TrailingPayload, TruncatedPayload, bits_codec, bounded_bytes_codec, bytes_codec, construct, decode_exact, decode_prefix, decoded_protocol, decoded_protocol_bytes_value, decoded_protocol_fields, decoded_protocol_remaining_bytes, dependent_codec, int_bits_codec, make_counted_bytes, make_rest, make_uint, mapped_codec, pair_codec, protocol_codec, protocol_field, protocol_shape, repeated_codec, rest_codec, uint_codec}.
+import std.collections.List.
+import std.core.Option.{Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Test.{assert_equal}.
+import std.vm.{BitString, Bytes}.
+
+@test
+pub uint_codec_decodes_and_constructs_typed_values(): Bool ->
+    let codec = uint_codec(8, BigEndian);
+    when {
+        Ok(value) <- decode_exact(codec, BitString.from_uint_be(42, 8));
+        Ok(encoded) <- construct(codec, value)
+    } else {
+        _ -> false
+    };
+    assert_equal(42, value) and assert_equal(42, encoded.to_uint_be()).
+
+@test
+pub prefix_codec_preserves_suffix_and_exact_rejects_it(): Bool ->
+    let codec = uint_codec(3, BigEndian);
+    let payload = BitString.from_uint_be(182, 8);
+    when {
+        Ok({value, remaining}) <- decode_prefix(codec, payload);
+        Err(reason) <- decode_exact(codec, payload)
+    } else {
+        _ -> false
+    };
+    assert_equal(5, value)
+        and assert_equal(5, remaining.bit_length())
+        and assert_equal(22, remaining.to_uint_be())
+        and assert_equal(TrailingPayload, reason).
+
+pub struct Sensor {
+    id: Int,
+    reading: Int,
+}.
+
+pub sensor_from_wire(value: {Int, Int}): Result[Sensor, BinaryDecodeError] ->
+    case value {
+        {id, reading} ->
+            if {
+                id == 0 -> Err(InvalidValue);
+                true -> Ok(Sensor {id: id, reading: reading})
+            }
+    }.
+
+pub sensor_to_wire(value: Sensor): Result[{Int, Int}, BinaryConstructError] ->
+    if {
+        value.id == 0 -> Err(InvalidValue);
+        true -> Ok({value.id, value.reading})
+    }.
+
+pub sensor_codec(): BinaryCodec[Sensor] ->
+    mapped_codec(
+        pair_codec(uint_codec(8, BigEndian), int_bits_codec(16, BigEndian)),
+        sensor_from_wire,
+        sensor_to_wire,
+    ).
+
+pub packed_bytes(values: List[Int]): BitString ->
+    let bytes = Bytes.from_list(values);
+    BitString.from_bytes(bytes, bytes.length() * 8).
+
+@test
+pub signed_codecs_preserve_wire_order_and_range_boundaries(): Bool ->
+    when {
+        Ok(big) <- construct(int_bits_codec(16, BigEndian), -129);
+        Ok(little) <- construct(int_bits_codec(16, LittleEndian), -129);
+        Ok(decoded) <- decode_exact(int_bits_codec(16, LittleEndian), little);
+        Ok(minimum) <- construct(int_bits_codec(7, BigEndian), -64);
+        Ok(maximum) <- construct(int_bits_codec(7, LittleEndian), 63);
+        Ok(minimum_value) <- decode_exact(int_bits_codec(7, BigEndian), minimum);
+        Ok(maximum_value) <- decode_exact(int_bits_codec(7, LittleEndian), maximum)
+    } else {
+        _ -> false
+    };
+    assert_equal([255, 127], big.to_bytes().to_list())
+        and assert_equal([127, 255], little.to_bytes().to_list())
+        and assert_equal(-129, decoded)
+        and assert_equal(-64, minimum_value)
+        and assert_equal(63, maximum_value).
+
+@test
+pub integer_codecs_reject_invalid_widths_ranges_and_truncation(): Bool ->
+    when {
+        Err(zero) <- decode_exact(uint_codec(0, BigEndian), packed_bytes([]));
+        Err(oversized) <- construct(int_bits_codec(64, BigEndian), 0);
+        Err(truncated) <- decode_prefix(uint_codec(9, BigEndian), packed_bytes([255]));
+        Err(negative) <- construct(uint_codec(8, BigEndian), -1);
+        Err(unsigned_overflow) <- construct(uint_codec(8, BigEndian), 256);
+        Err(signed_underflow) <- construct(int_bits_codec(8, BigEndian), -129);
+        Err(signed_overflow) <- construct(int_bits_codec(8, BigEndian), 128)
+    } else {
+        _ -> false
+    };
+    assert_equal(InvalidWidth, zero)
+        and assert_equal(InvalidWidth, oversized)
+        and assert_equal(TruncatedPayload, truncated)
+        and assert_equal(InvalidWidth, negative)
+        and assert_equal(InvalidWidth, unsigned_overflow)
+        and assert_equal(InvalidWidth, signed_underflow)
+        and assert_equal(InvalidWidth, signed_overflow).
+
+@test
+pub integer_codecs_support_full_63_bit_limits(): Bool ->
+    when {
+        Ok(unsigned) <- construct(uint_codec(63, BigEndian), 9_223_372_036_854_775_807);
+        Ok(value) <- decode_exact(uint_codec(63, BigEndian), unsigned);
+        Ok(signed) <- construct(int_bits_codec(63, LittleEndian), -4_611_686_018_427_387_904);
+        Ok(signed_value) <- decode_exact(int_bits_codec(63, LittleEndian), signed)
+    } else {
+        _ -> false
+    };
+    assert_equal(9_223_372_036_854_775_807, value)
+        and assert_equal(-4_611_686_018_427_387_904, signed_value).
+
+@test
+pub bit_and_byte_codecs_support_empty_values_and_exact_sizes(): Bool ->
+    when {
+        Ok(empty) <- construct(bytes_codec(0), Bytes.from_list([]));
+        Ok(empty_value) <- decode_exact(bytes_codec(0), empty);
+        Ok({bytes, suffix}) <- decode_prefix(bytes_codec(2), packed_bytes([170, 187, 99]));
+        Ok(bits) <- decode_exact(bits_codec(5), BitString.from_uint_be(22, 5));
+        Err(mismatch) <- construct(bits_codec(4), bits);
+        Err(truncated) <- decode_exact(bytes_codec(2), packed_bytes([170]));
+        Err(negative) <- construct(bytes_codec(-1), Bytes.from_list([]));
+        Err(overflow) <- decode_prefix(bytes_codec(1_152_921_504_606_846_976), empty)
+    } else {
+        _ -> false
+    };
+    assert_equal([], empty_value.to_list())
+        and assert_equal(0, empty.bit_length())
+        and assert_equal([170, 187], bytes.to_list())
+        and assert_equal(99, suffix.to_uint_be())
+        and assert_equal(22, bits.to_uint_be())
+        and assert_equal(InvalidWidth, mismatch)
+        and assert_equal(TruncatedPayload, truncated)
+        and assert_equal(InvalidWidth, negative)
+        and assert_equal(InvalidWidth, overflow).
+
+@test
+pub rest_codec_consumes_complete_bytes_and_rejects_partial_bytes(): Bool ->
+    when {
+        Ok({value, remaining}) <- decode_prefix(rest_codec(), packed_bytes([170, 187]));
+        Ok(encoded) <- construct(rest_codec(), value);
+        Err(reason) <- decode_exact(rest_codec(), BitString.from_uint_be(1, 1))
+    } else {
+        _ -> false
+    };
+    assert_equal([170, 187], value.to_list())
+        and assert_equal(0, remaining.bit_length())
+        and assert_equal([170, 187], encoded.to_bytes().to_list())
+        and assert_equal(InvalidAlignment, reason).
+
+@test
+pub pair_codecs_pack_partial_bits_without_padding(): Bool ->
+    let codec = pair_codec(uint_codec(3, BigEndian), uint_codec(5, BigEndian));
+    when {
+        Ok(encoded) <- construct(codec, {5, 22});
+        Ok({left, right}) <- decode_exact(codec, packed_bytes([182]))
+    } else {
+        _ -> false
+    };
+    assert_equal([182], encoded.to_bytes().to_list())
+        and assert_equal(5, left)
+        and assert_equal(22, right).
+
+@test
+pub mapped_codec_roundtrips_user_defined_records(): Bool ->
+    when {
+        Ok(value) <- decode_exact(sensor_codec(), packed_bytes([7, 255, 127]));
+        Ok(encoded) <- construct(sensor_codec(), value)
+    } else {
+        _ -> false
+    };
+    assert_equal(7, value.id)
+        and assert_equal(-129, value.reading)
+        and assert_equal([7, 255, 127], encoded.to_bytes().to_list()).
+
+@test
+pub mapped_codec_preserves_wire_and_user_validation_errors(): Bool ->
+    when {
+        Err(decode_error) <- decode_exact(sensor_codec(), packed_bytes([0, 0, 1]));
+        Err(encode_error) <- construct(sensor_codec(), Sensor {id: 0, reading: 1});
+        Err(truncated) <- decode_exact(sensor_codec(), packed_bytes([0]))
+    } else {
+        _ -> false
+    };
+    assert_equal(InvalidValue, decode_error)
+        and assert_equal(InvalidValue, encode_error)
+        and assert_equal(TruncatedPayload, truncated).
+
+@test
+pub dependent_codecs_validate_counted_payloads_in_both_directions(): Bool ->
+    let codec = dependent_codec(uint_codec(8, BigEndian), (count: Int) -> bounded_bytes_codec(count, 4));
+    when {
+        Ok({{count, value}, suffix}) <- decode_prefix(codec, packed_bytes([2, 170, 187, 99]));
+        Ok(encoded) <- construct(codec, {count, value});
+        Err(mismatch) <- construct(codec, {1, value});
+        Err(limit) <- decode_prefix(codec, packed_bytes([5]));
+        Err(negative_bound) <- construct(bounded_bytes_codec(0, -1), Bytes.from_list([]))
+    } else {
+        _ -> false
+    };
+    assert_equal(2, count)
+        and assert_equal([170, 187], value.to_list())
+        and assert_equal(99, suffix.to_uint_be())
+        and assert_equal([2, 170, 187], encoded.to_bytes().to_list())
+        and assert_equal(InvalidWidth, mismatch)
+        and assert_equal(InvalidWidth, limit)
+        and assert_equal(InvalidWidth, negative_bound).
+
+@test
+pub counted_record_lists_roundtrip_without_discarding_trailing_data(): Bool ->
+    let codec =
+        dependent_codec(
+            uint_codec(8, BigEndian),
+            (count: Int) -> repeated_codec(sensor_codec(), count, 4),
+        );
+    when {
+        Ok({{count, records}, suffix}) <- decode_prefix(codec, packed_bytes([2, 1, 0, 10, 2, 255, 254, 99]));
+        [first, second] <- records;
+        Ok(encoded) <- construct(codec, {count, records})
+    } else {
+        _ -> false
+    };
+    assert_equal(1, first.id)
+        and assert_equal(10, first.reading)
+        and assert_equal(2, second.id)
+        and assert_equal(-2, second.reading)
+        and assert_equal(99, suffix.to_uint_be())
+        and assert_equal([2, 1, 0, 10, 2, 255, 254], encoded.to_bytes().to_list()).
+
+@test
+pub repeated_codecs_validate_empty_counts_bounds_lengths_and_element_errors(): Bool ->
+    when {
+        Ok({values, suffix}) <- decode_prefix(repeated_codec(sensor_codec(), 0, 0), packed_bytes([99]));
+        Ok(encoded) <- construct(repeated_codec(sensor_codec(), 0, 0), values);
+        Err(negative) <- decode_prefix(repeated_codec(sensor_codec(), -1, 4), packed_bytes([]));
+        Err(limit) <- decode_prefix(repeated_codec(sensor_codec(), 5, 4), packed_bytes([]));
+        Err(mismatch) <- construct(repeated_codec(sensor_codec(), 1, 4), values);
+        Err(truncated) <- decode_prefix(repeated_codec(sensor_codec(), 2, 4), packed_bytes([1, 0, 10]));
+        Err(invalid) <- construct(repeated_codec(sensor_codec(), 1, 4), List(Sensor {id: 0, reading: 1}))
+    } else {
+        _ -> false
+    };
+    assert_equal(0, List.length(values))
+        and assert_equal(99, suffix.to_uint_be())
+        and assert_equal(0, encoded.bit_length())
+        and assert_equal(InvalidWidth, negative)
+        and assert_equal(InvalidWidth, limit)
+        and assert_equal(InvalidWidth, mismatch)
+        and assert_equal(TruncatedPayload, truncated)
+        and assert_equal(InvalidValue, invalid).
+
+pub counted_shape(): ProtocolShape ->
+    protocol_shape(
+        "counted",
+        BigEndian,
+        List(
+            protocol_field("length", make_uint(8)),
+            protocol_field("payload", make_counted_bytes(CountedLength("length", 4))),
+            protocol_field("trailer", make_uint(8)),
+        ),
+        false,
+    ).
+
+@test
+pub protocol_codec_separates_unconsumed_suffix_from_its_value(): Bool ->
+    let codec = protocol_codec(counted_shape());
+    when {
+        Ok({value, suffix}) <- decode_prefix(codec, packed_bytes([2, 170, 187, 7, 99]));
+        Some(bytes) <- decoded_protocol_bytes_value(value, "payload");
+        Ok(encoded) <- construct(codec, value);
+        Err(exact_error) <- decode_exact(codec, packed_bytes([2, 170, 187, 7, 99]));
+        Err(partial) <- decode_prefix(codec, BitString.from_uint_be(1, 1));
+        Err(body_error) <-
+            construct(
+                codec,
+                decoded_protocol(decoded_protocol_fields(value), Bytes.from_list([99])),
+            )
+    } else {
+        _ -> false
+    };
+    assert_equal([170, 187], bytes.to_list())
+        and assert_equal(99, suffix.to_uint_be())
+        and assert_equal([2, 170, 187, 7], encoded.to_bytes().to_list())
+        and assert_equal(0, decoded_protocol_remaining_bytes(value).length())
+        and assert_equal(TrailingPayload, exact_error)
+        and assert_equal(InvalidAlignment, partial)
+        and assert_equal(InvalidValue, body_error).
+
+@test
+pub protocol_codec_terminal_rest_belongs_to_the_decoded_value(): Bool ->
+    let shape =
+        protocol_shape(
+            "rest",
+            BigEndian,
+            List(protocol_field("kind", make_uint(8)), protocol_field("body", make_rest())),
+            true,
+        );
+    when {
+        Ok(value) <- decode_exact(protocol_codec(shape), packed_bytes([7, 170, 187]));
+        Ok(encoded) <- construct(protocol_codec(shape), value)
+    } else {
+        _ -> false
+    };
+    assert_equal([170, 187], decoded_protocol_remaining_bytes(value).to_list())
+        and assert_equal([7, 170, 187], encoded.to_bytes().to_list()).

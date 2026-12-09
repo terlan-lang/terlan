@@ -1,22 +1,52 @@
 module std.binary.BinaryTest.
 
-import std.binary.Binary.{BigEndian, BinaryConstructError, BinaryDecodeError, BinaryDescriptor, Bits, BitsSegment, BytesSegment, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, EndianPolicy, IntBits, IntSegment, InvalidAlignment, InvalidShapeAlias, InvalidShapeSet, InvalidUtf8, InvalidWidth, LittleEndian, MultipleRest, ProtocolField, ProtocolShape, ProtocolShapeAlias, ProtocolShapeSet, Rest, RestNotTerminal, RestSegment, TruncatedPayload, UInt, UIntSegment, UnknownDescriptor, UnknownShape, UnsupportedRuntime, UnsupportedTarget, compact_frame_shape, compose_header_body, construct, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_int_bits, make_rest, make_uint, protocol_field, protocol_shape, protocol_shape_alias, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_encode_prefix, protocol_shape_set_resolve, split_header_body, split_protocol_header, tcp_header_shape, validate_descriptor, validate_protocol_shape}.
+import std.binary.Binary.{BigEndian, BinaryConstructError, BinaryDecodeError, BinaryDescriptor, Bits, BitsSegment, BytesSegment, CountedLength, DecodedField, DecodedProtocol, DecodedValue, DuplicateField, DuplicateShape, EndianPolicy, IntBits, IntSegment, InvalidAlignment, InvalidShapeAlias, InvalidShapeSet, InvalidUtf8, InvalidValue, InvalidWidth, LittleEndian, MultipleRest, ProtocolField, ProtocolShape, ProtocolShapeAlias, ProtocolShapeSet, Rest, RestNotTerminal, RestSegment, TrailingPayload, TruncatedPayload, UInt, UIntSegment, UnknownDescriptor, UnknownShape, UnsupportedRuntime, UnsupportedTarget, compact_frame_shape, compose_header_body, construct, decode_exact, decode_fixed_header, decode_prefix, decode_prefixed_body, decoded_bits_field, decoded_bytes_field, decoded_int_field, decoded_protocol_bits_value, decoded_protocol_bytes_value, decoded_protocol_int_value, decoded_protocol_remaining_bytes, encode_exact, encode_prefix, make_bit_span, make_byte_span, make_counted_bits, make_counted_bytes, make_int_bits, make_rest, make_uint, protocol_field, protocol_shape, protocol_shape_alias, protocol_shape_set, protocol_shape_set_decode, protocol_shape_set_encode_exact, protocol_shape_set_encode_prefix, protocol_shape_set_resolve, split_header_body, split_protocol_header, tcp_header_shape, uint_codec, validate_descriptor, validate_protocol_shape}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.test.Test.{assert_equal}.
 import std.vm.{BitString, Bytes}.
 
+@test
+pub counted_length_records_explicit_dependency(): Bool ->
+    let descriptor = make_counted_bytes(CountedLength("length", 64));
+    case descriptor.counted {
+        Some(length) ->
+            assert_equal("length", length.source)
+                and assert_equal(64, length.maximum)
+                and assert_equal(0, descriptor.width)
+                and assert_equal(BytesSegment, descriptor.kind)
+                and assert_equal(false, descriptor.terminal);
+        _ -> false
+    }.
+
+@test
+pub counted_length_rejects_nonpreceding_sources(): Bool ->
+    let shape =
+        protocol_shape(
+            "forward",
+            BigEndian,
+            List(
+                protocol_field("payload", make_counted_bits(CountedLength("length", 64))),
+                protocol_field("length", make_uint(8)),
+            ),
+            false,
+        );
+    case validate_protocol_shape(shape) {
+        Err(reason) -> assert_equal(UnknownDescriptor, reason);
+        _ -> false
+    }.
+
 pub test_decoded_int_field(name: String, value: Int): DecodedField ->
     decoded_int_field(name, value).
 
-pub test_decoded_bits_field(name: String, value: std.vm.BitString): DecodedField ->
+pub test_decoded_bits_field(name: String, value: BitString): DecodedField ->
     decoded_bits_field(name, value).
 
-pub test_decoded_bytes_field(name: String, value: std.vm.Bytes): DecodedField ->
+pub test_decoded_bytes_field(name: String, value: Bytes): DecodedField ->
     decoded_bytes_field(name, value).
 
-pub test_decoded_protocol(fields: List[DecodedField], body: std.vm.Bytes): DecodedProtocol ->
+pub test_decoded_protocol(fields: List[DecodedField], body: Bytes): DecodedProtocol ->
     {fields, body}.
 
 @test
@@ -138,9 +168,7 @@ pub rest_descriptor_must_be_terminal(): Bool ->
         Ok(_descriptor) -> false
     }.
 
-pub descriptor_roundtrip(
-    value: std.binary.Binary.BinaryDescriptor,
-): std.binary.Binary.BinaryDescriptor ->
+pub descriptor_roundtrip(value: BinaryDescriptor): BinaryDescriptor ->
     value.
 
 pub accepts_decode_error(value: BinaryDecodeError): BinaryDecodeError ->
@@ -151,7 +179,9 @@ pub accepts_construct_error(value: BinaryConstructError): BinaryConstructError -
 
 @test
 pub decode_error_variants_are_matchable(): Bool ->
-    assert_equal(TruncatedPayload, accepts_decode_error(TruncatedPayload))
+    assert_equal(TrailingPayload, accepts_decode_error(TrailingPayload))
+        and assert_equal(InvalidValue, accepts_decode_error(InvalidValue))
+        and assert_equal(TruncatedPayload, accepts_decode_error(TruncatedPayload))
         and assert_equal(InvalidWidth, accepts_decode_error(InvalidWidth))
         and assert_equal(InvalidUtf8, accepts_decode_error(InvalidUtf8))
         and assert_equal(InvalidAlignment, accepts_decode_error(InvalidAlignment))
@@ -168,7 +198,8 @@ pub decode_error_variants_are_matchable(): Bool ->
 
 @test
 pub construct_error_variants_are_matchable(): Bool ->
-    assert_equal(InvalidWidth, accepts_construct_error(InvalidWidth))
+    assert_equal(InvalidValue, accepts_construct_error(InvalidValue))
+        and assert_equal(InvalidWidth, accepts_construct_error(InvalidWidth))
         and assert_equal(InvalidUtf8, accepts_construct_error(InvalidUtf8))
         and assert_equal(InvalidAlignment, accepts_construct_error(InvalidAlignment))
         and assert_equal(DuplicateField, accepts_construct_error(DuplicateField))
@@ -183,24 +214,27 @@ pub construct_error_variants_are_matchable(): Bool ->
         and assert_equal(UnsupportedRuntime, accepts_construct_error(UnsupportedRuntime)).
 
 @test
-pub decode_exact_returns_typed_unsupported_runtime(): Bool ->
-    case decode_exact(make_rest(), "payload") {
-        Err(reason) -> assert_equal(UnsupportedRuntime, reason);
-        Ok(_value) -> false
+pub decode_exact_returns_typed_value(): Bool ->
+    case decode_exact(uint_codec(8, BigEndian), BitString.from_uint_be(42, 8)) {
+        Ok(value) -> assert_equal(42, value);
+        Err(_reason) -> false
     }.
 
 @test
-pub decode_prefix_returns_typed_unsupported_runtime(): Bool ->
-    case decode_prefix(make_rest(), "payload") {
-        Err(reason) -> assert_equal(UnsupportedRuntime, reason);
-        Ok(_value) -> false
+pub decode_prefix_returns_value_and_suffix(): Bool ->
+    case decode_prefix(uint_codec(4, BigEndian), BitString.from_uint_be(171, 8)) {
+        Ok({value, suffix}) ->
+            assert_equal(10, value)
+                and assert_equal(4, suffix.bit_length())
+                and assert_equal(11, suffix.to_uint_be());
+        Err(_reason) -> false
     }.
 
 @test
-pub construct_returns_typed_unsupported_runtime(): Bool ->
-    case construct(make_rest(), "payload") {
-        Err(reason) -> assert_equal(UnsupportedRuntime, reason);
-        Ok(_value) -> false
+pub construct_returns_exact_bits(): Bool ->
+    case construct(uint_codec(3, BigEndian), 5) {
+        Ok(value) -> assert_equal(3, value.bit_length()) and assert_equal(5, value.to_uint_be());
+        Err(_reason) -> false
     }.
 
 @test
@@ -1008,4 +1042,11 @@ pub split_protocol_header_rejects_invalid_shapes_before_slicing(): Bool ->
     case split_protocol_header(shape, Bytes.from_list([1, 2])) {
         Err(reason) -> assert_equal(DuplicateField, reason);
         Ok(_parts) -> false
+    }.
+
+@test
+pub decode_exact_rejects_trailing_payload(): Bool ->
+    case decode_exact(uint_codec(3, BigEndian), BitString.from_uint_be(182, 8)) {
+        Err(reason) -> assert_equal(TrailingPayload, reason);
+        _ -> false
     }.
