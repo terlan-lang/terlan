@@ -14,6 +14,8 @@ command must not invent a host-side test model that bypasses CoreIR.
   `--emit-test-result-manifest <path>`.
 - Select VM-native `@benchmark` declarations with `--bench`, with optional
   `--warmup <count>` and `--samples <positive-count>` controls.
+- Compile the complete selected VM test image without executing it when
+  `--no-run` is selected.
 - Compile the source module through the formal compiler pipeline.
 - Discover and validate `@test` function declarations from syntax output.
 - Execute supported tests through the Terlan VM runner.
@@ -71,6 +73,10 @@ native application closure. Manifest output flags require exactly one path
 until an aggregate manifest format is promoted.
 `--bench` changes the selection category to `@benchmark`; benchmarks are not
 run by ordinary test commands and currently execute only on `terlan-vm`.
+`--no-run` performs discovery, type checking, native closure planning, and
+image construction, then exits without starting the VM. It cannot be combined
+with coverage, benchmarks, non-VM targets, or result manifests because those
+contracts require runtime evidence.
 
 The main flow is:
 

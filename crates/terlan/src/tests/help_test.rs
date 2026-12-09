@@ -153,7 +153,8 @@ fn top_level_usage_hides_internal_scratch_commands() {
         ),
         concat!(
             "terlc test [file.terl|dir]... [--target terlan-vm|js|wasm] ",
-            "[--name <function>]... [--coverage [--coverage-threshold <0..100>] ",
+            "[--name <function>]... [--no-run] ",
+            "[--coverage [--coverage-threshold <0..100>] ",
             "[--coverage-source <file|dir>]...] ",
             "[--bench [--warmup <count>] [--samples <count>]]"
         ),
