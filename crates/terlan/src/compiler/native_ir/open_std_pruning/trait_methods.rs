@@ -26,6 +26,9 @@ fn identities(cores: &[&CoreModule]) -> Vec<(FunctionKey, FunctionKey)> {
                     if !identity.type_args.is_empty() {
                         owners.push(identity.dispatch_owner());
                     }
+                    owners.push(crate::terlan_typeck::bound_trait_dispatch_owner(
+                        &identity.trait_name,
+                    ));
                     owners.into_iter().map(move |owner| {
                         (
                             (owner, identity.method.clone(), function.arity),
@@ -78,6 +81,8 @@ fn declaration_site_identities(cores: &[&CoreModule]) -> Vec<(FunctionKey, Funct
                 method: String::new(),
             }
             .dispatch_owner();
+            let bound_dispatch_owner =
+                crate::terlan_typeck::bound_trait_dispatch_owner(&trait_name);
             for function in &core.functions {
                 let receiver_type = function
                     .params
@@ -95,7 +100,7 @@ fn declaration_site_identities(cores: &[&CoreModule]) -> Vec<(FunctionKey, Funct
                     continue;
                 }
                 let implementation = (core.module.clone(), function.name.clone(), function.arity);
-                for owner in [&trait_name, &dispatch_owner] {
+                for owner in [&trait_name, &dispatch_owner, &bound_dispatch_owner] {
                     identities.push((
                         (owner.clone(), function.name.clone(), function.arity),
                         implementation.clone(),

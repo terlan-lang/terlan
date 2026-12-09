@@ -154,7 +154,10 @@ fn trait_type_refs(resolved: &ResolvedModule) -> HashMap<String, String> {
     let primitives = primitive_type_names();
     for name in resolved.local_type_names.keys() {
         if !primitives.contains(name) {
-            refs.insert(name.clone(), format!("{}.{}", resolved.name, name));
+            refs.insert(
+                name.clone(),
+                crate::terlan_hir::public_type_path(&resolved.name, name),
+            );
         }
     }
     refs

@@ -125,3 +125,18 @@ fn same_named_trait_implementation_uses_public_type_path() {
         "collections.Enumerable[Named(List)]"
     );
 }
+
+/// A same-named module and nominal type retain one trait-argument identity.
+#[test]
+fn same_named_trait_argument_uses_public_type_path() {
+    let core = lower(
+        "module app.Model. pub struct Model {}. pub trait Validate[T] { (value: T) validate(): Bool. }. pub impl Validate[Model] for Model { (_value: Model) validate(): Bool -> true. }.",
+    );
+    let identity = core
+        .functions
+        .iter()
+        .find_map(|function| function.trait_method.as_ref())
+        .expect("concrete trait identity");
+    assert_eq!(identity.trait_name, "app.Model.Validate");
+    assert_eq!(identity.type_args, [CoreType::Named("app.Model".into())]);
+}

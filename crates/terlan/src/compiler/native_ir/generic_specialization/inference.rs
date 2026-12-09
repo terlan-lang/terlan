@@ -19,6 +19,10 @@ use super::{
 #[path = "inference_scope_test.rs"]
 mod scope_tests;
 
+#[path = "inference/trait_callables.rs"]
+mod trait_callables;
+pub(super) use trait_callables::qualified_trait_callable;
+
 pub(in crate::compiler::native_ir) fn infer_type(
     expr: &CoreExpr,
     variables: &HashMap<String, CoreType>,
@@ -397,41 +401,6 @@ fn infer_call_type(
         matched_return = Some(result);
     }
     matched_return
-}
-
-/// Resolves a checked qualified trait-operation placeholder to its one
-/// declaration-site implementation after generic arguments become concrete.
-pub(super) fn qualified_trait_callable(
-    function: &str,
-    args: &[CoreExpr],
-    type_args: &[CoreType],
-    variables: &HashMap<String, CoreType>,
-    templates: &CallableTemplates,
-    module: &str,
-) -> Option<String> {
-    if callable_templates(templates, module, function, args.len()).is_some()
-        || !function.contains('.')
-    {
-        return None;
-    }
-    let method = function.rsplit('.').next()?;
-    let receiver = infer_type(args.first()?, variables, templates, module)?;
-    if let Some(callable) = templates.receiver_callable(method, args.len(), &receiver, module) {
-        return Some(callable);
-    }
-    let suffix = format!(".{method}");
-    let mut matched = templates
-        .functions
-        .iter()
-        .filter(|((candidate, arity), _)| *arity == args.len() && candidate.ends_with(&suffix))
-        .flat_map(|(_, candidates)| candidates)
-        .filter(|candidate| {
-            infer_generic_argument_types(candidate, args, type_args, variables, templates, module)
-                .is_ok()
-        })
-        .map(|candidate| candidate.name.clone());
-    let candidate = matched.next()?;
-    matched.next().is_none().then_some(candidate)
 }
 
 /// Resolves a checked bare function value from its contextual arrow arity.
