@@ -182,6 +182,16 @@ pub(crate) fn run(cmd: CliCommand, diagnostic_format: DiagnosticFormat) -> ExitC
         return ExitCode::SUCCESS;
     }
 
+    #[cfg(not(test))]
+    match crate::vm::execution_shard_process::enter_interactive_command_owner("debugger") {
+        Ok(None) => {}
+        Ok(Some(exit_code)) => return exit_code,
+        Err(message) => {
+            eprintln!("{message}");
+            return ExitCode::from(1);
+        }
+    }
+
     let args = match parse_debug_args(&cmd.args) {
         Ok(args) => args,
         Err(err) => {

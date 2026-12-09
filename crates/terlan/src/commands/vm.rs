@@ -37,6 +37,18 @@ pub(crate) fn run(cmd: CliCommand, state: CliState) -> ExitCode {
         return ExitCode::from(2);
     }
 
+    #[cfg(not(test))]
+    if !matches!(cmd.args.as_slice(), [flag] if matches!(flag.as_str(), "--help" | "-h")) {
+        match crate::vm::execution_shard_process::enter_interactive_command_owner("vm-command") {
+            Ok(None) => {}
+            Ok(Some(exit_code)) => return exit_code,
+            Err(message) => {
+                eprintln!("{message}");
+                return ExitCode::from(1);
+            }
+        }
+    }
+
     match parse_vm_args(&cmd.args) {
         VmArgs::Help => {
             print_vm_usage();

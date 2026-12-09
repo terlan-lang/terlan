@@ -4,9 +4,7 @@ use std::process::{Command, Stdio};
 
 use object::{Object, ObjectSection, ObjectSymbol};
 
-#[path = "support/aot_fixture_directory.rs"]
-mod fixture_directory;
-use fixture_directory::FixtureDirectory;
+use crate::aot_fixture_directory::FixtureDirectory;
 
 #[path = "support/aot_program.rs"]
 mod program;
@@ -121,6 +119,37 @@ fn terlan_consumer_executes_descriptor_bearing_tvm_image() {
         "terlan-vm could not load the native image:\n{}",
         String::from_utf8_lossy(&load.stderr)
     );
+
+    let admission_policy = root.join("require-signed-image.json");
+    fs::write(
+        &admission_policy,
+        r#"{"schema":"terlan-tvm-host-admission-v1","signatures":{"required":true}}"#,
+    )
+    .expect("write live host admission policy");
+    let rejected = Command::new(env!("CARGO_BIN_EXE_terlan-vm"))
+        .arg("load")
+        .arg(&image_path)
+        .env("TERLAN_TVM_ADMISSION_POLICY", &admission_policy)
+        .output()
+        .expect("load image under required-signature policy");
+    assert!(!rejected.status.success());
+    assert!(
+        String::from_utf8_lossy(&rejected.stderr).contains("tvm.image.signature_required"),
+        "live policy was not enforced inside the child:\n{}",
+        String::from_utf8_lossy(&rejected.stderr)
+    );
+
+    let support = Command::new(env!("CARGO_BIN_EXE_terlan-vm"))
+        .arg("support-bundle")
+        .arg(&image_path)
+        .output()
+        .expect("capture isolated native support bundle");
+    assert!(
+        support.status.success(),
+        "terlan-vm could not capture native support metadata:\n{}",
+        String::from_utf8_lossy(&support.stderr)
+    );
+    assert!(String::from_utf8_lossy(&support.stdout).contains("terlan.vm.native-support-bundle.v1"));
 
     let run = Command::new(env!("CARGO_BIN_EXE_terlan-vm"))
         .arg("run")

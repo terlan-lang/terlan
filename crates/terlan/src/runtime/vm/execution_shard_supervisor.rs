@@ -160,7 +160,6 @@ pub(crate) enum VmShardSupervisorError {
     /// Restart deadline addition exceeded the monotonic tick range.
     RestartDeadlineOverflow,
     /// A restart was requested before the backoff deadline.
-    #[cfg(test)]
     RestartBackoffActive {
         /// Earliest allowed restart tick.
         deadline_tick: u64,
@@ -268,7 +267,6 @@ impl VmExecutionShardSupervisor {
     }
 
     /// Returns the active restart deadline, when waiting in backoff.
-    #[cfg(test)]
     pub(crate) const fn restart_deadline_tick(&self) -> Option<u64> {
         self.restart_deadline_tick
     }
@@ -324,7 +322,6 @@ impl VmExecutionShardSupervisor {
     }
 
     /// Replaces a fully drained image while preserving the shard identity and epoch fence.
-    #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
     pub(crate) fn replace_drained_image(
         &mut self,
         drained_epoch: VmShardEpoch,
@@ -567,6 +564,14 @@ impl VmExecutionShardSupervisor {
         Ok(())
     }
 
+    /// Records an orderly process exit before that process admitted an image.
+    pub(crate) fn acknowledge_unadmitted_stop(&mut self) -> Result<(), VmShardSupervisorError> {
+        self.require_phase(VmShardPhase::Admitting, "acknowledge_unadmitted_stop")?;
+        self.phase = VmShardPhase::Stopped;
+        self.termination = Some(VmShardTermination::Graceful);
+        Ok(())
+    }
+
     /// Forcibly terminates any nonterminal shard generation.
     #[cfg(test)]
     pub(crate) fn force_terminate(&mut self) -> Result<(), VmShardSupervisorError> {
@@ -676,7 +681,6 @@ impl VmExecutionShardSupervisor {
     }
 
     /// Starts a fresh negotiation after the restart deadline has elapsed.
-    #[cfg(test)]
     pub(crate) fn restart_when_due(&mut self, now_tick: u64) -> Result<(), VmShardSupervisorError> {
         self.require_phase(VmShardPhase::RestartBackoff, "restart_when_due")?;
         let deadline_tick = self

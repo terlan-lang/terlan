@@ -100,6 +100,7 @@ pub(crate) mod persistent_actor_store;
 pub(crate) mod persistent_actor_telemetry;
 #[cfg(test)]
 pub(crate) mod persistent_actor_telemetry_aggregation;
+pub(crate) mod persistent_shard_control;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) mod postgres;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]

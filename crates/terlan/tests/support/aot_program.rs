@@ -7,10 +7,8 @@ use std::time::Duration;
 
 use terlan_process_owner::ProcessControl;
 
-#[path = "aot_failure.rs"]
-mod failure;
-#[path = "aot_fixture_directory.rs"]
-mod fixture_directory;
+use crate::aot_failure as failure;
+use crate::aot_fixture_directory as fixture_directory;
 
 pub(super) fn assert_program(
     module: &str,

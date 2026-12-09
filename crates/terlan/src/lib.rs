@@ -110,6 +110,7 @@ pub(crate) mod template_inputs;
     feature = "editor-lsp"
 ))]
 pub mod validation;
+#[cfg(any(not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub mod vm;
 
 #[cfg(any(
@@ -368,7 +369,14 @@ fn print_usage() {
 #[cfg(any(not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub fn run_cli_from_env() -> ExitCode {
     let args = std::env::args().skip(1).collect();
-    let command_stack_bytes = if std::env::var_os("TERLAN_SERVE_RUNTIME_ONLY").is_some() {
+    let serve_runtime_only = std::env::var_os("TERLAN_SERVE_RUNTIME_ONLY").is_some();
+    if serve_runtime_only {
+        if let Err(message) = runtime::vm::persistent_shard_control::mark_current_process_owner() {
+            eprintln!("{message}");
+            return ExitCode::from(1);
+        }
+    }
+    let command_stack_bytes = if serve_runtime_only {
         2 * 1024 * 1024
     } else {
         32 * 1024 * 1024
@@ -398,6 +406,10 @@ pub fn run_serve_runtime(mut args: Vec<String>) -> ExitCode {
         args.remove(0);
     }
     std::env::set_var("TERLAN_SERVE_RUNTIME_ONLY", "1");
+    if let Err(message) = runtime::vm::persistent_shard_control::mark_current_process_owner() {
+        eprintln!("{message}");
+        return ExitCode::from(1);
+    }
     commands::serve::run_serve_runtime(args)
 }
 

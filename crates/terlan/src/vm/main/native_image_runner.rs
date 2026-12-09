@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use crate::runtime::vm::execution_shard_protocol::VmSealedShardImage;
 use crate::runtime::vm::package_native_helper::{
     execute_call, VmPackageNativeHelpers, VmStorageBinding,
 };
@@ -24,7 +25,27 @@ pub(super) fn run_tvm_image(
     storage_bindings: &[VmStorageBinding],
     output: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
+    super::execution_shard_process::run_image(
+        path,
+        entry,
+        result_mode,
+        program_arguments,
+        storage_bindings,
+        output,
+    )
+}
+
+/// Executes one native image after the caller has established OS-process isolation.
+pub(super) fn run_tvm_image_in_shard(
+    path: &Path,
+    entry: &str,
+    result_mode: RunResultMode,
+    program_arguments: &[String],
+    storage_bindings: &[VmStorageBinding],
+    output: &mut dyn FnMut(&str),
+) -> Result<VmSealedShardImage, String> {
     let mut shard = PureNativeExecutionShard::load_image(path)?;
+    let admission = shard.sealed_image_evidence()?;
     let mut helpers = VmPackageNativeHelpers::with_program_arguments(program_arguments.to_vec());
     helpers
         .configure_storage(storage_bindings)
@@ -43,14 +64,32 @@ pub(super) fn run_tvm_image(
             }
         }
     }
-    Ok(())
+    Ok(admission)
+}
+
+/// Admits and unloads one image inside the execution-shard process.
+pub(super) fn load_tvm_image_in_shard(path: &Path) -> Result<VmSealedShardImage, String> {
+    let mut shard = PureNativeExecutionShard::load_image(path)?;
+    let admission = shard.sealed_image_evidence()?;
+    shard.shutdown()?;
+    Ok(admission)
 }
 
 /// Captures deterministic structural support metadata for one admitted image.
 pub(super) fn render_tvm_support_bundle(path: &Path) -> Result<String, String> {
+    super::execution_shard_process::support_bundle(path)
+}
+
+/// Captures support metadata after the caller has established process isolation.
+pub(super) fn render_tvm_support_bundle_in_shard(
+    path: &Path,
+) -> Result<(VmSealedShardImage, String), String> {
     let mut shard = PureNativeExecutionShard::load_image(path)?;
+    let admission = shard.sealed_image_evidence()?;
     let bundle = shard.native_support_bundle()?;
     let bytes = bundle.serialized_bytes()?;
     shard.shutdown()?;
-    String::from_utf8(bytes).map_err(|error| format!("error[tvm.support_bundle.utf8]: {error}"))
+    let bundle = String::from_utf8(bytes)
+        .map_err(|error| format!("error[tvm.support_bundle.utf8]: {error}"))?;
+    Ok((admission, bundle))
 }

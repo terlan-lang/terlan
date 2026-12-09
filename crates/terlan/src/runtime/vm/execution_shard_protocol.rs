@@ -3,6 +3,9 @@
 #[cfg(test)]
 use std::sync::Arc;
 
+/// Wire and lifecycle protocol version shared by process transport and supervisor policy.
+pub(crate) const VM_EXECUTION_SHARD_PROTOCOL_VERSION: u16 = 1;
+
 /// Maximum serialized bytes carried by one cross-shard route command.
 #[cfg(test)]
 const MAX_CROSS_SHARD_ENVELOPE_BYTES: usize = 1024 * 1024;

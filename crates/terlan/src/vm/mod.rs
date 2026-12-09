@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[path = "main/execution_shard_process.rs"]
+pub(crate) mod execution_shard_process;
 #[path = "main/framing_benchmark.rs"]
 mod framing_benchmark;
 #[path = "main/inspection.rs"]
@@ -28,12 +30,14 @@ use runtime::vm::persistent_actor_store::{
     VmPersistentActorDurability, VmPersistentActorEvent, VmPersistentActorId,
     VmPersistentActorSchema, VmPersistentActorSnapshot,
 };
-use runtime::vm::pure_native::PureNativeExecutionShard;
 use runtime::vm::ReplValue;
 
 use framing_benchmark::{benchmark_in_memory_framing, BenchmarkFramingWorkload};
 use inspection::inspect_local_vm;
-use native_image_runner::{is_tvm_image_path, render_tvm_support_bundle, run_tvm_image};
+use native_image_runner::{
+    is_tvm_image_path, load_tvm_image_in_shard, render_tvm_support_bundle,
+    render_tvm_support_bundle_in_shard, run_tvm_image, run_tvm_image_in_shard,
+};
 
 mod arguments;
 mod cli;
@@ -51,6 +55,36 @@ mod main_test;
 
 /// Runs the standalone VM command using process arguments.
 pub fn run_from_env() -> ExitCode {
+    if execution_shard_process::is_child_invocation() {
+        return execution_shard_process::serve_child();
+    }
+    if execution_shard_process::is_crash_probe_invocation() {
+        return match execution_shard_process::run_crash_probe() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if execution_shard_process::is_memory_fault_probe_invocation() {
+        return match execution_shard_process::run_memory_fault_probe() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if execution_shard_process::is_restart_probe_invocation() {
+        return match execution_shard_process::run_restart_probe() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if embedded::worker_role() {
         return crate::native_worker::run_from_env();
     }

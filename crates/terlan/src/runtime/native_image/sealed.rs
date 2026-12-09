@@ -8,7 +8,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-use super::{host_tvm_target, inspect_tvm_image, TvmNativeImageInspection};
+use super::{
+    admission::TvmHostAdmissionPolicy, host_tvm_target, inspect_tvm_image, TvmNativeImageInspection,
+};
 
 /// Monotonic process-local suffix for private admission directories.
 static NEXT_SEAL: AtomicU64 = AtomicU64::new(1);
@@ -45,6 +47,7 @@ impl SealedTvmImage {
         })?;
         let target = host_tvm_target()?;
         let inspection = inspect_tvm_image(&bytes, &target.triple)?;
+        TvmHostAdmissionPolicy::from_process_environment()?.admit(&inspection)?;
         let bytes_digest = Sha256::digest(&bytes).into();
         let root = create_private_root()?;
         let path = root.join("admitted.tvm");

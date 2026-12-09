@@ -136,7 +136,7 @@ All integers are unsigned little-endian values. The fixed 32-byte header is:
 | ---: | ---: | --- |
 | 0 | 8 | ASCII magic `TVMDSC01` |
 | 8 | 2 | format major, value `1` |
-| 10 | 2 | format minor, value `4` |
+| 10 | 2 | format minor, value `5` |
 | 12 | 2 | header length, value `32` |
 | 14 | 2 | record count |
 | 16 | 4 | total descriptor length including footer digest |
@@ -170,6 +170,7 @@ control characters. Lists start with `count: u16`. Format 1 records are:
 | 10 | no | canonical fixed aggregate layout table |
 | 11 | no | canonical List, Map, and Set schema table |
 | 12 | no | canonical finite atom identity table |
+| 13 | no | closed image-local callable dispatch list |
 
 Each export is `id: u64`, name text, parameter count and boundary types, then
 result count and boundary types. Format 1 permits zero or one result. Boundary
@@ -206,6 +207,16 @@ IDs. Format-1 compiler-generated continuation IDs use the first little-endian
 function || "\\0" || arity_le || ordinal_le)`, with zero mapped to one. A
 continuation descriptor carries owned resume values only; it never describes a
 native stack address, borrowed value, or code pointer.
+
+Record 13, when present, declares the closed image-local callable dispatch
+table used for compiled closures. Each callable is `id: u64`, parameter count
+and boundary types, result count and boundary types, then capture count and
+boundary types. Format 1 requires exactly one callable result. Callable IDs
+are disjoint from continuation IDs. A callable ID that coincides with an
+export ID must carry the same parameter and result signature as that export.
+No callable parameter, result, or capture may use the untraced `Json`
+boundary type, and every `NativeResource` capture must reference a resource
+declared in record 5.
 
 Format-1 Terlan function exports use the first little-endian `u64` of
 `SHA-256("terlan-tvm-export-v1\\0" || module || "\\0" || function || "\\0" ||
@@ -296,9 +307,10 @@ The VM supervisor control plane remains outside that process and uses a bounded,
 versioned TVM control protocol for admission, lifecycle, cross-shard routing,
 inspection, and recovery. It does not mediate ordinary local actor operations.
 
-The VM MUST validate the embedded descriptor before starting the shard. The
-shard and VM then perform a versioned handshake binding the running process to
-the descriptor digest. Calls and responses require:
+The shard MUST validate the embedded descriptor before executing application
+code. It returns bounded admission evidence to the parent, and the VM binds the
+running process to that descriptor digest through the versioned handshake.
+Calls and responses require:
 
 - bounded binary frames;
 - monotonically unique or otherwise collision-safe request identifiers;
@@ -310,9 +322,13 @@ the descriptor digest. Calls and responses require:
 - deterministic rejection of malformed, oversized, duplicate, stale, or
   out-of-order frames.
 
-The format-1 transition operation tag space assigns closed values to `Yield`,
-`Send`, `Receive`, `Spawn`, `Timer`, `Link`, `Monitor`, `Resource`,
-`Cancellation`, `Failure`, and `Scheduling`. Unknown tags fail closed.
+The format-1 transition operation tag space assigns closed values to `Debug`,
+`Identity`, `Yield`, `Send`, `Receive`, `Spawn`, `Timer`, `Link`, `Unlink`,
+`Monitor`, `Demonitor`, `Resource`, `ResourceRelease`, `Cancellation`,
+`Failure`, `FailureTyped`, `Supervision`, `Scheduling`, and `Capability`.
+`FailureTyped` carries one actor-owned, typed error envelope rather than a
+code; `Supervision` is a typed actor-local operation that is never dispatched
+to a helper. Unknown tags fail closed.
 Recognizing a tag does not authorize a scalar-only consumer to service it; the
 initial pure driver accepts only `Yield` until it is attached to a scheduler
 owner.
@@ -373,7 +389,27 @@ Before execution, the loader MUST reject an image with any of the following:
 - a `.tvm.json` artifact presented as a `.tvm` image.
 
 Admission is fail-closed. Filename suffix alone never establishes that a file is
-a TVM executable image.
+a TVM executable image. The execution-shard child evaluates live host
+requirements before it creates the immutable sealed copy. With no configured
+host policy, the host exposes no numeric capabilities or native dependencies,
+does not require a signature, and rejects any signed image because no signer
+evidence is trusted.
+
+`TERLAN_TVM_ADMISSION_POLICY` may name an absolute, regular JSON file no larger
+than 1 MiB. Its closed schema is `terlan-tvm-host-admission-v1`, with:
+
+- `capabilities`: unique nonzero capability IDs available on this host;
+- `dependencies`: unique nonzero IDs paired with lowercase 32-byte
+  `abi_sha256` values;
+- `signatures.required`: whether unsigned images are rejected;
+- `signatures.trusted`: signer text, exact descriptor SHA-256, and opaque
+  lowercase signature bytes accepted by the package policy.
+
+A present signature must match all three trusted fields even when signatures
+are optional. Binding the policy entry to the complete canonical descriptor
+prevents trust evidence for one image from admitting another. Format 1 leaves
+the production signature algorithm to package policy; the loader therefore
+does not misrepresent an invented algorithm as part of the frozen image ABI.
 
 ## 8. Determinism and Relocation
 
@@ -587,7 +623,7 @@ relocations to that component's function symbols.
 
 Every recursive tail edge also owns a stable reduction continuation. Generated
 code counts backedges in its current invocation frame and returns a `Yield`
-transition no later than 1,024 edges after entry or resume. The transition
+transition no later than 4,000 edges after entry or resume. The transition
 frame contains the already-evaluated next arguments; its continuation
 descriptor re-enters the selected direct or mutual-recursion target with a
 fresh budget. This is the VM preemption boundary for otherwise busy native
@@ -655,16 +691,57 @@ image path, deployed image digest and static descriptor, embedded build key,
 and the complete content-addressed cache manifest. Any failed check returns to
 the normal compiler pipeline and repairs the output.
 
-The direct `.tvm` runner now creates a VM process for its native entry and
-services each validated `Yield` through the scheduler-owned continuation
-registry before emitting `Resume`. Native execution is split into explicit
-begin/resume steps: begin returns an owned suspension while the exact
-process/request/continuation owner remains parked, and resume first requeues
-that owner before advancing native code. Repeated yields produce new suspended
-steps rather than being consumed inside one worker callback. Managed values,
-non-Yield transition dispatch, same-shard fast paths, cancellation,
-backpressure credits, other actor operations, and restart policy remain
-migration work; this is not yet the final common-path effect mechanism.
+The standalone `.tvm` runner, loader, and support-bundle command spawn a
+supervised execution-shard OS process. Only that child seals and maps the
+application image. The parent sends one versioned, length-prefixed, bounded
+binary request over a dedicated pipe, captures bounded response and diagnostic
+streams, owns the child's process group, and reaps the complete group before
+returning. A signal, abort, malformed response, unexpected diagnostic stream,
+or output-bound violation fails closed as an attributed execution-shard crash;
+it cannot unwind through the parent VM. Storage authority is transported as
+structured fields and revalidated in the child rather than reconstructed from
+untrusted command text. Paths retain their native OS representation across the
+same-host boundary.
+
+Inside that OS process the runner creates a VM actor process for the native
+entry and services each validated `Yield` through the scheduler-owned
+continuation registry before emitting `Resume`. Native execution is split into
+explicit begin/resume steps: begin returns an owned suspension while the exact
+actor/request/continuation owner remains parked, and resume first requeues that
+owner before advancing native code. Repeated yields produce new suspended
+steps rather than being consumed inside one worker callback. The initial
+standalone command lane uses one shard process per command. The compiled test
+runner uses one child-owned shard for the complete selected suite: it maps the
+image once, selects assertion-preserving exports, owns package-helper and
+native-service state, collects whole-suite or per-case callable coverage, and
+measures benchmark samples inside the child so process startup and transport
+do not contaminate timings. The parent receives only bounded test evidence and
+never maps the image. Persistent REPL, debugger, hot-reload, and service owners
+run as supervised child processes as well. REPL, debugger, and experimental
+reload commands re-enter the complete interactive workflow in a child while
+the parent retains crash/restart/quarantine ownership and the child retains
+terminal I/O. The service lane uses the compiler-free
+`terlan-serve-runtime` child; source compilation remains in short-lived helper
+processes, and only the service child seals or maps active handler generations.
+This process-level proxy deliberately keeps managed heaps and ordinary
+same-shard calls together instead of attempting to marshal managed pointers.
+Each persistent child publishes a bounded, versioned admission event after an
+image has been sealed. The parent accepts events only for its direct child,
+advances the shared supervisor epoch for every replacement generation, and
+retains the current sealed identity, descriptor digest, and continuation IDs
+for crash attribution. Descendant compiler helpers inherit the channel owner
+identity but cannot publish events for their own process IDs.
+Repeated abnormal exits consume the common epoch-aware restart budget with
+exponential backoff and end in quarantine. Remaining managed-value and
+non-Yield transition coverage, cancellation, and backpressure-credit frames
+remain additional common-path work.
+
+The destructive isolation gate covers both an explicit abort and an actual
+invalid-address volatile write. In both cases the child dies, the parent emits
+`error[execution_shard.crash]`, and a later healthy command proves the
+supervisor remains usable. A separate repeated-abort gate proves that process
+exit is fed into restart/backoff/quarantine policy rather than merely rendered
+as a diagnostic.
 
 The standalone runtime never falls back to serialized JSON or VMIR, and it
 never executes CoreIR at runtime. Source commands whose managed-AOT path is incomplete fail
