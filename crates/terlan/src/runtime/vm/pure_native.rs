@@ -656,21 +656,21 @@ fn validate_continuation_shape(
     values: &[i64],
     compact_managed: bool,
 ) -> Result<(), String> {
-    let transport_parameters = continuation
+    let transport_parameter_count = continuation
         .parameters
         .iter()
         .filter(|boundary_type| !boundary_type.is_managed_reference())
-        .collect::<Vec<_>>();
+        .count();
     let arity_valid = if compact_managed {
-        (transport_parameters.len()..=continuation.parameters.len()).contains(&values.len())
+        (transport_parameter_count..=continuation.parameters.len()).contains(&values.len())
     } else {
-        transport_parameters.len() == values.len()
+        transport_parameter_count == values.len()
     };
     if !arity_valid {
         return Err(format!(
             "error[pure_native_continuation_type]: continuation {} expects {}{} transported values, received {}",
             continuation.id,
-            transport_parameters.len(),
+            transport_parameter_count,
             if compact_managed {
                 format!(" to {}", continuation.parameters.len())
             } else {
@@ -679,9 +679,11 @@ fn validate_continuation_shape(
             values.len()
         ));
     }
-    if !transport_parameters
+    if !continuation
+        .parameters
         .iter()
-        .all(|ty| is_transport_scalar_type(ty))
+        .filter(|boundary_type| !boundary_type.is_managed_reference())
+        .all(is_transport_scalar_type)
         || continuation.results.len() != 1
         || final_result.is_some_and(|result_type| {
             continuation.results.as_slice() != std::slice::from_ref(result_type)
@@ -701,7 +703,12 @@ fn validate_continuation_shape(
     if compact_managed {
         return Ok(());
     }
-    for (index, (boundary_type, value)) in transport_parameters.into_iter().zip(values).enumerate()
+    for (index, (boundary_type, value)) in continuation
+        .parameters
+        .iter()
+        .filter(|boundary_type| !boundary_type.is_managed_reference())
+        .zip(values)
+        .enumerate()
     {
         match boundary_type {
             TvmBoundaryType::Unit if *value != 0 => {

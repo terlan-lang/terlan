@@ -49,6 +49,16 @@ const DEFAULT_MAX_NATIVE_RESUME_COUNT: usize = 1_048_576;
 const HARD_MAX_NATIVE_RESUME_COUNT: usize = 16_777_216;
 static MAX_NATIVE_RESUME_COUNT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
 
+/// Reports whether retrying a resident transition requires an external event.
+fn waits_for_external_wake(operation: &TvmTransitionOperation) -> bool {
+    matches!(
+        operation,
+        TvmTransitionOperation::Receive
+            | TvmTransitionOperation::Timer
+            | TvmTransitionOperation::Capability
+    )
+}
+
 fn max_native_resume_count() -> usize {
     *MAX_NATIVE_RESUME_COUNT.get_or_init(|| {
         std::env::var("TERLAN_VM_MAX_NATIVE_RESUMES")
@@ -318,6 +328,16 @@ impl PureNativeBoundary {
         let continuation_id = suspension.continuation_id();
         let operation = suspension.operation();
         let arguments = suspension.arguments();
+        let resume_count = suspension.resume_count();
+        if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some()
+            && (resume_count < 64 || resume_count.is_multiple_of(10_000))
+        {
+            eprintln!(
+                "native-actor: resuming process {owner_id} count={resume_count} operation={operation:?} continuation={continuation_id} arguments={} transported={}",
+                arguments.len(),
+                suspension.transported_value_count()
+            );
+        }
         if owner_id != owner.as_u64() {
             return Err(format!(
                 "error[pure_native_owner]: actor {} cannot resume owner {}",
@@ -642,6 +662,15 @@ impl PureNativeBoundary {
         child: VmProcessId,
         export: &PureNativeExportSpec,
     ) -> Result<(), String> {
+        if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some() {
+            eprintln!(
+                "native-actor: starting process {} at {}.{}/{}",
+                child.as_u64(),
+                export.module,
+                export.function,
+                export.arity
+            );
+        }
         let backend = self
             .backend
             .as_ref()
@@ -666,8 +695,7 @@ impl PureNativeBoundary {
                     PureNativeExecution::Suspended(suspension) => {
                         let parked_identity =
                             (suspension.request_id(), suspension.continuation_id());
-                        let synchronous =
-                            suspension.operation() == TvmTransitionOperation::Supervision;
+                        let externally_blocked = waits_for_external_wake(&suspension.operation());
                         match boundary.resume_transition_for_actor(
                             actors,
                             &mut child_context,
@@ -676,8 +704,15 @@ impl PureNativeBoundary {
                             PureNativeExecution::Suspended(next)
                                 if (next.request_id(), next.continuation_id())
                                     == parked_identity
-                                    && !synchronous =>
+                                    && externally_blocked =>
                             {
+                                if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some() {
+                                    eprintln!(
+                                        "native-actor: parked process {} at continuation {}",
+                                        child.as_u64(),
+                                        next.continuation_id()
+                                    );
+                                }
                                 child_context.park_resident_suspension(*next)?;
                                 return Ok(false);
                             }
@@ -700,6 +735,14 @@ impl PureNativeBoundary {
             .or_else(|| release.err())
             .or_else(|| shutdown.err());
         if completed || failure.is_some() {
+            if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some() {
+                eprintln!(
+                    "native-actor: exiting process {} completed={} failure={}",
+                    child.as_u64(),
+                    completed,
+                    failure.is_some()
+                );
+            }
             let reason = failure.map_or(VmExitReason::Normal, VmExitReason::Error);
             actors.exit_actor(child, reason)?;
         }
@@ -737,6 +780,9 @@ impl PureNativeBoundary {
         loop {
             match execution {
                 PureNativeExecution::Complete(_) => {
+                    if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some() {
+                        eprintln!("native-actor: completed process {}", owner.as_u64());
+                    }
                     let mut resident_context = context.reborrow(owner);
                     self.release_owner(&mut resident_context)?;
                     actors.exit_actor(owner, VmExitReason::Normal)?;
@@ -744,7 +790,7 @@ impl PureNativeBoundary {
                 }
                 PureNativeExecution::Suspended(suspension) => {
                     let parked_identity = (suspension.request_id(), suspension.continuation_id());
-                    let synchronous = suspension.operation() == TvmTransitionOperation::Supervision;
+                    let externally_blocked = waits_for_external_wake(&suspension.operation());
                     let resumed = {
                         let mut resident_context = context.reborrow(owner);
                         self.resume_transition_for_actor(actors, &mut resident_context, *suspension)
@@ -752,13 +798,24 @@ impl PureNativeBoundary {
                     execution = match resumed {
                         Ok(PureNativeExecution::Suspended(next))
                             if (next.request_id(), next.continuation_id()) == parked_identity
-                                && !synchronous =>
+                                && externally_blocked =>
                         {
+                            if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some() {
+                                eprintln!(
+                                    "native-actor: parked process {} at continuation {}",
+                                    owner.as_u64(),
+                                    next.continuation_id()
+                                );
+                            }
                             context.park_resident_suspension(*next)?;
                             return Ok(false);
                         }
                         Ok(next) => next,
                         Err(error) => {
+                            eprintln!(
+                                "error[native_actor_child]: process {} failed: {error}",
+                                owner.as_u64()
+                            );
                             let mut resident_context = context.reborrow(owner);
                             let release = self.release_owner(&mut resident_context);
                             let exit = actors.exit_actor(owner, VmExitReason::Error(error.clone()));

@@ -68,6 +68,15 @@ pub(super) fn handle_reply(
             }
             let continuations = prepared.continuations.as_ref().ok_or_else(|| "error[pure_native_continuation_metadata]: transition has no admitted continuation table".to_string())?;
             let continuation = continuations.get(continuation_id).ok_or_else(|| format!("error[pure_native_continuation_unknown]: image yielded undeclared continuation {continuation_id}"))?;
+            if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some()
+                && (resume_count < 64 || resume_count.is_multiple_of(10_000))
+            {
+                eprintln!(
+                    "native-actor: parked process {owner_id} count={resume_count} operation={operation:?} continuation={continuation_id} parameters={} transported={}",
+                    continuation.parameters.len(),
+                    values.len()
+                );
+            }
             validate_transition_continuation(
                 continuation,
                 &prepared.result_type,

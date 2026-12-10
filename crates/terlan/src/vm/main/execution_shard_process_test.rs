@@ -205,6 +205,24 @@ fn framed_protocol_rejects_trailing_and_oversized_input() {
 }
 
 #[test]
+fn bounded_stderr_forwarding_preserves_bytes_and_enforces_limit() {
+    let payload = b"native actor trace";
+    assert_eq!(
+        read_bounded_with_forwarding(payload.as_slice(), payload.len(), false).unwrap(),
+        payload
+    );
+    assert_eq!(
+        read_bounded_with_forwarding(payload.as_slice(), payload.len(), true).unwrap(),
+        payload
+    );
+    assert!(
+        read_bounded_with_forwarding(payload.as_slice(), payload.len() - 1, false)
+            .unwrap_err()
+            .contains("output exceeded")
+    );
+}
+
+#[test]
 fn protocol_revalidates_storage_authority_in_the_child() {
     let mut request = encode_request(&Request::Run {
         image: PathBuf::from("app.tvm"),

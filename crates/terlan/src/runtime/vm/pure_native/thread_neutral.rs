@@ -97,6 +97,16 @@ impl PureNativeSuspension {
         &self.transition.arguments
     }
 
+    /// Returns the number of transitions already resumed by this native call.
+    pub(super) fn resume_count(&self) -> usize {
+        self.resume.resume_count
+    }
+
+    /// Returns the compact scalar and immediate capture count.
+    pub(super) fn transported_value_count(&self) -> usize {
+        self.transition.values.len()
+    }
+
     /// Returns pointer-free continuation captures for debugger inspection.
     ///
     /// Slots remain encoded native values because managed heap ownership stays
