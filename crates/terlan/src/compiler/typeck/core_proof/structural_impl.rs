@@ -9,21 +9,29 @@ use crate::terlan_typeck::{
 
 type StructuralImplDispatch = HashMap<(String, String, usize), String>;
 
+struct StructuralImplCandidate<'a> {
+    method: &'a SyntaxImplMethodOutput,
+    trait_ref: &'a str,
+    generic_params: &'a [String],
+    public: bool,
+}
+
 /// Lowers the single-candidate structural generic trait implementations that
 /// can be selected entirely at compile time.
 ///
 /// The typechecker has already rejected calls whose concrete argument does not
 /// satisfy the implication. When one local implication-constrained impl owns a
 /// trait method, the runtime therefore needs neither a trait dictionary nor a
-/// dynamic lookup: the method body becomes a private CoreIR function and calls
-/// to the trait surface are rewritten to that function.
+/// dynamic lookup: the method body becomes a compiler-owned CoreIR function.
+/// Its public and generic identity remain available to native receiver
+/// selection in both the defining module and importing modules.
 pub(crate) fn core_syntax_structural_impl_dispatch(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
     receiver_methods: &HashMap<(String, usize), Vec<ReceiverMethodDispatchSignature>>,
     template_prop_order: &HashMap<String, Vec<String>>,
 ) -> (Vec<CoreFunction>, StructuralImplDispatch) {
-    let mut candidates: HashMap<(String, String, usize), Vec<&SyntaxImplMethodOutput>> =
+    let mut candidates: HashMap<(String, String, usize), Vec<StructuralImplCandidate<'_>>> =
         HashMap::new();
     let mut local_impl_counts = HashMap::new();
 
@@ -32,6 +40,7 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
             trait_ref,
             generic_params,
             is_negative: false,
+            is_public,
             methods,
             ..
         } = &declaration.payload
@@ -52,7 +61,15 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
             let key = (trait_name.clone(), method.name.clone(), method.params.len());
             *local_impl_counts.entry(key.clone()).or_insert(0usize) += 1;
             if is_structural {
-                candidates.entry(key).or_default().push(method);
+                candidates
+                    .entry(key)
+                    .or_default()
+                    .push(StructuralImplCandidate {
+                        method,
+                        trait_ref: &trait_ref.text,
+                        generic_params,
+                        public: *is_public,
+                    });
             }
         }
     }
@@ -60,6 +77,7 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
     let imported_conformance_traits = resolved
         .interface_map
         .values()
+        .filter(|interface| interface.module != resolved.name)
         .flat_map(|interface| &interface.trait_conformances)
         .filter(|conformance| !conformance.is_negative)
         .map(|conformance| trait_head(&conformance.trait_ref))
@@ -67,6 +85,7 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
 
     let mut functions = Vec::new();
     let mut dispatch = HashMap::new();
+    let type_refs = super::concrete_impl::trait_type_refs(resolved);
     let mut keys = candidates.keys().cloned().collect::<Vec<_>>();
     keys.sort();
     for key in keys {
@@ -78,7 +97,16 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
         {
             continue;
         }
-        let method = methods[0];
+        let candidate = &methods[0];
+        let method = candidate.method;
+        let Some(type_args) = super::concrete_impl::trait_type_arguments(
+            candidate.trait_ref,
+            &type_refs,
+            candidate.generic_params,
+        ) else {
+            continue;
+        };
+        let canonical_trait = super::concrete_impl::canonical_trait_name(trait_name, resolved);
         let function_name = format!(
             "__terlan_structural_impl_{}_{}_{}",
             trait_name.replace('.', "_"),
@@ -102,7 +130,11 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
             receiver_method: false,
             receiver_mutable: false,
             receiver_command: false,
-            trait_method: None,
+            trait_method: Some(crate::terlan_typeck::CoreTraitMethodIdentity {
+                trait_name: canonical_trait,
+                type_args,
+                method: method_name.clone(),
+            }),
             source: Some(crate::terlan_typeck::CoreFunctionSource {
                 module: resolved.name.clone(),
                 function: format!("{trait_name}.{method_name}"),
@@ -111,8 +143,8 @@ pub(crate) fn core_syntax_structural_impl_dispatch(
             }),
             name: function_name.clone(),
             arity: *arity,
-            public: false,
-            generic_params: Vec::new(),
+            public: candidate.public,
+            generic_params: candidate.generic_params.to_vec(),
             generic_bounds: Vec::new(),
             native_operation: None,
             params: method
