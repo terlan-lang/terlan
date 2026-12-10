@@ -110,7 +110,7 @@ bound_nodes(
 tool_paths(vm: String, image: String): Result[Bool, String] ->
     if {
         PreparationContext.tool_path(vm) and PreparationContext.tool_path(image) -> Ok(true);
-        true -> Err("preparation tools must be inside target/")
+        _ -> Err("preparation tools must be inside target/")
     }.
 
 /**
@@ -178,7 +178,7 @@ pub run_locked(root: String, vm: String, image: String, version: String): Bool -
                 Int.to_string(result.reused),
             ],
         );
-        true -> result.message
+        _ -> result.message
     };
 let _printed = Console.println(message);
 result.valid).

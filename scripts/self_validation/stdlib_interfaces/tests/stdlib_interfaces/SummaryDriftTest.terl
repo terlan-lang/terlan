@@ -35,7 +35,7 @@ struct ArtifactPlan {
 child(root: String, relative: String): String ->
     if {
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 environment_or(name: String, fallback: String): String ->
@@ -101,7 +101,7 @@ reverse_checks_at(
 leading_contains(lines: List[String], pattern: String, remaining: Int): Bool ->
     if {
         remaining == 0 -> false;
-        true -> case lines {
+        _ -> case lines {
             [] -> false;
             [line | rest] ->
                 String.contains(line, pattern) or leading_contains(rest, pattern, remaining - 1)
@@ -127,7 +127,7 @@ generated_js_summary_names_at(files: List[TextFile], names: List[String]): List[
                 String.starts_with(name, "std.js.")
                     and String.ends_with(name, ".typi")
                     and generated_js_header(file.contents) -> generated_js_summary_names_at(rest, [name | names]);
-                true -> generated_js_summary_names_at(rest, names)
+                _ -> generated_js_summary_names_at(rest, names)
             }
     }.
 
@@ -142,7 +142,7 @@ committed_summary_names_at(files: List[TextFile], names: List[String]): List[Str
             let name = last_component(file.path);
             if {
                 is_summary_artifact(name) -> committed_summary_names_at(rest, [name | names]);
-                true -> committed_summary_names_at(rest, names)
+                _ -> committed_summary_names_at(rest, names)
             }
     }.
 
@@ -157,7 +157,7 @@ generated_summary_paths_at(paths: List[String], selected: List[String]): List[St
         [path | rest] ->
             if {
                 is_summary_artifact(path) -> generated_summary_paths_at(rest, [path | selected]);
-                true -> generated_summary_paths_at(rest, selected)
+                _ -> generated_summary_paths_at(rest, selected)
             }
     }.
 
@@ -189,7 +189,7 @@ build_plan_at(
             let next_paths =
                 if {
                     present -> [committed | [path | read_paths]];
-                    true -> read_paths
+                    _ -> read_paths
                 };
             build_plan_at(
                 root,
@@ -211,7 +211,7 @@ pub validate(root: String, compiler: String): Bool ->
 run_generation(root: String, compiler: String, workspace: String): Bool ->
     if {
         Build.build_interfaces(root, workspace, compiler, 16) -> discover_generated(root, workspace);
-        true -> generation_failed(workspace, "interface generation failed")
+        _ -> generation_failed(workspace, "interface generation failed")
     }.
 
 generation_failed(workspace: String, message: String): Bool ->
@@ -276,12 +276,12 @@ compare_checks(
                     files,
                     [String.append(check.relative, ": missing committed generated summary") | diagnostics],
                 );
-                true -> case files {
+                _ -> case files {
                     [generated | [committed | file_rest]] ->
                         let next =
                             if {
                                 generated.contents == committed.contents -> diagnostics;
-                                true -> [String.append(check.relative, ": committed summary is stale; run make stdlib-build-interfaces") | diagnostics]
+                                _ -> [String.append(check.relative, ": committed summary is stale; run make stdlib-build-interfaces") | diagnostics]
                             };
                         compare_checks(rest, file_rest, next);
                     _ -> ["std/summaries: summary batch result count mismatch" | diagnostics]
@@ -294,7 +294,7 @@ generated_js_artifact(name: String, generated_js_names: Set[String]): Bool ->
         not String.starts_with(name, "std.js.") -> false;
         String.ends_with(name, ".typi") -> Set.contains(generated_js_names, name);
         String.ends_with(name, ".typi.deps") -> Set.contains(generated_js_names, String.replace(name, ".typi.deps", ".typi"));
-        true -> false
+        _ -> false
     }.
 
 stale_committed_diagnostics(
@@ -313,7 +313,7 @@ stale_committed_diagnostics(
                     package_summary(name) -> diagnostics;
                     generated_js_artifact(name, generated_js_names) -> diagnostics;
                     Set.contains(generated_names, name) -> diagnostics;
-                    true -> [String.append(
+                    _ -> [String.append(
     String.append("std/summaries/", name),
     ": committed summary was not regenerated from std source",
 ) | diagnostics]
@@ -389,5 +389,5 @@ pub repository_summaries_have_no_drift(): Bool ->
 pub main(): Unit ->
     if {
         repository_summaries_have_no_drift() -> Unit;
-        true -> println("[stdlib-summary-drift] validation failed")
+        _ -> println("[stdlib-summary-drift] validation failed")
     }.

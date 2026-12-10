@@ -38,14 +38,14 @@ let folder = store + "/query-cursors/" + digest;
 if {
     File.exists(folder) -> if {
         File.read_text(folder + "/cursor.json") == Ok(contents) -> Ok("c:" + digest);
-        true -> Err(
+        _ -> Err(
             Failure(
                 code = "semantic.cursor.corrupt",
                 message = "Existing cursor contents do not match their identity.",
             ),
         )
     };
-    true -> when {
+    _ -> when {
         Ok(stage) <- Directory.create_temporary("terlan-semantic-cursor-")
     } else {
         _ ->
@@ -60,7 +60,7 @@ if {
 let cleaned = Directory.remove_all(stage) == Ok(Unit);
 if {
     written and cleaned -> Ok("c:" + digest);
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.cursor.storage",
             message = "Cannot publish the semantic continuation.",
@@ -72,7 +72,7 @@ if {
 pub load(store: String, context: String, projection: String, cursor: String): Result[Int, Failure] ->
     if {
         cursor == "" -> Ok(0);
-        true -> when {
+        _ -> when {
             true <- JsonRules.id(cursor, "c:")
         } else {
             _ -> Err(Failure(code = "semantic.cursor.id", message = "Malformed cursor identity."))

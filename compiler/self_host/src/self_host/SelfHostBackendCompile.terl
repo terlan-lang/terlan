@@ -158,7 +158,7 @@ encoded_optimizer_regeneration(
                     if {
                         optimized_once_json != optimized_twice_json -> failed_after(["target-independent Core optimization is not idempotent"]);
                         optimized_once_json != optimized_regenerated_json -> failed_after(["target-independent Core optimization is not deterministic"]);
-                        true -> CoreOptimizationCompilation(
+                        _ -> CoreOptimizationCompilation(
                             unoptimized_json = Some(unoptimized_json),
                             optimized_once_json = Some(optimized_once_json),
                             optimized_twice_json = Some(optimized_twice_json),
@@ -211,21 +211,21 @@ pub compile_optimizer_artifacts(
                     let validation = SelfHostIrValidation.validate(ir_module);
                     if {
                         not validation.valid -> failed_before(validation_messages(validation.diagnostics));
-                        true -> let ssa_validation = SelfHostSsaValidation.validate(ir_module);
+                        _ -> let ssa_validation = SelfHostSsaValidation.validate(ir_module);
                         if {
                             not ssa_validation.valid -> failed_before(validation_messages(ssa_validation.diagnostics));
-                            true -> let optimized = SelfHostCoreOptimize.optimize(ir_module);
+                            _ -> let optimized = SelfHostCoreOptimize.optimize(ir_module);
                             let optimized_validation = SelfHostIrValidation.validate(optimized);
                             if {
                                 not optimized_validation.valid -> failed_after(
                                     ["target-independent Core optimization produced invalid IR" | validation_messages(optimized_validation.diagnostics)],
                                 );
-                                true -> let optimized_ssa = SelfHostSsaValidation.validate(optimized);
+                                _ -> let optimized_ssa = SelfHostSsaValidation.validate(optimized);
                                 if {
                                     not optimized_ssa.valid -> failed_after(
                                         ["target-independent Core optimization produced invalid SSA" | validation_messages(optimized_ssa.diagnostics)],
                                     );
-                                    true -> optimizer_fixed_point_compilation(ir_module, optimized, target)
+                                    _ -> optimizer_fixed_point_compilation(ir_module, optimized, target)
                                 }
                             }
                         }

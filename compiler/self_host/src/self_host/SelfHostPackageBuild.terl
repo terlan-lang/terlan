@@ -62,7 +62,7 @@ source_paths(lines: List[String]): List[String] ->
             let source = String.trim(line);
             if {
                 source == "" -> source_paths(rest);
-                true -> [source | source_paths(rest)]
+                _ -> [source | source_paths(rest)]
             }
     }.
 
@@ -103,7 +103,7 @@ prepare_interfaces(values: List[PackageBuildUnit], cache: String): Unit ->
             let _removed =
                 if {
                     File.exists(value.interface_output) -> File.delete(value.interface_output);
-                    true -> Ok(Unit)
+                    _ -> Ok(Unit)
                 };
             let _restored =
                 SelfHostPackageCache.restore_interface(
@@ -120,7 +120,7 @@ interface_jobs(values: List[PackageBuildUnit], cache: String): List[InterfaceWor
         [value | rest] ->
             if {
                 File.exists(value.interface_output) -> interface_jobs(rest, cache);
-                true -> [InterfaceWorkerJob(
+                _ -> [InterfaceWorkerJob(
     value.identity,
     value.source,
     value.interface_output,
@@ -167,7 +167,7 @@ valid_backend_units(values: List[BackendBuildUnit]): Bool ->
 backend_cache_key(value: BackendBuildUnit, compiler_identity: String): String ->
     if {
         value.dependency_identity == "" -> "";
-        true -> SelfHostPackageCache.backend_key(
+        _ -> SelfHostPackageCache.backend_key(
             compiler_identity,
             value.unit.source_identity,
             value.dependency_identity,
@@ -195,7 +195,7 @@ backend_cache_manifest(values: List[BackendBuildUnit], compiler_identity: String
 backend_succeeded(value: BackendBuildUnit): Bool ->
     if {
         not File.exists(value.unit.backend_output) -> false;
-        true -> case File.read_text(value.unit.diagnostic_output) {
+        _ -> case File.read_text(value.unit.diagnostic_output) {
             Err(_reason) -> false;
             Ok(diagnostics) -> diagnostics == ""
         }
@@ -209,18 +209,18 @@ prepare_backends(values: List[BackendBuildUnit], compiler_identity: String, cach
             let _artifact =
                 if {
                     File.exists(value.unit.backend_output) -> File.delete(value.unit.backend_output);
-                    true -> Ok(Unit)
+                    _ -> Ok(Unit)
                 };
             let _diagnostic =
                 if {
                     File.exists(value.unit.diagnostic_output) -> File.delete(value.unit.diagnostic_output);
-                    true -> Ok(Unit)
+                    _ -> Ok(Unit)
                 };
             let restored = SelfHostPackageCache.restore_backend(cache, key, value.unit.backend_output);
             let _empty_diagnostics =
                 if {
                     restored -> File.write_text(value.unit.diagnostic_output, "");
-                    true -> Ok(Unit)
+                    _ -> Ok(Unit)
                 };
             prepare_backends(rest, compiler_identity, cache)
     }.
@@ -235,7 +235,7 @@ backend_jobs(
         [value | rest] ->
             if {
                 File.exists(value.unit.backend_output) -> backend_jobs(rest, compiler_identity, cache);
-                true -> [BackendWorkerJob(
+                _ -> [BackendWorkerJob(
     value.unit.identity,
     value.unit.source,
     value.unit.backend_output,
@@ -256,7 +256,7 @@ insert_backend_unit(
         [current | rest] ->
             if {
                 value.unit.source_size <= current.unit.source_size -> [value | values];
-                true -> [current | insert_backend_unit(value, rest)]
+                _ -> [current | insert_backend_unit(value, rest)]
             }
     }.
 
@@ -266,7 +266,7 @@ backend_pending_units(values: List[BackendBuildUnit]): List[BackendBuildUnit] ->
         [value | rest] ->
             if {
                 File.exists(value.unit.backend_output) -> backend_pending_units(rest);
-                true -> insert_backend_unit(value, backend_pending_units(rest))
+                _ -> insert_backend_unit(value, backend_pending_units(rest))
             }
     }.
 
@@ -274,7 +274,7 @@ backend_pending_units(values: List[BackendBuildUnit]): List[BackendBuildUnit] ->
 take_backend_units(values: List[BackendBuildUnit], count: Int): List[BackendBuildUnit] ->
     if {
         count <= 0 -> List[BackendBuildUnit]();
-        true -> case values {
+        _ -> case values {
             [] -> List[BackendBuildUnit]();
             [value | rest] -> [value | take_backend_units(rest, count - 1)]
         }
@@ -284,7 +284,7 @@ take_backend_units(values: List[BackendBuildUnit], count: Int): List[BackendBuil
 drop_backend_units(values: List[BackendBuildUnit], count: Int): List[BackendBuildUnit] ->
     if {
         count <= 0 -> values;
-        true -> case values {
+        _ -> case values {
             [] -> List[BackendBuildUnit]();
             [_ | rest] -> drop_backend_units(rest, count - 1)
         }
@@ -298,7 +298,7 @@ publish_backends(values: List[BackendBuildUnit], compiler_identity: String, cach
             let current =
                 if {
                     backend_succeeded(value) -> SelfHostPackageCache.publish_backend(cache, key, value.unit.backend_output);
-                    true -> false
+                    _ -> false
                 };
             let remaining = publish_backends(rest, compiler_identity, cache);
             current and remaining
@@ -332,7 +332,7 @@ run_backend_waves(
     worker_limit,
 ) -> false;
                 not publish_backends(values, compiler_identity, cache) -> false;
-                true -> true
+                _ -> true
             }
     }.
 
@@ -400,7 +400,7 @@ run_backend(
             let compiled =
                 if {
                     List.is_empty(jobs) -> true;
-                    true -> run_backend_waves(
+                    _ -> run_backend_waves(
                         worker_program,
                         manifest,
                         pending,
@@ -418,7 +418,7 @@ run_backend(
                     and backends_succeeded(backend_values);
             if {
                 not published -> false;
-                true -> write(
+                _ -> write(
                     String.concat([output, "/incremental.tsv"]),
                     String.concat(
                         [
@@ -452,7 +452,7 @@ pub run(
             if {
                 List.is_empty(values) or not valid_units(values) -> false;
                 not initialize(output, values) -> false;
-                true -> let _prepared = prepare_interfaces(values, cache);
+                _ -> let _prepared = prepare_interfaces(values, cache);
                 let jobs = interface_jobs(values, cache);
                 if {
                     not List.is_empty(jobs)
@@ -466,7 +466,7 @@ pub run(
     cache,
     List.length(jobs),
 ) -> false;
-                    true -> write(String.concat([output, "/complete.marker"]), "complete\n")
+                    _ -> write(String.concat([output, "/complete.marker"]), "complete\n")
                 }
             }
     }.

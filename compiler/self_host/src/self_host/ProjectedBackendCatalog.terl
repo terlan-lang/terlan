@@ -57,7 +57,7 @@ write_diagnostic_result(
 ): Bool ->
     if {
         not List.is_empty(diagnostics) -> write_backend_diagnostics(diagnostics_output, diagnostics_text(diagnostics));
-        true -> write_backend_json(output, diagnostics_output, json)
+        _ -> write_backend_json(output, diagnostics_output, json)
     }.
 
 write_frontend_result(
@@ -73,7 +73,7 @@ write_frontend_result(
             diagnostics_output,
             String.concat(["projected frontend rejected backend source: ", frontend_message]),
         );
-        true -> write_diagnostic_result(diagnostics, json, output, diagnostics_output)
+        _ -> write_diagnostic_result(diagnostics, json, output, diagnostics_output)
     }.
 
 write_backend_result(
@@ -87,7 +87,7 @@ write_backend_result(
 ): Bool ->
     if {
         not lex_valid -> write_failure(diagnostics_output, "canonical lexer rejected backend source");
-        true -> write_frontend_result(
+        _ -> write_frontend_result(
             frontend_valid,
             frontend_message,
             diagnostics,
@@ -112,7 +112,7 @@ write_backend_source(
             diagnostics_output,
             String.concat(["projected frontend rejected backend source: ", frontend.message]),
         );
-        true -> let backend = ProjectedCoreBackendCompile.compile(frontend, imported_interfaces, "terlan-vm");
+        _ -> let backend = ProjectedCoreBackendCompile.compile(frontend, imported_interfaces, "terlan-vm");
         write_backend_result(
             true,
             true,
@@ -146,7 +146,7 @@ pub write_backend_catalog(
 ): Bool ->
     if {
         not catalog.valid -> write_failure(diagnostics_output, catalog.message);
-        true -> read_backend_source(source_path, catalog.interfaces, output, diagnostics_output)
+        _ -> read_backend_source(source_path, catalog.interfaces, output, diagnostics_output)
     }.
 
 /**
@@ -182,7 +182,7 @@ write_optimizer_artifacts_source(
             output,
             String.concat(["projected frontend rejected optimizer source: ", frontend.message]),
         );
-        true -> SelfHostCoreOptimizeArtifactTool.write(
+        _ -> SelfHostCoreOptimizeArtifactTool.write(
             output,
             ProjectedCoreBackendCompile.compile_optimizer_artifacts(frontend, interfaces, target),
         )
@@ -219,7 +219,7 @@ write_cross_target_source(
                 ["projected frontend rejected cross-target optimizer source: ", frontend.message],
             ),
         );
-        true -> SelfHostCoreOptimizeArtifactTool.write_cross_target(
+        _ -> SelfHostCoreOptimizeArtifactTool.write_cross_target(
             output,
             target_a,
             target_b,
@@ -241,7 +241,7 @@ pub write_optimizer_cross_target(
     let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
     if {
         not catalog.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(output, catalog.message);
-        true -> case File.read_text(source_path) {
+        _ -> case File.read_text(source_path) {
             Err(_error) ->
                 SelfHostCoreOptimizeArtifactTool.write_failure(
                     output,
@@ -259,5 +259,5 @@ pub write_optimizer_artifacts(source_path: String, interface_manifest: String, o
     let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
     if {
         not catalog.valid -> SelfHostCoreOptimizeArtifactTool.write_failure(output, catalog.message);
-        true -> read_optimizer_artifacts_source(source_path, catalog.interfaces, output)
+        _ -> read_optimizer_artifacts_source(source_path, catalog.interfaces, output)
     }.

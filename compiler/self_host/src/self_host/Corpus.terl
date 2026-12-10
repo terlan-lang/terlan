@@ -108,7 +108,7 @@ case_named(rows: List[CorpusCase], name: String): Bool ->
         [row | rest] ->
             if {
                 row.name == name -> case_holds(row);
-                true -> case_named(rest, name)
+                _ -> case_named(rest, name)
             }
     }.
 

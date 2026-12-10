@@ -69,9 +69,9 @@ find(
     if {
         text(row, "kind") == kind and text(row, "name") == name -> if {
             occurrence == 0 -> Ok(row);
-            true -> find(rows, kind, name, occurrence - 1, index + 1, count)
+            _ -> find(rows, kind, name, occurrence - 1, index + 1, count)
         };
-        true -> find(rows, kind, name, occurrence, index + 1, count)
+        _ -> find(rows, kind, name, occurrence, index + 1, count)
     }.
 
 selected(context: Fixture, kind: String, name: String, occurrence: Int): Result[Json, Bool] ->
@@ -121,7 +121,7 @@ relation(rows: Json, kind: String, index: Int, count: Int): Result[Json, Bool] -
             Ok(found) -> Ok(found);
             _ -> Err(false)
         };
-        true -> relation(rows, kind, index + 1, count)
+        _ -> relation(rows, kind, index + 1, count)
     }.
 
 evidence(result: Json, kind: String): Result[Json, Bool] ->
@@ -438,7 +438,7 @@ pattern_for(
     if {
         text(entity, "kind") == "pattern" and text(entity, "owner") == owner -> if {
             not expanded -> Ok(entity);
-            true -> when {
+            _ -> when {
                 Ok(declaration) <-
                     Query.run(
                         context.store,
@@ -449,10 +449,10 @@ pattern_for(
             };
             if {
                 has_shape_origin(declaration) -> Ok(entity);
-                true -> pattern_for(context, owner, expanded, index + 1, count)
+                _ -> pattern_for(context, owner, expanded, index + 1, count)
             }
         };
-        true -> pattern_for(context, owner, expanded, index + 1, count)
+        _ -> pattern_for(context, owner, expanded, index + 1, count)
     }.
 
 selected_pattern(context: Fixture, owner: Json, expanded: Bool): Result[Json, Bool] ->

@@ -93,7 +93,7 @@ prepare(root: String, mode: String): Bool ->
                         .push(remote_asset("release-candidate.json", digest))
                         .push(remote_asset("unexpected.zip", digest)),
                 );
-            true -> complete
+            _ -> complete
         };
     let release =
         Json.object()
@@ -157,7 +157,7 @@ invoke(root: String, mode: String, status: Int, calls: String): Bool ->
                                 "TERLAN_PUBLICATION_PLAN",
                                 if {
                                     mode == "sealed" -> child(root, "plan.json");
-                                    true -> ""
+                                    _ -> ""
                                 },
                             ),
                         ],
@@ -177,7 +177,7 @@ curated_notes(root: String, mode: String, status: Int): Bool ->
             _ -> false
         };
         notes == "\nRelease fixture.\n";
-        true -> true
+        _ -> true
     }.
 
 scenario(mode: String, status: Int, calls: String): Bool ->
@@ -246,7 +246,7 @@ retry_scenario(upload: Bool): Bool ->
     (let passed =
     if {
         upload -> interrupted_upload_retry(root);
-        true -> unknown_publication_retry(root)
+        _ -> unknown_publication_retry(root)
     };
 (when {
     Ok(_removed) <- Directory.remove_all(root)
@@ -303,7 +303,7 @@ has_retired_candidate(paths: List[String]): Bool ->
                     _ -> false
                 };
                 contents == "a";
-                true -> has_retired_candidate(rest)
+                _ -> has_retired_candidate(rest)
             }
     }.
 
@@ -338,7 +338,7 @@ exercise_cache(root: String, corrupt: Bool): Bool ->
                 child(cache, "terlc-linux-x86_64.tar.gz"),
                 if {
                     corrupt -> "changed";
-                    true -> "cached"
+                    _ -> "cached"
                 },
             );
         Some(path) <- Environment.get("PATH");
@@ -371,7 +371,7 @@ exercise_cache(root: String, corrupt: Bool): Bool ->
             and restored == "a"
             and File.exists(child(root, "dist/release-candidate.json"))
             and not has_retired_candidate(files);
-        true -> output.status == 0
+        _ -> output.status == 0
             and restored == "cached"
             and not File.exists(child(root, "dist/release-candidate.json"))
             and has_retired_candidate(files)

@@ -88,7 +88,7 @@ directory(store: String, id: String): String ->
 pub source_filename(path: String, index: Int): String ->
     "input_" + Json.to_string(Json.int(index)) + if {
     path.ends_with(".terli") -> ".terli";
-    true -> ".terl"
+    _ -> ".terl"
 }.
 
 source_set_rows_valid(
@@ -101,7 +101,7 @@ source_set_rows_valid(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(source) <- sources.at(index);
             Ok(file) <- files.at(index);
             Ok(recorded) <- file.get("source");
@@ -140,7 +140,7 @@ sources_valid(folder: String, marker: Json, document: Json, exported: Json): Boo
             and count == file_count
             and count == unit_count
             and source_set_rows_valid(folder, sources, files, units, 0, count);
-        true -> false
+        _ -> false
     }.
 
 /**
@@ -177,7 +177,7 @@ pub load(store: String, id: String): Result[Json, Failure] ->
         and sources_valid(folder, marker, document, exported);
 if {
     valid -> Ok(document);
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.snapshot.corrupt",
             message = "Snapshot files do not match their content identities.",
@@ -243,7 +243,7 @@ pub publish(
     (let folder = directory(store, id);
 if {
     File.exists(folder) -> load(store, id);
-    true -> let marker =
+    _ -> let marker =
         Json.object()
             .put("schema", Json.string("terlan.semantic.snapshot-store.v1"))
             .put("snapshot_id", Json.string(id))
@@ -294,7 +294,7 @@ pub publish_sources(
     (let folder = directory(store, id);
 if {
     File.exists(folder) -> load(store, id);
-    true -> let marker =
+    _ -> let marker =
         Json.object()
             .put("schema", Json.string("terlan.semantic.snapshot-store.v2"))
             .put("snapshot_id", Json.string(id))

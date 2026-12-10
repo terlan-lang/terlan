@@ -402,12 +402,12 @@ function_text(value: IrFunction): String ->
             ",\"receiver_mutable\":",
             if {
                 value.receiver_mutable -> "true";
-                true -> "false"
+                _ -> "false"
             },
             ",\"receiver_command\":",
             if {
                 value.receiver_command -> "true";
-                true -> "false"
+                _ -> "false"
             },
             ",\"type_parameters\":",
             string_array_text(value.type_parameters),

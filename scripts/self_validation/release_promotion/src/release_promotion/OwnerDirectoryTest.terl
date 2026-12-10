@@ -114,7 +114,7 @@ old_preserved(root: String, mode: String): Bool ->
     let directory =
         if {
             mode == "wrong-final" -> OwnerDirectory.backup(staged());
-            true -> destination()
+            _ -> destination()
         };
     File.read_text(OwnerStorage.child(root, String.append(directory, "/obsolete.json"))) == Ok("old").
 
@@ -130,7 +130,7 @@ exercise(root: String, mode: String): Bool ->
         rejected(mode) -> not OwnerDirectory.ready(root, staged(), destination(), expected)
             and not OwnerDirectory.publish(root, staged(), destination(), expected)
             and old_preserved(root, mode);
-        true -> published(root, expected)
+        _ -> published(root, expected)
     }.
 
 published(root: String, expected: Json): Bool ->
@@ -169,7 +169,7 @@ let _printed =
                 mode,
                 if {
                     valid and removed -> ": passed";
-                    true -> ": failed"
+                    _ -> ": failed"
                 },
             ],
         ),

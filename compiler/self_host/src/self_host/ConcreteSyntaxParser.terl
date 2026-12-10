@@ -39,7 +39,7 @@ opening_close(text: String): String ->
         text == "(" -> ")";
         text == "[" -> "]";
         text == "{" -> "}";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -48,7 +48,7 @@ group_terminal(text: String): String ->
         text == "(" -> "group-()";
         text == "[" -> "group-[]";
         text == "{" -> "group-{}";
-        true -> "group"
+        _ -> "group"
     }.
 
 @pure
@@ -69,7 +69,7 @@ leaf(value: ProjectedCanonicalToken): ConcreteSyntaxNode ->
 missing_close_message(expected_close: String): String ->
     if {
         expected_close == "" -> "";
-        true -> String.append("missing closing delimiter: ", expected_close)
+        _ -> String.append("missing closing delimiter: ", expected_close)
     }.
 
 @pure
@@ -102,7 +102,7 @@ nested_with_close(
     nested.nodes,
 ) | output],
         );
-        true -> nested_failure(nested, output)
+        _ -> nested_failure(nested, output)
     }.
 
 @pure
@@ -127,7 +127,7 @@ parse_opening(
     let close_text = opening_close(value.text);
     if {
         close_text == "" -> parse_at(rest, expected_close, [leaf(value) | output]);
-        true -> nested_result(
+        _ -> nested_result(
             value,
             parse_at(rest, close_text, List[ConcreteSyntaxNode]()),
             expected_close,
@@ -151,7 +151,7 @@ parse_after_expected_close(
             close = None,
             message = String.append("unexpected closing delimiter: ", value.text),
         );
-        true -> parse_opening(value, rest, expected_close, output)
+        _ -> parse_opening(value, rest, expected_close, output)
     }.
 
 @pure
@@ -170,7 +170,7 @@ parse_token(
             close = Some(value),
             message = "",
         );
-        true -> parse_after_expected_close(value, rest, values, expected_close, output)
+        _ -> parse_after_expected_close(value, rest, values, expected_close, output)
     }.
 
 @pure

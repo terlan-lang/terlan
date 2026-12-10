@@ -63,7 +63,7 @@ pub fixed_header_value(): DecodedProtocol ->
 pub repeat_fixed_header(count: Int): Bool ->
     if {
         count <= 0 -> true;
-        true -> when {
+        _ -> when {
             Ok(frame) <- encode_exact(fixed_header_shape(), fixed_header_value());
             Ok(decoded) <- decode_prefixed_body(fixed_header_shape(), frame)
         } else {
@@ -97,7 +97,7 @@ pub variable_body_value(length: Int, body: Bytes): DecodedProtocol ->
 pub repeat_variable_body(shape: ProtocolShape, count: Int): Bool ->
     if {
         count <= 0 -> true;
-        true -> let short = variable_body_value(1, Bytes.from_list([170]));
+        _ -> let short = variable_body_value(1, Bytes.from_list([170]));
         let long = variable_body_value(4, Bytes.from_list([170, 187, 204, 221]));
         when {
             Ok(short_frame) <- encode_exact(shape, short);
@@ -134,7 +134,7 @@ pub invalid_fixed_header_value(): DecodedProtocol ->
 pub repeat_invalid_width(count: Int): Bool ->
     if {
         count <= 0 -> true;
-        true -> case encode_exact(fixed_header_shape(), invalid_fixed_header_value()) {
+        _ -> case encode_exact(fixed_header_shape(), invalid_fixed_header_value()) {
             Err(reason) -> assert_equal(InvalidWidth, reason) and repeat_invalid_width(count - 1);
             Ok(_frame) -> false
         }
@@ -157,7 +157,7 @@ pub duplicate_capture_shape(): ProtocolShape ->
 pub repeat_duplicate_capture(count: Int): Bool ->
     if {
         count <= 0 -> true;
-        true -> case validate_protocol_shape(duplicate_capture_shape()) {
+        _ -> case validate_protocol_shape(duplicate_capture_shape()) {
             Err(reason) ->
                 assert_equal(DuplicateField, reason) and repeat_duplicate_capture(count - 1);
             Ok(_shape) -> false
@@ -185,7 +185,7 @@ pub unavailable_encode(_value: Int): Result[BitString, BinaryConstructError] ->
 pub repeat_unsupported_backend(count: Int): Bool ->
     if {
         count <= 0 -> true;
-        true -> case decode_exact(unavailable_codec(), BitString.from_bytes(Bytes.from_list([]), 0)) {
+        _ -> case decode_exact(unavailable_codec(), BitString.from_bytes(Bytes.from_list([]), 0)) {
             Err(reason) ->
                 assert_equal(UnsupportedTarget, reason) and repeat_unsupported_backend(count - 1);
             Ok(_value) -> false

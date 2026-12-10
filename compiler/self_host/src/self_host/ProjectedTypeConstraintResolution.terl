@@ -79,7 +79,7 @@ diagnostic_type(value: Option[String]): String ->
 more_specific(left: String, right: String): String ->
     if {
         left.byte_size() >= right.byte_size() -> left;
-        true -> right
+        _ -> right
     }.
 
 @pure
@@ -90,7 +90,7 @@ merged_type(left: Option[String], right: Option[String]): Option[String] ->
                 Some(right_name) ->
                     if {
                         type_matches(left_name, right_name) -> Some(more_specific(left_name, right_name));
-                        true -> None
+                        _ -> None
                     };
                 None -> Some(left_name)
             };
@@ -119,9 +119,9 @@ function_return_at(
             and String.utf8_byte_at(value, index + 1) == 62 -> let result = String.trim(String.utf8_slice(value, index + 2, String.byte_size(value) - index - 2));
         if {
             result == "" -> None;
-            true -> Some(result)
+            _ -> Some(result)
         };
-        true -> function_return_at(value, index + 1, round_depth, square_depth, brace_depth)
+        _ -> function_return_at(value, index + 1, round_depth, square_depth, brace_depth)
     }.
 
 pub function_return(value: String): Option[String] ->
@@ -147,7 +147,7 @@ function_arrow_at(
             and brace_depth == 0
             and String.utf8_byte_at(value, index) == 45
             and String.utf8_byte_at(value, index + 1) == 62 -> Some(index);
-        true -> function_arrow_at(value, index + 1, round_depth, square_depth, brace_depth)
+        _ -> function_arrow_at(value, index + 1, round_depth, square_depth, brace_depth)
     }.
 
 reverse_strings(values: List[String], output: List[String]): List[String] ->
@@ -233,7 +233,7 @@ parameter_parts_at(
             brace_depth,
             [String.trim(String.utf8_slice(value, start, index - start)) | output],
         );
-        true -> parameter_parts_at(value, start, index + 1, round_depth, square_depth, brace_depth, output)
+        _ -> parameter_parts_at(value, start, index + 1, round_depth, square_depth, brace_depth, output)
     }.
 
 function_parameters_before(value: String, arrow: Int): Option[List[String]] ->
@@ -244,7 +244,7 @@ function_parameters_before(value: String, arrow: Int): Option[List[String]] ->
             or String.utf8_byte_at(prefix, 0) != 40
             or String.utf8_byte_at(prefix, size - 1) != 41 -> None;
         size == 2 -> Some([]);
-        true -> let body = String.utf8_slice(prefix, 1, size - 2);
+        _ -> let body = String.utf8_slice(prefix, 1, size - 2);
         Some(parameter_parts_at(body, 0, 0, 0, 0, 0, []))
     }.
 
@@ -270,7 +270,7 @@ expect_type(
         Some(name) ->
             if {
                 type_matches(name, expected) -> diagnostics;
-                true -> [TypeConstraintDiagnostic(
+                _ -> [TypeConstraintDiagnostic(
     code = "type-mismatch",
     message = String.concat(
         ["expression type does not satisfy its constraint: expected ", expected, ", found ", name],
@@ -289,7 +289,7 @@ merge_diagnostics(
 ): List[TypeConstraintDiagnostic] ->
     if {
         types_compatible(left, right) -> diagnostics;
-        true -> [TypeConstraintDiagnostic(
+        _ -> [TypeConstraintDiagnostic(
     code = "incompatible-branches",
     message = String.concat(
         [
@@ -394,7 +394,7 @@ step_function(event: TypeConstraintEvent, state: ConstraintState): ConstraintSta
                         index = state.index,
                     ),
                 );
-                true -> prepend_type_fact(
+                _ -> prepend_type_fact(
                     event.node_id,
                     Some(String.concat([event.type_name, " -> ", return_type])),
                     event.byte_offset,
@@ -466,20 +466,20 @@ step_propagate(event: TypeConstraintEvent, state: ConstraintState): ConstraintSt
 step_after_compare_same(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
     if {
         event.kind == "logical" -> step_logical(event, state);
-        true -> step_unknown_event(event, state)
+        _ -> step_unknown_event(event, state)
     }.
 
 step_after_same(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
     if {
         event.kind == "compare-same" -> step_compare_same(event, state);
-        true -> step_after_compare_same(event, state)
+        _ -> step_after_compare_same(event, state)
     }.
 
 step_after_expect(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
     if {
         event.kind == "branch-same" -> step_branch_same(event, state);
         event.kind == "same" -> step_same(event, state);
-        true -> step_after_same(event, state)
+        _ -> step_after_same(event, state)
     }.
 
 step_after_propagate(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
@@ -499,14 +499,14 @@ step_after_propagate(event: TypeConstraintEvent, state: ConstraintState): Constr
                 index = state.index,
             ),
         );
-        true -> step_after_expect(event, state)
+        _ -> step_after_expect(event, state)
     }.
 
 step_after_unknown(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
     if {
         event.kind == "propagate" -> step_propagate(event, state);
         event.kind == "propagate-authority" -> prepend_type_fact(event.node_id, None, event.byte_offset, state);
-        true -> step_after_propagate(event, state)
+        _ -> step_after_propagate(event, state)
     }.
 
 step_after_known(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
@@ -514,7 +514,7 @@ step_after_known(event: TypeConstraintEvent, state: ConstraintState): Constraint
         event.kind == "unknown" -> prepend_type_fact(event.node_id, None, event.byte_offset, state);
         event.kind == "call-result" -> step_call_result(event, state);
         event.kind == "function" -> step_function(event, state);
-        true -> step_after_unknown(event, state)
+        _ -> step_after_unknown(event, state)
     }.
 
 step_unseeded(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
@@ -523,7 +523,7 @@ step_unseeded(event: TypeConstraintEvent, state: ConstraintState): ConstraintSta
             InferredTypeFact(event.node_id, Some(event.type_name), event.byte_offset),
             state,
         );
-        true -> step_after_known(event, state)
+        _ -> step_after_known(event, state)
     }.
 
 preserves_seed(kind: String): Bool ->
@@ -532,7 +532,7 @@ preserves_seed(kind: String): Bool ->
 step(event: TypeConstraintEvent, state: ConstraintState): ConstraintState ->
     if {
         not preserves_seed(event.kind) -> step_unseeded(event, state);
-        true -> case find_type(event.node_id, state.index) {
+        _ -> case find_type(event.node_id, state.index) {
             Some(type_name) ->
                 prepend_type_fact(event.node_id, Some(type_name), event.byte_offset, state);
             None -> step_unseeded(event, state)

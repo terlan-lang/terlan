@@ -31,7 +31,7 @@ child(root: String, relative: String): String ->
     if {
         root == "." -> String.append("./", relative);
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 environment_or(name: String, fallback: String): String ->
@@ -46,11 +46,11 @@ argument_value(name: String): Option[String] ->
 argument_value_at(name: String, index: Int, count: Int): Option[String] ->
     if {
         index >= count -> None;
-        true -> case Arguments.get(index) {
+        _ -> case Arguments.get(index) {
             Some(value) ->
                 if {
                     value == name -> Arguments.get(index + 1);
-                    true -> argument_value_at(name, index + 1, count)
+                    _ -> argument_value_at(name, index + 1, count)
                 };
             None -> None
         }
@@ -97,7 +97,7 @@ selected_jobs(): Option[Int] ->
                 Some(value) ->
                     if {
                         value > 0 and value <= 64 -> Some(value);
-                        true -> None
+                        _ -> None
                     };
                 None -> None
             }
@@ -140,7 +140,7 @@ header_markers(text: String): HeaderMarkers ->
 header_markers_at(lines: List[String], index: Int, markers: HeaderMarkers): HeaderMarkers ->
     if {
         index == 12 -> markers;
-        true -> case lines {
+        _ -> case lines {
             [] -> markers;
             [line | rest] ->
                 header_markers_at(
@@ -174,7 +174,7 @@ candidate_paths_at(paths: List[String], selected: List[String]): List[String] ->
         [path | rest] ->
             if {
                 is_release_source_path(path) -> candidate_paths_at(rest, [path | selected]);
-                true -> candidate_paths_at(rest, selected)
+                _ -> candidate_paths_at(rest, selected)
             }
     }.
 
@@ -198,7 +198,7 @@ source_inventory_at(
             if {
                 is_generated_js_binding_source(file.path, file.contents) -> source_inventory_at(rest, sources, native_sources);
                 String.contains(file.contents, "@compiler.native") -> source_inventory_at(rest, [file.path | sources], [file.path | native_sources]);
-                true -> source_inventory_at(rest, [file.path | sources], native_sources)
+                _ -> source_inventory_at(rest, [file.path | sources], native_sources)
             }
     }.
 
@@ -308,7 +308,7 @@ completions_hold(completions: List[BatchCompletion]): Bool ->
                 {Some(output), None} ->
                     if {
                         output.status == 0 -> completions_hold(rest);
-                        true -> print_output_failure("interface command failed", output)
+                        _ -> print_output_failure("interface command failed", output)
                     };
                 {None, Some(reason)} ->
                     print_process_error("NativeBoundary metadata command failed", reason);
@@ -346,7 +346,7 @@ cleanup_entries(paths: List[String]): Bool ->
             if {
                 not exists(path) -> cleanup_entries(rest);
                 is_release_summary_artifact(path) -> cleanup_entries(rest);
-                true -> case delete(path) {
+                _ -> case delete(path) {
                     Ok(Unit) -> cleanup_entries(rest);
                     Err(_reason) -> false
                 }
@@ -426,7 +426,7 @@ emit_interfaces(
         Ok(batch) ->
             if {
                 completions_hold(batch.completions) -> emit_native_interfaces(root, output, compiler, jobs, inventory);
-                true -> false
+                _ -> false
             };
         Err(reason) -> print_process_error("interface generation failed", reason)
     }.
@@ -448,7 +448,7 @@ standard_interface_sources(paths: List[String]): List[String] ->
         [path | rest] ->
             if {
                 is_css_property_source(path) -> standard_interface_sources(rest);
-                true -> [path | standard_interface_sources(rest)]
+                _ -> [path | standard_interface_sources(rest)]
             }
     }.
 
@@ -459,7 +459,7 @@ css_interface_sources(paths: List[String]): List[String] ->
         [path | rest] ->
             if {
                 is_css_property_source(path) -> [path | css_interface_sources(rest)];
-                true -> css_interface_sources(rest)
+                _ -> css_interface_sources(rest)
             }
     }.
 
@@ -473,7 +473,7 @@ interface_commands(
 ): List[Command] ->
     if {
         count == 64 -> [process_command(compiler, root, interface_arguments(reverse_strings(batch), output)) | interface_commands(compiler, root, output, sources, [], 0)];
-        true -> case sources {
+        _ -> case sources {
             [] ->
                 case batch {
                     [] -> [];
@@ -518,7 +518,7 @@ finish_native_batch(
     let valid = completions_hold(batch.completions);
     if {
         valid -> finish_interfaces(output, source_count);
-        true -> false
+        _ -> false
     }.
 
 finish_interfaces(output: String, source_count: Int): Bool ->
@@ -545,7 +545,7 @@ pub css_source_partition_preserves_paths_and_order(): Bool ->
 css_batch_test_paths(index: Int, limit: Int): List[String] ->
     if {
         index == limit -> [];
-        true -> [String.concat(["std/css/properties/P", Int.to_string(index), ".terl"]) | css_batch_test_paths(index + 1, limit)]
+        _ -> [String.concat(["std/css/properties/P", Int.to_string(index), ".terl"]) | css_batch_test_paths(index + 1, limit)]
     }.
 
 pub css_interface_batches_bound_argv_without_losing_sources(): Bool ->

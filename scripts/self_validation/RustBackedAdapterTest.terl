@@ -32,7 +32,7 @@ struct Adapter {
 child(root: String, relative: String): String ->
     if {
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 selected_root(): String ->
@@ -65,7 +65,7 @@ parse_rows_at(lines: List[String], header_seen: Bool, rows: List[AdapterRow]): L
             if {
                 line == "" or String.starts_with(line, "#") -> parse_rows_at(rest, header_seen, rows);
                 not header_seen -> parse_rows_at(rest, true, rows);
-                true -> case String.split(raw, "\t") {
+                _ -> case String.split(raw, "\t") {
                     [module_name | [source | [crate_name | [operation | [function_name | [_arity | []]]]]]] ->
                         parse_rows_at(
                             rest,
@@ -275,7 +275,7 @@ all_paths_at(
         [row | rest] ->
             if {
                 contains_string(seen, row.module_name) -> all_paths_at(root, rest, seen, paths);
-                true -> let selected = adapter(row.module_name);
+                _ -> let selected = adapter(row.module_name);
                 let added_impl = prepend_paths(root, selected.implementation_paths, paths);
                 let added_tests = prepend_paths(root, selected.test_paths, added_impl);
                 all_paths_at(root, rest, [row.module_name | seen], added_tests)
@@ -307,7 +307,7 @@ file_contents(files: List[TextFile], path: String): String ->
         [file | rest] ->
             if {
                 file.path == path -> file.contents;
-                true -> file_contents(rest, path)
+                _ -> file_contents(rest, path)
             }
     }.
 
@@ -339,7 +339,7 @@ public_function_line(line: String, function_name: String): Bool ->
             or String.starts_with(line, String.append(raw, "("))
             or String.starts_with(line, String.append(raw, "<"));
         String.starts_with(line, "pub use ") -> reexport_contains(line, function_name);
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -372,7 +372,7 @@ reexport_name(item: String): String ->
 remove_raw_prefix(value: String): String ->
     if {
         String.starts_with(value, "r#") -> String.replace(value, "r#", "");
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -439,7 +439,7 @@ adapter_rows_hold(root: String, rows: List[AdapterRow], files: List[TextFile]): 
             let selected = adapter(row.module_name);
             if {
                 adapter_row_holds(root, row, selected, files) -> adapter_rows_hold(root, rest, files);
-                true -> let _reported =
+                _ -> let _reported =
                     println(
                         String.append(
                             "[rust-backed-std-manifest] missing adapter ownership for ",
@@ -483,7 +483,7 @@ adapter_row_holds(root: String, row: AdapterRow, selected: Adapter, files: List[
         row.source != selected.source -> false;
         row.crate_name != selected.expected_crate -> false;
         not adapter_function_present(root, selected.implementation_paths, files, symbol) -> false;
-        true -> adapter_test_present(root, selected.test_paths, files, symbol)
+        _ -> adapter_test_present(root, selected.test_paths, files, symbol)
     }.
 
 @test
@@ -547,5 +547,5 @@ pub repository_adapters_and_tests_cover_manifest(): Bool ->
 pub main(): Unit ->
     if {
         repository_adapters_and_tests_cover_manifest() -> Unit;
-        true -> println("[rust-backed-std-manifest] adapter validation failed")
+        _ -> println("[rust-backed-std-manifest] adapter validation failed")
     }.

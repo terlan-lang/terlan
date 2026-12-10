@@ -34,7 +34,7 @@ constructor IndexedCallableOutput {
 report_catalog_stage(profile: Bool, stage: String): Unit ->
     if {
         profile -> println(stage);
-        true -> Unit
+        _ -> Unit
     }.
 
 some_return_type(value: String): Option[String] ->
@@ -50,7 +50,7 @@ callable_name_at(value: String, index: Int): String ->
             or String.utf8_byte_at(value, index) == 123
             or String.utf8_byte_at(value, index) == 32
             or String.utf8_byte_at(value, index) == 9 -> String.utf8_slice(value, 0, index);
-        true -> callable_name_at(value, index + 1)
+        _ -> callable_name_at(value, index + 1)
     }.
 
 callable_name(value: String): String ->
@@ -115,7 +115,7 @@ trimmed_strings(values: List[String]): List[String] ->
 generic_tail(value: String): String ->
     if {
         String.ends_with(value, "]") -> String.utf8_slice(value, 0, String.byte_size(value) - 1);
-        true -> value
+        _ -> value
     }.
 
 callable_type_parameters(value: String): List[String] ->
@@ -127,7 +127,7 @@ callable_type_parameters(value: String): List[String] ->
 parameter_type(value: ParameterSyntax): Option[String] ->
     if {
         value.has_annotation and value.annotation.valid -> some_return_type(value.annotation.syntax.text);
-        true -> none_return_type()
+        _ -> none_return_type()
     }.
 
 parameter_types(values: List[ParameterSyntax]): List[Option[String]] ->
@@ -145,7 +145,7 @@ parameters_variadic(values: List[ParameterSyntax]): Bool ->
 declaration_offset(value: BackendDeclaration): Int ->
     if {
         value.is_public -> value.span.start_byte + 4;
-        true -> value.span.start_byte
+        _ -> value.span.start_byte
     }.
 
 constructor_clauses(
@@ -182,13 +182,13 @@ constructor_callable(
 selected_return_type(valid: Bool, text: String): Option[String] ->
     if {
         valid -> some_return_type(text);
-        true -> none_return_type()
+        _ -> none_return_type()
     }.
 
 function_kind(is_const: Bool): String ->
     if {
         is_const -> "const-function";
-        true -> "function"
+        _ -> "function"
     }.
 
 local_declaration(
@@ -272,10 +272,10 @@ payload_type(value: String): Option[String] ->
     let text = String.trim(value);
     if {
         String.starts_with(text, "Atom[") -> None;
-        true -> let colon = Delimited.top_level_byte(text, 58);
+        _ -> let colon = Delimited.top_level_byte(text, 58);
         if {
             colon < 0 -> Some(text);
-            true -> Some(
+            _ -> Some(
                 String.trim(String.utf8_slice(text, colon + 1, String.byte_size(text) - colon - 1)),
             )
         }
@@ -294,10 +294,10 @@ type_payload_parameter_types(values: List[String]): List[Option[String]] ->
 type_constructor_parameter_types(value: TypeDeclarationSyntax): List[Option[String]] ->
     if {
         not value.has_representation or not value.representation.valid -> List[Option[String]]();
-        true -> let text = String.trim(value.representation.syntax.text);
+        _ -> let text = String.trim(value.representation.syntax.text);
         if {
             not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[Option[String]]();
-            true -> type_payload_parameter_types(
+            _ -> type_payload_parameter_types(
                 Delimited.split_top_level(
                     String.utf8_slice(text, 1, String.byte_size(text) - 2),
                     44,
@@ -309,19 +309,19 @@ type_constructor_parameter_types(value: TypeDeclarationSyntax): List[Option[Stri
 type_constructor_name(value: TypeDeclarationSyntax): String ->
     if {
         value.type_parameters == [] -> value.name;
-        true -> String.concat([value.name, "[", String.join(value.type_parameters, ", "), "]"])
+        _ -> String.concat([value.name, "[", String.join(value.type_parameters, ", "), "]"])
     }.
 
 struct_constructor_name(value: StructSyntax): String ->
     if {
         value.type_parameters == [] -> value.name;
-        true -> String.concat([value.name, "[", String.join(value.type_parameters, ", "), "]"])
+        _ -> String.concat([value.name, "[", String.join(value.type_parameters, ", "), "]"])
     }.
 
 record_type_alias(value: TypeDeclarationSyntax): Bool ->
     if {
         not value.has_representation or not value.representation.valid -> false;
-        true -> let text = String.trim(value.representation.syntax.text);
+        _ -> let text = String.trim(value.representation.syntax.text);
         String.starts_with(text, "{") and String.ends_with(text, "}")
     }.
 
@@ -340,7 +340,7 @@ union_member(member_name: String, values: List[String]): Bool ->
 union_contains(value: TypeDeclarationSyntax, member_name: String): Bool ->
     if {
         not value.has_representation or not value.representation.valid -> false;
-        true -> let members = Delimited.split_top_level(value.representation.syntax.text, 124);
+        _ -> let members = Delimited.split_top_level(value.representation.syntax.text, 124);
         members.length() > 1 and union_member(member_name, members)
     }.
 
@@ -399,7 +399,7 @@ local_type_payload(
 struct_parameter_type(value: StructFieldSyntax): Option[String] ->
     if {
         value.annotation.valid -> Some(value.annotation.syntax.text);
-        true -> None
+        _ -> None
     }.
 
 struct_parameter_types(values: List[StructFieldSyntax]): List[Option[String]] ->
@@ -427,7 +427,7 @@ include_names(source: String): List[String] ->
     let open = Delimited.top_level_byte(source, 123);
     if {
         open < 0 -> List[String]();
-        true -> let header = String.trim(String.utf8_slice(source, 0, open));
+        _ -> let header = String.trim(String.utf8_slice(source, 0, open));
         case String.split(header, " includes ") {
             [_only] -> List[String]();
             [_prefix | names] ->
@@ -452,7 +452,7 @@ import_candidate_exposes(module_name: String, symbol_name: String, value: Import
     if {
         value.module_name == module_name -> not value.is_selected or selected_item(symbol_name, value.items);
         value.is_selected and selected_submodule(module_name, value.module_name, value.items) -> true;
-        true -> value.module_name == String.concat([module_name, ".", symbol_name])
+        _ -> value.module_name == String.concat([module_name, ".", symbol_name])
     }.
 
 imports_expose(module_name: String, symbol_name: String, values: List[ImportSyntax]): Bool ->
@@ -472,7 +472,7 @@ interface_struct_parameter_types(
         [value | rest] ->
             if {
                 callable_name(value.name) == name and value.class == StructDeclaration -> Some(exported_field_parameter_types(value.record_fields));
-                true -> interface_struct_parameter_types(name, rest)
+                _ -> interface_struct_parameter_types(name, rest)
             }
     }.
 
@@ -551,7 +551,7 @@ parent_struct_parameter_types(
 ): List[Option[String]] ->
     if {
         contains_name(name, seen) -> List[Option[String]]();
-        true -> case local_struct_parameter_types(name, declarations, declarations, interfaces, imports, seen) {
+        _ -> case local_struct_parameter_types(name, declarations, declarations, interfaces, imports, seen) {
             Some(fields) -> fields;
             None ->
                 case imported_struct_parameter_types(name, interfaces, imports) {
@@ -650,7 +650,7 @@ local_struct_payload(
             if {
                 include_names(declaration.source_text) != [] -> List[CallableDeclaration]();
                 explicit_constructor_has_arity(value.name, parameters.length(), declarations) -> List[CallableDeclaration]();
-                true -> [
+                _ -> [
                     callable(
                         module_name,
                         value.name,
@@ -786,7 +786,7 @@ interface_callable_kind(value: ExportedSymbol): String ->
     if {
         value.class == TraitImplDeclaration -> "trait-impl-method";
         value.class == MethodDeclaration and value.owner != None -> "trait-method";
-        true -> class_kind(value.class)
+        _ -> class_kind(value.class)
     }.
 
 method_class_kind(value: DeclarationClass): String ->
@@ -815,7 +815,7 @@ interface_symbol(
 ): List[CallableDeclaration] ->
     if {
         is_callable_symbol(value) -> [interface_callable(module_name, value) | interface_symbols(module_name, rest)];
-        true -> interface_symbols(module_name, rest)
+        _ -> interface_symbols(module_name, rest)
     }.
 
 interface_callable(module_name: String, value: ExportedSymbol): CallableDeclaration ->
@@ -847,7 +847,7 @@ owner_type_parameters(owner: Option[String], symbols: List[ExportedSymbol]): Lis
                 [value | rest] ->
                     if {
                         callable_name(value.name) == callable_name(name) -> value.type_parameters;
-                        true -> owner_type_parameters(owner, rest)
+                        _ -> owner_type_parameters(owner, rest)
                     }
             }
     }.
@@ -862,7 +862,7 @@ index_owner_type_parameters(
             let name = callable_name(value.name);
             if {
                 index.get(name) != None -> index_owner_type_parameters(rest, index);
-                true -> let _inserted = index.put(name, value.type_parameters);
+                _ -> let _inserted = index.put(name, value.type_parameters);
                 index_owner_type_parameters(rest, index)
             }
     }.
@@ -888,7 +888,7 @@ interface_callable_with_symbols(
     let type_parameters =
         if {
             value.class == TraitImplDeclaration -> value.type_parameters;
-            true -> append_type_parameters(
+            _ -> append_type_parameters(
                 indexed_owner_type_parameters(value.owner, owner_types),
                 value.type_parameters,
             )
@@ -932,7 +932,7 @@ prepend_callable(
 ): List[CallableDeclaration] ->
     if {
         contains_callable(value, output) -> output;
-        true -> [value | output]
+        _ -> [value | output]
     }.
 
 prepend_indexed_callable(
@@ -946,7 +946,7 @@ prepend_indexed_callable(
         };
     if {
         contains_callable(value, matching) -> output;
-        true -> let by_name = output.by_name;
+        _ -> let by_name = output.by_name;
         let _inserted = by_name.put(value.name, [value | matching]);
         IndexedCallableOutput([value | output.values], by_name)
     }.
@@ -958,7 +958,7 @@ interface_output(
 ): List[CallableDeclaration] ->
     if {
         is_callable_symbol(value) -> prepend_callable(interface_callable(module_name, value), output);
-        true -> output
+        _ -> output
     }.
 
 selected_item(name: String, values: List[ImportItemSyntax]): Bool ->
@@ -992,7 +992,7 @@ same_named_module_constructor(module_name: String, symbol: ExportedSymbol): Bool
 submodule_import_visibility(module_name: String, symbol: ExportedSymbol): String ->
     if {
         same_named_module_constructor(module_name, symbol) -> "";
-        true -> module_name
+        _ -> module_name
     }.
 
 submodule_interface_symbols_at(
@@ -1019,14 +1019,14 @@ submodule_interface_symbols_at(
                         output,
                     ),
                 );
-                true -> submodule_interface_symbols_at(module_name, rest, owner_types, output)
+                _ -> submodule_interface_symbols_at(module_name, rest, owner_types, output)
             }
     }.
 
 import_visibility(value: ImportSyntax, module_name: String, symbol: ExportedSymbol): String ->
     if {
         value.is_selected or same_named_module_constructor(module_name, symbol) -> "";
-        true -> module_name
+        _ -> module_name
     }.
 
 selected_submodule(module_name: String, parent: String, values: List[ImportItemSyntax]): Bool ->
@@ -1035,7 +1035,7 @@ selected_submodule(module_name: String, parent: String, values: List[ImportItemS
         [value | rest] ->
             if {
                 module_name == append(parent, append(".", value.name)) -> true;
-                true -> selected_submodule(module_name, parent, rest)
+                _ -> selected_submodule(module_name, parent, rest)
             }
     }.
 
@@ -1055,7 +1055,7 @@ direct_import_symbols_at(
                     interface_callable_with_symbols("", module_name, value, owner_types),
                     output,
                 );
-                true -> direct_import_symbols_at(imported_name, module_name, rest, owner_types, output)
+                _ -> direct_import_symbols_at(imported_name, module_name, rest, owner_types, output)
             }
     }.
 
@@ -1088,7 +1088,7 @@ imported_interface_symbols_at(
                         output,
                     ),
                 );
-                true -> imported_interface_symbols_at(imported, module_name, rest, owner_types, output)
+                _ -> imported_interface_symbols_at(imported, module_name, rest, owner_types, output)
             }
     }.
 
@@ -1121,7 +1121,7 @@ interface_imports_at(
                         owner_types,
                         output,
                     );
-                    true -> output
+                    _ -> output
                 };
             interface_imports_at(module_name, symbols, owner_types, rest, included)
     }.
@@ -1130,14 +1130,14 @@ previous_dot(value: String, index: Int): Int ->
     if {
         index <= 0 -> -1;
         String.utf8_byte_at(value, index - 1) == 46 -> index - 1;
-        true -> previous_dot(value, index - 1)
+        _ -> previous_dot(value, index - 1)
     }.
 
 parent_module(value: String): String ->
     let dot = previous_dot(value, String.byte_size(value));
     if {
         dot < 0 -> "";
-        true -> String.utf8_slice(value, 0, dot)
+        _ -> String.utf8_slice(value, 0, dot)
     }.
 
 append_import(values: List[ImportSyntax], value: ImportSyntax): List[ImportSyntax] ->
@@ -1153,7 +1153,7 @@ index_import_key(
 ): Map[String, List[ImportSyntax]] ->
     if {
         key == "" -> index;
-        true -> let current =
+        _ -> let current =
             case index.get(key) {
                 Some(values) -> values;
                 None -> List[ImportSyntax]()
@@ -1169,7 +1169,7 @@ index_import_prefixes(
 ): Map[String, List[ImportSyntax]] ->
     if {
         module_name == "" -> index;
-        true -> index_import_prefixes(
+        _ -> index_import_prefixes(
             index_import_key(index, module_name, imported),
             parent_module(module_name),
             imported,
@@ -1200,7 +1200,7 @@ index_import(
     let prefixed = index_import_prefixes(index, imported.module_name, imported);
     if {
         imported.is_selected -> index_selected_imports(prefixed, imported.module_name, imported.items, imported);
-        true -> prefixed
+        _ -> prefixed
     }.
 
 import_index_at(

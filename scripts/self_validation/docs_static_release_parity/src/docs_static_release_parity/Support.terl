@@ -121,7 +121,7 @@ pub site_summary(
 pub child(parent: String, name: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, name);
-        true -> String.append(parent, String.append("/", name))
+        _ -> String.append(parent, String.append("/", name))
     }.
 
 pub commands(): List[String] ->
@@ -184,7 +184,7 @@ count_paths_with_suffix_from(paths: List[String], suffix: String, count: Int): I
         [path | rest] ->
             if {
                 String.ends_with(path, suffix) -> count_paths_with_suffix_from(rest, suffix, count + 1);
-                true -> count_paths_with_suffix_from(rest, suffix, count)
+                _ -> count_paths_with_suffix_from(rest, suffix, count)
             }
     }.
 
@@ -222,7 +222,7 @@ declaration_counts(declarations: List[StringFieldRow], totals: Coverage): Covera
             let kind =
                 if {
                     declaration.object -> first_string(declaration.values, "");
-                    true -> ""
+                    _ -> ""
                 };
             declaration_counts(
                 rest,
@@ -230,19 +230,19 @@ declaration_counts(declarations: List[StringFieldRow], totals: Coverage): Covera
                     modules = totals.modules,
                     structs = totals.structs + if {
     kind == "struct" -> 1;
-    true -> 0
+    _ -> 0
 },
                     shapes = totals.shapes + if {
     kind == "shape" -> 1;
-    true -> 0
+    _ -> 0
 },
                     functions = totals.functions + if {
     kind == "function" -> 1;
-    true -> 0
+    _ -> 0
 },
                     methods = totals.methods + if {
     kind == "method" -> 1;
-    true -> 0
+    _ -> 0
 },
                     tests = totals.tests,
                     native_boundary_capabilities = totals.native_boundary_capabilities,
@@ -255,7 +255,7 @@ module_total(module_value: NestedStringFieldRow, totals: Coverage): Coverage ->
     let name =
         if {
             module_value.object -> first_string(module_value.values, "");
-            true -> ""
+            _ -> ""
         };
     let with_module =
         Coverage(
@@ -266,7 +266,7 @@ module_total(module_value: NestedStringFieldRow, totals: Coverage): Coverage ->
             methods = totals.methods,
             tests = totals.tests + if {
     String.ends_with(name, "Test") -> 1;
-    true -> 0
+    _ -> 0
 },
             native_boundary_capabilities = totals.native_boundary_capabilities,
             packages = totals.packages,
@@ -394,7 +394,7 @@ search_declaration_rows(
         [declaration | rest] ->
             if {
                 not declaration.object -> search_declaration_rows(rest, module_name, page, reversed, total);
-                true -> let values = declaration.values;
+                _ -> let values = declaration.values;
                 let kind = first_string(values, "unknown");
                 let name = second_string(values, "");
                 search_declaration_rows(
@@ -418,7 +418,7 @@ search_module_rows(
         [module_value | rest] ->
             if {
                 not module_value.object -> search_module_rows(rest, version, reversed, total);
-                true -> let name = first_string(module_value.values, "");
+                _ -> let name = first_string(module_value.values, "");
                 let page = String.append(version, String.append("/api/", String.append(name, ".html")));
                 let with_module = [["module", name, name, page] | reversed];
                 case search_declaration_rows(module_value.children, name, page, with_module, total + 1) {
@@ -452,9 +452,9 @@ project_site_pages(
                     search_entries = entries,
                 ),
             );
-            true -> None
+            _ -> None
         };
-        true -> case modules
+        _ -> case modules
             .nested_string_field_rows_page(index, 128, ["module"], "declarations", ["kind", "name"]) {
             Err(_reason) -> None;
             Ok(rows) ->
@@ -462,7 +462,7 @@ project_site_pages(
                 let page_count =
                     if {
                         remaining > 128 -> 128;
-                        true -> remaining
+                        _ -> remaining
                     };
                 let next_totals = module_counts(rows, totals);
                 case search_module_rows(rows, version, [], 0) {
@@ -475,7 +475,7 @@ project_site_pages(
                             Ok(page) ->
                                 if {
                                     page_count <= 0 -> None;
-                                    true -> let _extended = search.extend(page);
+                                    _ -> let _extended = search.extend(page);
                                     project_site_pages(
                                         modules,
                                         index + page_count,
@@ -503,7 +503,7 @@ pub build_site_projection(model: Json, share: String, version: String): Option[S
     };
     if {
         total <= 0 -> None;
-        true -> project_site_pages(modules, 0, total, version, initial_coverage(share), Json.array(), 0)
+        _ -> project_site_pages(modules, 0, total, version, initial_coverage(share), Json.array(), 0)
     }.
 
 process_path(installed: String): String ->
@@ -539,7 +539,7 @@ pub command_output(
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output.stdout);
-                true -> None
+                _ -> None
             };
         Err(_reason) -> None
     }.
@@ -596,13 +596,13 @@ if {
     String.trim(reported) != String.append("terlc ", version) -> None;
     not String.contains(top_level, "terlc help") -> None;
     not push_help_rows(command_rows, compiler, commands(), cwd, installed) -> None;
-    true -> let help = Json.object();
+    _ -> let help = Json.object();
     let _version = help.put("version", Json.string(reported));
     let _top = help.put("top_level", Json.string(top_level));
     let _commands = help.put("commands", command_rows);
     if {
         cli_help_contract_holds(help, version) -> Some(help);
-        true -> None
+        _ -> None
     }
 }).
 
@@ -701,7 +701,7 @@ validate_href(page: String, site: String, href: String): Bool ->
     let target = href_file(href_target(href));
     if {
         external_href(target) or target == "" -> true;
-        true -> when {
+        _ -> when {
             Ok(page_path) <- Path.from_string(page);
             Ok(site_path) <- Path.from_string(site);
             Some(parent) <- page_path.parent();
@@ -714,7 +714,7 @@ let normalized_site = site_path.normalize();
 let contained = normalized.starts_with(normalized_site);
 if {
     not contained -> false;
-    true -> let normalized_name = normalized.to_string();
+    _ -> let normalized_name = normalized.to_string();
     exists(normalized_name)
 })
     }.
@@ -725,13 +725,13 @@ validate_hrefs_count(page: String, site: String, hrefs: List[String], count: Int
         [href | rest] ->
             if {
                 not validate_href(page, site, href) -> None;
-                true -> validate_hrefs_count(
+                _ -> validate_hrefs_count(
                     page,
                     site,
                     rest,
                     count + if {
     external_href(href_target(href)) or href_file(href_target(href)) == "" -> 0;
-    true -> 1
+    _ -> 1
 },
                 )
             }
@@ -751,13 +751,13 @@ validate_pages_count(
         [page | rest] ->
             if {
                 not String.ends_with(page, ".html") -> validate_pages_count(rest, site, repository, count);
-                true -> case read_text(page) {
+                _ -> case read_text(page) {
                     Ok(source) ->
                         if {
                             String.contains(source, repository)
                                 or String.contains(source, "/home/")
                                 or String.contains(source, "target/debug") -> None;
-                            true -> case validate_hrefs(page, site, local_hrefs(source)) {
+                            _ -> case validate_hrefs(page, site, local_hrefs(source)) {
                                 None -> None;
                                 Some(here) ->
                                     validate_pages_count(rest, site, repository, count + here)
@@ -796,7 +796,7 @@ pub hover_categories_hold(report: Json): Bool ->
 json_array_contains(values: Json, index: Int, count: Int, expected: String): Bool ->
     if {
         index >= count -> false;
-        true -> case values.at(index) {
+        _ -> case values.at(index) {
             Ok(value) ->
                 case value.as_string() {
                     Ok(text) ->

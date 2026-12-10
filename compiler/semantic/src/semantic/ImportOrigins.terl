@@ -26,7 +26,7 @@ missing(binding: Json, used: Int): Found ->
 budget(used: Int, maximum: Int): Result[Int, Failure] ->
     if {
         used < maximum -> Ok(used + 1);
-        true -> Err(
+        _ -> Err(
             Failure(
                 code = "semantic.query.work_limit",
                 message = "Resolved import origin traversal exhausted its compiler-record inspection budget.",
@@ -47,7 +47,7 @@ declarations(
 ): Result[Found, Failure] ->
     if {
         index == count -> Ok(missing(binding, used));
-        true -> when {
+        _ -> when {
             Ok(work) <- budget(used, maximum)
         } else {
             Err(reason) -> Err(reason)
@@ -80,7 +80,7 @@ if {
         Err(reason) -> Err(reason)
     };
     Ok(Found(found = true, entity = entity, binding = binding, used = work));
-    true -> declarations(
+    _ -> declarations(
         artifact,
         snapshot,
         binding,
@@ -106,7 +106,7 @@ provider(
 ): Result[Found, Failure] ->
     if {
         index == count -> Ok(missing(binding, used));
-        true -> when {
+        _ -> when {
             Ok(work) <- budget(used, maximum)
         } else {
             Err(reason) -> Err(reason)
@@ -139,7 +139,7 @@ if {
             )
     };
     declarations(artifact, snapshot, binding, declaration_kind, rows, 0, row_count, work, maximum);
-    true -> provider(units, snapshot, binding, declaration_kind, index + 1, count, work, maximum)
+    _ -> provider(units, snapshot, binding, declaration_kind, index + 1, count, work, maximum)
 })
     }.
 
@@ -156,7 +156,7 @@ imports(
 ): Result[Found, Failure] ->
     if {
         index == count -> Ok(missing(Json.null(), used));
-        true -> when {
+        _ -> when {
             Ok(work) <- budget(used, maximum)
         } else {
             Err(reason) -> Err(reason)
@@ -190,7 +190,7 @@ if {
         work,
         maximum,
     );
-    true -> imports(selection, name, import_kind, declaration_kind, rows, index + 1, count, work, maximum)
+    _ -> imports(selection, name, import_kind, declaration_kind, rows, index + 1, count, work, maximum)
 })
     }.
 
@@ -265,7 +265,7 @@ pub resolve_reference(
             used,
             maximum,
         );
-        true -> when {
+        _ -> when {
             Ok(units) <- selection.context.get("units");
             Ok(count) <- units.length()
         } else {

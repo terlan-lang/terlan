@@ -113,18 +113,18 @@ declaration_tokens_at(
             let sliced =
                 if {
                     overlapping -> declaration_token_slice_at(all_tokens, value, List[ProjectedCanonicalToken]());
-                    true -> declaration_token_slice_at(cursor, value, List[ProjectedCanonicalToken]())
+                    _ -> declaration_token_slice_at(cursor, value, List[ProjectedCanonicalToken]())
                 };
             declaration_tokens_at(
                 all_tokens,
                 if {
                     overlapping -> cursor;
-                    true -> sliced.rest
+                    _ -> sliced.rest
                 },
                 rest,
                 if {
                     overlapping -> covered_end;
-                    true -> value.span.end_byte
+                    _ -> value.span.end_byte
                 },
                 [DeclarationTokens(value, sliced.tokens) | output],
             )
@@ -160,7 +160,7 @@ after_body_arrow_at(
 after_body_arrow(values: List[ProjectedCanonicalToken]): List[ProjectedCanonicalToken] ->
     if {
         has_tagged_body_arrow(values) -> after_body_arrow_at(values, true);
-        true -> after_top_level_body_arrow_at(values, 0, 0, 0)
+        _ -> after_top_level_body_arrow_at(values, 0, 0, 0)
     }.
 
 @pure
@@ -194,14 +194,14 @@ before_terminal_dot(values: List[ProjectedCanonicalToken]): List[ProjectedCanoni
 depth_after_open(text: String, closing: String, depth: Int): Int ->
     if {
         text == closing -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 @pure
 depth_after(text: String, opening: String, closing: String, depth: Int): Int ->
     if {
         text == opening -> depth + 1;
-        true -> depth_after_open(text, closing, depth)
+        _ -> depth_after_open(text, closing, depth)
     }.
 
 @pure
@@ -235,7 +235,7 @@ before_clause_separator_head(
 ): List[ProjectedCanonicalToken] ->
     if {
         value.text == ";" -> List[ProjectedCanonicalToken]();
-        true -> [value | before_clause_separator(rest)]
+        _ -> [value | before_clause_separator(rest)]
     }.
 
 @pure
@@ -249,7 +249,7 @@ before_clause_separator_at(values: List[ProjectedCanonicalToken]): List[Projecte
 before_clause_separator(values: List[ProjectedCanonicalToken]): List[ProjectedCanonicalToken] ->
     if {
         not has_top_level_arrow(values) -> values;
-        true -> before_clause_separator_at(values)
+        _ -> before_clause_separator_at(values)
     }.
 
 @pure
@@ -311,7 +311,7 @@ constructor_bodies_at(
             let clause = constructor_clause_slice(values);
             if {
                 clause.tokens == [] -> reverse(output);
-                true -> constructor_bodies_at(
+                _ -> constructor_bodies_at(
                     clause.rest,
                     declaration,
                     [constructor_body(declaration, clause.tokens) | output],
@@ -356,7 +356,7 @@ body(
     let selected = declaration_tokens(tokens, declaration);
     if {
         not has_top_level_arrow(selected) and declaration_only_native(declaration) -> declaration_only_body(declaration);
-        true -> ProjectedBody(
+        _ -> ProjectedBody(
             Parser.declaration_head(declaration.text),
             declaration.span,
             StructuredExpressionParser.parse(

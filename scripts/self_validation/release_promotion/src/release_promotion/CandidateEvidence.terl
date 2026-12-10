@@ -46,7 +46,7 @@ selected_entry(path: String, prefix: String, tail: List[String]): List[String] -
         );
     if {
         included(relative) -> [relative | tail];
-        true -> tail
+        _ -> tail
     }.
 
 select(paths: List[String], prefix: String): Result[List[String], String] ->
@@ -69,7 +69,7 @@ directory(root: String): String ->
         String.starts_with(root, "./") -> directory(root.utf8_slice(2, root.byte_size() - 2));
         root == "" or root == "." -> "target/quality";
         String.ends_with(root, "/") -> String.append(root, "target/quality");
-        true -> String.append(root, "/target/quality")
+        _ -> String.append(root, "/target/quality")
     }.
 
 /**

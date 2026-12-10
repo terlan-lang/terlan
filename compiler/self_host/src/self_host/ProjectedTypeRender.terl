@@ -76,5 +76,5 @@ pub render(value: ProjectedTypeNode): String ->
             ". ",
             render_single(value),
         ]);
-        true -> value.text
+        _ -> value.text
     }.

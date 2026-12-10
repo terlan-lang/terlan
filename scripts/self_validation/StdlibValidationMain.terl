@@ -50,7 +50,7 @@ child(parent: String, relative: String): String ->
     if {
         parent == "." -> relative;
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.append(parent, String.append("/", relative))
+        _ -> String.append(parent, String.append("/", relative))
     }.
 
 @pure
@@ -79,7 +79,7 @@ parse_row_lines(lines: List[String], rows: List[ApiRow], valid: Bool): ParsedRow
             let trimmed = String.trim(line);
             if {
                 trimmed == "" or String.starts_with(trimmed, "#") -> parse_row_lines(rest, rows, valid);
-                true -> case String.split(line, "\t") {
+                _ -> case String.split(line, "\t") {
                     [api_id, path, expectation] ->
                         parse_row_lines(
                             rest,
@@ -100,7 +100,7 @@ load_rows(repository: String, relative: String): Option[List[ApiRow]] ->
             let parsed = parse_rows(source);
             if {
                 parsed.valid -> Some(parsed.rows);
-                true -> let _reported = failure("manifest", String.append(relative, " contains a malformed TSV row"));
+                _ -> let _reported = failure("manifest", String.append(relative, " contains a malformed TSV row"));
                 None
             }
     }.
@@ -132,7 +132,7 @@ negative_fixture_path(path: String, io_only: Bool): Bool ->
     path,
     if {
         io_only -> "tests/std/negative/io/";
-        true -> "tests/std/negative/"
+        _ -> "tests/std/negative/"
     },
 )
         and String.ends_with(path, "Test.terl").
@@ -154,7 +154,7 @@ validate_negative_rows(
                     "negative.coverage",
                     String.append("no positive release API row for: ", row.api_id),
                 );
-                true -> let _printed = println(String.append("[stdlib-negative-api-test] ", row.path));
+                _ -> let _printed = println(String.append("[stdlib-negative-api-test] ", row.path));
                 case Process.run(bounded_test(repository, ["test", row.path])) {
                     Err(reason) -> failure("negative.process", reason.message);
                     Ok(output) ->
@@ -182,7 +182,7 @@ validate_negative_rows(
                                 "negative.summary",
                                 String.append("invalid fixture reported success: ", row.path),
                             );
-                            true -> validate_negative_rows(repository, rest, positive, io_only)
+                            _ -> validate_negative_rows(repository, rest, positive, io_only)
                         }
                 }
             }
@@ -221,7 +221,7 @@ release_test_paths_at(rows: List[ApiRow], paths: List[String]): List[String] ->
                 rest,
                 if {
                     is_generated_contract(row) or string_member(paths, row.path) -> paths;
-                    true -> [row.path | paths]
+                    _ -> [row.path | paths]
                 },
             )
     }.
@@ -233,10 +233,10 @@ run_release_files(repository: String, paths: List[String]): Bool ->
             if {
                 not File.exists(child(repository, path)) -> failure("release.missing", String.append("missing release test: ", path));
                 not remove_previous_release_result(repository, path) -> false;
-                true -> let arguments =
+                _ -> let arguments =
                     if {
                         String.starts_with(path, "std/js/") -> ["test", path, "--target", "js", "--target-profile", "js.browser"];
-                        true -> ["test", path]
+                        _ -> ["test", path]
                     };
                 let _printed = println(String.append("[stdlib-release-test] ", path));
                 case Process.run(
@@ -257,7 +257,7 @@ run_release_files(repository: String, paths: List[String]): Bool ->
                                 String.append("missing test result manifest: ", path),
                             );
                             output.status == 0 -> run_release_files(repository, rest);
-                            true -> failure("release.failed", String.concat([path, "\n", combined(output)]))
+                            _ -> failure("release.failed", String.concat([path, "\n", combined(output)]))
                         }
                 }
             }
@@ -271,7 +271,7 @@ remove_previous_release_result(repository: String, path: String): Bool ->
     let result_path = release_result_path(repository, path);
     if {
         not File.exists(result_path) -> true;
-        true -> case File.delete(result_path) {
+        _ -> case File.delete(result_path) {
             Ok(_) -> true;
             Err(reason) -> failure("release.stale_result", reason.message)
         }
@@ -293,7 +293,7 @@ non_comment_source(lines: List[String], output: String): String ->
                 rest,
                 if {
                     String.starts_with(trimmed, "//") -> output;
-                    true -> String.concat([output, line, "\n"])
+                    _ -> String.concat([output, line, "\n"])
                 },
             )
     }.
@@ -308,7 +308,7 @@ backend_calls_absent(files: List[TextFile], pattern: Regex): Bool ->
                     "core.backend",
                     String.append("backend primitive call remains in ", file.path),
                 );
-                true -> backend_calls_absent(rest, pattern)
+                _ -> backend_calls_absent(rest, pattern)
             }
     }.
 
@@ -322,7 +322,7 @@ core_backend_check(repository: String): Bool ->
     (let parsed = parse_rows(manifest_source);
 if {
     not parsed.valid or List.length(parsed.rows) != 0 -> failure("core.inventory", "backend primitive inventory must remain empty");
-    true -> core_backend_sources(repository)
+    _ -> core_backend_sources(repository)
 }).
 
 core_backend_sources(repository: String): Bool ->
@@ -358,7 +358,7 @@ receiver_methods_check(repository: String): Bool ->
     };
     if {
         Regex.is_match(pattern, source) -> failure("receiver.declaration", "public String operation must be a receiver method");
-        true -> true
+        _ -> true
     }.
 
 self_test(): Bool ->

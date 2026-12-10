@@ -28,7 +28,7 @@ private_environment(entries: List[EnvironmentEntry], scratch: String): List[Envi
         [entry | rest] ->
             if {
                 entry.key == "HOME" -> private_environment(rest, scratch);
-                true -> [entry | private_environment(rest, scratch)]
+                _ -> [entry | private_environment(rest, scratch)]
             }
     }.
 
@@ -121,7 +121,7 @@ pub run_locked(root: String, vm: String, image: String): Bool ->
                     if {
                         not result.valid -> result.message;
                         result.reused -> "[preparation] staged distribution reused: zero installer replay";
-                        true -> "[preparation] staged distribution completed and checkpointed"
+                        _ -> "[preparation] staged distribution completed and checkpointed"
                     },
                 );
             result.valid

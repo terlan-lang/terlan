@@ -19,7 +19,7 @@ import type std.io.File.CopyPlan.
 child(parent: String, relative: String): String ->
     if {
         parent.ends_with("/") -> parent + relative;
-        true -> parent + "/" + relative
+        _ -> parent + "/" + relative
     }.
 
 contains(values: List[String], expected: String): Bool ->
@@ -32,7 +32,7 @@ artifact_path(path: String): Bool ->
     let suffix =
         if {
             path.starts_with("dist/") -> path.utf8_slice(5, path.byte_size() - 5);
-            true -> ""
+            _ -> ""
         };
     suffix != "" and not suffix.contains("/") and not path.contains("..").
 

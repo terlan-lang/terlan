@@ -63,7 +63,7 @@ pub child(parent: String, name: String): String ->
     if {
         parent == "." -> name;
         String.ends_with(parent, "/") -> String.append(parent, name);
-        true -> String.append(parent, String.append("/", name))
+        _ -> String.append(parent, String.append("/", name))
     }.
 
 payload_roots(root: String): List[PayloadRoot] ->
@@ -93,7 +93,7 @@ publishable_doc_rows(
                     None -> publishable_doc_rows(root, rest, Some(""), output);
                     Some(_value) -> None
                 };
-                true -> case previous {
+                _ -> case previous {
                     None -> None;
                     Some(prior) ->
                         let source = child(root, path);
@@ -106,7 +106,7 @@ publishable_doc_rows(
                             String.contains(String.lowercase(path), "scratch") -> None;
                             String.contains(String.lowercase(path), "research") -> None;
                             not File.exists(source) -> None;
-                            true -> publishable_doc_rows(
+                            _ -> publishable_doc_rows(
                                 root,
                                 rest,
                                 Some(path),
@@ -148,11 +148,11 @@ relative_path(root: String, path: String): Option[String] ->
     let prefix =
         if {
             String.ends_with(normalized_root, "/") -> normalized_root;
-            true -> String.append(normalized_root, "/")
+            _ -> String.append(normalized_root, "/")
         };
     if {
         not String.starts_with(normalized_path, prefix) -> None;
-        true -> Some(
+        _ -> Some(
             String.utf8_slice(
                 normalized_path,
                 String.length(prefix),
@@ -180,7 +180,7 @@ root_payloads(
         [path | rest] ->
             if {
                 not accepted(path) -> root_payloads(root, rest, reversed);
-                true -> case relative_path(root.source, path) {
+                _ -> case relative_path(root.source, path) {
                     None -> None;
                     Some(relative) ->
                         root_payloads(
@@ -228,7 +228,7 @@ pub all(root: String): Option[List[Payload]] ->
     let fixed = fixed_payloads(root);
     if {
         not fixed_exist(fixed) -> None;
-        true -> case publishable_docs(root) {
+        _ -> case publishable_docs(root) {
             None -> None;
             Some(docs) -> all_roots(payload_roots(root), concat(fixed, docs))
         }
@@ -244,7 +244,7 @@ labeled_files(
         [value | rest] ->
             if {
                 not String.starts_with(value.archive, prefix) -> labeled_files(rest, prefix, reversed);
-                true -> let labeled = Hash.labeled_file(value.source, value.archive);
+                _ -> let labeled = Hash.labeled_file(value.source, value.archive);
                 labeled_files(rest, prefix, [labeled | reversed])
             }
     }.

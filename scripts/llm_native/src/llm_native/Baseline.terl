@@ -81,7 +81,7 @@ pub capture_configured(
                     Json.string(
                         if {
                             output.status == 0 and saved -> "passed";
-                            true -> "failed"
+                            _ -> "failed"
                         },
                     ),
                 )
@@ -101,7 +101,7 @@ pub capture_configured(
                             reason.code == TimedOut -> "timed_out";
                             reason.code == OutputLimitExceeded -> "output_limit";
                             reason.code == Cancelled -> "cancelled";
-                            true -> "process_error"
+                            _ -> "process_error"
                         },
                     ),
                 )
@@ -136,7 +136,7 @@ manifest_fields(files: List[File.TextFile], fields: List[String]): Option[List[S
             (let name = Evidence.text(value, "module");
 if {
     name == "" or Evidence.contains(fields, name) -> None;
-    true -> manifest_fields(
+    _ -> manifest_fields(
         rest,
         [name | [Json.to_string(source) | [Json.to_string(interface_hash) | fields]]],
     )
@@ -193,7 +193,7 @@ pub phase_digest(directory: String, expected_count: Int): Option[String] ->
     };
     if {
         std.collections.List.is_empty(fields) -> None;
-        true -> Some(Hash.sha256_framed(fields))
+        _ -> Some(Hash.sha256_framed(fields))
     }.
 
 empty_phases(directory: String): Bool ->
@@ -208,7 +208,7 @@ sample(compiler: String, directory: String, name: String, fresh: Bool, modules: 
             directory,
             if {
                 fresh -> "/cache-reference";
-                true -> "/cache"
+                _ -> "/cache"
             },
         );
     let phases = String.concat([directory, "/phases-", name]);
@@ -230,7 +230,7 @@ sample(compiler: String, directory: String, name: String, fresh: Bool, modules: 
             name,
             if {
                 modules > 512 and not name.starts_with("warm-") -> 420_000;
-                true -> 180_000
+                _ -> 180_000
             },
         );
     case phase_digest(phases, modules) {
@@ -242,7 +242,7 @@ sample(compiler: String, directory: String, name: String, fresh: Bool, modules: 
             if {
                 Evidence.text(row, "status") != "passed" -> row;
                 name.starts_with("warm-") and empty_phases(phases) -> row.put("phase_status", Json.string("not_emitted_for_cached_check"));
-                true -> row
+                _ -> row
                     .put("status", Json.string("failed"))
                     .put("reason", Json.string("Missing or malformed fresh phase evidence."))
             }
@@ -259,7 +259,7 @@ warm_samples(
 ): Bool ->
     if {
         index == 3 -> true;
-        true -> let row =
+        _ -> let row =
             sample(
                 compiler,
                 directory,
@@ -328,7 +328,7 @@ let warm =
 let reference =
     if {
         Evidence.text(cold, "status") == "passed" -> sample(compiler, directory, "reference", true, leaves + 2);
-        true -> Json.object()
+        _ -> Json.object()
             .put("case_id", Json.string("reference"))
             .put("status", Json.string("skipped"))
             .put("reason", Json.string("Cold check failed; independent reference was not run."))
@@ -342,7 +342,7 @@ let source_digest =
 let diagnostics =
     if {
         name == "small" -> diagnostic_cycle(compiler, root, directory, Evidence.text(cold, "diagnostic_digest"));
-        true -> Json.object().put("status", Json.string("not_selected"))
+        _ -> Json.object().put("status", Json.string("not_selected"))
     };
 let passed =
     Evidence.text(generated, "status") == "passed"
@@ -365,7 +365,7 @@ report
                 passed
                     and unchanged
                     and (name != "small" or Evidence.text(diagnostics, "status") == "passed") -> "passed";
-                true -> "failed"
+                _ -> "failed"
             },
         ),
     )
@@ -453,7 +453,7 @@ diagnostic_cycle(compiler: String, root: String, directory: String, expected: St
             Json.string(
                 if {
                     valid -> "passed";
-                    true -> "failed"
+                    _ -> "failed"
                 },
             ),
         )
@@ -525,7 +525,7 @@ pub run(compiler: String, output: String): Bool ->
                 Json.string(
                     if {
                         passed -> "passed";
-                        true -> "failed"
+                        _ -> "failed"
                     },
                 ),
             )

@@ -27,7 +27,7 @@ report_unit(message: String): Unit ->
 ensure_directory(path: String): Bool ->
     if {
         path == "" -> true;
-        true -> case Directory.create_all(path) {
+        _ -> case Directory.create_all(path) {
             Ok(_unit) -> true;
             Err(reason) -> report_false(reason.message)
         }
@@ -57,7 +57,7 @@ run_package_build(
                     cache,
                     worker_limit,
                 ) -> Unit;
-                true -> report_unit("self-hosted package build failed")
+                _ -> report_unit("self-hosted package build failed")
             };
         _ -> report_unit("package-build worker limit must be a positive integer")
     }.
@@ -91,7 +91,7 @@ run_interface_units(index: Int): Bool ->
 main_interface_units(): Unit ->
     if {
         run_interface_units(1) -> Unit;
-        true -> report_unit("usage: terlan-self-host interface-units [<source.terl> <interface>]...")
+        _ -> report_unit("usage: terlan-self-host interface-units [<source.terl> <interface>]...")
     }.
 
 run_interface_cache_units(index: Int): Bool ->
@@ -115,7 +115,7 @@ run_interface_cache_units(index: Int): Bool ->
 main_interface_cache_units(): Unit ->
     if {
         run_interface_cache_units(1) -> Unit;
-        true -> report_unit(
+        _ -> report_unit(
             "usage: terlan-self-host interface-cache-units [<source.terl> <interface> <cache> <key>]...",
         )
     }.
@@ -139,7 +139,7 @@ main_backend_units(): Unit ->
             let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
             if {
                 run_backend_units(2, catalog) -> Unit;
-                true -> report_unit(
+                _ -> report_unit(
                     "usage: terlan-self-host backend-units <interfaces.manifest> [<source.terl> <output> <diagnostics>]...",
                 )
             };
@@ -166,7 +166,7 @@ run_backend_cache_units(index: Int, catalog: InterfaceCatalog): Bool ->
                 if {
                     cache == "" and key == "" -> completed;
                     cache != "" and key != "" -> completed and SelfHostPackageCache.publish_backend(cache, key, output);
-                    true -> false
+                    _ -> false
                 };
             let remaining = run_backend_cache_units(index + 5, catalog);
             published and remaining;
@@ -180,7 +180,7 @@ main_backend_cache_units(): Unit ->
             let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
             if {
                 run_backend_cache_units(2, catalog) -> Unit;
-                true -> report_unit(
+                _ -> report_unit(
                     "usage: terlan-self-host backend-cache-units <interfaces.manifest> [<source.terl> <output> <diagnostics> <cache> <key>]...",
                 )
             };

@@ -80,7 +80,7 @@ inventory(root: String, paths: List[String], remaining: Int): Result[List[Genera
         [path | rest] ->
             if {
                 disposable_entry(root, path) -> inventory(root, rest, remaining - 1);
-                true -> inventory_entry(root, path, rest, remaining)
+                _ -> inventory_entry(root, path, rest, remaining)
             }
     }.
 
@@ -118,7 +118,7 @@ retired_entry(root: String, path: String): Bool ->
 partial_suffix(value: String, index: Int): Bool ->
     if {
         index == 6 -> true;
-        true -> String.contains(
+        _ -> String.contains(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
     value.utf8_slice(index, 1),
 )
@@ -154,7 +154,7 @@ drain_retired(root: String, paths: List[String], remaining: Int): Result[Int, St
                     Err(reason) -> Err(reason)
                 };
                 Ok(bytes + later);
-                true -> drain_retired(root, rest, remaining - 1)
+                _ -> drain_retired(root, rest, remaining - 1)
             }
     }.
 

@@ -40,7 +40,7 @@ pub constructor CompilerTrace {
 
 @pure
 stage_message(valid: Bool, document: ToolingDocument): String ->
-    if { valid -> "ok"; true -> document.message }.
+    if { valid -> "ok"; _ -> document.message }.
 
 @pure
 event(
@@ -83,7 +83,7 @@ single_line(value: String): String ->
 render_event(value: CompilerTraceEvent): String ->
     value.stage
         + "\t"
-        + if { value.valid -> "accepted"; true -> "rejected" }
+        + if { value.valid -> "accepted"; _ -> "rejected" }
         + "\t"
         + value.units.to_string()
         + "\t"
@@ -102,7 +102,7 @@ render_events(values: List[CompilerTraceEvent]): String ->
 pub render(value: CompilerTrace): String ->
     "terlan.self-host.compiler-trace/v1\n"
         + "status\t"
-        + if { value.valid -> "accepted"; true -> "rejected" }
+        + if { value.valid -> "accepted"; _ -> "rejected" }
         + "\n"
         + "stage\tstatus\tunits\tmessage\n"
         + render_events(value.events).

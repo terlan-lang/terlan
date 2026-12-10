@@ -21,7 +21,7 @@ failure(message: String): Bool ->
 join(parent: String, child: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, child);
-        true -> String.append(parent, String.append("/", child))
+        _ -> String.append(parent, String.append("/", child))
     }.
 
 all_assets_exist(root: String, rows: List[RequiredFieldRow]): Bool ->
@@ -32,7 +32,7 @@ all_assets_exist(root: String, rows: List[RequiredFieldRow]): Bool ->
                 [_kind, path] ->
                     if {
                         File.exists(join(root, path)) -> all_assets_exist(root, rest);
-                        true -> failure(String.append("manifest asset is missing: ", path))
+                        _ -> failure(String.append("manifest asset is missing: ", path))
                     };
                 _ -> failure("asset projection returned an invalid row")
             }
@@ -52,7 +52,7 @@ required_asset_kinds(rows: List[RequiredFieldRow]): Bool ->
         not has_kind(rows, "javascript-module") -> failure("javascript-module asset is missing");
         not has_kind(rows, "asset-css") -> failure("asset-css asset is missing");
         not has_kind(rows, "asset-file") -> failure("asset-file asset is missing");
-        true -> true
+        _ -> true
     }.
 
 validate_browser_document(root: String, document: Json): Bool ->
@@ -77,7 +77,7 @@ validate_browser_document(root: String, document: Json): Bool ->
         not File.exists(join(root, index)) -> failure(String.append("browser index is missing: ", index));
         rows == [] -> failure("browser manifest assets are empty");
         not all_assets_exist(root, rows) -> false;
-        true -> required_asset_kinds(rows)
+        _ -> required_asset_kinds(rows)
     }.
 
 has_route(rows: List[RequiredFieldRow], method: String, route: String): Bool ->
@@ -95,7 +95,7 @@ required_static_routes(rows: List[RequiredFieldRow]): Bool ->
         not has_route(rows, "GET", "*") -> failure("static GET * route is missing");
         not has_route(rows, "HEAD", "*") -> failure("static HEAD * route is missing");
         not has_route(rows, "OPTIONS", "*") -> failure("static OPTIONS * route is missing");
-        true -> true
+        _ -> true
     }.
 
 validate_web_document(document: Json): Bool ->
@@ -110,7 +110,7 @@ validate_web_document(document: Json): Bool ->
     required_static_routes(response_rows)
         and if {
     has_route(handler_rows, "GET", "/") -> true;
-    true -> failure("handler GET / route is missing")
+    _ -> failure("handler GET / route is missing")
 }.
 
 parse_document(text: String): Option[Json] ->

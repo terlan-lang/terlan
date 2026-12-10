@@ -38,7 +38,7 @@ environment_or(name: String, fallback: String): String ->
 child(root: String, relative: String): String ->
     if {
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 @pure
@@ -48,7 +48,7 @@ contains_all(text: String, markers: List[String]): Bool ->
         [marker | rest] ->
             if {
                 String.contains(text, marker) -> contains_all(text, rest);
-                true -> false
+                _ -> false
             }
     }.
 
@@ -65,7 +65,7 @@ supported_mode(mode: String): Bool ->
 print_process_failure(output: std.system.Process.Output): Bool ->
     if {
         output.status == 0 -> false;
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -77,7 +77,7 @@ make_arguments(
 ): List[String] ->
     if {
         browser -> ["-C", integration, target, String.append("TERLC=", compiler)];
-        true -> ["-C", integration, target, String.append("TERLC=", compiler), "APP_BROWSER_TARGET="]
+        _ -> ["-C", integration, target, String.append("TERLC=", compiler), "APP_BROWSER_TARGET="]
     }.
 
 run_make(integration: String, target: String, compiler: String, browser: Bool): Bool ->
@@ -97,7 +97,7 @@ run_make(integration: String, target: String, compiler: String, browser: Bool): 
         Ok(output) ->
             if {
                 output.status == 0 -> true;
-                true -> print_process_failure(output)
+                _ -> print_process_failure(output)
             };
         Err(_reason) -> false
     }.
@@ -111,7 +111,7 @@ run_package_mode(root: String, workspace: String, mode: String, browser: Bool): 
             and run_make(wasm, "namespace-check", compiler, false);
         mode == "app-ownership" -> run_make(js, "app-ownership-check", compiler, browser);
         mode == "integration" -> run_make(js, "check", compiler, browser) and run_make(wasm, "check", compiler, false);
-        true -> false
+        _ -> false
     }.
 
 hermetic_integration_holds(root: String, mode: String): Bool ->
@@ -152,7 +152,7 @@ first_external_root(candidates: List[String]): Option[String] ->
             if {
                 exists(child(candidate, "Makefile"))
                     and exists(child(candidate, "@types/namespace.d.ts")) -> Some(candidate);
-                true -> first_external_root(rest)
+                _ -> first_external_root(rest)
             }
     }.
 
@@ -185,7 +185,7 @@ external_sse_runtime_holds(root: String): Bool ->
     if {
         exists(source) -> file_contains_all(source, ["createSseService", "EventSource", "ConnectionManager"]);
         exists(distribution) -> file_contains_all(distribution, ["createSseService", "EventSource", "ConnectionManager"]);
-        true -> false
+        _ -> false
     }.
 
 external_declarations_hold(root: String): Bool ->
@@ -245,7 +245,7 @@ link_external_directory(external: String, workspace: String, name: String): Bool
 link_external_runtime(external: String, workspace: String, mode: String): Bool ->
     if {
         mode == "namespace" -> link_external_directory(external, workspace, "@types");
-        true -> link_external_directory(external, workspace, "@types")
+        _ -> link_external_directory(external, workspace, "@types")
             and link_external_directory(external, workspace, "dist")
             and link_external_directory(external, workspace, "node_modules")
     }.
@@ -271,12 +271,12 @@ external_execution_holds(root: String, external: String, mode: String): Bool ->
             let linked =
                 if {
                     prepared -> link_external_runtime(external, workspace, mode);
-                    true -> false
+                    _ -> false
                 };
             let passed =
                 if {
                     linked -> run_package_mode(root, workspace, mode, true);
-                    true -> false
+                    _ -> false
                 };
             let cleaned = remove_all(temporary);
             case cleaned {
@@ -315,7 +315,7 @@ insert_hook_after_target(
                         ),
                     ),
                 );
-                true -> insert_hook_after_target(rest, target, hook, String.append(prefix, line_with_end))
+                _ -> insert_hook_after_target(rest, target, hook, String.append(prefix, line_with_end))
             }
     }.
 
@@ -323,7 +323,7 @@ insert_hook_after_target(
 apply_one_root_hook(text: String, target: String, hook: String): Option[String] ->
     if {
         String.contains(text, hook) -> Some(text);
-        true -> insert_hook_after_target(String.split(text, "\n"), target, hook, "")
+        _ -> insert_hook_after_target(String.split(text, "\n"), target, hook, "")
     }.
 
 @pure
@@ -378,7 +378,7 @@ line_count(text: String): Int ->
     if {
         text == "" -> 0;
         String.ends_with(text, "\n") -> List.length(String.split(text, "\n")) - 1;
-        true -> List.length(String.split(text, "\n"))
+        _ -> List.length(String.split(text, "\n"))
     }.
 
 @pure
@@ -388,7 +388,7 @@ render_prefixed_lines(lines: List[String], prefix: String): String ->
         [line] ->
             if {
                 line == "" -> "";
-                true -> String.append(prefix, line)
+                _ -> String.append(prefix, line)
             };
         [line | rest] ->
             case rest {
@@ -409,7 +409,7 @@ diff_range(text: String): String ->
     let count = line_count(text);
     if {
         count == 0 -> "0,0";
-        true -> String.append("1,", std.core.Int.to_string(count))
+        _ -> String.append("1,", std.core.Int.to_string(count))
     }.
 
 @pure
@@ -421,7 +421,7 @@ unified_text_diff(
 ): String ->
     if {
         before_text == after_text -> "";
-        true -> let header =
+        _ -> let header =
             String.append(
                 "--- ",
                 String.append(
@@ -454,7 +454,7 @@ append_nonempty_patch(current: String, next: String): String ->
     if {
         current == "" -> next;
         next == "" -> current;
-        true -> String.append(current, String.append("\n", next))
+        _ -> String.append(current, String.append("\n", next))
     }.
 
 @pure
@@ -464,7 +464,7 @@ relative_fixture_path(root: String, path: String): String ->
         Some({before, relative}) ->
             if {
                 before == "" and relative != "" -> relative;
-                true -> ""
+                _ -> ""
             };
         None -> ""
     }.
@@ -477,7 +477,7 @@ render_application_files(files: List[TextFile], fixture_root: String, patch: Str
             let relative = relative_fixture_path(fixture_root, file.path);
             if {
                 relative == "" -> invalid_patch();
-                true -> let destination = String.append("b/integrations/", relative);
+                _ -> let destination = String.append("b/integrations/", relative);
                 let file_patch = unified_text_diff("", file.contents, "/dev/null", destination);
                 render_application_files(
                     rest,
@@ -501,7 +501,7 @@ application_patch(root: String, angular_root: String): Patch ->
     let makefile_patch = root_makefile_patch(angular_root);
     if {
         not makefile_patch.valid -> invalid_patch();
-        true -> when {
+        _ -> when {
             Ok(paths) <- files_recursive(fixture_root);
             Ok(files) <- read_text_many(paths)
         } else {
@@ -529,7 +529,7 @@ remove_destination_for_materialization(path: String, force: Bool): Bool ->
                     Ok(_unit) -> true;
                     Err(_reason) -> false
                 };
-                true -> false
+                _ -> false
             };
         Err(_reason) -> true
     }.
@@ -547,7 +547,7 @@ materialize_integration(root: String, angular_root: String, force: Bool): Bool -
             Ok(_unit) -> materialize_integration_packages(root, angular_root, force);
             Err(_reason) -> false
         };
-        true -> false
+        _ -> false
     }.
 
 materialize_integration_packages(root: String, angular_root: String, force: Bool): Bool ->
@@ -561,7 +561,7 @@ materialize_integration_packages(root: String, angular_root: String, force: Bool
             child(angular_root, "integrations/wasm/terlan"),
             force,
         );
-        true -> false
+        _ -> false
     }.
 
 check_materialized_integration(root: String, angular_root: String): Bool ->
@@ -572,7 +572,7 @@ check_materialized_integration(root: String, angular_root: String): Bool ->
 argument_is_present_from(expected: String, index: Int, count: Int): Bool ->
     if {
         index >= count -> false;
-        true -> case Arguments.get(index) {
+        _ -> case Arguments.get(index) {
             Some(value) ->
                 value == expected or argument_is_present_from(expected, index + 1, count);
             None -> false
@@ -582,7 +582,7 @@ argument_is_present_from(expected: String, index: Int, count: Int): Bool ->
 materialize_options_hold(index: Int, count: Int): Bool ->
     if {
         index >= count -> true;
-        true -> case Arguments.get(index) {
+        _ -> case Arguments.get(index) {
             Some("--force") -> materialize_options_hold(index + 1, count);
             Some("--patch-root-makefile") -> materialize_options_hold(index + 1, count);
             _ -> false
@@ -592,7 +592,7 @@ materialize_options_hold(index: Int, count: Int): Bool ->
 check_materialized_options_hold(index: Int, count: Int): Bool ->
     if {
         index >= count -> true;
-        true -> case Arguments.get(index) {
+        _ -> case Arguments.get(index) {
             Some("--patch-root-makefile") -> check_materialized_options_hold(index + 1, count);
             _ -> false
         }
@@ -613,10 +613,10 @@ finish_tool_with_message(passed: Bool, message: String): Bool ->
     if {
         passed -> if {
             message == "" -> true;
-            true -> let _printed = println(message);
+            _ -> let _printed = println(message);
             true
         };
-        true -> fail_tool(1, "angular-ts Terlan integration failed")
+        _ -> fail_tool(1, "angular-ts Terlan integration failed")
     }.
 
 run_selected_tool_mode(mode: String): Bool ->
@@ -637,7 +637,7 @@ run_materialize_tool(angular_root: String): Bool ->
     let passed =
         if {
             materialized and patch -> patch_root_makefile(angular_root);
-            true -> materialized
+            _ -> materialized
         };
     finish_tool_with_message(
         passed,
@@ -651,13 +651,13 @@ run_check_materialized_tool(angular_root: String): Bool ->
     let patched =
         if {
             argument_is_present_from("--patch-root-makefile", 2, Arguments.count()) -> patch_root_makefile(angular_root);
-            true -> true
+            _ -> true
         };
     let root = tool_root();
     let valid =
         if {
             patched -> check_materialized_integration(root, angular_root);
-            true -> false
+            _ -> false
         };
     finish_tool_with_message(
         valid,
@@ -675,7 +675,7 @@ run_root_patch_tool(angular_root: String): Bool ->
             true,
             "angular-ts root Makefile already contains Terlan integration hooks",
         );
-        true -> let _printed = println(patch.text);
+        _ -> let _printed = println(patch.text);
         true
     }.
 
@@ -687,7 +687,7 @@ finish_application_patch(patch: Patch): Bool ->
     if {
         patch.valid -> let _printed = println(patch.text);
         true;
-        true -> finish_tool(false)
+        _ -> finish_tool(false)
     }.
 
 pub main(): Bool ->
@@ -697,29 +697,29 @@ pub main(): Bool ->
         Some("--namespace-generation-check") ->
             if {
                 count == 1 -> run_selected_tool_mode("namespace");
-                true -> fail_tool(2, "--namespace-generation-check accepts no additional arguments")
+                _ -> fail_tool(2, "--namespace-generation-check accepts no additional arguments")
             };
         Some("--facade-parity-check") ->
             if {
                 count == 1 -> run_selected_tool_mode("namespace");
-                true -> fail_tool(2, "--facade-parity-check accepts no additional arguments")
+                _ -> fail_tool(2, "--facade-parity-check accepts no additional arguments")
             };
         Some("--facade-parity-hardening-check") ->
             if {
                 count == 1 -> run_selected_tool_mode("integration");
-                true -> fail_tool(2, "--facade-parity-hardening-check accepts no additional arguments")
+                _ -> fail_tool(2, "--facade-parity-hardening-check accepts no additional arguments")
             };
         Some("--app-ownership-check") ->
             if {
                 count == 1 -> run_selected_tool_mode("app-ownership");
-                true -> fail_tool(2, "--app-ownership-check accepts no additional arguments")
+                _ -> fail_tool(2, "--app-ownership-check accepts no additional arguments")
             };
         Some("--materialize") ->
             case Arguments.get(1) {
                 Some(root) ->
                     if {
                         materialize_options_hold(2, count) -> run_materialize_tool(root);
-                        true -> fail_tool(2, "--materialize accepts only --force and --patch-root-makefile")
+                        _ -> fail_tool(2, "--materialize accepts only --force and --patch-root-makefile")
                     };
                 None -> fail_tool(2, "--materialize requires ANGULAR_TS_ROOT")
             };
@@ -728,7 +728,7 @@ pub main(): Bool ->
                 Some(root) ->
                     if {
                         check_materialized_options_hold(2, count) -> run_check_materialized_tool(root);
-                        true -> fail_tool(2, "--check-materialized accepts only --patch-root-makefile")
+                        _ -> fail_tool(2, "--check-materialized accepts only --patch-root-makefile")
                     };
                 None -> fail_tool(2, "--check-materialized requires ANGULAR_TS_ROOT")
             };
@@ -737,7 +737,7 @@ pub main(): Bool ->
                 Some(root) ->
                     if {
                         count == 2 -> run_root_patch_tool(root);
-                        true -> fail_tool(2, "--print-root-makefile-patch accepts one ANGULAR_TS_ROOT")
+                        _ -> fail_tool(2, "--print-root-makefile-patch accepts one ANGULAR_TS_ROOT")
                     };
                 None -> fail_tool(2, "--print-root-makefile-patch requires ANGULAR_TS_ROOT")
             };
@@ -746,7 +746,7 @@ pub main(): Bool ->
                 Some(root) ->
                     if {
                         count == 2 -> run_application_patch_tool(root);
-                        true -> fail_tool(2, "--print-application-patch accepts one ANGULAR_TS_ROOT")
+                        _ -> fail_tool(2, "--print-application-patch accepts one ANGULAR_TS_ROOT")
                     };
                 None -> fail_tool(2, "--print-application-patch requires ANGULAR_TS_ROOT")
             };

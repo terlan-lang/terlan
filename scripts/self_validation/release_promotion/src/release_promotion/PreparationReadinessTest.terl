@@ -19,7 +19,7 @@ fail(message: String): Bool ->
 step(label: String, result: Bool): Bool ->
     if {
         result -> true;
-        true -> fail(label)
+        _ -> fail(label)
     }.
 
 copy_step(
@@ -227,7 +227,7 @@ let _printed =
     Console.println(
         if {
             valid and removed -> "readiness owner rehearsal passed";
-            true -> "readiness owner rehearsal failed"
+            _ -> "readiness owner rehearsal failed"
         },
     );
 valid and removed).

@@ -39,7 +39,7 @@ without_arguments_at(value: String, index: Int): String ->
     if {
         index == value.byte_size() -> value;
         value.utf8_byte_at(index) == 91 -> value.utf8_slice(0, index);
-        true -> without_arguments_at(value, index + 1)
+        _ -> without_arguments_at(value, index + 1)
     }.
 
 @pure
@@ -57,7 +57,7 @@ fact_type_at(
         [value | rest] ->
             if {
                 value.byte_offset == byte_offset and value.type_name != None -> value.type_name;
-                true -> fact_type_at(rest, byte_offset, current)
+                _ -> fact_type_at(rest, byte_offset, current)
             }
     }.
 
@@ -68,7 +68,7 @@ find_sum(name: String, values: List[FiniteSumContract]): Option[FiniteSumContrac
         [value | rest] ->
             if {
                 type_base(value.name) == type_base(name) -> Some(value);
-                true -> find_sum(name, rest)
+                _ -> find_sum(name, rest)
             }
     }.
 
@@ -91,7 +91,7 @@ find_constructor(
             if {
                 type_base(value.name) == type_base(name)
                     and constructor_owner_matches(value, subject_type) -> Some(value);
-                true -> find_constructor(name, subject_type, rest)
+                _ -> find_constructor(name, subject_type, rest)
             }
     }.
 
@@ -113,7 +113,7 @@ unwrapped_pattern(value: ProjectedExpressionNode): ProjectedExpressionNode ->
             [child] -> unwrapped_pattern(child);
             _ -> value
         };
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -167,7 +167,7 @@ literal_type(value: String): String ->
         String.starts_with(value, "\"") -> "String";
         Int.from_string(value) != None -> "Int";
         Float.from_string(value) != None -> "Float";
-        true -> "Atom"
+        _ -> "Atom"
     }.
 
 @pure
@@ -238,9 +238,9 @@ pattern_type_diagnostics(
         pattern.kind == "literal-pattern" -> let actual = literal_type(pattern.text);
         if {
             type_base(expected_type) == actual -> List[ProjectedPatternSemanticDiagnostic]();
-            true -> [payload_diagnostic(head, pattern, expected_type, actual)]
+            _ -> [payload_diagnostic(head, pattern, expected_type, actual)]
         };
-        true -> List[ProjectedPatternSemanticDiagnostic]()
+        _ -> List[ProjectedPatternSemanticDiagnostic]()
     }.
 
 @pure
@@ -275,7 +275,7 @@ sum_constructor_diagnostics(
             known_constructor_diagnostics(pattern, subject_type, catalog, head),
             sum_clause_diagnostics(rest, contract, subject_type, catalog, head),
         );
-        true -> [diagnostic(head, pattern, subject_type) | sum_clause_diagnostics(rest, contract, subject_type, catalog, head)]
+        _ -> [diagnostic(head, pattern, subject_type) | sum_clause_diagnostics(rest, contract, subject_type, catalog, head)]
     }.
 
 @pure
@@ -336,7 +336,7 @@ case_diagnostics(
                         None ->
                             if {
                                 primitive_subject(subject_type) -> primitive_clause_diagnostics(clauses, subject_type, head);
-                                true -> List[ProjectedPatternSemanticDiagnostic]()
+                                _ -> List[ProjectedPatternSemanticDiagnostic]()
                             };
                         Some(contract) ->
                             sum_clause_diagnostics(clauses, contract, subject_type, catalog, head)
@@ -369,7 +369,7 @@ node_diagnostics(
 ): List[ProjectedPatternSemanticDiagnostic] ->
     if {
         value.kind == "case" -> case_diagnostics(value, facts, catalog, head);
-        true -> List[ProjectedPatternSemanticDiagnostic]()
+        _ -> List[ProjectedPatternSemanticDiagnostic]()
     }.
 
 @pure

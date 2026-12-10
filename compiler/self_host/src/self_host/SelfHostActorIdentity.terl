@@ -13,7 +13,7 @@ import std.vm.Bytes.
 utf8_bytes_at(value: String, index: Int): List[Int] ->
     if {
         index == value.byte_size() -> List[Int]();
-        true -> [value.utf8_byte_at(index) | utf8_bytes_at(value, index + 1)]
+        _ -> [value.utf8_byte_at(index) | utf8_bytes_at(value, index + 1)]
     }.
 
 @pure
@@ -28,7 +28,7 @@ zero(): Bytes ->
 uint64_le_bytes(value: Int, remaining: Int): List[Int] ->
     if {
         remaining == 0 -> List[Int]();
-        true -> [value rem 256 | uint64_le_bytes(value div 256, remaining - 1)]
+        _ -> [value rem 256 | uint64_le_bytes(value div 256, remaining - 1)]
     }.
 
 @pure

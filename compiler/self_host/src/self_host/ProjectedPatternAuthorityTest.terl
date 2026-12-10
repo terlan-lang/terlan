@@ -51,7 +51,7 @@ clause(pattern: ProjectedExpressionNode, guarded: Bool): ProjectedExpressionNode
         "clause",
         if {
             guarded -> "where";
-            true -> ""
+            _ -> ""
         },
         [pattern],
     ).

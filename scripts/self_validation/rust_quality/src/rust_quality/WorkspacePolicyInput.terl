@@ -71,7 +71,7 @@ source_paths(rows: Json, index: Int, count: Int, output: List[String]): Input ->
             allowances = List[Allowance](),
             message = "",
         );
-        true -> when {
+        _ -> when {
             Ok(row) <- Json.at(rows, index);
             Some(path) <- json_string(row, "path")
         } else {
@@ -89,7 +89,7 @@ allowance_rows(rows: Json, index: Int, count: Int, output: List[Allowance]): Inp
             allowances = SourceInventory.reverse(output),
             message = "",
         );
-        true -> when {
+        _ -> when {
             Ok(row) <- Json.at(rows, index);
             Some(path) <- json_string(row, "path");
             Some(kind) <- json_string(row, "kind");
@@ -101,7 +101,7 @@ allowance_rows(rows: Json, index: Int, count: Int, output: List[Allowance]): Inp
         (let next =
     if {
         kind == "allow" -> [Allowance(path = path, lints = lints, inner = inner) | output];
-        true -> output
+        _ -> output
     };
 allowance_rows(rows, index + 1, count, next))
     }.
@@ -126,6 +126,6 @@ if {
     schema != "terlan.rust-structural-input.v1" -> failure("Rust structural input has an unsupported schema");
     not paths.valid -> paths;
     not allowances.valid -> allowances;
-    true -> Input(valid = true, paths = paths.paths, allowances = allowances.allowances, message = "")
+    _ -> Input(valid = true, paths = paths.paths, allowances = allowances.allowances, message = "")
 })
     }.

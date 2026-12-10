@@ -20,7 +20,7 @@ pub child(parent: String, relative: String): String ->
     if {
         parent == "" or parent == "." -> relative;
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.concat([parent, "/", relative])
+        _ -> String.concat([parent, "/", relative])
     }.
 
 /**
@@ -42,11 +42,11 @@ relative(root: String, path: String): String ->
     let prefix =
         if {
             String.ends_with(root, "/") -> root;
-            true -> String.append(root, "/")
+            _ -> String.append(root, "/")
         };
     if {
         String.starts_with(path, prefix) -> path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size());
-        true -> path
+        _ -> path
     }.
 
 @pure
@@ -75,7 +75,7 @@ release_archives_at(root: String, paths: List[String], output: List[String]): Li
                 (let item = relative(root, path);
 if {
     archive_name(basename(path)) and direct_dist_path(item) -> [item | output];
-    true -> output
+    _ -> output
 }),
             )
     }.
@@ -95,7 +95,7 @@ pub release_assets(archives: List[String], output: List[String]): List[String] -
 direct_dist_path(path: String): Bool ->
     if {
         not String.starts_with(path, "dist/") -> false;
-        true -> let suffix = path.utf8_slice(5, path.byte_size() - 5);
+        _ -> let suffix = path.utf8_slice(5, path.byte_size() - 5);
         not String.contains(suffix, "/")
     }.
 
@@ -107,7 +107,7 @@ insert_sorted(value: String, values: List[String]): List[String] ->
             if {
                 value == head -> values;
                 String.compare(value, head) == Lt -> [value | values];
-                true -> [head | insert_sorted(value, rest)]
+                _ -> [head | insert_sorted(value, rest)]
             }
     }.
 
@@ -141,7 +141,7 @@ merge_at(left: List[String], right: List[String], output: List[String]): List[St
             if {
                 first == second -> merge_at(rest, remaining, [first | output]);
                 String.compare(first, second) == Lt -> merge_at(rest, right, [first | output]);
-                true -> merge_at(left, remaining, [second | output])
+                _ -> merge_at(left, remaining, [second | output])
             }
     }.
 
@@ -193,7 +193,7 @@ relative_paths(root: String, files: List[String], output: List[String]): List[St
                 rest,
                 if {
                     excluded(path) -> output;
-                    true -> [item | output]
+                    _ -> [item | output]
                 },
             )
     }.
@@ -223,7 +223,7 @@ matching_files_at(
                 suffixes,
                 if {
                     has_suffix(path, suffixes) -> [relative(root, path) | output];
-                    true -> output
+                    _ -> output
                 },
             )
     }.

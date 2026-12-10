@@ -15,7 +15,7 @@ lines(text: String): List[String] ->
     let trimmed = String.trim(text);
     if {
         trimmed == "" -> [];
-        true -> String.split(trimmed, "\n")
+        _ -> String.split(trimmed, "\n")
     }.
 
 git_paths(arguments: List[String]): Option[List[String]] ->
@@ -23,7 +23,7 @@ git_paths(arguments: List[String]): Option[List[String]] ->
         Ok(output) ->
             if {
                 output.status == 0 -> Some(lines(output.stdout));
-                true -> None
+                _ -> None
             };
         Err(_reason) -> None
     }.
@@ -91,7 +91,7 @@ completion_valid(completion: BatchCompletion): Bool ->
         {Some(output), None} ->
             if {
                 output.status == 0 -> true;
-                true -> let _stdout = eprintln(output.stdout);
+                _ -> let _stdout = eprintln(output.stdout);
                 let _stderr = eprintln(output.stderr);
                 false
             };
@@ -120,7 +120,7 @@ check(compiler: String, paths: List[String]): Bool ->
     if {
         paths == [] -> let _printed = println("Terlan style skipped: no Terlan sources changed");
         true;
-        true -> check_batches(compiler, paths)
+        _ -> check_batches(compiler, paths)
     }.
 
 entry(): Bool ->
@@ -132,7 +132,7 @@ entry(): Bool ->
         Some(paths) <-
             if {
                 force_all == "true" -> tracked_sources();
-                true -> changed_sources(base, head)
+                _ -> changed_sources(base, head)
             }
     } else {
         _ -> false

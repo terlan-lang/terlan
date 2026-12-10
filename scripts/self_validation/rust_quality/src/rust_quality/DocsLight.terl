@@ -22,7 +22,7 @@ markdown_paths(root: String, paths: List[String], output: List[String]): List[St
                 rest,
                 if {
                     String.ends_with(path, ".md") -> [path | output];
-                    true -> output
+                    _ -> output
                 },
             )
     }.
@@ -47,7 +47,7 @@ trailing_whitespace_at(
                 path,
                 if {
                     String.trim_end(line) == line -> diagnostics;
-                    true -> [String.concat([path, ":", Int.to_string(line_number), ": trailing whitespace"]) | diagnostics]
+                    _ -> [String.concat([path, ":", Int.to_string(line_number), ": trailing whitespace"]) | diagnostics]
                 },
             )
     }.
@@ -62,7 +62,7 @@ file_diagnostics(files: List[TextFile], diagnostics: List[String]): List[String]
             let tabs =
                 if {
                     String.contains(contents, "\t") -> [String.append(path, ": contains tab characters") | diagnostics];
-                    true -> diagnostics
+                    _ -> diagnostics
                 };
             file_diagnostics(
                 rest,
@@ -103,7 +103,7 @@ pub check(root: String): Bool ->
                     if {
                         List.length(diagnostics) > 0 -> let _printed = eprintln("docs-light failures:");
                         print_diagnostics(diagnostics);
-                        true -> let _printed =
+                        _ -> let _printed =
                             println(
                                 String.concat(
                                     [

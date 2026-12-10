@@ -21,7 +21,7 @@ before(value: String, separator: String): String ->
 without_prefix(value: String, prefix: String): String ->
     if {
         String.starts_with(value, prefix) -> String.trim(value.utf8_slice(prefix.byte_size(), value.byte_size() - prefix.byte_size()));
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -55,91 +55,91 @@ pub symbol_name(source: DeclarationSyntax): String ->
 symbol_constant(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == ConstantDeclaration -> before(without_prefix(head, "const "), ":");
-        true -> symbol_const_function(source, head)
+        _ -> symbol_const_function(source, head)
     }.
 
 @pure
 symbol_const_function(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == ConstFunctionDeclaration -> before(without_prefix(head, "const "), "(");
-        true -> symbol_function(source, head)
+        _ -> symbol_function(source, head)
     }.
 
 @pure
 symbol_function(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == FunctionDeclaration -> before(head, "(");
-        true -> symbol_type(source, head)
+        _ -> symbol_type(source, head)
     }.
 
 @pure
 symbol_type(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == TypeDeclaration -> before(before(before(without_prefix(head, "type "), "["), ":"), "=");
-        true -> symbol_opaque_type(source, head)
+        _ -> symbol_opaque_type(source, head)
     }.
 
 @pure
 symbol_opaque_type(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == OpaqueTypeDeclaration -> before(before(before(without_prefix(head, "opaque type "), "["), "="), ".");
-        true -> symbol_struct(source, head)
+        _ -> symbol_struct(source, head)
     }.
 
 @pure
 symbol_struct(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == StructDeclaration -> before(before(without_prefix(head, "struct "), "["), " ");
-        true -> symbol_constructor(source, head)
+        _ -> symbol_constructor(source, head)
     }.
 
 @pure
 symbol_constructor(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == ConstructorDeclaration -> before(before(before(before(without_prefix(head, "constructor "), "["), "("), "{"), " ");
-        true -> symbol_method(source, head)
+        _ -> symbol_method(source, head)
     }.
 
 @pure
 symbol_method(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == MethodDeclaration -> method_name(head);
-        true -> symbol_trait(source, head)
+        _ -> symbol_trait(source, head)
     }.
 
 @pure
 symbol_trait(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == TraitDeclaration -> before(before(without_prefix(head, "trait "), "["), " ");
-        true -> symbol_annotation(source, head)
+        _ -> symbol_annotation(source, head)
     }.
 
 @pure
 symbol_annotation(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == AnnotationSchemaDeclaration -> before(before(without_prefix(head, "annotation "), "["), "(");
-        true -> symbol_template(source, head)
+        _ -> symbol_template(source, head)
     }.
 
 @pure
 symbol_template(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == TemplateDeclaration -> before(before(without_prefix(head, "template "), "["), "{");
-        true -> symbol_shape(source, head)
+        _ -> symbol_shape(source, head)
     }.
 
 @pure
 symbol_shape(source: DeclarationSyntax, head: String): String ->
     if {
         source.class == ShapeDeclaration -> before(before(without_prefix(head, "shape "), "["), "(");
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 parameter_annotation(value: ParameterSyntax): String ->
     if {
         value.has_annotation -> value.annotation.syntax.text;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -148,7 +148,7 @@ parameter_shape(value: ParameterSyntax): String ->
         [
             if {
                 value.is_mutable -> "mut:";
-                true -> "value:"
+                _ -> "value:"
             },
             parameter_annotation(value),
         ],
@@ -203,7 +203,7 @@ semantic_identity(source: DeclarationSyntax, payload: TypedDeclarationPayload): 
             MethodPayload(value) -> method_identity(value);
             _ -> String.trim(source.header)
         };
-        true -> String.trim(source.header)
+        _ -> String.trim(source.header)
     }.
 
 @pure
@@ -220,126 +220,126 @@ payload(source: DeclarationSyntax): TypedDeclarationPayload ->
 payload_import(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == ImportDeclaration -> ImportPayload(ImportLowering.lower(source));
-        true -> payload_config(source)
+        _ -> payload_config(source)
     }.
 
 @pure
 payload_config(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == ConfigDeclaration -> ConfigPayload(ConfigLowering.lower(source));
-        true -> payload_annotation(source)
+        _ -> payload_annotation(source)
     }.
 
 @pure
 payload_annotation(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == AnnotationSchemaDeclaration -> AnnotationSchemaPayload(AnnotationSchemaLowering.lower(source));
-        true -> payload_export(source)
+        _ -> payload_export(source)
     }.
 
 @pure
 payload_export(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == ExportDeclaration -> ExportPayload(ExportLowering.lower(source));
-        true -> payload_constant(source)
+        _ -> payload_constant(source)
     }.
 
 @pure
 payload_constant(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == ConstantDeclaration -> ConstantPayload(ConstantLowering.lower(source));
-        true -> payload_const_function(source)
+        _ -> payload_const_function(source)
     }.
 
 @pure
 payload_const_function(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == ConstFunctionDeclaration -> FunctionPayload(FunctionLowering.lower(source));
-        true -> payload_function(source)
+        _ -> payload_function(source)
     }.
 
 @pure
 payload_function(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == FunctionDeclaration -> FunctionPayload(FunctionLowering.lower(source));
-        true -> payload_type(source)
+        _ -> payload_type(source)
     }.
 
 @pure
 payload_type(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == TypeDeclaration -> payload_type_kind(source);
-        true -> payload_opaque_type(source)
+        _ -> payload_opaque_type(source)
     }.
 
 @pure
 payload_type_kind(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         is_valued_union(source) -> ValuedUnionPayload(ValuedUnionLowering.lower(source));
-        true -> TypePayload(TypeDeclarationLowering.lower(source))
+        _ -> TypePayload(TypeDeclarationLowering.lower(source))
     }.
 
 @pure
 payload_opaque_type(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == OpaqueTypeDeclaration -> TypePayload(TypeDeclarationLowering.lower(source));
-        true -> payload_struct(source)
+        _ -> payload_struct(source)
     }.
 
 @pure
 payload_struct(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == StructDeclaration -> StructPayload(StructLowering.lower(source));
-        true -> payload_constructor(source)
+        _ -> payload_constructor(source)
     }.
 
 @pure
 payload_constructor(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == ConstructorDeclaration -> ConstructorPayload(ConstructorLowering.lower(source));
-        true -> payload_method(source)
+        _ -> payload_method(source)
     }.
 
 @pure
 payload_method(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == MethodDeclaration -> MethodPayload(MethodLowering.lower(source));
-        true -> payload_native(source)
+        _ -> payload_native(source)
     }.
 
 @pure
 payload_native(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == NativeDeclaration -> NativePayload(NativeLowering.lower(source));
-        true -> payload_trait(source)
+        _ -> payload_trait(source)
     }.
 
 @pure
 payload_trait(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == TraitDeclaration -> TraitPayload(TraitLowering.lower(source));
-        true -> payload_trait_impl(source)
+        _ -> payload_trait_impl(source)
     }.
 
 @pure
 payload_trait_impl(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == TraitImplDeclaration -> TraitImplPayload(TraitImplLowering.lower(source));
-        true -> payload_template(source)
+        _ -> payload_template(source)
     }.
 
 @pure
 payload_template(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == TemplateDeclaration -> TemplatePayload(TemplateLowering.lower(source));
-        true -> payload_shape(source)
+        _ -> payload_shape(source)
     }.
 
 @pure
 payload_shape(source: DeclarationSyntax): TypedDeclarationPayload ->
     if {
         source.class == ShapeDeclaration -> ShapePayload(ShapeLowering.lower(source));
-        true -> UnsupportedPayload(source)
+        _ -> UnsupportedPayload(source)
     }.
 
 struct PayloadStatus {

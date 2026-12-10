@@ -20,7 +20,7 @@ failure(message: String): Bool ->
 child(parent: String, name: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, name);
-        true -> String.append(parent, String.append("/", name))
+        _ -> String.append(parent, String.append("/", name))
     }.
 
 python_artifact(path: String): Bool ->
@@ -87,7 +87,7 @@ collect_command_surfaces(paths: List[String], output: List[String]): List[String
                 rest,
                 if {
                     command_surface(path) or documentation_surface(path) -> [path | output];
-                    true -> output
+                    _ -> output
                 },
             )
     }.
@@ -98,7 +98,7 @@ first_python_artifact(paths: List[String]): Option[String] ->
         [path | rest] ->
             if {
                 python_artifact(path) and not retained_python_peer(path) -> Some(path);
-                true -> first_python_artifact(rest)
+                _ -> first_python_artifact(rest)
             }
     }.
 
@@ -114,7 +114,7 @@ first_host_self_validation_artifact(paths: List[String]): Option[String] ->
         [path | rest] ->
             if {
                 host_self_validation_artifact(path) -> Some(path);
-                true -> first_host_self_validation_artifact(rest)
+                _ -> first_host_self_validation_artifact(rest)
             }
     }.
 
@@ -166,7 +166,7 @@ first_python_command(paths: List[String]): Result[Option[String], FileError] ->
                         command_surface(path)
                             and not json_command_surface(path)
                             and python_command(contents) -> Ok(Some(path));
-                        true -> first_python_command(rest)
+                        _ -> first_python_command(rest)
                     }
             }
     }.

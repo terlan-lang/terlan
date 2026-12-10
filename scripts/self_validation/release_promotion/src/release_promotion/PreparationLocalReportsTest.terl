@@ -100,7 +100,7 @@ let _printed =
     Console.println(
         if {
             valid and removed -> "local reports graph rehearsal passed: cold, warm, selective recovery, killed producer, changed attempt, equivalent resumed reports";
-            true -> "local reports graph rehearsal failed"
+            _ -> "local reports graph rehearsal failed"
         },
     );
 valid and removed).

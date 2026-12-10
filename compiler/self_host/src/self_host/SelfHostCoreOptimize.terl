@@ -22,7 +22,7 @@ add_unique(values: List[String], output: List[String]): List[String] ->
         [value | rest] ->
             if {
                 contains(value, output) -> add_unique(rest, output);
-                true -> add_unique(rest, [value | output])
+                _ -> add_unique(rest, [value | output])
             }
     }.
 
@@ -37,7 +37,7 @@ expand_reachable(
         [block | rest] ->
             if {
                 contains(block.label, labels) -> expand_reachable(rest, labels, add_unique(block.terminator.targets, output));
-                true -> expand_reachable(rest, labels, output)
+                _ -> expand_reachable(rest, labels, output)
             }
     }.
 
@@ -46,7 +46,7 @@ reachable(blocks: List[IrBlock], labels: List[String]): List[String] ->
     let expanded = expand_reachable(blocks, labels, labels);
     if {
         List.length(expanded) == List.length(labels) -> expanded;
-        true -> reachable(blocks, expanded)
+        _ -> reachable(blocks, expanded)
     }.
 
 struct PhiInputs {
@@ -104,7 +104,7 @@ phi_inputs_at(
                             [value | [predecessor | output_operands]],
                             [value_type | [predecessor_type | output_types]],
                         );
-                        true -> phi_inputs_at(rest, type_rest, labels, output_operands, output_types)
+                        _ -> phi_inputs_at(rest, type_rest, labels, output_operands, output_types)
                     };
                 _ -> None
             };
@@ -124,7 +124,7 @@ rewrite_instruction(value: IrInstruction, labels: List[String]): IrInstruction -
             value.continuation_ordinal,
             nested,
         );
-        true -> case phi_inputs_at(
+        _ -> case phi_inputs_at(
             value.operands,
             value.operand_types,
             labels,
@@ -186,7 +186,7 @@ predecessor_labels(
             if {
                 contains(value.label, reachable_labels)
                     and contains(target, value.terminator.targets) -> [value.label | predecessor_labels(target, rest, reachable_labels)];
-                true -> predecessor_labels(target, rest, reachable_labels)
+                _ -> predecessor_labels(target, rest, reachable_labels)
             }
     }.
 
@@ -202,14 +202,14 @@ literal_bool(name: String, values: List[IrInstruction]): Option[Bool] ->
                     ["false"] -> Some(false);
                     _ -> literal_bool(name, rest)
                 };
-                true -> literal_bool(name, rest)
+                _ -> literal_bool(name, rest)
             }
     }.
 
 simplify_terminator(value: IrBlock): IrBlock ->
     if {
         value.terminator.opcode != "branch" -> value;
-        true -> case {value.terminator.operands, value.terminator.targets} {
+        _ -> case {value.terminator.operands, value.terminator.targets} {
             {[condition], [selected, fallback]} ->
                 case literal_bool(condition, value.instructions) {
                     Some(true) ->
@@ -246,7 +246,7 @@ filter_blocks(values: List[IrBlock], all: List[IrBlock], labels: List[String]): 
     rewrite_instructions(value.instructions, predecessor_labels(value.label, all, labels)),
     value.terminator,
 ) | filter_blocks(rest, all, labels)];
-                true -> filter_blocks(rest, all, labels)
+                _ -> filter_blocks(rest, all, labels)
             }
     }.
 

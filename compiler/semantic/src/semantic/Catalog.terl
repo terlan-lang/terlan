@@ -99,7 +99,7 @@ let _origins =
                 ),
         );
 true);
-            true -> let _unavailable =
+            _ -> let _unavailable =
                 limits
                     .push(
                         Json.object()
@@ -133,7 +133,7 @@ true);
                 Json.string(
                     if {
                         checked -> "partial";
-                        true -> "unavailable"
+                        _ -> "unavailable"
                     },
                 ),
             )
@@ -186,7 +186,7 @@ Ok(
 bundle_rows(mut output: Json, units: Json, snapshot: String, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(source_row) <- units.at(index);
             Ok(artifact) <- source_row.get("export");
             Ok(catalog) <- from_artifact(artifact, snapshot);
@@ -258,7 +258,7 @@ let _invalid =
                         ),
                     ),
             );
-        true -> limits
+        _ -> limits
     };
 Ok(
     Json.object()
@@ -269,7 +269,7 @@ Ok(
             Json.string(
                 if {
                     entity_count > 0 -> "partial";
-                    true -> "unavailable"
+                    _ -> "unavailable"
                 },
             ),
         )
@@ -285,7 +285,7 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
     if {
         text(artifact, "schema") == "terlan.semantic.core-bundle.v1" -> bundle_catalog(artifact, snapshot);
         text(artifact, "status") == "interface_only" -> interface_catalog(artifact, snapshot);
-        true -> implementation_catalog(artifact, snapshot)
+        _ -> implementation_catalog(artifact, snapshot)
     }.
 
 find(rows: Json, id: String, index: Int, count: Int): Result[Json, Failure] ->
@@ -310,7 +310,7 @@ find(rows: Json, id: String, index: Int, count: Int): Result[Json, Failure] ->
 };
 if {
     text(row, "entity_id") == id -> Ok(row);
-    true -> find(rows, id, index + 1, count)
+    _ -> find(rows, id, index + 1, count)
 }).
 
 /**

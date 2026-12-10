@@ -30,7 +30,7 @@ pub write(manifest_path: String, corpus_root: String, output_path: String): Bool
             Some(values) -> if {
                 not SelfHostRegressionCorpus.complete(values) -> false;
                 not files_exist(values, corpus_root) -> false;
-                true -> case File.write_text(
+                _ -> case File.write_text(
                     output_path,
                     SelfHostRegressionCorpus.render(values),
                 ) {

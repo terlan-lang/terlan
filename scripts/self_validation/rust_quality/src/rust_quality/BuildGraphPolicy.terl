@@ -45,7 +45,7 @@ word_count_at(words: List[String], count: Int): Int ->
                 rest,
                 if {
                     String.trim(word) == "" -> count;
-                    true -> count + 1
+                    _ -> count + 1
                 },
             )
     }.
@@ -64,7 +64,7 @@ digits_at(value: String, index: Int): Bool ->
         value.byte_size() == 0 -> false;
         index == value.byte_size() -> true;
         not ascii_digit(value.utf8_byte_at(index)) -> false;
-        true -> digits_at(value, index + 1)
+        _ -> digits_at(value, index + 1)
     }.
 
 @pure
@@ -72,11 +72,11 @@ chronology_base(value: String, base: String): Bool ->
     if {
         not String.starts_with(value, base) -> false;
         value.byte_size() == base.byte_size() -> false;
-        true -> let suffix = value.utf8_slice(base.byte_size(), value.byte_size() - base.byte_size());
+        _ -> let suffix = value.utf8_slice(base.byte_size(), value.byte_size() - base.byte_size());
         let normalized =
             if {
                 String.starts_with(suffix, "_") -> suffix.utf8_slice(1, suffix.byte_size() - 1);
-                true -> suffix
+                _ -> suffix
             };
         digits_at(normalized, 0)
     }.
@@ -110,7 +110,7 @@ previous(values: List[String], fallback: String): String ->
 three_digit_suffix(value: String): Bool ->
     if {
         value.byte_size() < 4 -> false;
-        true -> let start = value.byte_size() - 4;
+        _ -> let start = value.byte_size() - 4;
         value.utf8_byte_at(start) == 95
             and ascii_digit(value.utf8_byte_at(start + 1))
             and ascii_digit(value.utf8_byte_at(start + 2))
@@ -153,7 +153,7 @@ chronology_diagnostics(
         "`",
     ],
 ) | output];
-                    true -> output
+                    _ -> output
                 },
             )
     }.
@@ -172,7 +172,7 @@ package_rows(
             diagnostics = diagnostics,
             message = "",
         );
-        true -> when {
+        _ -> when {
             Ok(package) <- Json.at(packages, index);
             Ok(fields) <- Json.required_fields(package, ["name", "responsibility"], [], []);
             Ok(modules_value) <- Json.get(package, "top_level_feature_modules");
@@ -191,7 +191,7 @@ package_rows(
                 let responsibility_diagnostics =
                     if {
                         word_count(responsibility) >= 6 -> diagnostics;
-                        true -> [String.concat(
+                        _ -> [String.concat(
     [
         "docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: `",
         name,
@@ -202,7 +202,7 @@ package_rows(
                 let module_diagnostics =
                     if {
                         List.length(modules) > 0 and modules == CargoMetadata.sort_unique(modules) -> responsibility_diagnostics;
-                        true -> [String.concat(
+                        _ -> [String.concat(
     [
         "docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: `",
         name,
@@ -306,14 +306,14 @@ measurement_rows(
                     let timing_diagnostics =
                         if {
                             wall_time_ms > 0 -> diagnostics;
-                            true -> [String.concat(
+                            _ -> [String.concat(
     ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: `", scenario, "` lacks a positive timing"],
 ) | diagnostics]
                         };
                     let evidence_diagnostics =
                         if {
                             command != "" and edited_file != "" -> timing_diagnostics;
-                            true -> [String.concat(
+                            _ -> [String.concat(
     [
         "docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: `",
         scenario,
@@ -366,7 +366,7 @@ validate(document: Json, nodes: List[GraphNode]): PolicyResult ->
     (let package_rows = packages(document);
 if {
     not package_rows.valid -> policy_failure(package_rows.message);
-    true -> let owner_values = string_inventory(document, "ownership", "responsibility");
+    _ -> let owner_values = string_inventory(document, "ownership", "responsibility");
     case owner_values {
         None -> policy_failure("responsibility ownership inventory has an unsupported shape");
         Some(owners) ->
@@ -377,31 +377,31 @@ if {
                     let measurement_rows = measurements(document);
                     if {
                         not measurement_rows.valid -> policy_failure(measurement_rows.message);
-                        true -> let schema_diagnostics =
+                        _ -> let schema_diagnostics =
                             if {
                                 schema == 1 -> package_rows.diagnostics;
-                                true -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: unsupported schema" | package_rows.diagnostics]
+                                _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: unsupported schema" | package_rows.diagnostics]
                             };
                         let workspace_names = CargoMetadata.node_names(nodes);
                         let package_diagnostics =
                             if {
                                 package_rows.names == workspace_names -> schema_diagnostics;
-                                true -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: package responsibilities do not match workspace members" | schema_diagnostics]
+                                _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: package responsibilities do not match workspace members" | schema_diagnostics]
                             };
                         let owner_diagnostics =
                             if {
                                 CargoMetadata.sort_unique(owners) == required_owners() -> package_diagnostics;
-                                true -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: responsibility ownership inventory is incomplete" | package_diagnostics]
+                                _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: responsibility ownership inventory is incomplete" | package_diagnostics]
                             };
                         let decision_diagnostics =
                             if {
                                 decision_inventory_valid(decisions) -> owner_diagnostics;
-                                true -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: facade and internal-crate decisions are incomplete" | owner_diagnostics]
+                                _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: facade and internal-crate decisions are incomplete" | owner_diagnostics]
                             };
                         let scenario_diagnostics =
                             if {
                                 measurement_rows.scenarios == required_scenarios() -> decision_diagnostics;
-                                true -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: checked timing scenarios are incomplete" | decision_diagnostics]
+                                _ -> ["docs/quality/RUST_BUILD_GRAPH_BOUNDARIES.json: checked timing scenarios are incomplete" | decision_diagnostics]
                             };
                         PolicyResult(
                             valid = true,

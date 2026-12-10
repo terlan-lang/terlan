@@ -40,7 +40,7 @@ manifest_rows(
 pub manifest(decoded: DecodedDoctests, output: String): String ->
     if {
         not decoded.valid -> "";
-        true -> manifest_rows(
+        _ -> manifest_rows(
             decoded.blocks,
             output,
             0,
@@ -87,7 +87,7 @@ materialize(source: String, output: String, manifest_output: String, marker: Str
     let decoded = SelfHostDocumentationDoctestEvidenceDecode.decode(source);
     if {
         not decoded.valid -> false;
-        true ->
+        _ ->
             let _created = Directory.create_all(output);
             case write_manifest(decoded, output, manifest_output) {
                 false -> false;

@@ -24,7 +24,7 @@ read_all(values: List[String]): Result[List[String], String] ->
     }.
 
 write_marker(marker_path: String, ready: Bool): Bool ->
-    case File.write_text(marker_path, if { ready -> "complete\n"; true -> "invalid\n" }) {
+    case File.write_text(marker_path, if { ready -> "complete\n"; _ -> "invalid\n" }) {
         Err(_) -> false;
         Ok(_) -> ready
     }.

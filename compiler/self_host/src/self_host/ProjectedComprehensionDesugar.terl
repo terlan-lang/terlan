@@ -33,7 +33,7 @@ known_type(value: ProjectedExpressionNode, facts: List[InferredTypeFact]): Strin
 list_element_type(value: String): String ->
     if {
         String.starts_with(value, "List[") and String.ends_with(value, "]") -> String.utf8_slice(value, 5, String.byte_size(value) - 6);
-        true -> "Dynamic"
+        _ -> "Dynamic"
     }.
 
 transform_values(
@@ -231,7 +231,7 @@ expression_at(
         );
     if {
         transformed.kind == "list-comprehension" -> desugar_comprehension(transformed, facts);
-        true -> transformed
+        _ -> transformed
     }.
 
 /**

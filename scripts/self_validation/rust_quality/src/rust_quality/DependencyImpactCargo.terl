@@ -156,7 +156,7 @@ insert_version_at(
                     SourceInventory.reverse(prefix),
                     [PackageVersions(name = name, versions = [version]) | values],
                 );
-                true -> insert_version_at(name, version, rest, [current | prefix])
+                _ -> insert_version_at(name, version, rest, [current | prefix])
             }
     }.
 
@@ -182,7 +182,7 @@ feature_before(value: DependencyFeature, current: DependencyFeature): Bool ->
         value.kind != current.kind -> false;
         String.compare(value.name, current.name) == Lt -> true;
         value.name != current.name -> false;
-        true -> String.compare(join(value.features, ""), join(current.features, "")) == Lt
+        _ -> String.compare(join(value.features, ""), join(current.features, "")) == Lt
     }.
 
 @pure
@@ -196,7 +196,7 @@ insert_feature_at(
         [current | rest] ->
             if {
                 feature_before(value, current) -> List.concat(SourceInventory.reverse(prefix), [value | values]);
-                true -> insert_feature_at(value, rest, [current | prefix])
+                _ -> insert_feature_at(value, rest, [current | prefix])
             }
     }.
 
@@ -213,7 +213,7 @@ optional_string(value: Json, field: String, fallback: String): Option[String] ->
         Ok(member) ->
             if {
                 Json.is_null(member) -> Some(fallback);
-                true -> case Json.as_string(member) {
+                _ -> case Json.as_string(member) {
                     Err(_reason) -> None;
                     Ok(text) -> Some(text)
                 }
@@ -254,7 +254,7 @@ dependencies_at(
 ): Option[List[DependencyFeature]] ->
     if {
         index == count -> Some(output);
-        true -> when {
+        _ -> when {
             Ok(value) <- Json.at(values, index);
             Some(dependency) <- dependency_at(value)
         } else {
@@ -281,7 +281,7 @@ external_normal_dependency_count(values: List[DependencyFeature], count: Int): I
                 rest,
                 if {
                     value.kind == "normal" and not value.optional and value.external -> count + 1;
-                    true -> count
+                    _ -> count
                 },
             )
     }.
@@ -294,7 +294,7 @@ target_names_at(
 ): Option[List[String]] ->
     if {
         index == count -> Some(output);
-        true -> when {
+        _ -> when {
             Ok(target) <- Json.at(targets, index);
             Ok(name_value) <- Json.get(target, "name");
             Ok(name) <- Json.as_string(name_value);
@@ -308,7 +308,7 @@ target_names_at(
             count,
             if {
                 kinds == ["test"] -> CargoMetadata.insert_sorted_unique(name, output);
-                true -> output
+                _ -> output
             },
         )
     }.
@@ -333,7 +333,7 @@ insert_fanout_at(
         [current | rest] ->
             if {
                 String.compare(value.name, current.name) == Lt -> List.concat(SourceInventory.reverse(prefix), [value | values]);
-                true -> insert_fanout_at(value, rest, [current | prefix])
+                _ -> insert_fanout_at(value, rest, [current | prefix])
             }
     }.
 
@@ -359,7 +359,7 @@ package_state(
                 found_terlan = state.found_terlan,
             ),
         );
-        true -> case package_dependencies(package) {
+        _ -> case package_dependencies(package) {
             None -> None;
             Some(dependencies) ->
                 if {
@@ -379,7 +379,7 @@ package_state(
                                 ),
                             )
                     };
-                    true -> Some(
+                    _ -> Some(
                         State(
                             versions = versions,
                             fanout = insert_fanout(
@@ -404,7 +404,7 @@ packages_at(
 ): Option[State] ->
     if {
         index == count -> Some(state);
-        true -> when {
+        _ -> when {
             Ok(package) <- Json.at(packages, index);
             Ok(fields) <- Json.required_fields(package, ["id", "name", "version"], [], [])
         } else {
@@ -430,7 +430,7 @@ duplicates_at(values: List[PackageVersions], output: List[Duplicate]): List[Dupl
                 rest,
                 if {
                     List.length(value.versions) > 1 -> [Duplicate(name = value.name, versions = value.versions) | output];
-                    true -> output
+                    _ -> output
                 },
             )
     }.
@@ -439,7 +439,7 @@ pub analyze(metadata: Json): CargoAnalysis ->
     let graph = CargoMetadata.workspace_graph(metadata);
     if {
         not graph.valid -> failure(graph.message);
-        true -> when {
+        _ -> when {
             Ok(member_values) <- Json.get(metadata, "workspace_members");
             Some(members) <- CargoMetadata.string_array(member_values);
             Ok(packages) <- Json.get(metadata, "packages");
@@ -450,7 +450,7 @@ pub analyze(metadata: Json): CargoAnalysis ->
         };
         if {
             not state.found_terlan -> failure("Cargo metadata lacks the `terlan` package");
-            true -> CargoAnalysis(
+            _ -> CargoAnalysis(
                 valid = true,
                 nodes = graph.nodes,
                 integration_targets = state.integration_targets,

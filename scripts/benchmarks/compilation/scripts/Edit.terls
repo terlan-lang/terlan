@@ -16,7 +16,7 @@ entry(): Bool ->
     if {
         operation == "break" -> Corpus.break_interface(directory);
         operation == "repair" -> Corpus.edit(directory, false, false);
-        true -> false
+        _ -> false
     }.
 
 assert(entry());

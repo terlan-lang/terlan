@@ -34,7 +34,7 @@ scan(
                 message = "Shape origin selection exhausted its checked-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(reference) <- references.at(index)
         } else {
             _ ->
@@ -53,12 +53,12 @@ scan(
 (let status =
     if {
         found.found -> "resolved";
-        true -> "unavailable"
+        _ -> "unavailable"
     };
 let reason =
     if {
         found.found -> Json.null();
-        true -> Json.string("provider_outside_snapshot_or_unavailable")
+        _ -> Json.string("provider_outside_snapshot_or_unavailable")
     };
 let evidence =
     Json.object()

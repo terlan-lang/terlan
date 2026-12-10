@@ -80,7 +80,7 @@ external_types(values: List[ModuleInterface]): List[String] ->
 type_resolution_messages(semantics: ProjectedSemanticModule): List[String] ->
     if {
         semantics.type_resolution.valid -> List[String]();
-        true -> append(
+        _ -> append(
             ["projected-type-resolution-failed"],
             resolution_diagnostic_messages(semantics.type_resolution.diagnostics),
         )
@@ -89,7 +89,7 @@ type_resolution_messages(semantics: ProjectedSemanticModule): List[String] ->
 expression_typecheck_messages(semantics: ProjectedSemanticModule): List[String] ->
     if {
         semantics.expression_typecheck.valid -> List[String]();
-        true -> append(
+        _ -> append(
             ["projected-expression-typecheck-failed"],
             expression_diagnostic_messages(semantics.expression_typecheck.diagnostics),
         )
@@ -98,7 +98,7 @@ expression_typecheck_messages(semantics: ProjectedSemanticModule): List[String] 
 pattern_semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
     if {
         semantics.pattern_semantics.valid -> List[String]();
-        true -> ["projected-pattern-semantics-failed"]
+        _ -> ["projected-pattern-semantics-failed"]
     }.
 
 semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
@@ -141,10 +141,10 @@ pub compile_actor_with_evidence(
         );
     if {
         not checked.valid -> actor_failure(semantic_messages(checked));
-        true -> let semantics = ProjectedLocalSemantic.analyze_frontend(frontend, imported_interfaces);
+        _ -> let semantics = ProjectedLocalSemantic.analyze_frontend(frontend, imported_interfaces);
         if {
             semantics.types.diagnostics != [] -> actor_failure(type_diagnostic_messages(semantics.types.diagnostics));
-            true -> let plan =
+            _ -> let plan =
                 ProjectedConstructorSemanticIrPlan.augment(
                     ProjectedSemanticIrPlan.lower(frontend, semantics, imported_interfaces),
                     frontend,
@@ -165,7 +165,7 @@ pub compile_actor_with_evidence(
                     if {
                         coverage != [] -> actor_failure(coverage);
                         capabilities != [] -> actor_failure(capabilities);
-                        true -> SelfHostActorBackendCompile.compile(
+                        _ -> SelfHostActorBackendCompile.compile(
                             ActorBackendRequest(
                                 TypedModuleLowering.lower(
                                     ProjectedDeclarationLowering.lower(frontend.surface),

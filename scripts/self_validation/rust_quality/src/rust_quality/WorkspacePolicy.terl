@@ -57,7 +57,7 @@ insert_string(value: String, values: List[String]): List[String] ->
         [head | rest] ->
             if {
                 String.compare(value, head) == Lt -> [value | values];
-                true -> [head | insert_string(value, rest)]
+                _ -> [head | insert_string(value, rest)]
             }
     }.
 
@@ -80,7 +80,7 @@ parent_at(path: String, index: Int): String ->
     if {
         index < 0 -> "";
         path.utf8_byte_at(index) == 47 -> path.utf8_slice(0, index);
-        true -> parent_at(path, index - 1)
+        _ -> parent_at(path, index - 1)
     }.
 
 @pure
@@ -92,7 +92,7 @@ relative(root: String, path: String): String ->
     let prefix = String.append(root, "/");
     if {
         String.starts_with(path, prefix) -> path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size());
-        true -> path
+        _ -> path
     }.
 
 @pure
@@ -136,7 +136,7 @@ object_nonempty(value: Json, key: String): Bool ->
 string_array_at(value: Json, index: Int, count: Int, output: List[String]): List[String] ->
     if {
         index == count -> sort_strings(output, List[String]());
-        true -> when {
+        _ -> when {
             Ok(child) <- Json.at(value, index);
             Ok(selected) <- Json.as_string(child)
         } else {
@@ -212,17 +212,17 @@ workspace_package_diagnostics(document: Json, diagnostics: List[String]): List[S
                         Some(lints) ->
                             if {
                                 object_nonempty(lints, "rust") -> with_package;
-                                true -> ["Cargo.toml: [workspace.lints.rust] is missing" | with_package]
+                                _ -> ["Cargo.toml: [workspace.lints.rust] is missing" | with_package]
                             };
                         None -> ["Cargo.toml: [workspace.lints.rust] is missing" | with_package]
                     };
-                    true -> ["Cargo.toml: [workspace.lints.rust] is missing" | with_package]
+                    _ -> ["Cargo.toml: [workspace.lints.rust] is missing" | with_package]
                 };
             case json_get(workspace, "lints") {
                 Some(lints) ->
                     if {
                         object_nonempty(lints, "clippy") -> with_rust;
-                        true -> ["Cargo.toml: [workspace.lints.clippy] is missing" | with_rust]
+                        _ -> ["Cargo.toml: [workspace.lints.clippy] is missing" | with_rust]
                     };
                 None -> ["Cargo.toml: [workspace.lints.clippy] is missing" | with_rust]
             }
@@ -292,7 +292,7 @@ nested_policy_diagnostics(paths: List[String], diagnostics: List[String]): List[
             let next =
                 if {
                     String.contains(path, "/") and policy_file(SourceInventory.basename(path)) -> [String.concat([path, ": nested Rust policy file; policy belongs at workspace root"]) | diagnostics];
-                    true -> diagnostics
+                    _ -> diagnostics
                 };
             nested_policy_diagnostics(rest, next)
     }.
@@ -368,7 +368,7 @@ member_workspace_key_diagnostics(
             let next =
                 if {
                     valid -> diagnostics;
-                    true -> [String.concat([path, ": package `", key, "` must use `", key, ".workspace = true`"]) | diagnostics]
+                    _ -> [String.concat([path, ": package `", key, "` must use `", key, ".workspace = true`"]) | diagnostics]
                 };
             member_workspace_key_diagnostics(rest, path, package, next)
     }.
@@ -385,7 +385,7 @@ member_lint_diagnostics(manifest: Manifest, diagnostics: List[String]): List[Str
 true);
     if {
         valid -> diagnostics;
-        true -> [String.concat([manifest.relative, ": lint policy must be exactly `[lints] workspace = true`"]) | diagnostics]
+        _ -> [String.concat([manifest.relative, ": lint policy must be exactly `[lints] workspace = true`"]) | diagnostics]
     }.
 
 @pure
@@ -395,14 +395,14 @@ target_roots(manifest: Manifest, files: List[String]): List[String] ->
     let roots =
         if {
             contains(files, library) -> List[String](library);
-            true -> List[String]()
+            _ -> List[String]()
         };
     case json_get(manifest.document, "bin") {
         Some(bins) -> bin_roots(bins, manifest.member, 0, roots);
         None ->
             if {
                 contains(files, main) -> insert_string(main, roots);
-                true -> roots
+                _ -> roots
             }
     }.
 
@@ -413,7 +413,7 @@ bin_roots(bins: Json, member: String, index: Int, roots: List[String]): List[Str
         Ok(count) ->
             if {
                 index == count -> roots;
-                true -> let next =
+                _ -> let next =
                     (when {
     Ok(bin) <- Json.at(bins, index);
     Some(path) <- json_string(bin, "path")
@@ -456,13 +456,13 @@ dependency_rows(
                     let next_owners =
                         if {
                             versioned -> [Owner(name = name, label = label) | owners];
-                            true -> owners
+                            _ -> owners
                         };
                     let next_diagnostics =
                         if {
                             duplicate -> [String.concat([manifest, ": `", name, "` duplicates a workspace dependency version"]) | diagnostics];
                             missing_root -> [String.concat([manifest, ": `", name, ".workspace = true` has no root dependency"]) | diagnostics];
-                            true -> diagnostics
+                            _ -> diagnostics
                         };
                     dependency_rows(
                         table,
@@ -544,7 +544,7 @@ owner_count(name: String, owners: List[Owner]): Int ->
         [owner | rest] ->
             if {
     owner.name == name -> 1;
-    true -> 0
+    _ -> 0
 } + owner_count(name, rest)
     }.
 
@@ -555,7 +555,7 @@ owner_labels(name: String, owners: List[Owner], output: List[String]): List[Stri
         [owner | rest] ->
             if {
                 owner.name == name -> owner_labels(name, rest, [owner.label | output]);
-                true -> owner_labels(name, rest, output)
+                _ -> owner_labels(name, rest, output)
             }
     }.
 
@@ -585,7 +585,7 @@ duplicate_owner_diagnostics(
             let next =
                 if {
                     contains(seen, owner.name) or owner_count(owner.name, owners) <= 1 -> diagnostics;
-                    true -> [String.concat(
+                    _ -> [String.concat(
     [
         "Cargo.toml: dependency `",
         owner.name,
@@ -635,12 +635,12 @@ scan_allowances(
             let with_root =
                 if {
                     contains(crate_roots, value.path) and crate_root_allowance(value) -> [String.concat([value.path, ": crate-root dead_code/unused_imports allowance is forbidden"]) | diagnostics];
-                    true -> diagnostics
+                    _ -> diagnostics
                 };
             let with_clippy =
                 if {
                     broad_clippy(value.lints) -> [String.concat([value.path, ": broad Clippy category allowance is forbidden"]) | with_root];
-                    true -> with_root
+                    _ -> with_root
                 };
             scan_allowances(rest, crate_roots, with_clippy)
     }.
@@ -686,7 +686,7 @@ pub check(root: String): Bool ->
                                 ),
                             );
                         false;
-                        true -> let files = List.concat(discovered.paths, structural.paths);
+                        _ -> let files = List.concat(discovered.paths, structural.paths);
                         let members =
                             case json_get(document, "workspace") {
                                 Some(workspace) -> string_array(workspace, "members");
@@ -701,7 +701,7 @@ pub check(root: String): Bool ->
                                     ),
                                 );
                             false;
-                            true -> let base =
+                            _ -> let base =
                                 nested_policy_diagnostics(
                                     files,
                                     workspace_package_diagnostics(document, List[String]()),
@@ -733,7 +733,7 @@ pub check(root: String): Bool ->
                                         "[rust-workspace-policy] root package, dependency, formatting, and lint policy verified.",
                                     );
                                 true;
-                                true -> let _printed = eprintln("[rust-workspace-policy] failures:");
+                                _ -> let _printed = eprintln("[rust-workspace-policy] failures:");
                                 print_diagnostics(SourceInventory.reverse(diagnostics))
                             }
                         }
@@ -768,7 +768,7 @@ pub self_test(): Bool ->
                 "error[rust_quality.workspace_policy.self_test.nested]: nested policy accepted",
             );
         false;
-        true -> let _printed = println("Rust workspace-policy self-test passed");
+        _ -> let _printed = println("Rust workspace-policy self-test passed");
         true
     }.
 
@@ -817,7 +817,7 @@ if {
             "error[rust_quality.workspace_policy.manifest_self_test.member]: inherited member policy rejected",
         );
     false;
-    true -> let _printed = println("Rust workspace manifest self-test passed");
+    _ -> let _printed = println("Rust workspace manifest self-test passed");
     true
 }).
 
@@ -863,6 +863,6 @@ if {
             "error[rust_quality.workspace_policy.member_self_test.dependency]: duplicate dependency accepted",
         );
     false;
-    true -> let _printed = println("Rust workspace member adversarial self-test passed");
+    _ -> let _printed = println("Rust workspace member adversarial self-test passed");
     true
 }).

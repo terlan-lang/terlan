@@ -49,7 +49,7 @@ response(frames: List[String], expected_id: Int): Option[Json] ->
     };
     if {
         Evidence.number(value, "id") == expected_id -> Some(value);
-        true -> response(rest, expected_id)
+        _ -> response(rest, expected_id)
     }.
 
 edits_hold(edits: Json): Bool ->
@@ -151,7 +151,7 @@ case execution {
                 Json.string(
                     if {
                         valid -> "passed";
-                        true -> "failed"
+                        _ -> "failed"
                     },
                 ),
             );

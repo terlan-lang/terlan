@@ -68,7 +68,7 @@ pub valid_key(key: String): Bool ->
 valid_key_at(key: String, index: Int): Bool ->
     if {
         index == 64 -> true;
-        true -> string_contains("0123456789abcdef", key.utf8_slice(index, 1))
+        _ -> string_contains("0123456789abcdef", key.utf8_slice(index, 1))
             and valid_key_at(key, index + 1)
     }.
 
@@ -113,7 +113,7 @@ insert_newest(generation: Generation, sorted: List[Generation]): List[Generation
         [current | rest] ->
             if {
                 generation.modified_ns > current.modified_ns -> [generation | sorted];
-                true -> [current | insert_newest(generation, rest)]
+                _ -> [current | insert_newest(generation, rest)]
             }
     }.
 
@@ -132,7 +132,7 @@ collect(
                 contains(pins, generation.key)
                     or generation.modified_ns > now_ns
                     or now_ns - generation.modified_ns < budget.minimum_age_ns -> collect(rest, pins, budget, now_ns, retain_one(retained, generation), eligible);
-                true -> collect(rest, pins, budget, now_ns, retained, insert_newest(generation, eligible))
+                _ -> collect(rest, pins, budget, now_ns, retained, insert_newest(generation, eligible))
             }
     }.
 
@@ -171,7 +171,7 @@ choose(
         [generation | rest] ->
             if {
                 fits(generation, retained, budget, now_ns) -> choose(rest, budget, now_ns, retain_one(retained, generation));
-                true -> choose(rest, budget, now_ns, retire_one(retained, generation))
+                _ -> choose(rest, budget, now_ns, retire_one(retained, generation))
             }
     }.
 

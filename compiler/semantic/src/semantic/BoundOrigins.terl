@@ -36,7 +36,7 @@ local(
                 message = "Local bound origin selection exhausted its checked-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index);
             Ok(payload) <- row.get("payload")
         } else {
@@ -63,7 +63,7 @@ local(
                 Err(reason) -> Err(reason)
             };
             Ok(Found(found = true, entity = entity, binding = Json.null(), used = used + 1));
-            true -> local(selection, name, rows, index + 1, count, used + 1, maximum)
+            _ -> local(selection, name, rows, index + 1, count, used + 1, maximum)
         }
     }.
 
@@ -75,7 +75,7 @@ origin(selection: Selection, name: String, used: Int, maximum: Int): Result[Foun
     };
     if {
         imported.found or not imported.binding.is_null() -> Ok(imported);
-        true -> when {
+        _ -> when {
             Ok(rows) <- selection.artifact.get("source_declarations");
             Ok(count) <- rows.length()
         } else {
@@ -107,7 +107,7 @@ scan(
                 message = "Bound origin traversal exhausted its checked-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(bound) <- bounds.at(index)
         } else {
             _ ->
@@ -117,7 +117,7 @@ scan(
         };
         if {
             EntityLookup.text(bound, "kind") != "trait" -> scan(selection, bounds, index + 1, count, output, used + 1, maximum);
-            true -> let name = EntityLookup.text(bound, "trait_name");
+            _ -> let name = EntityLookup.text(bound, "trait_name");
             when {
                 Ok(found) <- origin(selection, name, used + 1, maximum)
             } else {
@@ -126,13 +126,13 @@ scan(
             (let status =
     if {
         found.found -> "resolved";
-        true -> "unavailable"
+        _ -> "unavailable"
     };
 let reason =
     if {
         found.found -> Json.null();
         not found.binding.is_null() -> Json.string("provider_outside_snapshot_or_unavailable");
-        true -> Json.string("no_exact_checked_trait_origin")
+        _ -> Json.string("no_exact_checked_trait_origin")
     };
 let link =
     Json.object()

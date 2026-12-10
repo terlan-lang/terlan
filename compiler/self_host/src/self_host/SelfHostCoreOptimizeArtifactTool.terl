@@ -62,7 +62,7 @@ write_invalid(
         );
     if {
         written -> write_marker(root, "invalid\n");
-        true -> false
+        _ -> false
     }.
 
 write_ready(
@@ -89,7 +89,7 @@ write_ready(
         );
     if {
         written -> write_marker(root, "complete\n");
-        true -> false
+        _ -> false
     }.
 
 write_options(root: String, value: CoreOptimizationCompilation): Bool ->
@@ -128,7 +128,7 @@ write_cross_target_marker(root: String, complete: Bool): Bool ->
         path(root, "cross-target.marker"),
         if {
             complete -> "complete\n";
-            true -> "invalid\n"
+            _ -> "invalid\n"
         },
     ) {
         Err(_) -> false;
@@ -154,7 +154,7 @@ write_cross_target_values(
         );
     if {
         written -> write_cross_target_marker(root, complete);
-        true -> false
+        _ -> false
     }.
 
 /**

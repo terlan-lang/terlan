@@ -36,7 +36,7 @@ pub struct CleanupOutcome {
 child(root: String, name: String): String ->
     if {
         root.ends_with("/") -> root.append(name);
-        true -> root.append("/").append(name)
+        _ -> root.append("/").append(name)
     }.
 
 @pure
@@ -69,7 +69,7 @@ insert_newest(entry: CacheEntry, cached: List[CacheEntry]): List[CacheEntry] ->
         [current | rest] ->
             if {
                 entry.modified_unix_ns >= current.modified_unix_ns -> [entry | cached];
-                true -> [current | insert_newest(entry, rest)]
+                _ -> [current | insert_newest(entry, rest)]
             }
     }.
 
@@ -79,7 +79,7 @@ inventory_at(paths: List[String], inventory: CacheInventory): CacheInventory ->
         [path | rest] ->
             if {
                 not is_revision_cache(path) -> inventory_at(rest, inventory);
-                true -> let interface_cache = child(path, "interfaces.tic");
+                _ -> let interface_cache = child(path, "interfaces.tic");
                 when {
                     Ok(times) <- timestamps(interface_cache);
                     Ok(usage) <- tree_usage(path)
@@ -122,7 +122,7 @@ cleanup_at(
             if {
                 retained > 0 -> cleanup_at(rest, retained - 1, cutoff_unix_ns, outcome);
                 entry.modified_unix_ns > cutoff_unix_ns -> cleanup_at(rest, 0, cutoff_unix_ns, outcome);
-                true -> case remove_all(entry.path) {
+                _ -> case remove_all(entry.path) {
                     Err(_reason) ->
                         CleanupOutcome(
                             reclaimed_bytes = outcome.reclaimed_bytes,
@@ -148,7 +148,7 @@ cleanup(root: String, retained: Int, cutoff_unix_ns: Int): CleanupOutcome ->
     let cached = inventory(root);
     if {
         not cached.valid -> CleanupOutcome(reclaimed_bytes = 0, removed_count = 0, valid = false);
-        true -> cleanup_at(
+        _ -> cleanup_at(
             cached.entries,
             retained,
             cutoff_unix_ns,

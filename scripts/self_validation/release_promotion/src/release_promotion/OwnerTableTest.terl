@@ -111,13 +111,13 @@ optional_formats(root: String): Bool ->
 double(value: String, count: Int): String ->
     if {
         count == 0 -> value;
-        true -> double(String.append(value, value), count - 1)
+        _ -> double(String.append(value, value), count - 1)
     }.
 
 columns(count: Int, values: List[String]): String ->
     if {
         count == 0 -> String.join(values, "\t");
-        true -> columns(count - 1, [Int.to_string(count) | values])
+        _ -> columns(count - 1, [Int.to_string(count) | values])
     }.
 
 bounds(root: String): Bool ->
@@ -200,7 +200,7 @@ let _printed =
             "[owner table test] ",
             if {
                 valid -> "passed";
-                true -> "failed"
+                _ -> "failed"
             },
         ),
     );

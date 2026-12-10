@@ -59,7 +59,7 @@ pub run(
         Ok(output) ->
             if {
                 output.status == 0 -> Ok(String.trim(output.stdout));
-                true -> Err(output.stderr)
+                _ -> Err(output.stderr)
             }
     }.
 
@@ -69,7 +69,7 @@ setting(env: List[EnvironmentEntry], key: String): Option[String] ->
         [entry | rest] ->
             if {
                 entry.key == key -> Some(entry.value);
-                true -> setting(rest, key)
+                _ -> setting(rest, key)
             }
     }.
 
@@ -94,7 +94,7 @@ config(path: String, rows: Json): Result[Json, String] ->
                                 .put("absent", Json.bool(true)),
                         ),
                 );
-                true -> Err(reason.message)
+                _ -> Err(reason.message)
             }
     }.
 
@@ -174,7 +174,7 @@ relative_paths(
                     rest,
                     [path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size()) | result],
                 );
-                true -> Err("toolchain inventory escaped its root")
+                _ -> Err("toolchain inventory escaped its root")
             }
     }.
 

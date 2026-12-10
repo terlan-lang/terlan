@@ -24,7 +24,7 @@ smaller(current: Option[Int], value: Int): Option[Int] ->
         Some(existing) ->
             if {
                 value < existing -> Some(value);
-                true -> current
+                _ -> current
             }
     }.
 
@@ -35,7 +35,7 @@ root_id_at(byte_offset: Int, values: List[InferredTypeFact], current: Option[Int
             let next =
                 if {
                     value.byte_offset == byte_offset and value.node_id >= 0 -> smaller(current, value.node_id);
-                    true -> current
+                    _ -> current
                 };
             root_id_at(byte_offset, rest, next)
     }.
@@ -53,7 +53,7 @@ rebase_at(values: List[InferredTypeFact], start: Int, end: Int): List[InferredTy
             if {
                 value.node_id >= start and value.node_id < end -> [InferredTypeFact(value.node_id - start, value.type_name, value.byte_offset) | rebase_at(rest, start, end)];
                 value.node_id < 0 -> [value | rebase_at(rest, start, end)];
-                true -> rebase_at(rest, start, end)
+                _ -> rebase_at(rest, start, end)
             }
     }.
 

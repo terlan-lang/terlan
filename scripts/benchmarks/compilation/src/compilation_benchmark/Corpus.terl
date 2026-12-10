@@ -15,12 +15,12 @@ save(path: String, text: String): Bool ->
 functions(index: Int, count: Int, accumulated: String, records: Bool): String ->
     if {
         index == count -> accumulated;
-        true -> let name = Int.to_string(index);
+        _ -> let name = Int.to_string(index);
         let body =
             if {
                 index == 0 and records -> "let item = Row(value = seed(value)); identity(item).value";
                 index == 0 -> "seed(value)";
-                true -> String.concat(["f", Int.to_string(index - 1), "(value) + 1"])
+                _ -> String.concat(["f", Int.to_string(index - 1), "(value) + 1"])
             };
         functions(
             index + 1,
@@ -33,7 +33,7 @@ functions(index: Int, count: Int, accumulated: String, records: Bool): String ->
 modules(root: String, index: Int, count: Int, width: Int, records: Bool): Bool ->
     if {
         index == count -> true;
-        true -> let name = Int.to_string(index);
+        _ -> let name = Int.to_string(index);
         let text =
             String.concat(
                 [
@@ -42,7 +42,7 @@ modules(root: String, index: Int, count: Int, width: Int, records: Bool): Bool -
                     ".\nimport app.Shared.{seed}.\n",
                     if {
                         records -> "import app.Shared.{identity}.\npub struct Row { value: Int }.\n";
-                        true -> ""
+                        _ -> ""
                     },
                     functions(0, width, "", records),
                 ],
@@ -54,7 +54,7 @@ modules(root: String, index: Int, count: Int, width: Int, records: Bool): Bool -
 imports(index: Int, count: Int, width: Int, accumulated: String): String ->
     if {
         index == count -> accumulated;
-        true -> let name = Int.to_string(index);
+        _ -> let name = Int.to_string(index);
         imports(
             index + 1,
             count,
@@ -77,7 +77,7 @@ imports(index: Int, count: Int, width: Int, accumulated: String): String ->
 calls(index: Int, count: Int, accumulated: String): String ->
     if {
         index == count -> accumulated;
-        true -> calls(index + 1, count, String.concat([accumulated, " + m", Int.to_string(index), "(0)"]))
+        _ -> calls(index + 1, count, String.concat([accumulated, " + m", Int.to_string(index), "(0)"]))
     }.
 
 pub generate(root: String, count: Int, width: Int, records: Bool): Bool ->
@@ -108,11 +108,11 @@ pub shared(changed: Bool, expanded: Bool): String ->
             "module app.Shared.\npub identity[T](value: T): T -> value.\n",
             if {
                 changed -> "pub seed(value: Int): Int -> value + 2.\n";
-                true -> "pub seed(value: Int): Int -> value + 1.\n"
+                _ -> "pub seed(value: Int): Int -> value + 1.\n"
             },
             if {
                 expanded -> "pub added(value: Int): Int -> value + 3.\n";
-                true -> ""
+                _ -> ""
             },
         ],
     ).

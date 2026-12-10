@@ -24,7 +24,7 @@ pub valid_job(kind: String, key: String): Bool ->
     if {
         kind == "parity" -> ProductionAuthorityCatalog.gate_key(key);
         kind == "identity" -> ProductionAuthorityCatalog.identity_key(key);
-        true -> false
+        _ -> false
     }.
 
 parity_job(
@@ -37,7 +37,7 @@ parity_job(
 ): Bool ->
     if {
         not valid_job("parity", key) or contains(key, seen) -> false;
-        true -> case ProductionGateMarker.run(reference, candidate, marker) {
+        _ -> case ProductionGateMarker.run(reference, candidate, marker) {
             false -> false;
             true -> run_rows(rest, [key | seen])
         }
@@ -52,7 +52,7 @@ identity_job(
 ): Bool ->
     if {
         not valid_job("identity", key) or contains(key, seen) -> false;
-        true -> case ProductionArtifactIdentity.write(artifact, output) {
+        _ -> case ProductionArtifactIdentity.write(artifact, output) {
             false -> false;
             true -> run_rows(rest, [key | seen])
         }
@@ -73,7 +73,7 @@ run_rows(lines: List[String], seen: List[String]): Bool ->
             let normalized = String.trim(line);
             if {
                 normalized == "" -> run_rows(rest, seen);
-                true -> run_row(rest, seen, normalized)
+                _ -> run_row(rest, seen, normalized)
             }
     }.
 
@@ -82,7 +82,7 @@ run_source(source: String): Bool ->
         [header | rest] ->
             if {
                 String.trim(header) == "schema\tterlan.self-host.production-evidence-plan/v2" -> run_rows(rest, []);
-                true -> false
+                _ -> false
             };
         _ -> false
     }.

@@ -21,7 +21,7 @@ choose_kind(
 ): ProjectionTokenKind ->
     if {
         condition -> selected;
-        true -> fallback
+        _ -> fallback
     }.
 
 struct KindCandidate {
@@ -41,7 +41,7 @@ first_kind(values: List[KindCandidate]): ProjectionTokenKind ->
         [value | rest] ->
             if {
                 value.matches -> value.value;
-                true -> first_kind(rest)
+                _ -> first_kind(rest)
             }
     }.
 
@@ -120,7 +120,7 @@ pub adapt(values: List[CanonicalToken]): List[ProjectionToken] ->
 concrete_terminal(value: CanonicalToken): String ->
     if {
         value.text == "_" -> "_";
-        true -> value.terminal
+        _ -> value.terminal
     }.
 
 /**
@@ -137,7 +137,7 @@ concrete_tokens_at(
             if {
                 terminal_is(value, "eof", "EOF")
                     or value.text == "" and value.start_byte == value.end_byte -> concrete_tokens_at(rest, output);
-                true -> concrete_tokens_at(
+                _ -> concrete_tokens_at(
                     rest,
                     [ProjectedCanonicalToken(concrete_terminal(value), value.text, value.start_byte, value.end_byte) | output],
                 )
@@ -196,7 +196,7 @@ next_nontrivia(values: List[ProjectionToken]): Option[ProjectionToken] ->
         [value | rest] ->
             if {
                 value.kind == CommentProjection or value.kind == DocProjection -> next_nontrivia(rest);
-                true -> some_projection_token(value)
+                _ -> some_projection_token(value)
             }
     }.
 
@@ -218,7 +218,7 @@ raw_marks(
 ): List[ProjectionMark] ->
     if {
         raw_candidate(value, rest) -> prepend(Projection.expression_raw_macro(values), output);
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -229,7 +229,7 @@ native_marks(
 ): List[ProjectionMark] ->
     if {
         value.text == "native" -> prepend(Projection.native_raw_declaration(values), output);
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -240,7 +240,7 @@ config_marks(
 ): List[ProjectionMark] ->
     if {
         value.text == "target" -> prepend(Projection.config_raw_declaration(values), output);
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -252,7 +252,7 @@ constraint_marks(
 ): List[ProjectionMark] ->
     if {
         value.kind == LtProjection -> prepend(Projection.head_constraint_list(previous, values), output);
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -264,7 +264,7 @@ lambda_mark(
 ): Option[ProjectionMark] ->
     if {
         value.kind == LParenProjection -> Projection.lambda_opening(previous, values, arrows);
-        true -> none_projection_mark()
+        _ -> none_projection_mark()
     }.
 
 @pure
@@ -290,7 +290,7 @@ clause_marks(
 ): List[ProjectionMark] ->
     if {
         value.kind == IfProjection or value.text == "case" -> prepend_all(Projection.if_clause_semicolons(values), output);
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -322,7 +322,7 @@ collect_at(
         [value | rest] ->
             if {
                 value.kind == CommentProjection or value.kind == DocProjection -> collect_at(rest, previous, arrows, output);
-                true -> collect_value(values, value, rest, previous, arrows, output)
+                _ -> collect_value(values, value, rest, previous, arrows, output)
             }
     }.
 
@@ -349,63 +349,63 @@ pub project(values: List[CanonicalToken]): ProjectionOutput ->
 terminal(class: ProjectionClass): String ->
     if {
         class == FunctionBodyArrowProjection -> "function-body-arrow";
-        true -> terminal_head(class)
+        _ -> terminal_head(class)
     }.
 
 @pure
 terminal_head(class: ProjectionClass): String ->
     if {
         class == HeadConstraintListProjection -> "head-constraints";
-        true -> terminal_lambda(class)
+        _ -> terminal_lambda(class)
     }.
 
 @pure
 terminal_lambda(class: ProjectionClass): String ->
     if {
         class == LambdaOpeningProjection -> "lambda-(";
-        true -> terminal_typed(class)
+        _ -> terminal_typed(class)
     }.
 
 @pure
 terminal_typed(class: ProjectionClass): String ->
     if {
         class == TypedLambdaPatternProjection -> "typed-lambda-pattern";
-        true -> terminal_sequence(class)
+        _ -> terminal_sequence(class)
     }.
 
 @pure
 terminal_sequence(class: ProjectionClass): String ->
     if {
         class == LambdaSequenceSemicolonProjection -> "lambda-sequence-semicolon";
-        true -> terminal_clause(class)
+        _ -> terminal_clause(class)
     }.
 
 @pure
 terminal_clause(class: ProjectionClass): String ->
     if {
         class == IfClauseSemicolonProjection -> "if-clause-semicolon";
-        true -> terminal_cast(class)
+        _ -> terminal_cast(class)
     }.
 
 @pure
 terminal_cast(class: ProjectionClass): String ->
     if {
         class == CastTypeLBracketProjection -> "cast-type-[";
-        true -> terminal_raw(class)
+        _ -> terminal_raw(class)
     }.
 
 @pure
 terminal_raw(class: ProjectionClass): String ->
     if {
         class == ExpressionRawMacroProjection -> "expression-raw-macro";
-        true -> terminal_native(class)
+        _ -> terminal_native(class)
     }.
 
 @pure
 terminal_native(class: ProjectionClass): String ->
     if {
         class == NativeRawDeclarationProjection -> "native-raw-declaration";
-        true -> "config-raw-declaration"
+        _ -> "config-raw-declaration"
     }.
 
 @pure
@@ -416,7 +416,7 @@ insert_mark(value: ProjectionMark, values: List[ProjectionMark]): List[Projectio
             if {
                 value.start_byte < head.start_byte
                     or value.start_byte == head.start_byte and value.end_byte > head.end_byte -> [value | values];
-                true -> [head | insert_mark(value, rest)]
+                _ -> [head | insert_mark(value, rest)]
             }
     }.
 
@@ -449,7 +449,7 @@ preferred_existing(
 ): Option[ProjectionMark] ->
     if {
         existing.end_byte >= value.end_byte -> current;
-        true -> some_projection_mark(value)
+        _ -> some_projection_mark(value)
     }.
 
 @pure
@@ -469,7 +469,7 @@ select_at_or_after(
 ): MarkSelection ->
     if {
         value.start_byte == start_byte -> select_marks(rest, start_byte, preferred_mark(current, value));
-        true -> MarkSelection(mark = current, rest = values)
+        _ -> MarkSelection(mark = current, rest = values)
     }.
 
 @pure
@@ -482,7 +482,7 @@ select_value(
 ): MarkSelection ->
     if {
         value.start_byte < start_byte -> select_marks(rest, start_byte, current);
-        true -> select_at_or_after(values, value, rest, start_byte, current)
+        _ -> select_at_or_after(values, value, rest, start_byte, current)
     }.
 
 @pure
@@ -560,7 +560,7 @@ rewrite_at(
         [value | rest] ->
             if {
                 value.start_byte < skip_until -> rewrite_at(source, rest, marks, skip_until, output);
-                true -> rewrite_value(source, value, rest, marks, skip_until, output)
+                _ -> rewrite_value(source, value, rest, marks, skip_until, output)
             }
     }.
 

@@ -24,7 +24,7 @@ manifest_fixture(source: String, include_second: Bool, expected: Bool): Bool ->
 (let second =
     if {
         include_second -> File.write_text(root + "/docs/b.md", "b") == Ok(Unit);
-        true -> true
+        _ -> true
     };
 let accepted = ReleasePayload.publishable_docs_valid(root);
 let cleaned = Directory.remove_all(root) == Ok(Unit);

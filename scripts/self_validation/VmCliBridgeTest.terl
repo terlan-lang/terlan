@@ -16,13 +16,13 @@ import type std.core.Option.
 child(parent: String, name: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, name);
-        true -> String.append(parent, String.append("/", name))
+        _ -> String.append(parent, String.append("/", name))
     }.
 
 report(label: String, passed: Bool): Bool ->
     if {
         passed -> true;
-        true -> let _reported = eprintln(String.append("[vm-cli-bridge] failed: ", label));
+        _ -> let _reported = eprintln(String.append("[vm-cli-bridge] failed: ", label));
         false
     }.
 
@@ -45,7 +45,7 @@ run_output(program: String, arguments: List[String], root: String): Option[Strin
         Ok(output) ->
             if {
                 output.status == 0 -> Some(String.trim(output.stdout));
-                true -> let _reported =
+                _ -> let _reported =
                     eprintln(
                         String.append(
                             "[vm-cli-bridge] child failed: ",
@@ -173,12 +173,12 @@ pub compiler_bridge_covers_output_intrinsics_and_runtime(): Bool ->
     let intrinsic =
         if {
             bridge -> report("scalar intrinsic execution", intrinsic_output_holds(root));
-            true -> false
+            _ -> false
         };
     let runtime =
         if {
             intrinsic -> report("runtime intrinsic execution", runtime_output_holds(root));
-            true -> false
+            _ -> false
         };
     let _bridge = Directory.remove_all("/tmp/terlan_vm_compiler_bridge_check");
     let _intrinsic = Directory.remove_all("/tmp/terlan_vm_intrinsic_bridge_check");

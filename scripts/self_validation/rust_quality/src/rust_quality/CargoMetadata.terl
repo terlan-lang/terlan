@@ -91,9 +91,9 @@ workspace_packages_at(
     if {
         index == count -> if {
             List.length(seen) == List.length(members) -> Some(output);
-            true -> None
+            _ -> None
         };
-        true -> when {
+        _ -> when {
             Ok(package) <- packages.at(index);
             Ok(id_value) <- package.get("id");
             Ok(id) <- id_value.as_string();
@@ -104,7 +104,7 @@ workspace_packages_at(
         if {
             not contains(members, id) -> workspace_packages_at(packages, index + 1, count, members, seen, output);
             contains(seen, id) -> None;
-            true -> workspace_packages_at(
+            _ -> workspace_packages_at(
                 packages,
                 index + 1,
                 count,
@@ -130,7 +130,7 @@ pub insert_sorted_unique(value: String, values: List[String]): List[String] ->
             if {
                 value == current -> values;
                 compare(value, current) == Lt -> [value | values];
-                true -> [current | insert_sorted_unique(value, rest)]
+                _ -> [current | insert_sorted_unique(value, rest)]
             }
     }.
 
@@ -148,7 +148,7 @@ sort_unique_at(values: List[String], output: List[String]): List[String] ->
 string_array_at(value: Json, index: Int, output: List[String]): Option[List[String]] ->
     if {
         index < 0 -> Some(output);
-        true -> when {
+        _ -> when {
             Ok(item) <- Json.at(value, index);
             Ok(text) <- Json.as_string(item)
         } else {
@@ -176,7 +176,7 @@ package_name(id: String, packages: List[PackageName]): Option[String] ->
         [package | rest] ->
             if {
                 package.id == id -> Some(package.name);
-                true -> package_name(id, rest)
+                _ -> package_name(id, rest)
             }
     }.
 
@@ -187,7 +187,7 @@ insert_package(package: PackageName, values: List[PackageName]): List[PackageNam
         [current | rest] ->
             if {
                 compare(package.name, current.name) == Lt -> [package | values];
-                true -> [current | insert_package(package, rest)]
+                _ -> [current | insert_package(package, rest)]
             }
     }.
 
@@ -202,7 +202,7 @@ package_page(
         Ok(rows) ->
             if {
                 List.length(rows) == 0 -> Some(output);
-                true -> package_rows(packages, members, rows, offset, output)
+                _ -> package_rows(packages, members, rows, offset, output)
             }
     }.
 
@@ -221,7 +221,7 @@ package_rows(
                     let next =
                         if {
                             contains(members, id) -> insert_package(PackageName(id = id, name = name), output);
-                            true -> output
+                            _ -> output
                         };
                     package_rows(packages, members, rest, offset + 1, next);
                 _ -> None
@@ -259,7 +259,7 @@ insert_node(node: GraphNode, values: List[GraphNode]): List[GraphNode] ->
         [current | rest] ->
             if {
                 compare(node.name, current.name) == Lt -> [node | values];
-                true -> [current | insert_node(node, rest)]
+                _ -> [current | insert_node(node, rest)]
             }
     }.
 
@@ -272,7 +272,7 @@ nodes_at(
 ): Option[List[GraphNode]] ->
     if {
         index == count -> Some(output);
-        true -> when {
+        _ -> when {
             Ok(node) <- Json.at(nodes, index);
             Ok(id_value) <- Json.get(node, "id");
             Ok(id) <- Json.as_string(id_value)
@@ -325,7 +325,7 @@ pub find_node(name: String, nodes: List[GraphNode]): Option[GraphNode] ->
         [node | rest] ->
             if {
                 node.name == name -> Some(node);
-                true -> find_node(name, rest)
+                _ -> find_node(name, rest)
             }
     }.
 

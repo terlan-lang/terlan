@@ -77,7 +77,7 @@ pub constructor BootstrapParity {
 add_difference(equal: Bool, message: String, values: List[String]): List[String] ->
     if {
         equal -> values;
-        true -> [message | values]
+        _ -> [message | values]
     }.
 
 @pure

@@ -15,7 +15,7 @@ import std.io.File.
 child(parent: String, relative: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.concat([parent, "/", relative])
+        _ -> String.concat([parent, "/", relative])
     }.
 
 text(root: String, relative: String): String ->

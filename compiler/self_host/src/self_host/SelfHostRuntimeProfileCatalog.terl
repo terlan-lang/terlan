@@ -83,7 +83,7 @@ write_source(
     if {
         not lexed.valid -> write_failure(diagnostics, "canonical lexer rejected runtime profile source");
         not frontend.valid -> write_failure(diagnostics, frontend.message);
-        true -> case backend.envelope {
+        _ -> case backend.envelope {
             None ->
                 write_failure(diagnostics, "typed Core was not produced for runtime profile source");
             Some(envelope) ->
@@ -114,7 +114,7 @@ run_lines(values: List[String], catalog: InterfaceCatalog): Bool ->
             let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") -> run_lines(rest, catalog);
-                true -> case String.split(normalized, "\t") {
+                _ -> case String.split(normalized, "\t") {
                     [source, output, diagnostics, marker] ->
                         let completed = write_unit(source, catalog, output, diagnostics, marker);
                         let remaining = run_lines(rest, catalog);
@@ -131,7 +131,7 @@ pub write_batch(interface_manifest: String, jobs_manifest: String): Bool ->
     let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
     if {
         not catalog.valid -> false;
-        true -> case File.read_text(jobs_manifest) {
+        _ -> case File.read_text(jobs_manifest) {
             Err(_) -> false;
             Ok(jobs) -> run_lines(String.split(jobs, "\n"), catalog)
         }

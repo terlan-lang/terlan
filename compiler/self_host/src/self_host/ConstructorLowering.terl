@@ -23,14 +23,14 @@ drop_terminal_empty(values: List[String]): List[String] ->
 clause_parameter_text(normalized: String, parameters_closed: Bool, colon: Int): String ->
     if {
         String.starts_with(normalized, "(") and parameters_closed -> normalized.utf8_slice(1, colon - 2);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 clause_return_type(normalized: String, colon: Int, arrow: Int): TypeParse ->
     if {
         colon >= 0 and arrow > colon -> TypeParser.parse(String.trim(normalized.utf8_slice(colon + 1, arrow - colon - 1)));
-        true -> TypeParser.parse("")
+        _ -> TypeParser.parse("")
     }.
 
 @pure
@@ -39,14 +39,14 @@ clause_body(normalized: String, arrow: Int): ExpressionParse ->
         arrow >= 0 -> ExpressionParser.parse(
             String.trim(normalized.utf8_slice(arrow + 2, normalized.byte_size() - arrow - 2)),
         );
-        true -> ExpressionParser.parse("")
+        _ -> ExpressionParser.parse("")
     }.
 
 @pure
 clause_message_after_return(body_valid: Bool, body_message: String): String ->
     if {
         not body_valid -> body_message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -58,7 +58,7 @@ clause_message_after_parameters(
 ): String ->
     if {
         not return_valid -> return_message;
-        true -> clause_message_after_return(body_valid, body_message)
+        _ -> clause_message_after_return(body_valid, body_message)
     }.
 
 @pure
@@ -71,7 +71,7 @@ clause_message_after_open(
 ): String ->
     if {
         not ParameterParser.all_valid(parameters) -> ParameterParser.first_error(parameters);
-        true -> clause_message_after_parameters(return_valid, return_message, body_valid, body_message)
+        _ -> clause_message_after_parameters(return_valid, return_message, body_valid, body_message)
     }.
 
 @pure
@@ -86,7 +86,7 @@ clause_message(
 ): String ->
     if {
         not opened or not parameters_closed -> "constructor parameter list is incomplete";
-        true -> clause_message_after_open(
+        _ -> clause_message_after_open(
             parameters,
             return_valid,
             return_message,
@@ -133,7 +133,7 @@ lower_clause(source: String): ConstructorClauseSyntax ->
     let parameters_closed =
         if {
             colon <= 0 -> false;
-            true -> normalized.utf8_byte_at(colon - 1) == 41
+            _ -> normalized.utf8_byte_at(colon - 1) == 41
         };
     let opened = String.starts_with(normalized, "(");
     let parameter_text = clause_parameter_text(normalized, parameters_closed, colon);
@@ -168,7 +168,7 @@ first_error(values: List[ConstructorClauseSyntax]): String ->
         [value | rest] ->
             if {
                 value.valid -> first_error(rest);
-                true -> value.message
+                _ -> value.message
             }
     }.
 
@@ -178,11 +178,11 @@ parameter_shape(value: ParameterSyntax): String ->
         [
             if {
                 value.is_mutable -> "mut:";
-                true -> "value:"
+                _ -> "value:"
             },
             if {
                 value.has_annotation -> value.annotation.syntax.text;
-                true -> ""
+                _ -> ""
             },
         ],
     ).
@@ -220,7 +220,7 @@ has_duplicate_clause_shape(values: List[ConstructorClauseSyntax], seen: List[Str
             let shape = clause_shape(value);
             if {
                 contains_shape(seen, shape) -> true;
-                true -> has_duplicate_clause_shape(rest, [shape | seen])
+                _ -> has_duplicate_clause_shape(rest, [shape | seen])
             }
     }.
 
@@ -228,14 +228,14 @@ has_duplicate_clause_shape(values: List[ConstructorClauseSyntax], seen: List[Str
 constructor_clause_text(source: DeclarationSyntax, open: Int, body_valid: Bool): String ->
     if {
         body_valid -> source.body.utf8_slice(open + 1, source.body.byte_size() - open - 3);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 constructor_clauses(clause_text: String, body_valid: Bool): List[ConstructorClauseSyntax] ->
     if {
         body_valid -> lower_clauses(drop_terminal_empty(Delimited.split_top_level(clause_text, 59)));
-        true -> List[ConstructorClauseSyntax]()
+        _ -> List[ConstructorClauseSyntax]()
     }.
 
 @pure
@@ -246,7 +246,7 @@ constructor_message_after_body(
     if {
         not clauses_valid(clauses) -> first_error(clauses);
         duplicate_clause -> "duplicate constructor clause shape";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -257,7 +257,7 @@ constructor_message_after_supported(
 ): String ->
     if {
         not body_valid -> "constructor body is incomplete";
-        true -> constructor_message_after_body(clauses, duplicate_clause)
+        _ -> constructor_message_after_body(clauses, duplicate_clause)
     }.
 
 @pure
@@ -269,7 +269,7 @@ constructor_message(
 ): String ->
     if {
         not supported -> "declaration is not a constructor";
-        true -> constructor_message_after_supported(body_valid, clauses, duplicate_clause)
+        _ -> constructor_message_after_supported(body_valid, clauses, duplicate_clause)
     }.
 
 @pure

@@ -43,7 +43,7 @@ if {
     actual == recorded -> Ok(document);
     remaining > 0 -> let _size = document.put("result_bytes", Json.int(actual));
     size(document, remaining - 1);
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.query.result",
             message = "Canonical byte accounting did not converge.",
@@ -108,7 +108,7 @@ payload_budget(request: Request, limits: Json): Result[Int, Failure] ->
 (let bytes = Json.to_string(envelope).byte_size();
 if {
     bytes < request.limits.max_bytes -> Ok(request.limits.max_bytes - bytes);
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.query.byte_limit",
             message = "Byte budget is smaller than the required result metadata and continuation envelope.",
@@ -130,7 +130,7 @@ scan(
     if {
         index == count -> Ok(Page(facts = facts, offset = index, work_used = used, truncated = false));
         used == request.limits.max_work -> Ok(Page(facts = facts, offset = index, work_used = used, truncated = true));
-        true -> when {
+        _ -> when {
             Ok(row) <- prepared.rows.at(index);
             Ok(projected) <- QueryProjection.project(selection, prepared, row)
         } else {
@@ -154,7 +154,7 @@ scan(
                 payload_bytes,
                 maximum_payload,
             );
-            true -> when {
+            _ -> when {
                 Ok(length) <- facts.length()
             } else {
                 _ ->
@@ -168,7 +168,7 @@ scan(
             (let next_bytes =
     payload_bytes + Json.to_string(projected).byte_size() + if {
     length > 0 -> 1;
-    true -> 0
+    _ -> 0
 };
 if {
     next_bytes > maximum_payload and length == 0 -> Err(
@@ -178,7 +178,7 @@ if {
         ),
     );
     next_bytes > maximum_payload -> Ok(Page(facts = facts, offset = index, work_used = used + 1, truncated = true));
-    true -> let _fact = facts.push(projected);
+    _ -> let _fact = facts.push(projected);
     scan(
         selection,
         prepared,
@@ -208,7 +208,7 @@ continuation(
             Err(reason) -> Err(reason)
         };
         (let _limit = limits.push(page_limit()); Ok(Json.string(id)));
-        true -> Ok(Json.null())
+        _ -> Ok(Json.null())
     }.
 
 /**
@@ -310,7 +310,7 @@ let _invalid =
                     "Some snapshot sources were rejected; available facts are conditional on the declared interface context.",
                 ),
             );
-        true -> limits
+        _ -> limits
     };
 (when {
     Ok(maximum_payload) <- payload_budget(request, limits)
@@ -353,7 +353,7 @@ let _invalid =
     if {
         prepared.status == "unavailable" -> "unavailable";
         page.truncated or invalid_context -> "partial";
-        true -> prepared.status
+        _ -> prepared.status
     };
 (when {
     Ok(document) <- result(request, page.facts, status, limits, cursor, page.work_used)

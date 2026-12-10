@@ -52,7 +52,7 @@ semantic_message(source: SemanticModule): String ->
     if {
         source.valid -> "";
         source.diagnostics == [] -> "semantic analysis failed";
-        true -> render_diagnostics(source.diagnostics)
+        _ -> render_diagnostics(source.diagnostics)
     }.
 
 /**

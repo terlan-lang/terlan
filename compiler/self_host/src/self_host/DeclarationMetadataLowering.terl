@@ -64,7 +64,7 @@ is_ordinary_trivia(line: String): Bool ->
 append_line(body: String, line: String): String ->
     if {
         body == "" -> line;
-        true -> String.append(body, String.append("\n", line))
+        _ -> String.append(body, String.append("\n", line))
     }.
 
 @pure
@@ -93,7 +93,7 @@ scan(lines: List[String], state: MetadataState): MetadataState ->
                     ),
                 );
                 state.leading and is_ordinary_trivia(normalized) -> scan(rest, state);
-                true -> scan(
+                _ -> scan(
                     rest,
                     MetadataState(
                         annotations = state.annotations,

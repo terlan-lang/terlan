@@ -138,7 +138,7 @@ chain(
                         ),
                     ],
                 );
-                true -> let remaining = chain(request.continuation_block, selected.suffix, terminator, rest);
+                _ -> let remaining = chain(request.continuation_block, selected.suffix, terminator, rest);
                 ActorCfgSplit(
                     remaining.valid,
                     [IrBlock(label, selected.prefix, IrTerminator("unreachable", List[String](), List[String]())) | remaining.blocks],
@@ -184,5 +184,5 @@ pub split(blocks: List[IrBlock], requests: List[ActorSplitRequest]): ActorCfgSpl
             result.anchors,
             ["one or more actor split requests reference an unknown source block"],
         );
-        true -> result
+        _ -> result
     }.

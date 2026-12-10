@@ -20,7 +20,7 @@ skip_space(value: String, index: Int): Int ->
     if {
         index < value.byte_size() and space(value.utf8_byte_at(index)) ->
             skip_space(value, index + 1);
-        true -> index
+        _ -> index
     }.
 
 @pure
@@ -28,7 +28,7 @@ identifier_end(value: String, index: Int): Int ->
     if {
         index < value.byte_size() and identifier_byte(value.utf8_byte_at(index)) ->
             identifier_end(value, index + 1);
-        true -> index
+        _ -> index
     }.
 
 @pure
@@ -60,7 +60,7 @@ matches_at(left: String, left_index: Int, right: String, right_index: Int): Bool
             ) and matches_at(left, le, right, re);
         left.utf8_byte_at(li) == right.utf8_byte_at(ri) ->
             matches_at(left, li + 1, right, ri + 1);
-        true -> false
+        _ -> false
     }.
 
 @pure

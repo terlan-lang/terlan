@@ -97,7 +97,7 @@ recorded(root: String, expected: String, completed: Int, reused: Int): Bool ->
     (let failures =
     if {
         expected == "failed" -> 1;
-        true -> 0
+        _ -> 0
     };
 outcome == expected
     and actual_completed == completed
@@ -292,7 +292,7 @@ let _printed =
                 mode,
                 if {
                     valid and removed -> ": passed";
-                    true -> ": failed"
+                    _ -> ": failed"
                 },
             ],
         ),
@@ -472,7 +472,7 @@ failed_native_owner(root: String, gap: Bool, corrupt: Bool): Bool ->
     (let failed =
     if {
         gap -> not PreparationOwner.run_locked(root, selected).valid;
-        true -> not PreparationGraph.run_locked(root, "fixture", [node("a", [])]).valid
+        _ -> not PreparationGraph.run_locked(root, "fixture", [node("a", [])]).valid
     };
 (when {
     true <- failed;
@@ -483,7 +483,7 @@ failed_native_owner(root: String, gap: Bool, corrupt: Bool): Bool ->
     true <-
         if {
             corrupt -> write(root, PreparationOwner.failed_activity_path(selected), "corrupt evidence");
-            true -> true
+            _ -> true
         }
 } else {
     _ -> false
@@ -494,7 +494,7 @@ not resumed.valid
     root,
     if {
         corrupt -> "a\n";
-        true -> "a\na\n"
+        _ -> "a\na\n"
     },
 )
     and native_count(root, 1)

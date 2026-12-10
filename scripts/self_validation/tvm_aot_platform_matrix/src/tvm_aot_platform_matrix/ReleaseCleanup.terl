@@ -30,7 +30,7 @@ wait(): Bool ->
                         "Start-Sleep -Milliseconds 500",
                     ],
                 );
-            true -> Process.command("sleep").with_arguments(["0.5"])
+            _ -> Process.command("sleep").with_arguments(["0.5"])
         };
     case Process.run(command.with_timeout_ms(10_000).with_output_limit_bytes(4_096)) {
         Ok(output) -> output.status == 0;
@@ -47,7 +47,7 @@ pub remove(path: String, retries: Int): Result[Unit, DirectoryError] ->
             if {
                 retries <= 0 -> Err(error);
                 not wait() -> Err(error);
-                true -> remove(path, retries - 1)
+                _ -> remove(path, retries - 1)
             }
     }.
 
@@ -61,7 +61,7 @@ pub cleanup(path: String, valid: Bool): Bool ->
     let retries =
         if {
             host.operating_system == "windows" -> 10;
-            true -> 0
+            _ -> 0
         };
     case remove(path, retries) {
         Ok(Unit) -> valid;

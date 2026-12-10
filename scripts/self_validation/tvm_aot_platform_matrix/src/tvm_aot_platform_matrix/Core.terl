@@ -78,7 +78,7 @@ pub child(parent: String, name: String): String ->
     if {
         parent == "." -> name;
         String.ends_with(parent, "/") -> String.append(parent, name);
-        true -> String.append(parent, String.append("/", name))
+        _ -> String.append(parent, String.append("/", name))
     }.
 
 failure(code: String, message: String): Bool ->
@@ -275,7 +275,7 @@ target_by_id(values: List[Target], id: String): Option[Target] ->
         [target | rest] ->
             if {
                 target.id == id -> Some(target);
-                true -> target_by_id(rest, id)
+                _ -> target_by_id(rest, id)
             }
     }.
 
@@ -284,13 +284,13 @@ pub normalized_host_id(): String ->
     let os =
         if {
             host.operating_system == "darwin" -> "macos";
-            true -> host.operating_system
+            _ -> host.operating_system
         };
     let arch =
         if {
             host.architecture == "amd64" -> "x86_64";
             host.architecture == "arm64" -> "aarch64";
-            true -> host.architecture
+            _ -> host.architecture
         };
     String.append(os, String.append("-", arch)).
 
@@ -305,7 +305,7 @@ pub host_target(): Option[Target] ->
                 Some(expected) ->
                     if {
                         expected == id -> Some(target);
-                        true -> let _failed =
+                        _ -> let _failed =
                             failure(
                                 "host",
                                 String.append(
@@ -351,7 +351,7 @@ pub provenance(source_revision: String, input: ProvenanceInput): Option[Json] ->
             or input.commit_sha == "" -> json_failure("provenance", "GitHub Actions provenance is incomplete");
         input.repository != official_repository() -> json_failure("provenance", "evidence must execute in the official repository");
         not String.starts_with(input.commit_sha, source_revision) -> json_failure("provenance", "source revision does not match the CI commit");
-        true -> when {
+        _ -> when {
             Some(run_id) <- Int.from_string(input.run_id);
             Some(run_attempt) <- Int.from_string(input.run_attempt)
         } else {
@@ -398,7 +398,7 @@ run_command(
             if {
                 output.status == 0 -> let _finished = println(String.append("[aot-platform] completed ", stage));
                 Some(output);
-                true -> output_failure(
+                _ -> output_failure(
                     "process",
                     String.concat([program, " failed:\n", output.stdout, output.stderr]),
                 )
@@ -411,7 +411,7 @@ release_vm(root: String): String ->
         root,
         if {
             platform.operating_system == "windows" -> "target/release/terlan-vm.exe";
-            true -> "target/release/terlan-vm"
+            _ -> "target/release/terlan-vm"
         },
     ).
 
@@ -469,7 +469,7 @@ target_metadata_valid(release: Json, native: Json, target: Target): Bool ->
             or calling_convention != target.calling_convention -> failure("target", "release native ABI drifted");
         debug_count < 2 -> failure("target", "release image omitted debug records");
         continuation_count == 0 -> failure("target", "release image omitted continuation identities");
-        true -> true
+        _ -> true
     }.
 
 pub put_target_identity(report: Json, target: Target): Json ->
@@ -534,7 +534,7 @@ target_report(release: Json, target: Target): Option[Json] ->
     };
     if {
         not target_metadata_valid(release, native, target) -> None;
-        true -> let identity = put_target_identity(Json.object(), target);
+        _ -> let identity = put_target_identity(Json.object(), target);
         let artifact =
             put_target_artifact(
                 identity,
@@ -576,7 +576,7 @@ finish_target(root: String, target: Target): Bool ->
         Ok(_unit) ->
             if {
                 not write_json(target_report_path(root, target), report) -> false;
-                true -> let _printed = println(String.append("TVM AOT platform target passed: ", target.id));
+                _ -> let _printed = println(String.append("TVM AOT platform target passed: ", target.id));
                 true
             }
     }.
@@ -598,7 +598,7 @@ validate_target(root: String, target: Target): Bool ->
         not run_release_tool(root, "package") -> false;
         not run_release_tool(root, "smoke") -> false;
         not run_release_tool(root, "installer-smoke") -> false;
-        true -> finish_target(root, target)
+        _ -> finish_target(root, target)
     }.
 
 pub run_target(): Bool ->
@@ -615,7 +615,7 @@ pub run_target(): Bool ->
     ["terlc", "terlan-vm", "terlan-native-worker"],
 ) -> false;
                 not run_release_component(root, "release editor build", "editor-lsp", ["terlan-lsp"]) -> false;
-                true -> validate_target(root, target)
+                _ -> validate_target(root, target)
             }
     }.
 
@@ -682,7 +682,7 @@ pub workflow_text_valid(workflow: String): Bool ->
         not normalized_workflow.contains("make tvm-aot-platform-target-check")
             and not normalized_workflow
     .contains("target/self-validation/tvm-aot-platform-matrix/vm/scripts_TvmAotPlatformMatrix.tvm") -> false;
-        true -> fragments_present(
+        _ -> fragments_present(
             normalized_workflow,
             [
                 "TERLAN_MATRIX_TARGET: \${{ matrix.target }}",
@@ -1112,7 +1112,7 @@ pub workflow_contract(): Bool ->
         release.contains("self-hosted") -> failure("workflow", "release validation must use hosted runners only");
         release.contains("run: make vm-multicore-performance-check") -> failure("workflow", "host-sensitive performance must remain diagnostic-only");
         not evidence_present(release, release_evidence()) -> failure("workflow", "release evidence retention is incomplete");
-        true -> true
+        _ -> true
     }.
 
 pub hosted_release_graph_valid(makefile: String): Bool ->
@@ -1173,7 +1173,7 @@ pub report_valid(report: Json, target: Target): Bool ->
         calling_convention != target.calling_convention -> false;
         not is_sha256(descriptor) or not is_sha256(image) -> false;
         continuation_count == 0 or debug_count < 2 -> false;
-        true -> json_equals(checks, string_array(required_checks()))
+        _ -> json_equals(checks, string_array(required_checks()))
     }.
 
 report_id_exists(reports: List[Report], id: String): Bool ->
@@ -1199,7 +1199,7 @@ load_reports(paths: List[String], reversed: List[Report]): Option[List[Report]] 
                         Some(schema) ->
                             if {
                                 schema != target_schema() -> load_reports(rest, reversed);
-                                true -> case json_string(value, "target_id") {
+                                _ -> case json_string(value, "target_id") {
                                     None ->
                                         reports_failure(
                                             "aggregate",
@@ -1214,7 +1214,7 @@ load_reports(paths: List[String], reversed: List[Report]): Option[List[Report]] 
                                                     String.append(id, "`"),
                                                 ),
                                             );
-                                            true -> load_reports(
+                                            _ -> load_reports(
                                                 rest,
                                                 [Report(target_id = id, value = value) | reversed],
                                             )
@@ -1232,7 +1232,7 @@ find_report(reports: List[Report], id: String): Option[Json] ->
         [report | rest] ->
             if {
                 report.target_id == id -> Some(report.value);
-                true -> find_report(rest, id)
+                _ -> find_report(rest, id)
             }
     }.
 
@@ -1263,7 +1263,7 @@ common_provenance(report: Json, reference: Json): Bool ->
         run_id != reference_run -> false;
         commit != reference_commit or version != reference_version -> false;
         revision != reference_revision -> false;
-        true -> String.starts_with(commit, revision)
+        _ -> String.starts_with(commit, revision)
     }.
 
 append_valid_targets(
@@ -1297,7 +1297,7 @@ append_valid_targets(
                             "aggregate",
                             "platform attestations do not describe one CI workflow run",
                         );
-                        true -> append_valid_targets(rest, reports, reference, array.push(report))
+                        _ -> append_valid_targets(rest, reports, reference, array.push(report))
                     }
             }
     }.
@@ -1305,7 +1305,7 @@ append_valid_targets(
 pub build_matrix(reports: List[Report]): Option[Json] ->
     if {
         length(reports) != 6 -> json_failure("aggregate", "platform attestation count is not six");
-        true -> case reports {
+        _ -> case reports {
             [] -> json_failure("aggregate", "platform attestations are empty");
             [first | _rest] ->
                 let reference = first.value;
@@ -1350,7 +1350,7 @@ matrix_reports_at(
 ): Option[List[Report]] ->
     if {
         index >= count -> Some(reports);
-        true -> when {
+        _ -> when {
             Ok(value) <- values.at(index);
             Some(target_id) <- json_string(value, "target_id");
             Some(result) <- matrix_reports_at(values, index + 1, count, [report(target_id, value) | reports])
@@ -1389,7 +1389,7 @@ pub verify_hosted_matrix(path: String, revision: String): Bool ->
                     "hosted_release",
                     "hosted platform matrix is invalid or belongs to another candidate",
                 );
-                true -> let _printed =
+                _ -> let _printed =
                     println(
                         String.append("TVM AOT hosted publication evidence verified: ", revision),
                     );
@@ -1409,6 +1409,6 @@ pub aggregate(report_root: String): Bool ->
     };
     if {
         not write_json(child(root, "target/quality/tvm-aot-platform-matrix-report.json"), matrix) -> false;
-        true -> let _printed = println("TVM AOT platform matrix passed: 6 executable targets");
+        _ -> let _printed = println("TVM AOT platform matrix passed: 6 executable targets");
         true
     }.

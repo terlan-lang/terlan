@@ -50,7 +50,7 @@ declaration_bodies(span: SyntaxSpan, values: List[ProjectedBody]): List[Projecte
         [value | rest] ->
             if {
                 same_span(span, value.span) -> [value | declaration_bodies(span, rest)];
-                true -> declaration_bodies(span, rest)
+                _ -> declaration_bodies(span, rest)
             }
     }.
 

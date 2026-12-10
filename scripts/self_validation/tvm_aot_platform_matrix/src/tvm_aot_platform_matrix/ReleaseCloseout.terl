@@ -94,7 +94,7 @@ command_output(root: String, program: String, arguments: List[String]): Option[S
         Ok(output) ->
             if {
                 output.status == 0 -> Some(String.trim(output.stdout));
-                true -> none_string_with_failure(
+                _ -> none_string_with_failure(
                     String.concat([program, " failed:\n", output.stdout, output.stderr]),
                 )
             }
@@ -118,7 +118,7 @@ pub list_equal(left: List[String], right: List[String]): Bool ->
 without_continuation(value: String): String ->
     if {
         String.ends_with(value, "\\") -> String.trim(String.utf8_slice(value, 0, String.byte_size(value) - 1));
-        true -> String.trim(value)
+        _ -> String.trim(value)
     }.
 
 continued_values(lines: List[String], current: String): Option[List[String]] ->
@@ -127,9 +127,9 @@ continued_values(lines: List[String], current: String): Option[List[String]] ->
     if {
         not continued -> if {
             value == "" -> Some([]);
-            true -> Some([value])
+            _ -> Some([value])
         };
-        true -> when {
+        _ -> when {
             [next | rest] <- lines;
             Some(values) <- continued_values(rest, next)
         } else {
@@ -137,7 +137,7 @@ continued_values(lines: List[String], current: String): Option[List[String]] ->
         };
         if {
             value == "" -> Some(values);
-            true -> Some([value | values])
+            _ -> Some([value | values])
         }
     }.
 
@@ -153,7 +153,7 @@ make_list_variable_at(lines: List[String], prefix: String): Option[List[String]]
                         String.byte_size(line) - String.byte_size(prefix),
                     );
                 continued_values(rest, current);
-                true -> make_list_variable_at(rest, prefix)
+                _ -> make_list_variable_at(rest, prefix)
             }
     }.
 
@@ -166,7 +166,7 @@ validate_makefile_contract(makefile: String): Bool ->
         not makefile.contains("AOT_RELEASE_LOCAL_GATES") -> failure("Makefile omits AOT_RELEASE_LOCAL_GATES");
         makefile.contains("ifeq ($(TERLAN_MULTICORE_CLOSEOUT_ALREADY_RUN),1)") -> failure("AOT closeout still permits an unchecked multicore gate skip");
         makefile.contains("ifeq ($(TERLAN_RUST_SUITE_ALREADY_RUN),1)") -> failure("AOT closeout still permits a skipped Rust suite");
-        true -> true
+        _ -> true
     }.
 
 empty_counts(): InventoryCounts ->
@@ -186,7 +186,7 @@ classification_name(value: String): String ->
         String.starts_with(trimmed, "`")
             and String.ends_with(trimmed, "`")
             and String.byte_size(trimmed) >= 2 -> String.utf8_slice(trimmed, 1, String.byte_size(trimmed) - 2);
-        true -> trimmed
+        _ -> trimmed
     }.
 
 count_classification(counts: InventoryCounts, classification: String): InventoryCounts ->
@@ -259,7 +259,7 @@ inventory_counts_at(lines: List[String], counts: InventoryCounts): InventoryCoun
         [line | rest] ->
             if {
                 not String.starts_with(line, "| `") -> inventory_counts_at(rest, counts);
-                true -> case String.split(line, "|") {
+                _ -> case String.split(line, "|") {
                     [_, _path, _surface, classification, _disposition, _] ->
                         inventory_counts_at(rest, count_classification(counts, classification));
                     _ ->
@@ -283,7 +283,7 @@ inventory_counts(markdown: String): Option[InventoryCounts] ->
         counts.rows == 0 -> None;
         counts.temporary_migration_support != 0 -> None;
         counts.deletion_debt != 0 -> None;
-        true -> Some(counts)
+        _ -> Some(counts)
     }.
 
 counts_json(counts: InventoryCounts): Json ->
@@ -308,7 +308,7 @@ validate_local_evidence(name: String, value: Json): Bool ->
     if {
         expected_schema == "" or actual_schema != expected_schema -> false;
         name == "managed_list" -> json_bool_equals(value, "correctness_verified", true);
-        true -> true
+        _ -> true
     }.
 
 json_bool_equals(value: Json, field: String, expected: Bool): Bool ->
@@ -337,7 +337,7 @@ validated_evidence(root: String, name: String, relative: String): Option[Json] -
     };
     if {
         validate_local_evidence(name, value) -> Some(entry);
-        true -> none_with_failure(String.append("invalid AOT evidence `", String.append(name, "`")))
+        _ -> none_with_failure(String.append("invalid AOT evidence `", String.append(name, "`")))
     }.
 
 target_ids(values: List[Target], result: Json): Json ->
@@ -362,7 +362,7 @@ host_contract(root: String, revision: String): Option[Json] ->
             if {
                 not report_valid(report, target) -> none_with_failure("host platform report is invalid");
                 not String.starts_with(revision, source_revision) -> none_with_failure("host platform report belongs to another revision");
-                true -> Some(
+                _ -> Some(
                     Json.object()
                         .put("supported_targets", target_ids(targets(), Json.array()))
                         .put(
@@ -389,7 +389,7 @@ sanitizer_evidence(root: String, revision: String): Option[Json] ->
                     ),
                 ),
         );
-        true -> when {
+        _ -> when {
             Some(report) <- load_json(path);
             Some(source_revision) <- json_string(report, "source_revision");
             Some(digest) <- file_digest(path)
@@ -399,7 +399,7 @@ sanitizer_evidence(root: String, revision: String): Option[Json] ->
         if {
             not validate_sanitizer_report(report, false) -> none_with_failure("ThreadSanitizer report is invalid");
             source_revision != revision -> none_with_failure("ThreadSanitizer report belongs to another revision");
-            true -> Some(
+            _ -> Some(
                 Json.object()
                     .put("mode", Json.string("instrumented"))
                     .put("path", Json.string(relative))
@@ -483,7 +483,7 @@ write_closeout(root: String, report: Json, revision: String): Bool ->
     let _directory = create_all(child(root, "target/quality"));
     if {
         not write_json(output, report) -> false;
-        true -> let _printed = println(String.append("TVM AOT local closeout passed: ", revision));
+        _ -> let _printed = println(String.append("TVM AOT local closeout passed: ", revision));
         true
     }.
 
@@ -553,7 +553,7 @@ pub verify_local(): Bool ->
     };
     if {
         not json_equals(actual, expected) -> failure("sealed AOT publication evidence is stale");
-        true -> let _printed = println("TVM AOT publication evidence verified");
+        _ -> let _printed = println("TVM AOT publication evidence verified");
         true
     }.
 
@@ -604,7 +604,7 @@ pub self_test(): Bool ->
                 not inventory_rejects(temporary) -> failure("closeout accepted temporary migration support");
                 not inventory_rejects(deletion) -> failure("closeout accepted deletion debt");
                 not inventory_rejects(unknown) -> failure("closeout accepted an unknown inventory class");
-                true -> let _printed = println("TVM AOT local release closeout self-test passed");
+                _ -> let _printed = println("TVM AOT local release closeout self-test passed");
                 true
             }
     }.

@@ -19,7 +19,7 @@ none_string(): Option[String] ->
 pub ensure_directory(path: String): Bool ->
     if {
         path == "" -> true;
-        true -> create_directory(path)
+        _ -> create_directory(path)
     }.
 
 create_directory(path: String): Bool ->
@@ -47,7 +47,7 @@ print_true(rendered: String): Bool ->
 write_or_print_path(path: String, rendered: String): Bool ->
     if {
         not ensure_directory(SelfHostPath.parent(path)) -> false;
-        true -> write_text_or_report(path, String.append(rendered, "\n"))
+        _ -> write_text_or_report(path, String.append(rendered, "\n"))
     }.
 
 pub write_exact_or_print(output: Option[String], rendered: String): Bool ->
@@ -59,7 +59,7 @@ pub write_exact_or_print(output: Option[String], rendered: String): Bool ->
 write_exact_or_print_path(path: String, rendered: String): Bool ->
     if {
         not ensure_directory(SelfHostPath.parent(path)) -> false;
-        true -> write_text_or_report(path, rendered)
+        _ -> write_text_or_report(path, rendered)
     }.
 
 write_text_or_report(path: String, rendered: String): Bool ->
@@ -100,79 +100,79 @@ frontend_source(mode: String, output: Option[String], source: String): Bool ->
 frontend_semantic_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "semantic" -> write_semantic(output, source);
-        true -> frontend_semantic_full_mode(mode, output, source)
+        _ -> frontend_semantic_full_mode(mode, output, source)
     }.
 
 frontend_semantic_full_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "semantic-full" -> write_semantic_full(output, source);
-        true -> frontend_signatures_mode(mode, output, source)
+        _ -> frontend_signatures_mode(mode, output, source)
     }.
 
 frontend_signatures_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "signatures" -> write_signatures(output, source);
-        true -> frontend_bodies_mode(mode, output, source)
+        _ -> frontend_bodies_mode(mode, output, source)
     }.
 
 frontend_bodies_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "bodies" -> write_bodies(output, source);
-        true -> frontend_diagnostics_mode(mode, output, source)
+        _ -> frontend_diagnostics_mode(mode, output, source)
     }.
 
 frontend_diagnostics_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "frontend-diagnostics" -> write_frontend_diagnostic(output, source);
-        true -> frontend_backend_mode(mode, output, source)
+        _ -> frontend_backend_mode(mode, output, source)
     }.
 
 frontend_backend_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "backend" -> write_backend(output, source);
-        true -> frontend_backend_diagnostics_mode(mode, output, source)
+        _ -> frontend_backend_diagnostics_mode(mode, output, source)
     }.
 
 frontend_backend_diagnostics_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "backend-diagnostics" -> write_backend_diagnostics(output, source);
-        true -> frontend_fragment_mode(mode, output, source)
+        _ -> frontend_fragment_mode(mode, output, source)
     }.
 
 frontend_fragment_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "expression" or mode == "pattern" or mode == "type" -> write_fragment(mode, output, source);
-        true -> frontend_tokens_mode(mode, output, source)
+        _ -> frontend_tokens_mode(mode, output, source)
     }.
 
 frontend_tokens_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "tokens" -> write_tokens(output, source);
-        true -> frontend_parser_mode(mode, output, source)
+        _ -> frontend_parser_mode(mode, output, source)
     }.
 
 frontend_parser_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "parser" -> write_parser(output, source);
-        true -> frontend_concrete_mode(mode, output, source)
+        _ -> frontend_concrete_mode(mode, output, source)
     }.
 
 frontend_concrete_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "concrete" -> write_concrete(output, source);
-        true -> frontend_errors_mode(mode, output, source)
+        _ -> frontend_errors_mode(mode, output, source)
     }.
 
 frontend_errors_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "errors" -> write_rendered(output, parser_error_option(source));
-        true -> frontend_parity_mode(mode, output, source)
+        _ -> frontend_parity_mode(mode, output, source)
     }.
 
 frontend_parity_mode(mode: String, output: Option[String], source: String): Bool ->
     if {
         mode == "parity" -> write_rendered(output, parity_option(source));
-        true -> report_false("self-host frontend evidence generation failed")
+        _ -> report_false("self-host frontend evidence generation failed")
     }.
 
 write_semantic(output: Option[String], source: String): Bool ->
@@ -233,7 +233,7 @@ write_concrete(output: Option[String], source: String): Bool ->
 frontend_diagnostic(valid: Bool, message: String): String ->
     if {
         valid -> "valid";
-        true -> message
+        _ -> message
     }.
 
 parser_error_option(source: String): Option[String] ->

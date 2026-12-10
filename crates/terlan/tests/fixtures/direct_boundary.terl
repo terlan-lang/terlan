@@ -115,16 +115,16 @@ pub composed_scheduling(class: SchedulingClass, value: Int): Int ->
 pub branch_yield_both(flag: Bool): Int ->
     if {
         flag -> (Process.yield_now(); 1);
-        true -> (Process.yield_now(); 2)
+        _ -> (Process.yield_now(); 2)
     }.
 
 pub nested_branch_yield(outer: Bool, inner: Bool): Int ->
     if {
         outer -> if {
             inner -> (Process.yield_now(); 11);
-            true -> 12
+            _ -> 12
         };
-        true -> 13
+        _ -> 13
     }.
 
 pub short_circuit_yield(left: Bool, right: Bool): Bool ->
@@ -134,13 +134,13 @@ pub yield_then_branch(flag: Bool): Int ->
     Process.yield_now();
     if {
     flag -> (Process.yield_now(); 21);
-    true -> 22
+    _ -> 22
 }.
 
 pub branch_capture_pair(flag: Bool, left: Int, right: Int): Int ->
     if {
         flag -> (Process.yield_now(); left + right);
-        true -> 0
+        _ -> 0
     }.
 
 pub branch_yield_only(flag: Bool): Int ->

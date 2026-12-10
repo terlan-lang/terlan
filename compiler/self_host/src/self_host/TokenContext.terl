@@ -37,7 +37,7 @@ next_significant(tokens: List[CanonicalToken]): Option[CanonicalToken] ->
         [token | rest] ->
             if {
                 is_trivia(token.category) -> next_significant(rest);
-                true -> some_token(token)
+                _ -> some_token(token)
             }
     }.
 
@@ -93,7 +93,7 @@ balanced_after_close_target(
 ): Bool ->
     if {
         token.terminal == closing -> balanced_followed_by(rest, opening, closing, depth - 1, expected);
-        true -> balanced_followed_by(rest, opening, closing, depth, expected)
+        _ -> balanced_followed_by(rest, opening, closing, depth, expected)
     }.
 
 @pure
@@ -107,7 +107,7 @@ balanced_after_open(
 ): Bool ->
     if {
         token.terminal == closing and depth == 1 -> next_is(next_significant(rest), expected);
-        true -> balanced_after_close_target(token, rest, opening, closing, depth, expected)
+        _ -> balanced_after_close_target(token, rest, opening, closing, depth, expected)
     }.
 
 @pure
@@ -121,7 +121,7 @@ balanced_after_trivia(
 ): Bool ->
     if {
         token.terminal == opening -> balanced_followed_by(rest, opening, closing, depth + 1, expected);
-        true -> balanced_after_open(token, rest, opening, closing, depth, expected)
+        _ -> balanced_after_open(token, rest, opening, closing, depth, expected)
     }.
 
 @pure
@@ -135,7 +135,7 @@ balanced_token(
 ): Bool ->
     if {
         is_trivia(token.category) -> balanced_followed_by(rest, opening, closing, depth, expected);
-        true -> balanced_after_trivia(token, rest, opening, closing, depth, expected)
+        _ -> balanced_after_trivia(token, rest, opening, closing, depth, expected)
     }.
 
 @pure
@@ -167,7 +167,7 @@ remote_call_tail(tokens: List[CanonicalToken], phase: Int): Bool ->
                 is_trivia(token.category) -> remote_call_tail(rest, phase);
                 phase == 0 and is_name(token.category) -> remote_call_tail(rest, 1);
                 phase == 1 and (token.terminal == "(" or token.terminal == "[") -> true;
-                true -> false
+                _ -> false
             }
     }.
 
@@ -231,7 +231,7 @@ contextualize_after_generic(
 ): CanonicalToken ->
     if {
         nominal_keyed_open(token, previous) -> with_terminal(token, "nominal-keyed-{");
-        true -> token
+        _ -> token
     }.
 
 @pure
@@ -242,7 +242,7 @@ contextualize_after_binary(
 ): CanonicalToken ->
     if {
         tight_bracket_followed_by(token, previous, rest, "(") -> with_terminal(token, "generic-call-[");
-        true -> contextualize_after_generic(token, previous)
+        _ -> contextualize_after_generic(token, previous)
     }.
 
 @pure
@@ -253,7 +253,7 @@ contextualize_after_lambda(
 ): CanonicalToken ->
     if {
         tight_bracket_followed_by(token, previous, rest, "{") -> with_terminal(token, "binary-layout-[");
-        true -> contextualize_after_binary(token, previous, rest)
+        _ -> contextualize_after_binary(token, previous, rest)
     }.
 
 @pure
@@ -264,7 +264,7 @@ contextualize_after_function_clause(
 ): CanonicalToken ->
     if {
         lambda_open(token, rest) -> with_terminal(token, "lambda-(");
-        true -> contextualize_after_lambda(token, previous, rest)
+        _ -> contextualize_after_lambda(token, previous, rest)
     }.
 
 @pure
@@ -275,7 +275,7 @@ contextualize_after_remote_call(
 ): CanonicalToken ->
     if {
         function_clause_open(token, previous, rest) -> with_terminal(token, "function-clause-(");
-        true -> contextualize_after_function_clause(token, previous, rest)
+        _ -> contextualize_after_function_clause(token, previous, rest)
     }.
 
 @pure
@@ -286,7 +286,7 @@ contextualize_after_negative_impl(
 ): CanonicalToken ->
     if {
         remote_call_colon(token, previous, rest) -> with_terminal(token, "remote-call-colon");
-        true -> contextualize_after_remote_call(token, previous, rest)
+        _ -> contextualize_after_remote_call(token, previous, rest)
     }.
 
 @pure
@@ -297,7 +297,7 @@ contextualize_after_markdown(
 ): CanonicalToken ->
     if {
         negative_impl(token, previous) -> with_terminal(token, "negative-impl-not");
-        true -> contextualize_after_negative_impl(token, previous, rest)
+        _ -> contextualize_after_negative_impl(token, previous, rest)
     }.
 
 @pure
@@ -309,7 +309,7 @@ contextualize_after_css(
 ): CanonicalToken ->
     if {
         asset_keyword(token, next, "markdown") -> with_terminal(token, "asset-markdown");
-        true -> contextualize_after_markdown(token, previous, rest)
+        _ -> contextualize_after_markdown(token, previous, rest)
     }.
 
 @pure
@@ -321,7 +321,7 @@ contextualize_after_file(
 ): CanonicalToken ->
     if {
         asset_keyword(token, next, "css") -> with_terminal(token, "asset-css");
-        true -> contextualize_after_css(token, previous, next, rest)
+        _ -> contextualize_after_css(token, previous, next, rest)
     }.
 
 @pure
@@ -333,7 +333,7 @@ contextualize_after_closing_semicolon(
 ): CanonicalToken ->
     if {
         asset_keyword(token, next, "file") -> with_terminal(token, "asset-file");
-        true -> contextualize_after_file(token, previous, next, rest)
+        _ -> contextualize_after_file(token, previous, next, rest)
     }.
 
 @pure
@@ -345,7 +345,7 @@ contextualize_after_tight_dot(
 ): CanonicalToken ->
     if {
         closing_semicolon(token, next) -> with_terminal(token, "closing-semicolon");
-        true -> contextualize_after_closing_semicolon(token, previous, next, rest)
+        _ -> contextualize_after_closing_semicolon(token, previous, next, rest)
     }.
 
 @pure
@@ -357,7 +357,7 @@ contextualize_after_selector_dot(
 ): CanonicalToken ->
     if {
         tight_dot(token, next) -> with_terminal(token, "tight-dot");
-        true -> contextualize_after_tight_dot(token, previous, next, rest)
+        _ -> contextualize_after_tight_dot(token, previous, next, rest)
     }.
 
 @pure
@@ -369,7 +369,7 @@ contextualize_after_placeholder(
 ): CanonicalToken ->
     if {
         token_before(token, next, "{") -> with_terminal(token, "selector-dot");
-        true -> contextualize_after_selector_dot(token, previous, next, rest)
+        _ -> contextualize_after_selector_dot(token, previous, next, rest)
     }.
 
 @pure
@@ -381,14 +381,14 @@ contextualize_after_raw(
 ): CanonicalToken ->
     if {
         token.text == "_" -> with_terminal(token, "placeholder");
-        true -> contextualize_after_placeholder(token, previous, next, rest)
+        _ -> contextualize_after_placeholder(token, previous, next, rest)
     }.
 
 @pure
 raw_quoted_text(token: CanonicalToken): Bool ->
     if {
         token.category == StringToken -> token.text.utf8_byte_at(0) == 39;
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -400,7 +400,7 @@ contextualize_one(
 ): CanonicalToken ->
     if {
         raw_quoted_text(token) -> with_terminal(token, "raw-quoted-text");
-        true -> contextualize_after_raw(token, previous, next, rest)
+        _ -> contextualize_after_raw(token, previous, next, rest)
     }.
 
 @pure
@@ -414,7 +414,7 @@ reverse_at[T](values: List[T], output: List[T]): List[T] ->
 next_previous(previous: Option[CanonicalToken], token: CanonicalToken): Option[CanonicalToken] ->
     if {
         is_trivia(token.category) -> previous;
-        true -> some_token(token)
+        _ -> some_token(token)
     }.
 
 @pure

@@ -110,7 +110,7 @@ field_module(values: List[ProjectedExpressionNode]): Option[String] ->
         [base | _] ->
             if {
                 module_name(base.text) -> some_string(base.text);
-                true -> none_string()
+                _ -> none_string()
             };
         [] -> none_string()
     }.
@@ -119,7 +119,7 @@ field_module(values: List[ProjectedExpressionNode]): Option[String] ->
 module_name(value: String): Bool ->
     if {
         value == "" -> false;
-        true -> let byte = value.utf8_byte_at(0);
+        _ -> let byte = value.utf8_byte_at(0);
         byte >= 65 and byte <= 90
     }.
 
@@ -127,7 +127,7 @@ module_name(value: String): Bool ->
 call_module(callee: ProjectedExpressionNode): Option[String] ->
     if {
         callee.kind == "field" -> field_module(callee.children);
-        true -> none_string()
+        _ -> none_string()
     }.
 
 @pure
@@ -137,7 +137,7 @@ call_use_module(callee: ProjectedExpressionNode): Option[String] ->
         None ->
             if {
                 callee.kind == "field" -> Some("$receiver");
-                true -> None
+                _ -> None
             }
     }.
 
@@ -171,7 +171,7 @@ pub type_argument(value: ProjectedExpressionNode): Bool ->
         value.kind == "field" -> module_name(value.text);
         value.kind == "index" -> type_argument_children(value);
         value.kind == "sequence" or value.kind == "tuple" or value.kind == "tuple-or-group" -> type_arguments(value.children);
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -200,7 +200,7 @@ render_type_argument_values(values: List[ProjectedExpressionNode]): List[String]
 render_type_argument_group(value: ProjectedExpressionNode): List[String] ->
     if {
         value.kind == "sequence" -> render_type_argument_values(value.children);
-        true -> [render_type_argument(value)]
+        _ -> [render_type_argument(value)]
     }.
 
 @pure
@@ -253,7 +253,7 @@ render_type_argument(value: ProjectedExpressionNode): String ->
         value.kind == "field" -> render_field_type_argument(value);
         value.kind == "tuple" -> render_delimited_type_argument(value, "{", "}");
         value.kind == "tuple-or-group" -> render_delimited_type_argument(value, "(", ")");
-        true -> value.text
+        _ -> value.text
     }.
 
 @pure
@@ -271,7 +271,7 @@ call_arity(callee: ProjectedExpressionNode, arguments: List[ProjectedExpressionN
         None ->
             if {
                 callee.kind == "field" -> argument_count(arguments) + 1;
-                true -> argument_count(arguments)
+                _ -> argument_count(arguments)
             }
     }.
 
@@ -314,7 +314,7 @@ call_argument_offsets(
         None ->
             if {
                 callee.kind == "field" -> receiver_offsets(callee, offsets);
-                true -> offsets
+                _ -> offsets
             }
     }.
 
@@ -325,7 +325,7 @@ call_use_children(node: ProjectedExpressionNode, output: List[CallableUse]): Lis
             let target = call_target(callee);
             if {
                 target.text == "" or target.text == "(" -> output;
-                true -> [CallableUse(
+                _ -> [CallableUse(
     call_use_module(target),
     target.text,
     call_arity(target, arguments),
@@ -343,7 +343,7 @@ call_use_children(node: ProjectedExpressionNode, output: List[CallableUse]): Lis
 call_use_output(node: ProjectedExpressionNode, output: List[CallableUse]): List[CallableUse] ->
     if {
         node.kind != "call" -> output;
-        true -> call_use_children(node, output)
+        _ -> call_use_children(node, output)
     }.
 
 @pure
@@ -409,7 +409,7 @@ call_argument_node_ids(
         None ->
             if {
                 callee.node.kind == "field" -> numbered_receiver_ids(callee, ids);
-                true -> ids
+                _ -> ids
             }
     }.
 
@@ -426,7 +426,7 @@ numbered_call_use(
     let numbered_target = numbered_call_target(numbered_callee);
     if {
         target.text == "" or target.text == "(" -> output;
-        true -> [CallableUse(
+        _ -> [CallableUse(
     call_use_module(target),
     target.text,
     call_arity(target, arguments),
@@ -458,7 +458,7 @@ numbered_call_use_output(
 ): List[CallableUse] ->
     if {
         value.node.kind != "call" -> output;
-        true -> numbered_call_use_children(value, output)
+        _ -> numbered_call_use_children(value, output)
     }.
 
 @pure

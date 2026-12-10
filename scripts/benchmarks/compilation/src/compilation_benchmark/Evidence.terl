@@ -28,7 +28,7 @@ selected(root: String, files: List[String], accumulated: List[String]): List[Str
             if {
                 suffix and path.starts_with(prefix) -> let relative = path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size());
                 selected(root, rest, [relative | accumulated]);
-                true -> selected(root, rest, accumulated)
+                _ -> selected(root, rest, accumulated)
             }
     }.
 
@@ -48,7 +48,7 @@ work_lines(lines: List[String], total: Int): Int ->
         [line | rest] ->
             if {
                 line == "" -> work_lines(rest, total);
-                true -> when {
+                _ -> when {
                     Ok(value) <- Json.parse(line);
                     Ok(state_value) <- value.get("state");
                     Ok(state) <- state_value.as_string();
@@ -72,7 +72,7 @@ work_lines(lines: List[String], total: Int): Int ->
                     rest,
                     total + if {
     state == "started" -> 1;
-    true -> 0
+    _ -> 0
 },
                 )
             }
@@ -81,7 +81,7 @@ work_lines(lines: List[String], total: Int): Int ->
 pub native_work(path: String): Int ->
     if {
         not exists(path) -> 0;
-        true -> case read_text(path) {
+        _ -> case read_text(path) {
             Ok(text) -> work_lines(text.split("\n"), 0);
             Err(_) -> -1
         }

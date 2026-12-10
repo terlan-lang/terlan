@@ -86,7 +86,7 @@ present_node_entries(values: List[InferredTypeFact]): List[{Int, Bool}] ->
         [value | rest] ->
             if {
                 value.node_id >= 0 -> [{value.node_id, true} | present_node_entries(rest)];
-                true -> present_node_entries(rest)
+                _ -> present_node_entries(rest)
             }
     }.
 
@@ -97,7 +97,7 @@ present_offset_entries(values: List[InferredTypeFact]): List[{Int, Bool}] ->
         [value | rest] ->
             if {
                 value.node_id < 0 -> [{value.byte_offset, true} | present_offset_entries(rest)];
-                true -> present_offset_entries(rest)
+                _ -> present_offset_entries(rest)
             }
     }.
 
@@ -108,7 +108,7 @@ use_node_entries(values: List[ResolvedCallableUse]): List[{Int, ResolvedCallable
         [value | rest] ->
             if {
                 value.source.node_id >= 0 -> [{value.source.node_id, value} | use_node_entries(rest)];
-                true -> use_node_entries(rest)
+                _ -> use_node_entries(rest)
             }
     }.
 
@@ -119,7 +119,7 @@ use_offset_entries(values: List[ResolvedCallableUse]): List[{Int, ResolvedCallab
         [value | rest] ->
             if {
                 value.source.node_id < 0 -> [{value.source.byte_offset, value} | use_offset_entries(rest)];
-                true -> use_offset_entries(rest)
+                _ -> use_offset_entries(rest)
             }
     }.
 
@@ -150,7 +150,7 @@ binding(name: String, values: List[GenericBinding]): Option[String] ->
         [value | rest] ->
             if {
                 value.name == name -> Some(value.actual);
-                true -> binding(name, rest)
+                _ -> binding(name, rest)
             }
     }.
 
@@ -182,7 +182,7 @@ generic_open_at(value: String, index: Int): Int ->
     if {
         index == value.byte_size() -> -1;
         value.utf8_byte_at(index) == 91 -> index;
-        true -> generic_open_at(value, index + 1)
+        _ -> generic_open_at(value, index + 1)
     }.
 
 @pure
@@ -191,7 +191,7 @@ generic_base(value: String): String ->
     let opening = generic_open_at(text, 0);
     if {
         opening < 0 -> text;
-        true -> String.trim(text.utf8_slice(0, opening))
+        _ -> String.trim(text.utf8_slice(0, opening))
     }.
 
 @pure
@@ -215,7 +215,7 @@ generic_arguments(value: String): List[String] ->
     let opening = generic_open_at(text, 0);
     if {
         opening < 0 or not String.ends_with(text, "]") -> List[String]();
-        true -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
+        _ -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
     }.
 
 @pure
@@ -224,7 +224,7 @@ structural_type(value: String): Bool ->
     if {
         String.starts_with(text, "(") -> String.ends_with(text, ")");
         String.starts_with(text, "{") -> String.ends_with(text, "}");
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -290,7 +290,7 @@ bind_type(
             values,
         );
         not generic_bases_match(expected_name, actual_name) -> values;
-        true -> bind_types(
+        _ -> bind_types(
             generic_arguments(expected_name),
             generic_arguments(actual_name),
             parameters,
@@ -305,7 +305,7 @@ pub fact_type(index: MergeIndexes, node_id: Int, byte_offset: Int): Option[Strin
             Some(name) -> Some(name);
             None -> index.fact_offsets.get(byte_offset)
         };
-        true -> index.fact_offsets.get(byte_offset)
+        _ -> index.fact_offsets.get(byte_offset)
     }.
 
 /**
@@ -315,7 +315,7 @@ pub fact_type(index: MergeIndexes, node_id: Int, byte_offset: Int): Option[Strin
 pub fact_type_by_node(index: MergeIndexes, node_id: Int): Option[String] ->
     if {
         node_id < 0 -> None;
-        true -> index.fact_nodes.get(node_id)
+        _ -> index.fact_nodes.get(node_id)
     }.
 
 @pure
@@ -394,7 +394,7 @@ top_level_arrow_at(value: String, index: Int, depth: Int): Int ->
     if {
         index + 1 >= value.byte_size() -> -1;
         depth == 0 and value.utf8_byte_at(index) == 45 and value.utf8_byte_at(index + 1) == 62 -> index;
-        true -> top_level_arrow_at(value, index + 1, next_type_depth(value, index, depth))
+        _ -> top_level_arrow_at(value, index + 1, next_type_depth(value, index, depth))
     }.
 
 @pure
@@ -402,7 +402,7 @@ function_parameter_text(value: String): String ->
     let text = String.trim(value);
     if {
         String.starts_with(text, "(") and String.ends_with(text, ")") -> text.utf8_slice(1, text.byte_size() - 2);
-        true -> text
+        _ -> text
     }.
 
 @pure
@@ -443,7 +443,7 @@ substitute(value: String, bindings: List[GenericBinding]): String ->
                 arrow >= 0 -> substitute_function(text, arrow, bindings);
                 structural_type(text) -> substitute_structural(text, structural_arguments(text), bindings);
                 opening < 0 or not String.ends_with(text, "]") -> text;
-                true -> String.concat(
+                _ -> String.concat(
                     [
                         text.utf8_slice(0, opening),
                         "[",
@@ -476,7 +476,7 @@ type_contains_parameter(value: String, parameter: String): Bool ->
             or type_contains_parameter(text.utf8_slice(arrow + 2, text.byte_size() - arrow - 2), parameter);
         structural_type(text) -> types_contain_parameter(structural_arguments(text), parameter);
         opening >= 0 and String.ends_with(text, "]") -> types_contain_parameter(generic_arguments(text), parameter);
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -491,7 +491,7 @@ return_has_unbound_parameter(
             if {
                 binding(parameter, bindings) == None
                     and type_contains_parameter(return_type, parameter) -> true;
-                true -> return_has_unbound_parameter(return_type, rest, bindings)
+                _ -> return_has_unbound_parameter(return_type, rest, bindings)
             }
     }.
 
@@ -570,7 +570,7 @@ instantiated_return_type_indexed(
         Some(declaration) ->
             if {
                 declaration.type_parameters == [] -> declaration.return_type;
-                true -> let bindings =
+                _ -> let bindings =
                     argument_bindings(
                         declaration.parameter_types,
                         value.source.argument_offsets,
@@ -592,7 +592,7 @@ instantiated_return_type_indexed(
                                 declaration.type_parameters,
                                 bindings,
                             ) -> None;
-                            true -> Some(substitute(type_name, bindings))
+                            _ -> Some(substitute(type_name, bindings))
                         }
                 }
             }
@@ -611,7 +611,7 @@ declaration_concrete_return_type(value: ResolvedCallableUse): Option[String] ->
         Some(declaration) ->
             if {
                 declaration.type_parameters == [] -> declaration.return_type;
-                true -> None
+                _ -> None
             };
         None -> None
     }.
@@ -620,7 +620,7 @@ declaration_concrete_return_type(value: ResolvedCallableUse): Option[String] ->
 use_at(node_id: Int, byte_offset: Int, index: MergeIndexes): Option[ResolvedCallableUse] ->
     if {
         node_id >= 0 -> index.use_nodes.get(node_id);
-        true -> index.use_offsets.get(byte_offset)
+        _ -> index.use_offsets.get(byte_offset)
     }.
 
 @pure
@@ -633,7 +633,7 @@ cache_resolved_type(
     if {
         node_id >= 0 -> let _cached = index.fact_nodes.put(node_id, type_name);
         Some(type_name);
-        true -> let _cached = index.fact_offsets.put(byte_offset, type_name);
+        _ -> let _cached = index.fact_offsets.put(byte_offset, type_name);
         Some(type_name)
     }.
 
@@ -679,7 +679,7 @@ resolved_instantiated_return_type(
         Some(declaration) ->
             if {
                 declaration.type_parameters == [] -> declaration.return_type;
-                true -> let bindings =
+                _ -> let bindings =
                     resolved_argument_bindings(
                         declaration.parameter_types,
                         value.source.argument_offsets,
@@ -702,7 +702,7 @@ resolved_instantiated_return_type(
                                 declaration.type_parameters,
                                 bindings,
                             ) -> None;
-                            true -> Some(substitute(type_name, bindings))
+                            _ -> Some(substitute(type_name, bindings))
                         }
                 }
             }
@@ -720,7 +720,7 @@ resolved_fact_type(
         None ->
             if {
                 remaining <= 0 -> None;
-                true -> case use_at(node_id, byte_offset, index) {
+                _ -> case use_at(node_id, byte_offset, index) {
                     None -> None;
                     Some(use) ->
                         case resolved_instantiated_return_type(use, index, remaining - 1) {
@@ -779,7 +779,7 @@ merge_facts(
 has_fact(node_id: Int, byte_offset: Int, index: MergeIndexes): Bool ->
     if {
         node_id >= 0 -> index.present_nodes.contains_key(node_id);
-        true -> index.present_offsets.contains_key(byte_offset)
+        _ -> index.present_offsets.contains_key(byte_offset)
     }.
 
 @pure
@@ -798,7 +798,7 @@ missing_facts(
                         Some(type_name) ->
                             if {
                                 has_fact(value.source.node_id, value.source.byte_offset, index) -> missing_facts(rest, index, remaining);
-                                true -> [InferredTypeFact(
+                                _ -> [InferredTypeFact(
     node_id = value.source.node_id,
     type_name = Some(type_name),
     byte_offset = value.source.byte_offset,
@@ -808,7 +808,7 @@ missing_facts(
                 Some(type_name) ->
                     if {
                         has_fact(value.source.node_id, value.source.byte_offset, index) -> missing_facts(rest, index, remaining);
-                        true -> [InferredTypeFact(
+                        _ -> [InferredTypeFact(
     node_id = value.source.node_id,
     type_name = Some(type_name),
     byte_offset = value.source.byte_offset,
@@ -844,10 +844,10 @@ converge_at(
 ): TypeConstraintResolution ->
     if {
         remaining <= 0 -> types;
-        true -> let merged = merge(types, callables);
+        _ -> let merged = merge(types, callables);
         if {
             merged.facts == types.facts -> merged;
-            true -> converge_at(merged, callables, remaining - 1)
+            _ -> converge_at(merged, callables, remaining - 1)
         }
     }.
 

@@ -175,11 +175,11 @@ classify(value: Int): Binary ->
     if {
         value < 0 -> "negative";
         value == 0 -> "zero";
-        true -> "positive"
+        _ -> "positive"
     }.
 
 classify_result(value: Int): Result[Int, Binary] ->
     if {
         value < 0 -> Err("negative");
-        true -> Err("unexpected")
+        _ -> Err("unexpected")
     }.

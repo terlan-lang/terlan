@@ -148,7 +148,7 @@ pub check(root: String): Bool ->
                         Json.string(
                             if {
                                 passed -> "pass";
-                                true -> "fail"
+                                _ -> "fail"
                             },
                         ),
                     )
@@ -162,7 +162,7 @@ pub check(root: String): Bool ->
                         Json.string(
                             if {
                                 cleaned -> "pass";
-                                true -> "fail"
+                                _ -> "fail"
                             },
                         ),
                     );
@@ -170,6 +170,6 @@ pub check(root: String): Bool ->
             if {
                 passed and written -> let _printed = println("installed reference application suite passed");
                 true;
-                true -> false
+                _ -> false
             }
     }.

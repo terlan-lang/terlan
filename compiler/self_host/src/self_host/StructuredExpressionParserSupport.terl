@@ -129,28 +129,28 @@ pub append_nodes(
 adjust_depth(text: String, opening: String, closing: String, depth: Int): Int ->
     if {
         text == opening -> depth + 1;
-        true -> reduce_depth(text, closing, depth)
+        _ -> reduce_depth(text, closing, depth)
     }.
 
 @pure
 reduce_depth(text: String, closing: String, depth: Int): Int ->
     if {
         text == closing -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 @pure
 adjust_group_depth(text: String, depth: Int): Int ->
     if {
         text == "(" or text == "[" or text == "{" -> depth + 1;
-        true -> reduce_group_depth(text, depth)
+        _ -> reduce_group_depth(text, depth)
     }.
 
 @pure
 reduce_group_depth(text: String, depth: Int): Int ->
     if {
         text == ")" or text == "]" or text == "}" -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 @pure
@@ -288,14 +288,14 @@ pub group(opening: ProjectedCanonicalToken, values: List[ProjectedCanonicalToken
 group_close(opening: String): String ->
     if {
         opening == "(" -> ")";
-        true -> group_non_paren_close(opening)
+        _ -> group_non_paren_close(opening)
     }.
 
 @pure
 group_non_paren_close(opening: String): String ->
     if {
         opening == "[" -> "]";
-        true -> "}"
+        _ -> "}"
     }.
 
 @pure
@@ -365,5 +365,5 @@ pub invalid(values: List[ProjectedCanonicalToken], message: String): ProjectedEx
 pub select_message(valid: Bool, failure: String, success: String): String ->
     if {
         valid -> success;
-        true -> failure
+        _ -> failure
     }.

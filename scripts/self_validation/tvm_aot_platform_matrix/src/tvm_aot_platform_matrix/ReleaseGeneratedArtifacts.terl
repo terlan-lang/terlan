@@ -58,13 +58,13 @@ contains(values: List[String], expected: String): Bool ->
 add_unique(values: List[String], value: String): List[String] ->
     if {
         contains(values, value) -> values;
-        true -> concat(values, [value])
+        _ -> concat(values, [value])
     }.
 
 strings_at(array: Json, index: Int, count: Int, result: List[String]): Option[List[String]] ->
     if {
         index == count -> Some(result);
-        true -> when {
+        _ -> when {
             Ok(value) <- array.at(index);
             Ok(text) <- value.as_string()
         } else {
@@ -107,7 +107,7 @@ artifacts_at(
 ): Option[List[Artifact]] ->
     if {
         index == count -> Some(result);
-        true -> when {
+        _ -> when {
             Ok(value) <- array.at(index);
             Some(artifact) <- artifact_at(value)
         } else {
@@ -128,7 +128,7 @@ parse_inventory(source: String): Option[List[Artifact]] ->
     };
     if {
         actual_schema != schema() or count == 0 -> None;
-        true -> artifacts_at(artifacts, 0, count, [])
+        _ -> artifacts_at(artifacts, 0, count, [])
     }.
 
 classification_valid(value: String): Bool ->
@@ -194,7 +194,7 @@ target_words_at(values: List[String], result: List[String]): List[String] ->
             let normalized = String.trim(value);
             if {
                 normalized == "" -> target_words_at(rest, result);
-                true -> let _pushed = result.push(normalized);
+                _ -> let _pushed = result.push(normalized);
                 target_words_at(rest, result)
             }
     }.
@@ -207,7 +207,7 @@ make_targets_at(lines: List[String], result: List[String]): List[String] ->
                 line == ""
                     or String.starts_with(line, "\t")
                     or String.starts_with(String.trim(line), "#") -> make_targets_at(rest, result);
-                true -> case String.split_once(line, ":") {
+                _ -> case String.split_once(line, ":") {
                     Some({names, _body}) ->
                         make_targets_at(
                             rest,
@@ -282,7 +282,7 @@ snapshot(root: String, artifacts: List[Artifact], inventory_source: String): Opt
         Ok(audit) ->
             if {
                 not audit.portable or audit.file_count == 0 -> None;
-                true -> Some(
+                _ -> Some(
                     Snapshot(
                         file_count = audit.file_count,
                         digest = audit.digest,
@@ -310,7 +310,7 @@ current_snapshot(root: String): Option[{String, List[Artifact], Snapshot}] ->
     };
     if {
         not artifacts_valid(artifacts) or not gates_exist(artifacts, targets) -> None;
-        true -> case snapshot(root, artifacts, source) {
+        _ -> case snapshot(root, artifacts, source) {
             Some(value) -> Some({source, artifacts, value});
             None -> None
         }
@@ -346,7 +346,7 @@ read_snapshot(root: String): Option[Snapshot] ->
         actual_schema == snapshot_schema() -> Some(
             Snapshot(file_count = file_count, digest = digest, inventory_sha256 = inventory_sha256),
         );
-        true -> None
+        _ -> None
     }.
 
 pub record(root: String): Bool ->
@@ -355,7 +355,7 @@ pub record(root: String): Bool ->
         Some({_source, _artifacts, value}) ->
             if {
                 write_json(child(root, snapshot_relative()), snapshot_json(value)) -> true;
-                true -> failure("cannot write the pre-regeneration snapshot")
+                _ -> failure("cannot write the pre-regeneration snapshot")
             }
     }.
 
@@ -385,7 +385,7 @@ classification_count_at(values: List[Artifact], classification: String, count: I
         [value | rest] ->
             if {
                 value.classification == classification -> classification_count_at(rest, classification, count + 1);
-                true -> classification_count_at(rest, classification, count)
+                _ -> classification_count_at(rest, classification, count)
             }
     }.
 
@@ -458,7 +458,7 @@ pub finalize(root: String): Bool ->
             "generated artifacts or their inventory changed during the canonical regeneration pass",
         );
         write_json(child(root, report_relative()), report_json(artifacts, before, after_snapshot)) -> true;
-        true -> failure("cannot write the generated-artifact quality report")
+        _ -> failure("cannot write the generated-artifact quality report")
     }.
 
 fixture_inventory(): String ->

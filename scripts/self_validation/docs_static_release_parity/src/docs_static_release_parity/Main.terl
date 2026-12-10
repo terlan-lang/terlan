@@ -297,7 +297,7 @@ case Json.parse(inspect_source) {
             );
         if {
             not wrote -> None;
-            true -> let _work_removed = Directory.remove_all(work);
+            _ -> let _work_removed = Directory.remove_all(work);
             Some(
                 Support.site_summary(
                     version,
@@ -460,7 +460,7 @@ adversarial_checks(repository: String, site: String, version: String): Option[Js
                         ],
                     ),
                 );
-                true -> None
+                _ -> None
             };
         Err(_reason) -> None
     }.
@@ -521,7 +521,7 @@ closeout_sites(
             if {
                 first_hash != second_hash -> None;
                 not Support.site_summary_equal(first_summary, second_summary) -> None;
-                true -> let hover_categories =
+                _ -> let hover_categories =
                     Support.string_array(
                         [
                             "function",
@@ -546,7 +546,7 @@ closeout_sites(
                     );
                 if {
                     Support.write_json(report_path(repository), report) -> Some(first_summary);
-                    true -> None
+                    _ -> None
                 }
             }
     }.
@@ -597,7 +597,7 @@ prepare(): Bool ->
     (let artifact = Support.child(repository, Support.child("dist", platform.artifact_name));
 if {
     not Artifact.extract_and_verify(artifact, installed_root(repository)) -> false;
-    true -> case generate_site(installed_root(repository), first_root(repository)) {
+    _ -> case generate_site(installed_root(repository), first_root(repository)) {
         None -> false;
         Some(summary) -> write_summary(first_summary_path(repository), summary)
     }
@@ -687,7 +687,7 @@ validate_artifact_size(): Bool ->
                         Json.string(
                             if {
                                 passed -> "pass";
-                                true -> "fail"
+                                _ -> "fail"
                             },
                         ),
                     );
@@ -702,7 +702,7 @@ stage_failure(message: String): Unit ->
 finish_stage(stage: String, passed: Bool): Unit ->
     if {
         passed -> println(String.append("Docs static release parity stage passed: ", stage));
-        true -> stage_failure(String.append("Docs static release parity stage failed: ", stage))
+        _ -> stage_failure(String.append("Docs static release parity stage failed: ", stage))
     }.
 
 pub prepare_entry(): Unit ->
@@ -734,7 +734,7 @@ run_all(): Bool ->
         not generate_second() -> false;
         not adversarial() -> false;
         not closeout() -> false;
-        true -> validate_artifact_size()
+        _ -> validate_artifact_size()
     }.
 
 /**

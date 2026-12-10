@@ -73,7 +73,7 @@ fact_at(node_id: Int, values: List[InferredTypeFact]): Option[String] ->
         [value | rest] ->
             if {
                 value.node_id == node_id -> value.type_name;
-                true -> fact_at(node_id, rest)
+                _ -> fact_at(node_id, rest)
             }
     }.
 
@@ -541,7 +541,7 @@ reference_declaration(name: String, values: List[BindingReference]): Option[Int]
         [value | rest] ->
             if {
                 value.name == name -> value.declaration_offset;
-                true -> reference_declaration(name, rest)
+                _ -> reference_declaration(name, rest)
             }
     }.
 

@@ -30,37 +30,37 @@ main_argument(argument: Option[String]): Unit ->
 main_mode(mode: String): Unit ->
     if {
         frontend_mode(mode) -> main_frontend(mode);
-        true -> main_source_closure_mode(mode)
+        _ -> main_source_closure_mode(mode)
     }.
 
 main_source_closure_mode(mode: String): Unit ->
     if {
         mode == "source-closure" -> main_source_closure();
-        true -> main_affected_closure_mode(mode)
+        _ -> main_affected_closure_mode(mode)
     }.
 
 main_affected_closure_mode(mode: String): Unit ->
     if {
         mode == "affected-closure" -> main_affected_closure();
-        true -> main_stage_evidence_mode(mode)
+        _ -> main_stage_evidence_mode(mode)
     }.
 
 main_stage_evidence_mode(mode: String): Unit ->
     if {
         mode == "stage-evidence" -> main_stage_evidence();
-        true -> main_stage_unit_mode(mode)
+        _ -> main_stage_unit_mode(mode)
     }.
 
 main_stage_unit_mode(mode: String): Unit ->
     if {
         mode == "stage-unit" -> main_stage_unit();
-        true -> main_stage_layer_mode(mode)
+        _ -> main_stage_layer_mode(mode)
     }.
 
 main_stage_layer_mode(mode: String): Unit ->
     if {
         mode == "stage-layer" -> main_stage_layer();
-        true -> main_stage_complete_mode(mode)
+        _ -> main_stage_complete_mode(mode)
     }.
 
 main_stage_complete_mode(mode: String): Unit ->
@@ -69,20 +69,20 @@ main_stage_complete_mode(mode: String): Unit ->
         mode == "package-build" -> main_package_build();
         mode == "stage-complete-batch" -> main_stage_complete_batch();
         mode == "stage-complete" -> main_stage_complete();
-        true -> main_interface_unit_mode(mode)
+        _ -> main_interface_unit_mode(mode)
     }.
 
 main_interface_unit_mode(mode: String): Unit ->
     if {
         mode == "interface-unit" -> main_interface_unit();
         mode == "interface-cache-units" -> main_interface_cache_units();
-        true -> main_interface_diagnostics_mode(mode)
+        _ -> main_interface_diagnostics_mode(mode)
     }.
 
 main_interface_diagnostics_mode(mode: String): Unit ->
     if {
         mode == "interface-diagnostics" -> main_interface_diagnostics();
-        true -> main_backend_unit_mode(mode)
+        _ -> main_backend_unit_mode(mode)
     }.
 
 main_backend_unit_mode(mode: String): Unit ->
@@ -110,7 +110,7 @@ main_backend_unit_mode(mode: String): Unit ->
         mode == "optimizer-artifacts" -> main_optimizer_artifacts();
         mode == "optimizer-cross-target" -> main_optimizer_cross_target();
         mode == "optimizer-evidence" -> main_optimizer_evidence();
-        true -> main_seed_stage_mode(mode)
+        _ -> main_seed_stage_mode(mode)
     }.
 
 main_optimizer_artifacts(): Unit ->
@@ -260,7 +260,7 @@ main_runtime_profile_units(): Unit ->
         {Some(interface_manifest), Some(jobs_manifest)} ->
             if {
                 SelfHostRuntimeProfileCatalog.write_batch(interface_manifest, jobs_manifest) -> Unit;
-                true -> report_unit("runtime profile batch failed")
+                _ -> report_unit("runtime profile batch failed")
             };
         _ ->
             report_unit(
@@ -278,7 +278,7 @@ main_actor_backend_units(): Unit ->
                     dynamic_manifest,
                     jobs_manifest,
                 ) -> Unit;
-                true -> report_unit("actor backend batch failed")
+                _ -> report_unit("actor backend batch failed")
             };
         _ ->
             report_unit(
@@ -289,20 +289,20 @@ main_actor_backend_units(): Unit ->
 main_seed_stage_mode(mode: String): Unit ->
     if {
         mode == "seed-stage" -> main_seed_stage();
-        true -> main_bootstrap_compare_mode(mode)
+        _ -> main_bootstrap_compare_mode(mode)
     }.
 
 main_bootstrap_compare_mode(mode: String): Unit ->
     if {
         mode == "bootstrap-compare" -> main_bootstrap_compare();
         mode == "bootstrap-converge" -> main_bootstrap_converge();
-        true -> main_actor_profiles_mode(mode)
+        _ -> main_actor_profiles_mode(mode)
     }.
 
 main_actor_profiles_mode(mode: String): Unit ->
     if {
         mode == "actor-profiles-check" -> main_actor_profiles_check();
-        true -> main_analyze(mode)
+        _ -> main_analyze(mode)
     }.
 
 frontend_mode(mode: String): Bool ->
@@ -534,7 +534,7 @@ main_package_build_workers(
                             cache,
                             worker_limit,
                         ) -> Unit;
-                        true -> report_unit("self-hosted package build failed")
+                        _ -> report_unit("self-hosted package build failed")
                     };
                 _ -> report_unit("package-build worker limit must be a positive integer")
             }
@@ -588,7 +588,7 @@ hardening_argument(index: Int): String ->
 hardening_result(value: Bool): Unit ->
     if {
         value -> Unit;
-        true -> report_unit("self-hosted hardening evidence failed")
+        _ -> report_unit("self-hosted hardening evidence failed")
     }.
 
 hardening_all(): Bool ->
@@ -632,7 +632,7 @@ run_stage_complete_batch_lines(lines: List[String]): Unit ->
             let normalized = String.trim(line);
             if {
                 normalized == "" -> run_stage_complete_batch_lines(rest);
-                true -> case String.split(normalized, "\t") {
+                _ -> case String.split(normalized, "\t") {
                     ["stage-complete", input, tokens, syntax, common, supplemental] ->
                         let _completed = run_stage_complete(input, tokens, syntax, common, supplemental);
                         run_stage_complete_batch_lines(rest);
@@ -687,7 +687,7 @@ run_interface_unit(input: String, output: String): Unit ->
             and ProjectedInterfaceCatalog.write_interface(input, output);
     if {
         completed -> Unit;
-        true -> report_projected_interface_failure(input)
+        _ -> report_projected_interface_failure(input)
     }.
 
 report_projected_interface_failure(input: String): Unit ->
@@ -799,7 +799,7 @@ run_backend_cache_units(index: Int, catalog: InterfaceCatalog): Bool ->
                 if {
                     cache == "" and key == "" -> completed;
                     cache != "" and key != "" -> completed and SelfHostPackageCache.publish_backend(cache, key, output);
-                    true -> false
+                    _ -> false
                 };
             let remaining = run_backend_cache_units(index + 5, catalog);
             published and remaining;
@@ -828,7 +828,7 @@ parallel_worker_limit(value: String): Option[Int] ->
     };
     if {
         limit > 0 -> Some(limit);
-        true -> None
+        _ -> None
     }.
 
 parallel_interface_jobs(index: Int): Result[List[InterfaceWorkerJob], String] ->
@@ -836,7 +836,7 @@ parallel_interface_jobs(index: Int): Result[List[InterfaceWorkerJob], String] ->
         {Some(identity), Some(input), Some(output)} ->
             if {
                 not ensure_directory(SelfHostPath.parent(output)) -> Err("cannot create parallel interface output directory");
-                true -> case parallel_interface_jobs(index + 3) {
+                _ -> case parallel_interface_jobs(index + 3) {
                     Err(reason) -> Err(reason);
                     Ok(rest) ->
                         Ok([InterfaceWorkerJob(identity, input, output, None, None) | rest])
@@ -863,7 +863,7 @@ main_parallel_interface_units(): Unit ->
         Ok(jobs) ->
             if {
                 SelfHostParallelInterfaceDriver.run(worker_program, jobs, worker_limit) -> Unit;
-                true -> report_unit("parallel interface compilation failed")
+                _ -> report_unit("parallel interface compilation failed")
             }
     }.
 
@@ -878,7 +878,7 @@ parallel_backend_jobs(index: Int): Result[List[BackendWorkerJob], String] ->
             if {
                 not ensure_directory(SelfHostPath.parent(output))
                     or not ensure_directory(SelfHostPath.parent(diagnostics)) -> Err("cannot create parallel backend output directories");
-                true -> case parallel_backend_jobs(index + 4) {
+                _ -> case parallel_backend_jobs(index + 4) {
                     Err(reason) -> Err(reason);
                     Ok(rest) ->
                         Ok(
@@ -908,7 +908,7 @@ main_parallel_backend_units(): Unit ->
             let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
             if {
                 SelfHostParallelBackendDriver.run(jobs, catalog, worker_limit) -> Unit;
-                true -> report_unit("parallel backend compilation failed")
+                _ -> report_unit("parallel backend compilation failed")
             }
     }.
 
@@ -936,7 +936,7 @@ main_parallel_backend_process_units(): Unit ->
                     catalog,
                     worker_limit,
                 ) -> Unit;
-                true -> report_unit("parallel backend compilation failed")
+                _ -> report_unit("parallel backend compilation failed")
             }
     }.
 
@@ -959,7 +959,7 @@ run_tooling_lines(lines: List[String]): Bool ->
             let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") -> run_tooling_lines(rest);
-                true -> let completed = run_tooling_job(String.split(normalized, "\t"));
+                _ -> let completed = run_tooling_job(String.split(normalized, "\t"));
                 let remaining = run_tooling_lines(rest);
                 completed and remaining
             }
@@ -1146,7 +1146,7 @@ run_interface_cache_units(index: Int): Bool ->
 main_interface_cache_units(): Unit ->
     if {
         run_interface_cache_units(1) -> Unit;
-        true -> report_unit(
+        _ -> report_unit(
             "usage: terlan-self-host interface-cache-units [<source.terl> <interface> <cache> <key>]...",
         )
     }.

@@ -132,7 +132,7 @@ capture(
 native_sources(rows: Json, prefix: String, index: Int, count: Int, seen: Int): Bool ->
     if {
         index == count -> seen > 0;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ -> false
@@ -141,7 +141,7 @@ native_sources(rows: Json, prefix: String, index: Int, count: Int, seen: Int): B
 if {
     path.starts_with(prefix) -> Hash.sha256_file(path) == Ok(Evidence.text(row, "source_sha256"))
         and native_sources(rows, prefix, index + 1, count, seen + 1);
-    true -> native_sources(rows, prefix, index + 1, count, seen)
+    _ -> native_sources(rows, prefix, index + 1, count, seen)
 })
     }.
 
@@ -209,7 +209,7 @@ run_suites(
                                 Json.string(
                                     if {
                                         passed -> "passed";
-                                        true -> "failed"
+                                        _ -> "failed"
                                     },
                                 ),
                             )
@@ -398,7 +398,7 @@ let report =
             Json.string(
                 if {
                     passed -> "passed";
-                    true -> "failed"
+                    _ -> "failed"
                 },
             ),
         )
@@ -417,7 +417,7 @@ let report =
             Json.string(
                 if {
                     live_passed -> "passed";
-                    true -> "failed_or_not_run"
+                    _ -> "failed_or_not_run"
                 },
             ),
         )

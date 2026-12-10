@@ -44,7 +44,7 @@ pub nested_control(flag: Bool, values: List[Int]): Int ->
     let selected =
         if {
             flag -> [1 | values];
-            true -> values
+            _ -> values
         };
     case selected {
         [value | _rest] -> value;

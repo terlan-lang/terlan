@@ -39,11 +39,11 @@ report_diagnostics(parse_count: Int, exact_count: Int): List[String] ->
     let parse_diagnostics =
         if {
             parse_count == 0 -> List[String]();
-            true -> ["Rust boundary AST inventory contains parse failures"]
+            _ -> ["Rust boundary AST inventory contains parse failures"]
         };
     if {
         exact_count == 0 -> parse_diagnostics;
-        true -> ["exact normalized Rust type duplicates remain" | parse_diagnostics]
+        _ -> ["exact normalized Rust type duplicates remain" | parse_diagnostics]
     }.
 
 load(root: String): CanonicalResult ->

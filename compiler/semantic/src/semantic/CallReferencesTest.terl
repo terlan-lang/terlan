@@ -73,9 +73,9 @@ let path_matches = path == "" or actual_path == path;
 if {
     actual_kind == kind and name_matches and path_matches -> if {
         occurrence == 0 -> Ok(row);
-        true -> find(rows, kind, name, path, occurrence - 1, index + 1, count)
+        _ -> find(rows, kind, name, path, occurrence - 1, index + 1, count)
     };
-    true -> find(rows, kind, name, path, occurrence, index + 1, count)
+    _ -> find(rows, kind, name, path, occurrence, index + 1, count)
 })).
 
 selected(
@@ -340,7 +340,7 @@ valid and cleaned).
 collect(rows: Json, index: Int, count: Int, mut paths: Set[String]): Result[Set[String], Bool] ->
     if {
         index == count -> Ok(paths);
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index);
             Ok(value) <- row.get("value");
             Ok(observation) <- value.get("observation");
@@ -380,7 +380,7 @@ pages(
 };
 if {
     next.is_null() -> Ok(Set.size(found));
-    true -> pages(context, entity, next, found, remaining - 1)
+    _ -> pages(context, entity, next, found, remaining - 1)
 }).
 
 @test

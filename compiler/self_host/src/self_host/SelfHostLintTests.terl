@@ -122,7 +122,7 @@ position_at(source: String, target: Int, offset: Int, line: Int, column: Int): S
     if {
         offset >= target or offset >= String.byte_size(source) -> SourcePosition(line, column);
         String.utf8_byte_at(source, offset) == 10 -> position_at(source, target, offset + 1, line + 1, 1);
-        true -> position_at(source, target, offset + 1, line, column + 1)
+        _ -> position_at(source, target, offset + 1, line, column + 1)
     }.
 
 diagnostic(
@@ -181,7 +181,7 @@ declaration_diagnostics(
                     "declaration-only test name does not prove behavior",
                 ),
             ];
-            true -> []
+            _ -> []
         };
     let volume_values =
         if {
@@ -196,7 +196,7 @@ declaration_diagnostics(
                     "test has too many assertions; split it or use a table-driven test",
                 ),
             ];
-            true -> []
+            _ -> []
         };
     let table_values =
         if {
@@ -211,7 +211,7 @@ declaration_diagnostics(
                     "repeated assert_equal rows should move to a table-driven test",
                 ),
             ];
-            true -> []
+            _ -> []
         };
     let property_values =
         if {
@@ -226,7 +226,7 @@ declaration_diagnostics(
                     "property-shaped test should use std.test.Gen property runners",
                 ),
             ];
-            true -> []
+            _ -> []
         };
     append(
         name_values,
@@ -249,7 +249,7 @@ declarations_at(
         [value | rest] ->
             if {
                 not value.is_test -> declarations_at(source, path, rest);
-                true -> append(
+                _ -> append(
                     declaration_diagnostics(source, path, value),
                     declarations_at(source, path, rest),
                 )
@@ -267,5 +267,5 @@ pub diagnostics(
 ): List[TestDiagnostic] ->
     if {
         test_source_path(path) -> declarations_at(source, path, declarations);
-        true -> []
+        _ -> []
     }.

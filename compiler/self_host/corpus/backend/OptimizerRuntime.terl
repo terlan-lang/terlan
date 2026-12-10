@@ -4,6 +4,6 @@ module self_host_probe.OptimizerRuntime.
 pub main(): Bool ->
     let selected = if {
         true -> true;
-        true -> false
+        _ -> false
     };
     selected.

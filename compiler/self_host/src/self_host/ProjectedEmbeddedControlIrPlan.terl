@@ -424,7 +424,7 @@ pub embedded_case_two_at(
             facts,
             parameters,
         );
-        true -> embedded_case_two_nonlet_at(
+        _ -> embedded_case_two_nonlet_at(
             node,
             node_id,
             entry_label,
@@ -543,5 +543,5 @@ embedded_case_two_nonlet_at(
             facts,
             parameters,
         );
-        true -> None
+        _ -> None
     }.

@@ -162,7 +162,7 @@ let _printed =
     Console.println(
         if {
             valid and removed -> "AOT preparation rehearsal passed: cold, warm, optional inputs, changed evidence, rejected revision, recovery";
-            true -> "AOT preparation rehearsal failed"
+            _ -> "AOT preparation rehearsal failed"
         },
     );
 valid and removed).

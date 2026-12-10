@@ -8,7 +8,7 @@ import self_host.SelfHostToolingDocument.
 repeat(value: String, remaining: Int, output: String): String ->
     if {
         remaining <= 0 -> output;
-        true -> repeat(value, remaining - 1, output + value)
+        _ -> repeat(value, remaining - 1, output + value)
     }.
 
 @test

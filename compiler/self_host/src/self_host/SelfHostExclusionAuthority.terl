@@ -54,7 +54,7 @@ known_token(kind: String, token: String): Bool ->
             or token == "nolint"
             or token == "suppress lint";
         kind == "unsupported-surface" -> token == "skip-manifest:" or token == "unsupported-manifest:" or token == "generated-skips:";
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -71,7 +71,7 @@ duplicate(values: List[ExclusionEntry], path: String, token: String): Bool ->
         [value | rest] ->
             if {
                 value.path == path and value.token == token -> true;
-                true -> duplicate(rest, path, token)
+                _ -> duplicate(rest, path, token)
             }
     }.
 
@@ -89,7 +89,7 @@ decode_row(line: String, output: List[ExclusionEntry]): Option[List[ExclusionEnt
                 not safe_path(normalized_path) -> None;
                 normalized_owner == "" or normalized_reason == "" -> None;
                 duplicate(output, normalized_path, normalized_token) -> None;
-                true -> Some(
+                _ -> Some(
                     [ExclusionEntry(
     normalized_kind,
     normalized_path,
@@ -110,7 +110,7 @@ decode_lines(lines: List[String], output: List[ExclusionEntry]): Option[List[Exc
             let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") -> decode_lines(rest, output);
-                true -> case decode_row(normalized, output) {
+                _ -> case decode_row(normalized, output) {
                     None -> None;
                     Some(next) -> decode_lines(rest, next)
                 }
@@ -140,7 +140,7 @@ directive_token(line: String): String ->
         String.contains(lowered, "skip-manifest:") -> "skip-manifest:";
         String.contains(lowered, "unsupported-manifest:") -> "unsupported-manifest:";
         String.contains(lowered, "generated-skips:") -> "generated-skips:";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -150,7 +150,7 @@ covered(entries: List[ExclusionEntry], path: String, token: String): Bool ->
         [entry | rest] ->
             if {
                 entry.path == path and entry.token == token -> true;
-                true -> covered(rest, path, token)
+                _ -> covered(rest, path, token)
             }
     }.
 
@@ -185,7 +185,7 @@ entry_materialized(entry: ExclusionEntry, sources: List[ExclusionSource]): Bool 
             if {
                 source.path == entry.path
                     and String.contains(String.lowercase(source.source), entry.token) -> true;
-                true -> entry_materialized(entry, rest)
+                _ -> entry_materialized(entry, rest)
             }
     }.
 

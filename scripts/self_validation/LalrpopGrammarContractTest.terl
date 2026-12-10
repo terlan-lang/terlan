@@ -120,5 +120,5 @@ pub rule_and_production_matching_require_line_prefixes(): Bool ->
 pub main(): Unit ->
     if {
         repository_contract_holds(".") -> println("LALRPOP grammar contract check passed");
-        true -> println("LALRPOP grammar contract check failed")
+        _ -> println("LALRPOP grammar contract check failed")
     }.

@@ -27,7 +27,7 @@ contains(key: String, keys: List[String]): Bool ->
         [value | rest] ->
             if {
                 value == key -> true;
-                true -> contains(key, rest)
+                _ -> contains(key, rest)
             }
     }.
 
@@ -62,12 +62,12 @@ gate_source(
 ): CatalogBuild ->
     if {
         not gate_key(key) or contains(key, state.keys) -> CatalogBuild(false, state.keys, state.output);
-        true -> case File.read_text(path) {
+        _ -> case File.read_text(path) {
             Err(_reason) -> build_rows(rest, append_row(state, key, "fail"));
             Ok(actual) ->
                 if {
                     marker_passes(actual, expected) -> build_rows(rest, append_row(state, key, "pass"));
-                    true -> build_rows(rest, append_row(state, key, "fail"))
+                    _ -> build_rows(rest, append_row(state, key, "fail"))
                 }
         }
     }.
@@ -80,13 +80,13 @@ identity_source(
 ): CatalogBuild ->
     if {
         not identity_key(key) or contains(key, state.keys) -> CatalogBuild(false, state.keys, state.output);
-        true -> case File.read_text(path) {
+        _ -> case File.read_text(path) {
             Err(_reason) -> CatalogBuild(false, state.keys, state.output);
             Ok(actual) ->
                 let value = String.trim(actual);
                 if {
                     not ProductionAuthority.canonical_sha256_identity(value) -> CatalogBuild(false, state.keys, state.output);
-                    true -> build_rows(rest, append_row(state, key, value))
+                    _ -> build_rows(rest, append_row(state, key, value))
                 }
         }
     }.
@@ -105,7 +105,7 @@ build_rows(lines: List[String], state: CatalogBuild): CatalogBuild ->
             let normalized = String.trim(line);
             if {
                 normalized == "" -> build_rows(rest, state);
-                true -> build_row(rest, state, normalized)
+                _ -> build_row(rest, state, normalized)
             }
     }.
 
@@ -129,7 +129,7 @@ pub render(source: String): String ->
     let result = build(source);
     if {
         result.valid -> result.output;
-        true -> ""
+        _ -> ""
     }.
 
 /**
@@ -142,7 +142,7 @@ pub write(source_manifest: String, output: String): Bool ->
             let rendered = render(source);
             if {
                 rendered == "" -> false;
-                true -> case File.write_text(output, rendered) {
+                _ -> case File.write_text(output, rendered) {
                     Err(_reason) -> false;
                     Ok(_unit) -> true
                 }

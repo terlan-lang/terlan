@@ -134,7 +134,7 @@ pub ids(rows: Json, key: String): Option[List[String]] ->
         Ok(count) ->
             if {
                 count > 0 -> collect_ids(rows, key, 0, count, []);
-                true -> None
+                _ -> None
             };
         Err(_) -> None
     }.
@@ -148,7 +148,7 @@ collect_ids(
 ): Option[List[String]] ->
     if {
         index == count -> Some(seen);
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ -> None
@@ -156,14 +156,14 @@ collect_ids(
         (let id = text(row, key);
 if {
     id == "" or contains(seen, id) -> None;
-    true -> collect_ids(rows, key, index + 1, count, [id | seen])
+    _ -> collect_ids(rows, key, index + 1, count, [id | seen])
 })
     }.
 
 all_passed(rows: Json, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> case rows.at(index) {
+        _ -> case rows.at(index) {
             Ok(row) -> text(row, "status") == "passed" and all_passed(rows, index + 1, count);
             Err(_) -> false
         }
@@ -214,7 +214,7 @@ pub test_report(report: Json, expected_names: List[String]): Bool ->
 compiled_rows(rows: Json, expected_source: String, index: Int, count: Int, seen: Bool): Bool ->
     if {
         index == count -> seen;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ -> false
@@ -222,7 +222,7 @@ compiled_rows(rows: Json, expected_source: String, index: Int, count: Int, seen:
         (let source = text(row, "source_file");
 if {
     source == "" -> compiled_rows(rows, expected_source, index + 1, count, seen);
-    true -> let digest = text(row, "source_sha256");
+    _ -> let digest = text(row, "source_sha256");
     digest != ""
         and Hash.sha256_file(source) == Ok(digest)
         and compiled_rows(rows, expected_source, index + 1, count, seen or source == expected_source)

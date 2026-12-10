@@ -16,7 +16,7 @@ import type std.data.Json.
 pub hex(value: String, offset: Int): Bool ->
     if {
         offset == value.byte_size() -> true;
-        true -> String.contains("0123456789abcdef", value.utf8_slice(offset, 1)) and hex(value, offset + 1)
+        _ -> String.contains("0123456789abcdef", value.utf8_slice(offset, 1)) and hex(value, offset + 1)
     }.
 
 /**
@@ -43,7 +43,7 @@ pub nullable(document: Json, name: String): Result[Int, String] ->
     };
     if {
         value.is_null() -> Ok(-1);
-        true -> integer(document, name)
+        _ -> integer(document, name)
     }.
 
 /**
@@ -52,7 +52,7 @@ pub nullable(document: Json, name: String): Result[Int, String] ->
 pub flag(value: Bool): Int ->
     if {
         value -> 1;
-        true -> 0
+        _ -> 0
     }.
 
 /**

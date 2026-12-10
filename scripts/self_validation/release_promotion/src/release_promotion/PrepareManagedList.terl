@@ -33,7 +33,7 @@ source_inputs_at(paths: List[String], selected: List[String]): List[String] ->
                     or path == "Cargo.toml"
                     or path == "Cargo.lock"
                     or path == "rust-toolchain.toml" -> source_inputs_at(rest, [path | selected]);
-                true -> source_inputs_at(rest, selected)
+                _ -> source_inputs_at(rest, selected)
             }
     }.
 
@@ -43,7 +43,7 @@ source_inputs_at(paths: List[String], selected: List[String]): List[String] ->
 require(condition: Bool, message: String): Result[Bool, String] ->
     if {
         condition -> Ok(true);
-        true -> Err(message)
+        _ -> Err(message)
     }.
 
 pub declare(root: String, context: Context): Result[Owner, String] ->
@@ -117,7 +117,7 @@ let message =
     if {
         not result.valid -> result.message;
         result.reused -> "[preparation] managed-list-profile reused: zero Cargo/test launches";
-        true -> "[preparation] managed-list-profile completed and checkpointed"
+        _ -> "[preparation] managed-list-profile completed and checkpointed"
     };
 let _printed = Console.println(message);
 result.valid).

@@ -49,7 +49,7 @@ add_to_existing(
     profile.arity,
     append(profile.entries, entry(value)),
 ) | rest];
-                true -> [profile | add_to_existing(value, rest)]
+                _ -> [profile | add_to_existing(value, rest)]
             }
     }.
 
@@ -63,7 +63,7 @@ derive_at(
         [value | rest] ->
             if {
                 value.outward_entry -> derive_at(rest, add_to_existing(value, profiles));
-                true -> derive_at(rest, profiles)
+                _ -> derive_at(rest, profiles)
             }
     }.
 

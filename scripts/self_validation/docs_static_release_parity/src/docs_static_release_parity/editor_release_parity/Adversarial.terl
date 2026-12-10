@@ -50,7 +50,7 @@ replace_text(path: String, before: String, replacement: String): Bool ->
             let changed = String.replace(source, before, replacement);
             if {
                 changed == source -> false;
-                true -> case write_text(path, changed) {
+                _ -> case write_text(path, changed) {
                     Ok(_unit) -> true;
                     Err(_reason) -> false
                 }
@@ -72,7 +72,7 @@ stale_icon_rejected(complete: String, root: String): Bool ->
     let manifest_path = Support.child(root, Support.child(Editor.editor_root(), "package.json"));
     if {
         not copy_complete(complete, root) -> false;
-        true -> when {
+        _ -> when {
             Some(manifest) <- Support.read_json(manifest_path);
             Some(icon) <- Support.json_string(manifest, "icon");
             Ok(_unit) <- delete(Support.child(Support.child(root, Editor.editor_root()), icon));
@@ -120,7 +120,7 @@ stale_grammar_rejected(
     if {
         not copy_complete(complete, root) -> false;
         not replace_text(grammar, "name: \"terlan\"", "name: \"terlan_mutated\"") -> false;
-        true -> case Support.selected_surface_hash(tree, Editor.generated_tree_files()) {
+        _ -> case Support.selected_surface_hash(tree, Editor.generated_tree_files()) {
             None -> false;
             Some(before) ->
                 case Support.run_process(
@@ -136,7 +136,7 @@ stale_grammar_rejected(
                     Some(output) ->
                         if {
                             output.status != 0 -> true;
-                            true -> case Support.selected_surface_hash(tree, Editor.generated_tree_files()) {
+                            _ -> case Support.selected_surface_hash(tree, Editor.generated_tree_files()) {
                                 Some(after_hash) -> before != after_hash;
                                 None -> true
                             }
@@ -216,5 +216,5 @@ pub run(
                 "malformed-terlan-source",
             ],
         );
-        true -> None
+        _ -> None
     }.

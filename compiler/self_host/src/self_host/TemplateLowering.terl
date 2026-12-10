@@ -14,11 +14,11 @@ strip_quotes(source: String): String ->
     let value = String.trim(source);
     if {
         value.byte_size() < 2 -> "";
-        true -> let first = value.utf8_byte_at(0);
+        _ -> let first = value.utf8_byte_at(0);
         let last = value.utf8_byte_at(value.byte_size() - 1);
         if {
             first == 34 and last == 34 -> value.utf8_slice(1, value.byte_size() - 2);
-            true -> ""
+            _ -> ""
         }
     }.
 
@@ -34,14 +34,14 @@ drop_terminal_empty(values: List[String]): List[String] ->
 template_path_text(source: String, from_at: Int, open: Int): String ->
     if {
         from_at >= 0 and open > from_at -> String.trim(source.utf8_slice(from_at + 6, open - from_at - 6));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 template_property_text(source: String, open: Int, body_valid: Bool): String ->
     if {
         body_valid -> source.utf8_slice(open + 1, source.byte_size() - open - 3);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -50,21 +50,21 @@ template_properties(property_text: String, body_valid: Bool): List[StructFieldSy
         body_valid -> StructLowering.lower_fields(
             drop_terminal_empty(Delimited.split_top_level(property_text, 44)),
         );
-        true -> List[StructFieldSyntax]()
+        _ -> List[StructFieldSyntax]()
     }.
 
 @pure
 template_message_after_body(properties: List[StructFieldSyntax]): String ->
     if {
         not StructLowering.fields_valid(properties) -> StructLowering.first_error(properties);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 template_message_after_path(body_valid: Bool, properties: List[StructFieldSyntax]): String ->
     if {
         not body_valid -> "template property body is incomplete";
-        true -> template_message_after_body(properties)
+        _ -> template_message_after_body(properties)
     }.
 
 @pure
@@ -75,7 +75,7 @@ template_message_after_from(
 ): String ->
     if {
         path == "" -> "template source path must be a quoted string";
-        true -> template_message_after_path(body_valid, properties)
+        _ -> template_message_after_path(body_valid, properties)
     }.
 
 @pure
@@ -87,7 +87,7 @@ template_message_after_supported(
 ): String ->
     if {
         from_at < 0 -> "template is missing its source path";
-        true -> template_message_after_from(path, body_valid, properties)
+        _ -> template_message_after_from(path, body_valid, properties)
     }.
 
 @pure
@@ -100,7 +100,7 @@ template_message(
 ): String ->
     if {
         not supported -> "declaration is not a template";
-        true -> template_message_after_supported(from_at, path, body_valid, properties)
+        _ -> template_message_after_supported(from_at, path, body_valid, properties)
     }.
 
 /**

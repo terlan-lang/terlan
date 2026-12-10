@@ -124,7 +124,7 @@ simulate(scenario: NetworkScenario): SimulationResult ->
 simulate_step(scenario: NetworkScenario, index: Int, state: SimulationState): SimulationState ->
     if {
         index > 4 -> state;
-        true -> let current = reconnect_if_needed(scenario, index, state);
+        _ -> let current = reconnect_if_needed(scenario, index, state);
         let next = deliver_step(scenario, index, current);
         simulate_step(scenario, index + 1, next)
     }.
@@ -136,7 +136,7 @@ reconnect_if_needed(
 ): SimulationState ->
     if {
         scenario.reconnect_after_drop and index == 2 -> state_with_connection(state, true, true);
-        true -> state
+        _ -> state
     }.
 
 deliver_step(scenario: NetworkScenario, index: Int, state: SimulationState): SimulationState ->
@@ -145,13 +145,13 @@ deliver_step(scenario: NetworkScenario, index: Int, state: SimulationState): Sim
         scenario.asymmetric_partition and index rem 2 == 0 -> state_with_drop(state);
         scenario.drop_every > 0 and index rem scenario.drop_every == 0 -> state_with_drop(state);
         scenario.stale_epoch_delta < 0 -> state_with_stale_rejection(state);
-        true -> state_with_delivery(state, observed_latency(scenario, index))
+        _ -> state_with_delivery(state, observed_latency(scenario, index))
     }.
 
 observed_latency(scenario: NetworkScenario, index: Int): Int ->
     if {
         scenario.jitter_ms > 0 -> scenario.latency_ms + index * 7 rem scenario.jitter_ms;
-        true -> scenario.latency_ms
+        _ -> scenario.latency_ms
     }.
 
 state_with_connection(
@@ -202,7 +202,7 @@ state_with_delivery(state: SimulationState, latency: Int): SimulationState ->
 maximum(left: Int, right: Int): Int ->
     if {
         left >= right -> left;
-        true -> right
+        _ -> right
     }.
 
 finish_simulation(scenario: NetworkScenario, state: SimulationState): SimulationResult ->
@@ -224,7 +224,7 @@ result_holds(result: SimulationResult): Bool ->
         result.scenario == "reconnect" -> result.delivered > 0 and result.reconnected;
         result.scenario == "asymmetric_partition" -> result.delivered > 0 and result.dropped > 0;
         result.scenario == "stale_epoch" -> result.rejected_stale_epoch > 0;
-        true -> false
+        _ -> false
     }.
 
 docker_contract_holds(): Bool ->
@@ -239,7 +239,7 @@ docker_contract_holds(): Bool ->
 docker_compose_available(): Bool ->
     if {
         command_succeeds("docker", ["compose", "version"]) -> true;
-        true -> command_succeeds("docker-compose", ["version"])
+        _ -> command_succeeds("docker-compose", ["version"])
     }.
 
 docker_daemon_available(): Bool ->

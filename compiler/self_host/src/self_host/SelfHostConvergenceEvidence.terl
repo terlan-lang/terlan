@@ -144,7 +144,7 @@ pub constructor ConvergenceEvidence {
 add_difference(equal: Bool, name: String, values: List[String]): List[String] ->
     if {
         equal -> values;
-        true -> [name | values]
+        _ -> [name | values]
     }.
 
 @pure

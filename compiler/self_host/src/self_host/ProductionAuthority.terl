@@ -216,7 +216,7 @@ pub constructor ProductionDecision {
 require(passed: Bool, name: String, failures: List[String]): List[String] ->
     if {
         passed -> failures;
-        true -> [name | failures]
+        _ -> [name | failures]
     }.
 
 @pure
@@ -228,7 +228,7 @@ sha256_hex_at(value: String, index: Int): Bool ->
     if {
         index == value.byte_size() -> true;
         sha256_hex_byte(value.utf8_byte_at(index)) -> sha256_hex_at(value, index + 1);
-        true -> false
+        _ -> false
     }.
 
 @pure

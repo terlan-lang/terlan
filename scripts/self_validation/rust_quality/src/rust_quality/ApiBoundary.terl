@@ -187,7 +187,7 @@ analyze_error_runs(runs: ErrorRuns, row: FunctionRow): ErrorRuns ->
             has_current = true,
             reversed = runs.reversed,
         );
-        true -> ErrorRuns(
+        _ -> ErrorRuns(
             current = new_error_row(row.path),
             has_current = true,
             reversed = [runs.current | runs.reversed],
@@ -206,19 +206,19 @@ analyze_function(analysis: FunctionAnalysis, row: FunctionRow): FunctionAnalysis
         errors = analyze_error_runs(analysis.errors, row),
         public_strings = if {
             public_match -> [String.concat([row.path, "::", row.name]) | analysis.public_strings];
-            true -> analysis.public_strings
+            _ -> analysis.public_strings
         },
         public_count = if {
             public_match -> analysis.public_count + 1;
-            true -> analysis.public_count
+            _ -> analysis.public_count
         },
         oversized_signatures = if {
             oversized_match -> [String.concat([row.path, "::", row.name, "(", Int.to_string(row.argument_count), ")"]) | analysis.oversized_signatures];
-            true -> analysis.oversized_signatures
+            _ -> analysis.oversized_signatures
         },
         oversized_count = if {
             oversized_match -> analysis.oversized_count + 1;
-            true -> analysis.oversized_count
+            _ -> analysis.oversized_count
         },
     ).
 
@@ -239,7 +239,7 @@ load_function_page(
                     next_index = index,
                     analysis = analysis,
                 );
-                true -> load_function_page(rest, index + 1, analyze_function(analysis, row))
+                _ -> load_function_page(rest, index + 1, analyze_function(analysis, row))
             }
     }.
 
@@ -253,7 +253,7 @@ load_function_pages(
         index == count -> let grouped =
             if {
                 analysis.errors.has_current -> [analysis.errors.current | analysis.errors.reversed];
-                true -> analysis.errors.reversed
+                _ -> analysis.errors.reversed
             };
         ReportLoad(
             valid = true,
@@ -264,11 +264,11 @@ load_function_pages(
             public_strings = SourceInventory.reverse(analysis.public_strings),
             oversized_signatures = SourceInventory.reverse(analysis.oversized_signatures),
         );
-        true -> let remaining = count - index;
+        _ -> let remaining = count - index;
         let maximum =
             if {
                 remaining > 256 -> 256;
-                true -> remaining
+                _ -> remaining
             };
         case Json.required_field_rows_page(
             functions,
@@ -283,7 +283,7 @@ load_function_pages(
                 let loaded = load_function_page(projected, index, analysis);
                 if {
                     not loaded.valid -> report_failure(loaded.message);
-                    true -> load_function_pages(functions, loaded.next_index, count, loaded.analysis)
+                    _ -> load_function_pages(functions, loaded.next_index, count, loaded.analysis)
                 }
         }
     }.
@@ -293,7 +293,7 @@ bool_text(value: String): Option[Bool] ->
     if {
         value == "true" -> Some(true);
         value == "false" -> Some(false);
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -333,7 +333,7 @@ finish_analysis(analysis: FunctionAnalysis): ReportLoad ->
     let grouped =
         if {
             analysis.errors.has_current -> [analysis.errors.current | analysis.errors.reversed];
-            true -> analysis.errors.reversed
+            _ -> analysis.errors.reversed
         };
     ReportLoad(
         valid = true,
@@ -354,7 +354,7 @@ load_compact_functions(lines: List[String], index: Int, analysis: FunctionAnalys
             let row = load_compact_function(line, index);
             if {
                 not row.valid -> report_failure(row.message);
-                true -> load_compact_functions(rest, index + 1, analyze_function(analysis, row))
+                _ -> load_compact_functions(rest, index + 1, analyze_function(analysis, row))
             }
     }.
 
@@ -364,7 +364,7 @@ count_row(line: String, name: String): Option[Int] ->
         [key, value] ->
             if {
                 key == name -> Int.from_string(value);
-                true -> None
+                _ -> None
             };
         _ -> None
     }.
@@ -397,7 +397,7 @@ load_compact_report(schema: String, lines: List[String]): ReportLoad ->
 if {
     schema != "schema\tterlan.rust-api-boundary-input.v1" -> report_failure("unsupported compact Rust boundary audit schema");
     header != "name\tpath\tvisibility\targument_count\treturns_string_error\texplicit_ffi_parameters\timplementation" -> report_failure("malformed compact Rust boundary audit header");
-    true -> let loaded = load_compact_functions(functions, 0, empty_analysis());
+    _ -> let loaded = load_compact_functions(functions, 0, empty_analysis());
     ReportLoad(
         valid = loaded.valid,
         message = loaded.message,
@@ -420,7 +420,7 @@ owner(path: String): String ->
             or String.starts_with(path, "crates/terlan/src/vm/") -> "command-errors";
         String.starts_with(path, "crates/terlan/src/benchmark/") -> "benchmark-errors";
         String.starts_with(path, "crates/terlan/src/quality/") -> "quality-errors";
-        true -> "support-errors"
+        _ -> "support-errors"
     }.
 
 @pure
@@ -456,16 +456,16 @@ group_error_runs(
         [] ->
             if {
                 has_current -> [current | output];
-                true -> output
+                _ -> output
             };
         [row | rest] ->
             if {
                 row.implementation and row.visibility != "public" and row.returns_string_error -> if {
                     not has_current -> group_error_runs(rest, new_error_row(row.path), true, output);
                     current.path == row.path -> group_error_runs(rest, increment_error(current), true, output);
-                    true -> group_error_runs(rest, new_error_row(row.path), true, [current | output])
+                    _ -> group_error_runs(rest, new_error_row(row.path), true, [current | output])
                 };
-                true -> group_error_runs(rest, current, has_current, output)
+                _ -> group_error_runs(rest, current, has_current, output)
             }
     }.
 
@@ -692,7 +692,7 @@ insert_total(row: ErrorRow, totals: List[OwnerTotal]): List[OwnerTotal] ->
             if {
                 row.owner == total.owner -> [OwnerTotal(owner = total.owner, rows = total.rows + 1, sites = total.sites + row.count) | rest];
                 String.compare(row.owner, total.owner) == Lt -> [OwnerTotal(owner = row.owner, rows = 1, sites = row.count) | totals];
-                true -> [total | insert_total(row, rest)]
+                _ -> [total | insert_total(row, rest)]
             }
     }.
 
@@ -714,7 +714,7 @@ find_total(name: String, totals: List[OwnerTotal]): Option[OwnerTotal] ->
         [total | rest] ->
             if {
                 total.owner == name -> Some(total);
-                true -> find_total(name, rest)
+                _ -> find_total(name, rest)
             }
     }.
 
@@ -810,7 +810,7 @@ budget_findings_at(
                             [budget.owner, ": ", milestone(), " string-error target not met"],
                         ),
                     );
-                    true -> output
+                    _ -> output
                 };
             budget_findings_at(rest, totals, enforce_milestone, budget.owner, false, next)
     }.
@@ -826,7 +826,7 @@ missing_budget_findings(
         [total | rest] ->
             if {
                 has_budget(total.owner, budgets) -> missing_budget_findings(rest, budgets, output);
-                true -> missing_budget_findings(
+                _ -> missing_budget_findings(
                     rest,
                     budgets,
                     append_finding(
@@ -871,7 +871,7 @@ public_sample(functions: List[FunctionRow], remaining: Int, output: List[String]
                     remaining - 1,
                     List.concat(output, [String.concat([row.path, "::", row.name])]),
                 );
-                true -> public_sample(rest, remaining, output)
+                _ -> public_sample(rest, remaining, output)
             }
     }.
 
@@ -905,7 +905,7 @@ oversized_sample(
                         ],
                     ),
                 );
-                true -> oversized_sample(rest, remaining, output)
+                _ -> oversized_sample(rest, remaining, output)
             }
     }.
 
@@ -943,12 +943,12 @@ boundary_markers(source: String, markers: List[String], output: List[String]): L
                     output,
                     "BoundaryError is missing source-chain contract `fn source(&self)`",
                 );
-                true -> output
+                _ -> output
             };
         [marker | rest] ->
             if {
                 String.contains(source, marker) -> boundary_markers(source, rest, output);
-                true -> boundary_markers(
+                _ -> boundary_markers(
                     source,
                     rest,
                     append_finding(
@@ -998,7 +998,7 @@ check_findings(report: ReportLoad, inputs: CheckInputs, enforce_milestone: Bool)
     let first =
         if {
             report.parse_failures > 0 -> ["the Rust AST audit has parse failures"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let third =
         if {
@@ -1008,7 +1008,7 @@ check_findings(report: ReportLoad, inputs: CheckInputs, enforce_milestone: Bool)
                     ["public Result<_, String> APIs remain: ", join(report.public_strings)],
                 ),
             );
-            true -> first
+            _ -> first
         };
     let fourth =
         if {
@@ -1021,7 +1021,7 @@ check_findings(report: ReportLoad, inputs: CheckInputs, enforce_milestone: Bool)
                     ],
                 ),
             );
-            true -> third
+            _ -> third
         };
     let fifth = List.concat(fourth, boundary_findings(inputs.boundary_source));
     let sixth =
@@ -1031,11 +1031,11 @@ check_findings(report: ReportLoad, inputs: CheckInputs, enforce_milestone: Bool)
                 fifth,
                 "internal Result<_, String> inventory is stale; run `make rust-api-boundary-quality-record`",
             );
-            true -> fifth
+            _ -> fifth
         };
     if {
         not inputs.budgets.valid_header -> append_finding(sixth, "invalid or missing string-error budget header");
-        true -> List.concat(sixth, budget_findings(report.errors, inputs.budgets.rows, enforce_milestone))
+        _ -> List.concat(sixth, budget_findings(report.errors, inputs.budgets.rows, enforce_milestone))
     }.
 
 print_findings(findings: List[String]): Bool ->
@@ -1059,7 +1059,7 @@ pub check(root: String, enforce_milestone: Bool): Bool ->
             if {
                 not report.valid -> let _printed = eprintln(String.concat(["Rust API boundary quality failed: ", report.message]));
                 false;
-                true -> case load_check_inputs(root) {
+                _ -> case load_check_inputs(root) {
                     inputs ->
                         if {
                             not inputs.valid -> let _printed =
@@ -1069,12 +1069,12 @@ pub check(root: String, enforce_milestone: Bool): Bool ->
                                     ),
                                 );
                             false;
-                            true -> let findings = check_findings(report, inputs, enforce_milestone);
+                            _ -> let findings = check_findings(report, inputs, enforce_milestone);
                             if {
                                 List.length(findings) > 0 -> let _heading = eprintln("Rust API boundary quality failed:");
                                 let _printed = print_findings(findings);
                                 false;
-                                true -> let _printed =
+                                _ -> let _printed =
                                     println(
                                         String.concat(
                                             [
@@ -1097,12 +1097,12 @@ pub record(root: String): Bool ->
             if {
                 not report.valid -> let _printed = eprintln(report.message);
                 false;
-                true -> case load_check_inputs(root) {
+                _ -> case load_check_inputs(root) {
                     inputs ->
                         if {
                             not inputs.valid -> let _printed = eprintln(inputs.message);
                             false;
-                            true -> let rows = report.errors;
+                            _ -> let rows = report.errors;
                             let fresh_inputs =
                                 CheckInputs(
                                     valid = true,
@@ -1116,7 +1116,7 @@ pub record(root: String): Bool ->
                                 List.length(findings) > 0 -> let _heading = eprintln("Rust API boundary quality failed:");
                                 let _printed = print_findings(findings);
                                 false;
-                                true -> case File.write_text(
+                                _ -> case File.write_text(
                                     SourceInventory.child(
                                         root,
                                         "docs/quality/RUST_STRING_ERROR_INVENTORY.tsv",
@@ -1149,10 +1149,10 @@ pub record(root: String): Bool ->
 reduction_target(value: Int): Int ->
     if {
         value == 0 -> 0;
-        true -> let reduction = (value + 4) / 5;
+        _ -> let reduction = (value + 4) / 5;
         value - if {
     reduction > 1 -> reduction;
-    true -> 1
+    _ -> 1
 }
     }.
 
@@ -1211,7 +1211,7 @@ pub record_budgets(root: String): Bool ->
             if {
                 not report.valid -> let _printed = eprintln(report.message);
                 false;
-                true -> let rows = budgets_from_totals(owner_totals(report.errors));
+                _ -> let rows = budgets_from_totals(owner_totals(report.errors));
                 case File.write_text(
                     SourceInventory.child(root, "docs/quality/RUST_STRING_ERROR_BUDGETS.tsv"),
                     render_budgets(rows),

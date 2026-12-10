@@ -50,7 +50,7 @@ select(root: String, files: List[String], output: List[LabeledFile]): List[Label
                     rest,
                     [Hash.labeled_file(SourceInventory.child(root, path), path) | output],
                 );
-                true -> select(root, rest, output)
+                _ -> select(root, rest, output)
             }
     }.
 
@@ -62,7 +62,7 @@ pub digest(root: String): DigestResult ->
         );
     if {
         not discovery.valid -> DigestResult(valid = false, digest = "", file_count = 0, message = discovery.message);
-        true -> let selected = select(root, discovery.paths, List[LabeledFile]());
+        _ -> let selected = select(root, discovery.paths, List[LabeledFile]());
         if {
             List.length(selected) == 0 -> DigestResult(
                 valid = false,
@@ -70,7 +70,7 @@ pub digest(root: String): DigestResult ->
                 file_count = 0,
                 message = "Rust compilation input inventory is empty",
             );
-            true -> case Hash.sha256_labeled_file_contents(selected) {
+            _ -> case Hash.sha256_labeled_file_contents(selected) {
                 Err(reason) ->
                     DigestResult(
                         valid = false,

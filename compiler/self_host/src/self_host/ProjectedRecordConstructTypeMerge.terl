@@ -117,7 +117,7 @@ scan_node(value: ProjectedExpressionNode, node_id: Int): ConstructScan ->
             None -> nested;
             Some(site) -> ConstructScan(nested.next_id, [site | nested.sites])
         };
-        true -> nested
+        _ -> nested
     }.
 
 body_scan(values: List[ProjectedBody], next_id: Int): ConstructScan ->
@@ -142,7 +142,7 @@ layout_at(name: String, values: List[RecordLayoutType]): Option[RecordLayoutType
         [value | rest] ->
             if {
                 value.name == name or value.qualified_name == name -> Some(value);
-                true -> layout_at(name, rest)
+                _ -> layout_at(name, rest)
             }
     }.
 
@@ -152,7 +152,7 @@ private_name(name: String): Bool ->
 canonical_name(name: String): String ->
     if {
         private_name(name) -> String.utf8_slice(name, 1, String.byte_size(name) - 1);
-        true -> name
+        _ -> name
     }.
 
 field_at(name: String, values: List[RecordFieldType]): Option[RecordFieldType] ->
@@ -161,7 +161,7 @@ field_at(name: String, values: List[RecordFieldType]): Option[RecordFieldType] -
         [value | rest] ->
             if {
                 value.name == canonical_name(name) -> Some(value);
-                true -> field_at(name, rest)
+                _ -> field_at(name, rest)
             }
     }.
 
@@ -171,7 +171,7 @@ construct_field_at(name: String, values: List[ConstructField]): Option[Construct
         [value | rest] ->
             if {
                 canonical_name(value.name) == name -> Some(value);
-                true -> construct_field_at(name, rest)
+                _ -> construct_field_at(name, rest)
             }
     }.
 
@@ -181,7 +181,7 @@ fact_type(node_id: Int, byte_offset: Int, values: List[InferredTypeFact]): Optio
         [value | rest] ->
             if {
                 value.node_id == node_id and value.byte_offset == byte_offset -> value.type_name;
-                true -> fact_type(node_id, byte_offset, rest)
+                _ -> fact_type(node_id, byte_offset, rest)
             }
     }.
 
@@ -197,7 +197,7 @@ construct_binding(name: String, values: List[ConstructGenericBinding]): Option[S
         [value | rest] ->
             if {
                 value.name == name -> Some(value.actual);
-                true -> construct_binding(name, rest)
+                _ -> construct_binding(name, rest)
             }
     }.
 
@@ -215,7 +215,7 @@ construct_generic_open_at(value: String, index: Int): Int ->
     if {
         index == value.byte_size() -> -1;
         value.utf8_byte_at(index) == 91 -> index;
-        true -> construct_generic_open_at(value, index + 1)
+        _ -> construct_generic_open_at(value, index + 1)
     }.
 
 construct_generic_base(value: String): String ->
@@ -223,7 +223,7 @@ construct_generic_base(value: String): String ->
     let opening = construct_generic_open_at(text, 0);
     if {
         opening < 0 -> text;
-        true -> String.trim(text.utf8_slice(0, opening))
+        _ -> String.trim(text.utf8_slice(0, opening))
     }.
 
 construct_generic_arguments(value: String): List[String] ->
@@ -231,7 +231,7 @@ construct_generic_arguments(value: String): List[String] ->
     let opening = construct_generic_open_at(text, 0);
     if {
         opening < 0 or not String.ends_with(text, "]") -> List[String]();
-        true -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
+        _ -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
     }.
 
 last_construct_name(values: List[String], fallback: String): String ->
@@ -272,7 +272,7 @@ bind_construct_type(
         actual_name == "_" -> values;
         contains_parameter(expected_name, parameters) -> add_construct_binding(expected_name, actual_name, values);
         not construct_bases_match(expected_name, actual_name) -> values;
-        true -> bind_construct_types(
+        _ -> bind_construct_types(
             construct_generic_arguments(expected_name),
             construct_generic_arguments(actual_name),
             parameters,
@@ -336,7 +336,7 @@ construct_substitute(value: String, bindings: List[ConstructGenericBinding]): St
             let arguments = construct_generic_arguments(text);
             if {
                 arguments == [] -> text;
-                true -> String.concat(
+                _ -> String.concat(
                     [
                         construct_generic_base(text),
                         "[",
@@ -398,7 +398,7 @@ field_diagnostics(
     String.concat(["record construction repeats field: ", value.name]),
     value.byte_offset,
 ) | remaining];
-                true -> case field_at(value.name, layout.fields) {
+                _ -> case field_at(value.name, layout.fields) {
                     None ->
                         [TypeConstraintDiagnostic(
     "unknown-record-field",
@@ -411,11 +411,11 @@ field_diagnostics(
     "record-field-visibility",
     if {
         field.is_private -> "private record field must be written with #";
-        true -> "public record field must not be written with #"
+        _ -> "public record field must not be written with #"
     },
     value.byte_offset,
 ) | remaining];
-                            true -> case field.type_name {
+                            _ -> case field.type_name {
                                 None ->
                                     [TypeConstraintDiagnostic(
     "unresolved-record-field-type",
@@ -434,7 +434,7 @@ field_diagnostics(
                                         Some(actual) ->
                                             if {
                                                 type_matches(expected, actual) -> remaining;
-                                                true -> [TypeConstraintDiagnostic(
+                                                _ -> [TypeConstraintDiagnostic(
     "record-field-type-mismatch",
     String.concat(["record field requires ", expected, ", found ", actual]),
     value.value_offset,
@@ -490,11 +490,11 @@ site_diagnostics(
                     [TypeConstraintDiagnostic(
     if {
         layout_at(value.type_name, all) == None -> "unknown-record-type";
-        true -> "raw-imported-record-construction"
+        _ -> "raw-imported-record-construction"
     },
     if {
         layout_at(value.type_name, all) == None -> "record type is not declared";
-        true -> "imported structs require an exported constructor"
+        _ -> "imported structs require an exported constructor"
     },
     value.byte_offset,
 ) | remaining]
@@ -507,7 +507,7 @@ site_at(node_id: Int, byte_offset: Int, values: List[ConstructSite]): Option[Con
         [value | rest] ->
             if {
                 value.node_id == node_id and value.byte_offset == byte_offset -> Some(value);
-                true -> site_at(node_id, byte_offset, rest)
+                _ -> site_at(node_id, byte_offset, rest)
             }
     }.
 
@@ -523,7 +523,7 @@ constructed_site_type(
             if {
                 layout.type_parameters == []
                     or not all_construct_parameters_bound(layout.type_parameters, bindings) -> site.type_name;
-                true -> String.concat(
+                _ -> String.concat(
                     [
                         site.type_name,
                         "[",
@@ -576,7 +576,7 @@ without_deferred(
         [value | rest] ->
             if {
                 value.code == "unknown-type-constraint" and owned_offset(value.byte_offset, sites) -> without_deferred(rest, sites);
-                true -> [value | without_deferred(rest, sites)]
+                _ -> [value | without_deferred(rest, sites)]
             }
     }.
 

@@ -41,7 +41,7 @@ append_target(
 ): List[ActorCallableIdentity] ->
     if {
         target_present(value, values) -> values;
-        true -> [value | values]
+        _ -> [value | values]
     }.
 
 @pure
@@ -61,7 +61,7 @@ binding_targets(name: String, values: List[ClosureBinding]): Option[List[ActorCa
         [value | rest] ->
             if {
                 value.name == name -> Some(value.targets);
-                true -> binding_targets(name, rest)
+                _ -> binding_targets(name, rest)
             }
     }.
 
@@ -88,7 +88,7 @@ target_function(
         [value | rest] ->
             if {
                 value.module_name != module_name or value.name != name -> target_function(module_name, name, rest, found);
-                true -> case found {
+                _ -> case found {
                     None ->
                         target_function(
                             module_name,
@@ -109,7 +109,7 @@ make_closure_binding(
 ): Result[Option[ClosureBinding], String] ->
     if {
         instruction.opcode != "make-closure" -> Ok(None);
-        true -> case {instruction.result, instruction.operands} {
+        _ -> case {instruction.result, instruction.operands} {
             {Some(result_name), [target_name | _]} ->
                 case target_function(owner.module_name, target_name, functions, None) {
                     Err(reason) -> Err(reason);
@@ -135,7 +135,7 @@ initial_instructions(
                 Ok(Some(binding)) ->
                     if {
                         binding_present(binding.name, output) -> Err("closure SSA result is defined more than once");
-                        true -> initial_instructions(owner, rest, functions, [binding | output])
+                        _ -> initial_instructions(owner, rest, functions, [binding | output])
                     }
             }
     }.
@@ -208,7 +208,7 @@ propagated_targets(
         };
         instruction.opcode == "phi" -> phi_sources(instruction.operands, bindings, List[ActorCallableIdentity]());
         instruction.opcode == "select" -> select_sources(instruction.operands, bindings);
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -224,7 +224,7 @@ propagate_instructions(
                 Some(result_name) ->
                     if {
                         binding_present(result_name, bindings) -> propagate_instructions(rest, bindings);
-                        true -> case propagated_targets(value, bindings) {
+                        _ -> case propagated_targets(value, bindings) {
                             None -> propagate_instructions(rest, bindings);
                             Some(targets) ->
                                 propagate_instructions(
@@ -253,7 +253,7 @@ fixed_point(
     let expanded = propagate_blocks(values, bindings);
     if {
         List.length(expanded) == List.length(bindings) or remaining <= 0 -> expanded;
-        true -> fixed_point(values, expanded, remaining - 1)
+        _ -> fixed_point(values, expanded, remaining - 1)
     }.
 
 @pure
@@ -263,7 +263,7 @@ call_evidence(
 ): Result[Option[ActorDynamicCallEvidence], String] ->
     if {
         instruction.opcode != "call-value" -> Ok(None);
-        true -> case {instruction.result, instruction.operands} {
+        _ -> case {instruction.result, instruction.operands} {
             {Some(result_name), [callee | arguments]} ->
                 case binding_targets(callee, bindings) {
                     None -> Err("call-value target set cannot be proven from typed Core SSA");
@@ -416,7 +416,7 @@ parameter_targets(
         [value | rest] ->
             if {
                 same_parameter(value, function, parameter_name) -> value.targets;
-                true -> parameter_targets(function, parameter_name, rest)
+                _ -> parameter_targets(function, parameter_name, rest)
             }
     }.
 
@@ -478,7 +478,7 @@ local_callee(
         [value | rest] ->
             if {
                 value.module_name != owner.module_name or value.name != name or value.arity != arity -> local_callee(owner, name, arity, rest, found);
-                true -> case found {
+                _ -> case found {
                     None -> local_callee(owner, name, arity, rest, Some(value));
                     Some(_) -> Err("local closure-argument call target is ambiguous")
                 }
@@ -512,7 +512,7 @@ put_parameter(
     value.parameter_name,
     merge_targets(targets, value.targets),
 ) | rest];
-                true -> [value | put_parameter(function, parameter_name, targets, rest)]
+                _ -> [value | put_parameter(function, parameter_name, targets, rest)]
             }
     }.
 
@@ -553,7 +553,7 @@ propagate_instruction(
 ): Result[List[ParameterTargets], String] ->
     if {
         instruction.opcode != "call-local" -> Ok(targets);
-        true -> case instruction.operands {
+        _ -> case instruction.operands {
             [name | arguments] ->
                 case local_callee(owner, name, List.length(arguments), functions, None) {
                     Err(reason) -> Err(reason);
@@ -636,7 +636,7 @@ parameter_fixed_point(
             if {
                 target_weight(expanded) == target_weight(targets) -> Ok(expanded);
                 remaining <= 0 -> Err("interprocedural closure target inference did not converge");
-                true -> parameter_fixed_point(functions, expanded, remaining - 1)
+                _ -> parameter_fixed_point(functions, expanded, remaining - 1)
             }
     }.
 

@@ -10,7 +10,7 @@ import std.core.String.
 repeat(value: String, count: Int, output: String): String ->
     if {
         count <= 0 -> output;
-        true -> repeat(value, count - 1, String.concat([output, value]))
+        _ -> repeat(value, count - 1, String.concat([output, value]))
     }.
 
 @test

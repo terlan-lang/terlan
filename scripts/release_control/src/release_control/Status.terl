@@ -33,7 +33,7 @@ pub workflow(runs: Json, revision: String, name: String): Result[Json, String] -
                         if {
                             name == "publish.yml" -> event == "push";
                             name == "ci.yml" -> event == "push" or event == "workflow_dispatch";
-                            true -> event == "workflow_dispatch"
+                            _ -> event == "workflow_dispatch"
                         };
                     if {
                         Support.text(row, "headSha") != revision -> Err("workflow belongs to a different source revision");
@@ -46,7 +46,7 @@ pub workflow(runs: Json, revision: String, name: String): Result[Json, String] -
                             and status != "pending"
                             and status != "waiting"
                             and status != "requested" -> Err("unknown workflow status");
-                        true -> Ok(
+                        _ -> Ok(
                             row
                                 .put("workflow", Json.string(name))
                                 .put(
@@ -55,7 +55,7 @@ pub workflow(runs: Json, revision: String, name: String): Result[Json, String] -
                                         if {
                                             status != "completed" -> "waiting";
                                             conclusion == "success" -> "success";
-                                            true -> "failed"
+                                            _ -> "failed"
                                         },
                                     ),
                                 ),
@@ -74,7 +74,7 @@ pub decision(compiler: Json, release: Json): String ->
     if {
         compiler_state == "failed" or release_state == "failed" -> "failed";
         compiler_state == "success" and release_state == "success" -> "ready";
-        true -> "waiting"
+        _ -> "waiting"
     }.
 
 /**
@@ -109,7 +109,7 @@ load(revision: String, name: String): Result[Json, String] ->
 job_state(values: Json, name: String, index: Int, count: Int): String ->
     if {
         index >= count -> "missing";
-        true -> case values.at(index) {
+        _ -> case values.at(index) {
             Err(_reason) -> "failed";
             Ok(job) ->
                 if {
@@ -117,7 +117,7 @@ job_state(values: Json, name: String, index: Int, count: Int): String ->
                     Support.text(job, "status") != "completed" -> "waiting";
                     Support.text(job, "conclusion") == "success" -> "success";
                     Support.text(job, "conclusion") == "skipped" -> "missing";
-                    true -> "failed"
+                    _ -> "failed"
                 }
         }
     }.
@@ -128,7 +128,7 @@ job_state(values: Json, name: String, index: Int, count: Int): String ->
 pub require_job(row: Json, name: String): Json ->
     if {
         name == "" -> row;
-        true -> when {
+        _ -> when {
             Ok(jobs) <- row.get("jobs");
             Ok(count) <- jobs.length()
         } else {
@@ -144,7 +144,7 @@ row
                 current == "failed" or evidence == "failed" -> "failed";
                 current != "success" or evidence == "waiting" -> "waiting";
                 evidence == "success" -> "success";
-                true -> "missing"
+                _ -> "missing"
             },
         ),
     ))
@@ -153,7 +153,7 @@ row
 details(row: Json, revision: String, required_job: String): Result[Json, String] ->
     if {
         Support.text(row, "state") == "missing" -> Ok(row);
-        true -> case Support.github(
+        _ -> case Support.github(
             [
                 "run",
                 "view",
@@ -166,7 +166,7 @@ details(row: Json, revision: String, required_job: String): Result[Json, String]
             Ok(document) ->
                 if {
                     Support.text(document, "headSha") != revision -> Err("workflow details changed revision");
-                    true -> case document.get("jobs") {
+                    _ -> case document.get("jobs") {
                         Ok(jobs) -> Ok(require_job(row.put("jobs", jobs), required_job));
                         _ -> Err("workflow details contain no jobs")
                     }
@@ -177,7 +177,7 @@ details(row: Json, revision: String, required_job: String): Result[Json, String]
 artifacts(row: Json): Result[Json, String] ->
     if {
         Support.text(row, "state") != "success" -> Ok(Json.array());
-        true -> case Support.github(
+        _ -> case Support.github(
             [
                 "api",
                 String.concat(
@@ -195,7 +195,7 @@ artifacts(row: Json): Result[Json, String] ->
                     Ok(values) ->
                         if {
                             Support.number(document, "total_count") > 100 -> Err("artifact inventory exceeds the supported page size");
-                            true -> Ok(values)
+                            _ -> Ok(values)
                         };
                     _ -> Err("artifact inventory is missing")
                 }
@@ -205,7 +205,7 @@ artifacts(row: Json): Result[Json, String] ->
 available(values: Json, name: String, index: Int, count: Int): Bool ->
     if {
         index >= count -> false;
-        true -> case values.at(index) {
+        _ -> case values.at(index) {
             Ok(row) ->
                 if {
                     Support.text(row, "name") == name -> when {
@@ -215,7 +215,7 @@ available(values: Json, name: String, index: Int, count: Int): Bool ->
                         _ -> false
                     };
                     true;
-                    true -> available(values, name, index + 1, count)
+                    _ -> available(values, name, index + 1, count)
                 };
             _ -> false
         }
@@ -265,7 +265,7 @@ let state =
     if {
         published -> "published";
         source_changed or missing_assets -> "failed";
-        true -> decision(compiler, release)
+        _ -> decision(compiler, release)
     };
 Ok(
     Json.object()
@@ -287,7 +287,7 @@ Ok(
                     missing_assets -> "rerun release validation to regenerate missing or expired artifacts";
                     state == "ready" -> "prepare and verify this candidate, then publish";
                     state == "failed" -> "inspect the failed workflow; fix or rerun it before publication";
-                    true -> "wait for both canonical workflows on this revision"
+                    _ -> "wait for both canonical workflows on this revision"
                 },
             ),
         ),

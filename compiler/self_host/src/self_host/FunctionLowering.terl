@@ -14,7 +14,7 @@ without_terminal_dot(source: String): String ->
     if {
         String.ends_with(String.trim(source), ".") -> let normalized = String.trim(source);
         String.trim(normalized.utf8_slice(0, normalized.byte_size() - 1));
-        true -> String.trim(source)
+        _ -> String.trim(source)
     }.
 
 @pure
@@ -41,7 +41,7 @@ matching_parenthesis(source: String, index: Int, depth: Int): Int ->
         source.utf8_byte_at(index) == 40 -> matching_parenthesis(source, index + 1, depth + 1);
         source.utf8_byte_at(index) == 41 and depth == 1 -> index;
         source.utf8_byte_at(index) == 41 -> matching_parenthesis(source, index + 1, depth - 1);
-        true -> matching_parenthesis(source, index + 1, depth)
+        _ -> matching_parenthesis(source, index + 1, depth)
     }.
 
 @pure
@@ -60,7 +60,7 @@ validation_message(
         not constraints_valid -> constraint_error;
         not return_valid -> return_error;
         not body_valid -> body_error;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -121,7 +121,7 @@ pub lower(source: DeclarationSyntax): FunctionSyntax ->
     let close =
         if {
             open < 0 -> -1;
-            true -> matching_parenthesis(value, open + 1, 1)
+            _ -> matching_parenthesis(value, open + 1, 1)
         };
     let colon = Delimited.top_level_byte(value, 58);
     let arrow = Delimited.top_level_pair(value, 45, 62);
@@ -130,19 +130,19 @@ pub lower(source: DeclarationSyntax): FunctionSyntax ->
         open < 0 or close < 0 or not (open < close) -> failure(source, "function signature is incomplete");
         colon < 0 and arrow > close -> lower_inferred(source, value, open, close, arrow);
         colon < 0 or not (close < colon) or arrow >= 0 and colon >= arrow -> failure(source, "function signature is incomplete");
-        true -> let parameters = String.trim(value.utf8_slice(open + 1, close - open - 1));
+        _ -> let parameters = String.trim(value.utf8_slice(open + 1, close - open - 1));
         let typed_parameters = ParameterParser.parse_all(parameters);
         let constraints = CallableConstraintParser.parse(value.utf8_slice(close + 1, colon - close - 1));
         let return_end =
             if {
                 arrow < 0 -> value.byte_size();
-                true -> arrow
+                _ -> arrow
             };
         let return_text = String.trim(value.utf8_slice(colon + 1, return_end - colon - 1));
         let body_text =
             if {
                 arrow < 0 -> "";
-                true -> String.trim(value.utf8_slice(arrow + 2, value.byte_size() - arrow - 2))
+                _ -> String.trim(value.utf8_slice(arrow + 2, value.byte_size() - arrow - 2))
             };
         let return_type = TypeParser.parse(return_text);
         let body = ExpressionParser.parse(body_text);

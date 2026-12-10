@@ -163,7 +163,7 @@ pub parse(value: Json): Result[Request, Failure] ->
 (let cursor =
     if {
         cursor_value.is_null() -> "";
-        true -> case cursor_value.as_string() {
+        _ -> case cursor_value.as_string() {
             Ok(text) -> text;
             _ -> "invalid cursor"
         }
@@ -178,7 +178,7 @@ let request =
     );
 if {
     valid(request) -> Ok(request);
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.query.constraints",
             message = "Query has an invalid identity, fact, kind, cursor, or work/byte budget.",

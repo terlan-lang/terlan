@@ -16,7 +16,7 @@ import std.system.Process.
 completion_ok(completion: std.system.Process.Output): Bool ->
     if {
         completion.status == 0 -> true;
-        true -> let _reported = eprintln(completion.stderr);
+        _ -> let _reported = eprintln(completion.stderr);
         false
     }.
 

@@ -442,7 +442,7 @@ pub checked_admission(root: String, owner: Owner): Option[Admission] ->
 pub run_admitted(admission: Admission): Decision ->
     if {
         admission.reused -> passed(true);
-        true -> execute(admission.root, admission.owner, admission.inputs, admission.fingerprint)
+        _ -> execute(admission.root, admission.owner, admission.inputs, admission.fingerprint)
     }.
 
 /**
@@ -452,7 +452,7 @@ pub run_admitted(admission: Admission): Decision ->
 pub run_locked(root: String, owner: Owner): Decision ->
     if {
         not valid_declaration(owner) -> reject("invalid preparation owner declaration");
-        true -> case recover_pending(root, owner) {
+        _ -> case recover_pending(root, owner) {
             Some(recovered) -> current_recovery(root, owner, recovered);
             None -> run_ready(root, owner)
         }
@@ -461,7 +461,7 @@ pub run_locked(root: String, owner: Owner): Decision ->
 current_recovery(root: String, owner: Owner, recovered: Decision): Decision ->
     if {
         not recovered.valid -> recovered;
-        true -> when {
+        _ -> when {
             Ok(inputs) <- identity(root, owner);
             Ok(fingerprint) <- OwnerStorage.digest(inputs);
             Ok(ledger) <- OwnerStorage.read_json(OwnerStorage.child(root, ledger_path(owner)))
@@ -470,7 +470,7 @@ current_recovery(root: String, owner: Owner, recovered: Decision): Decision ->
         };
         if {
             reusable(root, owner, ledger, fingerprint) -> recovered;
-            true -> execute(root, owner, inputs, fingerprint)
+            _ -> execute(root, owner, inputs, fingerprint)
         }
     }.
 
@@ -505,14 +505,14 @@ if {
     not failure_evidence_valid(root, owner, ledger) -> reject("retained failed native evidence is corrupt or missing");
     reusable(root, owner, ledger, fingerprint) -> if {
         OwnerStorage.clean_workspace(root, workspace(owner)) -> passed(true);
-        true -> reject("completed owner scratch cleanup failed")
+        _ -> reject("completed owner scratch cleanup failed")
     };
-    true -> execute(root, owner, inputs, fingerprint)
+    _ -> execute(root, owner, inputs, fingerprint)
 });
         Err(reason) ->
             if {
                 reason.code == NotFound -> execute(root, owner, inputs, fingerprint);
-                true -> reject("owner ledger cannot be read")
+                _ -> reject("owner ledger cannot be read")
             }
     }.
 
@@ -536,7 +536,7 @@ recover_completed(root: String, owner: Owner, ledger: Json): Option[Decision] ->
         Err(reason) ->
             if {
                 reason.code == NotFound -> None;
-                true -> Some(reject("cannot inspect completed owner scratch"))
+                _ -> Some(reject("cannot inspect completed owner scratch"))
             };
         Ok(_size) ->
             when {
@@ -582,7 +582,7 @@ recover_unsealed(root: String, owner: Owner): Option[Decision] ->
         Err(reason) ->
             if {
                 reason.code == NotFound -> None;
-                true -> Some(reject("cannot inspect interrupted owner native log"))
+                _ -> Some(reject("cannot inspect interrupted owner native log"))
             };
         Ok(_size) ->
             when {
@@ -614,7 +614,7 @@ case decision.native_inventory {
     Some(_report) ->
         if {
             OwnerStorage.clean_workspace(root, workspace(owner)) -> Some(decision);
-            true -> Some(reject("interrupted owner scratch cleanup failed"))
+            _ -> Some(reject("interrupted owner scratch cleanup failed"))
         }
 })
     }.
@@ -709,13 +709,13 @@ Decision(
     message = completed.message,
     native_inventory = completed.native_inventory,
 ));
-    true -> let decision = retain_failure(root, owner, inputs, fingerprint, finished.message, activity);
+    _ -> let decision = retain_failure(root, owner, inputs, fingerprint, finished.message, activity);
     case decision.native_inventory {
         None -> decision;
         Some(_report) ->
             if {
                 OwnerStorage.clean_workspace(root, work) -> decision;
-                true -> reject("owner scratch cleanup failed")
+                _ -> reject("owner scratch cleanup failed")
             }
     }
 }).
@@ -760,7 +760,7 @@ finish(
                             .put("exit_status", Json.int(output.status)),
                     );
                 reject("owner subprocess failed or did not execute its declared test");
-                true -> when {
+                _ -> when {
                     Ok(snapshot) <- activity;
                     Ok(native_inventory) <- OwnerNative.summary(activity);
                     Some("pass") <- OwnerStorage.text(native_inventory, "decision");

@@ -14,7 +14,7 @@ canonical_terminal(value: String): String ->
         value == "placeholder" -> "_";
         value == "function-body-arrow" -> "->";
         value == "if-clause-semicolon" -> ";";
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -39,7 +39,7 @@ rows(values: List[ConcreteSyntaxNode], depth: Int): String ->
         [value | rest] ->
             if {
                 value.terminal == "eof" -> rows(rest, depth);
-                true -> String.concat([
+                _ -> String.concat([
                     row(value, depth),
                     rows(value.children, depth + 1),
                     rows(rest, depth),
@@ -52,7 +52,7 @@ pub document(value: ConcreteSyntaxDocument): String ->
     String.concat([
         "schema terlan.self-host.concrete-syntax/v1\n",
         "valid\t",
-        if { value.valid -> "true"; true -> "false" },
+        if { value.valid -> "true"; _ -> "false" },
         "\nmessage_bytes\t",
         Int.to_string(String.byte_size(value.message)),
         "\ndepth\tterminal\tstart\tend\tlexeme_bytes\n",

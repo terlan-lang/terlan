@@ -16,7 +16,7 @@ import type std.io.File.TextFile.
 child(parent: String, relative: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.concat([parent, "/", relative])
+        _ -> String.concat([parent, "/", relative])
     }.
 
 @pure
@@ -30,7 +30,7 @@ loaded_text(files: List[TextFile], relative: String): String ->
         [file | rest] ->
             if {
                 String.ends_with(file.path, relative) -> file.contents;
-                true -> loaded_text(rest, relative)
+                _ -> loaded_text(rest, relative)
             }
     }.
 
@@ -91,7 +91,7 @@ validate_loaded(
             "candidate",
             "staged evidence belongs to another candidate; run `make release-staged-distribution-verification-check`",
         );
-        true -> PreflightReport.write(root, version, candidate_seal, List.length(outcome_reports()))
+        _ -> PreflightReport.write(root, version, candidate_seal, List.length(outcome_reports()))
     }.
 
 /**

@@ -68,7 +68,7 @@ decode_row(
                 not known_disposition(normalized_disposition) -> None;
                 normalized_reason == "" -> None;
                 duplicate(output, normalized_path) -> None;
-                true -> Some(
+                _ -> Some(
                     [CompatibilityBoundary(normalized_path, normalized_disposition, normalized_reason) | output],
                 )
             };
@@ -86,7 +86,7 @@ decode_lines(
             let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") -> decode_lines(rest, output);
-                true -> case decode_row(normalized, output) {
+                _ -> case decode_row(normalized, output) {
                     None -> None;
                     Some(next) -> decode_lines(rest, next)
                 }
@@ -131,7 +131,7 @@ boundary_materialized(value: CompatibilityBoundary, sources: List[CompatibilityS
         [source | rest] ->
             if {
                 source.path == value.path and compatibility_marker(source.source) -> true;
-                true -> boundary_materialized(value, rest)
+                _ -> boundary_materialized(value, rest)
             }
     }.
 

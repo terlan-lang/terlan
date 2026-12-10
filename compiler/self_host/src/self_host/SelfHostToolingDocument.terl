@@ -90,14 +90,14 @@ message(lexical_valid: Bool, frontend: ProjectedFrontendModule): String ->
     if {
         not lexical_valid -> "canonical lexer rejected tooling source";
         not frontend.valid -> frontend.message;
-        true -> "ok"
+        _ -> "ok"
     }.
 
 @pure
 document_message(lossless: Bool, lexical_valid: Bool, frontend: ProjectedFrontendModule): String ->
     if {
         lossless -> message(lexical_valid, frontend);
-        true -> "tooling token reconstruction is not lossless"
+        _ -> "tooling token reconstruction is not lossless"
     }.
 
 /**

@@ -51,7 +51,7 @@ pub write_json(path: String, value: Json): Bool ->
 pub nonempty_file(path: String): Bool ->
     if {
         not exists(path) -> false;
-        true -> case size(path) {
+        _ -> case size(path) {
             Ok(bytes) -> bytes > 0;
             Err(_reason) -> false
         }
@@ -178,7 +178,7 @@ pub successful_output(
         Some(output) ->
             if {
                 output.status == 0 -> Some(output.stdout);
-                true -> None
+                _ -> None
             };
         None -> None
     }.

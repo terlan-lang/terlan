@@ -44,7 +44,7 @@ record(root: String, outcome: String, completed: Int, reused: Int, calls: String
 path_count(rows: Json, path: String, index: Int, count: Int): Int ->
     if {
         index == count -> 0;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index);
             Some(actual) <- OwnerStorage.text(row, "path")
         } else {
@@ -53,7 +53,7 @@ path_count(rows: Json, path: String, index: Int, count: Int): Int ->
         (let rest = path_count(rows, path, index + 1, count);
 if {
     actual == path -> rest + 1;
-    true -> rest
+    _ -> rest
 })
     }.
 
@@ -158,7 +158,7 @@ let _printed =
     Console.println(
         if {
             valid and removed -> "release reports graph rehearsal passed: cold, warm, dependency binding, selective failure, killed producer and recovery";
-            true -> "release reports graph rehearsal failed"
+            _ -> "release reports graph rehearsal failed"
         },
     );
 valid and removed).

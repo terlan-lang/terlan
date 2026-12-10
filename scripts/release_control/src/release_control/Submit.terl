@@ -24,7 +24,7 @@ local_guard(revision: String, version: String): Result[Unit, String] ->
     };
     if {
         revision == "" or head != revision or branch != "main" or changes != "" -> Err("validated publication source changed");
-        true -> Ok(Unit)
+        _ -> Ok(Unit)
     }.
 
 annotate(revision: String, version: String): Result[String, String] ->
@@ -39,7 +39,7 @@ annotate(revision: String, version: String): Result[String, String] ->
                     ["tag", "--annotate", tag, revision, "--message", String.append("Terlan ", tag)],
                     30_000,
                 );
-                true -> Ok("")
+                _ -> Ok("")
             };
         Ok(kind) <- Support.run("git", ["cat-file", "-t", reference], 30_000);
         Ok(commit) <- Support.run("git", ["rev-parse", String.append(reference, "^{commit}")], 30_000);
@@ -57,7 +57,7 @@ annotate(revision: String, version: String): Result[String, String] ->
         kind != "tag" or commit != revision -> Err("existing release tag does not match the validated commit");
         remote != ""
             and remote != String.concat([object, "\t", reference, "\n", revision, "\t", reference, "^{}"]) -> Err("remote release tag already has a different identity");
-        true -> Ok(object)
+        _ -> Ok(object)
     }.
 
 wait(revision: String, version: String, deadline: Int): Result[Unit, String] ->
@@ -70,7 +70,7 @@ wait(revision: String, version: String, deadline: Int): Result[Unit, String] ->
     if {
         Support.text(publication, "html_url") != "" -> let _shown = println(String.append("[publish] ", Support.text(publication, "html_url")));
         Ok(Unit);
-        true -> when {
+        _ -> when {
             Ok(runs) <-
                 Support.github(
                     [
@@ -97,7 +97,7 @@ wait(revision: String, version: String, deadline: Int): Result[Unit, String] ->
         if {
             Support.text(workflow, "state") == "failed" -> Err(String.append("tag publication failed: ", Support.text(workflow, "url")));
             Clock.monotonic_time_ns() >= deadline -> Err("publication is not yet public; inspect the existing tag workflow before retrying");
-            true -> let _shown =
+            _ -> let _shown =
                 println(
                     String.concat(
                         [

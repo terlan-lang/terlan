@@ -58,7 +58,7 @@ duplicate_type_after_value(
 ): Bool ->
     if {
         not is_type_class(declaration.class) -> contains_duplicate_type(rest, declaration);
-        true -> duplicate_type_after_declaration(value, rest, declaration)
+        _ -> duplicate_type_after_declaration(value, rest, declaration)
     }.
 
 @pure
@@ -69,7 +69,7 @@ duplicate_type_after_declaration(
 ): Bool ->
     if {
         value.name == declaration.symbol_name -> true;
-        true -> contains_duplicate_type(rest, declaration)
+        _ -> contains_duplicate_type(rest, declaration)
     }.
 
 @pure
@@ -80,7 +80,7 @@ duplicate_type_head(
 ): Bool ->
     if {
         not is_type_class(value.class) -> contains_duplicate_type(rest, declaration);
-        true -> duplicate_type_after_value(value, rest, declaration)
+        _ -> duplicate_type_after_value(value, rest, declaration)
     }.
 
 @pure
@@ -102,7 +102,7 @@ identical_after_name(
 ): Bool ->
     if {
         value.identity == declaration.semantic_identity -> true;
-        true -> contains_identical_callable(rest, declaration)
+        _ -> contains_identical_callable(rest, declaration)
     }.
 
 @pure
@@ -113,7 +113,7 @@ identical_after_declaration(
 ): Bool ->
     if {
         value.name != declaration.symbol_name -> contains_identical_callable(rest, declaration);
-        true -> identical_after_name(value, rest, declaration)
+        _ -> identical_after_name(value, rest, declaration)
     }.
 
 @pure
@@ -124,7 +124,7 @@ identical_after_value(
 ): Bool ->
     if {
         not is_callable_class(declaration.class) -> contains_identical_callable(rest, declaration);
-        true -> identical_after_declaration(value, rest, declaration)
+        _ -> identical_after_declaration(value, rest, declaration)
     }.
 
 @pure
@@ -135,7 +135,7 @@ identical_head(
 ): Bool ->
     if {
         not is_callable_class(value.class) -> contains_identical_callable(rest, declaration);
-        true -> identical_after_value(value, rest, declaration)
+        _ -> identical_after_value(value, rest, declaration)
     }.
 
 @pure
@@ -206,7 +206,7 @@ contains_callable_definition(values: List[TypedDeclaration], name: String, arity
                 not is_callable_class(value.class) -> contains_callable_definition(rest, name, arity);
                 value.symbol_name != name -> contains_callable_definition(rest, name, arity);
                 arity_matches(CallableArity.of(value), arity) -> true;
-                true -> contains_callable_definition(rest, name, arity)
+                _ -> contains_callable_definition(rest, name, arity)
             }
     }.
 
@@ -230,7 +230,7 @@ export_defined(
 ): Bool ->
     if {
         not reference.valid -> false;
-        true -> contains_callable_definition(all_declarations, reference.name, reference.arity)
+        _ -> contains_callable_definition(all_declarations, reference.name, reference.arity)
     }.
 
 @pure
@@ -242,7 +242,7 @@ export_state(
 ): AnalysisState ->
     if {
         defined -> state;
-        true -> missing_export(state, declaration, name)
+        _ -> missing_export(state, declaration, name)
     }.
 
 @pure
@@ -265,7 +265,7 @@ validate_interface_head(
 ): AnalysisState ->
     if {
         value.class == ExportDeclaration -> validate_export(value, rest, all_declarations, state);
-        true -> validate_interface_exports(rest, all_declarations, state)
+        _ -> validate_interface_exports(rest, all_declarations, state)
     }.
 
 @pure
@@ -283,7 +283,7 @@ validate_interface_exports(
 accept(state: AnalysisState, declaration: TypedDeclaration): AnalysisState ->
     if {
         declaration.symbol_name == "" -> state;
-        true -> AnalysisState(
+        _ -> AnalysisState(
             valid = state.valid,
             symbols = [SemanticSymbol(
     declaration.symbol_name,
@@ -300,14 +300,14 @@ accept(state: AnalysisState, declaration: TypedDeclaration): AnalysisState ->
 named_duplicate_type(value: TypedDeclaration, state: AnalysisState): Bool ->
     if {
         value.symbol_name == "" -> false;
-        true -> contains_duplicate_type(state.symbols, value)
+        _ -> contains_duplicate_type(state.symbols, value)
     }.
 
 @pure
 named_duplicate_callable(value: TypedDeclaration, state: AnalysisState): Bool ->
     if {
         value.symbol_name == "" -> false;
-        true -> contains_identical_callable(state.symbols, value)
+        _ -> contains_identical_callable(state.symbols, value)
     }.
 
 @pure
@@ -318,7 +318,7 @@ analysis_after_duplicate_type(
 ): AnalysisState ->
     if {
         duplicate_callable_found -> duplicate_callable(state, value);
-        true -> accept(state, value)
+        _ -> accept(state, value)
     }.
 
 @pure
@@ -330,7 +330,7 @@ analysis_after_source_export(
 ): AnalysisState ->
     if {
         duplicate_type_found -> duplicate(state, value);
-        true -> analysis_after_duplicate_type(state, value, duplicate_callable_found)
+        _ -> analysis_after_duplicate_type(state, value, duplicate_callable_found)
     }.
 
 @pure
@@ -343,7 +343,7 @@ analysis_after_valid(
 ): AnalysisState ->
     if {
         source_kind == ModuleSource and value.class == ExportDeclaration -> invalid_source_export(state, value);
-        true -> analysis_after_source_export(state, value, duplicate_type_found, duplicate_callable_found)
+        _ -> analysis_after_source_export(state, value, duplicate_type_found, duplicate_callable_found)
     }.
 
 @pure
@@ -356,7 +356,7 @@ analysis_next(
 ): AnalysisState ->
     if {
         not value.valid -> invalid(state, value);
-        true -> analysis_after_valid(
+        _ -> analysis_after_valid(
             state,
             value,
             source_kind,
@@ -395,7 +395,7 @@ analyze_at(
 parameter_annotation(value: ParameterSyntax): String ->
     if {
         value.has_annotation -> value.annotation.syntax.text;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -411,7 +411,7 @@ type_argument(parameters: List[String], arguments: List[String], name: String): 
         {[parameter | parameter_rest], [argument | argument_rest]} ->
             if {
                 type_parameter_name(parameter) == name -> Some(argument);
-                true -> type_argument(parameter_rest, argument_rest, name)
+                _ -> type_argument(parameter_rest, argument_rest, name)
             };
         _ -> None
     }.
@@ -428,7 +428,7 @@ type_identifier_end(value: String, index: Int): Int ->
     if {
         index >= value.byte_size() -> index;
         type_identifier_byte(value.utf8_byte_at(index)) -> type_identifier_end(value, index + 1);
-        true -> index
+        _ -> index
     }.
 
 @pure
@@ -461,7 +461,7 @@ substitute_type_at(
                     String.append(output, identifier),
                 )
         };
-        true -> substitute_type_at(
+        _ -> substitute_type_at(
             value,
             index + 1,
             parameters,
@@ -479,7 +479,7 @@ last_path_separator(value: String, index: Int, current: Int): Int ->
     if {
         index >= value.byte_size() -> current;
         value.utf8_byte_at(index) == 46 -> last_path_separator(value, index + 1, index);
-        true -> last_path_separator(value, index + 1, current)
+        _ -> last_path_separator(value, index + 1, current)
     }.
 
 @pure
@@ -487,14 +487,14 @@ last_path_component(value: String): String ->
     let separator = last_path_separator(value, 0, -1);
     if {
         separator < 0 -> value;
-        true -> value.utf8_slice(separator + 1, value.byte_size() - separator - 1)
+        _ -> value.utf8_slice(separator + 1, value.byte_size() - separator - 1)
     }.
 
 @pure
 item_local_name(value: ImportItemSyntax): String ->
     if {
         value.has_alias -> value.alias;
-        true -> value.name
+        _ -> value.name
     }.
 
 @pure
@@ -502,7 +502,7 @@ selected_type_identity(module_name: String, item: ImportItemSyntax): String ->
     let selected_module = String.concat([module_name, ".", item.name]);
     if {
         String.ends_with(module_name, String.concat([".", item.name])) -> module_name;
-        true -> selected_module
+        _ -> selected_module
     }.
 
 @pure
@@ -516,7 +516,7 @@ selected_imported_type(
         [value | rest] ->
             if {
                 item_local_name(value) == name -> selected_type_identity(module_name, value);
-                true -> selected_imported_type(module_name, rest, name)
+                _ -> selected_imported_type(module_name, rest, name)
             }
     }.
 
@@ -526,21 +526,21 @@ direct_imported_type(value: ImportSyntax, name: String): String ->
     let local_name =
         if {
             value.has_alias -> value.alias;
-            true -> imported_name
+            _ -> imported_name
         };
     if {
         local_name == name -> if {
             String.ends_with(value.module_name, String.concat([".", imported_name])) -> value.module_name;
-            true -> String.concat([value.module_name, ".", imported_name])
+            _ -> String.concat([value.module_name, ".", imported_name])
         };
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 imported_type(value: ImportSyntax, name: String): String ->
     if {
         value.is_selected -> selected_imported_type(value.module_name, value.items, name);
-        true -> direct_imported_type(value, name)
+        _ -> direct_imported_type(value, name)
     }.
 
 @pure
@@ -553,7 +553,7 @@ resolve_imported_type(values: List[TypedDeclaration], name: String): String ->
                     let resolved = imported_type(imported, name);
                     if {
                         resolved != "" -> resolved;
-                        true -> resolve_imported_type(rest, name)
+                        _ -> resolve_imported_type(rest, name)
                     };
                 _ -> resolve_imported_type(rest, name)
             }
@@ -568,7 +568,7 @@ qualified_type_identifier_end(value: String, index: Int): Int ->
     if {
         index >= value.byte_size() -> index;
         qualified_type_identifier_byte(value.utf8_byte_at(index)) -> qualified_type_identifier_end(value, index + 1);
-        true -> index
+        _ -> index
     }.
 
 @pure
@@ -582,7 +582,7 @@ local_type_declared(values: List[TypedDeclaration], name: String): Bool ->
         [value | rest] ->
             if {
                 is_type_class(value.class) and value.symbol_name == name -> true;
-                true -> local_type_declared(rest, name)
+                _ -> local_type_declared(rest, name)
             }
     }.
 
@@ -590,7 +590,7 @@ local_type_declared(values: List[TypedDeclaration], name: String): Bool ->
 local_type_identity(module_name: String, name: String): String ->
     if {
         String.ends_with(module_name, String.concat([".", name])) -> module_name;
-        true -> String.concat([module_name, ".", name])
+        _ -> String.concat([module_name, ".", name])
     }.
 
 @pure
@@ -609,15 +609,15 @@ canonical_type_at(
         let resolved =
             if {
                 String.contains(identifier, ".") -> identifier;
-                true -> let imported = resolve_imported_type(all, identifier);
+                _ -> let imported = resolve_imported_type(all, identifier);
                 if {
                     imported != identifier -> imported;
                     module_name != "" and local_type_declared(all, identifier) -> local_type_identity(module_name, identifier);
-                    true -> identifier
+                    _ -> identifier
                 }
             };
         canonical_type_at(value, end, module_name, all, String.append(output, resolved));
-        true -> canonical_type_at(
+        _ -> canonical_type_at(
             value,
             index + 1,
             module_name,
@@ -831,7 +831,7 @@ first_duplicate_method(values: List[FunctionSyntax], seen: List[String]): String
         [value | rest] ->
             if {
                 name_seen(seen, value.name) -> value.name;
-                true -> first_duplicate_method(rest, [value.name | seen])
+                _ -> first_duplicate_method(rest, [value.name | seen])
             }
     }.
 
@@ -861,7 +861,7 @@ first_undeclared_method_at(request: UndeclaredMethodRequest): String ->
                 method_declared(request.required, value.name) -> first_undeclared_method_at(
                     UndeclaredMethodRequest {required: request.required, provided: rest},
                 );
-                true -> value.name
+                _ -> value.name
             }
     }.
 
@@ -884,12 +884,12 @@ method_conformance_message_at(request: MethodConformanceRequest): String ->
                         context: request.context,
                     },
                 ) -> "";
-                true -> String.concat(["trait method signature mismatch: ", request.required.name])
+                _ -> String.concat(["trait method signature mismatch: ", request.required.name])
             };
         None ->
             if {
                 request.required.has_default -> "";
-                true -> String.concat(
+                _ -> String.concat(
                     ["trait implementation missing required method: ", request.required.name],
                 )
             }
@@ -932,7 +932,7 @@ required_methods_conformance_message_at(request: RequiredMethodsRequest): String
                 );
             if {
                 message != "" -> message;
-                true -> required_methods_conformance_message_at(
+                _ -> required_methods_conformance_message_at(
                     RequiredMethodsRequest {
                         required: rest,
                         provided: request.provided,
@@ -978,7 +978,7 @@ methods_conformance_message(
     if {
         duplicate != "" -> String.concat(["duplicate method `", duplicate, "` in trait implementation"]);
         undeclared != "" -> String.concat(["method `", undeclared, "` is not declared in trait"]);
-        true -> required_methods_conformance_message(
+        _ -> required_methods_conformance_message(
             required,
             provided,
             type_parameters,
@@ -1010,7 +1010,7 @@ first_duplicate_constant(values: List[ImplConstantSyntax], seen: List[String]): 
         [value | rest] ->
             if {
                 name_seen(seen, value.name) -> value.name;
-                true -> first_duplicate_constant(rest, [value.name | seen])
+                _ -> first_duplicate_constant(rest, [value.name | seen])
             }
     }.
 
@@ -1051,7 +1051,7 @@ first_undeclared_constant_at(request: UndeclaredConstantRequest): String ->
                 constant_declared(request.required, value.name) -> first_undeclared_constant_at(
                     UndeclaredConstantRequest {required: request.required, provided: rest},
                 );
-                true -> value.name
+                _ -> value.name
             }
     }.
 
@@ -1099,12 +1099,12 @@ constant_conformance_message_at(request: ConstantConformanceRequest): String ->
                         context: request.context,
                     },
                 ) -> "";
-                true -> String.concat(["trait constant signature mismatch: ", request.required.name])
+                _ -> String.concat(["trait constant signature mismatch: ", request.required.name])
             };
         None ->
             if {
                 request.required.has_default -> "";
-                true -> String.concat(
+                _ -> String.concat(
                     ["trait implementation missing required constant: ", request.required.name],
                 )
             }
@@ -1140,7 +1140,7 @@ required_constants_conformance_message_at(request: RequiredConstantsRequest): St
                 );
             if {
                 message != "" -> message;
-                true -> required_constants_conformance_message_at(
+                _ -> required_constants_conformance_message_at(
                     RequiredConstantsRequest {
                         required: rest,
                         provided: request.provided,
@@ -1177,7 +1177,7 @@ constants_conformance_message(
     if {
         duplicate != "" -> String.concat(["duplicate constant `", duplicate, "` in trait implementation"]);
         undeclared != "" -> String.concat(["constant `", undeclared, "` is not declared in trait"]);
-        true -> required_constants_conformance_message(required, provided, type_parameters, type_arguments)
+        _ -> required_constants_conformance_message(required, provided, type_parameters, type_arguments)
     }.
 
 @pure
@@ -1234,7 +1234,7 @@ trait_methods_closure(
 ): List[TraitMethodSyntax] ->
     if {
         name_seen(seen, contract.name) -> List[TraitMethodSyntax]();
-        true -> append_trait_methods(
+        _ -> append_trait_methods(
             contract.methods,
             inherited_trait_methods(contract.parents, all, [contract.name | seen]),
         )
@@ -1267,7 +1267,7 @@ trait_constants_closure(
 ): List[TraitConstantSyntax] ->
     if {
         name_seen(seen, contract.name) -> List[TraitConstantSyntax]();
-        true -> append_trait_constants(
+        _ -> append_trait_constants(
             contract.constants,
             inherited_trait_constants(contract.parents, all, [contract.name | seen]),
         )
@@ -1291,7 +1291,7 @@ trait_conformance_message(
     if {
         List.length(contract.type_parameters) != List.length(arguments) -> "trait implementation generic argument count mismatch";
         constants != "" -> constants;
-        true -> let methods =
+        _ -> let methods =
             methods_conformance_message(
                 trait_methods_closure(contract, all, List[String]()),
                 implementation.methods,
@@ -1303,7 +1303,7 @@ trait_conformance_message(
         if {
             methods == "" -> "";
             List.is_empty(contract.parents) -> String.concat([methods, "; trait `", contract.name, "` has no declared parents"]);
-            true -> String.concat([methods, "; declared parents: ", String.join(contract.parents, ", ")])
+            _ -> String.concat([methods, "; declared parents: ", String.join(contract.parents, ", ")])
         }
     }.
 
@@ -1319,7 +1319,7 @@ trait_type_arguments(value: String): List[String] ->
     let open = Delimited.top_level_byte(value, 91);
     if {
         open < 0 or not String.ends_with(value, "]") -> List[String]();
-        true -> trimmed_type_arguments(
+        _ -> trimmed_type_arguments(
             Delimited.split_top_level(value.utf8_slice(open + 1, value.byte_size() - open - 2), 44),
         )
     }.
@@ -1340,7 +1340,7 @@ find_local_trait(values: List[TypedDeclaration], name: String): Option[TraitSynt
                 TraitPayload(contract) ->
                     if {
                         contract.name == name -> Some(contract);
-                        true -> find_local_trait(rest, name)
+                        _ -> find_local_trait(rest, name)
                     };
                 _ -> find_local_trait(rest, name)
             }
@@ -1372,7 +1372,7 @@ validate_positive_trait_impl(
             let message = trait_conformance_message(contract, implementation, module_name, all);
             if {
                 message == "" -> state;
-                true -> trait_conformance_error(state, declaration, message)
+                _ -> trait_conformance_error(state, declaration, message)
             }
     }.
 
@@ -1386,7 +1386,7 @@ validate_trait_impl(
 ): AnalysisState ->
     if {
         implementation.is_negative -> state;
-        true -> validate_positive_trait_impl(declaration, implementation, module_name, all, state)
+        _ -> validate_positive_trait_impl(declaration, implementation, module_name, all, state)
     }.
 
 @pure
@@ -1429,7 +1429,7 @@ pub analyze_as(source: TypedModule, source_kind: SemanticSourceKind): SemanticMo
     let state =
         if {
             source_kind == InterfaceSource -> validate_interface_exports(source.declarations, source.declarations, declarations_state);
-            true -> declarations_state
+            _ -> declarations_state
         };
     let conformance = validate_trait_implementations(source.declarations, source.name, source.declarations, state);
     SemanticModule(

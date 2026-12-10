@@ -96,7 +96,7 @@ scenario(
                 path(root, "Cargo.toml"),
                 if {
                     mode == "tag-version" or mode == "submit-version" -> "[workspace.package]\nversion = \"0.0.8\"\n";
-                    true -> "[workspace.package]\nversion = \"0.0.9\"\n"
+                    _ -> "[workspace.package]\nversion = \"0.0.9\"\n"
                 },
             )
     } else {
@@ -116,7 +116,7 @@ scenario(
                         if {
                             String.starts_with(mode, "submit-") -> "submit";
                             String.starts_with(mode, "tag-") -> "publish-tag";
-                            true -> "publish"
+                            _ -> "publish"
                         },
                         "0.0.9",
                         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -137,7 +137,7 @@ scenario(
                 "TERLAN_RELEASE_WAIT_SECONDS",
                 if {
                     mode == "timeout" -> "1";
-                    true -> "60"
+                    _ -> "60"
                 },
             ),
         ],
@@ -152,12 +152,12 @@ case Process.run(command) {
             output.status == 0 == success
                 and if {
     mode == "timeout" -> not String.contains(actual, "publish");
-    true -> actual == operations
+    _ -> actual == operations
 };
         let _shown =
             if {
                 passed -> println(String.append("[release-control-test] passed ", mode));
-                true -> eprintln(
+                _ -> eprintln(
                     String.concat(
                         [
                             "[release-control-test] failed ",

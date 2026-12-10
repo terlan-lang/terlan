@@ -143,7 +143,7 @@ pairs_map(incoming: List[{String, String}], values: Map[String, String]): Map[St
         [{name, value} | rest] ->
             if {
                 values.contains_key(name) -> pairs_map(rest, values);
-                true -> (values.put(name, value); pairs_map(rest, values))
+                _ -> (values.put(name, value); pairs_map(rest, values))
             }
     }.
 
@@ -250,7 +250,7 @@ pub set_header_with_options(
         optional_text(domain),
         if {
             include_max_age -> Some(max_age);
-            true -> None
+            _ -> None
         },
         optional_text(expires),
         http_only,
@@ -261,7 +261,7 @@ pub set_header_with_options(
 optional_text(value: String): Option[String] ->
     if {
         value == "" -> None;
-        true -> Some(value)
+        _ -> Some(value)
     }.
 
 /**

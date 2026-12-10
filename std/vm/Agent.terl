@@ -73,7 +73,7 @@ await_reply_value[T](request: AwaitRequest[T]): T ->
         AgentReply(received_id, value) ->
             if {
                 received_id == request.request_id -> value;
-                true -> await_reply_value(request)
+                _ -> await_reply_value(request)
             };
         _unexpected -> await_reply_value(request)
     }.
@@ -96,7 +96,7 @@ pub serve[T](witness: T): Unit ->
         {AgentCommandTag, kind, _request_id, _reply_to, value} ->
             if {
                 kind == AgentInit -> serve_state(value);
-                true -> serve(witness)
+                _ -> serve(witness)
             }
     }.
 
@@ -174,7 +174,7 @@ pub serve_state[T](state: T): Unit ->
                         ReplyRequest {reply_to: reply_to, request_id: request_id, value: state},
                     );
                 serve_state(value);
-                true -> send_reply_value(
+                _ -> send_reply_value(
                     ReplyRequest {reply_to: reply_to, request_id: request_id, value: state},
                 )
             }

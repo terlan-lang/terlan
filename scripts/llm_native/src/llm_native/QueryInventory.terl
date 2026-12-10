@@ -28,7 +28,7 @@ pub source(name: String): String ->
     if {
         name == "QueryGateTest" -> "scripts/llm_native/src/llm_native/QueryGateTest.terl";
         name == "ProtocolTest" -> "std/mcp/ProtocolTest.terl";
-        true -> "compiler/semantic/src/semantic/" + name + ".terl"
+        _ -> "compiler/semantic/src/semantic/" + name + ".terl"
     }.
 
 pub names_json(names: List[String]): Json ->
@@ -42,14 +42,14 @@ pub names_json(names: List[String]): Json ->
 find(rows: Json, name: String, index: Int, count: Int): Option[Json] ->
     if {
         index == count -> None;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ -> None
         };
         if {
             Evidence.text(row, "suite") == name -> Some(row);
-            true -> find(rows, name, index + 1, count)
+            _ -> find(rows, name, index + 1, count)
         }
     }.
 
@@ -78,7 +78,7 @@ pub mcp_names(inventory: Json, large: Bool): Option[List[String]] ->
                 .get(
                     if {
                         large -> "large_mcp_cases";
-                        true -> "mcp_cases"
+                        _ -> "mcp_cases"
                     },
                 )
     } else {

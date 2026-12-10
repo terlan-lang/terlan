@@ -19,7 +19,7 @@ without_eof(values: List[CanonicalToken]): List[CanonicalToken] ->
         [value | rest] ->
             if {
                 value.terminal == "eof" -> without_eof(rest);
-                true -> [value | without_eof(rest)]
+                _ -> [value | without_eof(rest)]
             }
     }.
 
@@ -28,7 +28,7 @@ canonical_type(value: String, resolution: ProjectedTypeResolution): Result[Strin
     let lexical = CanonicalLexer.lex(value);
     if {
         not lexical.valid -> Err(String.append("canonical ABI type lexing failed: ", value));
-        true -> let projected = ProjectionAdapter.rewrite(value, without_eof(lexical.tokens));
+        _ -> let projected = ProjectionAdapter.rewrite(value, without_eof(lexical.tokens));
         let parsed = ProjectedTypeParser.parse(projected);
         if {
             not parsed.valid -> Err(
@@ -36,7 +36,7 @@ canonical_type(value: String, resolution: ProjectedTypeResolution): Result[Strin
                     ["canonical ABI type parsing failed for `", value, "`: ", parsed.message],
                 ),
             );
-            true -> case parsed.node {
+            _ -> case parsed.node {
                 None -> Err(String.append("canonical ABI type is empty: ", value));
                 Some(node) -> ProjectedCanonicalType.qualify(node, resolution, List[String]())
             }
@@ -55,7 +55,7 @@ canonical_optional(
             let canonical_input =
                 if {
                     type_name == "" -> "Dynamic";
-                    true -> type_name
+                    _ -> type_name
                 };
             case canonical_type(canonical_input, resolution) {
                 Err(message) -> Err(String.concat([context, ": ", message]));
@@ -112,7 +112,7 @@ canonical_optional_types(
 parameter_type(value: String): String ->
     if {
         value == "" -> "Dynamic";
-        true -> value
+        _ -> value
     }.
 
 @pure

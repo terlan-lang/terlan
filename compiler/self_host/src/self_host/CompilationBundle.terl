@@ -53,7 +53,7 @@ append_interface(
 ): List[ModuleInterface] ->
     if {
         compiled.valid and not duplicate -> [compiled.interface | values];
-        true -> values
+        _ -> values
     }.
 
 @pure
@@ -69,7 +69,7 @@ append_diagnostic(
     String.append("duplicate module: ", compiled.module_name),
 ) | values];
         not compiled.valid -> [BundleDiagnostic(InvalidModule, compiled.module_name, compiled.message) | values];
-        true -> values
+        _ -> values
     }.
 
 @pure

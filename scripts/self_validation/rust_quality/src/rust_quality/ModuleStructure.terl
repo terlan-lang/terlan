@@ -46,7 +46,7 @@ pub render(finding: Finding): String ->
     let location =
         if {
             finding.line == 0 -> finding.path;
-            true -> String.concat([finding.path, ":", Int.to_string(finding.line)])
+            _ -> String.concat([finding.path, ":", Int.to_string(finding.line)])
         };
     String.concat([location, ": ", finding.message]).
 
@@ -59,7 +59,7 @@ digits_at(value: String, index: Int): Bool ->
     if {
         index == value.byte_size() -> true;
         not is_digit(value.utf8_byte_at(index)) -> false;
-        true -> digits_at(value, index + 1)
+        _ -> digits_at(value, index + 1)
     }.
 
 @pure
@@ -91,7 +91,7 @@ keyword_with_digits_at(token: String, values: List[String]): Bool ->
         [value | rest] ->
             if {
                 String.starts_with(token, value) and is_digits(suffix_after(token, value)) -> true;
-                true -> keyword_with_digits_at(token, rest)
+                _ -> keyword_with_digits_at(token, rest)
             }
     }.
 
@@ -120,7 +120,7 @@ last_token(tokens: List[String], current: String): String ->
 stem(name: String): String ->
     if {
         String.ends_with(name, ".rs") -> name.utf8_slice(0, name.byte_size() - 3);
-        true -> name
+        _ -> name
     }.
 
 @pure
@@ -130,7 +130,7 @@ pub fragment_reason(path: String): Option[String] ->
     if {
         chronological_tokens(tokens) -> Some("chronological fragment filename");
         is_digits(last_token(tokens, "")) and last_token(tokens, "").byte_size() >= 3 -> Some("numeric-suffix module filename");
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -151,14 +151,14 @@ raw_hashes_at(value: String, index: Int, hashes: Int): Int ->
         index == value.byte_size() -> -1;
         byte_is(value, index, 35) -> retain_int(raw_hashes_at(value, index + 1, hashes + 1));
         byte_is(value, index, 34) -> hashes;
-        true -> -1
+        _ -> -1
     }.
 
 @pure
 raw_open_hashes(value: String, index: Int): Int ->
     if {
         not byte_is(value, index, 114) -> -1;
-        true -> raw_hashes_at(value, index + 1, 0)
+        _ -> raw_hashes_at(value, index + 1, 0)
     }.
 
 @pure
@@ -166,7 +166,7 @@ hashes_match_at(value: String, index: Int, remaining: Int): Bool ->
     if {
         remaining == 0 -> true;
         not byte_is(value, index, 35) -> false;
-        true -> retain_bool(hashes_match_at(value, index + 1, remaining - 1))
+        _ -> retain_bool(hashes_match_at(value, index + 1, remaining - 1))
     }.
 
 @pure
@@ -189,7 +189,7 @@ statement_end(value: String, index: Int, maximum: Int): Int ->
     if {
         index == value.byte_size() or index == maximum -> index;
         byte_is(value, index, 59) -> index;
-        true -> retain_int(statement_end(value, index + 1, maximum))
+        _ -> retain_int(statement_end(value, index + 1, maximum))
     }.
 
 @pure
@@ -207,7 +207,7 @@ contains_out_dir_at(value: String, index: Int, maximum: Int): Bool ->
     if {
         index >= maximum -> false;
         out_dir_at(value, index) -> true;
-        true -> retain_bool(contains_out_dir_at(value, index + 1, maximum))
+        _ -> retain_bool(contains_out_dir_at(value, index + 1, maximum))
     }.
 
 @pure
@@ -215,7 +215,7 @@ include_is_generated(value: String, index: Int): Bool ->
     let maximum =
         if {
             index + 500 < value.byte_size() -> index + 500;
-            true -> value.byte_size()
+            _ -> value.byte_size()
         };
     let tail = statement_end(value, index, maximum);
     contains_out_dir_at(value, index, tail).
@@ -229,14 +229,14 @@ scan_candidates(mode: Int): String ->
         mode == 3 -> "\\\"\n";
         mode == 4 -> "\\'\n";
         mode == 5 -> "\"\n";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 next_scan_index(value: String, index: Int, mode: Int): Int ->
     if {
         mode == 6 -> index;
-        true -> value.utf8_find_any_byte(index, scan_candidates(mode))
+        _ -> value.utf8_find_any_byte(index, scan_candidates(mode))
     }.
 
 @pure
@@ -287,7 +287,7 @@ scan_page_at(
                     remaining - 1,
                 ),
             );
-            true -> if {
+            _ -> if {
                 mode == 1 -> if {
                     byte_is(value, index, 10) -> retain_scan_state(
                         scan_page_at(
@@ -302,7 +302,7 @@ scan_page_at(
                             remaining - 1,
                         ),
                     );
-                    true -> retain_scan_state(
+                    _ -> retain_scan_state(
                         scan_page_at(path, value, index + 1, line, 1, 0, 0, findings, remaining - 1),
                     )
                 };
@@ -329,7 +329,7 @@ scan_page_at(
                             line,
                             if {
                                 next_depth == 0 -> 0;
-                                true -> 2
+                                _ -> 2
                             },
                             next_depth,
                             0,
@@ -350,7 +350,7 @@ scan_page_at(
                             remaining - 1,
                         ),
                     );
-                    true -> retain_scan_state(
+                    _ -> retain_scan_state(
                         scan_page_at(
                             path,
                             value,
@@ -372,7 +372,7 @@ scan_page_at(
                             index + 2,
                             if {
                                 byte_is(value, index + 1, 10) -> line + 1;
-                                true -> line
+                                _ -> line
                             },
                             mode,
                             0,
@@ -400,7 +400,7 @@ scan_page_at(
                             remaining - 1,
                         ),
                     );
-                    true -> retain_scan_state(
+                    _ -> retain_scan_state(
                         scan_page_at(
                             path,
                             value,
@@ -441,7 +441,7 @@ scan_page_at(
                             remaining - 1,
                         ),
                     );
-                    true -> retain_scan_state(
+                    _ -> retain_scan_state(
                         scan_page_at(
                             path,
                             value,
@@ -498,7 +498,7 @@ scan_page_at(
                                 remaining - 1,
                             ),
                         );
-                        true -> retain_scan_state(
+                        _ -> retain_scan_state(
                             scan_page_at(
                                 path,
                                 value,
@@ -521,7 +521,7 @@ scan_page_at(
                             ),
                         )
                     };
-                    true -> retain_scan_state(
+                    _ -> retain_scan_state(
                         scan_page_at(path, value, index, line, 0, 0, 0, findings, remaining - 1),
                     )
                 };
@@ -567,12 +567,12 @@ scan_page_at(
                 byte_is(value, index, 10) -> retain_scan_state(
                     scan_page_at(path, value, index + 1, line + 1, 0, 0, 0, findings, remaining - 1),
                 );
-                true -> retain_scan_state(
+                _ -> retain_scan_state(
                     scan_page_at(path, value, index + 1, line, 0, 0, 0, findings, remaining - 1),
                 )
             }
         };
-        true -> ScanState(
+        _ -> ScanState(
             index = index,
             line = line,
             mode = mode,
@@ -608,7 +608,7 @@ scan_pages_at(
                 256,
             );
         retain_findings(scan_pages_at(path, value, next, pages_remaining - 1));
-        true -> state.findings
+        _ -> state.findings
     }.
 
 @pure
@@ -624,7 +624,7 @@ pub scan_source(path: String, contents: String): List[Finding] ->
     if {
         not String.contains(contents, "include!") -> filename_finding(path, findings);
         SourceInventory.looks_generated(path, contents) -> findings;
-        true -> scan_pages_at(
+        _ -> scan_pages_at(
             path,
             contents,
             ScanState(
@@ -679,7 +679,7 @@ baseline_lines(
                     line + 1,
                     [Finding(path = path, line = line, message = String.concat(["CQ-5 requires zero ", label, " debt"])) | output],
                 );
-                true -> baseline_lines(path, rest, label, line + 1, output)
+                _ -> baseline_lines(path, rest, label, line + 1, output)
             }
     }.
 
@@ -708,7 +708,7 @@ scan_batches(
             let batch = SourceInventory.load_next(root, paths);
             if {
                 not batch.valid -> FindingLoad(valid = false, findings = List[Finding](), message = batch.message);
-                true -> scan_batches(
+                _ -> scan_batches(
                     root,
                     batch.remaining,
                     scan_sources(batch.sources, output, List[Finding]()),
@@ -739,13 +739,13 @@ pub check(root: String): Bool ->
     if {
         not discovered.valid -> let _printed = eprintln(String.concat(["Rust module structure check failed: ", discovered.message]));
         false;
-        true -> let loaded = all_findings(root, discovered);
+        _ -> let loaded = all_findings(root, discovered);
         if {
             not loaded.valid -> let _printed = eprintln(String.concat(["Rust module structure check failed: ", loaded.message]));
             false;
             List.length(loaded.findings) == 0 -> let _printed = println("Rust module structure check passed");
             true;
-            true -> let _printed =
+            _ -> let _printed =
                 eprintln(
                     String.concat(
                         [
@@ -770,7 +770,7 @@ contains_message(findings: List[Finding], expected: String): Bool ->
 expect(name: String, condition: Bool): Bool ->
     if {
         condition -> true;
-        true -> let _printed = eprintln(String.concat(["error[rust_quality.module_structure.self_test]: ", name]));
+        _ -> let _printed = eprintln(String.concat(["error[rust_quality.module_structure.self_test]: ", name]));
         false
     }.
 

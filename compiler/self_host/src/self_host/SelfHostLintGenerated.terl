@@ -56,7 +56,7 @@ first_marker(lines: List[String], line_number: Int): MarkerLocation ->
                     line_number,
                     String.byte_size(line) - String.byte_size(String.trim_start(line)) + 1,
                 );
-                true -> first_marker(rest, line_number + 1)
+                _ -> first_marker(rest, line_number + 1)
             }
     }.
 
@@ -68,7 +68,7 @@ contains_source_manifest(lines: List[String]): Bool ->
             if {
                 String.contains(lowered, "source-manifest:")
                     or String.contains(lowered, "generated-source:") -> true;
-                true -> contains_source_manifest(rest)
+                _ -> contains_source_manifest(rest)
             }
     }.
 
@@ -80,7 +80,7 @@ contains_suppression_manifest(lines: List[String]): Bool ->
             if {
                 String.contains(lowered, "lint-suppression-manifest:")
                     or String.contains(lowered, "lint-suppressions:") -> true;
-                true -> contains_suppression_manifest(rest)
+                _ -> contains_suppression_manifest(rest)
             }
     }.
 
@@ -93,7 +93,7 @@ contains_skip_manifest(lines: List[String]): Bool ->
                 String.contains(lowered, "skip-manifest:")
                     or String.contains(lowered, "unsupported-manifest:")
                     or String.contains(lowered, "generated-skips:") -> true;
-                true -> contains_skip_manifest(rest)
+                _ -> contains_skip_manifest(rest)
             }
     }.
 
@@ -118,7 +118,7 @@ source_manifest(
 ): List[GeneratedDiagnostic] ->
     if {
         not marker.found or contains_source_manifest(lines) -> [];
-        true -> [GeneratedDiagnostic(
+        _ -> [GeneratedDiagnostic(
             path,
             marker.line,
             marker.column,
@@ -142,7 +142,7 @@ line_diagnostics(
             let remaining = line_diagnostics(path, rest, line_number + 1, suppression);
             let matches = if {
                 suppression -> inline_suppression(line);
-                true -> unstructured_skip(line)
+                _ -> unstructured_skip(line)
             };
             if {
                 not matches -> remaining;
@@ -156,7 +156,7 @@ line_diagnostics(
                     "generated lint suppressions must use structured manifest metadata",
                     false,
                 ) | remaining];
-                true -> [GeneratedDiagnostic(
+                _ -> [GeneratedDiagnostic(
                     path,
                     line_number,
                     String.byte_size(line) - String.byte_size(String.trim_start(line)) + 1,
@@ -183,10 +183,10 @@ pub diagnostics(path: String, source: String): List[GeneratedDiagnostic] ->
     let source_values = source_manifest(path, lines, marker);
     let suppression_values = if {
         not marker.found or contains_suppression_manifest(lines) -> [];
-        true -> line_diagnostics(path, lines, 1, true)
+        _ -> line_diagnostics(path, lines, 1, true)
     };
     let skip_values = if {
         not marker.found or contains_skip_manifest(lines) -> [];
-        true -> line_diagnostics(path, lines, 1, false)
+        _ -> line_diagnostics(path, lines, 1, false)
     };
     append(source_values, append(suppression_values, skip_values)).

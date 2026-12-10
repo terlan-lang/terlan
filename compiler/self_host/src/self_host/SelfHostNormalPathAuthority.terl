@@ -59,7 +59,7 @@ expected(role: String, path: String, token: String): Bool ->
             and token == "TERLAN_SELF_HOST_IMAGE";
         role == "post-cleanup-convergence" -> path == "compiler/self_host/scripts/post_cleanup_convergence.sh"
             and token == "TERLAN_SELF_HOST_IMAGE";
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -79,7 +79,7 @@ decode_row(line: String, output: List[NormalPathEntry]): Option[List[NormalPathE
             if {
                 not expected(normalized_role, normalized_path, normalized_token) -> None;
                 duplicate(output, normalized_role, normalized_path) -> None;
-                true -> Some([NormalPathEntry(normalized_role, normalized_path, normalized_token) | output])
+                _ -> Some([NormalPathEntry(normalized_role, normalized_path, normalized_token) | output])
             };
         _ -> None
     }.
@@ -92,7 +92,7 @@ decode_lines(lines: List[String], output: List[NormalPathEntry]): Option[List[No
             let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") -> decode_lines(rest, output);
-                true -> case decode_row(normalized, output) {
+                _ -> case decode_row(normalized, output) {
                     None -> None;
                     Some(next) -> decode_lines(rest, next)
                 }

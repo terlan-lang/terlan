@@ -54,11 +54,11 @@ publication_row(root: String, value: Publication, final_path: Bool): Result[Json
     let path =
         if {
             final_path -> value.destination;
-            true -> value.staged
+            _ -> value.staged
         };
     if {
         value.directory -> OwnerDirectory.row(root, path, value.destination);
-        true -> row(root, path, value.destination)
+        _ -> row(root, path, value.destination)
     }.
 
 /**
@@ -209,7 +209,7 @@ ready_all(root: String, values: List[Publication], expected: Json, index: Int): 
             };
             if {
     value.directory -> OwnerDirectory.ready(root, value.staged, value.destination, output);
-    true -> ready(root, value.staged, value.destination, output)
+    _ -> ready(root, value.staged, value.destination, output)
 }
                 and ready_all(root, rest, expected, index + 1)
     }.
@@ -225,7 +225,7 @@ publish_all(root: String, values: List[Publication], expected: Json, index: Int)
             };
             if {
     value.directory -> OwnerDirectory.publish(root, value.staged, value.destination, output);
-    true -> publish_file(root, value.staged, value.destination, output)
+    _ -> publish_file(root, value.staged, value.destination, output)
 }
                 and publish_all(root, rest, expected, index + 1)
     }.

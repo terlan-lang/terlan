@@ -71,7 +71,7 @@ append_unique(
     value: ActorCallableIdentity,
     values: List[ActorCallableIdentity],
 ): List[ActorCallableIdentity] ->
-    if { contains(value, values) -> values; true -> [value | values] }.
+    if { contains(value, values) -> values; _ -> [value | values] }.
 
 @pure
 seeded(value: ActorCallableEffect): Bool ->
@@ -89,7 +89,7 @@ seeds(
         [] -> output;
         [value | rest] -> if {
             seeded(value) -> seeds(rest, append_unique(value.identity, output));
-            true -> seeds(rest, output)
+            _ -> seeds(rest, output)
         }
     }.
 
@@ -113,7 +113,7 @@ expand(
         [value | rest] -> if {
             seeded(value) or calls_suspending(value.calls, suspending) ->
                 expand(rest, append_unique(value.identity, suspending));
-            true -> expand(rest, suspending)
+            _ -> expand(rest, suspending)
         }
     }.
 
@@ -125,7 +125,7 @@ fixed_point(
     let expanded = expand(values, suspending);
     if {
         expanded.length() == suspending.length() -> expanded;
-        true -> fixed_point(values, expanded)
+        _ -> fixed_point(values, expanded)
     }.
 
 /** Computes transitive suspension effects from local and imported callable facts. */

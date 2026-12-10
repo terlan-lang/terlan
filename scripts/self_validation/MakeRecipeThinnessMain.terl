@@ -32,11 +32,11 @@ target_name(line: String): String ->
             or String.starts_with(line, "\t")
             or String.starts_with(line, " ")
             or String.starts_with(line, "#") -> "";
-        true -> case String.split_once(line, ":") {
+        _ -> case String.split_once(line, ":") {
             Some({name, _rest}) ->
                 if {
                     String.contains(name, "=") -> "";
-                    true -> String.trim(name)
+                    _ -> String.trim(name)
                 };
             None -> ""
         }
@@ -57,7 +57,7 @@ find_target_prerequisites(lines: List[String], expected: String): Option[List[St
                         collect_target_prerequisites(rest, declaration, List[String]());
                     None -> Some(List[String]())
                 };
-                true -> find_target_prerequisites(rest, expected)
+                _ -> find_target_prerequisites(rest, expected)
             }
     }.
 
@@ -75,7 +75,7 @@ collect_target_prerequisites(
                 String.trim(
                     if {
                         continued -> String.replace(trimmed, "\\", "");
-                        true -> trimmed
+                        _ -> trimmed
                     },
                 ),
                 " ",
@@ -84,7 +84,7 @@ collect_target_prerequisites(
     let next = append_strings(collected, fields);
     if {
         not continued -> Some(next);
-        true -> case remaining_lines {
+        _ -> case remaining_lines {
             [] -> Some(next);
             [line | rest] -> collect_target_prerequisites(rest, line, next)
         }
@@ -101,7 +101,7 @@ nonempty_strings_at(values: List[String], collected: List[String]): List[String]
         [value | rest] ->
             if {
                 value == "" -> nonempty_strings_at(rest, collected);
-                true -> nonempty_strings_at(rest, [value | collected])
+                _ -> nonempty_strings_at(rest, [value | collected])
             }
     }.
 
@@ -141,7 +141,7 @@ forbidden_reason(line: String, target: String): String ->
             or String.starts_with(trimmed, "awk ")
             or String.starts_with(trimmed, "sed ")
             or String.starts_with(trimmed, "grep ") -> "implements validation in a text utility";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -233,10 +233,10 @@ scan_duplicate_recipe_lines(
                     [identity | seen_work],
                     if {
                         duplicate -> [render_finding(path, line_number, target, "repeats an identical validation command in one recipe") | findings];
-                        true -> findings
+                        _ -> findings
                     },
                 );
-                true -> scan_duplicate_recipe_lines(
+                _ -> scan_duplicate_recipe_lines(
                     path,
                     rest,
                     line_number + 1,
@@ -315,11 +315,11 @@ scan_make_lines(
                     has_terlan_tool or is_terlan_tool_recipe(line),
                     if {
                         reason == "" -> recipe_findings;
-                        true -> [render_finding(path, line_number, target, reason) | recipe_findings]
+                        _ -> [render_finding(path, line_number, target, reason) | recipe_findings]
                     },
                     findings,
                 );
-                true -> scan_make_lines(
+                _ -> scan_make_lines(
                     path,
                     rest,
                     line_number + 1,
@@ -339,7 +339,7 @@ finish_recipe(
 ): List[String] ->
     if {
         has_terlan_tool -> append_strings(recipe_findings, findings);
-        true -> findings
+        _ -> findings
     }.
 
 @pure
@@ -364,7 +364,7 @@ scan_make_files(files: List[TextFile], findings: List[String]): List[String] ->
                 rest,
                 if {
                     is_make_source(file.path) -> append_strings(scan_make_source(file.path, file.contents), findings);
-                    true -> findings
+                    _ -> findings
                 },
             )
     }.

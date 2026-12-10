@@ -61,7 +61,7 @@ depth_after(depth: Int, token: CanonicalToken): Int ->
     if {
         is_open(token.terminal) -> depth + 1;
         is_close(token.terminal) and depth > 0 -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 @pure
@@ -79,7 +79,7 @@ initial(): SegmentState ->
 start_byte_after_append(state: SegmentState, token: CanonicalToken): Int ->
     if {
         state.has_tokens -> state.start_byte;
-        true -> token.start_byte
+        _ -> token.start_byte
     }.
 
 @pure
@@ -109,7 +109,7 @@ finish(state: SegmentState, end_byte: Int): SegmentState ->
 unfinished_start_byte(state: SegmentState): Int ->
     if {
         state.has_significant -> state.start_byte;
-        true -> 0
+        _ -> 0
     }.
 
 @pure
@@ -120,7 +120,7 @@ state_after_token(
 ): SegmentState ->
     if {
         token.terminal == "." and state.depth == 0 -> finish(appended, token.end_byte);
-        true -> appended
+        _ -> appended
     }.
 
 @pure
@@ -135,7 +135,7 @@ split_at(tokens: List[CanonicalToken], state: SegmentState): TokenSegments ->
         [token | rest] ->
             if {
                 token.category == EndToken -> split_at(rest, state);
-                true -> let appended = append_token(state, token);
+                _ -> let appended = append_token(state, token);
                 let next = state_after_token(state, token, appended);
                 split_at(rest, next)
             }

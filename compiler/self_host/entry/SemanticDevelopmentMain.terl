@@ -22,7 +22,7 @@ report_unit(message: String): Unit ->
 ensure_directory(path: String): Bool ->
     if {
         path == "" -> true;
-        true -> case Directory.create_all(path) {
+        _ -> case Directory.create_all(path) {
             Ok(_unit) -> true;
             Err(reason) -> report_false(reason.message)
         }
@@ -72,7 +72,7 @@ main_semantic_unit(profile: Bool): Unit ->
     ensure_directory(SelfHostPath.parent(diagnostics))
         and if {
     profile -> ProjectedSemanticCatalog.write_profile(source, interfaces, diagnostics);
-    true -> ProjectedSemanticCatalog.write(source, interfaces, diagnostics)
+    _ -> ProjectedSemanticCatalog.write(source, interfaces, diagnostics)
 };
 Unit))).
 

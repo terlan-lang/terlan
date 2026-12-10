@@ -41,7 +41,7 @@ strip_terminal_dot(source: String): String ->
     let value = String.trim(source);
     if {
         String.ends_with(value, ".") -> String.trim(value.utf8_slice(0, value.byte_size() - 1));
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -81,14 +81,14 @@ method(source: String, segment: TokenSegment): FunctionSyntax ->
 constant_name_end(colon: Int, assignment: Int): Int ->
     if {
         colon >= 0 and colon < assignment -> colon;
-        true -> assignment
+        _ -> assignment
     }.
 
 @pure
 constant_annotation(text: String, colon: Int, assignment: Int): TypeParse ->
     if {
         colon >= 0 and colon < assignment -> TypeParser.parse(String.trim(text.utf8_slice(colon + 1, assignment - colon - 1)));
-        true -> TypeParser.parse("")
+        _ -> TypeParser.parse("")
     }.
 
 @pure
@@ -97,21 +97,21 @@ constant_value(text: String, assignment: Int): ExpressionParse ->
         assignment >= 0 -> ExpressionParser.parse(
             String.trim(text.utf8_slice(assignment + 1, text.byte_size() - assignment - 1)),
         );
-        true -> ExpressionParser.parse("")
+        _ -> ExpressionParser.parse("")
     }.
 
 @pure
 constant_name(text: String, name_end: Int): String ->
     if {
         name_end > 6 -> String.trim(text.utf8_slice(6, name_end - 6));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 constant_value_message(value: ExpressionParse): String ->
     if {
         not value.valid -> value.message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -123,7 +123,7 @@ constant_annotation_message(
 ): String ->
     if {
         colon >= 0 and colon < assignment and not annotation.valid -> annotation.message;
-        true -> constant_value_message(value)
+        _ -> constant_value_message(value)
     }.
 
 @pure
@@ -135,7 +135,7 @@ constant_message(
 ): String ->
     if {
         assignment <= 6 -> "implementation constant is missing its value";
-        true -> constant_annotation_message(colon, assignment, annotation, value)
+        _ -> constant_annotation_message(colon, assignment, annotation, value)
     }.
 
 @pure
@@ -160,7 +160,7 @@ impl_constant(source: String): ImplConstantSyntax ->
 first_message(current: String, candidate: String): String ->
     if {
         current != "" -> current;
-        true -> candidate
+        _ -> candidate
     }.
 
 @pure
@@ -183,7 +183,7 @@ member_at(
                 message = first_message(state.message, constant.message),
             ),
         );
-        true -> let function = method(text, segment);
+        _ -> let function = method(text, segment);
         members_at(
             source,
             rest,
@@ -222,42 +222,42 @@ empty_members(): Members ->
 without_public(text: String): String ->
     if {
         String.starts_with(text, "pub ") -> String.trim(text.utf8_slice(4, text.byte_size() - 4));
-        true -> text
+        _ -> text
     }.
 
 @pure
 without_impl(text: String): String ->
     if {
         String.starts_with(text, "impl ") -> String.trim(text.utf8_slice(5, text.byte_size() - 5));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 positive_impl_body(impl_body: String, is_negative: Bool): String ->
     if {
         is_negative -> String.trim(impl_body.utf8_slice(4, impl_body.byte_size() - 4));
-        true -> impl_body
+        _ -> impl_body
     }.
 
 @pure
 negative_contract_text(positive_body: String, is_negative: Bool): String ->
     if {
         is_negative -> strip_terminal_dot(positive_body);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 positive_header(positive_body: String, open: Int): String ->
     if {
         open >= 0 -> String.trim(positive_body.utf8_slice(0, open));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 positive_trait_type(header: String, for_at: Int): TypeParse ->
     if {
         for_at > 0 -> TypeParser.parse(String.trim(header.utf8_slice(0, for_at)));
-        true -> TypeParser.parse("")
+        _ -> TypeParser.parse("")
     }.
 
 @pure
@@ -270,7 +270,7 @@ trait_type_for(
 ): TypeParse ->
     if {
         negative_header_valid -> TypeParser.parse(String.trim(negative_contract.utf8_slice(0, negative_open)));
-        true -> positive_trait_type(header, for_at)
+        _ -> positive_trait_type(header, for_at)
     }.
 
 @pure
@@ -279,7 +279,7 @@ positive_target_type(header: String, for_at: Int): TypeParse ->
         for_at > 0 -> TypeParser.parse(
             String.trim(header.utf8_slice(for_at + 5, header.byte_size() - for_at - 5)),
         );
-        true -> TypeParser.parse("")
+        _ -> TypeParser.parse("")
     }.
 
 @pure
@@ -300,21 +300,21 @@ target_type_for(
                     ),
             ),
         );
-        true -> positive_target_type(header, for_at)
+        _ -> positive_target_type(header, for_at)
     }.
 
 @pure
 implementation_body(positive_body: String, open: Int, body_valid: Bool): String ->
     if {
         body_valid -> positive_body.utf8_slice(open + 1, positive_body.byte_size() - open - 3);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 positive_members(body: String, lexical: CanonicalLexOutput, segmented: TokenSegments): Members ->
     if {
         lexical.valid and segmented.valid -> members_at(body, segmented.segments, empty_members());
-        true -> empty_members()
+        _ -> empty_members()
     }.
 
 @pure
@@ -326,21 +326,21 @@ implementation_members(
 ): Members ->
     if {
         is_negative -> empty_members();
-        true -> positive_members(body, lexical, segmented)
+        _ -> positive_members(body, lexical, segmented)
     }.
 
 @pure
 member_message(is_negative: Bool, members: Members): String ->
     if {
         not is_negative and not members.valid -> members.message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 segment_message(is_negative: Bool, segmented: TokenSegments, members: Members): String ->
     if {
         not is_negative and not segmented.valid -> "trait implementation member is missing its terminating dot";
-        true -> member_message(is_negative, members)
+        _ -> member_message(is_negative, members)
     }.
 
 @pure
@@ -352,7 +352,7 @@ lexical_message(
 ): String ->
     if {
         not is_negative and not lexical.valid -> "trait implementation member has a lexical error";
-        true -> segment_message(is_negative, segmented, members)
+        _ -> segment_message(is_negative, segmented, members)
     }.
 
 @pure
@@ -365,7 +365,7 @@ body_message(
 ): String ->
     if {
         not is_negative and not body_valid -> "trait implementation body is incomplete";
-        true -> lexical_message(is_negative, lexical, segmented, members)
+        _ -> lexical_message(is_negative, lexical, segmented, members)
     }.
 
 @pure
@@ -379,7 +379,7 @@ target_message(
 ): String ->
     if {
         not target_type.valid -> target_type.message;
-        true -> body_message(is_negative, body_valid, lexical, segmented, members)
+        _ -> body_message(is_negative, body_valid, lexical, segmented, members)
     }.
 
 @pure
@@ -394,7 +394,7 @@ trait_message(
 ): String ->
     if {
         not trait_type.valid -> trait_type.message;
-        true -> target_message(target_type, is_negative, body_valid, lexical, segmented, members)
+        _ -> target_message(target_type, is_negative, body_valid, lexical, segmented, members)
     }.
 
 @pure
@@ -410,7 +410,7 @@ positive_header_message(
 ): String ->
     if {
         not is_negative and for_at <= 0 -> "trait implementation is missing `for Type`";
-        true -> trait_message(trait_type, target_type, is_negative, body_valid, lexical, segmented, members)
+        _ -> trait_message(trait_type, target_type, is_negative, body_valid, lexical, segmented, members)
     }.
 
 @pure
@@ -427,7 +427,7 @@ negative_header_message(
 ): String ->
     if {
         is_negative and not negative_header_valid -> "negative trait implementation must use `Trait[Type].`";
-        true -> positive_header_message(
+        _ -> positive_header_message(
             is_negative,
             for_at,
             trait_type,
@@ -454,7 +454,7 @@ lower_message(
 ): String ->
     if {
         not supported -> "declaration is not a trait implementation";
-        true -> negative_header_message(
+        _ -> negative_header_message(
             is_negative,
             negative_header_valid,
             for_at,

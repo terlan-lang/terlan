@@ -51,7 +51,7 @@ dependencies_for(name: String, edges: List[Edge], output: List[String]): List[St
                 rest,
                 if {
                     edge.source == name -> CargoMetadata.insert_sorted_unique(edge.target, output);
-                    true -> output
+                    _ -> output
                 },
             )
     }.
@@ -81,7 +81,7 @@ cycle_suffix(path: List[String], expected: String): List[String] ->
         [value | rest] ->
             if {
                 value == expected -> List.concat(path, [expected]);
-                true -> cycle_suffix(rest, expected)
+                _ -> cycle_suffix(rest, expected)
             }
     }.
 
@@ -129,13 +129,13 @@ search_cycles(pending: List[CycleWork], nodes: List[GraphNode], state: CycleSear
                     CycleSearch(
                         cycles = if {
                             contains_cycle(path, state.cycles) -> state.cycles;
-                            true -> [Cycle(path = path) | state.cycles]
+                            _ -> [Cycle(path = path) | state.cycles]
                         },
                         complete = state.complete,
                     ),
                 );
                 CargoMetadata.contains(state.complete, work.name) -> search_cycles(rest, nodes, state);
-                true -> case CargoMetadata.find_node(work.name, nodes) {
+                _ -> case CargoMetadata.find_node(work.name, nodes) {
                     None ->
                         search_cycles(
                             rest,
@@ -170,7 +170,7 @@ pub direct_dependents(name: String, nodes: List[GraphNode], output: List[String]
                 rest,
                 if {
                     CargoMetadata.contains(node.dependencies, name) -> CargoMetadata.insert_sorted_unique(node.name, output);
-                    true -> output
+                    _ -> output
                 },
             )
     }.
@@ -187,7 +187,7 @@ reachable(
         [name | rest] ->
             if {
                 name == origin or CargoMetadata.contains(reached, name) -> reachable(origin, rest, reached, nodes);
-                true -> let next = direct_dependents(name, nodes, List[String]());
+                _ -> let next = direct_dependents(name, nodes, List[String]());
                 reachable(
                     origin,
                     List.concat(next, rest),
@@ -227,7 +227,7 @@ pub maximum_blast(values: List[BlastRadius], maximum: Int): Int ->
                 rest,
                 if {
                     List.length(value.dependents) > maximum -> List.length(value.dependents);
-                    true -> maximum
+                    _ -> maximum
                 },
             )
     }.

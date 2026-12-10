@@ -16,7 +16,7 @@ row(value: ProjectedBody): String ->
         "\t",
         Int.to_string(value.span.end_byte),
         "\t",
-        if { value.expression.valid -> "valid"; true -> "invalid" },
+        if { value.expression.valid -> "valid"; _ -> "invalid" },
         "\t",
         Int.to_string(String.byte_size(value.expression.message)),
         "\t",
@@ -32,7 +32,7 @@ rows(values: List[ProjectedBody]): String ->
 pub document(value: ProjectedBodies): String ->
     String.concat([
         "schema terlan.self-host.projected-bodies/v1\nvalid\t",
-        if { value.valid -> "true"; true -> "false" },
+        if { value.valid -> "true"; _ -> "false" },
         "\nhead\tstart\tend\tstatus\tmessage_bytes\tmessage\n",
         rows(value.values),
     ]).

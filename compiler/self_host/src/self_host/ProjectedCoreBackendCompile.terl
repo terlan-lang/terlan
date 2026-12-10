@@ -37,7 +37,7 @@ interface_types(value: ModuleInterface, symbols: List[ExportedSymbol]): List[Str
             if {
                 value.module_name == symbol.name
                     or String.ends_with(value.module_name, String.concat([".", symbol.name])) -> [symbol.name | [value.module_name | [String.concat([value.module_name, ".", symbol.name]) | interface_types(value, rest)]]];
-                true -> [symbol.name | [String.concat([value.module_name, ".", symbol.name]) | interface_types(value, rest)]]
+                _ -> [symbol.name | [String.concat([value.module_name, ".", symbol.name]) | interface_types(value, rest)]]
             };
         [_symbol | rest] -> interface_types(value, rest)
     }.
@@ -83,7 +83,7 @@ expression_diagnostic_messages(values: List[ProjectedExpressionTypeDiagnostic]):
 type_resolution_messages(semantics: ProjectedSemanticModule): List[String] ->
     if {
         semantics.type_resolution.valid -> List[String]();
-        true -> append(
+        _ -> append(
             ["projected-type-resolution-failed"],
             resolution_diagnostic_messages(semantics.type_resolution.diagnostics),
         )
@@ -92,7 +92,7 @@ type_resolution_messages(semantics: ProjectedSemanticModule): List[String] ->
 expression_typecheck_messages(semantics: ProjectedSemanticModule): List[String] ->
     if {
         semantics.expression_typecheck.valid -> List[String]();
-        true -> append(
+        _ -> append(
             ["projected-expression-typecheck-failed"],
             expression_diagnostic_messages(semantics.expression_typecheck.diagnostics),
         )
@@ -101,7 +101,7 @@ expression_typecheck_messages(semantics: ProjectedSemanticModule): List[String] 
 pattern_semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
     if {
         semantics.pattern_semantics.valid -> List[String]();
-        true -> ["projected-pattern-semantics-failed"]
+        _ -> ["projected-pattern-semantics-failed"]
     }.
 
 semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
@@ -140,9 +140,9 @@ pub compile(
         );
     if {
         not checked.valid -> failure(semantic_messages(checked));
-        true -> if {
+        _ -> if {
             semantics.types.diagnostics != [] -> failure(type_diagnostic_messages(semantics.types.diagnostics));
-            true -> let plan =
+            _ -> let plan =
                 ProjectedConstructorSemanticIrPlan.augment(
                     ProjectedSemanticIrPlan.lower(frontend, semantics, imported_interfaces),
                     frontend,
@@ -163,7 +163,7 @@ pub compile(
                     if {
                         coverage != [] -> failure(coverage);
                         capabilities != [] -> failure(capabilities);
-                        true -> SelfHostBackendCompile.compile(typed_plan, target)
+                        _ -> SelfHostBackendCompile.compile(typed_plan, target)
                     }
             }
         }
@@ -184,9 +184,9 @@ pub compile_optimizer_artifacts(
         );
     if {
         not checked.valid -> optimization_failure(semantic_messages(checked));
-        true -> if {
+        _ -> if {
             semantics.types.diagnostics != [] -> optimization_failure(type_diagnostic_messages(semantics.types.diagnostics));
-            true -> let plan =
+            _ -> let plan =
                 ProjectedConstructorSemanticIrPlan.augment(
                     ProjectedSemanticIrPlan.lower(frontend, semantics, imported_interfaces),
                     frontend,
@@ -207,7 +207,7 @@ pub compile_optimizer_artifacts(
                     if {
                         coverage != [] -> optimization_failure(coverage);
                         capabilities != [] -> optimization_failure(capabilities);
-                        true -> SelfHostBackendCompile.compile_optimizer_artifacts(typed_plan, target)
+                        _ -> SelfHostBackendCompile.compile_optimizer_artifacts(typed_plan, target)
                     }
             }
         }

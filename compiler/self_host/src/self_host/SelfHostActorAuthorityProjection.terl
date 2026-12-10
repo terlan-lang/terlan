@@ -91,7 +91,7 @@ valid_direct_entry(
                 entry.continuation_identity == "" -> Err("static actor call entry has no continuation identity");
                 entry.capture_count < 0 -> Err("static actor call entry has a negative capture count");
                 not entry_present(entry, suspension.profile.entries) -> Err("static actor call entry is outside its suspension profile");
-                true -> Ok(entry)
+                _ -> Ok(entry)
             }
     }.
 
@@ -106,7 +106,7 @@ direct_entries_at(
         [entry | rest] ->
             if {
                 entry_present(entry, result) -> Err("static actor call has duplicate callee entries");
-                true -> case valid_direct_entry(entry, suspension) {
+                _ -> case valid_direct_entry(entry, suspension) {
                     Err(reason) -> Err(reason);
                     Ok(valid) -> direct_entries_at(rest, suspension, append(result, valid))
                 }
@@ -126,7 +126,7 @@ direct_entries(
                 Ok(valid) ->
                     if {
                         not same_size(valid, suspension.profile.entries) -> Err("static actor call does not cover its complete suspension profile");
-                        true -> Ok(valid)
+                        _ -> Ok(valid)
                     }
             }
     }.
@@ -140,7 +140,7 @@ valid_dynamic_entry(entry: ActorCalleeEntry): Result[ActorCalleeEntry, String] -
                 export_identity == "" -> Err("dynamic actor call entry has an empty export identity");
                 entry.continuation_identity == "" -> Err("dynamic actor call entry has no continuation identity");
                 entry.capture_count < 0 -> Err("dynamic actor call entry has a negative capture count");
-                true -> Ok(entry)
+                _ -> Ok(entry)
             }
     }.
 
@@ -173,7 +173,7 @@ validated_entries(
 ): Result[List[ActorCalleeEntry], String] ->
     if {
         target.dynamic -> dynamic_entries(values);
-        true -> direct_entries(values, suspension)
+        _ -> direct_entries(values, suspension)
     }.
 
 @pure
@@ -187,7 +187,7 @@ callee(
         target.dynamic -> if {
             suspension.profile.module_name == "" -> Err("dynamic actor profile has no logical module identity");
             suspension.profile.callable_name == "" -> Err("dynamic actor profile has no logical callable identity");
-            true -> Ok(
+            _ -> Ok(
                 ActorResolvedCallee(
                     result_name,
                     suspension.profile.module_name,
@@ -197,7 +197,7 @@ callee(
                 ),
             )
         };
-        true -> case {target.module_name, target.callable_name} {
+        _ -> case {target.module_name, target.callable_name} {
             {Some(module_name), Some(callable_name)} ->
                 Ok(
                     ActorResolvedCallee(

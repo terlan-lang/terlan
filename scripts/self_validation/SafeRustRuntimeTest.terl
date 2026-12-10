@@ -44,7 +44,7 @@ cargo_bin_paths(lines: List[String], in_bin: Bool, root: String): List[String] -
                     _ -> cargo_bin_paths(rest, true, root)
                 };
                 [root_path(root, String.append("crates/terlan/", path)) | cargo_bin_paths(rest, true, root)];
-                true -> cargo_bin_paths(rest, in_bin, root)
+                _ -> cargo_bin_paths(rest, in_bin, root)
             }
     }.
 
@@ -54,7 +54,7 @@ compact_line(line: String): String ->
 root_path(root: String, relative: String): String ->
     if {
         root == "." -> relative;
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 required_roots_safe(required: List[String], files: List[TextFile]): Bool ->
@@ -69,7 +69,7 @@ required_root_safe(path: String, files: List[TextFile]): Bool ->
         [file | rest] ->
             if {
                 file.path == path -> root_policy_holds(path, file.contents);
-                true -> required_root_safe(path, rest)
+                _ -> required_root_safe(path, rest)
             }
     }.
 
@@ -79,7 +79,7 @@ generated_boundaries_safe(files: List[TextFile]): Bool ->
         [file | rest] ->
             if {
                 String.ends_with(file.path, ".native_boundary.rs") -> root_policy_holds(file.path, file.contents) and generated_boundaries_safe(rest);
-                true -> generated_boundaries_safe(rest)
+                _ -> generated_boundaries_safe(rest)
             }
     }.
 
@@ -87,7 +87,7 @@ pub root_policy_holds(path: String, contents: String): Bool ->
     let first = first_meaningful_line(String.split(contents, "\n"));
     if {
         String.ends_with(path, "crates/terlan/src/native_worker/main.rs") -> first == "#![deny(unsafe_code)]";
-        true -> first == "#![forbid(unsafe_code)]"
+        _ -> first == "#![forbid(unsafe_code)]"
     }.
 
 first_meaningful_line(lines: List[String]): String ->
@@ -97,7 +97,7 @@ first_meaningful_line(lines: List[String]): String ->
             let compact = compact_line(line);
             if {
                 compact == "" -> first_meaningful_line(rest);
-                true -> compact
+                _ -> compact
             }
     }.
 
@@ -140,5 +140,5 @@ pub cargo_bin_parser_finds_only_bin_sections(): Bool ->
 pub main(): Unit ->
     if {
         repository_safe_rust_holds(".") -> println("safe Rust runtime check passed");
-        true -> println("safe Rust runtime check failed")
+        _ -> println("safe Rust runtime check failed")
     }.

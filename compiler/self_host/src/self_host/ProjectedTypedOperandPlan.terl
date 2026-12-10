@@ -73,7 +73,7 @@ literal_type(value: String): Option[String] ->
         String.starts_with(value, "\"") -> Some("String");
         Int.from_string(value) != None -> Some("Int");
         Float.from_string(value) != None -> Some("Float");
-        true -> None
+        _ -> None
     }.
 
 @pure

@@ -46,12 +46,12 @@ qualify_name(
 ): Result[String, String] ->
     if {
         is_builtin(name) or contains(parameters, name) -> Ok(name);
-        true -> case canonical_name(resolution, name) {
+        _ -> case canonical_name(resolution, name) {
             Some(canonical) -> Ok(canonical);
             None ->
                 if {
                     resolution.valid -> Ok(name);
-                    true -> Err(String.append("unresolved canonical type identity: ", name))
+                    _ -> Err(String.append("unresolved canonical type identity: ", name))
                 }
         }
     }.
@@ -207,7 +207,7 @@ pub qualify(
         value.kind == "field" -> qualify_record_field(value, resolution, parameters);
         value.kind == "function-type" -> qualify_function(value, resolution, parameters);
         value.kind == "existential-type" -> qualify_existential(value, resolution, parameters);
-        true -> Err(
+        _ -> Err(
             String.concat(
                 ["canonical ABI type lowering does not support projected kind `", value.kind, "`"],
             ),

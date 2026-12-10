@@ -105,7 +105,7 @@ pub run_locked(root: String, vm: String, image: String): Bool ->
                     if {
                         not result.valid -> result.message;
                         result.reused -> "[preparation] AOT release report reused: zero validator launches";
-                        true -> "[preparation] AOT release report completed and checkpointed"
+                        _ -> "[preparation] AOT release report completed and checkpointed"
                     },
                 );
             result.valid

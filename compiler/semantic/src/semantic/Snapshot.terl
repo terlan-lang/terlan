@@ -48,7 +48,7 @@ normalize_diagnostics(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index);
             Ok(diagnostic) <- row.get("diagnostic")
         } else {
@@ -57,7 +57,7 @@ normalize_diagnostics(
         (let _path =
     if {
         text(diagnostic, "path") == physical -> diagnostic.put("path", Json.string(logical));
-        true -> diagnostic
+        _ -> diagnostic
     };
 let _diagnostic = row.put("diagnostic", diagnostic);
 let _row = rows.set(index, row);
@@ -93,7 +93,7 @@ pub normalize_export(exported: Json, physical: String, logical: String): Result[
 (let _core =
     if {
         core.is_null() -> copy;
-        true -> when {
+        _ -> when {
             Ok(source) <- core.get("source")
         } else {
             _ -> copy
@@ -143,7 +143,7 @@ Ok(result))).
 copy_dependencies(rows: Json, mut output: Json, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ -> false
@@ -209,7 +209,7 @@ let _invalid =
                         Json.string("Compiler rejected the source; typed facts are unavailable."),
                     ),
             );
-        true -> limits
+        _ -> limits
     };
 let analysis =
     Json.object()
@@ -218,7 +218,7 @@ let analysis =
             Json.string(
                 if {
                     invalid -> "invalid";
-                    true -> "partial"
+                    _ -> "partial"
                 },
             ),
         )
@@ -277,7 +277,7 @@ capture_staged(
         if {
             original.ends_with(".terli") -> "source.terli";
             original.ends_with(".terls") -> "source.terls";
-            true -> "source.terl"
+            _ -> "source.terl"
         };
     let physical = String.concat([stage, "/", source_filename]);
     let source_digest = Hash.sha256(source);
@@ -363,7 +363,7 @@ pub capture_file(
 let cleaned = Directory.remove_all(stage) == Ok(Unit);
 if {
     cleaned -> result;
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.snapshot.cleanup",
             message = "Cannot release owned capture staging files.",
@@ -432,7 +432,7 @@ pub capture_overlay(
 let cleaned = Directory.remove_all(stage) == Ok(Unit);
 if {
     cleaned -> result;
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.snapshot.cleanup",
             message = "Cannot release owned overlay staging files.",

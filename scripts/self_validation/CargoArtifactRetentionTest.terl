@@ -42,7 +42,7 @@ pub struct ArtifactSummary {
 child(root: String, relative: String): String ->
     if {
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 environment_or(name: String, fallback: String): String ->
@@ -94,7 +94,7 @@ executable_prefix(debug_root: String, stem: String): String ->
 usage_bytes(path: String): Int ->
     if {
         not exists(path) -> 0;
-        true -> case tree_usage(path) {
+        _ -> case tree_usage(path) {
             Ok(usage) -> usage.logical_file_bytes;
             Err(_directory_reason) ->
                 case size(path) {
@@ -129,7 +129,7 @@ insert_newest_artifact(
         [current | rest] ->
             if {
                 artifact.modified_unix_ns >= current.modified_unix_ns -> [artifact | artifacts];
-                true -> [current | insert_newest_artifact(artifact, rest)]
+                _ -> [current | insert_newest_artifact(artifact, rest)]
             }
     }.
 
@@ -143,7 +143,7 @@ artifact_inventory_at(
         [path | rest] ->
             if {
                 not is_test_executable_path(path, prefix) -> artifact_inventory_at(rest, prefix, inventory);
-                true -> when {
+                _ -> when {
                     Ok(bytes) <- size(path);
                     Ok(times) <- timestamps(path)
                 } else {
@@ -171,7 +171,7 @@ artifact_inventory(debug_root: String, stem: String): ArtifactInventory ->
     let dependencies = child(debug_root, "deps");
     if {
         not exists(dependencies) -> ArtifactInventory(artifacts = List[CargoTestArtifact](), valid = true);
-        true -> case entries(dependencies) {
+        _ -> case entries(dependencies) {
             Err(_reason) -> ArtifactInventory(artifacts = List[CargoTestArtifact](), valid = false);
             Ok(paths) ->
                 artifact_inventory_at(
@@ -195,7 +195,7 @@ stale_artifact_findings(
             if {
                 retained > 0 -> stale_artifact_findings(rest, retained - 1, cutoff_unix_ns, diagnostics);
                 artifact.modified_unix_ns > cutoff_unix_ns -> stale_artifact_findings(rest, 0, cutoff_unix_ns, diagnostics);
-                true -> stale_artifact_findings(
+                _ -> stale_artifact_findings(
                     rest,
                     0,
                     cutoff_unix_ns,
@@ -215,7 +215,7 @@ artifact_findings(
 ): List[String] ->
     if {
         not inventory.valid -> ["cannot inventory Cargo test executables" | diagnostics];
-        true -> stale_artifact_findings(
+        _ -> stale_artifact_findings(
             inventory.artifacts,
             retained_test_executable_generations(),
             now_unix_ns - minimum_test_executable_age_ns(),
@@ -315,7 +315,7 @@ findings(target_root: String, debug_root: String, maximum: Int): List[String] ->
         String.append(" bytes exceeds ", Int.to_string(maximum)),
     ),
 ) | artifact_diagnostics];
-            true -> artifact_diagnostics
+            _ -> artifact_diagnostics
         },
     ).
 
@@ -329,7 +329,7 @@ prefixed_findings(paths: List[String], prefix: String, diagnostics: List[String]
                 prefix,
                 if {
                     String.starts_with(path, prefix) -> [String.append("test-owned target escaped cleanup `", String.append(path, "`")) | diagnostics];
-                    true -> diagnostics
+                    _ -> diagnostics
                 },
             )
     }.
@@ -350,7 +350,7 @@ isolated_findings(
                 rest,
                 if {
                     string_member(root_entries, child(target_root, name)) -> [String.append("regenerable Cargo target `", String.append(name, "` escaped retention cleanup")) | diagnostics];
-                    true -> diagnostics
+                    _ -> diagnostics
                 },
             )
     }.
@@ -373,14 +373,14 @@ cleanup_named_targets(
             let path = child(target_root, name);
             if {
                 not exists(path) -> cleanup_named_targets(target_root, rest, outcome);
-                true -> let bytes = usage_bytes(path);
+                _ -> let bytes = usage_bytes(path);
                 if {
                     bytes < 0 -> CleanupOutcome(
                         reclaimed_bytes = outcome.reclaimed_bytes,
                         removed_count = outcome.removed_count,
                         valid = false,
                     );
-                    true -> case remove_all(path) {
+                    _ -> case remove_all(path) {
                         Ok(Unit) ->
                             cleanup_named_targets(
                                 target_root,
@@ -412,14 +412,14 @@ cleanup_prefixed_targets(
         [path | rest] ->
             if {
                 not String.starts_with(path, prefix) -> cleanup_prefixed_targets(rest, prefix, outcome);
-                true -> let bytes = usage_bytes(path);
+                _ -> let bytes = usage_bytes(path);
                 if {
                     bytes < 0 -> CleanupOutcome(
                         reclaimed_bytes = outcome.reclaimed_bytes,
                         removed_count = outcome.removed_count,
                         valid = false,
                     );
-                    true -> if {
+                    _ -> if {
                         remove_owned_path(path) -> cleanup_prefixed_targets(
                             rest,
                             prefix,
@@ -429,7 +429,7 @@ cleanup_prefixed_targets(
                                 valid = outcome.valid,
                             ),
                         );
-                        true -> CleanupOutcome(
+                        _ -> CleanupOutcome(
                             reclaimed_bytes = outcome.reclaimed_bytes,
                             removed_count = outcome.removed_count,
                             valid = false,
@@ -458,7 +458,7 @@ remove_test_artifact(artifact: CargoTestArtifact, outcome: CleanupOutcome): Clea
             removed_count = outcome.removed_count,
             valid = false,
         );
-        true -> remove_validated_test_artifact(
+        _ -> remove_validated_test_artifact(
             artifact,
             dependency_info,
             dependency_bytes,
@@ -499,14 +499,14 @@ finish_test_artifact_removal(
             removed_count = outcome.removed_count,
             valid = false,
         );
-        true -> let dependency_removed = remove_dependency_if_present(dependency_info, dependency_exists);
+        _ -> let dependency_removed = remove_dependency_if_present(dependency_info, dependency_exists);
         finish_test_dependency_removal(artifact, dependency_bytes, dependency_removed, outcome)
     }.
 
 remove_dependency_if_present(path: String, present: Bool): Bool ->
     if {
         not present -> true;
-        true -> remove_owned_path(path)
+        _ -> remove_owned_path(path)
     }.
 
 @pure
@@ -534,7 +534,7 @@ cleanup_stale_test_artifacts(
             if {
                 retained > 0 -> cleanup_stale_test_artifacts(rest, retained - 1, cutoff_unix_ns, outcome);
                 artifact.modified_unix_ns > cutoff_unix_ns -> cleanup_stale_test_artifacts(rest, 0, cutoff_unix_ns, outcome);
-                true -> cleanup_stale_test_artifacts(
+                _ -> cleanup_stale_test_artifacts(
                     rest,
                     0,
                     cutoff_unix_ns,
@@ -554,7 +554,7 @@ cleanup_test_artifact_inventory(
             removed_count = outcome.removed_count,
             valid = false,
         );
-        true -> cleanup_stale_test_artifacts(
+        _ -> cleanup_stale_test_artifacts(
             inventory.artifacts,
             retained_test_executable_generations(),
             now_unix_ns - minimum_test_executable_age_ns(),
@@ -612,7 +612,7 @@ clean(target_root: String, debug_root: String, maximum: Int): CleanupOutcome ->
             valid = false,
         );
         incremental_bytes <= maximum -> test_artifacts;
-        true -> case remove_all(incremental) {
+        _ -> case remove_all(incremental) {
             Ok(Unit) ->
                 CleanupOutcome(
                     reclaimed_bytes = test_artifacts.reclaimed_bytes + incremental_bytes,
@@ -652,7 +652,7 @@ report_text(debug_bytes: Int, artifacts: ArtifactSummary): String ->
                                         String.append(
                                             if {
                                                 warning -> "true";
-                                                true -> "false"
+                                                _ -> "false"
                                             },
                                             String.append(
                                                 ",\n  \"warning_bytes\": ",
@@ -685,7 +685,7 @@ write_report(target_root: String, debug_root: String, report_path: String): Bool
     let artifacts = workspace_artifact_summary(debug_root);
     if {
         debug_bytes < 0 or not artifacts.valid -> false;
-        true -> when {
+        _ -> when {
             Ok(Unit) <- create_all(child(target_root, "quality"));
             Ok(Unit) <- write_text(report_path, report_text(debug_bytes, artifacts))
         } else {
@@ -707,7 +707,7 @@ finish_report_write(debug_bytes: Int): Bool ->
                 ),
             );
         true;
-        true -> true
+        _ -> true
     }.
 
 print_findings(diagnostics: List[String]): Bool ->
@@ -737,7 +737,7 @@ finish_check_report(written: Bool): Bool ->
     if {
         written -> let _passed = println("Cargo artifact retention passed");
         true;
-        true -> false
+        _ -> false
     }.
 
 clean_and_check(target_root: String, debug_root: String, report_path: String): Bool ->
@@ -757,7 +757,7 @@ clean_and_check(target_root: String, debug_root: String, report_path: String): B
         );
     if {
         outcome.valid -> check(target_root, debug_root, report_path);
-        true -> false
+        _ -> false
     }.
 
 clean_shared_debug(debug_root: String): Bool ->
@@ -768,7 +768,7 @@ clean_shared_debug(debug_root: String): Bool ->
         reclaimed < 0 -> false;
         not incremental_exists -> let _empty = println("Cargo shared debug incremental maintenance reclaimed 0 bytes");
         true;
-        true -> case remove_all(incremental) {
+        _ -> case remove_all(incremental) {
             Err(_reason) -> false;
             Ok(Unit) ->
                 let _cleaned =
@@ -895,7 +895,7 @@ repository_gate(): Bool ->
         mode == "clean-check" -> clean_and_check(target_root, debug_root, report_path);
         mode == "clean-shared-debug" -> clean_shared_debug(debug_root);
         mode == "check" -> check(target_root, debug_root, report_path);
-        true -> false
+        _ -> false
     }.
 
 run_self_test_mode(): Bool ->
@@ -906,7 +906,7 @@ finish_self_test_mode(valid: Bool): Bool ->
     if {
         valid -> let _status = println("Cargo artifact retention self-test passed");
         true;
-        true -> false
+        _ -> false
     }.
 
 @test

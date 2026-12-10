@@ -234,7 +234,7 @@ pub (restart_class: RestartClass) should_restart(abnormal: Bool): Bool ->
     if {
         restart_class == Permanent -> true;
         restart_class == Transient -> abnormal;
-        true -> false
+        _ -> false
     }.
 
 /**
@@ -244,7 +244,7 @@ pub (strategy: RestartStrategy) selects_child(failed_order: Int, candidate_order
     if {
         strategy == OneForAll -> true;
         strategy == RestForOne -> candidate_order >= failed_order;
-        true -> candidate_order == failed_order
+        _ -> candidate_order == failed_order
     }.
 
 /**
@@ -261,19 +261,19 @@ pub restart_backoff(initial: Int, maximum: Int, attempt: Int): Int ->
         attempt <= 0 -> 0;
         initial <= 0 -> 0;
         maximum <= 0 -> 0;
-        true -> cap_backoff(scale_backoff(initial, attempt), maximum)
+        _ -> cap_backoff(scale_backoff(initial, attempt), maximum)
     }.
 
 pub scale_backoff(delay: Int, attempt: Int): Int ->
     if {
         attempt <= 1 -> delay;
-        true -> scale_backoff(delay * 2, attempt - 1)
+        _ -> scale_backoff(delay * 2, attempt - 1)
     }.
 
 pub cap_backoff(delay: Int, maximum: Int): Int ->
     if {
         delay > maximum -> maximum;
-        true -> delay
+        _ -> delay
     }.
 
 /**
@@ -282,5 +282,5 @@ pub cap_backoff(delay: Int, maximum: Int): Int ->
 pub shutdown_expired(start_tick: Int, timeout: Int, now_tick: Int): Bool ->
     if {
         timeout <= 0 -> true;
-        true -> now_tick >= start_tick + timeout
+        _ -> now_tick >= start_tick + timeout
     }.

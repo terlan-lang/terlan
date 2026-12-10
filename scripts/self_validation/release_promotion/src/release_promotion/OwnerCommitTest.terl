@@ -146,7 +146,7 @@ advance(root: String, phase: String): Bool ->
         };
         if {
             phase == "changed-input" -> true;
-            true -> when {
+            _ -> when {
                 Ok(script) <- File.read_text(OwnerStorage.child(root, "producer.sh"));
                 Ok(_changed) <-
                     File.write_text(
@@ -169,20 +169,20 @@ advance(root: String, phase: String): Bool ->
             Ok(_report) -> true;
             _ -> false
         };
-        true -> OwnerCommit.publish_file(root, staged(), owner.output, output)
+        _ -> OwnerCommit.publish_file(root, staged(), owner.output, output)
             and if {
     phase == "output" -> true;
     phase == "corrupt-final" -> case File.write_text(OwnerStorage.child(root, owner.output), "corrupt") {
         Ok(_written) -> true;
         _ -> false
     };
-    true -> OwnerCommit.publish_file(root, second(), "target/quality/second.json", second_output)
+    _ -> OwnerCommit.publish_file(root, second(), "target/quality/second.json", second_output)
         and if {
     phase == "second" -> true;
-    true -> OwnerCommit.publish_file(root, third(), "target/quality/third.json", third_output)
+    _ -> OwnerCommit.publish_file(root, third(), "target/quality/third.json", third_output)
         and if {
     phase == "third" -> true;
-    true -> OwnerCommit.publish_file(root, native(), PreparationOwner.activity_path(owner), log)
+    _ -> OwnerCommit.publish_file(root, native(), PreparationOwner.activity_path(owner), log)
 }
 }
 }
@@ -196,7 +196,7 @@ verify(root: String, phase: String): Bool ->
         true <-
             calls == if {
     phase == "changed-input" or phase == "changed-input-fails" -> "run\nrun\n";
-    true -> "run\n"
+    _ -> "run\n"
 };
         Ok(ledger) <- OwnerStorage.read_json(OwnerStorage.child(root, PreparationOwner.ledger_path(owner)));
         Some(outcome) <- OwnerStorage.text(ledger, "outcome")
@@ -227,7 +227,7 @@ verify(root: String, phase: String): Bool ->
             and updated_calls == "run\nrun\n"
             and outputs_have_generation(root, 1);
         phase == "changed-input-fails" -> not resumed.valid and outcome == "failed" and outputs_have_generation(root, 2);
-        true -> when {
+        _ -> when {
             Ok(document) <- OwnerStorage.read_json(OwnerStorage.child(root, owner.output));
             Ok(value) <- document.get("generation");
             Ok(generation) <- value.as_int();
@@ -279,7 +279,7 @@ let _printed =
                 ": ",
                 if {
                     passed -> "passed";
-                    true -> "failed"
+                    _ -> "failed"
                 },
             ],
         ),

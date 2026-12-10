@@ -14,7 +14,7 @@ import std.system.Environment.
 pub record(command: String, passed: Bool): Bool ->
     if {
         not passed -> false;
-        true -> case Environment.get("TERLAN_TVM_CONTRACT_OUTPUT") {
+        _ -> case Environment.get("TERLAN_TVM_CONTRACT_OUTPUT") {
             None -> true;
             Some(path) -> write(path, command)
         }

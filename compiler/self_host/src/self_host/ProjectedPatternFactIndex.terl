@@ -19,7 +19,7 @@ type_base_at(value: String, index: Int, start: Int): String ->
         index == value.byte_size() -> value.utf8_slice(start, index - start);
         value.utf8_byte_at(index) == 91 -> value.utf8_slice(start, index - start);
         value.utf8_byte_at(index) == 46 -> type_base_at(value, index + 1, index + 1);
-        true -> type_base_at(value, index + 1, start)
+        _ -> type_base_at(value, index + 1, start)
     }.
 
 pub preferred_fact_type(current: String, candidate: String): String ->
@@ -28,7 +28,7 @@ pub preferred_fact_type(current: String, candidate: String): String ->
         current == "_" -> candidate;
         candidate == "_" -> current;
         type_base(current) == type_base(candidate) and candidate.byte_size() > current.byte_size() -> candidate;
-        true -> current
+        _ -> current
     }.
 
 candidate_is_preferred(current: String, candidate: String): Bool ->
@@ -48,14 +48,14 @@ pub selected_offset_fact(
     if {
         current_type == candidate_type -> if {
             value.node_id < candidate.node_id -> candidate;
-            true -> value
+            _ -> value
         };
         current_type != "_" and candidate_type == "_" -> value;
         current_type == "_" and candidate_type != "_" -> candidate;
         candidate_is_preferred(current_type, candidate_type) -> candidate;
         candidate_is_preferred(candidate_type, current_type) -> value;
         value.node_id < candidate.node_id -> candidate;
-        true -> value
+        _ -> value
     }.
 
 insert_declared_fact(
@@ -73,7 +73,7 @@ index_declared_fact(
 ): Map[Int, String] ->
     if {
         value.node_id < 0 and declared_by_offset.get(value.byte_offset) == None -> insert_declared_fact(value, type_name, declared_by_offset);
-        true -> declared_by_offset
+        _ -> declared_by_offset
     }.
 
 index_facts(
@@ -108,7 +108,7 @@ index_facts(
                         value.byte_offset,
                         if {
                             value.node_id > current_reference -> value.node_id;
-                            true -> current_reference
+                            _ -> current_reference
                         },
                     );
             case value.type_name {
@@ -193,7 +193,7 @@ lexical_types_at(
             if {
                 type_name != "_" -> let _inserted = output.put(value.byte_offset, type_name);
                 lexical_types_at(rest, facts, output);
-                true -> lexical_types_at(rest, facts, output)
+                _ -> lexical_types_at(rest, facts, output)
             }
     }.
 

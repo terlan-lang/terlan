@@ -100,7 +100,7 @@ relative_source(path: String): String ->
     let prefix = "crates/terlan/src/";
     if {
         String.starts_with(path, prefix) -> path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size());
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -121,7 +121,7 @@ first(parts: List[String]): String ->
 stem(name: String): String ->
     if {
         String.ends_with(name, ".rs") -> name.utf8_slice(0, name.byte_size() - 3);
-        true -> name
+        _ -> name
     }.
 
 @pure
@@ -130,7 +130,7 @@ pub source_domain(path: String): String ->
     let parts = String.split(relative, "/");
     if {
         List.length(parts) == 1 -> String.append("root:", stem(relative));
-        true -> first(parts)
+        _ -> first(parts)
     }.
 
 @pure
@@ -155,7 +155,7 @@ insert_metric(name: String, lines: Int, values: List[DomainMetric]): List[Domain
     physical_lines = current.physical_lines + lines,
 ) | rest];
                 String.compare(name, current.name) == Lt -> [DomainMetric(name = name, rust_files = 1, physical_lines = lines) | values];
-                true -> [current | insert_metric(name, lines, rest)]
+                _ -> [current | insert_metric(name, lines, rest)]
             }
     }.
 
@@ -165,7 +165,7 @@ top_directory(path: String): String ->
     let parts = String.split(relative, "/");
     if {
         List.length(parts) > 1 -> first(parts);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -175,7 +175,7 @@ add_source(analysis: SourceAnalysis, path: String, lines: Int): SourceAnalysis -
     let directories =
         if {
             directory == "" -> analysis.directory_domains;
-            true -> CargoMetadata.insert_sorted_unique(directory, analysis.directory_domains)
+            _ -> CargoMetadata.insert_sorted_unique(directory, analysis.directory_domains)
         };
     if {
         is_test_source(path) -> SourceAnalysis(
@@ -187,7 +187,7 @@ add_source(analysis: SourceAnalysis, path: String, lines: Int): SourceAnalysis -
             directory_domains = directories,
             message = "",
         );
-        true -> SourceAnalysis(
+        _ -> SourceAnalysis(
             valid = true,
             production_domains = insert_metric(domain, lines, analysis.production_domains),
             production_edges = analysis.production_edges,
@@ -215,10 +215,10 @@ source_pages(files: Json, offset: Int, analysis: SourceAnalysis): SourceAnalysis
         Ok(rows) ->
             if {
                 List.length(rows) == 0 -> analysis;
-                true -> let next = source_rows(rows, analysis);
+                _ -> let next = source_rows(rows, analysis);
                 if {
                     not next.valid -> next;
-                    true -> source_pages(files, offset + List.length(rows), next)
+                    _ -> source_pages(files, offset + List.length(rows), next)
                 }
             }
     }.
@@ -228,7 +228,7 @@ edge_before(source: String, target: String, current: Edge): Bool ->
     if {
         String.compare(source, current.source) == Lt -> true;
         source != current.source -> false;
-        true -> String.compare(target, current.target) == Lt
+        _ -> String.compare(target, current.target) == Lt
     }.
 
 @pure
@@ -239,7 +239,7 @@ insert_edge(source: String, target: String, values: List[Edge]): List[Edge] ->
             if {
                 current.source == source and current.target == target -> [Edge(source = source, target = target, reference_sites = current.reference_sites + 1) | rest];
                 edge_before(source, target, current) -> [Edge(source = source, target = target, reference_sites = 1) | values];
-                true -> [current | insert_edge(source, target, rest)]
+                _ -> [current | insert_edge(source, target, rest)]
             }
     }.
 
@@ -259,7 +259,7 @@ add_reference(analysis: SourceAnalysis, path: String, target: String): SourceAna
             directory_domains = analysis.directory_domains,
             message = "",
         );
-        true -> SourceAnalysis(
+        _ -> SourceAnalysis(
             valid = true,
             production_domains = analysis.production_domains,
             production_edges = insert_edge(domain, target, analysis.production_edges),
@@ -287,10 +287,10 @@ reference_pages(references: Json, offset: Int, analysis: SourceAnalysis): Source
         Ok(rows) ->
             if {
                 List.length(rows) == 0 -> analysis;
-                true -> let next = reference_rows(rows, analysis);
+                _ -> let next = reference_rows(rows, analysis);
                 if {
                     not next.valid -> next;
-                    true -> reference_pages(references, offset + List.length(rows), next)
+                    _ -> reference_pages(references, offset + List.length(rows), next)
                 }
             }
     }.
@@ -305,7 +305,7 @@ pub analyze(report: Json): SourceAnalysis ->
     (let sources = source_pages(files, 0, empty());
 if {
     not sources.valid -> sources;
-    true -> reference_pages(references, 0, sources)
+    _ -> reference_pages(references, 0, sources)
 }).
 
 pub self_test(): Bool ->

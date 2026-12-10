@@ -163,7 +163,7 @@ array_contains_string(value: Json, expected: String): Bool ->
 array_contains_string_at(value: Json, expected: String, index: Int, count: Int): Bool ->
     if {
         index == count -> false;
-        true -> when {
+        _ -> when {
             Ok(item) <- value.at(index);
             Ok(found) <- item.as_string()
         } else {
@@ -191,7 +191,7 @@ array_equals_strings_at(value: Json, expected: List[String], index: Int, count: 
         [item | rest] ->
             if {
                 index >= count -> false;
-                true -> when {
+                _ -> when {
                     Ok(found) <- value.at(index);
                     Ok(text) <- found.as_string()
                 } else {
@@ -254,7 +254,7 @@ run_package_check(staged: String, compiler: String): Bool ->
         Ok(output) ->
             if {
                 output.status == 0 -> true;
-                true -> let _stdout = println(output.stdout);
+                _ -> let _stdout = println(output.stdout);
                 let _stderr = println(output.stderr);
                 false
             };
@@ -267,13 +267,13 @@ staged_report(staged: String, compiler: String): Option[Json] ->
     let executed = run_package_check(staged, compiler);
     if {
         not executed -> None;
-        true -> case read_text(child(staged, "reports/cuda-package-execution.json")) {
+        _ -> case read_text(child(staged, "reports/cuda-package-execution.json")) {
             Ok(text) ->
                 case Json.parse(text) {
                     Ok(report) ->
                         if {
                             report_holds(report) -> Some(report);
-                            true -> let _logged =
+                            _ -> let _logged =
                                 println(
                                     String.append(
                                         "[cuda-package-check] staged report violates the CUDA execution contract:\n",
@@ -350,7 +350,7 @@ isolated_report(package: String, compiler: String): Option[Json] ->
                             Ok(Unit) ->
                                 if {
                                     stage_ecosystem_dependencies(temporary, roots) -> staged_report(staged, compiler);
-                                    true -> None
+                                    _ -> None
                                 };
                             Err(reason) ->
                                 let _logged =
@@ -434,7 +434,7 @@ print_status(report: Json): Unit ->
 pub validate_host(package: String, compiler: String, output: String): Bool ->
     if {
         not package_shape_holds(package, compiler) -> false;
-        true -> case isolated_report(package, compiler) {
+        _ -> case isolated_report(package, compiler) {
             Some(report) ->
                 let written = write_integrated_report(output, package, report);
                 let _printed = print_status(report);

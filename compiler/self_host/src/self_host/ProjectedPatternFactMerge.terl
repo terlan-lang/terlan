@@ -149,7 +149,7 @@ pattern_merge_index_at(
             let next_by_node =
                 if {
                     value.node_id < 0 -> by_node;
-                    true -> insert_pattern_seed(by_node, value.node_id, value)
+                    _ -> insert_pattern_seed(by_node, value.node_id, value)
                 };
             let next_by_offset =
                 case by_offset.get(value.byte_offset) {
@@ -181,7 +181,7 @@ merge_diagnostics(
             if {
                 value.code == "unknown-type-constraint"
                     and index.seeds_by_offset.get(value.byte_offset) != None -> merge_diagnostics(rest, index);
-                true -> [value | merge_diagnostics(rest, index)]
+                _ -> [value | merge_diagnostics(rest, index)]
             }
     }.
 
@@ -194,7 +194,7 @@ missing_seed_facts(
         [value | rest] ->
             if {
                 index.fact_nodes.get(value.node_id) != None -> missing_seed_facts(rest, index);
-                true -> [InferredTypeFact(value.node_id, Some(value.type_name), value.byte_offset) | missing_seed_facts(rest, index)]
+                _ -> [InferredTypeFact(value.node_id, Some(value.type_name), value.byte_offset) | missing_seed_facts(rest, index)]
             }
     }.
 

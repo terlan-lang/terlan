@@ -48,7 +48,7 @@ constructor FormatState {
 indent(depth: Int): String ->
     if {
         depth <= 0 -> "";
-        true -> "    " + indent(depth - 1)
+        _ -> "    " + indent(depth - 1)
     }.
 
 @pure
@@ -94,7 +94,7 @@ token_prefix(state: FormatState, text: String): String ->
     if {
         state.line_start -> indent(state.depth);
         no_space_before(text) or no_space_after(state.previous) -> "";
-        true -> " "
+        _ -> " "
     }.
 
 @pure
@@ -117,16 +117,16 @@ open_block(
         state.depth + 1,
         not followed_by_close,
         text,
-        opened.output + if { followed_by_close -> ""; true -> "\n" },
+        opened.output + if { followed_by_close -> ""; _ -> "\n" },
     ).
 
 @pure
 close_block(state: FormatState, text: String): FormatState ->
-    let depth = if { state.depth > 0 -> state.depth - 1; true -> 0 };
+    let depth = if { state.depth > 0 -> state.depth - 1; _ -> 0 };
     let prefix = if {
         state.previous == "{" and not state.line_start -> "";
         state.line_start -> indent(depth);
-        true -> "\n" + indent(depth)
+        _ -> "\n" + indent(depth)
     };
     FormatState(depth, false, text, state.output + prefix + text).
 
@@ -134,7 +134,7 @@ close_block(state: FormatState, text: String): FormatState ->
 comment(state: FormatState, text: String): FormatState ->
     let prefix = if {
         state.line_start -> indent(state.depth);
-        true -> " "
+        _ -> " "
     };
     FormatState(state.depth, true, text, state.output + prefix + text + "\n").
 
@@ -160,7 +160,7 @@ format_at(values: List[ToolingToken], state: FormatState): FormatState ->
             is_close(value.text) -> format_at(rest, close_block(state, value.text));
             value.text == ";" -> format_at(rest, semicolon(state, value.text));
             value.terminal == "." -> format_at(rest, declaration_end(state, value.text));
-            true -> format_at(rest, ordinary(state, value.text))
+            _ -> format_at(rest, ordinary(state, value.text))
         }
     }.
 
@@ -174,7 +174,7 @@ pub format(source: String): FormatResult ->
     let document = SelfHostToolingDocument.build(source);
     if {
         not document.valid -> FormatResult(false, false, source, document.message);
-        true ->
+        _ ->
             let output = formatted(document);
             FormatResult(true, output != source, output, "ok")
     }.

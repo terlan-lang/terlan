@@ -91,7 +91,7 @@ pub tagged_record_pattern(
 ): Option[PatternRecordContract] ->
     if {
         value.kind != "tuple-pattern" -> None;
-        true -> when {
+        _ -> when {
             [tag | _payload] <- value.children;
             Some(record) <- find_record(source_type, catalog)
         } else {
@@ -99,7 +99,7 @@ pub tagged_record_pattern(
         };
         if {
             tag_matches_record(tag) and value.children.length() == record.fields.length() + 1 -> Some(record);
-            true -> None
+            _ -> None
         }
     }.
 
@@ -223,7 +223,7 @@ pub pattern_seeds(input: PatternSeedInput): List[PatternTypeSeed] ->
             Some(record) ->
                 keyed_field_seeds(pattern_node.children, node_id + 1, source_type, record, catalog)
         };
-        true -> []
+        _ -> []
     }.
 
 pattern_children_seeds(

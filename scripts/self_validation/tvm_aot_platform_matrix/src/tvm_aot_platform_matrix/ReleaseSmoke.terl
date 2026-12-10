@@ -48,7 +48,7 @@ required_strings(values: List[Option[String]], reversed: List[String]): Option[L
 json_strings(value: Json, index: Int, count: Int, reversed: List[String]): Option[List[String]] ->
     if {
         index >= count -> Some(reverse_strings(reversed, []));
-        true -> when {
+        _ -> when {
             Ok(member) <- value.at(index);
             Ok(text) <- member.as_string()
         } else {
@@ -63,7 +63,7 @@ row_paths(rows: List[StringFieldRow], reversed: List[String]): Option[List[Strin
         [row | rest] ->
             if {
                 not row.object -> None;
-                true -> case row.values {
+                _ -> case row.values {
                     [Some(path) | []] -> row_paths(rest, [path | reversed]);
                     _ -> None
                 }
@@ -169,7 +169,7 @@ pub run_output(working_directory: String, program: String, arguments: List[Strin
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output);
-                true -> let _failed =
+                _ -> let _failed =
                     failure(
                         "command",
                         String.concat([program, " failed:\n", output.stdout, output.stderr]),
@@ -221,7 +221,7 @@ only_tvm(paths: List[String], reversed: List[String]): List[String] ->
         [path | rest] ->
             if {
                 String.ends_with(path, ".tvm") -> only_tvm(rest, [path | reversed]);
-                true -> only_tvm(rest, reversed)
+                _ -> only_tvm(rest, reversed)
             }
     }.
 
@@ -261,7 +261,7 @@ verify_metadata(
         not same_strings(metadata.features, features) -> failure("metadata", "cargo feature set drifted");
         not verify_binary_hashes(binary_paths, metadata.hashes) -> failure("metadata", "binary hashes drifted");
         not verify_binary_inventory(platform, metadata.binaries) -> failure("metadata", "binary inventory is incomplete");
-        true -> true
+        _ -> true
     }.
 
 run_compiler_smokes(repository: String, extracted: String, compiler: String, vm: String): Bool ->
@@ -290,7 +290,7 @@ run_compiler_smokes(repository: String, extracted: String, compiler: String, vm:
         not File.exists(child(web, "assets/hello.txt")) -> failure("browser", "web asset was omitted");
         not run_ok(extracted, compiler, ["serve", web, "--check-config"]) -> false;
         not run_ok(extracted, compiler, ["--out-dir", vm_build, "build", vm_source, "--target", "terlan-vm"]) -> false;
-        true -> case Directory.entries(child(vm_build, "vm")) {
+        _ -> case Directory.entries(child(vm_build, "vm")) {
             Err(_reason) -> failure("vm", "VM image directory is missing");
             Ok(paths) ->
                 case only_tvm(paths, []) {
@@ -298,7 +298,7 @@ run_compiler_smokes(repository: String, extracted: String, compiler: String, vm:
                         if {
                             not run_ok(extracted, vm, ["run", image, "--entry", "vm_release.Main.main", "--test-eval"]) -> false;
                             not run_ok(extracted, compiler, ["test", test_source, "--name", "release_artifact_test"]) -> false;
-                            true -> case run_output(repository, compiler, ["inspect", extracted, "--snapshot"]) {
+                            _ -> case run_output(repository, compiler, ["inspect", extracted, "--snapshot"]) {
                                 Some(output) -> inspect_valid(output.stdout);
                                 None -> false
                             }
@@ -323,7 +323,7 @@ smoke_extracted(repository: String, extracted: String, platform: ReleasePlatform
         not all_files(binaries) -> failure("binaries", "release archive omitted an executable");
         not verify_metadata(repository, extracted, platform, binaries) -> false;
         not required_payloads_exist(extracted) -> failure("payload", "release payload is incomplete");
-        true -> case Hash.verify_sha256_manifest(extracted, child(extracted, "SHA256SUMS")) {
+        _ -> case Hash.verify_sha256_manifest(extracted, child(extracted, "SHA256SUMS")) {
             Ok(true) ->
                 if {
                     not all_executable(binaries) -> failure("mode", "release executable mode drifted");
@@ -332,7 +332,7 @@ smoke_extracted(repository: String, extracted: String, platform: ReleasePlatform
                     not version_matches(extracted, vm, "terlan-vm", version) -> failure("version", "VM version drifted");
                     not version_matches(extracted, worker, "terlan-native-worker", version) -> failure("version", "native worker version drifted");
                     not lsp_help_matches(extracted, lsp) -> failure("lsp", "stdio entrypoint is missing");
-                    true -> run_compiler_smokes(repository, extracted, compiler, vm)
+                    _ -> run_compiler_smokes(repository, extracted, compiler, vm)
                 };
             _ -> failure("checksums", "release payload checksum verification failed")
         }
@@ -356,7 +356,7 @@ pub smoke(repository: String): Bool ->
     (let artifact = child(child(repository, "dist"), platform.artifact);
 if {
     not File.exists(artifact) -> failure("artifact", "release archive is missing");
-    true -> case Directory.create_temporary("terlan-release-artifact-smoke.") {
+    _ -> case Directory.create_temporary("terlan-release-artifact-smoke.") {
         Err(_reason) -> failure("temporary", "cannot create temporary directory");
         Ok(temporary) ->
             let extracted = child(temporary, "extracted");

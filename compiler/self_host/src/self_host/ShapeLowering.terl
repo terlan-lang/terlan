@@ -58,7 +58,7 @@ has_duplicate_parameter(values: List[PatternParse], seen: List[String]): Bool ->
         [value | rest] ->
             if {
                 contains_parameter(seen, value.syntax.text) -> true;
-                true -> has_duplicate_parameter(rest, [value.syntax.text | seen])
+                _ -> has_duplicate_parameter(rest, [value.syntax.text | seen])
             }
     }.
 
@@ -69,7 +69,7 @@ first_invalid_shape_parameter(values: List[PatternParse]): String ->
         [value | rest] ->
             if {
                 valid_shape_parameter(value) -> first_invalid_shape_parameter(rest);
-                true -> value.syntax.text
+                _ -> value.syntax.text
             }
     }.
 
@@ -80,7 +80,7 @@ first_duplicate_shape_parameter(values: List[PatternParse], seen: List[String]):
         [value | rest] ->
             if {
                 contains_parameter(seen, value.syntax.text) -> value.syntax.text;
-                true -> first_duplicate_shape_parameter(rest, [value.syntax.text | seen])
+                _ -> first_duplicate_shape_parameter(rest, [value.syntax.text | seen])
             }
     }.
 
@@ -96,7 +96,7 @@ keyed_pattern_value(source: String): String ->
     let colon = Delimited.top_level_byte(source, 58);
     if {
         colon < 0 -> source;
-        true -> String.trim(source.utf8_slice(colon + 1, source.byte_size() - colon - 1))
+        _ -> String.trim(source.utf8_slice(colon + 1, source.byte_size() - colon - 1))
     }.
 
 @pure
@@ -107,7 +107,7 @@ pattern_parts_are_keyed(class: PatternClass): Bool ->
 pattern_part_bindings(part: String, keyed: Bool): List[String] ->
     if {
         keyed -> pattern_bindings(PatternParser.parse(keyed_pattern_value(part)));
-        true -> pattern_bindings(PatternParser.parse(part))
+        _ -> pattern_bindings(PatternParser.parse(part))
     }.
 
 @pure
@@ -133,7 +133,7 @@ pattern_bindings(value: PatternParse): List[String] ->
     if {
         value.syntax.class == NamePattern -> [value.syntax.text];
         pattern_has_nested_bindings(value.syntax.class) -> pattern_parts_bindings(value.syntax.parts, pattern_parts_are_keyed(value.syntax.class));
-        true -> List[String]()
+        _ -> List[String]()
     }.
 
 @pure
@@ -143,7 +143,7 @@ first_duplicate_binding(values: List[String], seen: List[String]): String ->
         [value | rest] ->
             if {
                 contains_parameter(seen, value) -> value;
-                true -> first_duplicate_binding(rest, [value | seen])
+                _ -> first_duplicate_binding(rest, [value | seen])
             }
     }.
 
@@ -164,7 +164,7 @@ final_shape_message(name: String, duplicate: String, fallback: String): String -
     if {
         fallback != "" -> fallback;
         duplicate == "" -> "";
-        true -> shape_binding_message(name, duplicate)
+        _ -> shape_binding_message(name, duplicate)
     }.
 
 @pure
@@ -174,7 +174,7 @@ first_pattern_error(values: List[PatternParse]): String ->
         [value | rest] ->
             if {
                 value.valid -> first_pattern_error(rest);
-                true -> value.message
+                _ -> value.message
             }
     }.
 
@@ -183,7 +183,7 @@ strip_terminal_dot(source: String): String ->
     let value = String.trim(source);
     if {
         String.ends_with(value, ".") -> String.trim(value.utf8_slice(0, value.byte_size() - 1));
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -204,28 +204,28 @@ failure(source: DeclarationSyntax, message: String): ShapeSyntax ->
 shape_parameter_text(parameter_region: String, parameters_closed: Bool): String ->
     if {
         parameters_closed -> String.trim(parameter_region.utf8_slice(0, parameter_region.byte_size() - 1));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 shape_body_text(right: String, guard_at: Int): String ->
     if {
         guard_at < 0 -> right;
-        true -> String.trim(right.utf8_slice(0, guard_at))
+        _ -> String.trim(right.utf8_slice(0, guard_at))
     }.
 
 @pure
 shape_guard_text(right: String, guard_at: Int): String ->
     if {
         guard_at < 0 -> "";
-        true -> String.trim(right.utf8_slice(guard_at + 7, right.byte_size() - guard_at - 7))
+        _ -> String.trim(right.utf8_slice(guard_at + 7, right.byte_size() - guard_at - 7))
     }.
 
 @pure
 shape_message_after_body(guard_at: Int, guard_valid: Bool, guard_message: String): String ->
     if {
         guard_at >= 0 and not guard_valid -> guard_message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -238,7 +238,7 @@ shape_message_after_parameters(
 ): String ->
     if {
         not body_valid -> body_message;
-        true -> shape_message_after_body(guard_at, guard_valid, guard_message)
+        _ -> shape_message_after_body(guard_at, guard_valid, guard_message)
     }.
 
 @pure
@@ -260,7 +260,7 @@ shape_message_after_closed(
                 "`",
             ],
         );
-        true -> shape_message_after_parameters(
+        _ -> shape_message_after_parameters(
             body_valid,
             body_message,
             guard_at,
@@ -281,7 +281,7 @@ shape_message(
 ): String ->
     if {
         not parameters_closed -> "shape parameter list is incomplete";
-        true -> shape_message_after_closed(
+        _ -> shape_message_after_closed(
             parameters,
             body_valid,
             body_message,
@@ -298,7 +298,7 @@ pub lower(source: DeclarationSyntax): ShapeSyntax ->
     if {
         source.class != ShapeDeclaration -> failure(source, "declaration is not a shape");
         open < 0 or assignment < 0 or open >= assignment -> failure(source, "shape declaration is incomplete");
-        true -> let parameter_region = String.trim(source.body.utf8_slice(open + 1, assignment - open - 1));
+        _ -> let parameter_region = String.trim(source.body.utf8_slice(open + 1, assignment - open - 1));
         let parameters_closed = String.ends_with(parameter_region, ")");
         let parameter_text = shape_parameter_text(parameter_region, parameters_closed);
         let parameters = parse_patterns(drop_terminal_empty(Delimited.split_top_level(parameter_text, 44)));

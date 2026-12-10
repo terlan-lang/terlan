@@ -113,11 +113,11 @@ save(inventory: Inventory, event: Event, fresh: Bool, new_work: Bool): Inventory
         failed = inventory.failed + flag(failed),
         completed_inputs = if {
             done -> inventory.completed_inputs.push(Json.string(key(event)));
-            true -> inventory.completed_inputs
+            _ -> inventory.completed_inputs
         },
         bytes = inventory.bytes + if {
     done and event.bytes >= 0 -> event.bytes;
-    true -> 0
+    _ -> 0
 },
     ).
 
@@ -137,7 +137,7 @@ transition(previous: Event, event: Event): Bool ->
         event.phase == "completed" and event.operation == "native-link" -> previous.phase == "spawned" and event.child == previous.child and event.bytes == -1;
         event.phase == "completed" -> previous.phase == "started" and event.child == -1 and event.bytes > 0;
         event.phase == "failed" or event.phase == "abandoned" -> event.child == previous.child and event.bytes == -1;
-        true -> false
+        _ -> false
     }.
 
 accept(inventory: Inventory, event: Event): Result[Inventory, String] ->
@@ -145,7 +145,7 @@ accept(inventory: Inventory, event: Event): Result[Inventory, String] ->
         Some(done) ->
             if {
                 done -> Err("completed native work was replayed");
-                true -> accept_attempt(inventory, event, false)
+                _ -> accept_attempt(inventory, event, false)
             };
         None -> accept_attempt(inventory, event, true)
     }.
@@ -155,12 +155,12 @@ accept_attempt(inventory: Inventory, event: Event, new_work: Bool): Result[Inven
         None ->
             if {
                 event.phase == "started" and event.child == -1 and event.bytes == -1 -> Ok(save(inventory, event, true, new_work));
-                true -> Err("native activity lacks a valid start event")
+                _ -> Err("native activity lacks a valid start event")
             };
         Some(previous) ->
             if {
                 compatible(previous, event) and transition(previous, event) -> Ok(save(inventory, event, false, false));
-                true -> Err("invalid native activity transition or changed attempt identity")
+                _ -> Err("invalid native activity transition or changed attempt identity")
             }
     }.
 
@@ -197,7 +197,7 @@ consume(
             Err(reason) -> Err(reason)
         };
         scan(lines, inventory, next);
-        true -> when {
+        _ -> when {
             Ok(event) <- parse(document);
             Ok(next) <- accept(inventory, event)
         } else {
@@ -229,7 +229,7 @@ summary(inventory: Inventory, processes: ProcessInventory): Json ->
                 if {
                     inventory.pending > 0 or not ProcessActivity.complete(processes) -> "interrupted";
                     inventory.unresolved > 0 -> "failed";
-                    true -> "pass"
+                    _ -> "pass"
                 },
             ),
         )

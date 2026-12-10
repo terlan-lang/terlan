@@ -45,7 +45,7 @@ instruction_gaps(
         };
     if {
         String.starts_with(value.opcode, "unsupported-") -> [unsupported_message(function_name, block_label, value.opcode) | nested];
-        true -> nested
+        _ -> nested
     }.
 
 @pure
@@ -71,7 +71,7 @@ block_gaps(value: SemanticBlockPlan, function_name: String): List[String] ->
             instruction_values,
             [unsupported_message(function_name, value.label, value.terminator.opcode)],
         );
-        true -> instruction_values
+        _ -> instruction_values
     }.
 
 @pure

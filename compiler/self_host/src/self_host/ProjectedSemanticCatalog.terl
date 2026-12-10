@@ -104,14 +104,14 @@ compile_source(source: String, interfaces: String, diagnostics: String, profile:
             false,
         );
         not catalog.valid -> write_text(diagnostics, String.concat([catalog.message, "\n"]), false);
-        true -> let result =
+        _ -> let result =
             if {
                 profile -> ProjectedSemanticCompile.compile_profile(frontend, catalog.interfaces);
-                true -> ProjectedSemanticCompile.compile(frontend, catalog.interfaces)
+                _ -> ProjectedSemanticCompile.compile(frontend, catalog.interfaces)
             };
         if {
             List.is_empty(result.diagnostics) -> write_text(diagnostics, "", true);
-            true -> write_text(diagnostics, diagnostics_text(result.diagnostics), false)
+            _ -> write_text(diagnostics, diagnostics_text(result.diagnostics), false)
         }
     }.
 
@@ -141,7 +141,7 @@ facts_source(source: String, interfaces: String, output: String): Bool ->
         not lexed.valid -> write_text(output, "canonical lexer rejected semantic source\n", false);
         not frontend.valid -> write_text(output, frontend.message, false);
         not catalog.valid -> write_text(output, catalog.message, false);
-        true -> write_text(
+        _ -> write_text(
             output,
             facts_text(ProjectedSemanticCompile.compile(frontend, catalog.interfaces).facts),
             true,
@@ -165,7 +165,7 @@ bindings_source(source: String, interfaces: String, output: String): Bool ->
         not lexed.valid -> write_text(output, "canonical lexer rejected semantic source\n", false);
         not frontend.valid -> write_text(output, frontend.message, false);
         not catalog.valid -> write_text(output, catalog.message, false);
-        true -> let bindings = ProjectedLocalSemantic.analyze_frontend(frontend, catalog.interfaces).bindings;
+        _ -> let bindings = ProjectedLocalSemantic.analyze_frontend(frontend, catalog.interfaces).bindings;
         write_text(
             output,
             String.concat(

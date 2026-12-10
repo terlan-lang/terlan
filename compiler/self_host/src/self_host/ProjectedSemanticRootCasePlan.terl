@@ -180,7 +180,7 @@ pub root_case_one_at(
 ): Option[List[SemanticBlockPlan]] ->
     if {
         node.kind == "let" -> root_case_one_let_at(node, node_id, entry_instructions, facts, parameters);
-        true -> root_case_one_nonlet_at(node, node_id, entry_instructions, facts, parameters)
+        _ -> root_case_one_nonlet_at(node, node_id, entry_instructions, facts, parameters)
     }.
 
 root_case_one_let_at(
@@ -260,7 +260,7 @@ root_case_one_nonlet_at(
 ): Option[List[SemanticBlockPlan]] ->
     if {
         node.kind == "case" -> root_case_one_direct(node, node_id, entry_instructions, facts, parameters);
-        true -> None
+        _ -> None
     }.
 
 root_case_two_direct(
@@ -1057,7 +1057,7 @@ pub root_case_two_at(
 ): Option[List[SemanticBlockPlan]] ->
     if {
         node.kind == "let" -> root_case_two_let_at(node, node_id, entry_instructions, return_name, facts, parameters);
-        true -> root_case_two_nonlet_at(node, node_id, entry_instructions, return_name, facts, parameters)
+        _ -> root_case_two_nonlet_at(node, node_id, entry_instructions, return_name, facts, parameters)
     }.
 
 root_case_two_let_at(
@@ -1144,5 +1144,5 @@ root_case_two_nonlet_at(
 ): Option[List[SemanticBlockPlan]] ->
     if {
         node.kind == "case" -> root_case_two_direct(node, node_id, entry_instructions, return_name, facts, parameters);
-        true -> None
+        _ -> None
     }.

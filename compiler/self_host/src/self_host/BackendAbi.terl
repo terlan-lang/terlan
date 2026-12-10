@@ -14,103 +14,103 @@ import std.core.String.
 class_native(class: DeclarationClass): String ->
     if {
         class == NativeDeclaration -> "native";
-        true -> "unsupported"
+        _ -> "unsupported"
     }.
 
 class_shape(class: DeclarationClass): String ->
     if {
         class == ShapeDeclaration -> "shape";
-        true -> class_native(class)
+        _ -> class_native(class)
     }.
 
 class_template(class: DeclarationClass): String ->
     if {
         class == TemplateDeclaration -> "template";
-        true -> class_shape(class)
+        _ -> class_shape(class)
     }.
 
 class_trait_impl(class: DeclarationClass): String ->
     if {
         class == TraitImplDeclaration -> "trait-impl";
-        true -> class_template(class)
+        _ -> class_template(class)
     }.
 
 class_trait(class: DeclarationClass): String ->
     if {
         class == TraitDeclaration -> "trait";
-        true -> class_trait_impl(class)
+        _ -> class_trait_impl(class)
     }.
 
 class_method(class: DeclarationClass): String ->
     if {
         class == MethodDeclaration -> "method";
-        true -> class_trait(class)
+        _ -> class_trait(class)
     }.
 
 class_constructor(class: DeclarationClass): String ->
     if {
         class == ConstructorDeclaration -> "constructor";
-        true -> class_method(class)
+        _ -> class_method(class)
     }.
 
 class_struct(class: DeclarationClass): String ->
     if {
         class == StructDeclaration -> "struct";
-        true -> class_constructor(class)
+        _ -> class_constructor(class)
     }.
 
 class_opaque_type(class: DeclarationClass): String ->
     if {
         class == OpaqueTypeDeclaration -> "opaque-type";
-        true -> class_struct(class)
+        _ -> class_struct(class)
     }.
 
 class_type(class: DeclarationClass): String ->
     if {
         class == TypeDeclaration -> "type";
-        true -> class_opaque_type(class)
+        _ -> class_opaque_type(class)
     }.
 
 class_function(class: DeclarationClass): String ->
     if {
         class == FunctionDeclaration -> "function";
-        true -> class_type(class)
+        _ -> class_type(class)
     }.
 
 class_const_function(class: DeclarationClass): String ->
     if {
         class == ConstFunctionDeclaration -> "const-function";
-        true -> class_function(class)
+        _ -> class_function(class)
     }.
 
 class_constant(class: DeclarationClass): String ->
     if {
         class == ConstantDeclaration -> "constant";
-        true -> class_const_function(class)
+        _ -> class_const_function(class)
     }.
 
 class_annotation(class: DeclarationClass): String ->
     if {
         class == AnnotationSchemaDeclaration -> "annotation-schema";
-        true -> class_constant(class)
+        _ -> class_constant(class)
     }.
 
 class_config(class: DeclarationClass): String ->
     if {
         class == ConfigDeclaration -> "config";
-        true -> class_annotation(class)
+        _ -> class_annotation(class)
     }.
 
 class_export(class: DeclarationClass): String ->
     if {
         class == ExportDeclaration -> "export";
-        true -> class_config(class)
+        _ -> class_config(class)
     }.
 
 class_import(class: DeclarationClass): String ->
     if {
         class == ImportDeclaration -> "import";
-        true -> class_export(class)
+        _ -> class_export(class)
     }.
 
 @pure
@@ -146,7 +146,7 @@ declarations(values: List[BackendDeclaration]): List[BackendAbiDeclaration] ->
 source_kind_name(value: SemanticSourceKind): String ->
     if {
         value == ModuleSource -> "module";
-        true -> "interface"
+        _ -> "interface"
     }.
 
 /**

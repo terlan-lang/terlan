@@ -29,7 +29,7 @@ put_map_contract(values: List[SemanticInstructionPlan]): Bool ->
                     Some("String"),
                     Some("Int"),
                 ];
-            true -> put_map_contract(rest)
+            _ -> put_map_contract(rest)
         }
     }.
 

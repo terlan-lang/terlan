@@ -15,7 +15,7 @@ lines(text: String): List[String] ->
     let trimmed = String.trim(text);
     if {
         trimmed == "" -> [];
-        true -> String.split(trimmed, "\n")
+        _ -> String.split(trimmed, "\n")
     }.
 
 run_paths(arguments: List[String]): Option[List[String]] ->
@@ -23,7 +23,7 @@ run_paths(arguments: List[String]): Option[List[String]] ->
         Ok(output) ->
             if {
                 output.status == 0 -> Some(lines(output.stdout));
-                true -> None
+                _ -> None
             };
         Err(_reason) -> None
     }.
@@ -46,7 +46,7 @@ existing(paths: List[String]): List[String] ->
         [path | rest] ->
             if {
                 File.exists(path) -> [path | existing(rest)];
-                true -> existing(rest)
+                _ -> existing(rest)
             }
     }.
 
@@ -72,7 +72,7 @@ check(paths: List[String]): Bool ->
                 Ok(output) ->
                     if {
                         output.status == 0 -> true;
-                        true -> let _stdout = eprintln(output.stdout);
+                        _ -> let _stdout = eprintln(output.stdout);
                         let _stderr = eprintln(output.stderr);
                         false
                     };
@@ -88,7 +88,7 @@ from_paths_file(path: String): Bool ->
         Some(tracked) <-
             if {
                 RustFormatting.requires_all(changed) -> tracked_sources();
-                true -> Some(List[String]())
+                _ -> Some(List[String]())
             }
     } else {
         _ -> false
@@ -100,7 +100,7 @@ from_revisions(base: String, head: String, force_all: Bool): Bool ->
         Some(paths) <-
             if {
                 force_all -> tracked_sources();
-                true -> changed_sources(base, head)
+                _ -> changed_sources(base, head)
             }
     } else {
         _ -> false

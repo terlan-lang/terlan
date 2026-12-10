@@ -65,7 +65,7 @@ find_active(name: String, values: List[BindingDeclaration]): Option[BindingDecla
         [value | rest] ->
             if {
                 value.name == name -> Some(value);
-                true -> find_active(name, rest)
+                _ -> find_active(name, rest)
             }
     }.
 
@@ -77,7 +77,7 @@ declared_in_scope(name: String, depth: Int, values: List[BindingDeclaration]): B
             if {
                 value.scope_depth < depth -> false;
                 value.scope_depth == depth and value.name == name -> true;
-                true -> declared_in_scope(name, depth, rest)
+                _ -> declared_in_scope(name, depth, rest)
             }
     }.
 
@@ -88,7 +88,7 @@ drop_scope(depth: Int, values: List[BindingDeclaration]): List[BindingDeclaratio
         [value | rest] ->
             if {
                 value.scope_depth == depth -> drop_scope(depth, rest);
-                true -> [value | drop_scope(depth, rest)]
+                _ -> [value | drop_scope(depth, rest)]
             }
     }.
 
@@ -106,7 +106,7 @@ declare(event: BindingEvent, state: BindingState): BindingState ->
 ) | state.diagnostics],
             depth = state.depth,
         );
-        true -> let declaration =
+        _ -> let declaration =
             BindingDeclaration(
                 name = event.name,
                 binding_kind = event.binding_kind,
@@ -155,7 +155,7 @@ reference(event: BindingEvent, state: BindingState): BindingState ->
 step_after_use(event: BindingEvent, state: BindingState): BindingState ->
     if {
         event.kind == "use" -> reference(event, state);
-        true -> BindingState(
+        _ -> BindingState(
             active = state.active,
             declarations = state.declarations,
             references = state.references,
@@ -172,7 +172,7 @@ step_after_use(event: BindingEvent, state: BindingState): BindingState ->
 step_after_declare(event: BindingEvent, state: BindingState): BindingState ->
     if {
         event.kind == "declare" -> declare(event, state);
-        true -> step_after_use(event, state)
+        _ -> step_after_use(event, state)
     }.
 
 @pure
@@ -189,7 +189,7 @@ step_after_leave(event: BindingEvent, state: BindingState): BindingState ->
 ) | state.diagnostics],
             depth = state.depth,
         );
-        true -> step_after_declare(event, state)
+        _ -> step_after_declare(event, state)
     }.
 
 @pure
@@ -202,7 +202,7 @@ step_after_scoped_leave(event: BindingEvent, state: BindingState): BindingState 
             diagnostics = state.diagnostics,
             depth = state.depth - 1,
         );
-        true -> step_after_leave(event, state)
+        _ -> step_after_leave(event, state)
     }.
 
 @pure
@@ -215,7 +215,7 @@ step(event: BindingEvent, state: BindingState): BindingState ->
             diagnostics = state.diagnostics,
             depth = state.depth + 1,
         );
-        true -> step_after_scoped_leave(event, state)
+        _ -> step_after_scoped_leave(event, state)
     }.
 
 @pure
@@ -241,7 +241,7 @@ pub resolve(events: List[BindingEvent]): BindingResolution ->
     let diagnostics =
         if {
             state.depth == 0 -> state.diagnostics;
-            true -> [BindingDiagnostic(
+            _ -> [BindingDiagnostic(
     code = "unclosed-scope",
     message = "binding event stream ended inside a lexical scope",
     byte_offset = 0,

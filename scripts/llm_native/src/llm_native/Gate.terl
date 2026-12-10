@@ -193,7 +193,7 @@ pub planned_cases(selector: String): Json ->
     let _rows =
         if {
             selector == "all" -> append_planned(rows, ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"]);
-            true -> append_planned(rows, [selector])
+            _ -> append_planned(rows, [selector])
         };
     rows.
 
@@ -204,7 +204,7 @@ append_planned(mut rows: Json, milestones: List[String]): Bool ->
             let id =
                 if {
                     milestone == "M0" -> "baseline.compiler";
-                    true -> String.append(milestone, ".acceptance")
+                    _ -> String.append(milestone, ".acceptance")
                 };
             let _row =
                 rows
@@ -225,7 +225,7 @@ artifact_rows(output: String, paths: List[String], mut rows: Json): Bool ->
             let path = String.concat([output, "/", name]);
             if {
                 not File.exists(path) -> artifact_rows(output, rest, rows);
-                true -> when {
+                _ -> when {
                     Ok(digest) <- Hash.sha256_file(path)
                 } else {
                     _ -> false
@@ -277,12 +277,12 @@ let _queries =
                     "queries.semantic-and-mcp",
                     if {
                         queries_passed -> "passed";
-                        true -> "failed"
+                        _ -> "failed"
                     },
                     "Exact semantic suites, current compiled sources, snapshot regression and independent standard MCP checks with live resource continuation after reconnect.",
                 ),
             );
-        true -> cases
+        _ -> cases
     };
 let _snapshots =
     if {
@@ -292,12 +292,12 @@ let _snapshots =
                     "snapshots.identity",
                     if {
                         snapshots_passed -> "passed";
-                        true -> "failed"
+                        _ -> "failed"
                     },
                     "Immutable scoped snapshots, entity identities, overlays, source-bound authored tests and independent live schema/source evidence.",
                 ),
             );
-        true -> cases
+        _ -> cases
     };
 let _contracts =
     if {
@@ -307,12 +307,12 @@ let _contracts =
                     "contracts.schema",
                     if {
                         contracts_passed -> "passed";
-                        true -> "failed"
+                        _ -> "failed"
                     },
                     "Independent schema peer; not runtime verification.",
                 ),
             );
-        true -> cases
+        _ -> cases
     };
 let _harness =
     if {
@@ -322,12 +322,12 @@ let _harness =
                     "harness.failure-injection",
                     if {
                         harness_passed -> "passed";
-                        true -> "failed"
+                        _ -> "failed"
                     },
                     "Exact test inventory and compiler result manifest.",
                 ),
             );
-        true -> cases
+        _ -> cases
     };
 let _baseline =
     if {
@@ -337,12 +337,12 @@ let _baseline =
                     "baseline.compiler",
                     if {
                         baseline_passed -> "passed";
-                        true -> "failed"
+                        _ -> "failed"
                     },
                     "Cold/warm/reference compiler checks and existing LSP navigation; future properties registered only.",
                 ),
             );
-        true -> cases
+        _ -> cases
     };
 let implemented =
     selector == "LNC-001"
@@ -354,7 +354,7 @@ let implemented =
 let _planned =
     if {
         implemented -> cases;
-        true -> cases.extend(planned_cases(selector))
+        _ -> cases.extend(planned_cases(selector))
     };
 let fresh =
     Evidence.source_digest(root, Evidence.peer_paths()) == Some(peer_digest)
@@ -399,12 +399,12 @@ let status =
             and fresh
             and hashed
             and not implemented -> "not_implemented";
-        true -> "failed"
+        _ -> "failed"
     };
 let _freshness =
     if {
         fresh -> cases;
-        true -> cases
+        _ -> cases
             .push(
                 row(
                     "gate.inputs_changed",
@@ -450,7 +450,7 @@ let saved =
     String.append(output, "/diagnostics.json"),
     if {
         passed -> Json.array();
-        true -> cases
+        _ -> cases
     },
 )
         and save(String.append(output, "/artifacts.json"), artifacts)

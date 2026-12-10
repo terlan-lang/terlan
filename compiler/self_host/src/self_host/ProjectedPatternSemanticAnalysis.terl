@@ -82,14 +82,14 @@ expanded_clause(
                     List[ProjectedExpressionNode](),
                     [diagnostic(head, pattern, expanded.message)],
                 );
-                true -> let remaining = expand_clauses(rest, definitions, head);
+                _ -> let remaining = expand_clauses(rest, definitions, head);
                 let guarded = value.text == "where" or expanded.guards != [];
                 let clause =
                     ProjectedExpressionNode(
                         "clause",
                         if {
                             guarded -> "where";
-                            true -> ""
+                            _ -> ""
                         },
                         value.start_byte,
                         value.end_byte,
@@ -123,7 +123,7 @@ expand_clauses(
                     List[ProjectedExpressionNode](),
                     [diagnostic(head, value, "case child is not a clause")],
                 );
-                true -> expanded_clause(value, rest, definitions, head)
+                _ -> expanded_clause(value, rest, definitions, head)
             }
     }.
 
@@ -165,7 +165,7 @@ coverage_diagnostics(
                 ),
             ),
         ];
-        true -> List[ProjectedPatternSemanticDiagnostic]()
+        _ -> List[ProjectedPatternSemanticDiagnostic]()
     }.
 
 @pure
@@ -181,7 +181,7 @@ case_diagnostics(
             if {
                 not expanded.valid -> expanded.diagnostics;
                 expanded.clauses == [] -> [diagnostic(head, value, "case expression has no clauses")];
-                true -> append(expanded.diagnostics, coverage_diagnostics(head, value, expanded.clauses))
+                _ -> append(expanded.diagnostics, coverage_diagnostics(head, value, expanded.clauses))
             }
     }.
 
@@ -208,7 +208,7 @@ local_node_diagnostics(
 ): List[ProjectedPatternSemanticDiagnostic] ->
     if {
         value.kind == "case" -> case_diagnostics(value, definitions, head);
-        true -> List[ProjectedPatternSemanticDiagnostic]()
+        _ -> List[ProjectedPatternSemanticDiagnostic]()
     }.
 
 @pure
@@ -255,7 +255,7 @@ pub check(source: ProjectedFrontendModule): ProjectedPatternSemanticCheck ->
             false,
             [ProjectedPatternSemanticDiagnostic("<module>", 0, 0, catalog.message)],
         );
-        true -> let diagnostics =
+        _ -> let diagnostics =
             append(
                 bodies_diagnostics(source.bodies.values, catalog.definitions),
                 ProjectedPatternAuthority.check(typed, source.bodies.values),
@@ -278,7 +278,7 @@ pub check_with_interfaces(
             false,
             [ProjectedPatternSemanticDiagnostic("<module>", 0, 0, catalog.message)],
         );
-        true -> let diagnostics =
+        _ -> let diagnostics =
             append(
                 bodies_diagnostics(source.bodies.values, catalog.definitions),
                 ProjectedPatternAuthority.check_with_interfaces(
@@ -306,7 +306,7 @@ pub check_with_interfaces_and_facts(
             false,
             [ProjectedPatternSemanticDiagnostic("<module>", 0, 0, catalog.message)],
         );
-        true -> let authority = ProjectedPatternAuthority.catalog_with_interfaces(typed, interfaces);
+        _ -> let authority = ProjectedPatternAuthority.catalog_with_interfaces(typed, interfaces);
         let diagnostics =
             append(
                 bodies_diagnostics(source.bodies.values, catalog.definitions),

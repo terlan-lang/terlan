@@ -23,7 +23,7 @@ report_unit(message: String): Unit ->
 ensure_directory(path: String): Bool ->
     if {
         path == "" -> true;
-        true -> case Directory.create_all(path) {
+        _ -> case Directory.create_all(path) {
             Ok(_unit) -> true;
             Err(reason) -> report_false(reason.message)
         }

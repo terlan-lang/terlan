@@ -145,7 +145,7 @@ substitute_pattern(
             Some(replacement) -> replacement;
             None -> value
         };
-        true -> ProjectedExpressionNode(
+        _ -> ProjectedExpressionNode(
             value.kind,
             value.text,
             value.start_byte,
@@ -169,7 +169,7 @@ pattern_expression_kind(kind: String): String ->
         kind == "binding-pattern" -> "name";
         kind == "literal-pattern" -> "literal";
         kind == "constructor-pattern" -> "call";
-        true -> "pattern-value"
+        _ -> "pattern-value"
     }.
 
 @pure
@@ -207,7 +207,7 @@ substitute_guard(
             Some(replacement) -> pattern_as_expression(replacement);
             None -> value
         };
-        true -> ProjectedExpressionNode(
+        _ -> ProjectedExpressionNode(
             value.kind,
             value.text,
             value.start_byte,
@@ -257,7 +257,7 @@ expand_children(
                     List[ProjectedExpressionNode](),
                     current.message,
                 );
-                true -> let remaining = expand_children(rest, definitions, stack);
+                _ -> let remaining = expand_children(rest, definitions, stack);
                 ExpandedChildren(
                     remaining.valid,
                     [current.pattern | remaining.children],
@@ -275,10 +275,10 @@ finish_shape_expansion(
 ): ProjectedShapeExpansionResult ->
     if {
         not nested.valid -> nested;
-        true -> let own_guards =
+        _ -> let own_guards =
             if {
                 definition.has_guard -> [substitute_guard(definition.guard, bindings)];
-                true -> List[ProjectedExpressionNode]()
+                _ -> List[ProjectedExpressionNode]()
             };
         let duplicate = ProjectedPatternSemantics.analyze([ProjectedPatternClause(nested.pattern, false)], List[String]()).duplicate_binding;
         if {
@@ -293,7 +293,7 @@ finish_shape_expansion(
                     ],
                 ),
             );
-            true -> ProjectedShapeExpansionResult(
+            _ -> ProjectedShapeExpansionResult(
                 true,
                 nested.pattern,
                 append(nested.guards, own_guards),
@@ -323,7 +323,7 @@ expand_shape_call(
                 ],
             ),
         );
-        true -> let bindings = bind_arguments(definition.parameters, value.children);
+        _ -> let bindings = bind_arguments(definition.parameters, value.children);
         let substituted = substitute_pattern(definition.body, bindings);
         finish_shape_expansion(
             definition,
@@ -344,7 +344,7 @@ expand_at(
             None ->
                 finish_regular_expansion(value, expand_children(value.children, definitions, stack))
         };
-        true -> finish_regular_expansion(value, expand_children(value.children, definitions, stack))
+        _ -> finish_regular_expansion(value, expand_children(value.children, definitions, stack))
     }.
 
 /**

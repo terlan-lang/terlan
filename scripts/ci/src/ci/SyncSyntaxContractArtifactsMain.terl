@@ -43,7 +43,7 @@ contract_source(repository: String, compiler_path: String, temporary: String): O
         Ok(result) ->
             if {
                 result.status != 0 -> None;
-                true -> case read_text(output) {
+                _ -> case read_text(output) {
                     Ok(source) -> Some(source);
                     Err(_reason) -> None
                 }
@@ -61,7 +61,7 @@ phase_plans(
         [path | rest] ->
             if {
                 not SyntaxContractArtifacts.is_phase_golden(path) -> phase_plans(rest, fingerprint, plans);
-                true -> case read_text(path) {
+                _ -> case read_text(path) {
                     Ok(source) ->
                         phase_plans(
                             rest,
@@ -135,7 +135,7 @@ write_all(plans: List[TextWritePlan]): Bool ->
                 Ok(source) ->
                     if {
                         source == plan.contents -> write_all(rest);
-                        true -> case write_text(plan.path, plan.contents) {
+                        _ -> case write_text(plan.path, plan.contents) {
                             Ok(Unit) -> write_all(rest);
                             Err(_reason) -> false
                         }
@@ -167,7 +167,7 @@ Some(outputs));
                         let primary_accepted =
                             if {
                                 update_artifacts -> write_all(outputs);
-                                true -> all_match(outputs)
+                                _ -> all_match(outputs)
                             };
                         primary_accepted;
                     None -> false
@@ -186,10 +186,10 @@ pub run(): Bool ->
         execute(update_artifacts) -> let action =
             if {
                 update_artifacts -> "generated";
-                true -> "verified"
+                _ -> "verified"
             };
         let _printed = println(String.append("Syntax contract artifacts ", action));
         true;
-        true -> let _failure = eprintln("Syntax contract artifacts are stale or could not be generated");
+        _ -> let _failure = eprintln("Syntax contract artifacts are stale or could not be generated");
         false
     }.

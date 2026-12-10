@@ -15,5 +15,5 @@ pub publish(completed: Bool, output: String, cache: String, key: String): Bool -
     if {
         cache == "" and key == "" -> completed;
         cache != "" and key != "" -> completed and SelfHostPackageCache.publish_interface(cache, key, output);
-        true -> false
+        _ -> false
     }.

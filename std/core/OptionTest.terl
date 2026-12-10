@@ -14,12 +14,12 @@ result_option(result: Result[String, Int]): Option[String] ->
         Ok(value) ->
             if {
                 value == "" -> None;
-                true -> Some(value)
+                _ -> Some(value)
             };
         Err(reason) ->
             if {
                 reason == 0 -> Some("");
-                true -> None
+                _ -> None
             }
     }.
 
@@ -34,7 +34,7 @@ pub nested_result_empty_equals_missing_literal(): Bool ->
 optional_string(present: Bool): Option[String] ->
     if {
         present -> Some("present");
-        true -> None
+        _ -> None
     }.
 
 append_marker(value: String): String ->

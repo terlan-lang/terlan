@@ -137,7 +137,7 @@ target_declared(lines: List[String], prefix: String): Bool ->
         [line | rest] ->
             if {
                 String.starts_with(line, prefix) -> true;
-                true -> target_declared(rest, prefix)
+                _ -> target_declared(rest, prefix)
             }
     }.
 
@@ -152,7 +152,7 @@ find_make_variable(lines: List[String], prefix: String, value: String): Bool ->
         [line | rest] ->
             if {
                 String.starts_with(line, prefix) -> variable_value_lines_contain([line | rest], value);
-                true -> find_make_variable(rest, prefix, value)
+                _ -> find_make_variable(rest, prefix, value)
             }
     }.
 
@@ -164,7 +164,7 @@ variable_value_lines_contain(lines: List[String], value: String): Bool ->
             if {
                 line_has_make_token(line, value) -> true;
                 String.ends_with(String.trim_end(line), "\\") -> variable_value_lines_contain(rest, value);
-                true -> false
+                _ -> false
             }
     }.
 
@@ -182,7 +182,7 @@ tokens_contain(tokens: List[String], value: String): Bool ->
         [token | rest] ->
             if {
                 token == value -> true;
-                true -> tokens_contain(rest, value)
+                _ -> tokens_contain(rest, value)
             }
     }.
 
@@ -200,7 +200,7 @@ contains_any(text: String, needles: List[String]): Bool ->
         [needle | rest] ->
             if {
                 String.contains(text, needle) -> true;
-                true -> contains_any(text, rest)
+                _ -> contains_any(text, rest)
             }
     }.
 
@@ -209,7 +209,7 @@ child(root: String, path: String): String ->
     if {
         root == "." -> path;
         String.ends_with(root, "/") -> String.append(root, path);
-        true -> String.append(root, String.append("/", path))
+        _ -> String.append(root, String.append("/", path))
     }.
 
 @pure

@@ -62,7 +62,7 @@ clean_doc(value: String): String ->
     if {
         String.starts_with(value, "///") or String.starts_with(value, "//!") -> String.trim(value.utf8_slice(3, value.byte_size() - 3));
         String.starts_with(value, "/**") and value.byte_size() >= 5 -> String.trim(value.utf8_slice(3, value.byte_size() - 5));
-        true -> String.trim(value)
+        _ -> String.trim(value)
     }.
 
 @pure
@@ -70,7 +70,7 @@ append_doc(output: String, value: String): String ->
     if {
         value == "" -> output;
         output == "" -> value;
-        true -> String.concat([output, "\n", value])
+        _ -> String.concat([output, "\n", value])
     }.
 
 @pure
@@ -82,7 +82,7 @@ leading_docs(values: List[CanonicalToken], module_docs: Bool, output: String): S
                 value.category == ModuleDocCommentToken and module_docs -> leading_docs(rest, module_docs, append_doc(output, clean_doc(value.text)));
                 value.category == DocCommentToken and not module_docs -> leading_docs(rest, module_docs, append_doc(output, clean_doc(value.text)));
                 value.category == CommentToken -> leading_docs(rest, module_docs, output);
-                true -> output
+                _ -> output
             }
     }.
 
@@ -93,7 +93,7 @@ first_significant(values: List[CanonicalToken]): Int ->
         [value | rest] ->
             if {
                 is_trivia(value) -> first_significant(rest);
-                true -> value.start_byte
+                _ -> value.start_byte
             }
     }.
 
@@ -102,7 +102,7 @@ signature(source: String, value: TokenSegment): String ->
     let start = first_significant(value.tokens);
     if {
         start < 0 -> "";
-        true -> String.trim(source.utf8_slice(start, value.end_byte - start))
+        _ -> String.trim(source.utf8_slice(start, value.end_byte - start))
     }.
 
 @pure
@@ -126,7 +126,7 @@ kind(value: DeclarationSyntax): String ->
         value.class == ImportDeclaration -> "import";
         value.class == ExportDeclaration -> "export";
         value.class == UnknownDeclaration -> "declaration";
-        true -> "declaration"
+        _ -> "declaration"
     }.
 
 @pure
@@ -141,7 +141,7 @@ documentable(value: DeclarationSyntax): Bool ->
 item_name(value: DeclarationSyntax): String ->
     if {
         value.name != "" -> value.name;
-        true -> kind(value)
+        _ -> kind(value)
     }.
 
 @pure
@@ -158,7 +158,7 @@ items(
                 Ok(rest) ->
                     if {
                         not documentable(declaration) -> Ok(rest);
-                        true -> Ok(
+                        _ -> Ok(
                             [DocumentationItem(
     kind(declaration),
     item_name(declaration),
@@ -182,7 +182,7 @@ missing_docs(values: List[DocumentationItem]): String ->
                 value.docs == "" -> String.concat(
                     ["public ", value.kind, " `", value.name, "` is missing documentation"],
                 );
-                true -> missing_docs(rest)
+                _ -> missing_docs(rest)
             }
     }.
 
@@ -211,7 +211,7 @@ build_document(value: ToolingDocument): DocumentationModule ->
                         documentation_items,
                         if {
                             missing == "" -> "ok";
-                            true -> missing
+                            _ -> missing
                         },
                     )
             }
@@ -225,7 +225,7 @@ pub build(source: String): DocumentationModule ->
     let document = SelfHostToolingDocument.build(source);
     if {
         not document.valid -> DocumentationModule(false, "", "", [], document.message);
-        true -> build_document(document)
+        _ -> build_document(document)
     }.
 
 @pure
@@ -258,7 +258,7 @@ render_items(values: List[DocumentationItem]): String ->
 pub markdown(value: DocumentationModule): Result[String, String] ->
     if {
         not value.valid -> Err(value.message);
-        true -> Ok(
+        _ -> Ok(
             String.concat(
                 [
                     "# ",
@@ -267,7 +267,7 @@ pub markdown(value: DocumentationModule): Result[String, String] ->
                     value.module_docs,
                     if {
                         value.module_docs == "" -> "";
-                        true -> "\n"
+                        _ -> "\n"
                     },
                     render_items(value.items),
                 ],

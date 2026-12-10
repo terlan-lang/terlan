@@ -35,7 +35,7 @@ root_path(root: String, relative: String): String ->
     if {
         root == "." -> relative;
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 environment_or(name: String, fallback: String): String ->
@@ -89,7 +89,7 @@ count_lines_containing(lines: List[String], fragment: String, count: Int): Int -
                 fragment,
                 if {
                     String.contains(line, fragment) -> count + 1;
-                    true -> count
+                    _ -> count
                 },
             )
     }.
@@ -239,7 +239,7 @@ pub repository_counterexamples_are_executable_and_guarded(): Bool ->
         Ok([path]) ->
             if {
                 not String.ends_with(path, "/typed-coreir-return-type-preservation.json") -> fail("unexpected counterexample inventory");
-                true -> read_inputs(root)
+                _ -> read_inputs(root)
             };
         Ok(_paths) -> fail("counterexample inventory must contain exactly one classified case");
         Err(_reason) -> fail("counterexample case directory is unavailable")
@@ -263,7 +263,7 @@ read_inputs(root: String): Bool ->
                 );
             if {
                 inputs_hold(root, inputs) -> run_oracle(root, inputs.source_fixture);
-                true -> fail("counterexample source contracts drifted")
+                _ -> fail("counterexample source contracts drifted")
             };
         Ok(_files) -> fail("counterexample input batch has an unexpected shape");
         Err(_reason) -> fail("counterexample input could not be read")
@@ -292,7 +292,7 @@ inspect_oracle(root: String, source: String, output: Output): Bool ->
     if {
         output.status == 0 -> fail("controlled negative fixture unexpectedly succeeded");
         not contains_all(stderr, ["error[type_mismatch]", "expected: Binary", "found:    Int"]) -> fail("controlled negative fixture oracle drifted");
-        true -> write_report(root, source, output.status)
+        _ -> write_report(root, source, output.status)
     }.
 
 string_array(values: List[String]): Json ->

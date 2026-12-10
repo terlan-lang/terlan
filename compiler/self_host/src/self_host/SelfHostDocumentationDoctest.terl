@@ -38,7 +38,7 @@ scan(
         [] ->
             if {
                 mode == 0 -> DoctestExtraction(true, blocks, "");
-                true -> DoctestExtraction(false, [], "unclosed doc code fence")
+                _ -> DoctestExtraction(false, [], "unclosed doc code fence")
             };
         [line | rest] ->
             let normalized = String.trim(line);
@@ -55,7 +55,7 @@ scan(
                     String.concat([current, line, "\n"]),
                     blocks,
                 );
-                true -> scan(rest, mode, current, blocks)
+                _ -> scan(rest, mode, current, blocks)
             }
     }.
 
@@ -73,7 +73,7 @@ collect_items(
             let extracted = extract(item.docs);
             if {
                 not extracted.valid -> extracted;
-                true -> collect_items(rest, append(blocks, extracted.blocks))
+                _ -> collect_items(rest, append(blocks, extracted.blocks))
             }
     }.
 
@@ -81,10 +81,10 @@ collect_items(
 pub extract_module(documentation: DocumentationModule): DoctestExtraction ->
     if {
         not documentation.valid -> DoctestExtraction(false, [], documentation.message);
-        true ->
+        _ ->
             let module_blocks = extract(documentation.module_docs);
             if {
                 not module_blocks.valid -> module_blocks;
-                true -> collect_items(documentation.items, module_blocks.blocks)
+                _ -> collect_items(documentation.items, module_blocks.blocks)
             }
     }.

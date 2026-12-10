@@ -17,7 +17,7 @@ without_eof(values: List[CanonicalToken]): List[CanonicalToken] ->
         [value | rest] ->
             if {
                 value.terminal == "eof" -> without_eof(rest);
-                true -> [value | without_eof(rest)]
+                _ -> [value | without_eof(rest)]
             }
     }.
 
@@ -25,126 +25,126 @@ without_eof(values: List[CanonicalToken]): List[CanonicalToken] ->
 expression_constructor_chain(kind: String): String ->
     if {
         kind == "constructor-chain" -> "constructor_chain";
-        true -> String.replace(kind, "-", "_")
+        _ -> String.replace(kind, "-", "_")
     }.
 
 @pure
 expression_record_update(kind: String): String ->
     if {
         kind == "record-update" -> "record_update";
-        true -> expression_constructor_chain(kind)
+        _ -> expression_constructor_chain(kind)
     }.
 
 @pure
 expression_record_access(kind: String): String ->
     if {
         kind == "record-access" -> "record_access";
-        true -> expression_record_update(kind)
+        _ -> expression_record_update(kind)
     }.
 
 @pure
 expression_atom_literal(kind: String): String ->
     if {
         kind == "atom-literal" -> "atom_literal";
-        true -> expression_record_access(kind)
+        _ -> expression_record_access(kind)
     }.
 
 @pure
 expression_array(kind: String): String ->
     if {
         kind == "array" -> "array";
-        true -> expression_atom_literal(kind)
+        _ -> expression_atom_literal(kind)
     }.
 
 @pure
 expression_dynamic_call(kind: String): String ->
     if {
         kind == "dynamic-call" -> "call";
-        true -> expression_array(kind)
+        _ -> expression_array(kind)
     }.
 
 @pure
 expression_field(kind: String): String ->
     if {
         kind == "field" -> "field_access";
-        true -> expression_dynamic_call(kind)
+        _ -> expression_dynamic_call(kind)
     }.
 
 @pure
 expression_keyed_field(kind: String): String ->
     if {
         kind == "keyed-field" -> "map_field";
-        true -> expression_field(kind)
+        _ -> expression_field(kind)
     }.
 
 @pure
 expression_keyed(kind: String): String ->
     if {
         kind == "keyed-container" or kind == "nominal-keyed" -> "map";
-        true -> expression_keyed_field(kind)
+        _ -> expression_keyed_field(kind)
     }.
 
 @pure
 expression_group(kind: String): String ->
     if {
         kind == "tuple-or-group" or kind == "tuple" -> "group";
-        true -> expression_keyed(kind)
+        _ -> expression_keyed(kind)
     }.
 
 @pure
 expression_binding(kind: String): String ->
     if {
         kind == "identifier" or kind == "constructor" or kind == "atom" -> "binding";
-        true -> expression_group(kind)
+        _ -> expression_group(kind)
     }.
 
 @pure
 expression_kind(kind: String): String ->
     if {
         kind == "integer" -> "int";
-        true -> expression_binding(kind)
+        _ -> expression_binding(kind)
     }.
 
 @pure
 pattern_keyed_field(kind: String): String ->
     if {
         kind == "keyed-pattern-field" -> "pattern_field";
-        true -> expression_kind(kind)
+        _ -> expression_kind(kind)
     }.
 
 @pure
 pattern_map(kind: String): String ->
     if {
         kind == "keyed-pattern" or kind == "struct-pattern" or kind == "keyed-container-pattern" -> "pattern_map";
-        true -> pattern_keyed_field(kind)
+        _ -> pattern_keyed_field(kind)
     }.
 
 @pure
 pattern_list_cons(kind: String): String ->
     if {
         kind == "list-cons-pattern" -> "pattern_list_cons";
-        true -> pattern_map(kind)
+        _ -> pattern_map(kind)
     }.
 
 @pure
 pattern_list(kind: String): String ->
     if {
         kind == "list-pattern" -> "pattern_list";
-        true -> pattern_list_cons(kind)
+        _ -> pattern_list_cons(kind)
     }.
 
 @pure
 pattern_tuple(kind: String): String ->
     if {
         kind == "tuple-pattern" -> "pattern_tuple";
-        true -> pattern_list(kind)
+        _ -> pattern_list(kind)
     }.
 
 @pure
 pattern_constructor(kind: String): String ->
     if {
         kind == "constructor-pattern" -> "pattern_constructor";
-        true -> pattern_tuple(kind)
+        _ -> pattern_tuple(kind)
     }.
 
 @pure
@@ -156,49 +156,49 @@ pattern_kind(kind: String): String ->
             or kind == "typed-pattern"
             or kind == "string-capture-pattern"
             or kind == "pattern-token" -> "pattern";
-        true -> pattern_constructor(kind)
+        _ -> pattern_constructor(kind)
     }.
 
 @pure
 type_field_kind(kind: String): String ->
     if {
         kind == "field" or kind == "item" -> "type_field";
-        true -> String.replace(kind, "-", "_")
+        _ -> String.replace(kind, "-", "_")
     }.
 
 @pure
 type_aggregate_kind(kind: String): String ->
     if {
         kind == "tuple-type" or kind == "record-or-tuple-type" -> "type_aggregate";
-        true -> type_field_kind(kind)
+        _ -> type_field_kind(kind)
     }.
 
 @pure
 type_existential_kind(kind: String): String ->
     if {
         kind == "existential-type" -> "type_existential";
-        true -> type_aggregate_kind(kind)
+        _ -> type_aggregate_kind(kind)
     }.
 
 @pure
 type_arrow_kind(kind: String): String ->
     if {
         kind == "function-type" -> "type_arrow";
-        true -> type_existential_kind(kind)
+        _ -> type_existential_kind(kind)
     }.
 
 @pure
 type_union_kind(kind: String): String ->
     if {
         kind == "union-type" -> "type_union";
-        true -> type_arrow_kind(kind)
+        _ -> type_arrow_kind(kind)
     }.
 
 @pure
 type_kind(kind: String): String ->
     if {
         kind == "named-type" or kind == "atom-type" or kind == "generic-type" -> "type";
-        true -> type_union_kind(kind)
+        _ -> type_union_kind(kind)
     }.
 
 @pure
@@ -268,7 +268,7 @@ pattern_field_row(
                 pattern_rows(rest, depth),
             ],
         );
-        true -> pattern_regular_row(value, rest, depth)
+        _ -> pattern_regular_row(value, rest, depth)
     }.
 
 @pure
@@ -279,7 +279,7 @@ pattern_value_row(
 ): String ->
     if {
         value.kind == "patterns" or value.kind == "keyed-pattern-fields" -> String.concat([pattern_rows(value.children, depth), pattern_rows(rest, depth)]);
-        true -> pattern_field_row(value, rest, depth)
+        _ -> pattern_field_row(value, rest, depth)
     }.
 
 @pure
@@ -293,7 +293,7 @@ pattern_rows(values: List[ProjectedExpressionNode], depth: Int): String ->
 pattern_field_kind(kind: String): String ->
     if {
         kind == "binding-pattern" or kind == "pattern-token" -> "binding";
-        true -> pattern_kind(kind)
+        _ -> pattern_kind(kind)
     }.
 
 @pure
@@ -356,7 +356,7 @@ header(mode: String, valid: Bool, message: String): String ->
             "\nvalid\t",
             if {
                 valid -> "true";
-                true -> "false"
+                _ -> "false"
             },
             "\nmessage_bytes\t",
             Int.to_string(String.byte_size(message)),
@@ -403,5 +403,5 @@ pub document(
                 ],
             ),
         );
-        true -> None
+        _ -> None
     }.

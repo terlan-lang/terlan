@@ -31,7 +31,7 @@ starts_at(source: String, expected: String, index: Int, offset: Int): Bool ->
         offset == expected.byte_size() -> true;
         index + offset >= source.byte_size() -> false;
         source.utf8_byte_at(index + offset) != expected.utf8_byte_at(offset) -> false;
-        true -> starts_at(source, expected, index, offset + 1)
+        _ -> starts_at(source, expected, index, offset + 1)
     }.
 
 @pure
@@ -89,7 +89,7 @@ line_end(source: String, index: Int): Int ->
     if {
         index == source.byte_size() -> index;
         source.utf8_byte_at(index) == 10 -> index;
-        true -> line_end(source, index + 1)
+        _ -> line_end(source, index + 1)
     }.
 
 @pure
@@ -97,7 +97,7 @@ identifier_end(source: String, index: Int): Int ->
     if {
         index == source.byte_size() -> index;
         not is_identifier_continue(source.utf8_byte_at(index)) -> index;
-        true -> identifier_end(source, index + 1)
+        _ -> identifier_end(source, index + 1)
     }.
 
 @pure
@@ -108,7 +108,7 @@ digits_end(source: String, index: Int): Int ->
         source.utf8_byte_at(index) == 95
             and index + 1 < source.byte_size()
             and is_digit(source.utf8_byte_at(index + 1)) -> digits_end(source, index + 1);
-        true -> index
+        _ -> index
     }.
 
 @pure
@@ -120,35 +120,35 @@ alphanumeric_end(source: String, index: Int): Int ->
     if {
         index == source.byte_size() -> index;
         not is_alphanumeric(source.utf8_byte_at(index)) -> index;
-        true -> alphanumeric_end(source, index + 1)
+        _ -> alphanumeric_end(source, index + 1)
     }.
 
 @pure
 string_after_backslash(source: String, index: Int, quote_byte: Int, byte: Int): Int ->
     if {
         byte == quote_byte -> index + 1;
-        true -> string_end(source, index + 1, quote_byte, false)
+        _ -> string_end(source, index + 1, quote_byte, false)
     }.
 
 @pure
 string_after_escape(source: String, index: Int, quote_byte: Int, byte: Int): Int ->
     if {
         byte == 92 -> string_end(source, index + 1, quote_byte, true);
-        true -> string_after_backslash(source, index, quote_byte, byte)
+        _ -> string_after_backslash(source, index, quote_byte, byte)
     }.
 
 @pure
 string_byte(source: String, index: Int, quote_byte: Int, escaped: Bool): Int ->
     if {
         escaped -> string_end(source, index + 1, quote_byte, false);
-        true -> string_after_escape(source, index, quote_byte, source.utf8_byte_at(index))
+        _ -> string_after_escape(source, index, quote_byte, source.utf8_byte_at(index))
     }.
 
 @pure
 string_end(source: String, index: Int, quote_byte: Int, escaped: Bool): Int ->
     if {
         index == source.byte_size() -> -1;
-        true -> string_byte(source, index, quote_byte, escaped)
+        _ -> string_byte(source, index, quote_byte, escaped)
     }.
 
 @pure
@@ -156,42 +156,42 @@ block_end(source: String, index: Int): Int ->
     if {
         index + 1 >= source.byte_size() -> -1;
         starts(source, "*/", index) -> index + 2;
-        true -> block_end(source, index + 1)
+        _ -> block_end(source, index + 1)
     }.
 
 @pure
 binary_quoted_after_backslash(source: String, index: Int, quote_byte: Int, byte: Int): Int ->
     if {
         byte == quote_byte -> binary_end(source, index + 1, 0, false);
-        true -> binary_end(source, index + 1, quote_byte, false)
+        _ -> binary_end(source, index + 1, quote_byte, false)
     }.
 
 @pure
 binary_quoted_after_escape(source: String, index: Int, quote_byte: Int, byte: Int): Int ->
     if {
         byte == 92 -> binary_end(source, index + 1, quote_byte, true);
-        true -> binary_quoted_after_backslash(source, index, quote_byte, byte)
+        _ -> binary_quoted_after_backslash(source, index, quote_byte, byte)
     }.
 
 @pure
 binary_quoted(source: String, index: Int, quote_byte: Int, escaped: Bool, byte: Int): Int ->
     if {
         escaped -> binary_end(source, index + 1, quote_byte, false);
-        true -> binary_quoted_after_escape(source, index, quote_byte, byte)
+        _ -> binary_quoted_after_escape(source, index, quote_byte, byte)
     }.
 
 @pure
 binary_after_quote(source: String, index: Int): Int ->
     if {
         starts(source, ">>", index) -> index + 2;
-        true -> binary_end(source, index + 1, 0, false)
+        _ -> binary_end(source, index + 1, 0, false)
     }.
 
 @pure
 binary_unquoted(source: String, index: Int, byte: Int): Int ->
     if {
         byte == 34 or byte == 39 -> binary_end(source, index + 1, byte, false);
-        true -> binary_after_quote(source, index)
+        _ -> binary_after_quote(source, index)
     }.
 
 @pure
@@ -199,14 +199,14 @@ binary_byte(source: String, index: Int, quote_byte: Int, escaped: Bool): Int ->
     let byte = source.utf8_byte_at(index);
     if {
         quote_byte != 0 -> binary_quoted(source, index, quote_byte, escaped, byte);
-        true -> binary_unquoted(source, index, byte)
+        _ -> binary_unquoted(source, index, byte)
     }.
 
 @pure
 binary_end(source: String, index: Int, quote_byte: Int, escaped: Bool): Int ->
     if {
         index >= source.byte_size() -> -1;
-        true -> binary_byte(source, index, quote_byte, escaped)
+        _ -> binary_byte(source, index, quote_byte, escaped)
     }.
 
 @pure
@@ -229,7 +229,7 @@ identifier_category(text: String): TokenCategory ->
         is_canonical_keyword(text) -> KeywordToken;
         is_contextual_keyword(text) -> ContextualKeywordToken;
         text.utf8_byte_at(0) >= 65 and text.utf8_byte_at(0) <= 90 -> UpperIdentifierToken;
-        true -> LowerIdentifierToken
+        _ -> LowerIdentifierToken
     }.
 
 @pure
@@ -238,7 +238,7 @@ identifier_terminal(text: String): String ->
         text == "_" -> "placeholder";
         is_canonical_keyword(text) or is_contextual_keyword(text) -> text;
         text.utf8_byte_at(0) >= 65 and text.utf8_byte_at(0) <= 90 -> "upper-ident";
-        true -> "atom"
+        _ -> "atom"
     }.
 
 @pure
@@ -248,7 +248,7 @@ number_fraction_end(source: String, integer_end: Int): Int ->
         source.utf8_byte_at(integer_end) != 46 -> integer_end;
         source.utf8_byte_at(integer_end + 1) == 46 -> integer_end;
         is_digit(source.utf8_byte_at(integer_end + 1)) -> digits_end(source, integer_end + 2);
-        true -> integer_end
+        _ -> integer_end
     }.
 
 @pure
@@ -256,7 +256,7 @@ number_sign_end(source: String, fraction_end: Int): Int ->
     if {
         fraction_end + 1 >= source.byte_size() -> fraction_end + 1;
         source.utf8_byte_at(fraction_end + 1) == 43 or source.utf8_byte_at(fraction_end + 1) == 45 -> fraction_end + 2;
-        true -> fraction_end + 1
+        _ -> fraction_end + 1
     }.
 
 @pure
@@ -264,7 +264,7 @@ number_exponent_end(source: String, fraction_end: Int, sign_end: Int): Int ->
     let exponent_end = digits_end(source, sign_end);
     if {
         exponent_end > sign_end -> exponent_end;
-        true -> fraction_end
+        _ -> fraction_end
     }.
 
 @pure
@@ -272,7 +272,7 @@ number_after_fraction(source: String, fraction_end: Int): Int ->
     if {
         fraction_end >= source.byte_size() -> fraction_end;
         source.utf8_byte_at(fraction_end) == 101 or source.utf8_byte_at(fraction_end) == 69 -> number_exponent_end(source, fraction_end, number_sign_end(source, fraction_end));
-        true -> fraction_end
+        _ -> fraction_end
     }.
 
 @pure
@@ -288,7 +288,7 @@ number_end(source: String, start: Int): Int ->
         source.utf8_byte_at(start + 1) == 98
             or source.utf8_byte_at(start + 1) == 111
             or source.utf8_byte_at(start + 1) == 120 -> alphanumeric_end(source, start + 2);
-        true -> decimal_number_end(source, start)
+        _ -> decimal_number_end(source, start)
     }.
 
 @pure
@@ -299,77 +299,77 @@ is_float_text(text: String): Bool ->
 operator_after_greater_equal(source: String, index: Int): String ->
     if {
         starts(source, "<-", index) -> "<-";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 operator_after_less_equal(source: String, index: Int): String ->
     if {
         starts(source, ">=", index) -> ">=";
-        true -> operator_after_greater_equal(source, index)
+        _ -> operator_after_greater_equal(source, index)
     }.
 
 @pure
 operator_after_not_equal(source: String, index: Int): String ->
     if {
         starts(source, "<=", index) -> "<=";
-        true -> operator_after_less_equal(source, index)
+        _ -> operator_after_less_equal(source, index)
     }.
 
 @pure
 operator_after_equal(source: String, index: Int): String ->
     if {
         starts(source, "!=", index) -> "!=";
-        true -> operator_after_not_equal(source, index)
+        _ -> operator_after_not_equal(source, index)
     }.
 
 @pure
 operator_after_fat_arrow(source: String, index: Int): String ->
     if {
         starts(source, "==", index) -> "==";
-        true -> operator_after_equal(source, index)
+        _ -> operator_after_equal(source, index)
     }.
 
 @pure
 operator_after_arrow(source: String, index: Int): String ->
     if {
         starts(source, String.append("=", ">"), index) -> String.append("=", ">");
-        true -> operator_after_fat_arrow(source, index)
+        _ -> operator_after_fat_arrow(source, index)
     }.
 
 @pure
 operator_after_pipe(source: String, index: Int): String ->
     if {
         starts(source, "->", index) -> "->";
-        true -> operator_after_arrow(source, index)
+        _ -> operator_after_arrow(source, index)
     }.
 
 @pure
 operator_after_strict_not(source: String, index: Int): String ->
     if {
         starts(source, "..", index) -> "..";
-        true -> operator_after_pipe(source, index)
+        _ -> operator_after_pipe(source, index)
     }.
 
 @pure
 operator_after_strict_equal(source: String, index: Int): String ->
     if {
         starts(source, "!==", index) -> "!==";
-        true -> operator_after_strict_not(source, index)
+        _ -> operator_after_strict_not(source, index)
     }.
 
 @pure
 operator_after_ellipsis(source: String, index: Int): String ->
     if {
         starts(source, "===", index) -> "===";
-        true -> operator_after_strict_equal(source, index)
+        _ -> operator_after_strict_equal(source, index)
     }.
 
 @pure
 operator_at(source: String, index: Int): String ->
     if {
         starts(source, "...", index) -> "...";
-        true -> operator_after_ellipsis(source, index)
+        _ -> operator_after_ellipsis(source, index)
     }.
 
 @pure
@@ -413,21 +413,21 @@ completed_token(
 ): Scan ->
     if {
         end < 0 -> fail(scan, index, source.byte_size(), error);
-        true -> advance(scan, end, token(category, terminal, source, index, end))
+        _ -> advance(scan, end, token(category, terminal, source, index, end))
     }.
 
 @pure
 number_category(text: String): TokenCategory ->
     if {
         is_float_text(text) -> FloatToken;
-        true -> IntegerToken
+        _ -> IntegerToken
     }.
 
 @pure
 number_terminal(text: String): String ->
     if {
         is_float_text(text) -> "float";
-        true -> "int"
+        _ -> "int"
     }.
 
 @pure
@@ -438,7 +438,7 @@ scan_after_single_operator(source: String, scan: Scan, index: Int, byte: Int): S
             index + 1,
             token(PunctuationToken, slice(source, index, index + 1), source, index, index + 1),
         );
-        true -> fail(scan, index, index + 1, "unrecognized source byte")
+        _ -> fail(scan, index, index + 1, "unrecognized source byte")
     }.
 
 @pure
@@ -449,7 +449,7 @@ scan_after_operator(source: String, scan: Scan, index: Int, byte: Int): Scan ->
             index + 1,
             token(OperatorToken, slice(source, index, index + 1), source, index, index + 1),
         );
-        true -> scan_after_single_operator(source, scan, index, byte)
+        _ -> scan_after_single_operator(source, scan, index, byte)
     }.
 
 @pure
@@ -461,7 +461,7 @@ scan_after_identifier(source: String, scan: Scan, index: Int, byte: Int): Scan -
             index + operator.byte_size(),
             token(OperatorToken, operator, source, index, index + operator.byte_size()),
         );
-        true -> scan_after_operator(source, scan, index, byte)
+        _ -> scan_after_operator(source, scan, index, byte)
     }.
 
 @pure
@@ -474,7 +474,7 @@ scan_after_number(source: String, scan: Scan, index: Int, byte: Int): Scan ->
             end,
             token(identifier_category(text), identifier_terminal(text), source, index, end),
         );
-        true -> scan_after_identifier(source, scan, index, byte)
+        _ -> scan_after_identifier(source, scan, index, byte)
     }.
 
 @pure
@@ -483,7 +483,7 @@ scan_after_binary(source: String, scan: Scan, index: Int, byte: Int): Scan ->
         is_digit(byte) -> let end = number_end(source, index);
         let text = slice(source, index, end);
         advance(scan, end, token(number_category(text), number_terminal(text), source, index, end));
-        true -> scan_after_number(source, scan, index, byte)
+        _ -> scan_after_number(source, scan, index, byte)
     }.
 
 @pure
@@ -499,7 +499,7 @@ scan_after_string(source: String, scan: Scan, index: Int, byte: Int): Scan ->
             "binary",
             "unterminated binary literal",
         );
-        true -> scan_after_binary(source, scan, index, byte)
+        _ -> scan_after_binary(source, scan, index, byte)
     }.
 
 @pure
@@ -515,7 +515,7 @@ scan_after_comment(source: String, scan: Scan, index: Int, byte: Int): Scan ->
             "string",
             "unterminated string literal",
         );
-        true -> scan_after_string(source, scan, index, byte)
+        _ -> scan_after_string(source, scan, index, byte)
     }.
 
 @pure
@@ -523,7 +523,7 @@ scan_after_module_doc(source: String, scan: Scan, index: Int, byte: Int): Scan -
     if {
         starts(source, "//", index) or byte == 37 -> let end = line_end(source, index + 1);
         advance(scan, end, token(CommentToken, "comment", source, index, end));
-        true -> scan_after_comment(source, scan, index, byte)
+        _ -> scan_after_comment(source, scan, index, byte)
     }.
 
 @pure
@@ -531,7 +531,7 @@ scan_after_doc_line(source: String, scan: Scan, index: Int, byte: Int): Scan ->
     if {
         starts(source, "//!", index) -> let end = line_end(source, index + 3);
         advance(scan, end, token(ModuleDocCommentToken, "module-doc", source, index, end));
-        true -> scan_after_module_doc(source, scan, index, byte)
+        _ -> scan_after_module_doc(source, scan, index, byte)
     }.
 
 @pure
@@ -539,7 +539,7 @@ scan_after_block_comment(source: String, scan: Scan, index: Int, byte: Int): Sca
     if {
         starts(source, "///", index) -> let end = line_end(source, index + 3);
         advance(scan, end, token(DocCommentToken, "doc", source, index, end));
-        true -> scan_after_doc_line(source, scan, index, byte)
+        _ -> scan_after_doc_line(source, scan, index, byte)
     }.
 
 @pure
@@ -555,7 +555,7 @@ scan_after_doc_block(source: String, scan: Scan, index: Int, byte: Int): Scan ->
             "comment",
             "unterminated block comment",
         );
-        true -> scan_after_block_comment(source, scan, index, byte)
+        _ -> scan_after_block_comment(source, scan, index, byte)
     }.
 
 @pure
@@ -571,7 +571,7 @@ scan_after_space(source: String, scan: Scan, index: Int, byte: Int): Scan ->
             "doc-block",
             "unterminated documentation block comment",
         );
-        true -> scan_after_doc_block(source, scan, index, byte)
+        _ -> scan_after_doc_block(source, scan, index, byte)
     }.
 
 @pure
@@ -580,14 +580,14 @@ scan_one(source: String, scan: Scan): Scan ->
     let byte = source.utf8_byte_at(index);
     if {
         is_space(byte) -> Scan(index = index + 1, tokens = scan.tokens, errors = scan.errors);
-        true -> scan_after_space(source, scan, index, byte)
+        _ -> scan_after_space(source, scan, index, byte)
     }.
 
 @pure
 scan_all(source: String, scan: Scan): Scan ->
     if {
         scan.index == source.byte_size() -> scan;
-        true -> scan_all(source, scan_one(source, scan))
+        _ -> scan_all(source, scan_one(source, scan))
     }.
 
 /**

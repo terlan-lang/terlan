@@ -85,7 +85,7 @@ scan_node(value: ProjectedExpressionNode, node_id: Int): ArrayScan ->
                 array_elements(value, node_id),
             ) | nested.sites],
         );
-        true -> nested
+        _ -> nested
     }.
 
 body_scan(values: List[ProjectedBody], next_id: Int): ArrayScan ->
@@ -114,7 +114,7 @@ fact_type(
         [] -> None;
         [value | rest] -> if {
             value.node_id == node_id and value.byte_offset == byte_offset -> value.type_name;
-            true -> fact_type(node_id, byte_offset, rest)
+            _ -> fact_type(node_id, byte_offset, rest)
         }
     }.
 
@@ -164,7 +164,7 @@ inferred_type(
                 element_type,
                 "]",
             ]));
-            true -> None
+            _ -> None
         }
     }.
 
@@ -177,7 +177,7 @@ site_at(
         [] -> None;
         [value | rest] -> if {
             value.node_id == node_id and value.byte_offset == byte_offset -> Some(value);
-            true -> site_at(node_id, byte_offset, rest)
+            _ -> site_at(node_id, byte_offset, rest)
         }
     }.
 
@@ -225,7 +225,7 @@ site_diagnostic(
             "fixed array elements must have one type",
             value.byte_offset,
         ));
-        true -> None
+        _ -> None
     }.
 
 site_diagnostics(
@@ -255,7 +255,7 @@ without_deferred_diagnostics(
         [value | rest] -> if {
             value.code == "unknown-type-constraint" and site_offset(value.byte_offset, sites) ->
                 without_deferred_diagnostics(rest, sites);
-            true -> [value | without_deferred_diagnostics(rest, sites)]
+            _ -> [value | without_deferred_diagnostics(rest, sites)]
         }
     }.
 

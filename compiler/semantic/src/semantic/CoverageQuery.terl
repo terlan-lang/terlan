@@ -55,7 +55,7 @@ scan(
                 message = "Coverage selection exhausted its compiler-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ ->
@@ -69,7 +69,7 @@ scan(
         (let next =
     if {
         matches(row, function) -> output.push(row);
-        true -> output
+        _ -> output
     };
 scan(rows, function, index + 1, count, next, used + 1, maximum, truncated))
     }.

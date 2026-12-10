@@ -37,7 +37,7 @@ child(parent: String, relative: String): String ->
     if {
         parent == "" or parent == "." -> relative;
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.concat([parent, "/", relative])
+        _ -> String.concat([parent, "/", relative])
     }.
 
 repository_root(): String ->
@@ -77,7 +77,7 @@ checksum_sidecars_hold(root: String, archives: List[String]): Bool ->
             let digest = file_digest(child(root, archive));
             if {
                 not digest.valid -> false;
-                true -> case File.read_text(child(root, String.append(archive, ".sha256"))) {
+                _ -> case File.read_text(child(root, String.append(archive, ".sha256"))) {
                     Err(_reason) -> false;
                     Ok(source) ->
                         let raw = digest.value.utf8_slice(7, digest.value.byte_size() - 7);
@@ -91,7 +91,7 @@ file_row(root: String, path: String, include_size: Bool): DocumentResult ->
     let digest = file_digest(child(root, path));
     if {
         not digest.valid -> document_failure(digest.message);
-        true -> case File.size(child(root, path)) {
+        _ -> case File.size(child(root, path)) {
             Err(reason) -> document_failure(reason.message);
             Ok(size) ->
                 let row =
@@ -102,7 +102,7 @@ file_row(root: String, path: String, include_size: Bool): DocumentResult ->
                     valid = true,
                     document = if {
                         include_size -> row.put("size_bytes", Json.int(size));
-                        true -> row
+                        _ -> row
                     },
                     message = "",
                 )
@@ -116,7 +116,7 @@ file_rows(root: String, paths: List[String], include_size: Bool, output: Json): 
             let row = file_row(root, path, include_size);
             if {
                 not row.valid -> row;
-                true -> file_rows(root, rest, include_size, output.push(row.document))
+                _ -> file_rows(root, rest, include_size, output.push(row.document))
             }
     }.
 
@@ -124,11 +124,11 @@ tree_digest(root: String, files: List[String]): DocumentResult ->
     let rows = file_rows(root, files, true, Json.array());
     if {
         not rows.valid -> rows;
-        true -> let wrapper = Json.object().put("files", rows.document);
+        _ -> let wrapper = Json.object().put("files", rows.document);
         let rendered = canonical(wrapper);
         if {
             not rendered.valid -> document_failure(rendered.message);
-            true -> DocumentResult(
+            _ -> DocumentResult(
                 valid = true,
                 document = Json.object()
                     .put("file_count", Json.int(List.length(files)))
@@ -157,7 +157,7 @@ build_payload(root: String, inputs: Inputs): DocumentResult ->
                 );
                 not File.exists(child(root, vm)) -> document_failure(String.append("release VM binary is missing: ", vm));
                 not File.exists(child(root, worker)) -> document_failure(String.append("release native worker is missing: ", worker));
-                true -> let artifacts = file_rows(root, inputs.assets, true, Json.array());
+                _ -> let artifacts = file_rows(root, inputs.assets, true, Json.array());
                 let benchmarks = file_rows(root, inputs.benchmarks, false, Json.array());
                 let reports = file_rows(root, inputs.reports, false, Json.array());
                 let stdlib = tree_digest(root, inputs.components.stdlib);
@@ -176,7 +176,7 @@ build_payload(root: String, inputs: Inputs): DocumentResult ->
                     not vm_row.valid -> vm_row;
                     not worker_row.valid -> worker_row;
                     not notes.valid -> notes;
-                    true -> DocumentResult(
+                    _ -> DocumentResult(
                         valid = true,
                         document = Json.object()
                             .put("schema", Json.string("terlan.release-candidate.v1"))
@@ -206,7 +206,7 @@ sealed_payload(payload: Json): DocumentResult ->
     let rendered = canonical(payload);
     if {
         not rendered.valid -> document_failure(rendered.message);
-        true -> DocumentResult(
+        _ -> DocumentResult(
             valid = true,
             document = payload
                 .put(
@@ -224,7 +224,7 @@ write_json(path: String, document: Json): Bool ->
     if {
         not rendered.valid -> let _printed = eprintln(rendered.message);
         false;
-        true -> case File.write_text(path, rendered.value) {
+        _ -> case File.write_text(path, rendered.value) {
             Err(reason) ->
                 let _printed = eprintln(reason.message);
                 false;
@@ -236,10 +236,10 @@ seal(root: String, version: String): Bool ->
     let payload = candidate_payload(root, version);
     if {
         not payload.valid -> fail(payload.message);
-        true -> let sealed = sealed_payload(payload.document);
+        _ -> let sealed = sealed_payload(payload.document);
         if {
             not sealed.valid -> fail(sealed.message);
-            true -> let path =
+            _ -> let path =
                 case Environment.get("TERLAN_RELEASE_CANDIDATE_OUTPUT") {
                     Some(path) -> path;
                     None -> child(root, "dist/release-candidate.json")
@@ -247,7 +247,7 @@ seal(root: String, version: String): Bool ->
             if {
                 write_json(path, sealed.document) -> let _printed = println("sealed release candidate: dist/release-candidate.json");
                 true;
-                true -> false
+                _ -> false
             }
         }
     }.
@@ -270,13 +270,13 @@ verify(root: String, version: String): DocumentResult ->
     let actual = read_candidate(root);
     if {
         not actual.valid -> actual;
-        true -> let payload = candidate_payload(root, version);
+        _ -> let payload = candidate_payload(root, version);
         if {
             not payload.valid -> payload;
-            true -> let expected = sealed_payload(payload.document);
+            _ -> let expected = sealed_payload(payload.document);
             if {
                 not expected.valid -> expected;
-                true -> let actual_text = canonical(actual.document);
+                _ -> let actual_text = canonical(actual.document);
                 let expected_text = canonical(expected.document);
                 if {
                     not actual_text.valid -> document_failure(actual_text.message);
@@ -284,7 +284,7 @@ verify(root: String, version: String): DocumentResult ->
                     actual_text.value != expected_text.value -> document_failure(
                         "candidate manifest seal or retained release input drifted; run `make release-staged-distribution-verification-refresh`",
                     );
-                    true -> actual
+                    _ -> actual
                 }
             }
         }
@@ -428,25 +428,25 @@ self_test(root: String, report: Bool): Bool ->
             let verified =
                 if {
                     sealed -> verify(fixture, "0.0.7");
-                    true -> document_failure("fixture creation failed")
+                    _ -> document_failure("fixture creation failed")
                 };
             let paths =
                 if {
                     verified.valid -> artifact_paths(verified.document);
-                    true -> List[String]()
+                    _ -> List[String]()
                 };
             let bookkeeping_ignored =
                 if {
                     verified.valid and CandidateEvidenceTest.self_test(fixture) -> let stable = verify(fixture, "0.0.7");
                     stable.valid;
-                    true -> false
+                    _ -> false
                 };
             let exported = verified.valid and PublicationPlan.self_test(fixture, verified.document);
             let bundled = verified.valid and publication_bundle(fixture, verified.document);
             let reported =
                 if {
                     report and verified.valid -> write_report(root, verified.document, true);
-                    true -> true
+                    _ -> true
                 };
             let changed =
                 case File.write_text(child(fixture, "dist/terlc-linux-x86_64.tar.gz"), "changed") {
@@ -563,7 +563,7 @@ attest_existing(root: String, version: String): Bool ->
         not candidate.valid -> fail(candidate.message);
         Readiness.attest(root, candidate.document) -> let _printed = println("release readiness attestation passed");
         true;
-        true -> false
+        _ -> false
     }.
 
 pub entry(): Bool ->
@@ -578,7 +578,7 @@ publication_entry(root: String, command: String): Bool ->
     let version =
         if {
             argument(1) == "--version" -> argument(2);
-            true -> ""
+            _ -> ""
         };
     case command {
         "seal" -> seal(root, version);
@@ -589,25 +589,25 @@ publication_entry(root: String, command: String): Bool ->
             if {
                 candidate.valid and Preflight.run(root, version, seal_digest(candidate.document)) -> let _printed = println(String.concat(["release ", version, " offline preflight passed"]));
                 true;
-                true -> fail(candidate.message)
+                _ -> fail(candidate.message)
             };
         "preflight-self-test" ->
             if {
                 Preflight.self_test() -> let _printed = println("release preflight policy self-test passed");
                 true;
-                true -> false
+                _ -> false
             };
         "contract" ->
             if {
                 repository_contract(root) -> let _printed = println("release promotion repository contract passed");
                 true;
-                true -> false
+                _ -> false
             };
         "publication-self-test" ->
             if {
                 PublicationChecks.self_test() -> let _printed = println("publication retry self-tests passed");
                 true;
-                true -> false
+                _ -> false
             };
         "self-test" ->
             let report = argument(1) == "--report";
@@ -622,7 +622,7 @@ publication_entry(root: String, command: String): Bool ->
             if {
                 passed -> let _printed = println("release promotion adversarial self-tests passed");
                 true;
-                true -> false
+                _ -> false
             };
         "verify" ->
             let candidate = verify(root, version);
@@ -640,13 +640,13 @@ publication_entry(root: String, command: String): Bool ->
                         ),
                     );
                 true;
-                true -> fail(candidate.message)
+                _ -> fail(candidate.message)
             };
         "publication-plan" ->
             let candidate = verify(root, version);
             if {
                 candidate.valid -> PublicationPlan.emit(root, candidate.document);
-                true -> fail(candidate.message)
+                _ -> fail(candidate.message)
             };
         "publication-bundle" ->
             let candidate = verify(root, version);
@@ -654,7 +654,7 @@ publication_entry(root: String, command: String): Bool ->
                 not candidate.valid -> fail(candidate.message);
                 publication_bundle(root, candidate.document) -> let _printed = println("sealed publication bundle created");
                 true;
-                true -> fail("cannot construct sealed publication bundle")
+                _ -> fail("cannot construct sealed publication bundle")
             };
         "list" ->
             let candidate = verify(root, version);
@@ -662,14 +662,14 @@ publication_entry(root: String, command: String): Bool ->
                 candidate.valid -> print_paths(
                     List.concat(artifact_paths(candidate.document), ["dist/release-candidate.json"]),
                 );
-                true -> fail(candidate.message)
+                _ -> fail(candidate.message)
             };
         "digest" ->
             let candidate = verify(root, version);
             if {
                 candidate.valid -> let _printed = println(seal_digest(candidate.document));
                 true;
-                true -> fail(candidate.message)
+                _ -> fail(candidate.message)
             };
         "dry-run" ->
             let candidate = verify(root, version);
@@ -681,9 +681,9 @@ publication_entry(root: String, command: String): Bool ->
                             "release promotion dry-run passed; report written to target/quality/release-promotion-pipeline-report.json",
                         );
                     true;
-                    true -> false
+                    _ -> false
                 };
-                true -> fail(candidate.message)
+                _ -> fail(candidate.message)
             };
         _ ->
             fail(

@@ -56,7 +56,7 @@ typed_children(
                     _ -> None
                 };
                 Some(append_type_names(nested, remaining));
-                true -> let type_name =
+                _ -> let type_name =
                     case fact_type(node_id, facts) {
                         Some(name) where name != "_" -> Some(name);
                         _ ->
@@ -99,7 +99,7 @@ tuple_subject_type(
 ): Option[String] ->
     if {
         value.kind != "tuple" and value.kind != "tuple-or-group" -> None;
-        true -> case typed_children(value.children, node_id + 1, facts) {
+        _ -> case typed_children(value.children, node_id + 1, facts) {
             None -> None;
             Some(types) -> Some(String.concat(["{", join_types(types), "}"]))
         }
@@ -135,7 +135,7 @@ pattern_accepts_type(
         value.kind == "constructor-pattern" -> find_constructor(value.text, type_name, catalog) != None
             or standard_constructor_payload_types(value.text, type_name, catalog) != None;
         value.kind == "keyed-container-pattern" -> find_record(type_name, catalog) != None;
-        true -> true
+        _ -> true
     }.
 
 clauses_accept_type(
@@ -150,7 +150,7 @@ clauses_accept_type(
                 [pattern | _body] ->
                     if {
                         pattern_accepts_type(pattern, type_name, catalog) -> true;
-                        true -> clauses_accept_type(rest, type_name, catalog)
+                        _ -> clauses_accept_type(rest, type_name, catalog)
                     };
                 [] -> clauses_accept_type(rest, type_name, catalog)
             }
@@ -166,7 +166,7 @@ accepted_type(
         Some(type_name) ->
             if {
                 clauses_accept_type(clauses, type_name, catalog) -> Some(type_name);
-                true -> None
+                _ -> None
             }
     }.
 

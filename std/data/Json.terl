@@ -554,15 +554,15 @@ json_control_escape(value: Int): String ->
 json_escape_at(value: String, index: Int, start: Int, output: String): String ->
     if {
         index == value.byte_size() -> "\"".append(output).append(value.utf8_slice(start, value.byte_size() - start)).append("\"");
-        true -> let byte = value.utf8_byte_at(index);
+        _ -> let byte = value.utf8_byte_at(index);
         if {
             byte != 34 and byte != 92 and byte >= 32 -> json_escape_at(value, index + 1, start, output);
-            true -> let prefix = value.utf8_slice(start, index - start);
+            _ -> let prefix = value.utf8_slice(start, index - start);
             let escaped =
                 if {
                     byte == 34 -> "\\\"";
                     byte == 92 -> "\\\\";
-                    true -> json_control_escape(byte)
+                    _ -> json_control_escape(byte)
                 };
             json_escape_at(value, index + 1, index + 1, output.append(prefix.append(escaped)))
         }

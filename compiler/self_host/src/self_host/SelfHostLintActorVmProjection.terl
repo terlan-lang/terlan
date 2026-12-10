@@ -38,7 +38,7 @@ token_at(values: List[ToolingToken], start_byte: Int): Option[ToolingToken] ->
             if {
                 value.start_byte == start_byte -> Some(value);
                 value.start_byte > start_byte -> None;
-                true -> token_at(rest, start_byte)
+                _ -> token_at(rest, start_byte)
             }
     }.
 
@@ -56,7 +56,7 @@ direct_parameter_name(
             [single] -> direct_parameter_name(single, tokens);
             _ -> None
         };
-        true -> None
+        _ -> None
     }.
 
 parameter(
@@ -114,7 +114,7 @@ operand(value: ProjectedExpressionNode, source: String): TagOperand ->
         value.kind == "string" -> TagOperand("binary", source_slice(source, value.start_byte, value.end_byte), "", "");
         value.kind == "atom" or value.kind == "atom-literal" -> TagOperand("atom", source_slice(source, value.start_byte, value.end_byte), "", "");
         value.kind == "identifier" or value.kind == "constructor" -> TagOperand("var", value.text, "", "");
-        true -> TagOperand(value.kind, source_slice(source, value.start_byte, value.end_byte), "", "")
+        _ -> TagOperand(value.kind, source_slice(source, value.start_byte, value.end_byte), "", "")
     }.
 
 node_equalities(value: ProjectedExpressionNode, source: String): List[TagEquality] ->
@@ -125,7 +125,7 @@ node_equalities(value: ProjectedExpressionNode, source: String): List[TagEqualit
                 [TagEquality(operand(left, source), operand(right, source), value.start_byte) | nested];
             _ -> nested
         };
-        true -> nested
+        _ -> nested
     }.
 
 nodes_equalities(values: List[ProjectedExpressionNode], source: String): List[TagEquality] ->
@@ -140,7 +140,7 @@ find_body(head: String, values: List[ProjectedBody]): Option[ProjectedExpression
         [value | rest] ->
             if {
                 value.declaration_head != head -> find_body(head, rest);
-                true -> value.expression.node
+                _ -> value.expression.node
             }
     }.
 
@@ -172,7 +172,7 @@ pub facts(value: ToolingDocument): List[ActorFunction] ->
             value.source,
             value.tokens,
         );
-        true -> []
+        _ -> []
     }.
 
 /**

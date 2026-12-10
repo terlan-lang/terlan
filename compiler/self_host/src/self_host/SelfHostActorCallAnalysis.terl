@@ -116,7 +116,7 @@ validate_observation(value: ActorCallObservation): Result[ActorCallObservation, 
         value.result_name == "" -> Err("actor call observation has no result name");
         value.continuation_label == "" -> Err("actor call observation has no continuation label");
         value.native_call_index < 0 -> Err("actor call observation has a negative native call index");
-        true -> Ok(value)
+        _ -> Ok(value)
     }.
 
 
@@ -131,7 +131,7 @@ non_suspending_dynamic_profile(value: ActorCallObservation): Result[Option[Actor
 resolved_profile(target: ActorCallTarget, value: ActorCallObservation, profiles: List[ActorSuspensionProfile]): Result[Option[ActorSuspensionProfile], String] ->
     if {
         target.dynamic and !value.dynamic_suspends -> non_suspending_dynamic_profile(value);
-        true -> SelfHostActorCallFacts.suspension_profile(
+        _ -> SelfHostActorCallFacts.suspension_profile(
             target,
             profiles,
             value.dynamic_profile,

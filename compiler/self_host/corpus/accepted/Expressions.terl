@@ -55,7 +55,7 @@ pub comprehension(values: Dynamic): Dynamic ->
 pub conditional(value: Dynamic): Dynamic ->
     if {
         value > 0 -> value;
-        true -> 0
+        _ -> 0
     }.
 
 pub case_value(value: Dynamic): Dynamic ->

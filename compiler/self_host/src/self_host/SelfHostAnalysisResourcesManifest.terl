@@ -37,10 +37,10 @@ struct ParsedMetric {
 decimal_at(value: String, index: Int, output: Int): Option[Int] ->
     if {
         index == value.byte_size() -> Some(output);
-        true -> let byte = value.utf8_byte_at(index);
+        _ -> let byte = value.utf8_byte_at(index);
         if {
             byte < 48 or byte > 57 -> None;
-            true -> decimal_at(value, index + 1, output * 10 + byte - 48)
+            _ -> decimal_at(value, index + 1, output * 10 + byte - 48)
         }
     }.
 
@@ -48,7 +48,7 @@ decimal_at(value: String, index: Int, output: Int): Option[Int] ->
 decimal(value: String): Option[Int] ->
     if {
         value == "" or value.byte_size() > 18 -> None;
-        true -> decimal_at(value, 0, 0)
+        _ -> decimal_at(value, 0, 0)
     }.
 
 @pure
@@ -80,7 +80,7 @@ meaningful(lines: List[String]): List[String] ->
             let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") -> meaningful(rest);
-                true -> [normalized | meaningful(rest)]
+                _ -> [normalized | meaningful(rest)]
             }
     }.
 
@@ -106,7 +106,7 @@ pub decode(source: String): Option[AnalysisResourceObservation] ->
                     or not core_instructions.valid
                     or not actor_continuations.valid
                     or not native_bytes.valid -> None;
-                true -> Some(
+                _ -> Some(
                     AnalysisResourceObservation(
                         AnalysisResourceUsage(
                             modules.observation.used,

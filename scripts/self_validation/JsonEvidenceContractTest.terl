@@ -24,7 +24,7 @@ fragments_hold(text: String, fragments: List[String]): Bool ->
             if {
                 fragment == "" -> fragments_hold(text, rest);
                 String.contains(text, fragment) -> fragments_hold(text, rest);
-                true -> false
+                _ -> false
             }
     }.
 

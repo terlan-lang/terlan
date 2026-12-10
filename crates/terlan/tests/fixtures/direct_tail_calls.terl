@@ -11,7 +11,7 @@ pub tail_yielding_local(flag: Bool, value: Int): Int ->
 pub tail_yielding_branch(which: Bool, flag: Bool): Int ->
     if {
         which -> branch_yield(flag);
-        true -> yielded_add(41)
+        _ -> yielded_add(41)
     }.
 
 pub tail_yielding_chain(flag: Bool): Int ->
@@ -24,12 +24,12 @@ pub tail_yielding_prefix(flag: Bool, value: Int): Int ->
     if {
         flag -> let next = value + 1;
         yielded_add(next);
-        true -> value
+        _ -> value
     }.
 
 pub tail_yielding_checked(flag: Bool, divisor: Int): Int ->
     if {
         flag -> let checked = 1 div divisor;
         yielded_add(checked);
-        true -> 7
+        _ -> 7
     }.

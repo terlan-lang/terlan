@@ -71,7 +71,7 @@ child(root: String, relative: String): String ->
     if {
         root == "." -> relative;
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 environment_or(name: String, fallback: String): String ->
@@ -150,7 +150,7 @@ parse_manifest_lines(
                 diagnostics = reverse_strings(
                     if {
                         header_seen -> diagnostics;
-                        true -> ["std/RELEASE_MANIFEST.tsv: missing TSV header" | diagnostics]
+                        _ -> ["std/RELEASE_MANIFEST.tsv: missing TSV header" | diagnostics]
                     },
                 ),
                 module_total = module_count(ordered_rows),
@@ -166,13 +166,13 @@ parse_manifest_lines(
                     rows,
                     if {
                         line == manifest_header() -> diagnostics;
-                        true -> [String.append(
+                        _ -> [String.append(
     "std/RELEASE_MANIFEST.tsv:",
     String.append(Int.to_string(line_number), ": invalid header"),
 ) | diagnostics]
                     },
                 );
-                true -> case String.split(line, "\t") {
+                _ -> case String.split(line, "\t") {
                     [kind, identifier, source_path, summary, tests, docs] ->
                         parse_manifest_lines(
                             rest,
@@ -223,7 +223,7 @@ parse_api_lines(
         [line | rest] ->
             if {
                 line == "" or String.starts_with(line, "#") -> parse_api_lines(rest, line_number + 1, rows, diagnostics);
-                true -> case String.split(line, "\t") {
+                _ -> case String.split(line, "\t") {
                     [api_id, test_file, test_function] ->
                         parse_api_lines(
                             rest,
@@ -258,7 +258,7 @@ module_count_at(rows: List[ManifestRow], count: Int): Int ->
                 rest,
                 if {
                     row.kind == "module" -> count + 1;
-                    true -> count
+                    _ -> count
                 },
             )
     }.
@@ -276,7 +276,7 @@ api_manifest_count_at(rows: List[ManifestRow], count: Int): Int ->
                 rest,
                 if {
                     row.kind == "api_manifest" -> count + 1;
-                    true -> count
+                    _ -> count
                 },
             )
     }.
@@ -288,7 +288,7 @@ api_manifest_path(rows: List[ManifestRow]): String ->
         [row | rest] ->
             if {
                 row.kind == "api_manifest" -> row.tests;
-                true -> api_manifest_path(rest)
+                _ -> api_manifest_path(rest)
             }
     }.
 
@@ -306,7 +306,7 @@ is_generated_typescript_binding(source: String): Bool ->
 first_lines(lines: List[String], remaining: Int, accumulated: String): String ->
     if {
         remaining == 0 -> accumulated;
-        true -> case lines {
+        _ -> case lines {
             [] -> accumulated;
             [line | rest] ->
                 first_lines(
@@ -368,14 +368,14 @@ collect_doc_sources(
         [file | rest] ->
             if {
                 is_test_source_name(file.path) or is_generated_typescript_binding(file.contents) -> collect_doc_sources(rest, sources, diagnostics);
-                true -> let module_name = source_module(file.contents);
+                _ -> let module_name = source_module(file.contents);
                 if {
                     module_name == "" -> collect_doc_sources(
                         rest,
                         sources,
                         [String.append(file.path, ": missing module declaration for docs inventory") | diagnostics],
                     );
-                    true -> collect_doc_sources(
+                    _ -> collect_doc_sources(
                         rest,
                         [DocSource(path = file.path, module_name = module_name) | sources],
                         diagnostics,
@@ -404,7 +404,7 @@ unique_strings_at(values: List[String], selected: List[String]): List[String] ->
                 rest,
                 if {
                     string_member(selected, value) -> selected;
-                    true -> [value | selected]
+                    _ -> [value | selected]
                 },
             )
     }.
@@ -431,7 +431,7 @@ module_source_paths_at(rows: List[ManifestRow], paths: List[String]): List[Strin
         [row | rest] ->
             if {
                 row.kind == "module" -> module_source_paths_at(rest, [row.source | paths]);
-                true -> module_source_paths_at(rest, paths)
+                _ -> module_source_paths_at(rest, paths)
             }
     }.
 
@@ -457,7 +457,7 @@ artifact_paths_at(rows: List[ManifestRow], paths: List[String]): List[String] ->
         [row | rest] ->
             if {
                 row.kind == "api_manifest" and row.source == "std" -> artifact_paths_at(rest, [row.tests | [row.summary | paths]]);
-                true -> artifact_paths_at(rest, [row.tests | [row.summary | [row.source | paths]]])
+                _ -> artifact_paths_at(rest, [row.tests | [row.summary | [row.source | paths]]])
             }
     }.
 
@@ -487,7 +487,7 @@ artifact_set_diagnostics(
             let kind_diagnostics =
                 if {
                     row.kind == "module" or row.kind == "api_manifest" -> diagnostics;
-                    true -> [String.append(
+                    _ -> [String.append(
     row.identifier,
     String.append(": unsupported manifest row kind `", String.append(row.kind, "`")),
 ) | diagnostics]
@@ -496,7 +496,7 @@ artifact_set_diagnostics(
                 if {
                     row.kind == "api_manifest" and row.source == "std" -> kind_diagnostics;
                     Set.contains(artifacts, child(root, row.source)) -> kind_diagnostics;
-                    true -> [String.append(
+                    _ -> [String.append(
     row.identifier,
     String.append(": missing source path `", String.append(row.source, "`")),
 ) | kind_diagnostics]
@@ -504,7 +504,7 @@ artifact_set_diagnostics(
             let summary_diagnostics =
                 if {
                     Set.contains(artifacts, child(root, row.summary)) -> source_diagnostics;
-                    true -> [String.append(
+                    _ -> [String.append(
     row.identifier,
     String.append(": missing summary file `", String.append(row.summary, "`")),
 ) | source_diagnostics]
@@ -512,7 +512,7 @@ artifact_set_diagnostics(
             let test_diagnostics =
                 if {
                     Set.contains(artifacts, child(root, row.tests)) -> summary_diagnostics;
-                    true -> [String.append(
+                    _ -> [String.append(
     row.identifier,
     String.append(": missing tests file `", String.append(row.tests, "`")),
 ) | summary_diagnostics]
@@ -520,7 +520,7 @@ artifact_set_diagnostics(
             let doc_diagnostics =
                 if {
                     row.kind != "module" or Set.contains(doc_pages, child(docs, row.docs)) -> test_diagnostics;
-                    true -> [String.append(
+                    _ -> [String.append(
     row.identifier,
     String.append(": missing generated docs page `", String.append(row.docs, "`")),
 ) | test_diagnostics]
@@ -545,7 +545,7 @@ doc_inventory_set_diagnostics(
                 doc_pages,
                 if {
                     Set.contains(doc_pages, child(docs, page)) -> diagnostics;
-                    true -> [String.append(
+                    _ -> [String.append(
     source.path,
     String.append(": missing generated docs page `", String.append(page, "`")),
 ) | diagnostics]
@@ -570,7 +570,7 @@ owning_module_at(api_id: String, rows: List[ManifestRow], selected: String): Str
                 rest,
                 if {
                     owns and String.length(row.identifier) > String.length(selected) -> row.identifier;
-                    true -> selected
+                    _ -> selected
                 },
             )
     }.
@@ -594,7 +594,7 @@ annotated_lines_hold(lines: List[String], function_name: String, pending: Bool):
                 trimmed == "" -> annotated_lines_hold(rest, function_name, pending);
                 pending
                     and String.starts_with(trimmed, String.append("pub ", String.append(function_name, "("))) -> true;
-                true -> annotated_lines_hold(rest, function_name, false)
+                _ -> annotated_lines_hold(rest, function_name, false)
             }
     }.
 
@@ -633,7 +633,7 @@ text_file_contents(files: List[TextFile], path: String): String ->
         [file | rest] ->
             if {
                 file.path == path -> file.contents;
-                true -> text_file_contents(rest, path)
+                _ -> text_file_contents(rest, path)
             }
     }.
 
@@ -646,7 +646,7 @@ public_function_name(line: String): String ->
     let trimmed = String.trim(line);
     if {
         not String.starts_with(trimmed, "pub ") -> "";
-        true -> case String.split_once(trimmed, "(") {
+        _ -> case String.split_once(trimmed, "(") {
             Some({declaration, _arguments}) ->
                 let declared_name = String.trim(String.replace(declaration, "pub ", ""));
                 case String.split_once(declared_name, "[") {
@@ -686,14 +686,14 @@ annotated_line_keys(
             if {
                 trimmed == "@test" -> annotated_line_keys(path, rest, true, keys);
                 trimmed == "" -> annotated_line_keys(path, rest, pending_test, keys);
-                true -> let function_name = public_function_name(trimmed);
+                _ -> let function_name = public_function_name(trimmed);
                 annotated_line_keys(
                     path,
                     rest,
                     false,
                     if {
                         function_name != "" and pending_test -> [function_key(path, function_name) | keys];
-                        true -> keys
+                        _ -> keys
                     },
                 )
             }
@@ -725,7 +725,7 @@ public_line_keys(path: String, lines: List[String], keys: List[String]): List[St
                 rest,
                 if {
                     function_name == "" -> keys;
-                    true -> [function_key(path, function_name) | keys]
+                    _ -> [function_key(path, function_name) | keys]
                 },
             )
     }.
@@ -747,14 +747,14 @@ api_diagnostics(
             let owner_diagnostics =
                 if {
                     owner != "" -> diagnostics;
-                    true -> [String.append(row.api_id, ": no release module owns this API id") | diagnostics]
+                    _ -> [String.append(row.api_id, ": no release module owns this API id") | diagnostics]
                 };
             let test_path = child(root, row.test_file);
             let key = function_key(test_path, row.test_function);
             let row_diagnostics =
                 if {
                     not Set.contains(present_paths, test_path) -> [String.append(row.api_id, String.append(": missing test file `", String.append(row.test_file, "`"))) | owner_diagnostics];
-                    true -> let generated = is_generated_surface_api(row.api_id);
+                    _ -> let generated = is_generated_surface_api(row.api_id);
                     let annotated = Set.contains(annotated_functions, key);
                     let public = Set.contains(public_functions, key);
                     if {
@@ -764,10 +764,10 @@ api_diagnostics(
     String.append(": generated contract must not use @test: ", row.test_function),
 ) | owner_diagnostics];
                             not public -> [String.append(row.api_id, String.append(": missing generated contract: ", row.test_function)) | owner_diagnostics];
-                            true -> owner_diagnostics
+                            _ -> owner_diagnostics
                         };
                         not annotated -> [String.append(row.api_id, String.append(": missing @test function: ", row.test_function)) | owner_diagnostics];
-                        true -> owner_diagnostics
+                        _ -> owner_diagnostics
                     }
                 };
             api_diagnostics(
@@ -828,7 +828,7 @@ existing_paths_at(paths: List[String], present: List[String]): List[String] ->
                 rest,
                 if {
                     path_exists -> [path | present];
-                    true -> present
+                    _ -> present
                 },
             )
     }.
@@ -856,7 +856,7 @@ manifest_doc_paths(docs: String, rows: List[ManifestRow], paths: List[String]): 
                 rest,
                 if {
                     row.kind == "module" -> [child(docs, row.docs) | paths];
-                    true -> paths
+                    _ -> paths
                 },
             )
     }.
@@ -895,7 +895,7 @@ validate_sets(
     let manifest_shape =
         if {
             context.manifest.api_manifest_total == 1 -> doc_contract;
-            true -> ["std release manifest must contain exactly one api_manifest row" | doc_contract]
+            _ -> ["std release manifest must contain exactly one api_manifest row" | doc_contract]
         };
     let artifacts =
         artifact_set_diagnostics(
@@ -937,7 +937,7 @@ doc_path_diagnostics(rows: List[ManifestRow], diagnostics: List[String]): List[S
                 rest,
                 if {
                     row.kind != "module" or row.docs == expected -> diagnostics;
-                    true -> [String.append(row.identifier, String.append(": expected docs path `", String.append(expected, "`"))) | diagnostics]
+                    _ -> [String.append(row.identifier, String.append(": expected docs path `", String.append(expected, "`"))) | diagnostics]
                 },
             )
     }.
@@ -955,7 +955,7 @@ finish_validation(outcome: ValidationOutcome): Bool ->
                 ),
             );
         true;
-        true -> print_diagnostics(outcome.diagnostics)
+        _ -> print_diagnostics(outcome.diagnostics)
     }.
 
 @pure
@@ -978,7 +978,7 @@ run_with_docs(root: String, docs: String): Bool ->
             let api_path = api_manifest_path(manifest.rows);
             if {
                 api_path == "" -> print_diagnostics(["std release manifest is missing api_manifest row"]);
-                true -> read_api_and_inventory(root, docs, manifest, api_path)
+                _ -> read_api_and_inventory(root, docs, manifest, api_path)
             }
     }.
 

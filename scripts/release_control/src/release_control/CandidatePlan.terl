@@ -29,7 +29,7 @@ input_paths(): List[String] ->
 child(root: String, path: String): String ->
     if {
         root == "." -> path;
-        true -> String.concat([root, "/", path])
+        _ -> String.concat([root, "/", path])
     }.
 
 input_row(path: String, digest: String): Json ->
@@ -113,7 +113,7 @@ pub target(document: Json, stage: String): Result[String, String] ->
             let selected = Support.text(executable, stage);
             if {
                 selected == "" -> Err(String.concat(["unknown release candidate stage: ", stage]));
-                true -> Ok(selected)
+                _ -> Ok(selected)
             }
     }.
 
@@ -175,6 +175,6 @@ pub verify(
         Ok(source) ->
             if {
                 String.trim(source) == expected_source -> Ok(Unit);
-                true -> Err("release candidate plan differs from the checked-out inputs")
+                _ -> Err("release candidate plan differs from the checked-out inputs")
             }
     }.

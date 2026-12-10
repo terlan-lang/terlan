@@ -18,7 +18,7 @@ type_at(node_id: Int, values: List[InferredTypeFact]): Option[String] ->
         [value | rest] ->
             if {
                 value.node_id == node_id -> value.type_name;
-                true -> type_at(node_id, rest)
+                _ -> type_at(node_id, rest)
             }
     }.
 

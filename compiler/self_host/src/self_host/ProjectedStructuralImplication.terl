@@ -76,7 +76,7 @@ parse_parameter_constraints(
         [value | rest] ->
             if {
                 Delimited.top_level_pair(value, 61, 62) < 0 -> parse_parameter_constraints(rest, output);
-                true -> let parsed = StructuralImplication.parse(value);
+                _ -> let parsed = StructuralImplication.parse(value);
                 if {
                     not parsed.valid -> ImplicationConstraintSet(false, output, parsed.message);
                     constraint_subject_present(parsed.subject, output) -> ImplicationConstraintSet(
@@ -86,7 +86,7 @@ parse_parameter_constraints(
                             ["duplicate structural implication for `", parsed.subject, "`"],
                         ),
                     );
-                    true -> parse_parameter_constraints(rest, [parsed | output])
+                    _ -> parse_parameter_constraints(rest, [parsed | output])
                 }
             }
     }.
@@ -105,7 +105,7 @@ visible_fields(values: List[StructFieldSyntax]): List[StructuralField] ->
         [value | rest] ->
             if {
                 value.is_private or not value.valid or not value.annotation.valid -> visible_fields(rest);
-                true -> [StructuralField(value.name, value.annotation.syntax.text) | visible_fields(rest)]
+                _ -> [StructuralField(value.name, value.annotation.syntax.text) | visible_fields(rest)]
             }
     }.
 
@@ -138,7 +138,7 @@ find_shape(type_name: String, values: List[ClosedStructShape]): ClosedStructShap
         [value | rest] ->
             if {
                 value.name == type_name or type_name.ends_with(String.concat([".", value.name])) -> value;
-                true -> find_shape(type_name, rest)
+                _ -> find_shape(type_name, rest)
             }
     }.
 
@@ -161,7 +161,7 @@ find_field(request: FieldLookup): StructuralField ->
         [value | rest] ->
             if {
                 value.name == request.name -> value;
-                true -> find_field(FieldLookup {name: request.name, values: rest})
+                _ -> find_field(FieldLookup {name: request.name, values: rest})
             }
     }.
 
@@ -178,14 +178,14 @@ shape_requirement(type_text: String): StructuralImplicationSyntax ->
 path_message(path: String, message: String): String ->
     if {
         path == "" -> message;
-        true -> String.concat(["structural field `", path, "`: ", message])
+        _ -> String.concat(["structural field `", path, "`: ", message])
     }.
 
 @pure
 field_path(prefix: String, name: String): String ->
     if {
         prefix == "" -> name;
-        true -> String.concat([prefix, ".", name])
+        _ -> String.concat([prefix, ".", name])
     }.
 
 @pure
@@ -221,7 +221,7 @@ prove_fields(request: FieldProof): ImplicationProof ->
                             ),
                         ),
                     );
-                    true -> let nested =
+                    _ -> let nested =
                         prove_fields(
                             FieldProof {
                                 available: nested_shape.fields,
@@ -232,7 +232,7 @@ prove_fields(request: FieldProof): ImplicationProof ->
                         );
                     if {
                         not nested.valid -> nested;
-                        true -> prove_fields(
+                        _ -> prove_fields(
                             FieldProof {
                                 available: request.available,
                                 required: rest,
@@ -251,7 +251,7 @@ prove_fields(request: FieldProof): ImplicationProof ->
                         ),
                     ),
                 );
-                true -> prove_fields(
+                _ -> prove_fields(
                     FieldProof {
                         available: request.available,
                         required: rest,
@@ -280,7 +280,7 @@ pub prove(
             false,
             String.concat(["type `", concrete_type, "` has no visible closed-struct evidence"]),
         );
-        true -> prove_fields(
+        _ -> prove_fields(
             FieldProof {
                 available: shape.fields,
                 required: requirement.fields,
@@ -297,7 +297,7 @@ find_binding(name: String, values: List[GenericTypeBinding]): GenericTypeBinding
         [value | rest] ->
             if {
                 value.name == name -> value;
-                true -> find_binding(name, rest)
+                _ -> find_binding(name, rest)
             }
     }.
 
@@ -322,10 +322,10 @@ prove_bindings(
                         ],
                     ),
                 );
-                true -> let proof = prove(binding.concrete_type, requirement, shapes);
+                _ -> let proof = prove(binding.concrete_type, requirement, shapes);
                 if {
                     not proof.valid -> proof;
-                    true -> prove_bindings(rest, bindings, shapes)
+                    _ -> prove_bindings(rest, bindings, shapes)
                 }
             }
     }.
@@ -341,7 +341,7 @@ pub admit_bindings(
 ): ImplicationProof ->
     if {
         not parsed.valid -> ImplicationProof(false, parsed.message);
-        true -> prove_bindings(parsed.constraints, bindings, shapes)
+        _ -> prove_bindings(parsed.constraints, bindings, shapes)
     }.
 
 @pure
@@ -354,7 +354,7 @@ find_constraint(
         [value | rest] ->
             if {
                 value.subject == subject -> Some(value);
-                true -> find_constraint(subject, rest)
+                _ -> find_constraint(subject, rest)
             }
     }.
 
@@ -369,13 +369,13 @@ pub constrained_field_type(
 ): Option[String] ->
     if {
         not parsed.valid -> None;
-        true -> case find_constraint(subject, parsed.constraints) {
+        _ -> case find_constraint(subject, parsed.constraints) {
             None -> None;
             Some(requirement) ->
                 let field = find_field(FieldLookup {name: field_name, values: requirement.fields});
                 if {
                     field.name == "" -> None;
-                    true -> Some(field.type_text)
+                    _ -> Some(field.type_text)
                 }
         }
     }.

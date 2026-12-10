@@ -39,7 +39,7 @@ support_fixture(project: String, diagnostic: String): Bool ->
     );
 if {
     written -> true;
-    true -> false
+    _ -> false
 }).
 
 bundle_command(
@@ -138,7 +138,7 @@ let report =
             Json.string(
                 if {
                     passed -> "pass";
-                    true -> "fail"
+                    _ -> "fail"
                 },
             ),
         )
@@ -192,21 +192,21 @@ let written = Support.write_report(root, "release-support-bundle-report.json", r
 if {
     passed and written -> let _printed = println("release support bundle passed");
     true;
-    true -> false
+    _ -> false
 }))).
 
 min3(first: Int, second: Int, third: Int): Int ->
     if {
         first <= second and first <= third -> first;
         second <= first and second <= third -> second;
-        true -> third
+        _ -> third
     }.
 
 max3(first: Int, second: Int, third: Int): Int ->
     if {
         first >= second and first >= third -> first;
         second >= first and second >= third -> second;
-        true -> third
+        _ -> third
     }.
 
 median3(first: Int, second: Int, third: Int): Int ->
@@ -225,7 +225,7 @@ timing_row(
             let throughput =
                 if {
                     p50 > 0 -> work_count * 1_000_000_000 / p50;
-                    true -> 0
+                    _ -> 0
                 };
             Json.object()
                 .put("name", Json.string(name))
@@ -416,7 +416,7 @@ let report =
             Json.string(
                 if {
                     passed -> "pass";
-                    true -> "fail"
+                    _ -> "fail"
                 },
             ),
         )
@@ -460,7 +460,7 @@ let written = Support.write_report(root, "release-performance-baseline-report.js
 if {
     passed and written -> let _printed = println("release performance baseline passed");
     true;
-    true -> Support.fail(
+    _ -> Support.fail(
         "performance",
         "installed workload, benchmark output, baseline, report, or cleanup failed",
     )
@@ -654,7 +654,7 @@ let report =
             Json.string(
                 if {
                     passed -> "pass";
-                    true -> "fail"
+                    _ -> "fail"
                 },
             ),
         )
@@ -680,7 +680,7 @@ let written = Support.write_report(root, "release-adversarial-corpus-report.json
 if {
     passed and written -> let _printed = println("release adversarial corpus passed");
     true;
-    true -> false
+    _ -> false
 }).
 
 mutation_manifest_valid(source: String): Bool ->
@@ -748,7 +748,7 @@ let report =
             Json.string(
                 if {
                     passed -> "pass";
-                    true -> "fail"
+                    _ -> "fail"
                 },
             ),
         )
@@ -776,7 +776,7 @@ let written = Support.write_report(root, "release-mutation-check-report.json", r
 if {
     passed and written -> let _printed = println("release mutation check passed");
     true;
-    true -> false
+    _ -> false
 }).
 
 fault_manifest_valid(source: String): Bool ->
@@ -844,7 +844,7 @@ let report =
             Json.string(
                 if {
                     passed -> "pass";
-                    true -> "fail"
+                    _ -> "fail"
                 },
             ),
         )
@@ -890,5 +890,5 @@ let written = Support.write_report(root, "release-fault-injection-report.json", 
 if {
     passed and written -> let _printed = println("release fault injection passed");
     true;
-    true -> false
+    _ -> false
 }).

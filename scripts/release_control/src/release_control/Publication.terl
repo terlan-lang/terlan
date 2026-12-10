@@ -14,11 +14,11 @@ import type std.data.Json.
 find(releases: Json, tag: String, index: Int, count: Int): Json ->
     if {
         index >= count -> Json.null();
-        true -> case releases.at(index) {
+        _ -> case releases.at(index) {
             Ok(row) ->
                 if {
                     Support.text(row, "tag_name") == tag -> row;
-                    true -> find(releases, tag, index + 1, count)
+                    _ -> find(releases, tag, index + 1, count)
                 };
             _ -> Json.null()
         }
@@ -53,7 +53,7 @@ pub observe(revision: String, version: String): Result[Json, String] ->
                 Ok(remote) ->
                     if {
                         remote == String.concat([revision, "\trefs/tags/", tag, "^{}"]) -> Ok(row);
-                        true -> Err(
+                        _ -> Err(
                             "this release version already belongs to a different or unannotated tag",
                         )
                     }

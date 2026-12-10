@@ -34,11 +34,11 @@ read_line(source: String, offset: Int): EvidenceLine ->
     let size = String.byte_size(source);
     if {
         offset < 0 or offset > size -> EvidenceLine(false, "", offset);
-        true ->
+        _ ->
             let newline = String.utf8_find_any_byte(source, offset, "\n");
             if {
                 newline < 0 -> EvidenceLine(false, "", offset);
-                true -> EvidenceLine(
+                _ -> EvidenceLine(
                     true,
                     String.utf8_slice(source, offset, newline - offset),
                     newline + 1,
@@ -57,13 +57,13 @@ decode_blocks(
         expected_index == expected_count ->
             if {
                 offset == String.byte_size(source) -> DecodedDoctests(true, blocks, "");
-                true -> invalid("trailing documentation doctest evidence")
+                _ -> invalid("trailing documentation doctest evidence")
             };
-        true ->
+        _ ->
             let metadata = read_line(source, offset);
             if {
                 not metadata.valid -> invalid("missing documentation doctest block metadata");
-                true ->
+                _ ->
                     case String.split(metadata.value, "\t") {
                         ["block", index_text, length_text, digest] ->
                             case Int.from_string(index_text) {
@@ -78,11 +78,11 @@ decode_blocks(
                                                 length < 0 -> invalid("negative documentation doctest block length");
                                                 end >= String.byte_size(source) -> invalid("truncated documentation doctest block");
                                                 String.utf8_byte_at(source, end) != 10 -> invalid("missing documentation doctest block delimiter");
-                                                true ->
+                                                _ ->
                                                     let block = String.utf8_slice(source, metadata.next, length);
                                                     if {
                                                         Hash.sha256(block) != digest -> invalid("documentation doctest block hash mismatch");
-                                                        true -> decode_blocks(
+                                                        _ -> decode_blocks(
                                                             source,
                                                             end + 1,
                                                             expected_index + 1,
@@ -108,7 +108,7 @@ decode_count(source: String, offset: Int): DecodedDoctests ->
     let count_line = read_line(source, offset);
     if {
         not count_line.valid -> invalid("missing documentation doctest count");
-        true ->
+        _ ->
             case String.split(count_line.value, "\t") {
                 ["count", count_text] ->
                     case Int.from_string(count_text) {
@@ -116,7 +116,7 @@ decode_count(source: String, offset: Int): DecodedDoctests ->
                         Some(count) ->
                             if {
                                 count < 0 -> invalid("negative documentation doctest count");
-                                true -> decode_blocks(source, count_line.next, 0, count, [])
+                                _ -> decode_blocks(source, count_line.next, 0, count, [])
                             }
                     };
                 _ -> invalid("invalid documentation doctest count")
@@ -130,5 +130,5 @@ pub decode(source: String): DecodedDoctests ->
         not schema.valid -> invalid("missing documentation doctest schema");
         schema.value != "schema\tterlan.self-host.documentation-doctest/v1" ->
             invalid("unsupported documentation doctest schema");
-        true -> decode_count(source, schema.next)
+        _ -> decode_count(source, schema.next)
     }.

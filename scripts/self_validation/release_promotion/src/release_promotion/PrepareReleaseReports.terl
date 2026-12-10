@@ -60,7 +60,7 @@ let _printed =
                     Int.to_string(result.reused),
                 ],
             );
-            true -> result.message
+            _ -> result.message
         },
     );
 result.valid).

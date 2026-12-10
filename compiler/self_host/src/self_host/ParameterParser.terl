@@ -15,7 +15,7 @@ drop_prefix(source: String, count: Int): String ->
 without_varargs(source: String): String ->
     if {
         String.starts_with(source, "...") -> drop_prefix(source, 3);
-        true -> source
+        _ -> source
     }.
 
 @pure
@@ -23,7 +23,7 @@ without_modifiers(source: String): String ->
     let varargs_removed = without_varargs(source);
     if {
         String.starts_with(varargs_removed, "mut ") -> drop_prefix(varargs_removed, 4);
-        true -> varargs_removed
+        _ -> varargs_removed
     }.
 
 @pure
@@ -46,7 +46,7 @@ empty_parameter(message: String): ParameterSyntax ->
 structural_message_after_name(annotation_valid: Bool, annotation_message: String): String ->
     if {
         not annotation_valid -> annotation_message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -57,7 +57,7 @@ structural_message_after_pattern(
 ): String ->
     if {
         name_text == "" -> "structural binding name is empty";
-        true -> structural_message_after_name(annotation_valid, annotation_message)
+        _ -> structural_message_after_name(annotation_valid, annotation_message)
     }.
 
 @pure
@@ -70,7 +70,7 @@ structural_message(
 ): String ->
     if {
         not pattern_valid -> pattern_message;
-        true -> structural_message_after_pattern(name_text, annotation_valid, annotation_message)
+        _ -> structural_message_after_pattern(name_text, annotation_valid, annotation_message)
     }.
 
 @pure
@@ -104,35 +104,35 @@ parse_structural(normalized: String, assignment: Int, colon: Int): ParameterSynt
 left_end_after_colon(normalized: String, assignment: Int): Int ->
     if {
         assignment >= 0 -> assignment;
-        true -> normalized.byte_size()
+        _ -> normalized.byte_size()
     }.
 
 @pure
 regular_left_end(normalized: String, colon: Int, assignment: Int): Int ->
     if {
         colon >= 0 -> colon;
-        true -> left_end_after_colon(normalized, assignment)
+        _ -> left_end_after_colon(normalized, assignment)
     }.
 
 @pure
 regular_annotation_end(normalized: String, colon: Int, assignment: Int): Int ->
     if {
         assignment > colon -> assignment;
-        true -> normalized.byte_size()
+        _ -> normalized.byte_size()
     }.
 
 @pure
 regular_annotation_text(normalized: String, colon: Int, annotation_end: Int): String ->
     if {
         colon < 0 -> "";
-        true -> String.trim(normalized.utf8_slice(colon + 1, annotation_end - colon - 1))
+        _ -> String.trim(normalized.utf8_slice(colon + 1, annotation_end - colon - 1))
     }.
 
 @pure
 regular_default_text(normalized: String, assignment: Int): String ->
     if {
         assignment < 0 -> "";
-        true -> String.trim(normalized.utf8_slice(assignment + 1, normalized.byte_size() - assignment - 1))
+        _ -> String.trim(normalized.utf8_slice(assignment + 1, normalized.byte_size() - assignment - 1))
     }.
 
 @pure
@@ -143,7 +143,7 @@ regular_message_after_annotation(
 ): String ->
     if {
         assignment >= 0 and not default_valid -> default_message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -157,7 +157,7 @@ regular_message_after_pattern(
 ): String ->
     if {
         colon >= 0 and not annotation_valid -> annotation_message;
-        true -> regular_message_after_annotation(assignment, default_valid, default_message)
+        _ -> regular_message_after_annotation(assignment, default_valid, default_message)
     }.
 
 @pure
@@ -173,7 +173,7 @@ regular_message(
 ): String ->
     if {
         not pattern_valid -> pattern_message;
-        true -> regular_message_after_pattern(
+        _ -> regular_message_after_pattern(
             colon,
             annotation_valid,
             annotation_message,
@@ -235,7 +235,7 @@ pub parse(source: String): ParameterSyntax ->
     if {
         normalized == "" -> empty_parameter("parameter is empty");
         assignment >= 0 and colon > assignment -> parse_structural(normalized, assignment, colon);
-        true -> parse_regular(normalized, colon, assignment)
+        _ -> parse_regular(normalized, colon, assignment)
     }.
 
 @pure
@@ -274,6 +274,6 @@ pub first_error(values: List[ParameterSyntax]): String ->
         [value | rest] ->
             if {
                 value.valid -> first_error(rest);
-                true -> value.message
+                _ -> value.message
             }
     }.

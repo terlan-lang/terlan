@@ -75,7 +75,7 @@ required_modules(): List[String] ->
 child(root: String, relative: String): String ->
     if {
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 @pure
@@ -117,7 +117,7 @@ pub safe_repository_path(value: String): Bool ->
 leading_contains(lines: List[String], pattern: String, remaining: Int): Bool ->
     if {
         remaining == 0 -> false;
-        true -> case lines {
+        _ -> case lines {
             [] -> false;
             [line | rest] ->
                 String.contains(line, pattern) or leading_contains(rest, pattern, remaining - 1)
@@ -140,7 +140,7 @@ header_diagnostics(
     if {
         kind == "" -> with_keys;
         leading_contains(header, String.append("@artifact-kind ", kind), 16) -> with_keys;
-        true -> add_diagnostic(
+        _ -> add_diagnostic(
             with_keys,
             relative,
             String.append(
@@ -163,7 +163,7 @@ missing_header_keys(
             let next =
                 if {
                     leading_contains(header, key, 16) -> diagnostics;
-                    true -> add_diagnostic(
+                    _ -> add_diagnostic(
                         diagnostics,
                         relative,
                         String.append("missing generated header key `", String.append(key, "`")),
@@ -250,7 +250,7 @@ require_exact(
         Some(actual) ->
             if {
                 actual == expected -> diagnostics;
-                true -> add_diagnostic(diagnostics, path, message)
+                _ -> add_diagnostic(diagnostics, path, message)
             };
         None -> add_diagnostic(diagnostics, path, message)
     }.
@@ -266,7 +266,7 @@ require_present(
         Some(actual) ->
             if {
                 actual != "" -> diagnostics;
-                true -> add_diagnostic(diagnostics, path, message)
+                _ -> add_diagnostic(diagnostics, path, message)
             };
         None -> add_diagnostic(diagnostics, path, message)
     }.
@@ -277,7 +277,7 @@ safe_skipped_path(value: Option[String], diagnostics: List[String]): Metadata ->
         Some(path) ->
             if {
                 safe_repository_path(path) -> Metadata(skipped_path = path, diagnostics = diagnostics);
-                true -> Metadata(
+                _ -> Metadata(
                     skipped_path = "",
                     diagnostics = add_diagnostic(
                         diagnostics,
@@ -300,7 +300,7 @@ safe_skipped_path(value: Option[String], diagnostics: List[String]): Metadata ->
 read_skipped_manifest(root: String, binding: Json, metadata: Metadata): Bool ->
     if {
         metadata.skipped_path == "" -> read_outputs(root, binding, metadata.diagnostics);
-        true -> let relative = metadata.skipped_path;
+        _ -> let relative = metadata.skipped_path;
         case read_text(child(root, relative)) {
             Err(_reason) ->
                 read_outputs(
@@ -455,7 +455,7 @@ stringify_standalone_skipped(
             let next =
                 if {
                     embedded_text == standalone_text -> diagnostics;
-                    true -> add_diagnostic(
+                    _ -> add_diagnostic(
                         diagnostics,
                         relative,
                         "standalone skipped declarations must match binding manifest `skipped` entries",
@@ -503,7 +503,7 @@ validate_skipped_rows(
 validate_skipped_row(path: String, row: StringFieldRow, diagnostics: List[String]): List[String] ->
     if {
         not row.object -> add_diagnostic(diagnostics, path, "skip row must be an object");
-        true -> case row.values {
+        _ -> case row.values {
             [source | [reason | [detail | []]]] ->
                 let d1 =
                     require_nonempty(
@@ -529,7 +529,7 @@ require_nonempty(
         Some(text) ->
             if {
                 String.trim(text) != "" -> diagnostics;
-                true -> add_diagnostic(diagnostics, path, message)
+                _ -> add_diagnostic(diagnostics, path, message)
             };
         None -> add_diagnostic(diagnostics, path, message)
     }.
@@ -541,7 +541,7 @@ require_reason(diagnostics: List[String], path: String, value: Option[String]): 
             if {
                 String.trim(text) == "" -> add_diagnostic(diagnostics, path, "skip row must include non-empty `reason`");
                 String.starts_with(text, "ts_bindgen.") -> diagnostics;
-                true -> add_diagnostic(diagnostics, path, "`reason` must use the `ts_bindgen.` namespace")
+                _ -> add_diagnostic(diagnostics, path, "`reason` must use the `ts_bindgen.` namespace")
             };
         None -> add_diagnostic(diagnostics, path, "skip row must include non-empty `reason`")
     }.
@@ -607,7 +607,7 @@ required_module_diagnostics(
             let next =
                 if {
                     module_is_present(module_name, rows) -> diagnostics;
-                    true -> add_diagnostic(
+                    _ -> add_diagnostic(
                         diagnostics,
                         binding_manifest_path(),
                         String.append(
@@ -641,7 +641,7 @@ row_page(rows: List[StringFieldRow], limit: Int): RowPage ->
 row_page_at(rows: List[StringFieldRow], remaining: Int, selected: List[StringFieldRow]): RowPage ->
     if {
         remaining == 0 -> RowPage(rows = reverse_rows(selected), remaining = rows);
-        true -> case rows {
+        _ -> case rows {
             [] -> RowPage(rows = reverse_rows(selected), remaining = []);
             [row | rest] -> row_page_at(rest, remaining - 1, [row | selected])
         }
@@ -700,7 +700,7 @@ output_artifacts(
             checks = checks,
             diagnostics = add_diagnostic(diagnostics, binding_manifest_path(), "output entry must be an object"),
         );
-        true -> case row.values {
+        _ -> case row.values {
             [_module | [source | [interface | [test | [summary | []]]]]] ->
                 let p1 =
                     add_artifact(
@@ -767,7 +767,7 @@ add_artifact(
 ) | checks],
                     diagnostics = diagnostics,
                 );
-                true -> unsafe_output_field(checks, diagnostics, field)
+                _ -> unsafe_output_field(checks, diagnostics, field)
             };
         None -> unsafe_output_field(checks, diagnostics, field)
     }.
@@ -801,7 +801,7 @@ add_summary_artifacts(root: String, plan: ArtifactPlan, value: Option[String]): 
 ) | plan.checks],
                     diagnostics = plan.diagnostics,
                 );
-                true -> unsafe_output_field(plan.checks, plan.diagnostics, "summary")
+                _ -> unsafe_output_field(plan.checks, plan.diagnostics, "summary")
             };
         None -> unsafe_output_field(plan.checks, plan.diagnostics, "summary")
     }.
@@ -847,7 +847,7 @@ validate_artifact_files(
             let next =
                 if {
                     check.kind == "" -> diagnostics;
-                    true -> header_diagnostics(check.relative, check.kind, file.contents, diagnostics)
+                    _ -> header_diagnostics(check.relative, check.kind, file.contents, diagnostics)
                 };
             validate_artifact_files(check_rest, file_rest, next);
         _ ->
@@ -879,7 +879,7 @@ read_artifacts_individually(
                     let next =
                         if {
                             check.kind == "" -> diagnostics;
-                            true -> header_diagnostics(
+                            _ -> header_diagnostics(
                                 check.relative,
                                 check.kind,
                                 file.contents,
@@ -955,5 +955,5 @@ pub repository_review_surface_is_complete(): Bool ->
 pub main(): Unit ->
     if {
         repository_review_surface_is_complete() -> Unit;
-        true -> println("[std-js-review-surface] validation failed")
+        _ -> println("[std-js-review-surface] validation failed")
     }.

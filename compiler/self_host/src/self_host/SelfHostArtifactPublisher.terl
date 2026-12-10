@@ -80,7 +80,7 @@ manifest_lines(values: List[ProjectedPackageArtifact]): Option[String] ->
 pub manifest(compilation: ProjectedPackageCompilation): Option[String] ->
     if {
         compilation.valid -> manifest_lines(compilation.artifacts);
-        true -> None
+        _ -> None
     }.
 
 artifact_path(output: String, module_name: String): String ->
@@ -120,13 +120,13 @@ write_manifest(output: String, value: String): Bool ->
 publication_count(committed: Bool, values: List[ProjectedPackageArtifact]): Int ->
     if {
         committed -> List.length(values);
-        true -> 0
+        _ -> 0
     }.
 
 publication_identity(committed: Bool, value: String): String ->
     if {
         committed -> Hash.sha256_domain_framed(MANIFEST_DOMAIN, [value]);
-        true -> ""
+        _ -> ""
     }.
 
 /**
@@ -144,7 +144,7 @@ pub publish(compilation: ProjectedPackageCompilation, output: String): Publicati
             let committed =
                 if {
                     written -> write_manifest(output, value);
-                    true -> false
+                    _ -> false
                 };
             Publication(
                 committed,

@@ -52,7 +52,7 @@ pub conditional_and_case_execute(): Bool ->
         Some(count) ->
             if {
                 count == 3 -> assert_equal(4, count + 1);
-                true -> false
+                _ -> false
             };
         None -> false
     }.

@@ -66,7 +66,7 @@ key_rule_names(): List[String] ->
 find_rule(rules: Json, name: String, index: Int, count: Int): Option[Json] ->
     if {
         index >= count -> None;
-        true -> when {
+        _ -> when {
             Ok(rule) <- rules.at(index);
             Some(found) <- json_string(rule, "name")
         } else {
@@ -74,7 +74,7 @@ find_rule(rules: Json, name: String, index: Int, count: Int): Option[Json] ->
         };
         if {
             found == name -> Some(rule);
-            true -> find_rule(rules, name, index + 1, count)
+            _ -> find_rule(rules, name, index + 1, count)
         }
     }.
 
@@ -168,7 +168,7 @@ normalize_phase_lines(lines: List[String], fingerprint: String): List[String] ->
             let normalized =
                 if {
                     line.starts_with("syntax_contract_fingerprint=") -> String.append("syntax_contract_fingerprint=", fingerprint);
-                    true -> line
+                    _ -> line
                 };
             [normalized | normalize_phase_lines(rest, fingerprint)]
     }.

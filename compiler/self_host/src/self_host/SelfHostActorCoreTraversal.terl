@@ -111,7 +111,7 @@ record_ordinal(
             if {
                 ordinal < 0 -> Err("typed Core IR has a negative continuation ordinal");
                 contains_int(ordinal, state.continuation_ordinals) -> Err("typed Core IR repeats a continuation ordinal");
-                true -> Ok(
+                _ -> Ok(
                     ActorTraversalState(
                         state.observations,
                         state.next_native_call_index,
@@ -137,7 +137,7 @@ dynamic_evidence_named(
         [value | rest] ->
             if {
                 value.result_name != result_name -> dynamic_evidence_named(result_name, rest, found);
-                true -> case found {
+                _ -> case found {
                     None -> dynamic_evidence_named(result_name, rest, Some(value));
                     Some(_) -> Err("call-value has ambiguous typed dynamic-call evidence")
                 }
@@ -154,7 +154,7 @@ validated_dynamic_evidence(
             None -> Err("suspending call-value has no continuation profile");
             Some(_) -> Ok(value)
         };
-        true -> case value.profile {
+        _ -> case value.profile {
             None -> Ok(value);
             Some(_) -> Err("non-suspending call-value cannot carry a continuation profile")
         }
@@ -258,7 +258,7 @@ call_instruction(
                             state,
                         )
                 };
-                true -> observation(function, block, instruction, result_name, target, None, state)
+                _ -> observation(function, block, instruction, result_name, target, None, state)
             }
     }.
 
@@ -336,7 +336,7 @@ unused_dynamic_evidence(
             if {
                 value.result_name == "" -> Err("dynamic-call evidence has no result name");
                 !contains_string(value.result_name, used) -> Err("dynamic-call evidence does not belong to call-value");
-                true -> unused_dynamic_evidence(rest, used)
+                _ -> unused_dynamic_evidence(rest, used)
             }
     }.
 
@@ -352,7 +352,7 @@ pub function(
         value.module_name == "" -> Err("actor Core IR traversal has no module name");
         value.name == "" -> Err("actor Core IR traversal has no function name");
         value.arity < 0 -> Err("actor Core IR traversal has a negative function arity");
-        true -> case visit_blocks(value, value.blocks, dynamic_values, ActorTraversalState([], 0, [], [])) {
+        _ -> case visit_blocks(value, value.blocks, dynamic_values, ActorTraversalState([], 0, [], [])) {
             Err(reason) -> Err(reason);
             Ok(state) ->
                 case unused_dynamic_evidence(dynamic_values, state.used_dynamic_results) {

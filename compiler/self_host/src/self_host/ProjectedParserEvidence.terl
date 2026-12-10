@@ -18,7 +18,7 @@ row(value: ProjectedSurfaceDeclaration): String ->
             "\t",
             if {
                 value.is_public -> "public";
-                true -> "private"
+                _ -> "private"
             },
             "\t",
             Int.to_string(value.span.start_byte),
@@ -54,7 +54,7 @@ pub document(value: ProjectedSurfaceModule): String ->
                 "\nvalid\t",
                 if {
                     value.valid -> "true";
-                    true -> "false"
+                    _ -> "false"
                 },
                 "\nmessage_bytes\t",
                 Int.to_string(String.byte_size(value.message)),

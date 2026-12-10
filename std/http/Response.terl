@@ -406,7 +406,7 @@ pub (mut response: Response) header(name: String, value: String): Unit ->
     let defaults =
         if {
             name.lowercase() == "cache-control" -> without_cache_default(response.#default_headers);
-            true -> response.#default_headers
+            _ -> response.#default_headers
         };
     update(response, response.#status, defaults, response.#headers.concat([{name, value}])).
 

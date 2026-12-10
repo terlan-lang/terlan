@@ -51,7 +51,7 @@ pattern_fields(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(field) <- rows.at(index);
             Ok(value) <- field.get("value")
         } else {
@@ -73,7 +73,7 @@ patterns(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(value) <- rows.at(index)
         } else {
             _ -> false
@@ -146,7 +146,7 @@ walk_array(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(value) <- rows.at(index)
         } else {
             _ -> false
@@ -179,7 +179,7 @@ let visited =
             _ -> false
         };
         key == "span" -> true;
-        true -> walk(output, context, origin, child_path, field)
+        _ -> walk(output, context, origin, child_path, field)
     };
 visited and walk_object(output, context, origin, path, value, rest))
     }.
@@ -197,7 +197,7 @@ walk(mut output: Json, context: Context, origin: Json, path: String, value: Json
 materialize(mut output: Json, context: Context, rows: Json, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index);
             Ok(origin) <- row.get("origin");
             Ok(value) <- row.get("value");
@@ -233,7 +233,7 @@ collect_declaration(
 ): Bool ->
     if {
         DeclarationEntities.kind(payload) == "" -> true;
-        true -> let raw = Json.array();
+        _ -> let raw = Json.array();
         let context =
             Context(
                 snapshot = snapshot,
@@ -254,7 +254,7 @@ collect_declaration(
         };
         if {
             count == 0 -> true;
-            true -> when {
+            _ -> when {
                 Ok(owner) <- DeclarationEntities.identity(artifact, module_name, payload)
             } else {
                 _ -> false
@@ -286,7 +286,7 @@ declarations(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index);
             Ok(payload) <- row.get("payload")
         } else {

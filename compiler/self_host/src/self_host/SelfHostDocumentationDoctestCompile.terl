@@ -25,10 +25,10 @@ admit_blocks(blocks: List[String], count: Int): DoctestAdmission ->
             let lexed = CanonicalLexer.lex(source);
             if {
                 not List.is_empty(lexed.errors) -> DoctestAdmission(false, count, "documentation example has lexical errors");
-                true -> let frontend = ProjectedFrontend.compile(source, lexed.tokens);
+                _ -> let frontend = ProjectedFrontend.compile(source, lexed.tokens);
                 if {
                     not frontend.surface.valid -> DoctestAdmission(false, count, "documentation example has syntax errors");
-                    true -> admit_blocks(rest, count + 1)
+                    _ -> admit_blocks(rest, count + 1)
                 }
             }
     }.
@@ -39,5 +39,5 @@ admit_blocks(blocks: List[String], count: Int): DoctestAdmission ->
 pub admit(extraction: DoctestExtraction): DoctestAdmission ->
     if {
         not extraction.valid -> DoctestAdmission(false, 0, extraction.message);
-        true -> admit_blocks(extraction.blocks, 0)
+        _ -> admit_blocks(extraction.blocks, 0)
     }.

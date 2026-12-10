@@ -60,13 +60,13 @@ normalize_line(line: String, in_doc_block: Bool): LineNormalization ->
                         after_marker == ""
                             or String.starts_with(after_marker, " ")
                             or String.starts_with(after_marker, "\t") -> LineNormalization(text = line, in_doc_block = active, malformed = false);
-                        true -> LineNormalization(
+                        _ -> LineNormalization(
                             text = String.append(indent, String.append("* ", after_marker)),
                             in_doc_block = active,
                             malformed = true,
                         )
                     };
-                    true -> LineNormalization(text = line, in_doc_block = active, malformed = false)
+                    _ -> LineNormalization(text = line, in_doc_block = active, malformed = false)
                 };
             _ -> LineNormalization(text = line, in_doc_block = active, malformed = false)
         };
@@ -96,7 +96,7 @@ formatted_pages(root: String, offset: Int): Bool ->
             let formatted = files_are_formatted(files);
             if {
                 formatted -> formatted_pages(root, offset + files.length());
-                true -> false
+                _ -> false
             };
         _ -> false
     }.
@@ -165,7 +165,7 @@ fix_pages(root: String, offset: Int): Bool ->
             let fixed = fix_files(files);
             if {
                 fixed -> fix_pages(root, offset + files.length());
-                true -> false
+                _ -> false
             };
         _ -> false
     }.
@@ -176,7 +176,7 @@ fix_files(files: List[TextFile]): Bool ->
         [file | rest] ->
             if {
                 source_is_formatted(file.contents) -> fix_files(rest);
-                true -> let normalized = normalize_source(file.contents);
+                _ -> let normalized = normalize_source(file.contents);
                 case write_text(file.path, normalized) {
                     Ok(Unit) -> fix_files(rest);
                     _ -> false
@@ -237,11 +237,11 @@ pub main(): Unit ->
         Some("--fix") ->
             if {
                 fix_repository(".") -> println("[stdlib-doc-format] documentation markers normalized");
-                true -> println("[stdlib-doc-format] normalization failed")
+                _ -> println("[stdlib-doc-format] normalization failed")
             };
         _ ->
             if {
                 repository_is_formatted(".") -> println("[stdlib-doc-format] std documentation block spacing is canonical");
-                true -> println("[stdlib-doc-format] failures")
+                _ -> println("[stdlib-doc-format] failures")
             }
     }.

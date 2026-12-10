@@ -28,7 +28,7 @@ pub run(program: String, arguments: List[String], timeout: Int): Result[String, 
         Ok(output) ->
             if {
                 output.status == 0 -> Ok(String.trim(output.stdout));
-                true -> Err(String.concat([program, " failed: ", output.stderr, "\n", output.stdout]))
+                _ -> Err(String.concat([program, " failed: ", output.stderr, "\n", output.stdout]))
             }
     }.
 
@@ -43,7 +43,7 @@ retryable(
         Err(reason) ->
             if {
                 attempts <= 1 -> Err(reason);
-                true -> case run("sleep", ["5"], 10_000) {
+                _ -> case run("sleep", ["5"], 10_000) {
                     Err(_sleep_reason) -> Err(reason);
                     Ok(_slept) -> retryable(program, arguments, timeout, attempts - 1)
                 }

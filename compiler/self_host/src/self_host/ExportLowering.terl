@@ -14,14 +14,14 @@ import std.core.{Bool, Int, String}.
 parse_arity(value: String, slash: Int): Option[Int] ->
     if {
         slash > 0 -> Int.from_string(String.trim(value.utf8_slice(slash + 1, value.byte_size() - slash - 1)));
-        true -> None
+        _ -> None
     }.
 
 @pure
 item_with_arity(value: String, slash: Int, count: Int): ExportItemSyntax ->
     if {
         count >= 0 -> ExportItemSyntax(true, String.trim(value.utf8_slice(0, slash)), count, "");
-        true -> ExportItemSyntax(
+        _ -> ExportItemSyntax(
             false,
             String.trim(value.utf8_slice(0, slash)),
             count,
@@ -68,7 +68,7 @@ first_error(values: List[ExportItemSyntax]): String ->
         [value | rest] ->
             if {
                 value.valid -> first_error(rest);
-                true -> value.message
+                _ -> value.message
             }
     }.
 
@@ -77,35 +77,35 @@ export_body(text: String, body_valid: Bool): String ->
     if {
         text == "export {}." -> "";
         body_valid -> text.utf8_slice(7, text.byte_size() - 8);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 export_items(body: String, body_valid: Bool): List[ExportItemSyntax] ->
     if {
         body_valid -> items_at(drop_terminal_empty(Delimited.split_top_level(body, 44)));
-        true -> List[ExportItemSyntax]()
+        _ -> List[ExportItemSyntax]()
     }.
 
 @pure
 export_message_after_body(items: List[ExportItemSyntax]): String ->
     if {
         not all_valid(items) -> first_error(items);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 export_message_after_supported(body_valid: Bool, items: List[ExportItemSyntax]): String ->
     if {
         not body_valid -> "export body is incomplete";
-        true -> export_message_after_body(items)
+        _ -> export_message_after_body(items)
     }.
 
 @pure
 export_message(supported: Bool, body_valid: Bool, items: List[ExportItemSyntax]): String ->
     if {
         not supported -> "declaration is not an export";
-        true -> export_message_after_supported(body_valid, items)
+        _ -> export_message_after_supported(body_valid, items)
     }.
 
 /**

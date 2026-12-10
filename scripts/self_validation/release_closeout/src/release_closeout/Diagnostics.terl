@@ -43,7 +43,7 @@ diagnostic_file(candidate: Candidate, value: DiagnosticCase): String ->
             _ -> ""
         };
         root;
-        true -> let path = Support.child(candidate.workspace, String.concat([value.label, ".terl"]));
+        _ -> let path = Support.child(candidate.workspace, String.concat([value.label, ".terl"]));
         case File.write_text(path, value.source) {
             Ok(Unit) -> path;
             Err(_reason) -> ""
@@ -113,7 +113,7 @@ diagnostic_row(value: DiagnosticEvidence, root: String, temporary: String): Json
             Json.string(
                 if {
                     value.valid -> "pass";
-                    true -> "fail"
+                    _ -> "fail"
                 },
             ),
         ).
@@ -177,7 +177,7 @@ pub diagnostic_catalog(root: String): Bool ->
                         Json.string(
                             if {
                                 passed -> "pass";
-                                true -> "fail"
+                                _ -> "fail"
                             },
                         ),
                     )
@@ -203,7 +203,7 @@ pub diagnostic_catalog(root: String): Bool ->
                         Json.string(
                             if {
                                 cleaned -> "pass";
-                                true -> "fail"
+                                _ -> "fail"
                             },
                         ),
                     );
@@ -211,7 +211,7 @@ pub diagnostic_catalog(root: String): Bool ->
             if {
                 passed and written -> let _printed = println("release diagnostic catalog passed");
                 true;
-                true -> false
+                _ -> false
             }
     }.
 
@@ -243,7 +243,7 @@ change_fields_valid(
 rows_valid(root: String, changes: Json, index: Int, count: Int, surfaces: List[String]): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(change) <- changes.at(index);
             Ok(fields) <-
                 change
@@ -284,7 +284,7 @@ pub previous_release(lines: List[String], version: String, found: Bool): String 
             if {
                 line == "## " + version -> previous_release(rest, version, true);
                 found and line.starts_with("## ") -> String.trim(line.replace("## ", ""));
-                true -> previous_release(rest, version, found)
+                _ -> previous_release(rest, version, found)
             }
     }.
 
@@ -350,7 +350,7 @@ pub compatibility_baseline(root: String): Bool ->
                         Json.string(
                             if {
                                 passed -> "pass";
-                                true -> "fail"
+                                _ -> "fail"
                             },
                         ),
                     )
@@ -372,7 +372,7 @@ pub compatibility_baseline(root: String): Bool ->
             if {
                 passed and written -> let _printed = println("release compatibility baseline passed");
                 true;
-                true -> false
+                _ -> false
             }
     }.
 
@@ -476,7 +476,7 @@ pub release_notes(root: String): Bool ->
                         Json.string(
                             if {
                                 passed -> "pass";
-                                true -> "fail"
+                                _ -> "fail"
                             },
                         ),
                     )
@@ -509,6 +509,6 @@ pub release_notes(root: String): Bool ->
             if {
                 passed and written -> let _printed = println("release notes accuracy passed");
                 true;
-                true -> false
+                _ -> false
             }
     }.

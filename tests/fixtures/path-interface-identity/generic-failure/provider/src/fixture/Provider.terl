@@ -68,7 +68,7 @@ pub (model: ImportedModel) observe(
     if {
         input.outcome == 0 -> Err(ConfigMismatch());
         input.outcome == 1 -> Err(DetailedFailure(42));
-        true -> Ok(AggregateTransition {
+        _ -> Ok(AggregateTransition {
             previous: state,
             current: ImportedState {config: state.config, value: state.value + 1},
             observation: ImportedObservation {value: input.value},

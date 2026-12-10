@@ -23,7 +23,7 @@ required_reports(): List[{String, String}] ->
 child(parent: String, relative: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.concat([parent, "/", relative])
+        _ -> String.concat([parent, "/", relative])
     }.
 
 text(root: String, relative: String): String ->
@@ -40,7 +40,7 @@ sealed_report(rows: List[RequiredFieldRow], path: String, digest: String, found:
                 [entry, actual] ->
                     if {
                         entry == path -> not found and actual == digest and sealed_report(rest, path, digest, true);
-                        true -> sealed_report(rest, path, digest, found)
+                        _ -> sealed_report(rest, path, digest, found)
                     };
                 _ -> false
             }
@@ -85,7 +85,7 @@ archive_row(rows: List[RequiredFieldRow], expected: String): {String, String} ->
                 [path, digest] ->
                     if {
                         path == expected -> {path, digest};
-                        true -> archive_row(rest, expected)
+                        _ -> archive_row(rest, expected)
                     };
                 _ -> archive_row(rest, expected)
             }
@@ -103,7 +103,7 @@ candidate_archive(root: String, candidate: Json): {String, String} ->
 let suffix =
     if {
         os == "windows" -> ".zip";
-        true -> ".tar.gz"
+        _ -> ".tar.gz"
     };
 let expected = String.concat(["dist/terlc-", os, "-", string_field(metadata, "arch"), suffix]);
 archive_row(rows, expected)).
@@ -141,7 +141,7 @@ archive_hash_holds(root: String, path: String, digest: String): Bool ->
     let raw =
         if {
             String.starts_with(digest, "sha256:") -> digest.utf8_slice(7, digest.byte_size() - 7);
-            true -> digest
+            _ -> digest
         };
     case Hash.sha256_file(child(root, path)) {
         Ok(actual) -> actual == raw;
@@ -199,7 +199,7 @@ case candidate_archive(root, candidate) {
                 "a required release report is missing, stale, failing, or not uniquely sealed",
             );
             not archive_hash_holds(root, archive, digest) -> failure("hash", "archive hash does not match the sealed candidate");
-            true -> write_report(root, candidate, archive, digest)
+            _ -> write_report(root, candidate, archive, digest)
         }
 }).
 

@@ -43,49 +43,49 @@ is_close(text: String): Bool ->
 expected_close(text: String): String ->
     if {
         text == "(" -> ")";
-        true -> expected_non_round_close(text)
+        _ -> expected_non_round_close(text)
     }.
 
 @pure
 expected_non_round_close(text: String): String ->
     if {
         text == "[" -> "]";
-        true -> expected_brace_close(text)
+        _ -> expected_brace_close(text)
     }.
 
 @pure
 expected_brace_close(text: String): String ->
     if {
         text == "{" -> "}";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 pub adjust_depth(text: String, opening: String, closing: String, depth: Int): Int ->
     if {
         text == opening -> depth + 1;
-        true -> reduce_depth(text, closing, depth)
+        _ -> reduce_depth(text, closing, depth)
     }.
 
 @pure
 reduce_depth(text: String, closing: String, depth: Int): Int ->
     if {
         text == closing -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 @pure
 adjust_group_depth(text: String, depth: Int): Int ->
     if {
         is_open(text) -> depth + 1;
-        true -> reduce_group_depth(text, depth)
+        _ -> reduce_group_depth(text, depth)
     }.
 
 @pure
 reduce_group_depth(text: String, depth: Int): Int ->
     if {
         is_close(text) -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 @pure
@@ -121,14 +121,14 @@ pub precedence(text: String): Int ->
 logical_or_precedence(text: String): Int ->
     if {
         text == "or" -> 3;
-        true -> logical_and_precedence(text)
+        _ -> logical_and_precedence(text)
     }.
 
 @pure
 logical_and_precedence(text: String): Int ->
     if {
         text == "and" -> 4;
-        true -> comparison_precedence(text)
+        _ -> comparison_precedence(text)
     }.
 
 @pure
@@ -141,21 +141,21 @@ comparison_precedence(text: String): Int ->
             or text == "<="
             or text == ">="
             or text == "in" -> 5;
-        true -> additive_precedence(text)
+        _ -> additive_precedence(text)
     }.
 
 @pure
 additive_precedence(text: String): Int ->
     if {
         text == "+" or text == "-" or text == ".." -> 6;
-        true -> multiplicative_precedence(text)
+        _ -> multiplicative_precedence(text)
     }.
 
 @pure
 multiplicative_precedence(text: String): Int ->
     if {
         text == "*" or text == "/" or text == "div" or text == "rem" -> 7;
-        true -> -1
+        _ -> -1
     }.
 
 @pure
@@ -172,56 +172,56 @@ pub leaf(token: ProjectedCanonicalToken): ProjectedExpressionNode ->
 leaf_kind(token: ProjectedCanonicalToken): String ->
     if {
         token.terminal == "expression-raw-macro" and String.starts_with(token.text, "html") -> "html-raw-block";
-        true -> leaf_raw_kind(token)
+        _ -> leaf_raw_kind(token)
     }.
 
 @pure
 leaf_raw_kind(token: ProjectedCanonicalToken): String ->
     if {
         token.terminal == "expression-raw-macro" -> "raw-macro";
-        true -> leaf_variable_kind(token)
+        _ -> leaf_variable_kind(token)
     }.
 
 @pure
 leaf_variable_kind(token: ProjectedCanonicalToken): String ->
     if {
         token.terminal == "atom" or token.terminal == "var" -> "identifier";
-        true -> leaf_constructor_kind(token)
+        _ -> leaf_constructor_kind(token)
     }.
 
 @pure
 leaf_constructor_kind(token: ProjectedCanonicalToken): String ->
     if {
         token.terminal == "upper-ident" -> "constructor";
-        true -> leaf_int_kind(token)
+        _ -> leaf_int_kind(token)
     }.
 
 @pure
 leaf_int_kind(token: ProjectedCanonicalToken): String ->
     if {
         token.terminal == "int" -> "integer";
-        true -> leaf_float_kind(token)
+        _ -> leaf_float_kind(token)
     }.
 
 @pure
 leaf_float_kind(token: ProjectedCanonicalToken): String ->
     if {
         token.terminal == "float" -> "float";
-        true -> leaf_string_kind(token)
+        _ -> leaf_string_kind(token)
     }.
 
 @pure
 leaf_string_kind(token: ProjectedCanonicalToken): String ->
     if {
         token.terminal == "string" -> "string";
-        true -> leaf_atom_kind(token)
+        _ -> leaf_atom_kind(token)
     }.
 
 @pure
 leaf_atom_kind(token: ProjectedCanonicalToken): String ->
     if {
         token.terminal == "atom" -> "atom";
-        true -> "primary"
+        _ -> "primary"
     }.
 
 @pure
@@ -352,12 +352,12 @@ pub has_top_level(values: List[ProjectedCanonicalToken], separator: String): Boo
 pub node_list_message(valid: Bool, failure: String, success: String): String ->
     if {
         valid -> success;
-        true -> failure
+        _ -> failure
     }.
 
 @pure
 pub empty_clause_message(output: List[ProjectedExpressionNode], message: String): String ->
     if {
         output == [] -> message;
-        true -> ""
+        _ -> ""
     }.

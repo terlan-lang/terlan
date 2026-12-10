@@ -69,7 +69,7 @@ validated_target(
         module_name == "" -> Err("actor dynamic target has no module name");
         function_name == "" -> Err("actor dynamic target has no function name");
         arity < 0 -> Err("actor dynamic target has a negative arity");
-        true -> Ok(ActorCallableIdentity(module_name, function_name, arity))
+        _ -> Ok(ActorCallableIdentity(module_name, function_name, arity))
     }.
 
 @pure
@@ -96,7 +96,7 @@ targets_at(
 ): Result[List[ActorCallableIdentity], String] ->
     if {
         index == length -> Ok(output);
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Err(_) -> Err("actor dynamic target index is unavailable");
             Ok(item) ->
                 case target(item) {
@@ -104,7 +104,7 @@ targets_at(
                     Ok(decoded) ->
                         if {
                             target_present(decoded, output) -> Err("actor dynamic call contains a duplicate target");
-                            true -> targets_at(value, index + 1, length, [decoded | output])
+                            _ -> targets_at(value, index + 1, length, [decoded | output])
                         }
                 }
         }
@@ -141,7 +141,7 @@ validated_dynamic_call(
     if {
         result_name == "" -> Err("actor dynamic call has no result name");
         arity < 0 -> Err("actor dynamic call has a negative arity");
-        true -> Ok(ActorDynamicCallEvidence(result_name, arity, decoded_targets, false, None))
+        _ -> Ok(ActorDynamicCallEvidence(result_name, arity, decoded_targets, false, None))
     }.
 
 @pure
@@ -184,7 +184,7 @@ calls_at(
 ): Result[List[ActorDynamicCallEvidence], String] ->
     if {
         index == length -> Ok(output);
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Err(_) -> Err("actor dynamic call index is unavailable");
             Ok(item) ->
                 case dynamic_call(item) {
@@ -192,7 +192,7 @@ calls_at(
                     Ok(decoded) ->
                         if {
                             call_present(decoded, output) -> Err("actor function evidence contains a duplicate result name");
-                            true -> calls_at(value, index + 1, length, [decoded | output])
+                            _ -> calls_at(value, index + 1, length, [decoded | output])
                         }
                 }
         }
@@ -231,7 +231,7 @@ validated_function_evidence(
         module_name == "" -> Err("actor function evidence has no module name");
         function_name == "" -> Err("actor function evidence has no function name");
         arity < 0 -> Err("actor function evidence has a negative arity");
-        true -> Ok(ActorFunctionCompileEvidence(module_name, function_name, arity, decoded_calls))
+        _ -> Ok(ActorFunctionCompileEvidence(module_name, function_name, arity, decoded_calls))
     }.
 
 @pure
@@ -288,7 +288,7 @@ functions_at(
 ): Result[List[ActorFunctionCompileEvidence], String] ->
     if {
         index == length -> Ok(output);
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Err(_) -> Err("actor function evidence index is unavailable");
             Ok(item) ->
                 case function_evidence(item) {
@@ -296,7 +296,7 @@ functions_at(
                     Ok(decoded) ->
                         if {
                             function_present(decoded, output) -> Err("actor dynamic evidence contains a duplicate function identity");
-                            true -> functions_at(value, index + 1, length, [decoded | output])
+                            _ -> functions_at(value, index + 1, length, [decoded | output])
                         }
                 }
         }
@@ -324,7 +324,7 @@ pub decode(text: String): Result[List[ActorFunctionCompileEvidence], String] ->
                 Ok(schema) ->
                     if {
                         schema != "terlan.self-host.actor-dynamic-evidence/v1" -> Err("unsupported actor dynamic evidence schema");
-                        true -> case field(value, "functions") {
+                        _ -> case field(value, "functions") {
                             Err(reason) -> Err(reason);
                             Ok(function_values) ->
                                 case function_values.length() {
@@ -370,7 +370,7 @@ merge(
         [value | rest] ->
             if {
                 function_present(value, left) -> Err("actor dynamic evidence manifests duplicate a function identity");
-                true -> merge([value | left], rest)
+                _ -> merge([value | left], rest)
             }
     }.
 

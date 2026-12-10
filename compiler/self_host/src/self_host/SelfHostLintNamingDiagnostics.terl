@@ -55,7 +55,7 @@ position_at(source: String, target: Int, offset: Int, line: Int, column: Int): S
         offset >= target or offset >= String.byte_size(source) -> SourcePosition(line, column);
         String.utf8_byte_at(source, offset) == 10 ->
             position_at(source, target, offset + 1, line + 1, 1);
-        true -> position_at(source, target, offset + 1, line, column + 1)
+        _ -> position_at(source, target, offset + 1, line, column + 1)
     }.
 
 diagnostic(
@@ -109,7 +109,7 @@ function_diagnostics(
                         "naming.function-snake-case",
                         "function and method names should use lower_snake_case",
                     ) | remaining];
-                true -> remaining
+                _ -> remaining
             }
     }.
 
@@ -133,7 +133,7 @@ type_diagnostics(
                         "naming.type-upper-camel",
                         "type, struct, trait, and constructor names should use UpperCamelCase",
                     ) | remaining];
-                true -> remaining
+                _ -> remaining
             }
     }.
 
@@ -150,7 +150,7 @@ constructor SeenDeclaration {
 seen_name(key: String, seen: List[SeenDeclaration]): String ->
     case seen {
         [] -> "";
-        [value | rest] -> if { value.key == key -> value.name; true -> seen_name(key, rest) }
+        [value | rest] -> if { value.key == key -> value.name; _ -> seen_name(key, rest) }
     }.
 
 collision_diagnostics_at(
@@ -165,7 +165,7 @@ collision_diagnostics_at(
             if {
                 not declaration_kind(subject.kind) ->
                     collision_diagnostics_at(source, path, rest, seen);
-                true ->
+                _ ->
                     let key = SelfHostLintNaming.collision_key(subject.name);
                     let previous = seen_name(key, seen);
                     let updated = [SeenDeclaration(key, subject.name) | seen];
@@ -180,7 +180,7 @@ collision_diagnostics_at(
                                 "naming.case-underscore-collision",
                                 "declaration names should not differ only by case or underscores",
                             ) | remaining];
-                        true -> remaining
+                        _ -> remaining
                     }
             }
     }.
@@ -205,7 +205,7 @@ binding_diagnostics(
                         "naming.binding-snake-case",
                         "value bindings should use lower_snake_case",
                     ) | remaining];
-                true -> remaining
+                _ -> remaining
             }
     }.
 

@@ -156,7 +156,7 @@ valid_paths(values: List[BackendWorkerJob]): Bool ->
 take_jobs(values: List[BackendWorkerJob], remaining: Int): List[BackendWorkerJob] ->
     if {
         remaining <= 0 -> List[BackendWorkerJob]();
-        true -> case values {
+        _ -> case values {
             [] -> List[BackendWorkerJob]();
             [value | rest] -> [value | take_jobs(rest, remaining - 1)]
         }
@@ -166,7 +166,7 @@ take_jobs(values: List[BackendWorkerJob], remaining: Int): List[BackendWorkerJob
 drop_jobs(values: List[BackendWorkerJob], remaining: Int): List[BackendWorkerJob] ->
     if {
         remaining <= 0 -> values;
-        true -> case values {
+        _ -> case values {
             [] -> List[BackendWorkerJob]();
             [_ | rest] -> drop_jobs(rest, remaining - 1)
         }
@@ -201,7 +201,7 @@ pub plan(values: List[BackendWorkerJob], worker_limit: Int): Result[List[WorkerB
         not valid_paths(values) -> Err("backend worker job contains an empty or aliased path");
         has_duplicate(job_identities) -> Err("backend worker jobs contain duplicate identities");
         has_duplicate(all_output_paths) -> Err("backend worker jobs contain aliased artifact or diagnostic outputs");
-        true -> Ok(batches(values, worker_limit, 0))
+        _ -> Ok(batches(values, worker_limit, 0))
     }.
 
 @pure
@@ -211,7 +211,7 @@ job(identity: String, values: List[BackendWorkerJob]): Option[BackendWorkerJob] 
         [value | rest] ->
             if {
                 value.identity == identity -> Some(value);
-                true -> job(identity, rest)
+                _ -> job(identity, rest)
             }
     }.
 
@@ -229,7 +229,7 @@ remove_active(identity: String, values: List[ActiveBackendWorker]): List[ActiveB
         [value | rest] ->
             if {
                 value.identity == identity -> rest;
-                true -> [value | remove_active(identity, rest)]
+                _ -> [value | remove_active(identity, rest)]
             }
     }.
 
@@ -299,7 +299,7 @@ run_state(
 ): Bool ->
     if {
         SelfHostWorkerOrchestrator.finished(state) -> SelfHostWorkerOrchestrator.succeeded(state);
-        true -> case SelfHostWorkerOrchestrator.dispatch(state) {
+        _ -> case SelfHostWorkerOrchestrator.dispatch(state) {
             Err(_) -> false;
             Ok(dispatched) ->
                 let reply_to = Process.current[BackendWorkerReply]();
@@ -331,7 +331,7 @@ collect_reply(
     if {
         not active_contains(reply.identity, active) -> let _cancelled = cancel_active(active);
         false;
-        true -> case SelfHostWorkerOrchestrator.complete(state, reply.identity, reply.success) {
+        _ -> case SelfHostWorkerOrchestrator.complete(state, reply.identity, reply.success) {
             Err(_) ->
                 let _cancelled = cancel_active(active);
                 false;
@@ -339,7 +339,7 @@ collect_reply(
                 if {
                     not reply.success -> let _cancelled = cancel_active(remove_active(reply.identity, active));
                     false;
-                    true -> collect_batch(next, remove_active(reply.identity, active), jobs, catalog)
+                    _ -> collect_batch(next, remove_active(reply.identity, active), jobs, catalog)
                 }
         }
     }.
@@ -360,7 +360,7 @@ run_valid(values: List[BackendWorkerJob], catalog: InterfaceCatalog, worker_limi
 pub run(values: List[BackendWorkerJob], catalog: InterfaceCatalog, worker_limit: Int): Bool ->
     if {
         not catalog.valid -> false;
-        true -> run_valid(values, catalog, worker_limit)
+        _ -> run_valid(values, catalog, worker_limit)
     }.
 
 /**

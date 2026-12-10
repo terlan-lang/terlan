@@ -167,7 +167,7 @@ callable_parameter_declaration(
     let name = parameter_name(value);
     if {
         name == "" or annotation.kind != "function-type" -> List[CallableDeclaration]();
-        true -> [
+        _ -> [
             CallableDeclaration(
                 module_name = "",
                 name = name,
@@ -273,11 +273,11 @@ converge_callable_resolution_at(
 ): CallableTypeConvergence ->
     if {
         remaining <= 0 -> CallableTypeConvergence {callables: callables, types: types};
-        true -> let refined = ProjectedCallableResolution.refine_with_types(callables, declarations, types.facts);
+        _ -> let refined = ProjectedCallableResolution.refine_with_types(callables, declarations, types.facts);
         let merged = merge_body_callable_types_fixed_plan(list_plan, types, refined);
         if {
             refined.uses == callables.uses and merged.facts == types.facts -> CallableTypeConvergence {callables: refined, types: merged};
-            true -> converge_callable_resolution_at(list_plan, declarations, refined, merged, remaining - 1)
+            _ -> converge_callable_resolution_at(list_plan, declarations, refined, merged, remaining - 1)
         }
     }.
 
@@ -361,7 +361,7 @@ converge_record_pattern_types_at(
     let _pass_reported = report_stage(profile, "local-semantic:final:record-pattern-pass");
     if {
         remaining <= 1 or merged.facts == types.facts -> merged;
-        true -> converge_record_pattern_types_at(
+        _ -> converge_record_pattern_types_at(
             frontend,
             pattern_plan,
             record_plan,
@@ -405,7 +405,7 @@ converge_record_pattern_types(
 report_stage(profile: Bool, stage: String): Unit ->
     if {
         profile -> println(stage);
-        true -> Unit
+        _ -> Unit
     }.
 
 analyze_frontend_without_map(
@@ -494,7 +494,7 @@ specialized_diagnostics(values: List[TypeConstraintDiagnostic]): List[TypeConstr
         [value | rest] ->
             if {
                 generic_constraint_diagnostic(value) -> specialized_diagnostics(rest);
-                true -> [value | specialized_diagnostics(rest)]
+                _ -> [value | specialized_diagnostics(rest)]
             }
     }.
 
@@ -511,7 +511,7 @@ without_provisional_callable_diagnostics(
         [value | rest] ->
             if {
                 provisional_callable_diagnostic(value) -> without_provisional_callable_diagnostics(rest);
-                true -> [value | without_provisional_callable_diagnostics(rest)]
+                _ -> [value | without_provisional_callable_diagnostics(rest)]
             }
     }.
 
@@ -559,7 +559,7 @@ analyze_frontend_profiled(
     let declarations =
         if {
             profile -> ProjectedCallableCatalog.build_profile(frontend.backend, imported_interfaces);
-            true -> ProjectedCallableCatalog.build(frontend.backend, imported_interfaces)
+            _ -> ProjectedCallableCatalog.build(frontend.backend, imported_interfaces)
         };
     let _callable_catalog_reported = report_stage(profile, "local-semantic:callable-catalog");
     let typed = TypedModuleLowering.lower(ProjectedDeclarationLowering.lower(frontend.surface));

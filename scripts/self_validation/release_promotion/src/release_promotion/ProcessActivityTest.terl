@@ -44,7 +44,7 @@ empty_result(observed: Json): Json ->
 child_json(child: Int): Json ->
     if {
         child < 0 -> Json.null();
-        true -> Json.int(child)
+        _ -> Json.int(child)
     }.
 
 started(attempt: String): Json ->

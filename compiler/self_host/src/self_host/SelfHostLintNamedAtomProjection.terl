@@ -54,7 +54,7 @@ node_uses(
     let nested = nodes_uses(value.children, source);
     if {
         value.kind != "atom-literal" -> nested;
-        true -> case SelfHostLintNamedAtom.atom_literal_name(
+        _ -> case SelfHostLintNamedAtom.atom_literal_name(
             source_slice(source, value.start_byte, value.end_byte),
         ) {
             Some(name) -> [AtomLiteralUse(name, value.start_byte, true) | nested];
@@ -96,7 +96,7 @@ pub types(value: ToolingDocument): List[NamedAtomType] ->
             value.frontend.signatures.types,
             value.source,
         );
-        true -> []
+        _ -> []
     }.
 
 /** Projects raw atom literals only from callable expression bodies. */
@@ -104,7 +104,7 @@ pub uses(value: ToolingDocument): List[AtomLiteralUse] ->
     if {
         value.valid and value.frontend.bodies.valid ->
             body_uses(value.frontend.bodies.values, value.source);
-        true -> []
+        _ -> []
     }.
 
 /** Runs TL0506 without native AST projection. */

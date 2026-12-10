@@ -95,7 +95,7 @@ pub call_identity(
         String.starts_with(callee.kind, "resolved-import-method:") -> [resolved_call_module(callee.kind, 23), callee.text];
         String.starts_with(callee.kind, "resolved-import-mut-method:") -> [resolved_call_module(callee.kind, 27), callee.text];
         callee.kind == "field" -> field_call_identity(callee, callee.children, facts, parameters);
-        true -> [callee.text]
+        _ -> [callee.text]
     }.
 
 resolved_call_module(kind: String, prefix_size: Int): String ->
@@ -111,7 +111,7 @@ field_call_identity(
         [base | _rest] ->
             if {
                 static_field_base(base) -> [base.text, callee.text];
-                true -> [receiver_module(base, facts, parameters), callee.text]
+                _ -> [receiver_module(base, facts, parameters), callee.text]
             };
         [] -> [callee.text]
     }.
@@ -119,7 +119,7 @@ field_call_identity(
 static_field_base(base: ProjectedExpressionNode): Bool ->
     if {
         base.text == "" -> false;
-        true -> let byte = base.text.utf8_byte_at(0);
+        _ -> let byte = base.text.utf8_byte_at(0);
         byte >= 65 and byte <= 90
     }.
 
@@ -127,7 +127,7 @@ type_base_at(value: String, index: Int): String ->
     if {
         index == value.byte_size() -> value;
         value.utf8_byte_at(index) == 91 -> value.utf8_slice(0, index);
-        true -> type_base_at(value, index + 1)
+        _ -> type_base_at(value, index + 1)
     }.
 
 type_module(value: String): String ->
@@ -139,7 +139,7 @@ type_module(value: String): String ->
         base == "String" -> "std.core.String";
         base == "Object" -> "std.core.Object";
         base == "Json" -> "std.data.Json";
-        true -> base
+        _ -> base
     }.
 
 receiver_module(
@@ -151,7 +151,7 @@ receiver_module(
         Some(value) ->
             if {
                 value == "Dynamic" -> dynamic_receiver_module(receiver);
-                true -> type_module(value)
+                _ -> type_module(value)
             };
         None -> receiver.text
     }.
@@ -159,7 +159,7 @@ receiver_module(
 dynamic_receiver_module(receiver: ProjectedExpressionNode): String ->
     if {
         receiver.kind == "field" and receiver.text == "children" -> "std.collections.List";
-        true -> "Dynamic"
+        _ -> "Dynamic"
     }.
 
 pub call_opcode(callee: ProjectedExpressionNode, parameters: List[IrParameter]): String ->
@@ -171,7 +171,7 @@ pub call_opcode(callee: ProjectedExpressionNode, parameters: List[IrParameter]):
             or String.starts_with(callee.kind, "resolved-import-method:") -> "call-import";
         callee.kind == "field" -> "call-import";
         parameter_named(callee.text, parameters) -> "call-value";
-        true -> "call-local"
+        _ -> "call-local"
     }.
 
 @pure
@@ -206,7 +206,7 @@ pub call_operands(
 ): List[String] ->
     if {
         mutable_receiver_callee(callee) -> concat(identity, [mutable_receiver_place(callee) | concat(receiver, arguments)]);
-        true -> concat(identity, concat(receiver, arguments))
+        _ -> concat(identity, concat(receiver, arguments))
     }.
 
 pub resolved_method(callee: ProjectedExpressionNode): Bool ->
@@ -259,19 +259,19 @@ leaf_if_second_supported(
 pure_selection_condition(node: ProjectedExpressionNode): Bool ->
     if {
         leaf_selection_value(node) -> true;
-        true -> pure_selection_node(node)
+        _ -> pure_selection_node(node)
     }.
 
 pure_selection_node(node: ProjectedExpressionNode): Bool ->
     if {
         node.kind == "unary" or node.kind == "tuple-or-group" -> pure_selection_single_child(node.children);
-        true -> pure_selection_binary_node(node)
+        _ -> pure_selection_binary_node(node)
     }.
 
 pure_selection_binary_node(node: ProjectedExpressionNode): Bool ->
     if {
         node.kind == "binary" -> pure_selection_binary_children(node.children);
-        true -> false
+        _ -> false
     }.
 
 pure_selection_single_child(children: List[ProjectedExpressionNode]): Bool ->
@@ -370,7 +370,7 @@ pub record_source_type(source: ExpressionPlan, type_name: ProjectedExpressionNod
 pub record_field_name(value: String): String ->
     if {
         String.starts_with(value, "#") -> String.utf8_slice(value, 1, String.byte_size(value) - 1);
-        true -> value
+        _ -> value
     }.
 
 pub structural_expression(node: ProjectedExpressionNode): Bool ->
@@ -382,7 +382,7 @@ pub structural_expression(node: ProjectedExpressionNode): Bool ->
 pub expression_result(structural: Bool, results: List[String], node_id: Int): String ->
     if {
         structural -> last_string(results);
-        true -> register(node_id)
+        _ -> register(node_id)
     }.
 
 instruction_result_type(
@@ -395,7 +395,7 @@ instruction_result_type(
         [value | rest] ->
             if {
                 value.result == Some(result) -> instruction_result_type(result, rest, value.resolved_type);
-                true -> instruction_result_type(result, rest, current)
+                _ -> instruction_result_type(result, rest, current)
             }
     }.
 
@@ -433,7 +433,7 @@ pub expression_instructions(
 ): List[SemanticInstructionPlan] ->
     if {
         structural -> child_instructions;
-        true -> concat(
+        _ -> concat(
             child_instructions,
             [
                 SemanticInstructionPlan(

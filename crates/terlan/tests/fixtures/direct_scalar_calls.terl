@@ -8,7 +8,7 @@ pub add(x: Int, y: Int): Int ->
 pub branch_yield(flag: Bool): Int ->
     if {
         flag -> (Process.yield_now(); 41);
-        true -> 7
+        _ -> 7
     }.
 
 pub branch_yield_local(flag: Bool, value: Int): Int ->
@@ -16,7 +16,7 @@ pub branch_yield_local(flag: Bool, value: Int): Int ->
         flag -> let next = value + 1;
         Process.yield_now();
         next + 1;
-        true -> value
+        _ -> value
     }.
 
 pub yielded_add(value: Int): Int ->

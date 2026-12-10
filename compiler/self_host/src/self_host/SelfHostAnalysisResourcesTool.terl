@@ -20,7 +20,7 @@ pub write(
     let _removed = File.delete(output_path);
     if {
         not SelfHostAnalysisResources.within_limits(usage, limits) -> false;
-        true -> case File.write_text(
+        _ -> case File.write_text(
             output_path,
             SelfHostAnalysisResources.render(usage, limits),
         ) {

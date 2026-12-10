@@ -38,7 +38,7 @@ inner(source: String): String ->
 starts_digit(source: String): Bool ->
     if {
         source == "" -> false;
-        true -> let byte = source.utf8_byte_at(0);
+        _ -> let byte = source.utf8_byte_at(0);
         byte >= 48 and byte <= 57
     }.
 
@@ -46,14 +46,14 @@ starts_digit(source: String): Bool ->
 parts_after_collection(source: String, class: PatternClass): List[String] ->
     if {
         class == ListConsPattern -> Delimited.split_top_level(inner(source), 124);
-        true -> List[String]()
+        _ -> List[String]()
     }.
 
 @pure
 parts_for(source: String, class: PatternClass): List[String] ->
     if {
         class == TuplePattern or class == MapPattern or class == ListPattern -> drop_terminal_empty(Delimited.split_top_level(inner(source), 44));
-        true -> parts_after_collection(source, class)
+        _ -> parts_after_collection(source, class)
     }.
 
 @pure
@@ -63,7 +63,7 @@ classify_braced(source: String): PatternClass ->
         String.trim(contents) == "" -> MapPattern;
         Delimited.top_level_byte(contents, 58) >= 0 -> MapPattern;
         Delimited.top_level_byte(contents, 44) >= 0 -> TuplePattern;
-        true -> InvalidPattern
+        _ -> InvalidPattern
     }.
 
 @pure
@@ -71,91 +71,91 @@ classify_list(source: String): PatternClass ->
     let contents = inner(source);
     if {
         Delimited.top_level_byte(contents, 124) >= 0 -> ListConsPattern;
-        true -> ListPattern
+        _ -> ListPattern
     }.
 
 @pure
 classify_after_constructor(source: String): PatternClass ->
     if {
         String.contains(source, ".") -> QualifiedNamePattern;
-        true -> NamePattern
+        _ -> NamePattern
     }.
 
 @pure
 classify_after_integer(source: String): PatternClass ->
     if {
         String.contains(source, "(") -> ConstructorPattern;
-        true -> classify_after_constructor(source)
+        _ -> classify_after_constructor(source)
     }.
 
 @pure
 classify_after_float(source: String): PatternClass ->
     if {
         starts_digit(source) -> IntegerPattern;
-        true -> classify_after_integer(source)
+        _ -> classify_after_integer(source)
     }.
 
 @pure
 classify_after_typed_string(source: String): PatternClass ->
     if {
         starts_digit(source) and String.contains(source, ".") -> FloatPattern;
-        true -> classify_after_float(source)
+        _ -> classify_after_float(source)
     }.
 
 @pure
 classify_after_string(source: String): PatternClass ->
     if {
         String.contains(source, "[\"") -> TypedStringPattern;
-        true -> classify_after_typed_string(source)
+        _ -> classify_after_typed_string(source)
     }.
 
 @pure
 classify_after_grouped(source: String): PatternClass ->
     if {
         String.starts_with(source, "\"") or String.starts_with(source, "'") -> StringPattern;
-        true -> classify_after_string(source)
+        _ -> classify_after_string(source)
     }.
 
 @pure
 classify_after_braced(source: String): PatternClass ->
     if {
         String.starts_with(source, "(") -> GroupedPattern;
-        true -> classify_after_grouped(source)
+        _ -> classify_after_grouped(source)
     }.
 
 @pure
 classify_after_list(source: String): PatternClass ->
     if {
         String.starts_with(source, "{") -> classify_braced(source);
-        true -> classify_after_braced(source)
+        _ -> classify_after_braced(source)
     }.
 
 @pure
 classify_after_nominal(source: String): PatternClass ->
     if {
         String.starts_with(source, "[") -> classify_list(source);
-        true -> classify_after_list(source)
+        _ -> classify_after_list(source)
     }.
 
 @pure
 classify_after_binary(source: String): PatternClass ->
     if {
         not String.starts_with(source, "{") and String.contains(source, "{") -> NominalKeyedPattern;
-        true -> classify_after_nominal(source)
+        _ -> classify_after_nominal(source)
     }.
 
 @pure
 classify_after_wildcard(source: String): PatternClass ->
     if {
         String.contains(source, "]{") or String.contains(source, "] {") -> BinaryLayoutPattern;
-        true -> classify_after_binary(source)
+        _ -> classify_after_binary(source)
     }.
 
 @pure
 classify(source: String): PatternClass ->
     if {
         source == "_" -> WildcardPattern;
-        true -> classify_after_wildcard(source)
+        _ -> classify_after_wildcard(source)
     }.
 
 @pure
@@ -166,7 +166,7 @@ invalid(source: String, message: String): PatternParse ->
 has_invalid_map_fields(class: PatternClass, parts: List[String]): Bool ->
     if {
         class != MapPattern -> false;
-        true -> not all_map_fields(parts)
+        _ -> not all_map_fields(parts)
     }.
 
 @pure
@@ -178,7 +178,7 @@ parse_after_map_fields(
 ): PatternParse ->
     if {
         class == ListConsPattern and List.length(parts) != 2 -> invalid(source, "list-cons pattern requires one head and one tail");
-        true -> PatternParse(true, PatternSyntax(class, normalized, parts), "")
+        _ -> PatternParse(true, PatternSyntax(class, normalized, parts), "")
     }.
 
 @pure
@@ -190,7 +190,7 @@ parse_after_tuple(
 ): PatternParse ->
     if {
         has_invalid_map_fields(class, parts) -> invalid(source, "map pattern requires keyed fields");
-        true -> parse_after_map_fields(source, normalized, class, parts)
+        _ -> parse_after_map_fields(source, normalized, class, parts)
     }.
 
 @pure
@@ -202,7 +202,7 @@ parse_after_parts(
 ): PatternParse ->
     if {
         class == TuplePattern and List.length(parts) < 2 -> invalid(source, "tuple pattern requires at least two items");
-        true -> parse_after_tuple(source, normalized, class, parts)
+        _ -> parse_after_tuple(source, normalized, class, parts)
     }.
 
 @pure
@@ -214,7 +214,7 @@ parse_after_class(
 ): PatternParse ->
     if {
         not all_nonempty(parts) -> invalid(source, "pattern contains an empty component");
-        true -> parse_after_parts(source, normalized, class, parts)
+        _ -> parse_after_parts(source, normalized, class, parts)
     }.
 
 @pure
@@ -226,7 +226,7 @@ parse_after_balance(
 ): PatternParse ->
     if {
         class == InvalidPattern -> invalid(source, "braced pattern must be a tuple or keyed map");
-        true -> parse_after_class(source, normalized, class, parts)
+        _ -> parse_after_class(source, normalized, class, parts)
     }.
 
 @pure
@@ -238,7 +238,7 @@ parse_after_empty(
 ): PatternParse ->
     if {
         not Delimited.balanced(normalized) -> invalid(source, "pattern has unbalanced delimiters");
-        true -> parse_after_balance(source, normalized, class, parts)
+        _ -> parse_after_balance(source, normalized, class, parts)
     }.
 
 /**
@@ -251,5 +251,5 @@ pub parse(source: String): PatternParse ->
     let parts = parts_for(normalized, class);
     if {
         normalized == "" -> invalid(source, "pattern is empty");
-        true -> parse_after_empty(source, normalized, class, parts)
+        _ -> parse_after_empty(source, normalized, class, parts)
     }.

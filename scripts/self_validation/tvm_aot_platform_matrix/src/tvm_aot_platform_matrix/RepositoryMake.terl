@@ -16,7 +16,7 @@ child(root: String, relative: String): String ->
     if {
         root == "." -> relative;
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.concat([root, "/", relative])
+        _ -> String.concat([root, "/", relative])
     }.
 
 append_sources(source: String, files: List[TextFile]): String ->

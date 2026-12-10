@@ -33,7 +33,7 @@ matrix_rows(values: List[String], digest: String, rows: Json): Json ->
                         .put("path", Json.string("dist/terlc-linux-x86_64.tar.gz"))
                         .put("sha256", Json.string(digest))
                         .put("installed_smoke", Json.string("passed"));
-                    true -> Json.object().put("status", Json.string("skipped"))
+                    _ -> Json.object().put("status", Json.string("skipped"))
                 };
             matrix_rows(
                 rest,
@@ -269,7 +269,7 @@ let _printed =
     Console.println(
         if {
             valid and removed -> "release report admission passed: structural outcomes, seals and real consumers";
-            true -> "release report admission failed"
+            _ -> "release report admission failed"
         },
     );
 valid and removed)).

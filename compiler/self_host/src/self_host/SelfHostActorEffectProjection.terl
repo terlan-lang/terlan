@@ -45,7 +45,7 @@ seed_count(value: ActorCallableIdentity, seeds: List[ActorCallableSeed]): Int ->
         [current | rest] ->
             if {
                 same(value, current.identity) -> 1 + seed_count(value, rest);
-                true -> seed_count(value, rest)
+                _ -> seed_count(value, rest)
             }
     }.
 
@@ -105,7 +105,7 @@ append_unique(
         [current | rest] ->
             if {
                 same(value, current) -> values;
-                true -> [current | append_unique(value, rest)]
+                _ -> [current | append_unique(value, rest)]
             }
     }.
 
@@ -120,7 +120,7 @@ callees(
         [edge | rest] ->
             if {
                 same(identity, caller(edge)) -> callees(identity, rest, append_unique(callee(edge), output));
-                true -> callees(identity, rest, output)
+                _ -> callees(identity, rest, output)
             }
     }.
 
@@ -138,7 +138,7 @@ native_operation(identity: ActorCallableIdentity, functions: List[IrFunction]): 
         [value | rest] ->
             if {
                 not same(identity, function_identity(value)) -> native_operation(identity, rest);
-                true -> case value.native_symbol {
+                _ -> case value.native_symbol {
                     None -> false;
                     Some(_) -> true
                 }
@@ -179,5 +179,5 @@ pub project_module(
         not seeds_belong(seeds, functions) -> Err("actor effect projection has a seed outside the compiled module");
         not seeds_unique(seeds, seeds) -> Err("actor effect projection has duplicate callable seeds");
         not edge_callers_declared(edges, seeds) -> Err("actor effect projection has an undeclared call-edge owner");
-        true -> Ok(effects(seeds, edges, functions))
+        _ -> Ok(effects(seeds, edges, functions))
     }.

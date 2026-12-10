@@ -14,7 +14,7 @@ import std.system.Arguments.{count, get}.
 arguments_at(index: Int, total: Int, output: List[String]): List[String] ->
     if {
         index == total -> output;
-        true -> case get(index) {
+        _ -> case get(index) {
             None -> arguments_at(index + 1, total, output);
             Some(value) -> arguments_at(index + 1, total, [value | output])
         }

@@ -84,7 +84,7 @@ pub error(id: Json, code: Int, message: String): Json ->
             );
     if {
         id.is_null() -> response;
-        true -> response.put("id", id)
+        _ -> response.put("id", id)
     }.
 
 event(
@@ -139,7 +139,7 @@ valid_id(value: Json): Bool ->
             let numeric =
                 if {
                     encoded.starts_with("-") -> encoded.utf8_slice(1, encoded.byte_size() - 1);
-                    true -> encoded
+                    _ -> encoded
                 };
             numeric != "" and digits(numeric.characters())
     }.
@@ -149,7 +149,7 @@ readable_id(message: Json): Json ->
         Ok(id) ->
             if {
                 valid_id(id) -> id;
-                true -> Json.null()
+                _ -> Json.null()
             };
         _ -> Json.null()
     }.
@@ -197,12 +197,12 @@ initialize_result(session: Session): Json ->
     let _tools =
         if {
             session.tools -> capabilities.put("tools", Json.object());
-            true -> capabilities
+            _ -> capabilities
         };
     let _resources =
         if {
             session.resources -> capabilities.put("resources", Json.object());
-            true -> capabilities
+            _ -> capabilities
         };
     Json.object()
         .put("protocolVersion", Json.string(protocol_version()))
@@ -223,7 +223,7 @@ route(session: Session, id: Json, method: String, params: Json): Event ->
                 id,
                 reply(id, initialize_result(session)),
             );
-            true -> respond(session, id, error(id, -32_602, "Invalid initialize parameters."))
+            _ -> respond(session, id, error(id, -32_602, "Invalid initialize parameters."))
         };
         method == "initialize" -> respond(session, id, error(id, -32_600, "Connection has already been initialized."));
         session.phase != "ready" -> respond(
@@ -234,7 +234,7 @@ route(session: Session, id: Json, method: String, params: Json): Event ->
         session.tools and (method == "tools/list" or method == "tools/call") -> event(session, "dispatch", Json.null(), method, params, id);
         session.resources
             and (method == "resources/list" or method == "resources/templates/list" or method == "resources/read") -> event(session, "dispatch", Json.null(), method, params, id);
-        true -> respond(session, id, error(id, -32_601, "Method not found."))
+        _ -> respond(session, id, error(id, -32_601, "Method not found."))
     }.
 
 notification(session: Session, method: String, params: Json): Event ->
@@ -251,11 +251,11 @@ notification(session: Session, method: String, params: Json): Event ->
             Ok(id) ->
                 if {
                     valid_id(id) -> event(session, "notification", Json.null(), method, params, Json.null());
-                    true -> event(session, "ignore", Json.null(), method, params, Json.null())
+                    _ -> event(session, "ignore", Json.null(), method, params, Json.null())
                 };
             _ -> event(session, "ignore", Json.null(), method, params, Json.null())
         };
-        true -> event(session, "ignore", Json.null(), method, params, Json.null())
+        _ -> event(session, "ignore", Json.null(), method, params, Json.null())
     }.
 
 /**
@@ -267,13 +267,13 @@ pub (session: Session) handle(message: Json): Event ->
         not params_object(message) or text(message, "jsonrpc") != "2.0" -> let id = readable_id(message);
         respond(session, id, error(id, -32_600, "Invalid JSON-RPC message."));
         not has(message, "method") and (has(message, "result") or has(message, "error")) -> event(session, "response", Json.null(), "", message, Json.null());
-        true -> let method = text(message, "method");
+        _ -> let method = text(message, "method");
         let params =
             case message.get("params") {
                 Ok(value) ->
                     if {
                         value.is_null() -> Json.object();
-                        true -> value
+                        _ -> value
                     };
                 _ -> Json.object()
             };
@@ -282,9 +282,9 @@ pub (session: Session) handle(message: Json): Event ->
             respond(session, id, error(id, -32_600, "JSON-RPC method must be a nonempty string."));
             not has(message, "id") -> if {
                 params_object(params) -> notification(session, method, params);
-                true -> event(session, "ignore", Json.null(), method, params, Json.null())
+                _ -> event(session, "ignore", Json.null(), method, params, Json.null())
             };
-            true -> when {
+            _ -> when {
                 Ok(id) <- message.get("id")
             } else {
                 _ ->
@@ -308,21 +308,21 @@ pub (session: Session) handle(message: Json): Event ->
                     params,
                     id,
                 );
-                true -> let key = Hash.sha256_domain_framed("std.mcp.request-id.v1", [Json.to_string(id)]);
+                _ -> let key = Hash.sha256_domain_framed("std.mcp.request-id.v1", [Json.to_string(id)]);
                 if {
                     session.used_ids.contains(key) -> respond(
                         session,
                         id,
                         error(id, -32_600, "Request identity was already used on this connection."),
                     );
-                    true -> let next = record_request(session, key);
+                    _ -> let next = record_request(session, key);
                     if {
                         not params_object(params) -> respond(
                             next,
                             id,
                             error(id, -32_602, "MCP method parameters must be an object."),
                         );
-                        true -> route(next, id, method, params)
+                        _ -> route(next, id, method, params)
                     }
                 }
             }

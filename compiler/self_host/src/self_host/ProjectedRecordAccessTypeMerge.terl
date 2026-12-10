@@ -163,7 +163,7 @@ reverse[T](values: List[T]): List[T] ->
 field_type(value: StructFieldSyntax): Option[String] ->
     if {
         value.annotation.valid -> Some(value.annotation.syntax.text);
-        true -> None
+        _ -> None
     }.
 
 field_types(values: List[StructFieldSyntax]): List[RecordFieldType] ->
@@ -212,7 +212,7 @@ interface_symbol_layouts(
     value.type_parameters,
     value.included_types,
 ) | interface_symbol_layouts(module_name, rest)];
-                true -> interface_symbol_layouts(module_name, rest)
+                _ -> interface_symbol_layouts(module_name, rest)
             }
     }.
 
@@ -262,7 +262,7 @@ scan_node_at(
                     [RecordAccessSite(node_id, value.start_byte, node_id + 1, source.start_byte, "", value.text) | output];
                 _ -> output
             };
-            true -> output
+            _ -> output
         };
     scan_children_at(value.children, node_id + 1, current).
 
@@ -302,7 +302,7 @@ layout_alias(value: RecordLayoutType): Option[String] ->
     let suffix = String.concat([".", layout_name]);
     if {
         not String.ends_with(qualified_name, suffix) -> None;
-        true -> let module_name =
+        _ -> let module_name =
             String.utf8_slice(
                 qualified_name,
                 0,
@@ -310,7 +310,7 @@ layout_alias(value: RecordLayoutType): Option[String] ->
             );
         if {
             String.ends_with(module_name, suffix) -> Some(module_name);
-            true -> None
+            _ -> None
         }
     }.
 
@@ -337,7 +337,7 @@ index_layout_value(
     let qualified_indexed =
         if {
             qualified == name -> named;
-            true -> prepend_layout(qualified, value, named)
+            _ -> prepend_layout(qualified, value, named)
         };
     case layout_alias(value) {
         Some(alias) where alias != name and alias != qualified ->
@@ -369,7 +369,7 @@ private_field_name(name: String): Bool ->
 field_name(name: String): String ->
     if {
         private_field_name(name) -> String.utf8_slice(name, 1, String.byte_size(name) - 1);
-        true -> name
+        _ -> name
     }.
 
 field_at(name: String, values: List[RecordFieldType]): Option[RecordFieldType] ->
@@ -378,7 +378,7 @@ field_at(name: String, values: List[RecordFieldType]): Option[RecordFieldType] -
         [value | rest] ->
             if {
                 value.name == field_name(name) -> Some(value);
-                true -> field_at(name, rest)
+                _ -> field_at(name, rest)
             }
     }.
 
@@ -414,7 +414,7 @@ field_from_layout(
         None ->
             if {
                 remaining <= 0 -> None;
-                true -> field_from_included_types(value.included_types, field_name, index, remaining - 1)
+                _ -> field_from_included_types(value.included_types, field_name, index, remaining - 1)
             }
     }.
 
@@ -515,7 +515,7 @@ site_at(node_id: Int, byte_offset: Int, index: RecordAccessIndex): Option[Record
         Some(value) ->
             if {
                 value.node_id == node_id and value.byte_offset == byte_offset -> Some(value);
-                true -> None
+                _ -> None
             }
     }.
 
@@ -528,7 +528,7 @@ resolved_field_type(
     let type_name =
         if {
             site.type_name != "" -> Some(site.type_name);
-            true -> fact_type(site.source_node_id, site.source_offset, facts)
+            _ -> fact_type(site.source_node_id, site.source_offset, facts)
         };
     when {
         Some(name) <- type_name;
@@ -538,7 +538,7 @@ resolved_field_type(
     };
     if {
         field_visible(site.field_name, field) -> field.type_name;
-        true -> None
+        _ -> None
     }.
 
 fact_type(node_id: Int, byte_offset: Int, index: RecordFactIndex): Option[String] ->
@@ -549,7 +549,7 @@ fact_type(node_id: Int, byte_offset: Int, index: RecordFactIndex): Option[String
                 value.node_id == node_id
                     and value.byte_offset == byte_offset
                     and value.type_name != None -> value.type_name;
-                true -> None
+                _ -> None
             }
     }.
 
@@ -559,7 +559,7 @@ has_site_fact(site: RecordAccessSite, index: RecordFactIndex): Bool ->
         Some(value) ->
             if {
                 value.node_id == site.node_id and value.byte_offset == site.byte_offset -> true;
-                true -> false
+                _ -> false
             }
     }.
 
@@ -601,7 +601,7 @@ merge_resolved_fact(
         resolved.node_id == value.node_id
             and resolved.byte_offset == value.byte_offset
             and resolved.type_name != None -> InferredTypeFact(value.node_id, resolved.type_name, value.byte_offset);
-        true -> value
+        _ -> value
     }.
 
 merge_resolved_facts(
@@ -625,14 +625,14 @@ missing_resolved_site_facts(
         [site | rest] ->
             if {
                 has_site_fact(site, initial) -> missing_resolved_site_facts(rest, initial, resolved);
-                true -> case resolved.by_node.get(site.node_id) {
+                _ -> case resolved.by_node.get(site.node_id) {
                     None -> missing_resolved_site_facts(rest, initial, resolved);
                     Some(fact) ->
                         if {
                             fact.node_id == site.node_id
                                 and fact.byte_offset == site.byte_offset
                                 and fact.type_name != None -> [fact | missing_resolved_site_facts(rest, initial, resolved)];
-                            true -> missing_resolved_site_facts(rest, initial, resolved)
+                            _ -> missing_resolved_site_facts(rest, initial, resolved)
                         }
                 }
             }
@@ -665,7 +665,7 @@ site_diagnostic(
 ): Option[TypeConstraintDiagnostic] ->
     if {
         value.type_name == "" -> None;
-        true -> case layout_at(value.type_name, record_layouts) {
+        _ -> case layout_at(value.type_name, record_layouts) {
             None ->
                 Some(
                     TypeConstraintDiagnostic(
@@ -696,12 +696,12 @@ site_diagnostic(
                                     "record-field-visibility",
                                     if {
                                         field.is_private -> "private record field must be written with #";
-                                        true -> "public record field must not be written with #"
+                                        _ -> "public record field must not be written with #"
                                     },
                                     value.byte_offset,
                                 ),
                             );
-                            true -> case field.type_name {
+                            _ -> case field.type_name {
                                 None ->
                                     Some(
                                         TypeConstraintDiagnostic(
@@ -742,7 +742,7 @@ without_deferred_diagnostics(
             if {
                 value.code == "unknown-type-constraint"
                     and sites.offsets.get(value.byte_offset) != None -> without_deferred_diagnostics(rest, sites);
-                true -> [value | without_deferred_diagnostics(rest, sites)]
+                _ -> [value | without_deferred_diagnostics(rest, sites)]
             }
     }.
 
@@ -845,7 +845,7 @@ expanded_fields_at(
 ): List[RecordFieldType] ->
     if {
         remaining <= 0 -> [];
-        true -> case layout_at(type_name, index) {
+        _ -> case layout_at(type_name, index) {
             None -> [];
             Some(layout) ->
                 append(

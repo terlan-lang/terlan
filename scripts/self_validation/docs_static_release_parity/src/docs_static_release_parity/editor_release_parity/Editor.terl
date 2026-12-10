@@ -93,7 +93,7 @@ command_ids_from_rows(rows: List[StringFieldRow], commands: List[String]): Optio
         [row | rest] ->
             if {
                 not row.object -> None;
-                true -> case row.values {
+                _ -> case row.values {
                     [Some(command) | _] -> command_ids_from_rows(rest, [command | commands]);
                     _ -> None
                 }
@@ -150,7 +150,7 @@ pub validate_editor(installed: String): Option[EditorSummary] ->
         String.contains(String.lowercase(icon_theme_source), "folded") -> None;
         not String.contains(client_source, "\"lsp\",\n    \"--stdio\"") -> None;
         not String.contains(client_source, "\"terlc\"") -> None;
-        true -> Some(
+        _ -> Some(
             EditorSummary(
                 version = version,
                 command_ids = commands,
@@ -181,7 +181,7 @@ pub validate_tree(installed: String): Option[TreeSummary] ->
     if {
         not Support.required_files_hold(root, tree_files()) -> None;
         package_name != "tree-sitter-terlan" or grammar_name != "terlan" -> None;
-        true -> Some(
+        _ -> Some(
             TreeSummary(
                 version = version,
                 grammar_hash = grammar_hash,

@@ -19,66 +19,66 @@ all_nonempty(values: List[String]): Bool ->
 classify_after_grouped(source: String): TypeClass ->
     if {
         String.contains(source, "[") or String.contains(source, "<") or String.contains(source, "(") -> AppliedType;
-        true -> NamedType
+        _ -> NamedType
     }.
 
 @pure
 classify_after_list(source: String): TypeClass ->
     if {
         String.starts_with(source, "(") -> GroupedType;
-        true -> classify_after_grouped(source)
+        _ -> classify_after_grouped(source)
     }.
 
 @pure
 classify_after_braced(source: String): TypeClass ->
     if {
         String.starts_with(source, "[") -> ListType;
-        true -> classify_after_list(source)
+        _ -> classify_after_list(source)
     }.
 
 @pure
 classify_after_union(source: String): TypeClass ->
     if {
         String.starts_with(source, "{") -> classify_braced(source);
-        true -> classify_after_braced(source)
+        _ -> classify_after_braced(source)
     }.
 
 @pure
 classify_after_implication(source: String, parts: List[String]): TypeClass ->
     if {
         List.length(parts) > 1 -> UnionType;
-        true -> classify_after_union(source)
+        _ -> classify_after_union(source)
     }.
 
 @pure
 classify_after_function(source: String, parts: List[String]): TypeClass ->
     if {
         Delimited.top_level_pair(source, 61, 62) >= 0 -> ImplicationType;
-        true -> classify_after_implication(source, parts)
+        _ -> classify_after_implication(source, parts)
     }.
 
 @pure
 classify_after_existential(source: String, parts: List[String]): TypeClass ->
     if {
         Delimited.top_level_pair(source, 45, 62) >= 0 -> FunctionType;
-        true -> classify_after_function(source, parts)
+        _ -> classify_after_function(source, parts)
     }.
 
 @pure
 classify(source: String, parts: List[String]): TypeClass ->
     if {
         String.starts_with(source, "exists ") -> ExistentialType;
-        true -> classify_after_existential(source, parts)
+        _ -> classify_after_existential(source, parts)
     }.
 
 @pure
 classify_braced(source: String): TypeClass ->
     if {
         source.byte_size() < 2 -> MapType;
-        true -> let inner = source.utf8_slice(1, source.byte_size() - 2);
+        _ -> let inner = source.utf8_slice(1, source.byte_size() - 2);
         if {
             Delimited.top_level_byte(inner, 58) >= 0 or String.trim(inner) == "" -> MapType;
-            true -> TupleType
+            _ -> TupleType
         }
     }.
 
@@ -97,5 +97,5 @@ pub parse(source: String): TypeParse ->
         normalized == "" -> invalid(source, "type expression is empty");
         not Delimited.balanced(normalized) -> invalid(source, "type expression has unbalanced delimiters");
         not all_nonempty(parts) -> invalid(source, "union type contains an empty arm");
-        true -> TypeParse(true, TypeSyntax(classify(normalized, parts), normalized, parts), "")
+        _ -> TypeParse(true, TypeSyntax(classify(normalized, parts), normalized, parts), "")
     }.

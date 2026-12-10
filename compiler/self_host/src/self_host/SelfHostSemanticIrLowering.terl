@@ -360,5 +360,5 @@ pub lower(plan: SemanticModulePlan): IrLoweringResult ->
             ),
             diagnostics = diagnostics,
         );
-        true -> IrLoweringResult(ir_module = None, diagnostics = diagnostics)
+        _ -> IrLoweringResult(ir_module = None, diagnostics = diagnostics)
     }.

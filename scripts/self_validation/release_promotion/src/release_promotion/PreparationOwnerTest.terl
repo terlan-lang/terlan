@@ -24,13 +24,13 @@ owner(mode: String, timeout: Int): Owner ->
         if {
             mode == "reserved-environment" -> [Process.environment_entry("TERLAN_BUILD_ACTIVITY_LOG", "outside.jsonl")];
             mode == "reserved-process-environment" -> [Process.environment_entry("TERLAN_PROCESS_ACTIVITY_LOG", "outside.jsonl")];
-            true -> [Process.environment_entry("PATH", "/usr/bin:/bin")]
+            _ -> [Process.environment_entry("PATH", "/usr/bin:/bin")]
         },
         "target/quality/fixture.json",
         if {
             mode == "reserved-output" -> "TERLAN_BUILD_ACTIVITY_LOG";
             mode == "reserved-process-output" -> "TERLAN_PROCESS_ACTIVITY_LOG";
-            true -> "OWNER_OUTPUT"
+            _ -> "OWNER_OUTPUT"
         },
         "fixture.v1",
         "running 1 test",
@@ -384,7 +384,7 @@ optional_mutation(root: String, mode: String): Bool ->
                     Ok(_written) -> true;
                     _ -> false
                 };
-                true -> true
+                _ -> true
             }
     } else {
         _ -> false
@@ -471,7 +471,7 @@ reported(mode: String, valid: Bool): Bool ->
                     mode,
                     if {
                         valid -> ": passed";
-                        true -> ": failed"
+                        _ -> ": failed"
                     },
                 ],
             ),
@@ -490,7 +490,7 @@ native_owner_check(root: String, mode: String): Bool ->
     let copy =
         if {
             mode == "missing" -> "rm -- \"$TERLAN_BUILD_ACTIVITY_LOG\"\n";
-            true -> "cat -- native-input.jsonl >> \"$TERLAN_BUILD_ACTIVITY_LOG\"\n"
+            _ -> "cat -- native-input.jsonl >> \"$TERLAN_BUILD_ACTIVITY_LOG\"\n"
         };
     when {
         Ok(_input) <- File.write_text(OwnerStorage.child(root, "native-input.jsonl"), source);
@@ -517,7 +517,7 @@ native_owner_check(root: String, mode: String): Bool ->
 let result = PreparationOwner.run_locked(root, selected);
 if {
     mode == "warm" -> result.valid and not result.reused and native_warm(root, selected, source);
-    true -> when {
+    _ -> when {
         Ok(prior) <- File.read_text(OwnerStorage.child(root, selected.output))
     } else {
         _ -> false

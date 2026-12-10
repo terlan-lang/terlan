@@ -32,7 +32,7 @@ known_pair(stage: String, expectation: String): Bool ->
         stage == "semantic" -> expectation == "accept" or expectation == "reject";
         stage == "backend" -> expectation == "equivalent";
         stage == "fragment-expression" or stage == "fragment-pattern" or stage == "fragment-type" -> expectation == "project";
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -49,7 +49,7 @@ already_present(values: List[RegressionCorpusEntry], stage: String, path: String
         [value | rest] ->
             if {
                 value.stage == stage and value.path == path -> true;
-                true -> already_present(rest, stage, path)
+                _ -> already_present(rest, stage, path)
             }
     }.
 
@@ -67,7 +67,7 @@ decode_row(
                 not known_pair(normalized_stage, normalized_expectation) -> None;
                 not safe_path(normalized_path) -> None;
                 already_present(output, normalized_stage, normalized_path) -> None;
-                true -> Some(
+                _ -> Some(
                     [RegressionCorpusEntry(normalized_stage, normalized_expectation, normalized_path) | output],
                 )
             };
@@ -85,7 +85,7 @@ decode_lines(
             let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") -> decode_lines(rest, output);
-                true -> case decode_row(normalized, output) {
+                _ -> case decode_row(normalized, output) {
                     None -> None;
                     Some(next) -> decode_lines(rest, next)
                 }
@@ -103,7 +103,7 @@ has(values: List[RegressionCorpusEntry], stage: String, expectation: String): Bo
         [value | rest] ->
             if {
                 value.stage == stage and value.expectation == expectation -> true;
-                true -> has(rest, stage, expectation)
+                _ -> has(rest, stage, expectation)
             }
     }.
 
@@ -128,7 +128,7 @@ count(values: List[RegressionCorpusEntry], stage: String, expectation: String): 
         [value | rest] ->
             if {
                 value.stage == stage and value.expectation == expectation -> 1 + count(rest, stage, expectation);
-                true -> count(rest, stage, expectation)
+                _ -> count(rest, stage, expectation)
             }
     }.
 

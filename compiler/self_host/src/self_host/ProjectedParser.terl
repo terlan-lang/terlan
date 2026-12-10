@@ -83,7 +83,7 @@ is_ordinary_dot(token: ProjectedCanonicalToken): Bool ->
 next_non_trivia(value: ProjectedCanonicalToken): Option[ProjectedCanonicalToken] ->
     if {
         is_end(value) -> None;
-        true -> Some(value)
+        _ -> Some(value)
     }.
 
 @pure
@@ -93,7 +93,7 @@ next_value(
 ): Option[ProjectedCanonicalToken] ->
     if {
         is_trivia(value) -> next_significant(rest);
-        true -> next_non_trivia(value)
+        _ -> next_non_trivia(value)
     }.
 
 @pure
@@ -123,14 +123,14 @@ scan_complete(state: SegmentState): SegmentState ->
             last_end = state.last_end,
             segments = [ProjectedSegment(state.start_byte, state.last_end, false) | state.segments],
         );
-        true -> state
+        _ -> state
     }.
 
 @pure
 scan_start(state: SegmentState, value: ProjectedCanonicalToken): Int ->
     if {
         state.has_start -> state.start_byte;
-        true -> value.start_byte
+        _ -> value.start_byte
     }.
 
 @pure
@@ -142,70 +142,70 @@ scan_segments(
 ): List[ProjectedSegment] ->
     if {
         at_boundary -> [ProjectedSegment(start, value.end_byte, true) | state.segments];
-        true -> state.segments
+        _ -> state.segments
     }.
 
 @pure
 close_parens(text: String, current: Int): Int ->
     if {
         text == ")" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_parens(text: String, current: Int): Int ->
     if {
         text == "(" -> current + 1;
-        true -> close_parens(text, current)
+        _ -> close_parens(text, current)
     }.
 
 @pure
 close_brackets(text: String, current: Int): Int ->
     if {
         text == "]" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_brackets(text: String, current: Int): Int ->
     if {
         text == "[" -> current + 1;
-        true -> close_brackets(text, current)
+        _ -> close_brackets(text, current)
     }.
 
 @pure
 close_braces(text: String, current: Int): Int ->
     if {
         text == "}" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_braces(text: String, current: Int): Int ->
     if {
         text == "{" -> current + 1;
-        true -> close_braces(text, current)
+        _ -> close_braces(text, current)
     }.
 
 @pure
 next_start(at_boundary: Bool, start: Int, value: ProjectedCanonicalToken): Int ->
     if {
         at_boundary -> value.end_byte;
-        true -> start
+        _ -> start
     }.
 
 @pure
 continued_significance(value: ProjectedCanonicalToken, state: SegmentState): Bool ->
     if {
         is_trivia(value) -> state.has_significant;
-        true -> true
+        _ -> true
     }.
 
 @pure
 next_significance(at_boundary: Bool, value: ProjectedCanonicalToken, state: SegmentState): Bool ->
     if {
         at_boundary -> false;
-        true -> continued_significance(value, state)
+        _ -> continued_significance(value, state)
     }.
 
 @pure
@@ -243,7 +243,7 @@ scan(values: List[ProjectedCanonicalToken], state: SegmentState): SegmentState -
         [value | rest] ->
             if {
                 is_end(value) -> scan(List[ProjectedCanonicalToken](), state);
-                true -> scan_value(value, rest, state)
+                _ -> scan_value(value, rest, state)
             }
     }.
 
@@ -272,7 +272,7 @@ pub segments(values: List[ProjectedCanonicalToken]): List[ProjectedSegment] ->
 module_name(head: String): String ->
     if {
         String.starts_with(head, "module ") and String.ends_with(head, ".") -> String.trim(head.utf8_slice(7, head.byte_size() - 8));
-        true -> ""
+        _ -> ""
     }.
 
 struct ModuleState {
@@ -298,14 +298,14 @@ constructor ModuleState {
 module_message(terminated: Bool, current: String): String ->
     if {
         terminated -> current;
-        true -> "module declaration is unterminated"
+        _ -> "module declaration is unterminated"
     }.
 
 @pure
 declaration_message(terminated: Bool, current: String): String ->
     if {
         terminated -> current;
-        true -> "source declaration is unterminated"
+        _ -> "source declaration is unterminated"
     }.
 
 @pure
@@ -355,7 +355,7 @@ lower_non_module_segment(
                 message = "source declaration appears before the module declaration",
             ),
         );
-        true -> lower_declaration_segment(source, value, rest, state, text, head)
+        _ -> lower_declaration_segment(source, value, rest, state, text, head)
     }.
 
 @pure
@@ -380,7 +380,7 @@ lower_segment(
                 message = module_message(value.terminated, state.message),
             ),
         );
-        true -> lower_non_module_segment(source, value, rest, state, text, head)
+        _ -> lower_non_module_segment(source, value, rest, state, text, head)
     }.
 
 @pure
@@ -394,7 +394,7 @@ lower_segments(source: String, values: List[ProjectedSegment], state: ModuleStat
 missing_module_message(saw_module: Bool, message: String): String ->
     if {
         not saw_module -> "module declaration is missing";
-        true -> message
+        _ -> message
     }.
 
 @pure
@@ -406,7 +406,7 @@ parse_message(
 ): String ->
     if {
         not concrete_valid -> concrete_message;
-        true -> missing_module_message(saw_module, message)
+        _ -> missing_module_message(saw_module, message)
     }.
 
 /**

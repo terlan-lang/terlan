@@ -27,7 +27,7 @@ struct EquivalenceInventory {
 child(root: String, relative: String): String ->
     if {
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 selected_root(): String ->
@@ -46,14 +46,14 @@ docs_root(root: String): String ->
     let nested = child(root, "docs/runtime/VM_BENCHMARK_FAMILIES.tsv");
     if {
         exists(nested) -> child(root, "docs");
-        true -> child(root, "../docs")
+        _ -> child(root, "../docs")
     }.
 
 workspace_path(root: String, relative: String): String ->
     let nested = child(root, relative);
     if {
         exists(nested) -> nested;
-        true -> child(root, String.append("../", relative))
+        _ -> child(root, String.append("../", relative))
     }.
 
 @pure
@@ -92,7 +92,7 @@ all_strings_present(expected: List[String], actual: List[String]): Bool ->
         [value | rest] ->
             if {
                 contains_string(actual, value) -> all_strings_present(rest, actual);
-                true -> false
+                _ -> false
             }
     }.
 
@@ -121,7 +121,7 @@ expected_tracks(gate: String): List[String] ->
             "hot-reload",
             "distribution",
         ];
-        true -> []
+        _ -> []
     }.
 
 @pure
@@ -129,7 +129,7 @@ expected_status(gate: String): String ->
     if {
         gate == "vm-http-vs-axum-check" -> "executable-baseline-with-socket-permission-skip";
         gate == "vm-semantics-vs-otp-check" -> "planned-after-terlan-vm-erl-suite-audit";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -147,7 +147,7 @@ parse_family_lines(lines: List[String], rows: List[List[String]], valid: Bool): 
         [raw | rest] ->
             if {
                 String.trim(raw) == "" or String.starts_with(raw, "#") -> parse_family_lines(rest, rows, valid);
-                true -> case String.split(raw, "\t") {
+                _ -> case String.split(raw, "\t") {
                     [_family, gate, reference, _scope, tracks, clue, status] ->
                         parse_family_lines(
                             rest,
@@ -170,7 +170,7 @@ nonempty_strings_at(values: List[String], kept: List[String]): List[String] ->
         [value | rest] ->
             if {
                 value == "" -> nonempty_strings_at(rest, kept);
-                true -> nonempty_strings_at(rest, [value | kept])
+                _ -> nonempty_strings_at(rest, [value | kept])
             }
     }.
 
@@ -182,7 +182,7 @@ family_matches_once(rows: List[List[String]], gate: String, found: Bool): Bool -
             if {
                 row_gate != gate -> family_matches_once(rest, gate, found);
                 found -> false;
-                true -> family_matches_once(rest, gate, true)
+                _ -> family_matches_once(rest, gate, true)
             };
         [_invalid | _rest] -> false
     }.
@@ -193,7 +193,7 @@ family_for_gate(rows: List[List[String]], gate: String): List[String] ->
         [[row_gate, reference, tracks, clue, status] | rest] ->
             if {
                 row_gate == gate -> [row_gate, reference, tracks, clue, status];
-                true -> family_for_gate(rest, gate)
+                _ -> family_for_gate(rest, gate)
             };
         [_invalid | rest] -> family_for_gate(rest, gate);
         [] -> []
@@ -223,7 +223,7 @@ required_clue_columns(gate: String): List[String] ->
             "Hypothesis",
             "Next Measurement",
         ];
-        true -> ["Lane", "Symptom", "Suspected Subsystem", "Source Files", "Hypothesis", "Next Measurement"]
+        _ -> ["Lane", "Symptom", "Suspected Subsystem", "Source Files", "Hypothesis", "Next Measurement"]
     }.
 
 @pure
@@ -247,7 +247,7 @@ trim_leading_empty(values: List[String]): List[String] ->
         [value | rest] ->
             if {
                 String.trim(value) == "" -> trim_leading_empty(rest);
-                true -> trim_cells(values)
+                _ -> trim_cells(values)
             };
         [] -> []
     }.
@@ -271,7 +271,7 @@ trim_trailing_empty(values: List[String]): List[String] ->
 source_index(gate: String): Int ->
     if {
         gate == "vm-semantics-vs-otp-check" -> 4;
-        true -> 3
+        _ -> 3
     }.
 
 @pure
@@ -281,7 +281,7 @@ string_at(values: List[String], index: Int): String ->
         [value | rest] ->
             if {
                 index == 0 -> value;
-                true -> string_at(rest, index - 1)
+                _ -> string_at(rest, index - 1)
             }
     }.
 
@@ -322,7 +322,7 @@ source_values_hold(root: String, values: List[String]): Bool ->
             let source = normalize_source(raw);
             if {
                 source == "" or source == "pending" -> source_values_hold(root, rest);
-                true -> let resolved = workspace_path(root, source);
+                _ -> let resolved = workspace_path(root, source);
                 let source_present = exists(resolved);
                 source_present and source_values_hold(root, rest)
             }
@@ -335,11 +335,11 @@ clue_rows_hold(root: String, gate: String, lines: List[String], in_table: Bool):
             let line = String.trim(raw);
             if {
                 not String.starts_with(line, "|") or not String.ends_with(line, "|") -> clue_rows_hold(root, gate, rest, false);
-                true -> let cells = table_cells(line);
+                _ -> let cells = table_cells(line);
                 if {
                     contains_string(cells, "Source Files") -> clue_rows_hold(root, gate, rest, true);
                     not in_table or is_separator_row(cells) -> clue_rows_hold(root, gate, rest, in_table);
-                    true -> let cell = string_at(cells, source_index(gate));
+                    _ -> let cell = string_at(cells, source_index(gate));
                     cell != ""
                         and source_cell_holds(root, cell)
                         and clue_rows_hold(root, gate, rest, true)
@@ -374,7 +374,7 @@ track_port_area(track: String): String ->
         track == "scheduler-fairness" -> "scheduler";
         track == "hot-reload" -> "scheduler";
         track == "distribution" -> "distribution-framing";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -388,7 +388,7 @@ port_plan_areas_at(lines: List[String], areas: List[String]): List[String] ->
         [raw | rest] ->
             if {
                 String.trim(raw) == "" or String.starts_with(raw, "#") -> port_plan_areas_at(rest, areas);
-                true -> case String.split(raw, "\t") {
+                _ -> case String.split(raw, "\t") {
                     [_priority | [area | _remaining]] -> port_plan_areas_at(rest, [area | areas]);
                     _ -> port_plan_areas_at(rest, areas)
                 }
@@ -419,7 +419,7 @@ parse_equivalence_lines(
         [raw | rest] ->
             if {
                 String.trim(raw) == "" or String.starts_with(raw, "#") -> parse_equivalence_lines(rest, rows, valid);
-                true -> case String.split(raw, "\t") {
+                _ -> case String.split(raw, "\t") {
                     [track, area, gate, otp, status, evidence] ->
                         parse_equivalence_lines(
                             rest,
@@ -570,7 +570,7 @@ validate_semantics_documents(
 repository_gate(root: String, gate: String): Bool ->
     if {
         not supported_gate(gate) -> false;
-        true -> let manifest_path = child(docs_root(root), "runtime/VM_BENCHMARK_FAMILIES.tsv");
+        _ -> let manifest_path = child(docs_root(root), "runtime/VM_BENCHMARK_FAMILIES.tsv");
         case read_text(manifest_path) {
             Ok(text) ->
                 let inventory = parse_families(text);
@@ -592,7 +592,7 @@ pub selected_benchmark_family_plan_is_valid(): Bool ->
     if {
         passed -> let _message = println(String.append("[", String.append(gate, "] benchmark family plan validated")));
         true;
-        true -> false
+        _ -> false
     }.
 
 @test

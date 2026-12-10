@@ -85,7 +85,7 @@ pub (request: Request) param(name: String): Option[String] ->
 pub (request: Request) query(name: String): Option[String] ->
     if {
         request.#query_string == "" -> None;
-        true -> last_value(Uri.query_pairs(request.#query_string), name, None)
+        _ -> last_value(Uri.query_pairs(request.#query_string), name, None)
     }.
 
 last_value(pairs: List[{String, String}], name: String, initial: Option[String]): Option[String] ->
@@ -94,7 +94,7 @@ last_value(pairs: List[{String, String}], name: String, initial: Option[String])
         [{key, value} | rest] ->
             if {
                 key == name -> last_value(rest, name, Some(value));
-                true -> last_value(rest, name, initial)
+                _ -> last_value(rest, name, initial)
             }
     }.
 
@@ -123,7 +123,7 @@ pub (request: Request) query_string(): String ->
 pub (request: Request) header(name: String): Option[String] ->
     if {
         name.byte_size() == name.length() -> last_value(request.#headers, name.lowercase(), None);
-        true -> None
+        _ -> None
     }.
 
 /**

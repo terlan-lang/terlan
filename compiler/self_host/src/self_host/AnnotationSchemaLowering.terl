@@ -21,56 +21,56 @@ drop_terminal_empty(values: List[String]): List[String] ->
 entry_right(text: String, colon: Int): String ->
     if {
         colon >= 0 -> String.trim(text.utf8_slice(colon + 1, text.byte_size() - colon - 1));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 entry_value_type(right: String, options_open: Int): String ->
     if {
         options_open < 0 -> right;
-        true -> String.trim(right.utf8_slice(0, options_open))
+        _ -> String.trim(right.utf8_slice(0, options_open))
     }.
 
 @pure
 entry_options_text(right: String, options_open: Int, options_valid: Bool): String ->
     if {
         options_open >= 0 and options_valid -> right.utf8_slice(options_open + 1, right.byte_size() - options_open - 2);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 entry_options(options_text: String, options_open: Int, options_valid: Bool): List[String] ->
     if {
         options_open >= 0 and options_valid -> drop_terminal_empty(Delimited.split_top_level(options_text, 59));
-        true -> List[String]()
+        _ -> List[String]()
     }.
 
 @pure
 entry_key(text: String, colon: Int): String ->
     if {
         colon > 0 -> String.trim(text.utf8_slice(0, colon));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 entry_message_after_value(options_valid: Bool): String ->
     if {
         not options_valid -> "annotation schema option block is incomplete";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 entry_message_after_colon(value_type: String, options_valid: Bool): String ->
     if {
         value_type == "" -> "annotation schema value type is empty";
-        true -> entry_message_after_value(options_valid)
+        _ -> entry_message_after_value(options_valid)
     }.
 
 @pure
 entry_message(colon: Int, value_type: String, options_valid: Bool): String ->
     if {
         colon <= 0 -> "annotation schema entry requires `key: ValueType`";
-        true -> entry_message_after_colon(value_type, options_valid)
+        _ -> entry_message_after_colon(value_type, options_valid)
     }.
 
 @pure
@@ -112,7 +112,7 @@ first_error(values: List[AnnotationSchemaEntrySyntax]): String ->
         [value | rest] ->
             if {
                 value.valid -> first_error(rest);
-                true -> value.message
+                _ -> value.message
             }
     }.
 
@@ -120,49 +120,49 @@ first_error(values: List[AnnotationSchemaEntrySyntax]): String ->
 schema_public_text(text: String): String ->
     if {
         String.starts_with(text, "pub ") -> String.trim(text.utf8_slice(4, text.byte_size() - 4));
-        true -> text
+        _ -> text
     }.
 
 @pure
 schema_annotation_text(public_text: String): String ->
     if {
         String.starts_with(public_text, "annotation ") -> String.trim(public_text.utf8_slice(11, public_text.byte_size() - 11));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 schema_path(annotation_text: String, open: Int): String ->
     if {
         open > 0 -> String.trim(annotation_text.utf8_slice(0, open));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 schema_body(annotation_text: String, open: Int, body_valid: Bool): String ->
     if {
         body_valid -> annotation_text.utf8_slice(open + 1, annotation_text.byte_size() - open - 3);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 schema_entries(body: String, body_valid: Bool): List[AnnotationSchemaEntrySyntax] ->
     if {
         body_valid -> entries_at(drop_terminal_empty(Delimited.split_top_level(body, 59)));
-        true -> List[AnnotationSchemaEntrySyntax]()
+        _ -> List[AnnotationSchemaEntrySyntax]()
     }.
 
 @pure
 schema_message_after_body(entries: List[AnnotationSchemaEntrySyntax]): String ->
     if {
         not all_valid(entries) -> first_error(entries);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 schema_message_after_path(body_valid: Bool, entries: List[AnnotationSchemaEntrySyntax]): String ->
     if {
         not body_valid -> "annotation schema body is incomplete";
-        true -> schema_message_after_body(entries)
+        _ -> schema_message_after_body(entries)
     }.
 
 @pure
@@ -173,7 +173,7 @@ schema_message_after_supported(
 ): String ->
     if {
         path == "" -> "annotation schema path is empty";
-        true -> schema_message_after_path(body_valid, entries)
+        _ -> schema_message_after_path(body_valid, entries)
     }.
 
 @pure
@@ -185,7 +185,7 @@ schema_message(
 ): String ->
     if {
         not supported -> "declaration is not an annotation schema";
-        true -> schema_message_after_supported(path, body_valid, entries)
+        _ -> schema_message_after_supported(path, body_valid, entries)
     }.
 
 /**

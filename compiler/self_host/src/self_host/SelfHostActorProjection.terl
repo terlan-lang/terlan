@@ -92,11 +92,11 @@ pub project_function(value: ActorFunctionRequest): ActorFunctionProjection ->
     let split = SelfHostActorCfgSplit.split(value.function.blocks, value.split_requests);
     if {
         not split.valid -> ActorFunctionProjection(false, value.function, empty_actors(), split.diagnostics);
-        true -> let projected = with_blocks(value.function, split.blocks);
+        _ -> let projected = with_blocks(value.function, split.blocks);
         let observations = SelfHostActorLiveness.observations(projected, split.anchors, value.callees);
         if {
             not observations.valid -> ActorFunctionProjection(false, projected, empty_actors(), observations.diagnostics);
-            true -> ActorFunctionProjection(
+            _ -> ActorFunctionProjection(
                 true,
                 projected,
                 SelfHostActorCallExtraction.plan(observations.observations),

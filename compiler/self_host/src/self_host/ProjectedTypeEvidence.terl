@@ -35,7 +35,7 @@ node_rows(value: Option[ProjectedTypeNode]): String ->
 pub document(value: ProjectedTypeResult): String ->
     String.concat([
         "schema terlan.self-host.type-tree/v1\nvalid\t",
-        if { value.valid -> "true"; true -> "false" },
+        if { value.valid -> "true"; _ -> "false" },
         "\ndepth\tkind\ttext\tstart\tend\n",
         node_rows(value.node),
     ]).

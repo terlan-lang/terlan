@@ -239,7 +239,7 @@ unique_nonempty(paths: List[String], seen: List[String]): List[String] ->
         [path | rest] ->
             if {
                 contains(seen, path) -> unique_nonempty(rest, seen);
-                true -> unique_nonempty(rest, [path | seen])
+                _ -> unique_nonempty(rest, [path | seen])
             }
     }.
 
@@ -301,7 +301,7 @@ pub indeterminate_base(value: String): Bool ->
 boolean(value: Bool): String ->
     if {
         value -> "true";
-        true -> "false"
+        _ -> "false"
     }.
 
 pub render_outputs(value: Classification): String ->

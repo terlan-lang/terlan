@@ -37,7 +37,7 @@ run_package_build(
                     cache,
                     worker_limit,
                 ) -> Unit;
-                true -> report_unit("self-hosted package build failed")
+                _ -> report_unit("self-hosted package build failed")
             };
         _ -> report_unit("package-build worker limit must be a positive integer")
     }.

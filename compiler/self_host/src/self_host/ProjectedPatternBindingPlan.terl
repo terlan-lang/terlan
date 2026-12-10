@@ -98,7 +98,7 @@ list_element_type(value: String): Option[String] ->
     let opening = Delimited.top_level_byte(value, 91);
     if {
         type_base(value) != "List" or opening < 0 or not String.ends_with(value, "]") -> None;
-        true -> Some(String.trim(value.utf8_slice(opening + 1, value.byte_size() - opening - 2)))
+        _ -> Some(String.trim(value.utf8_slice(opening + 1, value.byte_size() - opening - 2)))
     }.
 
 tuple_element_types(value: String): Option[List[String]] ->
@@ -108,7 +108,7 @@ tuple_element_types(value: String): Option[List[String]] ->
         size < 2 -> None;
         text.utf8_byte_at(0) == 40 and text.utf8_byte_at(size - 1) == 41
             or text.utf8_byte_at(0) == 123 and text.utf8_byte_at(size - 1) == 125 -> Some(Delimited.split_top_level(text.utf8_slice(1, size - 2), 44));
-        true -> None
+        _ -> None
     }.
 
 optional_types(values: List[String]): List[Option[String]] ->
@@ -138,7 +138,7 @@ find_matching_constructor(
             let owner_matches = constructor_owner_matches(value, subject_type, catalog);
             if {
                 owner_matches -> Some(value);
-                true -> find_matching_constructor(subject_type, rest, catalog)
+                _ -> find_matching_constructor(subject_type, rest, catalog)
             }
     }.
 
@@ -156,7 +156,7 @@ generic_open_at(value: String, index: Int): Int ->
     if {
         index == value.byte_size() -> -1;
         value.utf8_byte_at(index) == 91 -> index;
-        true -> generic_open_at(value, index + 1)
+        _ -> generic_open_at(value, index + 1)
     }.
 
 generic_arguments(value: String): List[String] ->
@@ -164,7 +164,7 @@ generic_arguments(value: String): List[String] ->
     let opening = generic_open_at(text, 0);
     if {
         opening < 0 or not String.ends_with(text, "]") -> List[String]();
-        true -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
+        _ -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
     }.
 
 standard_constructor_payload_types(
@@ -189,7 +189,7 @@ record_field_type(name: String, values: List[ExportedStructField]): Option[Strin
         [value | rest] ->
             if {
                 value.name == name -> value.type_name;
-                true -> record_field_type(name, rest)
+                _ -> record_field_type(name, rest)
             }
     }.
 
@@ -271,7 +271,7 @@ tagged_record_pattern(
 ): Option[PatternRecordContract] ->
     if {
         value.kind != "tuple-pattern" -> None;
-        true -> when {
+        _ -> when {
             [tag | _payload] <- value.children;
             Some(record) <- find_record(source_type, catalog)
         } else {
@@ -279,7 +279,7 @@ tagged_record_pattern(
         };
         if {
             tag_matches_record(tag) and value.children.length() == record.fields.length() + 1 -> Some(record);
-            true -> None
+            _ -> None
         }
     }.
 
@@ -403,7 +403,7 @@ pattern_seeds(input: PatternSeedInput): List[PatternTypeSeed] ->
             Some(record) ->
                 keyed_field_seeds(pattern_node.children, node_id + 1, source_type, record, catalog)
         };
-        true -> []
+        _ -> []
     }.
 
 pattern_children_seeds(
@@ -464,7 +464,7 @@ typed_children(
                     _ -> None
                 };
                 Some(append_type_names(nested, remaining));
-                true -> let type_name =
+                _ -> let type_name =
                     case fact_type(node_id, facts) {
                         Some(name) where name != "_" -> Some(name);
                         _ ->
@@ -507,7 +507,7 @@ tuple_subject_type(
 ): Option[String] ->
     if {
         value.kind != "tuple" and value.kind != "tuple-or-group" -> None;
-        true -> case typed_children(value.children, node_id + 1, facts) {
+        _ -> case typed_children(value.children, node_id + 1, facts) {
             None -> None;
             Some(types) -> Some(String.concat(["{", join_types(types), "}"]))
         }
@@ -543,7 +543,7 @@ pattern_accepts_type(
         value.kind == "constructor-pattern" -> find_constructor(value.text, type_name, catalog) != None
             or standard_constructor_payload_types(value.text, type_name, catalog) != None;
         value.kind == "keyed-container-pattern" -> find_record(type_name, catalog) != None;
-        true -> true
+        _ -> true
     }.
 
 clauses_accept_type(
@@ -559,7 +559,7 @@ clauses_accept_type(
                     let accepted = pattern_accepts_type(pattern, type_name, catalog);
                     if {
                         accepted -> true;
-                        true -> clauses_accept_type(rest, type_name, catalog)
+                        _ -> clauses_accept_type(rest, type_name, catalog)
                     };
                 [] -> clauses_accept_type(rest, type_name, catalog)
             }
@@ -576,7 +576,7 @@ accepted_type(
             let accepted = clauses_accept_type(clauses, type_name, catalog);
             if {
                 accepted -> Some(type_name);
-                true -> None
+                _ -> None
             }
     }.
 
@@ -667,7 +667,7 @@ refutable_source_types(
             if {
                 value.kind == "fallback" -> RefutableSources([], true);
                 value.kind != "binding" -> refutable_source_types(rest, node_id + node_size(value), facts);
-                true -> case value.children {
+                _ -> case value.children {
                     [pattern_node, source] ->
                         let remaining = refutable_source_types(rest, node_id + node_size(value), facts);
                         case subject_type(source, node_id + 1 + node_size(pattern_node), facts) {
@@ -705,7 +705,7 @@ refutable_fallback_seeds(
         [value | rest] ->
             if {
                 value.kind == "fallback" -> clauses_seeds(value.children, node_id + 1, source_type, catalog);
-                true -> refutable_fallback_seeds(rest, node_id + node_size(value), source_type, catalog)
+                _ -> refutable_fallback_seeds(rest, node_id + node_size(value), source_type, catalog)
             }
     }.
 
@@ -755,13 +755,13 @@ node_seeds(
         value.kind == "case" -> case_seeds(value, node_id, facts, catalog, cache);
         value.kind == "let-refutable" -> let_refutable_seeds(value, node_id, facts, catalog, cache);
         value.kind == "binding" -> binding_seeds(value, node_id, facts, catalog, cache);
-        true -> []
+        _ -> []
     }.
 
 pattern_site(value: ProjectedExpressionNode, node_id: Int): List[PatternSite] ->
     if {
         value.kind == "case" or value.kind == "let-refutable" or value.kind == "binding" -> [PatternSite(value, node_id)];
-        true -> List[PatternSite]()
+        _ -> List[PatternSite]()
     }.
 
 scan_plan_node_at(

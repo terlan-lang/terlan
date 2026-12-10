@@ -30,7 +30,7 @@ count_nonempty_parameters(value: String): Int ->
     let comma = Delimited.top_level_byte(value, 44);
     if {
         comma < 0 -> 1;
-        true -> 1 + count_parameters(String.trim(value.utf8_slice(
+        _ -> 1 + count_parameters(String.trim(value.utf8_slice(
             comma + 1,
             value.byte_size() - comma - 1,
         )))
@@ -41,7 +41,7 @@ count_parameters(source: String): Int ->
     let value = String.trim(source);
     if {
         value == "" -> 0;
-        true -> count_nonempty_parameters(value)
+        _ -> count_nonempty_parameters(value)
     }.
 
 @pure
@@ -56,7 +56,7 @@ join_parenthesized(values: List[String]): String ->
 callable_head(header: String, colon: Int): String ->
     if {
         colon < 0 -> "";
-        true -> String.trim(header.utf8_slice(0, colon))
+        _ -> String.trim(header.utf8_slice(0, colon))
     }.
 
 @pure
@@ -66,7 +66,7 @@ parenthesized_arity(joined: String): Option[Int] ->
             0,
             joined.byte_size() - 1,
         )));
-        true -> None
+        _ -> None
     }.
 
 @pure

@@ -42,7 +42,7 @@ sum(name: String, values: List[FiniteSumContract]): Option[FiniteSumContract] ->
         [value | rest] ->
             if {
                 base(value.name) == base(name) -> Some(value);
-                true -> sum(name, rest)
+                _ -> sum(name, rest)
             }
     }.
 
@@ -53,7 +53,7 @@ member_sum(name: String, values: List[FiniteSumContract]): Option[FiniteSumContr
         [value | rest] ->
             if {
                 contains(value.members, name) -> Some(value);
-                true -> member_sum(name, rest)
+                _ -> member_sum(name, rest)
             }
     }.
 
@@ -64,7 +64,7 @@ constructor_arity(name: String, values: List[PatternConstructorContract]): Optio
         [value | rest] ->
             if {
                 base(value.name) == base(name) -> Some(value.arity);
-                true -> constructor_arity(name, rest)
+                _ -> constructor_arity(name, rest)
             }
     }.
 

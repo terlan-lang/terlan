@@ -56,7 +56,7 @@ identity_fields(fields: List[String], expected: String): Result[Identity, String
     if {
         not identity_present(version, revision, target) -> Err("release metadata has an empty version, revision or target");
         expected != "" and expected != version -> Err("release version does not match the requested candidate");
-        true -> Ok(
+        _ -> Ok(
             Identity(
                 version = version,
                 revision = revision,
@@ -133,7 +133,7 @@ pub collect(root: String, expected: String): Result[Inputs, String] ->
 pub runtime_files(identity: Identity): {String, String} ->
     if {
         identity.operating_system == "windows" -> {"dist/terlan-vm.exe", "dist/terlan-native-worker.exe"};
-        true -> {"dist/terlan-vm", "dist/terlan-native-worker"}
+        _ -> {"dist/terlan-vm", "dist/terlan-native-worker"}
     }.
 
 /**

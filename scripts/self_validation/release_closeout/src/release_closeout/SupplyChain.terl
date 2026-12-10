@@ -34,7 +34,7 @@ unsafe_classification(path: String): String ->
         String.contains(path, "/runtime/native_image/")
             or String.contains(path, "/runtime/vm/pure_native/") -> "vm-native-image";
         String.contains(path, "/quality/") -> "quality-adversarial-fixture";
-        true -> ""
+        _ -> ""
     }.
 
 unsafe_paths(root: String, paths: List[String], output: List[String]): List[String] ->
@@ -43,7 +43,7 @@ unsafe_paths(root: String, paths: List[String], output: List[String]): List[Stri
         [path | rest] ->
             if {
                 not String.ends_with(path, ".rs") -> unsafe_paths(root, rest, output);
-                true -> case File.read_text(path) {
+                _ -> case File.read_text(path) {
                     Ok(source) ->
                         if {
                             unsafe_construct(source) -> let relative = String.replace(path, String.append(root, "/"), "");
@@ -53,7 +53,7 @@ unsafe_paths(root: String, paths: List[String], output: List[String]): List[Stri
                                 rest,
                                 [String.concat([classification, ":", relative]) | output],
                             );
-                            true -> unsafe_paths(root, rest, output)
+                            _ -> unsafe_paths(root, rest, output)
                         };
                     Err(_reason) -> unsafe_paths(root, rest, output)
                 }
@@ -164,7 +164,7 @@ let report =
             Json.string(
                 if {
                     passed -> "pass";
-                    true -> "fail"
+                    _ -> "fail"
                 },
             ),
         )
@@ -196,7 +196,7 @@ let written = Support.write_report(root, "release-supply-chain-provenance-report
 if {
     passed and written -> let _printed = println("release supply-chain provenance passed");
     true;
-    true -> false
+    _ -> false
 }).
 
 evidence_report(root: String, relative: String, schema: String): Bool ->
@@ -285,7 +285,7 @@ pub security(root: String): Bool ->
                 Json.string(
                     if {
                         passed -> "pass";
-                        true -> "fail"
+                        _ -> "fail"
                     },
                 ),
             )
@@ -323,5 +323,5 @@ pub security(root: String): Bool ->
     if {
         passed and written -> let _printed = println("release security hardening passed");
         true;
-        true -> false
+        _ -> false
     }.

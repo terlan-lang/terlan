@@ -71,7 +71,7 @@ profile_for(
         [current | rest] ->
             if {
                 same_identity(value, current) -> Some(current);
-                true -> profile_for(value, rest)
+                _ -> profile_for(value, rest)
             }
     }.
 
@@ -87,7 +87,7 @@ native_function(value: ActorSuspensionProfile, functions: List[IrFunction]): Boo
                     None -> false;
                     Some(_) -> true
                 };
-                true -> native_function(value, rest)
+                _ -> native_function(value, rest)
             }
     }.
 
@@ -118,7 +118,7 @@ seed_entries_valid(
             if {
                 value.module_name != module_name -> seed_entries_valid(rest, generated, module_name, functions);
                 native_function(value, functions) -> seed_entries_valid(rest, generated, module_name, functions);
-                true -> case profile_for(value, generated) {
+                _ -> case profile_for(value, generated) {
                     Some(found) ->
                         equivalent(value, found)
                             and seed_entries_valid(rest, generated, module_name, functions);
@@ -151,7 +151,7 @@ preserved(
         [value | rest] ->
             if {
                 value.module_name != module_name or native_function(value, functions) -> [value | preserved(rest, module_name, functions)];
-                true -> preserved(rest, module_name, functions)
+                _ -> preserved(rest, module_name, functions)
             }
     }.
 
@@ -187,7 +187,7 @@ pub runtime_profiles(
         [value | rest] ->
             if {
                 value.module_name == module_name and value.runtime_owned -> [value | runtime_profiles(rest, module_name)];
-                true -> runtime_profiles(rest, module_name)
+                _ -> runtime_profiles(rest, module_name)
             }
     }.
 
@@ -214,7 +214,7 @@ native_identity(value: ActorCallableIdentity, functions: List[IrFunction]): Bool
                     None -> false;
                     Some(_) -> true
                 };
-                true -> native_identity(value, rest)
+                _ -> native_identity(value, rest)
             }
     }.
 
@@ -232,7 +232,7 @@ seed_identities(
                 value.module_name != module_name
                     or native_identity(value, functions)
                     or identity_profile(value, profiles) -> seed_identities(rest, profiles, module_name, functions);
-                true -> seed_identities(
+                _ -> seed_identities(
                     rest,
                     append(
                         profiles,

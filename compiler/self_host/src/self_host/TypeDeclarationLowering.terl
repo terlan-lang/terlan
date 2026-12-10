@@ -14,7 +14,7 @@ generic_open_at(source: String, assignment: Int, index: Int): Int ->
     if {
         index >= assignment -> -1;
         source.utf8_byte_at(index) == 91 -> index;
-        true -> generic_open_at(source, assignment, index + 1)
+        _ -> generic_open_at(source, assignment, index + 1)
     }.
 
 @pure
@@ -24,7 +24,7 @@ generic_close_at(source: String, assignment: Int, index: Int, depth: Int): Int -
         source.utf8_byte_at(index) == 91 -> generic_close_at(source, assignment, index + 1, depth + 1);
         source.utf8_byte_at(index) == 93 and depth == 1 -> index;
         source.utf8_byte_at(index) == 93 -> generic_close_at(source, assignment, index + 1, depth - 1);
-        true -> generic_close_at(source, assignment, index + 1, depth)
+        _ -> generic_close_at(source, assignment, index + 1, depth)
     }.
 
 @pure
@@ -33,7 +33,7 @@ parameter_name(value: String): String ->
     let constraint = Delimited.top_level_byte(text, 58);
     if {
         constraint < 0 -> text;
-        true -> String.trim(text.utf8_slice(0, constraint))
+        _ -> String.trim(text.utf8_slice(0, constraint))
     }.
 
 @pure
@@ -48,10 +48,10 @@ type_parameters(source: String, assignment: Int): List[String] ->
     let opening = generic_open_at(source, assignment, 0);
     if {
         opening < 0 -> List[String]();
-        true -> let closing = generic_close_at(source, assignment, opening + 1, 1);
+        _ -> let closing = generic_close_at(source, assignment, opening + 1, 1);
         if {
             closing < 0 -> List[String]();
-            true -> parameter_names(
+            _ -> parameter_names(
                 Delimited.split_top_level(source.utf8_slice(opening + 1, closing - opening - 1), 44),
             )
         }
@@ -62,7 +62,7 @@ representation_text(source: String, assignment: Int): String ->
     let value = String.trim(source.utf8_slice(assignment + 1, source.byte_size() - assignment - 1));
     if {
         String.ends_with(value, ".") -> String.trim(value.utf8_slice(0, value.byte_size() - 1));
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -75,7 +75,7 @@ declaration_message(
     if {
         not supported -> "declaration is not a type";
         assignment >= 0 and not representation_valid -> representation_message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -85,14 +85,14 @@ parsed_representation(
 ): self_host.TypeSyntax.TypeParse ->
     if {
         assignment < 0 -> TypeParser.parse("");
-        true -> TypeParser.parse(representation_text(source.body, assignment))
+        _ -> TypeParser.parse(representation_text(source.body, assignment))
     }.
 
 @pure
 parameter_end(source: DeclarationSyntax, assignment: Int): Int ->
     if {
         assignment < 0 -> source.body.byte_size();
-        true -> assignment
+        _ -> assignment
     }.
 
 @pure

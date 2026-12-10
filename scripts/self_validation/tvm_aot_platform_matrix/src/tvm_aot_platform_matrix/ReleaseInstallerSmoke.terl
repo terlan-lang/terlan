@@ -42,7 +42,7 @@ run_installer(
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output);
-                true -> let _failed =
+                _ -> let _failed =
                     failure(
                         "command",
                         String.concat([program, " failed:\n", output.stdout, output.stderr]),
@@ -58,7 +58,7 @@ file_url(path: String, platform: ReleasePlatform): String ->
     let normalized = String.replace(path, "\\", "/");
     if {
         platform.operating_system == "windows" -> String.append("file:///", normalized);
-        true -> String.append("file://", normalized)
+        _ -> String.append("file://", normalized)
     }.
 
 install_command(root: String, platform: ReleasePlatform): {String, List[String]} ->
@@ -73,7 +73,7 @@ install_command(root: String, platform: ReleasePlatform): {String, List[String]}
                 ReleasePayload.child(root, "install.ps1"),
             ],
         };
-        true -> {"sh", [ReleasePayload.child(root, "install.sh")]}
+        _ -> {"sh", [ReleasePayload.child(root, "install.sh")]}
     }.
 
 installed_valid(
@@ -93,7 +93,7 @@ installed_valid(
         not ReleaseSmoke.version_matches(root, vm, "terlan-vm", version) -> failure("version", "installed VM version drifted");
         not ReleaseSmoke.version_matches(root, worker, "terlan-native-worker", version) -> failure("version", "installed native worker version drifted");
         not ReleaseSmoke.lsp_help_matches(root, lsp) -> failure("lsp", "installed language server omitted stdio mode");
-        true -> case ReleaseSmoke.run_output(root, vm, ["validate-package", share]) {
+        _ -> case ReleaseSmoke.run_output(root, vm, ["validate-package", share]) {
             Some(_output) -> true;
             None -> false
         }
@@ -147,7 +147,7 @@ let checksum = String.append(artifact, ".sha256");
 if {
     not File.exists(artifact) -> failure("artifact", "release archive is missing");
     not File.exists(checksum) -> failure("artifact", "release checksum is missing");
-    true -> case Directory.create_temporary("terlan-installer-artifact-smoke.") {
+    _ -> case Directory.create_temporary("terlan-installer-artifact-smoke.") {
         Err(_reason) -> failure("temporary", "cannot create temporary directory");
         Ok(temporary) ->
             let valid = smoke_in(root, temporary, artifact, checksum, platform, version);
@@ -186,13 +186,13 @@ raw_installer(
         Process.command(
             if {
                 platform.operating_system == "windows" -> "powershell";
-                true -> "sh"
+                _ -> "sh"
             },
         )
             .with_arguments(
                 if {
                     platform.operating_system == "windows" -> ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", installer];
-                    true -> [installer]
+                    _ -> [installer]
                 },
             )
             .with_working_directory(temporary)
@@ -267,7 +267,7 @@ bad_upgrade_archive(temporary: String, platform: ReleasePlatform, version: Strin
                                 Ok(Unit) ->
                                     if {
                                         write_checksum(archive, name) -> true;
-                                        true -> failure(
+                                        _ -> failure(
                                             "rollback_checksum",
                                             "cannot checksum the failing upgrade archive",
                                         )
@@ -301,7 +301,7 @@ copy_installer(root: String, temporary: String, platform: ReleasePlatform): Opti
     let name =
         if {
             platform.operating_system == "windows" -> "install.ps1";
-            true -> "install.sh"
+            _ -> "install.sh"
         };
     let destination = ReleasePayload.child(temporary, name);
     case File.copy(ReleasePayload.child(root, name), destination) {
@@ -389,7 +389,7 @@ staged_in(
     let seal = readiness_seal(root);
     if {
         seal == "" -> cleanup(temporary, failure("attestation", "readiness candidate seal is missing"));
-        true -> hash_staged_artifact(root, temporary, installer, platform, version, seal, artifact)
+        _ -> hash_staged_artifact(root, temporary, installer, platform, version, seal, artifact)
     }.
 
 hash_staged_artifact(
@@ -438,7 +438,7 @@ install_staged_candidate(
             seal,
             artifact_hash,
         );
-        true -> cleanup(
+        _ -> cleanup(
             temporary,
             failure("install", "sealed candidate could not be staged in the local mirror"),
         )
@@ -466,7 +466,7 @@ run_initial_staged_install(
                     seal,
                     artifact_hash,
                 );
-                true -> cleanup(
+                _ -> cleanup(
                     temporary,
                     failure("install", "sealed candidate did not install from the local mirror"),
                 )
@@ -486,7 +486,7 @@ snapshot_staged_binary(
     let binary = installed_binary_hash(temporary);
     if {
         binary == "" -> cleanup(temporary, failure("install", "installed compiler cannot be hashed"));
-        true -> snapshot_staged_share(
+        _ -> snapshot_staged_share(
             root,
             temporary,
             installer,
@@ -511,7 +511,7 @@ snapshot_staged_share(
     let share = installed_share_hash(temporary);
     if {
         share == "" -> cleanup(temporary, failure("install", "installed share tree cannot be hashed"));
-        true -> prepare_staged_rollback(
+        _ -> prepare_staged_rollback(
             root,
             temporary,
             installer,
@@ -547,7 +547,7 @@ prepare_staged_rollback(
             binary,
             share,
         );
-        true -> cleanup(temporary, failure("rollback", "cannot create the failing upgrade artifact"))
+        _ -> cleanup(temporary, failure("rollback", "cannot create the failing upgrade artifact"))
     }.
 
 run_staged_rollback(
@@ -575,7 +575,7 @@ run_staged_rollback(
                     binary,
                     share,
                 );
-                true -> cleanup(
+                _ -> cleanup(
                     temporary,
                     failure("rollback", "failed upgrade did not restore the exact installation"),
                 )
@@ -642,7 +642,7 @@ run_partial_mirror(
                     binary,
                     share,
                 );
-                true -> cleanup(
+                _ -> cleanup(
                     temporary,
                     failure(
                         "partial_mirror",
@@ -713,7 +713,7 @@ run_checksum_mismatch(
                     binary,
                     share,
                 );
-                true -> cleanup(
+                _ -> cleanup(
                     temporary,
                     failure(
                         "checksum",
@@ -738,7 +738,7 @@ run_version_mismatch(
         Some(output) ->
             if {
                 output.status != 0 and installation_unchanged(temporary, binary, share) -> finish_staged_verification(root, temporary, seal, artifact_hash);
-                true -> cleanup(
+                _ -> cleanup(
                     temporary,
                     failure("version", "version mismatch was accepted or changed the installation"),
                 )
@@ -754,5 +754,5 @@ finish_staged_verification(
 ): Bool ->
     if {
         cleanup(temporary, true) -> write_staged_report(root, seal, artifact_hash);
-        true -> false
+        _ -> false
     }.

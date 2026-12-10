@@ -59,7 +59,7 @@ await_reply_value[T](request: AwaitRequest[T]): T ->
         {TaskReplyTag, received_id, value} ->
             if {
                 received_id == request.request_id -> value;
-                true -> await_reply_value(request)
+                _ -> await_reply_value(request)
             };
         _unexpected -> await_reply_value(request)
     }.
@@ -86,7 +86,7 @@ pub serve[T](value: T): Unit ->
                 kind == TaskAwait -> let reply = TaskReply(request_id, value);
                 let _sent = send_value(SendRequest {process: reply_to, value: reply});
                 serve(value);
-                true -> Unit
+                _ -> Unit
             }
     }.
 

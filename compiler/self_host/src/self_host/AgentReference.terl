@@ -139,7 +139,7 @@ analyze(
         not catalog.valid -> failure("agent.reference.interface", catalog.message);
         not matches_snapshot(expected_snapshot, snapshot) -> failure("agent.reference.stale_snapshot", "Source or interfaces changed since the query.");
         not lexed.valid or not frontend.valid -> failure("agent.reference.frontend", "The self-hosted frontend rejected the source.");
-        true -> case ProjectedSemanticCompile.compile(frontend, catalog.interfaces).diagnostics {
+        _ -> case ProjectedSemanticCompile.compile(frontend, catalog.interfaces).diagnostics {
             [diagnostic | _rest] -> failure("agent.reference.semantic", diagnostic);
             [] ->
                 let bindings = ProjectedLocalSemantic.analyze_frontend(frontend, catalog.interfaces).bindings;
@@ -244,13 +244,13 @@ prepare(
         );
         not valid_name(name) -> failure("agent.reference.identifier", "Expected a single lowercase identifier.");
         contains_name(tokens, name) -> failure("agent.reference.name_collision", "That spelling already occurs in the source.");
-        true -> let {candidate, edited} = rewrite(source, tokens, [binding.byte_offset | references], binding.name, name, 0);
+        _ -> let {candidate, edited} = rewrite(source, tokens, [binding.byte_offset | references], binding.name, name, 0);
         if {
             edited != references.length() + 1 -> failure(
                 "agent.reference.span",
                 "The compiler binding offsets do not match all source tokens.",
             );
-            true -> verify(candidate, catalog, binding.byte_offset, name, references.length(), result)
+            _ -> verify(candidate, catalog, binding.byte_offset, name, references.length(), result)
         }
     }.
 
@@ -266,7 +266,7 @@ verify(
     let frontend = ProjectedFrontend.compile(candidate, lexed.tokens);
     if {
         not lexed.valid or not frontend.valid -> failure("agent.reference.candidate", "The candidate failed frontend checks.");
-        true -> case ProjectedSemanticCompile.compile(frontend, catalog.interfaces).diagnostics {
+        _ -> case ProjectedSemanticCompile.compile(frontend, catalog.interfaces).diagnostics {
             [diagnostic | _rest] -> failure("agent.reference.candidate", diagnostic);
             [] ->
                 let bindings = ProjectedLocalSemantic.analyze_frontend(frontend, catalog.interfaces).bindings;
