@@ -22,6 +22,7 @@ struct OverloadCandidate {
     module: String,
     selected_import: bool,
     private_trait_impl: bool,
+    trait_method: bool,
     generic_trait_method: bool,
     arity: usize,
     internal_name: String,
@@ -175,6 +176,7 @@ fn collect_overload_groups(
                     module: module.clone(),
                     selected_import: false,
                     private_trait_impl: false,
+                    trait_method: false,
                     generic_trait_method: false,
                     arity,
                     internal_name: format!("{name}__terlan_overload_{index}"),
@@ -794,6 +796,7 @@ fn select_candidate<'a>(
                         .collect::<Vec<_>>(),
                     candidate.selected_import,
                     candidate.private_trait_impl,
+                    candidate.trait_method,
                     candidate.generic_trait_method,
                 ))
                 .collect::<Vec<_>>(),
@@ -803,7 +806,7 @@ fn select_candidate<'a>(
     // frontend. Likewise, a unique trait template's generic arguments are
     // checked by monomorphization. Neither needs overload scoring here.
     if let [candidate] = candidates {
-        if (candidate.selected_import || candidate.generic_trait_method)
+        if (candidate.selected_import || candidate.trait_method)
             && (!candidate.private_trait_impl || candidate.module == current_module)
         {
             return Ok(candidate);

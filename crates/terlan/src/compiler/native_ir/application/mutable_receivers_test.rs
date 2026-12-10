@@ -1146,6 +1146,58 @@ fn resolved_receiver_call_retains_checked_receiver_type() {
 }
 
 #[test]
+fn singleton_trait_receiver_retains_checked_receiver_type() {
+    let receiver = CoreType::List(Box::new(CoreType::Named("app.Html".to_string())));
+    let variables = HashMap::from([("fragments".to_string(), receiver.clone())]);
+    let targets = HashMap::from([(
+        ("join".to_string(), 1),
+        vec![ReceiverTarget {
+            module: "app.Template".to_string(),
+            function: "join".to_string(),
+            receiver: receiver.clone(),
+            receiver_storage: None,
+            result: Some(CoreType::Named("app.Html".to_string())),
+            public: true,
+            generic_params: Vec::new(),
+            callback_parameters: Vec::new(),
+            field_type_bounds: Vec::new(),
+            field_key_parameters: Vec::new(),
+            trait_fallback: true,
+            scope_preferred_by: Default::default(),
+            mutable: false,
+            command: false,
+        }],
+    )]);
+    let mut expression = CoreExpr::RemoteCall {
+        module: "__receiver__".to_string(),
+        function: "join".to_string(),
+        type_args: Vec::new(),
+        args: vec![CoreExpr::Var("fragments".to_string())],
+    };
+
+    resolve_expr(
+        &mut expression,
+        "app.Consumer",
+        &variables,
+        &super::FunctionResults::empty(),
+        &targets,
+        &HashMap::new(),
+    )
+    .expect("resolve singleton trait receiver");
+
+    assert!(matches!(
+        expression,
+        CoreExpr::Call { type_args, .. }
+            if matches!(
+                type_args.first(),
+                Some(CoreType::Apply { constructor, args })
+                    if constructor == super::super::overloads::RECEIVER_TYPE_EVIDENCE
+                        && args == &[receiver]
+            )
+    ));
+}
+
+#[test]
 fn intrinsic_mutable_receiver_writes_back_without_provider_module() {
     let receiver = CoreType::Apply {
         constructor: "Set".to_string(),

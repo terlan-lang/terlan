@@ -449,7 +449,9 @@ fn resolve_expr(
                 }
                 call_args.append(args);
                 let mut type_args = type_args;
-                if receiver_target_is_overloaded(targets, method, call_args.len(), target) {
+                if target.trait_fallback
+                    || receiver_target_is_overloaded(targets, method, call_args.len(), target)
+                {
                     type_args.insert(0, receiver_type_evidence(receiver_type));
                 }
                 *expr = CoreExpr::Call {
@@ -561,7 +563,9 @@ fn resolve_expr(
                 }
                 *expr = CoreExpr::Call {
                     type_args: {
-                        if receiver_target_is_overloaded(targets, function, args.len(), target) {
+                        if target.trait_fallback
+                            || receiver_target_is_overloaded(targets, function, args.len(), target)
+                        {
                             type_args.insert(
                                 0,
                                 receiver_type_evidence(
