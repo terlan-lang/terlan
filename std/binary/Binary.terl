@@ -940,9 +940,9 @@ pub validate_remaining_protocol_fields(
 ): Result[Bool, BinaryDecodeError] ->
     case descriptor.counted {
         Some(length) ->
-            case seen.get(length.source) {
-                Some(true) -> record_protocol_field(next, name, descriptor, seen);
-                _ -> Err(UnknownDescriptor)
+            if {
+                seen.get(length.source).with_default(false) -> record_protocol_field(next, name, descriptor, seen);
+                true -> Err(UnknownDescriptor)
             };
         None -> record_protocol_field(next, name, descriptor, seen)
     }.
