@@ -7,6 +7,7 @@ unset TERLAN_HOOK_VALIDATION_RECEIPT_DIR TERLAN_TEST_FORCE_RERUN
 export TERLAN_HOOK_TIMINGS=0
 export TERLAN_HOOK_MODE=full
 driver="$(cd "$(dirname "$0")" && pwd)/git_hooks.sh"
+push_driver="$(cd "$(dirname "$0")" && pwd)/git_hooks/pre_push.sh"
 version_filter="$(cd "$(dirname "$0")" && pwd)/git_hooks/filter_version_changes.cjs"
 exact_cargo_test="$(cd "$(dirname "$0")" && pwd)/run_exact_cargo_test.sh"
 mkdir -p target
@@ -91,9 +92,19 @@ CHECK
   git add seed.txt
   bash "$driver" check > "$temporary/cumulative-first.log" 2>&1
   git commit --quiet -m Validated
+  head=$(git rev-parse HEAD)
+  printf 'refs/heads/main %s refs/heads/main %s\n' "$head" "$head" \
+    | bash "$push_driver" origin unused
   printf 'module bypassed.\n' > bypassed.terl
   git add bypassed.terl
   git commit --quiet -m Bypassed
+  head=$(git rev-parse HEAD)
+  if printf 'refs/heads/main %s refs/heads/main %s\n' "$head" "$head" \
+    | bash "$push_driver" origin unused > "$temporary/cumulative-push.log" 2>&1; then
+    echo 'Pre-push accepted a tree from a bypassed commit' >&2
+    exit 1
+  fi
+  grep -q 'has not passed the full pre-commit hook' "$temporary/cumulative-push.log"
   printf 'trigger\n' > trigger.txt
   git add trigger.txt
   bash "$driver" check > "$temporary/cumulative-second.log" 2>&1
