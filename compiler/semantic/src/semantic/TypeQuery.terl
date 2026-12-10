@@ -42,7 +42,7 @@ parent(
                 message = "Included-member origin selection exhausted its compiler-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index);
             Ok(payload) <- row.get("payload")
         } else {
@@ -59,11 +59,11 @@ let next =
     Found(
         row = if {
             matching -> row;
-            true -> found.row
+            _ -> found.row
         },
         matches = found.matches + if {
     matching -> 1;
-    true -> 0
+    _ -> 0
 },
         used = found.used + 1,
     );
@@ -89,7 +89,7 @@ origins(
                 message = "Included-member origin traversal exhausted its compiler-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(item) <- parents.at(index);
             Ok(name) <- item.as_string()
         } else {
@@ -143,7 +143,7 @@ if {
         ),
         maximum,
     );
-    true -> when {
+    _ -> when {
         Ok(imported) <- ImportOrigins.resolve(selection, name, selected.used, maximum)
     } else {
         Err(reason) -> Err(reason)
@@ -151,17 +151,17 @@ if {
     (let links =
     if {
         imported.found -> found.links.push(imported.entity);
-        true -> found.links
+        _ -> found.links
     };
 let unavailable =
     if {
         imported.found -> found.unavailable;
-        true -> found.unavailable.push(item)
+        _ -> found.unavailable.push(item)
     };
 let bindings =
     if {
         imported.binding.is_null() -> found.bindings;
-        true -> found.bindings.push(imported.binding)
+        _ -> found.bindings.push(imported.binding)
     };
 origins(
     selection,
@@ -237,7 +237,7 @@ scan(
                 message = "Type selection exhausted its compiler-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ ->
@@ -253,11 +253,11 @@ let next =
     Found(
         row = if {
             matching -> row;
-            true -> found.row
+            _ -> found.row
         },
         matches = found.matches + if {
     matching -> 1;
-    true -> 0
+    _ -> 0
 },
         used = found.used + 1,
     );

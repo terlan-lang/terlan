@@ -95,7 +95,7 @@ catalog_page(snapshot: String, catalog: Json, rows: Json, page: Int, more: Bool)
             "next_resource",
             if {
                 more -> Json.string(catalog_uri(snapshot, page + 1));
-                true -> Json.null()
+                _ -> Json.null()
             },
         ).
 
@@ -131,7 +131,7 @@ catalog_resources(
             Err(reason) -> Err(reason)
         };
         Ok(resources.push(last));
-        true -> when {
+        _ -> when {
             Ok(row) <- entities.at(index)
         } else {
             _ ->
@@ -166,7 +166,7 @@ if {
         page + 1,
         resources.push(current),
     );
-    true -> catalog_resources(
+    _ -> catalog_resources(
         snapshot,
         catalog,
         entities,
@@ -297,7 +297,7 @@ call(context: Context, id: Json, params: Json): Json ->
 };
 if {
     name != "terlan_query" -> Protocol.error(id, -32_602, "Unknown tool.");
-    true -> let result =
+    _ -> let result =
         case QueryRequest.parse(arguments) {
             Err(reason) -> failure_result(reason);
             Ok(request) ->
@@ -308,7 +308,7 @@ if {
                             message = "Query selects a snapshot outside this connection's admitted scope.",
                         ),
                     );
-                    true -> case Query.execute(context.store, request) {
+                    _ -> case Query.execute(context.store, request) {
                         Ok(value) -> tool_result(value, false);
                         Err(reason) -> failure_result(reason)
                     }
@@ -331,7 +331,7 @@ cursor(params: Json): Result[String, Failure] ->
 descriptors(resources: Json, index: Int, end: Int, rows: Json): Result[Json, Failure] ->
     if {
         index == end -> Ok(rows);
-        true -> when {
+        _ -> when {
             Ok(record) <- resources.at(index);
             Ok(descriptor) <- record.get("descriptor")
         } else {
@@ -364,7 +364,7 @@ list_resources(context: Context, id: Json, params: Json): Json ->
     (let end =
     if {
         offset + 16 < count -> offset + 16;
-        true -> count
+        _ -> count
     };
 (when {
     Ok(rows) <- descriptors(context.resources, offset, end, Json.array())
@@ -377,7 +377,7 @@ if {
         Ok(next) -> Protocol.reply(id, result.put("nextCursor", Json.string(next)));
         _ -> Protocol.error(id, -32_603, "Cannot retain resource continuation.")
     };
-    true -> Protocol.reply(id, result)
+    _ -> Protocol.reply(id, result)
 }))).
 
 find_resource(resources: Json, uri: String, index: Int, count: Int): Result[Json, Failure] ->
@@ -400,7 +400,7 @@ find_resource(resources: Json, uri: String, index: Int, count: Int): Result[Json
 };
 if {
     text(descriptor, "uri") == uri -> Ok(record);
-    true -> find_resource(resources, uri, index + 1, count)
+    _ -> find_resource(resources, uri, index + 1, count)
 }).
 
 read_resource(context: Context, id: Json, params: Json): Json ->

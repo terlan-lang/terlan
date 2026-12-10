@@ -93,7 +93,7 @@ insert_owner(
 ): Map[String, String] ->
     if {
         owners.get(member) != None -> owners;
-        true -> let _inserted = owners.put(member, owner_name);
+        _ -> let _inserted = owners.put(member, owner_name);
         owners
     }.
 
@@ -116,7 +116,7 @@ index_owners(values: List[FiniteSumContract], owners: Map[String, String]): Map[
 insert_constant(value: NamedValueType, constants: Map[String, String]): Map[String, String] ->
     if {
         constants.get(value.name) != None -> constants;
-        true -> let _inserted = constants.put(value.name, value.type_name);
+        _ -> let _inserted = constants.put(value.name, value.type_name);
         constants
     }.
 
@@ -137,7 +137,7 @@ constant_types_at(
                                 constants,
                             ),
                         );
-                        true -> constant_types_at(rest, constants)
+                        _ -> constant_types_at(rest, constants)
                     };
                 _ -> constant_types_at(rest, constants)
             }
@@ -155,7 +155,7 @@ catalog_index(
 upper_identifier(value: String): Bool ->
     if {
         value == "" -> false;
-        true -> let byte = value.utf8_byte_at(0);
+        _ -> let byte = value.utf8_byte_at(0);
         byte >= 65 and byte <= 90
     }.
 
@@ -192,7 +192,7 @@ scan_node(
     and value.kind != "primary"
                 or not upper_identifier(value.text)
                 or value.children != [] -> output;
-            true -> case variant_type(value.text, catalog) {
+            _ -> case variant_type(value.text, catalog) {
                 None -> output;
                 Some(type_name) ->
                     [InferredTypeFact(node_id, Some(type_name), value.start_byte) | output]
@@ -275,7 +275,7 @@ index_lexical_offsets(
         [value | rest] ->
             if {
                 value.declaration_offset == None -> index_lexical_offsets(rest, lexical_offsets);
-                true -> let _inserted = lexical_offsets.put(value.byte_offset, true);
+                _ -> let _inserted = lexical_offsets.put(value.byte_offset, true);
                 index_lexical_offsets(rest, lexical_offsets)
             }
     }.
@@ -289,7 +289,7 @@ index_variant_facts(
         [value | rest] ->
             if {
                 by_node.get(value.node_id) != None -> index_variant_facts(rest, by_node);
-                true -> let _inserted = by_node.put(value.node_id, value);
+                _ -> let _inserted = by_node.put(value.node_id, value);
                 index_variant_facts(rest, by_node)
             }
     }.
@@ -303,7 +303,7 @@ variant_type_at(node_id: Int, byte_offset: Int, variants: VariantFactIndex): Opt
                     None -> None;
                     Some(type_name) -> Some(type_name)
                 };
-                true -> None
+                _ -> None
             }
     }.
 
@@ -317,7 +317,7 @@ facts_at_offset_reversed(
         [value | rest] ->
             if {
                 resolved_by_node.get(value.node_id) == Some(value.byte_offset) -> facts_at_offset_reversed(rest, type_name, resolved_by_node);
-                true -> [InferredTypeFact(value.node_id, type_name, value.byte_offset) | facts_at_offset_reversed(rest, type_name, resolved_by_node)]
+                _ -> [InferredTypeFact(value.node_id, type_name, value.byte_offset) | facts_at_offset_reversed(rest, type_name, resolved_by_node)]
             }
     }.
 
@@ -328,7 +328,7 @@ authoritative_fact(
 ): InferredTypeFact ->
     if {
         lexical_offsets.get(value.byte_offset) != None -> value;
-        true -> case variant_type_at(value.node_id, value.byte_offset, variants) {
+        _ -> case variant_type_at(value.node_id, value.byte_offset, variants) {
             None -> value;
             Some(type_name) -> InferredTypeFact(value.node_id, Some(type_name), value.byte_offset)
         }
@@ -363,7 +363,7 @@ missing_facts(
             if {
                 lexical_offsets.get(value.byte_offset) != None
                     or existing.resolved_offsets.get(value.byte_offset) != None -> missing_facts(rest, existing, lexical_offsets, output);
-                true -> let unresolved =
+                _ -> let unresolved =
                     case existing.unresolved_by_offset.get(value.byte_offset) {
                         None -> List[InferredTypeFact]();
                         Some(found) ->

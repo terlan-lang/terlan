@@ -77,5 +77,5 @@ pub kind_name(kind: TokenKind): String ->
         kind == Keyword -> "keyword";
         kind == IntegerLiteral -> "integer";
         kind == StringLiteral -> "string";
-        true -> "symbol"
+        _ -> "symbol"
     }.

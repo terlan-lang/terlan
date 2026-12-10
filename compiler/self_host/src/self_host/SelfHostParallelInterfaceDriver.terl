@@ -93,14 +93,14 @@ pub plan(
         not valid_jobs(values) -> Err("interface worker job contains an empty identity or path");
         has_duplicate(identities(values)) -> Err("interface worker jobs contain duplicate identities");
         has_duplicate(outputs(values)) -> Err("interface worker jobs contain aliased outputs");
-        true -> Ok(values)
+        _ -> Ok(values)
     }.
 
 @pure
 take_batches(values: List[List[InterfaceWorkerJob]], count: Int): List[List[InterfaceWorkerJob]] ->
     if {
         count <= 0 -> List[List[InterfaceWorkerJob]]();
-        true -> case values {
+        _ -> case values {
             [] -> List[List[InterfaceWorkerJob]]();
             [value | rest] -> [value | take_batches(rest, count - 1)]
         }
@@ -110,7 +110,7 @@ take_batches(values: List[List[InterfaceWorkerJob]], count: Int): List[List[Inte
 drop_batches(values: List[List[InterfaceWorkerJob]], count: Int): List[List[InterfaceWorkerJob]] ->
     if {
         count <= 0 -> values;
-        true -> case values {
+        _ -> case values {
             [] -> List[List[InterfaceWorkerJob]]();
             [_ | rest] -> drop_batches(rest, count - 1)
         }
@@ -151,7 +151,7 @@ report(message: String): Bool ->
 print_nonempty(message: String): Bool ->
     if {
         message == "" -> true;
-        true -> let _reported = eprintln(message);
+        _ -> let _reported = eprintln(message);
         true
     }.
 
@@ -171,7 +171,7 @@ output_succeeded(job: InterfaceWorkerJob, value: Output): Bool ->
     if {
         value.status != 0 -> report(String.concat([job.identity, ": interface worker exited unsuccessfully"]));
         not present -> report(String.concat([job.identity, ": interface worker did not publish its output"]));
-        true -> stdout_reported and stderr_reported
+        _ -> stdout_reported and stderr_reported
     }.
 
 completion_succeeded(job: InterfaceWorkerJob, value: BatchCompletion): Bool ->
@@ -197,7 +197,7 @@ jobs_succeeded(values: List[InterfaceWorkerJob]): Bool ->
             let current =
                 if {
                     interface_present(value.output) -> true;
-                    true -> report(
+                    _ -> report(
                         String.concat(
                             [value.identity, ": interface worker did not publish its output"],
                         ),
@@ -213,7 +213,7 @@ batch_output_succeeded(jobs: List[InterfaceWorkerJob], value: Output): Bool ->
     let outputs_present = jobs_succeeded(jobs);
     if {
         value.status != 0 -> report("interface worker shard exited unsuccessfully");
-        true -> stdout_reported and stderr_reported and outputs_present
+        _ -> stdout_reported and stderr_reported and outputs_present
     }.
 
 batch_completion_succeeded(jobs: List[InterfaceWorkerJob], value: BatchCompletion): Bool ->
@@ -258,7 +258,7 @@ run_batch_waves(
                 Ok(output) ->
                     if {
                         completions_succeeded(wave, output.completions) -> run_batch_waves(worker_program, remaining, worker_limit);
-                        true -> false
+                        _ -> false
                     }
             }
     }.

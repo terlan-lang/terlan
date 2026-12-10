@@ -168,7 +168,7 @@ implicit_constructor_parameter(value: String, declaration: CallableDeclaration):
         declaration.callable_kind != "constructor"
             or declaration.type_parameters != []
             or value.byte_size() != 1 -> false;
-        true -> let byte = value.utf8_byte_at(0);
+        _ -> let byte = value.utf8_byte_at(0);
         byte >= 65 and byte <= 90
     }.
 
@@ -216,7 +216,7 @@ fact_type_at_node(request: FactNodeRequest): Option[String] ->
         [value | rest] ->
             if {
                 value.node_id == request.node_id and value.type_name != None -> value.type_name;
-                true -> fact_type_at_node(FactNodeRequest {values: rest, node_id: request.node_id})
+                _ -> fact_type_at_node(FactNodeRequest {values: rest, node_id: request.node_id})
             }
     }.
 
@@ -269,7 +269,7 @@ fact_type_at_argument(request: FactArgumentRequest): Option[String] ->
                         current: value.type_name,
                     },
                 );
-                true -> fact_type_at_argument(
+                _ -> fact_type_at_argument(
                     FactArgumentRequest {
                         values: rest,
                         node_id: request.node_id,
@@ -327,7 +327,7 @@ binding_type(request: BindingLookup): Option[String] ->
         [value | rest] ->
             if {
                 value.name == request.name -> Some(value.actual);
-                true -> binding_type(BindingLookup {name: request.name, values: rest})
+                _ -> binding_type(BindingLookup {name: request.name, values: rest})
             }
     }.
 
@@ -353,7 +353,7 @@ check_generic(request: ValueCheckRequest): ArgumentState ->
                 Some(bound) ->
                     if {
                         type_matches(bound, actual_name, request.catalog) -> request.state;
-                        true -> ArgumentState(
+                        _ -> ArgumentState(
                             request.state.bindings,
                             [diagnostic(
     "inconsistent-generic-call-argument",
@@ -376,7 +376,7 @@ check_concrete(request: ValueCheckRequest): ArgumentState ->
         Some(actual_name) ->
             if {
                 type_matches(request.expected, actual_name, request.catalog) -> request.state;
-                true -> ArgumentState(
+                _ -> ArgumentState(
                     request.state.bindings,
                     [diagnostic(
     "call-argument-type-mismatch",
@@ -435,7 +435,7 @@ check_expected(request: ExpectedCheckRequest): ArgumentState ->
                         catalog: request.catalog,
                     },
                 );
-                true -> check_concrete(
+                _ -> check_concrete(
                     ValueCheckRequest {
                         expected: expected_name,
                         actual: request.actual,

@@ -65,7 +65,7 @@ child(parent: String, relative: String): String ->
     if {
         parent == "." -> relative;
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.append(parent, String.append("/", relative))
+        _ -> String.append(parent, String.append("/", relative))
     }.
 
 root(): String ->
@@ -152,7 +152,7 @@ with_value(options: Options, flag: String, value: String): Options ->
             profile = value,
             allow_missing = options.allow_missing,
         );
-        true -> invalid_options(options)
+        _ -> invalid_options(options)
     }.
 
 @pure
@@ -170,7 +170,7 @@ with_allow_missing(options: Options): Options ->
 parse_options(index: Int, options: Options): Options ->
     if {
         index >= Arguments.count() -> options;
-        true -> case Arguments.get(index) {
+        _ -> case Arguments.get(index) {
             Some("--allow-missing") -> parse_options(index + 1, with_allow_missing(options));
             Some(flag) ->
                 case Arguments.get(index + 1) {
@@ -273,7 +273,7 @@ reason_code_characters(values: List[String], first: Bool, prior_hyphen: Bool): B
             if {
                 value == "-" -> not first and not prior_hyphen and reason_code_characters(rest, false, true);
                 code_character(value) -> reason_code_characters(rest, false, false);
-                true -> false
+                _ -> false
             }
     }.
 
@@ -307,7 +307,7 @@ json_strings_at(
 ): Option[List[String]] ->
     if {
         index >= total -> Some(reverse_strings(reversed, []));
-        true -> when {
+        _ -> when {
             Ok(value) <- Json.at(array, index);
             Ok(text) <- Json.as_string(value)
         } else {
@@ -360,7 +360,7 @@ policy_rows_at(
 ): Option[List[PolicyRow]] ->
     if {
         index >= total -> Some(reverse_rows(reversed, []));
-        true -> when {
+        _ -> when {
             Ok(value) <- Json.at(array, index);
             Some(row) <- policy_row(value)
         } else {
@@ -410,7 +410,7 @@ load_policy(repository: String): Option[Policy] ->
     };
     if {
         schema != "terlan.external-package-execution-policy.v1" -> policy_failure("external_package_matrix_policy_schema", "policy schema drifted");
-        true -> when {
+        _ -> when {
             Ok(allowed_value) <- Json.get(value, "allowed_reason_codes");
             Some(allowed) <- json_strings(allowed_value);
             Ok(explicit_value) <- Json.get(value, "explicit_opt_in_gates");
@@ -439,7 +439,7 @@ load_policy(repository: String): Option[Policy] ->
                 "CUDA execution must remain an explicit opt-in gate",
             );
             not rows_valid(rows) -> policy_failure("external_package_matrix_policy_default", "invalid package policy row");
-            true -> Some(
+            _ -> Some(
                 Policy(
                     allowed_reason_codes = allowed,
                     explicit_opt_in_gates = explicit,
@@ -456,7 +456,7 @@ find_row(rows: List[PolicyRow], gate: String): Option[PolicyRow] ->
         [row | rest] ->
             if {
                 row.gate == gate -> Some(row);
-                true -> find_row(rest, gate)
+                _ -> find_row(rest, gate)
             }
     }.
 
@@ -510,7 +510,7 @@ record_with_policy(
                     "external_package_matrix_state_reason",
                     "passed requires none and non-passed requires a typed reason",
                 );
-                true -> case create_all(context.artifact_dir) {
+                _ -> case create_all(context.artifact_dir) {
                     Err(_reason) -> failure("external_package_matrix_write", context.artifact_dir);
                     Ok(_unit) ->
                         write_canonical(
@@ -558,7 +558,7 @@ status_from_json(
         None;
         not contains_string(policy.allowed_reason_codes, reason_code) -> let _failed = failure("external_package_matrix_status_reason", row.gate);
         None;
-        true -> Some(Status(fixture_id = fixture_id, gate = gate, reason_code = reason_code, state = state))
+        _ -> Some(Status(fixture_id = fixture_id, gate = gate, reason_code = reason_code, state = state))
     }.
 
 synthetic_status(row: PolicyRow, state: String, reason_code: String): Status ->
@@ -573,12 +573,12 @@ read_status(
 ): Option[Status] ->
     if {
         row.gate == "cuda-package-check" and profile == "baseline" -> Some(synthetic_status(row, "skipped", "cuda-not-requested"));
-        true -> let path = child(context.artifact_dir, String.append(row.gate, ".status.json"));
+        _ -> let path = child(context.artifact_dir, String.append(row.gate, ".status.json"));
         if {
             not exists(path) and allow_missing -> Some(synthetic_status(row, "failed", "status-artifact-missing"));
             not exists(path) -> let _failed = failure("external_package_matrix_status_missing", row.gate);
             None;
-            true -> when {
+            _ -> when {
                 Ok(source) <- read_text(path);
                 Ok(value) <- Json.parse(source)
             } else {
@@ -597,7 +597,7 @@ matrix_row_json(row: PolicyRow, status: Status, profile: String): Json ->
             Json.string(
                 if {
                     profile == "baseline" -> row.default_expectation;
-                    true -> row.experimental_expectation
+                    _ -> row.experimental_expectation
                 },
             ),
         )
@@ -637,7 +637,7 @@ let per_gate =
 let path = child(context.artifact_dir, String.append(row.gate, ".matrix.json"));
 if {
     not write_canonical(path, per_gate) -> None;
-    true -> generate_rows(context, policy, rest, profile, allow_missing, output.push(matrix_row))
+    _ -> generate_rows(context, policy, rest, profile, allow_missing, output.push(matrix_row))
 })
     }.
 
@@ -645,7 +645,7 @@ generate(context: Context, policy: Policy, profile: String, allow_missing: Bool)
     if {
         profile != "baseline" and profile != "experimental" -> let _failed = failure("external_package_matrix_profile", profile);
         None;
-        true -> case create_all(context.artifact_dir) {
+        _ -> case create_all(context.artifact_dir) {
             Err(_reason) ->
                 let _failed = failure("external_package_matrix_write", context.artifact_dir);
                 None;
@@ -670,7 +670,7 @@ generate(context: Context, policy: Policy, profile: String, allow_missing: Bool)
         .put("schema", Json.string("terlan.external-package-execution-matrix.v1"));
 if {
     write_canonical(context.matrix_path, matrix) -> Some(matrix);
-    true -> None
+    _ -> None
 })
         }
     }.
@@ -678,7 +678,7 @@ if {
 validate_matrix_rows(rows: Json, index: Int, total: Int): Bool ->
     if {
         index >= total -> true;
-        true -> when {
+        _ -> when {
             Ok(row) <- Json.at(rows, index);
             Some(expectation) <- json_string(row, "expectation");
             Some(gate) <- json_string(row, "gate");
@@ -699,7 +699,7 @@ validate_matrix_rows(rows: Json, index: Int, total: Int): Bool ->
                 "external_package_matrix_failed_gate",
                 String.append(gate, String.append(":", reason_code)),
             );
-            true -> validate_matrix_rows(rows, index + 1, total)
+            _ -> validate_matrix_rows(rows, index + 1, total)
         }
     }.
 
@@ -724,7 +724,7 @@ cuda_baseline_is_skipped(matrix: Json): Bool ->
 cuda_baseline_is_skipped_at(rows: Json, index: Int, total: Int): Bool ->
     if {
         index >= total -> false;
-        true -> when {
+        _ -> when {
             Ok(row) <- Json.at(rows, index);
             Some(gate) <- json_string(row, "gate")
         } else {
@@ -732,7 +732,7 @@ cuda_baseline_is_skipped_at(rows: Json, index: Int, total: Int): Bool ->
         };
         if {
             gate != "cuda-package-check" -> cuda_baseline_is_skipped_at(rows, index + 1, total);
-            true -> when {
+            _ -> when {
                 Some(state) <- json_string(row, "state");
                 Some(reason_code) <- json_string(row, "reason_code")
             } else {
@@ -753,7 +753,7 @@ record_all(context: Context, policy: Policy, rows: List[PolicyRow]): Bool ->
 self_test_with_context(context: Context, policy: Policy): Bool ->
     if {
         not record_all(context, policy, policy.rows) -> false;
-        true -> when {
+        _ -> when {
             Some(first) <- generate(context, policy, "experimental", false);
             Some(first_encoded) <- canonical(first);
             Some(second) <- generate(context, policy, "experimental", false);
@@ -769,7 +769,7 @@ self_test_with_context(context: Context, policy: Policy): Bool ->
                 "external_package_matrix_self_test",
                 "baseline CUDA policy stopped being opt-in",
             );
-            true -> true
+            _ -> true
         }
     }.
 
@@ -786,7 +786,7 @@ self_test(policy: Policy): Bool ->
             if {
                 not removed -> failure("external_package_matrix_self_test", "temporary cleanup failed");
                 not valid -> false;
-                true -> let _printed = println("[external-package-execution-matrix] self-test passed");
+                _ -> let _printed = println("[external-package-execution-matrix] self-test passed");
                 true
             }
     }.
@@ -801,7 +801,7 @@ record_command(options: Options, context: Context, policy: Policy): Bool ->
             "external_package_matrix_arguments",
             "record requires --gate, --state, and --reason-code",
         );
-        true -> record_with_policy(context, policy, options.gate, options.state, options.reason_code)
+        _ -> record_with_policy(context, policy, options.gate, options.state, options.reason_code)
     }.
 
 generate_command(options: Options, context: Context, policy: Policy): Bool ->
@@ -813,12 +813,12 @@ generate_command(options: Options, context: Context, policy: Policy): Bool ->
             "external_package_matrix_arguments",
             "generate requires --profile and optionally --allow-missing",
         );
-        true -> case generate(context, policy, options.profile, options.allow_missing) {
+        _ -> case generate(context, policy, options.profile, options.allow_missing) {
             None -> false;
             Some(matrix) ->
                 if {
                     not options.allow_missing and not validate_matrix(matrix) -> false;
-                    true -> when {
+                    _ -> when {
                         Ok(rows) <- Json.get(matrix, "rows");
                         Ok(total) <- Json.length(rows)
                     } else {
@@ -852,9 +852,9 @@ run(options: Options, context: Context, policy: Policy): Bool ->
         options.command == "generate" -> generate_command(options, context, policy);
         options.command == "self-test" -> if {
             Arguments.count() == 1 -> self_test(policy);
-            true -> failure("external_package_matrix_arguments", "self-test accepts no options")
+            _ -> failure("external_package_matrix_arguments", "self-test accepts no options")
         };
-        true -> failure("external_package_matrix_arguments", "unknown command")
+        _ -> failure("external_package_matrix_arguments", "unknown command")
     }.
 
 pub run(): Bool ->

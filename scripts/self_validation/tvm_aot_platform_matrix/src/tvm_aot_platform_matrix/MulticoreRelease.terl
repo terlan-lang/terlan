@@ -143,7 +143,7 @@ pub validate_makefile(makefile: String): Bool ->
     ) -> false;
                 not makefile.contains("$(TERLAN_TVM_PLATFORM_MATRIX) multicore-release-verify") -> false;
                 not makefile.contains("publish-evidence-plan-check:") -> false;
-                true -> fragments_present(
+                _ -> fragments_present(
                     makefile,
                     [
                         "rustup toolchain list | grep -Eq '^nightly-2026-07-16-'",
@@ -227,7 +227,7 @@ pub validate_workflow(workflow: String): Bool ->
         "if: always()",
     ],
 ) -> false;
-        true -> final_check_ordered(workflow)
+        _ -> final_check_ordered(workflow)
     }.
 
 pub validate_repository(root: String): Bool ->
@@ -239,7 +239,7 @@ pub validate_repository(root: String): Bool ->
     };
     if {
         not validate_makefile(makefile) -> false;
-        true -> validate_workflow(workflow)
+        _ -> validate_workflow(workflow)
     }.
 
 validate_invariants(inventory: Json): Bool ->
@@ -256,7 +256,7 @@ validate_invariants(inventory: Json): Bool ->
         report_schema != invariant_schema() -> false;
         contract != "docs/runtime/TVM_MULTICORE_CONCURRENCY_CONTRACT.md" -> false;
         not is_revision(upstream_revision) -> false;
-        true -> not product_dependency
+        _ -> not product_dependency
     }.
 
 mode_valid(mode: String): Bool ->
@@ -304,7 +304,7 @@ pub validate_closeout(report: Json): Bool ->
         not digest_field_valid(inventory, "sha256") -> false;
         not digest_field_valid(contract, "sha256") -> false;
         not digest_field_valid(memory_model, "sha256") -> false;
-        true -> digest_field_valid(thread_sanitizer, "sha256")
+        _ -> digest_field_valid(thread_sanitizer, "sha256")
     }.
 
 gate_graph_report(): Json ->
@@ -399,7 +399,7 @@ pub build_closeout(
         sanitizer_revision != source_revision or sanitizer_digest != source_digest -> None;
         not validate_invariants(inventory) -> None;
         not is_sha256(memory_model_digest) or not is_sha256(thread_sanitizer_digest) -> None;
-        true -> let report =
+        _ -> let report =
             release_report(
                 source_revision,
                 source_digest,
@@ -411,7 +411,7 @@ pub build_closeout(
             );
         if {
             validate_closeout(report) -> Some(report);
-            true -> None
+            _ -> None
         }
     }.
 
@@ -454,7 +454,7 @@ pub record(): Bool ->
     };
     if {
         not write_json(output, report) -> false;
-        true -> let _printed = println(String.append("VM multicore release closeout passed: ", identity.revision));
+        _ -> let _printed = println(String.append("VM multicore release closeout passed: ", identity.revision));
         true
     }.
 
@@ -504,7 +504,7 @@ pub verify(): Bool ->
         not identity.clean -> failure("publication evidence requires a clean source tree");
         not validate_closeout(actual) -> failure("sealed publication evidence is invalid");
         not json_equals(actual, expected) -> failure("sealed publication evidence is stale");
-        true -> let _printed =
+        _ -> let _printed =
             println(
                 String.append("VM multicore publication evidence verified: ", identity.revision),
             );
@@ -560,6 +560,6 @@ pub self_test(): Bool ->
         not validate_closeout(closeout) -> failure("valid release closeout was rejected");
         not mutation_rejected(closeout, "source_tree_sha256", Json.string("not-a-digest")) -> failure("invalid source digest was accepted");
         invariant_revision(inventory_source, contract_source) == invariant_revision(inventory_source, String.append(contract_source, "\nchanged")) -> failure("invariant revision ignored a contract change");
-        true -> let _printed = println("VM multicore release composition self-test passed");
+        _ -> let _printed = println("VM multicore release composition self-test passed");
         true
     }.

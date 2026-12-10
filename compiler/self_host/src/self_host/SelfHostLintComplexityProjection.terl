@@ -23,7 +23,7 @@ spans_at(values: List[ProjectedSurfaceDeclaration]): List[ClauseSpan] ->
                     value.span.start_byte,
                     value.span.end_byte,
                 ) | spans_at(rest)];
-                true -> spans_at(rest)
+                _ -> spans_at(rest)
             }
     }.
 
@@ -32,7 +32,7 @@ pub spans(value: ToolingDocument): List[ClauseSpan] ->
     if {
         value.valid and value.frontend.surface.valid ->
             spans_at(value.frontend.surface.declarations);
-        true -> []
+        _ -> []
     }.
 
 /** Runs TL0901 without native syntax projection. */

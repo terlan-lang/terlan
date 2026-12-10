@@ -31,7 +31,7 @@ source_manifest_entries_at(paths: List[String], output: List[String]): List[Stri
             let normalized = String.trim(path);
             if {
                 normalized == "" or String.starts_with(normalized, "#") -> source_manifest_entries_at(rest, output);
-                true -> source_manifest_entries_at(rest, [normalized | output])
+                _ -> source_manifest_entries_at(rest, [normalized | output])
             }
     }.
 
@@ -80,7 +80,7 @@ artifact_bundle(values: List[ProjectedPackageArtifact], output: String): Option[
 package_bundle(package: ProjectedPackageCompilation): Option[String] ->
     if {
         not package.valid -> None;
-        true -> artifact_bundle(package.artifacts, "schema\tterlan.self-host.abi-package/v1\n")
+        _ -> artifact_bundle(package.artifacts, "schema\tterlan.self-host.abi-package/v1\n")
     }.
 
 render_paths(paths: String): Option[String] ->
@@ -127,7 +127,7 @@ write_success(output: String, bundle: String): Bool ->
     if {
         not write_bundle(output, bundle) -> write_failure(output, "cannot write package bundle");
         not write_diagnostics(output, "") -> false;
-        true -> write_marker(output)
+        _ -> write_marker(output)
     }.
 
 /**

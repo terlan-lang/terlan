@@ -15,7 +15,7 @@ import type std.data.Json.Json.
 
 string_value(value: Json): Option[String] ->
     case value.as_string() {
-        Ok(text) -> if { text == "" -> None; true -> Some(text) };
+        Ok(text) -> if { text == "" -> None; _ -> Some(text) };
         Err(_reason) -> None
     }.
 
@@ -74,7 +74,7 @@ read(path: String): Option[BootstrapArtifact] ->
     }.
 
 marker_text(fixed_point: Bool): String ->
-    if { fixed_point -> "fixed-point\n"; true -> "not-fixed-point\n" }.
+    if { fixed_point -> "fixed-point\n"; _ -> "not-fixed-point\n" }.
 
 write_marker(marker: String, fixed_point: Bool): Bool ->
     case File.write_text(marker, marker_text(fixed_point)) {

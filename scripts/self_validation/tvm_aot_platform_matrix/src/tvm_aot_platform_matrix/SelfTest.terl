@@ -131,7 +131,7 @@ provenance_self_test(): Bool ->
                 github_input("fork/terlan", "100", "self-test-revision-full-sha"),
             ),
         ) -> false;
-        true -> not json_option_present(
+        _ -> not json_option_present(
     provenance("self-test-revision", github_input(official_repository(), "100", "unrelated-commit")),
 )
     }.
@@ -279,7 +279,7 @@ self_test_assertions(
         not matrix_rejects("image_sha256", Json.string("CDCD")) -> failure("invalid image digest passed");
         not matrix_rejects("continuation_ids", Json.array()) -> failure("empty continuations passed");
         not matrix_rejects("native_debug_record_count", Json.int(1)) -> failure("missing debug records passed");
-        true -> let _printed = println("TVM AOT platform matrix self-test passed");
+        _ -> let _printed = println("TVM AOT platform matrix self-test passed");
         true
     }.
 
@@ -380,7 +380,7 @@ pub self_test(): Bool ->
                 source_preflight_text_valid(missing_clean_tree_assertion, makefile) -> failure("source preflight admitted incomplete generated-file comparison");
                 not compiler_before_platform_text_valid(ci) -> failure("compiler-first platform order rejected valid workflow");
                 compiler_before_platform_text_valid(early_platform) -> failure("compiler-first platform order admitted early platform validation");
-                true -> self_test_with_ci(ci, native_setup, rust_setup, platform_runner)
+                _ -> self_test_with_ci(ci, native_setup, rust_setup, platform_runner)
             };
         _ -> failure("cannot read platform workflow fixtures")
     }.

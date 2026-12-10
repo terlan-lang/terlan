@@ -4,5 +4,5 @@ pub classify(value: Int): String ->
     if {
         value < 0 -> "negative";
         value == 0 -> "zero";
-        true -> "positive"
+        _ -> "positive"
     }.

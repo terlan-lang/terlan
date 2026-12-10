@@ -121,7 +121,7 @@ position(source: String, item: HoverCase): Option[Position] ->
     let lines = String.split(source, "\n");
     if {
         item.last -> last_position_in_lines(lines, item.needle, 0);
-        true -> first_position_in_lines(lines, item.needle, 0)
+        _ -> first_position_in_lines(lines, item.needle, 0)
     }.
 
 quoted(value: String): Option[String] ->
@@ -165,7 +165,7 @@ file_uri(path: String): String ->
     let escaped = String.replace(String.replace(String.replace(path, "%", "%25"), " ", "%20"), "\\", "/");
     if {
         String.starts_with(escaped, "/") -> String.append("file://", escaped);
-        true -> String.append("file:///", escaped)
+        _ -> String.append("file:///", escaped)
     }.
 
 hover_requests(
@@ -275,7 +275,7 @@ response(messages: List[Json], expected_id: Int): Option[Json] ->
                 Some(id) ->
                     if {
                         id == expected_id -> Some(message);
-                        true -> response(rest, expected_id)
+                        _ -> response(rest, expected_id)
                     };
                 None -> response(rest, expected_id)
             }
@@ -317,7 +317,7 @@ hover_responses_hold(
             };
             if {
                 not String.contains(rendered, item.expected) -> None;
-                true -> hover_responses_hold(messages, rest, request_id + 1, [item.category | categories])
+                _ -> hover_responses_hold(messages, rest, request_id + 1, [item.category | categories])
             }
     }.
 
@@ -365,7 +365,7 @@ case Process.run_length_framed(Process.length_framed(command, exchanges, "Conten
     Ok(output) ->
         if {
             output.status != 0 -> lsp_failure(String.append("nonzero process status: ", output.stderr));
-            true -> case parse_frame_bodies(output.frames, []) {
+            _ -> case parse_frame_bodies(output.frames, []) {
                 None -> lsp_failure("invalid JSON response frame body");
                 Some(messages) ->
                     case hover_responses_hold(messages, hover_cases(), 2, []) {
@@ -374,7 +374,7 @@ case Process.run_length_framed(Process.length_framed(command, exchanges, "Conten
                             if {
                                 not initialize_holds(messages) -> lsp_failure("initialize response contract failed");
                                 not has_response(messages, 9) -> lsp_failure("shutdown response is missing");
-                                true -> Some(LspSummary(hover_categories = categories, response_count = 9))
+                                _ -> Some(LspSummary(hover_categories = categories, response_count = 9))
                             }
                     }
             }

@@ -25,7 +25,7 @@ pub create(root: String): Bool ->
         ];
     if {
         not create_directories(root, directories) -> false;
-        true -> write_fixture_files(root)
+        _ -> write_fixture_files(root)
     }.
 
 create_directories(root: String, values: List[String]): Bool ->

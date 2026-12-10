@@ -60,7 +60,7 @@ fact_name_at(values: List[InferredTypeFact], node_id: Int): Option[String] ->
         [value | rest] ->
             if {
                 value.node_id == node_id and value.type_name != None -> value.type_name;
-                true -> fact_name_at(rest, node_id)
+                _ -> fact_name_at(rest, node_id)
             }
     }.
 
@@ -96,7 +96,7 @@ merge_outcome(summary: TryOutcomeSummary, value: Option[String]): TryOutcomeSumm
                     summary.homogeneous,
                     summary.type_name,
                 );
-                true -> TryOutcomeSummary(summary.count + 1, summary.resolved, false, summary.type_name)
+                _ -> TryOutcomeSummary(summary.count + 1, summary.resolved, false, summary.type_name)
             }
     }.
 
@@ -148,7 +148,7 @@ try_outcomes(
     let successful =
         if {
             success.children == [] -> merge_node_outcome(OutcomeRef(body, body_id), facts, initial);
-            true -> merge_clause_outcomes(success.children, success_id + 1, facts, initial)
+            _ -> merge_clause_outcomes(success.children, success_id + 1, facts, initial)
         };
     merge_clause_outcomes(catches.children, catches_id + 1, facts, successful).
 
@@ -167,7 +167,7 @@ remove_replaced_diagnostics(
         [value | rest] ->
             if {
                 replaced_try_diagnostic(value, byte_offset) -> remove_replaced_diagnostics(rest, byte_offset);
-                true -> [value | remove_replaced_diagnostics(rest, byte_offset)]
+                _ -> [value | remove_replaced_diagnostics(rest, byte_offset)]
             }
     }.
 
@@ -229,7 +229,7 @@ merge_try_outcomes(
                 ],
             ),
         );
-        true -> TryMergeState(
+        _ -> TryMergeState(
             state.next_id,
             append(
                 state.facts,
@@ -291,7 +291,7 @@ merge_node(
     let children = merge_children(node.children, node_id + 1, facts, diagnostics);
     if {
         node.kind == "try" -> merge_try(node, node_id, children);
-        true -> children
+        _ -> children
     }.
 
 /**

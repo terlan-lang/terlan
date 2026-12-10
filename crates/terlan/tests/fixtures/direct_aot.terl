@@ -55,7 +55,7 @@ pub managed_branch_resume(flag: Bool): Pair ->
     let pair = Pair(20, 22);
     if {
         flag -> (Process.yield_now(); pair);
-        true -> (Process.yield_now(); pair)
+        _ -> (Process.yield_now(); pair)
     }.
 
 pub managed_branch_left(): Pair ->
@@ -69,9 +69,9 @@ pub managed_nested_resume(flag: Bool): Pair ->
     if {
         flag -> if {
             flag -> (Process.yield_now(); Process.yield_now(); pair);
-            true -> pair
+            _ -> pair
         };
-        true -> pair
+        _ -> pair
     }.
 
 pub managed_nested(): Pair ->
@@ -164,13 +164,13 @@ pub classify(x: Int): Int ->
     let doubled = x * 2;
     if {
         doubled > 10 -> doubled + 1;
-        true -> 0
+        _ -> 0
     }.
 
 pub choose(flag: Bool): Int ->
     if {
         flag -> 1;
-        true -> 0
+        _ -> 0
     }.
 
 pub only_true(flag: Bool): Int ->
@@ -442,7 +442,7 @@ pub yielded_bool_twice(flag: Bool): Bool ->
 pub branch_yield(flag: Bool): Int ->
     if {
         flag -> (Process.yield_now(); 41);
-        true -> 7
+        _ -> 7
     }.
 
 pub branch_yield_local(flag: Bool, value: Int): Int ->
@@ -450,22 +450,22 @@ pub branch_yield_local(flag: Bool, value: Int): Int ->
         flag -> let next = value + 1;
         Process.yield_now();
         next + 1;
-        true -> value
+        _ -> value
     }.
 
 pub branch_yield_both(flag: Bool): Int ->
     if {
         flag -> (Process.yield_now(); 1);
-        true -> (Process.yield_now(); 2)
+        _ -> (Process.yield_now(); 2)
     }.
 
 pub nested_branch_yield(outer: Bool, inner: Bool): Int ->
     if {
         outer -> if {
             inner -> (Process.yield_now(); 11);
-            true -> 12
+            _ -> 12
         };
-        true -> 13
+        _ -> 13
     }.
 
 pub short_circuit_yield(left: Bool, right: Bool): Bool ->
@@ -475,13 +475,13 @@ pub yield_then_branch(flag: Bool): Int ->
     Process.yield_now();
     if {
     flag -> (Process.yield_now(); 21);
-    true -> 22
+    _ -> 22
 }.
 
 pub branch_capture_pair(flag: Bool, left: Int, right: Int): Int ->
     if {
         flag -> (Process.yield_now(); left + right);
-        true -> 0
+        _ -> 0
     }.
 
 pub branch_yield_only(flag: Bool): Int ->
@@ -492,53 +492,53 @@ pub branch_yield_only(flag: Bool): Int ->
 pub yield_condition(flag: Bool): Int ->
     if {
         (Process.yield_now(); flag) -> 31;
-        true -> 32
+        _ -> 32
     }.
 
 pub yield_later_condition(first: Bool, second: Bool): Int ->
     if {
         first -> 33;
         (Process.yield_now(); second) -> 34;
-        true -> 35
+        _ -> 35
     }.
 
 pub yield_condition_capture(flag: Bool, left: Int, right: Int): Int ->
     if {
         (Process.yield_now(); flag) -> left + right;
-        true -> left - right
+        _ -> left - right
     }.
 
 pub yield_condition_local(value: Int): Int ->
     if {
         (let adjusted = value + 1; let unused = value + 100; (Process.yield_now(); adjusted > 10)) -> value;
-        true -> 0
+        _ -> 0
     }.
 
 pub yield_condition_prefix_error(divisor: Int): Int ->
     if {
         (let checked = 1 div divisor; (Process.yield_now(); checked > 0)) -> 1;
-        true -> 0
+        _ -> 0
     }.
 
 pub yield_condition_twice(flag: Bool): Int ->
     if {
         (Process.yield_now(); Process.yield_now(); flag) -> 36;
-        true -> 37
+        _ -> 37
     }.
 
 pub yield_condition_then_body(flag: Bool): Int ->
     if {
         (Process.yield_now(); flag) -> (Process.yield_now(); 38);
-        true -> 39
+        _ -> 39
     }.
 
 pub nested_yield_condition(outer: Bool, inner: Bool): Int ->
     if {
         outer -> if {
             (Process.yield_now(); inner) -> 40;
-            true -> 41
+            _ -> 41
         };
-        true -> 42
+        _ -> 42
     }.
 
 pub yield_short_circuit_left(left: Bool, right: Bool): Bool ->
@@ -561,25 +561,25 @@ pub yield_condition_only(flag: Bool): Int ->
 pub yield_comparison_condition(value: Int): Int ->
     if {
         (Process.yield_now(); value) > 10 -> 51;
-        true -> 52
+        _ -> 52
     }.
 
 pub yield_not_condition(flag: Bool): Int ->
     if {
         not (Process.yield_now(); flag) -> 53;
-        true -> 54
+        _ -> 54
     }.
 
 pub yield_and_rhs(left: Bool, right: Bool): Int ->
     if {
         left and (Process.yield_now(); right) -> 55;
-        true -> 56
+        _ -> 56
     }.
 
 pub yield_or_rhs(left: Bool, right: Bool): Int ->
     if {
         left or (Process.yield_now(); right) -> 57;
-        true -> 58
+        _ -> 58
     }.
 
 pub yield_and_rhs_only(left: Bool, right: Bool): Int ->
@@ -590,31 +590,31 @@ pub yield_and_rhs_only(left: Bool, right: Bool): Int ->
 pub yield_and_rhs_then_body(left: Bool, right: Bool): Int ->
     if {
         left and (Process.yield_now(); right) -> (Process.yield_now(); 60);
-        true -> 61
+        _ -> 61
     }.
 
 pub yield_or_rhs_then_body(left: Bool, right: Bool): Int ->
     if {
         left or (Process.yield_now(); right) -> (Process.yield_now(); 74);
-        true -> 75
+        _ -> 75
     }.
 
 pub yield_nested_and_rhs(first: Bool, second: Bool, third: Bool): Int ->
     if {
         first and (second and (Process.yield_now(); third)) -> 62;
-        true -> 63
+        _ -> 63
     }.
 
 pub checked_before_yield_rhs(divisor: Int, flag: Bool): Int ->
     if {
         1 div divisor > 0 and (Process.yield_now(); flag) -> 64;
-        true -> 65
+        _ -> 65
     }.
 
 pub yield_eager_right_condition(divisor: Int, value: Int): Int ->
     if {
         1 div divisor > (Process.yield_now(); value) -> 68;
-        true -> 69
+        _ -> 69
     }.
 
 pub yield_eager_value(divisor: Int, value: Int): Int ->
@@ -638,7 +638,7 @@ pub tail_yielding_local(flag: Bool, value: Int): Int ->
 pub tail_yielding_branch(which: Bool, flag: Bool): Int ->
     if {
         which -> branch_yield(flag);
-        true -> yielded_add(41)
+        _ -> yielded_add(41)
     }.
 
 pub tail_yielding_chain(flag: Bool): Int ->
@@ -683,7 +683,7 @@ pub non_tail_bool(flag: Bool): Bool ->
 pub non_tail_condition(flag: Bool): Int ->
     if {
         yielded_bool(flag) -> 70;
-        true -> 71
+        _ -> 71
     }.
 
 pub non_tail_checked_argument(divisor: Int): Int ->
@@ -692,7 +692,7 @@ pub non_tail_checked_argument(divisor: Int): Int ->
 pub non_tail_branch(which: Bool, flag: Bool): Int ->
     if {
         which -> branch_yield(flag) + 4;
-        true -> 5
+        _ -> 5
     }.
 
 pub tail_composed_call(flag: Bool): Int ->
@@ -713,13 +713,13 @@ pub non_tail_multi_stage_bool(flag: Bool): Bool ->
 pub non_tail_multi_stage_condition(flag: Bool): Int ->
     if {
         yielded_bool_twice(flag) -> 72;
-        true -> 73
+        _ -> 73
     }.
 
 pub non_tail_multi_stage_branch(which: Bool, value: Int): Int ->
     if {
         which -> yielded_add_twice(value) + 4;
-        true -> 5
+        _ -> 5
     }.
 
 pub non_tail_multi_stage_checked(divisor: Int): Int ->
@@ -815,7 +815,7 @@ managed_continuation_roots(): Bool ->
 pub main(): Bool ->
     if {
         false -> (local_shard_transition_roots(); managed_continuation_roots());
-        true -> classify(6) == 13
+        _ -> classify(6) == 13
     }.
 
 pub managed_identity(value: String): String ->

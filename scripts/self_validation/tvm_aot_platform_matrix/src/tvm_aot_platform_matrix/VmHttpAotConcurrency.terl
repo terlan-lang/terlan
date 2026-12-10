@@ -157,7 +157,7 @@ protocol_valid(lane: Json, aot: Bool): Bool ->
             _ -> false
         };
         string_field(protocol, "status") == "validated";
-        true -> case object_field(lane, "protocol_validation") {
+        _ -> case object_field(lane, "protocol_validation") {
             None -> false;
             Some(protocol) -> string_field(protocol, "status") == "validated"
         }
@@ -166,7 +166,7 @@ protocol_valid(lane: Json, aot: Bool): Bool ->
 evidence_at(lane: Json, aot: Bool): Option[Json] ->
     if {
         aot -> object_field(lane, "benchmark_evidence");
-        true -> Some(lane)
+        _ -> Some(lane)
     }.
 
 workloads_at(lane: Json, aot: Bool): Option[Json] ->
@@ -178,12 +178,12 @@ workloads_at(lane: Json, aot: Bool): Option[Json] ->
 workload_named_at(values: Json, name: String, index: Int, count: Int): Option[Json] ->
     if {
         index == count -> None;
-        true -> case values.at(index) {
+        _ -> case values.at(index) {
             Err(_reason) -> None;
             Ok(value) ->
                 if {
                     string_field(value, "name") == name -> Some(value);
-                    true -> workload_named_at(values, name, index + 1, count)
+                    _ -> workload_named_at(values, name, index + 1, count)
                 }
         }
     }.
@@ -233,7 +233,7 @@ lifecycle_valid(lane: Json, aot: Bool): Bool ->
 lane_valid(lane: Json, aot: Bool): Bool ->
     if {
         string_field(lane, "status") != "completed" -> false;
-        true -> case workloads_at(lane, aot) {
+        _ -> case workloads_at(lane, aot) {
             None -> false;
             Some(workloads) ->
                 protocol_valid(lane, aot)
@@ -275,7 +275,7 @@ accepted_pair_valid(pair: Json, server_digest: String): Bool ->
 pairs_valid_at(pairs: Json, index: Int, count: Int, server_digest: String): Bool ->
     if {
         index == count -> true;
-        true -> case pairs.at(index) {
+        _ -> case pairs.at(index) {
             Err(_reason) -> false;
             Ok(pair) ->
                 (not bool_field(pair, "accepted") or accepted_pair_valid(pair, server_digest))
@@ -286,7 +286,7 @@ pairs_valid_at(pairs: Json, index: Int, count: Int, server_digest: String): Bool
 lane_has_stable_soak_at(pairs: Json, lane_name: String, aot: Bool, index: Int, count: Int): Bool ->
     if {
         index == count -> false;
-        true -> case pairs.at(index) {
+        _ -> case pairs.at(index) {
             Err(_reason) -> false;
             Ok(pair) ->
                 case pair_lane(pair, lane_name) {
@@ -302,7 +302,7 @@ comparison_valid(value: Json, baseline: String): Bool ->
     if {
         int_field(value, "samples") < 3 or string_field(value, "baseline") != baseline -> false;
         string_field(value, "verdict") != "baseline-faster" -> true;
-        true -> string_field(value, "suspected_subsystem") != ""
+        _ -> string_field(value, "suspected_subsystem") != ""
             and string_field(value, "next_optimization_hypothesis") != ""
             and String.contains(string_field(value, "source_location"), "crates/terlan/src/")
             and String.contains(string_field(value, "source_location"), "::")
@@ -372,7 +372,7 @@ realism_valid(report: Json): Bool ->
 completed_isolation_named_at(values: Json, expected: String, index: Int, count: Int): Bool ->
     if {
         index == count -> false;
-        true -> case values.at(index) {
+        _ -> case values.at(index) {
             Err(_reason) -> false;
             Ok(value) ->
                 string_field(value, "name") == expected and string_field(value, "status") == "completed"
@@ -457,7 +457,7 @@ pub check(root: String): Bool ->
                                         "[vm-http-concurrency-investigation-check] fresh AOT evidence validated",
                                     );
                                 true;
-                                true -> failure(
+                                _ -> failure(
                                     "paired-performance evidence violates the AOT concurrency contract",
                                 )
                             }
@@ -490,5 +490,5 @@ pub self_test(): Bool ->
             and not soak_valid(incomplete, true)
             and soak_valid(framework, false) -> let _printed = println("[vm-http-concurrency-investigation-check] self-test passed");
         true;
-        true -> failure("self-test accepted malformed evidence or rejected stable evidence")
+        _ -> failure("self-test accepted malformed evidence or rejected stable evidence")
     }.

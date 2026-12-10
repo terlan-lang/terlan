@@ -100,7 +100,7 @@ lower_flattened_child(
 ): ChildrenPlan ->
     if {
         value.kind == "sequence" -> lower_flattened_sequence(value, next_id, facts, parameters);
-        true -> lower_flattened_value(value, next_id, facts, parameters)
+        _ -> lower_flattened_value(value, next_id, facts, parameters)
     }.
 
 lower_flattened_sequence(
@@ -168,7 +168,7 @@ lower_node_children(
             or node.kind == "list-cons"
             or node.kind == "tuple"
             or node.kind == "array" -> lower_flattened_children(node.children, next_id, facts, parameters);
-        true -> lower_children(node.children, next_id, facts, parameters)
+        _ -> lower_children(node.children, next_id, facts, parameters)
     }.
 
 lower_method_receiver(
@@ -208,7 +208,7 @@ lower_call(
             let receiver =
                 if {
                     resolved_method(callee) -> lower_method_receiver(callee, node_id, facts, parameters);
-                    true -> ChildrenPlan(argument_start, List[String](), List[SemanticInstructionPlan]())
+                    _ -> ChildrenPlan(argument_start, List[String](), List[SemanticInstructionPlan]())
                 };
             let lowered = lower_call_arguments(arguments, argument_start, facts, parameters);
             let result = register(node_id);
@@ -217,7 +217,7 @@ lower_call(
             let resolved_type =
                 if {
                     mutable_receiver_callee(callee) -> mutable_receiver_type(callee, source_type, facts, parameters);
-                    true -> source_type
+                    _ -> source_type
                 };
             let operands =
                 call_operands(
@@ -382,7 +382,7 @@ lower_let_binding(
                 resolved_type = resolved_or_dynamic(source.result_type),
             ),
         ];
-        true -> List[SemanticInstructionPlan]()
+        _ -> List[SemanticInstructionPlan]()
     }.
 
 empty_let_plan(node: ProjectedExpressionNode, node_id: Int): ExpressionPlan ->
@@ -1131,7 +1131,7 @@ lower_record_update_fields(
                     let update_result =
                         if {
                             rest == [] -> final_result;
-                            true -> register(field_id)
+                            _ -> register(field_id)
                         };
                     let remaining =
                         lower_record_update_fields(
@@ -1221,7 +1221,7 @@ lower_record_update(
                         ],
                     ),
                 );
-                true -> ExpressionPlan(
+                _ -> ExpressionPlan(
                     node_id + node_size(node),
                     result,
                     result_type,
@@ -1247,7 +1247,7 @@ lower_expression_without_map(
         node.kind == "record-update" -> lower_record_update(node, node_id, facts, parameters);
         node.kind == "resolved-constructor-call" -> lower_constructor_call(node, node_id, facts, parameters);
         node.kind == "call" -> lower_call(node, node_id, facts, parameters);
-        true -> lower_expression_after_call(node, node_id, facts, parameters)
+        _ -> lower_expression_after_call(node, node_id, facts, parameters)
     }.
 
 lower_expression_after_call(
@@ -1258,7 +1258,7 @@ lower_expression_after_call(
 ): ExpressionPlan ->
     if {
         node.kind == "let" or node.kind == "let-refutable" -> lower_let(node, node_id, facts, parameters);
-        true -> lower_expression_after_let(node, node_id, facts, parameters)
+        _ -> lower_expression_after_let(node, node_id, facts, parameters)
     }.
 
 lower_expression_after_let(
@@ -1269,7 +1269,7 @@ lower_expression_after_let(
 ): ExpressionPlan ->
     if {
         node.kind == "if" and leaf_if_supported(node) -> lower_leaf_if(node, node_id, facts, parameters);
-        true -> lower_expression_after_leaf_if(node, node_id, facts, parameters)
+        _ -> lower_expression_after_leaf_if(node, node_id, facts, parameters)
     }.
 
 lower_expression_after_leaf_if(
@@ -1280,7 +1280,7 @@ lower_expression_after_leaf_if(
 ): ExpressionPlan ->
     if {
         node.kind == "if" and leaf_if_three_supported(node) -> lower_leaf_if_three(node, node_id, facts, parameters);
-        true -> lower_expression_after_leaf_if_three(node, node_id, facts, parameters)
+        _ -> lower_expression_after_leaf_if_three(node, node_id, facts, parameters)
     }.
 
 lower_expression_after_leaf_if_three(
@@ -1293,7 +1293,7 @@ lower_expression_after_leaf_if_three(
         node.kind == "if" and leaf_if_long_supported(node) -> lower_leaf_if_long(node, node_id, facts, parameters);
         node.kind == "atom-literal" -> lower_atom_literal(node, node_id);
         node.kind == "lambda" -> lower_lambda(node, node_id, facts, parameters);
-        true -> lower_generic_expression(node, node_id, facts, parameters)
+        _ -> lower_generic_expression(node, node_id, facts, parameters)
     }.
 
 lower_atom_literal(node: ProjectedExpressionNode, node_id: Int): ExpressionPlan ->
@@ -1480,5 +1480,5 @@ pub lower_expression(
 ): ExpressionPlan ->
     if {
         node.kind == "keyed-container" -> map_literal_plan(node, node_id, facts, parameters);
-        true -> lower_expression_without_map(node, node_id, facts, parameters)
+        _ -> lower_expression_without_map(node, node_id, facts, parameters)
     }.

@@ -32,7 +32,7 @@ signature(
                 message = "Purity signature selection exhausted its compiler-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(parameter) <- params.at(index);
             Ok(annotation) <- parameter.get("ty")
         } else {
@@ -88,7 +88,7 @@ scan(
                 message = "Purity contract selection exhausted its compiler-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ ->
@@ -102,7 +102,7 @@ scan(
         (let next =
     if {
         matches(row, function, module_name, types) -> selected.push(row);
-        true -> selected
+        _ -> selected
     };
 scan(rows, function, module_name, types, index + 1, count, next, used + 1, maximum))
     }.

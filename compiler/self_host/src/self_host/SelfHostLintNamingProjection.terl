@@ -35,7 +35,7 @@ name_after_keyword_at(
                 value.end_byte <= start_byte -> name_after_keyword_at(rest, start_byte, end_byte, keyword, found_keyword);
                 value.start_byte >= end_byte -> None;
                 found_keyword and identifier_token(value) -> Some(value);
-                true -> name_after_keyword_at(
+                _ -> name_after_keyword_at(
                     rest,
                     start_byte,
                     end_byte,
@@ -83,7 +83,7 @@ surface_subjects(
             let following = surface_subjects(rest, tokens);
             if {
                 kind == "" -> following;
-                true -> case name_after_keyword(tokens, value, surface_keyword(value)) {
+                _ -> case name_after_keyword(tokens, value, surface_keyword(value)) {
                     Some(name) -> [NamingSubject(kind, name.text, name.start_byte) | following];
                     None -> following
                 }
@@ -97,7 +97,7 @@ token_at(values: List[ToolingToken], start_byte: Int): Option[ToolingToken] ->
             if {
                 value.start_byte == start_byte -> Some(value);
                 value.start_byte > start_byte -> None;
-                true -> token_at(rest, start_byte)
+                _ -> token_at(rest, start_byte)
             }
     }.
 
@@ -111,7 +111,7 @@ pattern_subjects(
                 [NamingSubject("binding", value.text, value.start_byte)];
             _ -> []
         };
-        true -> pattern_subjects_at(value.children, tokens)
+        _ -> pattern_subjects_at(value.children, tokens)
     }.
 
 pattern_subjects_at(
@@ -149,7 +149,7 @@ callable_subjects(
             let following = callable_subjects(rest, tokens);
             if {
                 value.name == "" -> append(parameters, following);
-                true -> [NamingSubject("function", value.name, value.name_start_byte) | append(parameters, following)]
+                _ -> [NamingSubject("function", value.name, value.name_start_byte) | append(parameters, following)]
             }
     }.
 
@@ -173,7 +173,7 @@ insert(value: NamingSubject, values: List[NamingSubject]): List[NamingSubject] -
         [first | rest] ->
             if {
                 value.start_byte <= first.start_byte -> [value | [first | rest]];
-                true -> [first | insert(value, rest)]
+                _ -> [first | insert(value, rest)]
             }
     }.
 
@@ -201,7 +201,7 @@ pub subjects(value: ToolingDocument): List[NamingSubject] ->
             ),
             [],
         );
-        true -> []
+        _ -> []
     }.
 
 /**

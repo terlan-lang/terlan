@@ -35,7 +35,7 @@ contains(value: String, values: List[String]): Bool ->
 add_unique(value: String, values: List[String]): List[String] ->
     if {
         contains(value, values) -> values;
-        true -> [value | values]
+        _ -> [value | values]
     }.
 
 @pure
@@ -52,7 +52,7 @@ predecessors_at(values: List[IrBlock], label: String, output: List[String]): Lis
         [value | rest] ->
             if {
                 targets_label(value.terminator.targets, label) -> predecessors_at(rest, label, add_unique(value.label, output));
-                true -> predecessors_at(rest, label, output)
+                _ -> predecessors_at(rest, label, output)
             }
     }.
 
@@ -130,7 +130,7 @@ phi_diagnostics(
                     block_label,
                 ),
             ];
-            true -> List[IrDiagnostic]()
+            _ -> List[IrDiagnostic]()
         };
     let shape =
         if {
@@ -142,7 +142,7 @@ phi_diagnostics(
                     block_label,
                 ),
             ];
-            true -> List[IrDiagnostic]()
+            _ -> List[IrDiagnostic]()
         };
     let duplicates =
         if {
@@ -154,7 +154,7 @@ phi_diagnostics(
                     block_label,
                 ),
             ];
-            true -> List[IrDiagnostic]()
+            _ -> List[IrDiagnostic]()
         };
     let coverage =
         if {
@@ -166,7 +166,7 @@ phi_diagnostics(
                     block_label,
                 ),
             ];
-            true -> List[IrDiagnostic]()
+            _ -> List[IrDiagnostic]()
         };
     append(order, append(shape, append(duplicates, coverage))).
 
@@ -198,7 +198,7 @@ instruction_diagnostics(
                         follows_non_phi,
                     ),
                 );
-                true -> instruction_diagnostics(rest, predecessors, function_name, block_label, true)
+                _ -> instruction_diagnostics(rest, predecessors, function_name, block_label, true)
             }
     }.
 

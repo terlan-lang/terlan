@@ -85,7 +85,7 @@ module_order_at(
                         not String.contains(trimmed, "*/"),
                     );
                 String.starts_with(trimmed, "module ") -> [];
-                true -> [issue(
+                _ -> [issue(
                     path,
                     line,
                     line_number,
@@ -101,7 +101,7 @@ module_order_at(
 pub module_order(path: String, source: String): List[ConsistencyDiagnostic] ->
     if {
         String.ends_with(path, ".terls") -> [];
-        true -> module_order_at(String.split(source, "\n"), path, 1, false)
+        _ -> module_order_at(String.split(source, "\n"), path, 1, false)
     }.
 
 import_order_at(
@@ -139,9 +139,9 @@ import_order_at(
                             "TL0502", "consistency.import-order", "error",
                             "imports must appear before type, trait, impl, and function declarations",
                         ) | remaining];
-                        true -> remaining
+                        _ -> remaining
                     };
-                true -> import_order_at(
+                _ -> import_order_at(
                     rest, path, line_number + 1, false, seen_module,
                     seen_declaration or seen_module,
                 )
@@ -175,7 +175,7 @@ single_module_at(
                 );
                 not String.starts_with(trimmed, "module ") ->
                     single_module_at(rest, path, line_number + 1, false, seen_module);
-                true ->
+                _ ->
                     let remaining = single_module_at(rest, path, line_number + 1, false, true);
                     if {
                         seen_module -> [issue(
@@ -183,7 +183,7 @@ single_module_at(
                             "TL0503", "consistency.single-module", "error",
                             "a source file may declare exactly one module",
                         ) | remaining];
-                        true -> remaining
+                        _ -> remaining
                     }
             }
     }.
@@ -195,7 +195,7 @@ without_public(line: String): String ->
     if {
         String.starts_with(line, "pub ") ->
             String.utf8_slice(line, 4, String.byte_size(line) - 4);
-        true -> line
+        _ -> line
     }.
 
 declaration_block(line: String): Int ->
@@ -207,7 +207,7 @@ declaration_block(line: String): Int ->
             or String.starts_with(value, "trait ") -> 0;
         String.starts_with(value, "impl ") -> 1;
         String.contains(value, "->") -> 2;
-        true -> -1
+        _ -> -1
     }.
 
 declaration_order_at(
@@ -234,12 +234,12 @@ declaration_order_at(
                     rest, path, line_number + 1,
                     not String.contains(trimmed, "*/"), current_block,
                 );
-                true ->
+                _ ->
                     let block = declaration_block(trimmed);
                     if {
                         block < 0 -> declaration_order_at(rest, path, line_number + 1, false, current_block);
-                        true ->
-                            let next_block = if { block > current_block -> block; true -> current_block };
+                        _ ->
+                            let next_block = if { block > current_block -> block; _ -> current_block };
                             let remaining = declaration_order_at(
                                 rest, path, line_number + 1, false, next_block,
                             );
@@ -249,7 +249,7 @@ declaration_order_at(
                                     "TL0504", "consistency.declaration-order", "warning",
                                     "declarations should be ordered as types/shapes/traits, impls, then functions",
                                 ) | remaining];
-                                true -> remaining
+                                _ -> remaining
                             }
                     }
             }
@@ -274,7 +274,7 @@ strip_source_extension(component: String): String ->
             String.utf8_slice(component, 0, String.byte_size(component) - 6);
         String.ends_with(component, ".terl") ->
             String.utf8_slice(component, 0, String.byte_size(component) - 5);
-        true -> component
+        _ -> component
     }.
 
 expected_module_at(
@@ -288,12 +288,12 @@ expected_module_at(
             if {
                 not found_std and component != "std" ->
                     expected_module_at(rest, false, output);
-                true ->
+                _ ->
                     let part = strip_source_extension(component);
                     if {
                         part == "" -> ExpectedModule(false, "");
                         output == "" -> expected_module_at(rest, true, part);
-                        true -> expected_module_at(
+                        _ -> expected_module_at(
                             rest,
                             true,
                             String.concat([output, ".", part]),
@@ -305,7 +305,7 @@ expected_module_at(
 /** Returns the canonical module path, or empty when the path is not std-owned. */
 pub expected_std_module(path: String): String ->
     let expected = expected_module_at(String.split(path, "/"), false, "");
-    if { expected.valid -> expected.value; true -> "" }.
+    if { expected.valid -> expected.value; _ -> "" }.
 
 struct ModuleDeclaration {
     found: Bool,
@@ -352,7 +352,7 @@ first_module_at(
                             String.byte_size(trimmed) - 8,
                         )),
                     );
-                true -> first_module_at(rest, line_number + 1, false)
+                _ -> first_module_at(rest, line_number + 1, false)
             }
     }.
 
@@ -361,11 +361,11 @@ pub std_module_path(path: String, source: String): List[ConsistencyDiagnostic] -
     let expected = expected_std_module(path);
     if {
         expected == "" -> [];
-        true ->
+        _ ->
             let actual = first_module_at(String.split(source, "\n"), 1, false);
             if {
                 not actual.found or actual.name == expected -> [];
-                true -> [ConsistencyDiagnostic(
+                _ -> [ConsistencyDiagnostic(
                     path,
                     actual.line,
                     actual.column,

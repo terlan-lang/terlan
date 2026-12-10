@@ -121,18 +121,18 @@ declaration_tokens_at(
             let sliced =
                 if {
                     overlapping -> declaration_token_slice_at(all_tokens, value, List[ProjectedCanonicalToken]());
-                    true -> declaration_token_slice_at(cursor, value, List[ProjectedCanonicalToken]())
+                    _ -> declaration_token_slice_at(cursor, value, List[ProjectedCanonicalToken]())
                 };
             declaration_tokens_at(
                 all_tokens,
                 if {
                     overlapping -> cursor;
-                    true -> sliced.rest
+                    _ -> sliced.rest
                 },
                 rest,
                 if {
                     overlapping -> covered_end;
-                    true -> value.span.end_byte
+                    _ -> value.span.end_byte
                 },
                 [DeclarationTokens(value, sliced.tokens) | output],
             )
@@ -149,42 +149,42 @@ indexed_declaration_tokens(
 close_parens(text: String, current: Int): Int ->
     if {
         text == ")" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_parens(text: String, current: Int): Int ->
     if {
         text == "(" -> current + 1;
-        true -> close_parens(text, current)
+        _ -> close_parens(text, current)
     }.
 
 @pure
 close_brackets(text: String, current: Int): Int ->
     if {
         text == "]" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_brackets(text: String, current: Int): Int ->
     if {
         text == "[" -> current + 1;
-        true -> close_brackets(text, current)
+        _ -> close_brackets(text, current)
     }.
 
 @pure
 close_braces(text: String, current: Int): Int ->
     if {
         text == "}" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_braces(text: String, current: Int): Int ->
     if {
         text == "{" -> current + 1;
-        true -> close_braces(text, current)
+        _ -> close_braces(text, current)
     }.
 
 @pure
@@ -236,14 +236,14 @@ split(values: List[ProjectedCanonicalToken], delimiter: String): TokenSplit ->
 close_group_depth(text: String, depth: Int): Int ->
     if {
         text == ")" or text == "]" or text == "}" -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 @pure
 next_group_depth(text: String, depth: Int): Int ->
     if {
         text == "(" or text == "[" or text == "{" -> depth + 1;
-        true -> close_group_depth(text, depth)
+        _ -> close_group_depth(text, depth)
     }.
 
 @pure
@@ -280,14 +280,14 @@ group_at(
 non_paren_close(text: String): String ->
     if {
         text == "[" -> "]";
-        true -> "}"
+        _ -> "}"
     }.
 
 @pure
 group_close(text: String): String ->
     if {
         text == "(" -> ")";
-        true -> non_paren_close(text)
+        _ -> non_paren_close(text)
     }.
 
 @pure
@@ -313,7 +313,7 @@ has_tagged_body_arrow(values: List[ProjectedCanonicalToken]): Bool ->
 body_arrow(value: ProjectedCanonicalToken, tagged: Bool): Bool ->
     if {
         tagged -> value.terminal == "function-body-arrow";
-        true -> value.text == "->"
+        _ -> value.text == "->"
     }.
 
 @pure
@@ -356,21 +356,21 @@ parameter_tokens(
 ): List[ProjectedCanonicalToken] ->
     if {
         default_value.found -> default_value.left;
-        true -> values
+        _ -> values
     }.
 
 @pure
 parameter_default(default_value: TokenSplit): String ->
     if {
         default_value.found -> token_text(default_value.right);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 parameter_type_message(annotation_found: Bool, type_valid: Bool, type_message: String): String ->
     if {
         annotation_found and not type_valid -> type_message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -383,7 +383,7 @@ parameter_message(
 ): String ->
     if {
         not pattern_valid -> pattern_message;
-        true -> parameter_type_message(annotation_found, type_valid, type_message)
+        _ -> parameter_type_message(annotation_found, type_valid, type_message)
     }.
 
 @pure
@@ -420,7 +420,7 @@ parameter_annotation(
                         [node],
                     ),
                 );
-                true -> Some(node)
+                _ -> Some(node)
             }
     }.
 
@@ -453,7 +453,7 @@ parameters_continue(
 ): List[ProjectedParameterTree] ->
     if {
         comma.found -> parameters_at(comma.right, [parameter(comma.left) | output]);
-        true -> reverse([parameter(comma.left) | output])
+        _ -> reverse([parameter(comma.left) | output])
     }.
 
 @pure
@@ -463,7 +463,7 @@ parameters_at(
 ): List[ProjectedParameterTree] ->
     if {
         values == [] -> reverse(output);
-        true -> let comma = split(values, ",");
+        _ -> let comma = split(values, ",");
         parameters_continue(comma, output)
     }.
 
@@ -478,7 +478,7 @@ parameters_valid(values: List[ProjectedParameterTree]): Bool ->
 callable_type_message(colon_found: Bool, return_valid: Bool, return_message: String): String ->
     if {
         colon_found and not return_valid -> return_message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -490,7 +490,7 @@ callable_message(
 ): String ->
     if {
         not parameters_are_valid -> "one or more callable parameters are invalid";
-        true -> callable_type_message(colon_found, return_valid, return_message)
+        _ -> callable_type_message(colon_found, return_valid, return_message)
     }.
 
 @pure
@@ -498,7 +498,7 @@ guard_message(current: String, guard_found: Bool, guard_valid: Bool, message: St
     if {
         current != "" -> current;
         guard_found and not guard_valid -> message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -514,7 +514,7 @@ callable_after_params(
     let return_values =
         if {
             guard.found -> guard.left;
-            true -> values
+            _ -> values
         };
     let colon = split(return_values, ":");
     let return_type = ProjectedTypeParser.parse(colon.right);
@@ -560,7 +560,7 @@ last_callable_name(
                 value.terminal == "atom"
                     or value.terminal == "var"
                     or callable_name_keyword(value.text) -> last_callable_name(rest, Some(value));
-                true -> last_callable_name(rest, current)
+                _ -> last_callable_name(rest, current)
             }
     }.
 
@@ -702,12 +702,12 @@ constructor_name_text(declaration: ProjectedSurfaceDeclaration): String ->
     let without_public =
         if {
             String.starts_with(head, "pub ") -> head.utf8_slice(4, head.byte_size() - 4);
-            true -> head
+            _ -> head
         };
     let tail =
         if {
             String.starts_with(without_public, "constructor ") -> without_public.utf8_slice(12, without_public.byte_size() - 12);
-            true -> ""
+            _ -> ""
         };
     case String.split(tail, " ") {
         [] -> "";
@@ -758,15 +758,15 @@ constructor_signatures_at(
 ): List[ProjectedCallableSignature] ->
     if {
         values == [] -> reverse(output);
-        true -> let clause = split(values, ";");
+        _ -> let clause = split(values, ";");
         let next_output =
             if {
                 clause.left == [] -> output;
-                true -> [constructor_clause_signature(declaration, name, type_parameters, clause.left) | output]
+                _ -> [constructor_clause_signature(declaration, name, type_parameters, clause.left) | output]
             };
         if {
             clause.found -> constructor_signatures_at(clause.right, declaration, name, type_parameters, next_output);
-            true -> reverse(next_output)
+            _ -> reverse(next_output)
         }
     }.
 
@@ -794,7 +794,7 @@ constructor_signatures(
                     generic_parameter_names(split(opening_split.left, "[")),
                     List[ProjectedCallableSignature](),
                 );
-                true -> [
+                _ -> [
                     ProjectedCallableSignature(
                         false,
                         Parser.declaration_head(declaration.text),
@@ -844,21 +844,21 @@ representation_tokens(
 ): List[ProjectedCanonicalToken] ->
     if {
         valued_union -> representation_separator.right;
-        true -> assignment_tokens(assignment)
+        _ -> assignment_tokens(assignment)
     }.
 
 @pure
 assignment_tokens(assignment: TokenSplit): List[ProjectedCanonicalToken] ->
     if {
         assignment.found -> assignment.right;
-        true -> List[ProjectedCanonicalToken]()
+        _ -> List[ProjectedCanonicalToken]()
     }.
 
 @pure
 optional_if[T](condition: Bool, value: Option[T]): Option[T] ->
     if {
         condition -> value;
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -870,14 +870,14 @@ type_declaration_valid(
 ): Bool ->
     if {
         assignment_found -> representation_valid;
-        true -> type_without_assignment_valid(is_opaque, atom_shorthand)
+        _ -> type_without_assignment_valid(is_opaque, atom_shorthand)
     }.
 
 @pure
 type_without_assignment_valid(is_opaque: Bool, atom_shorthand: Bool): Bool ->
     if {
         is_opaque -> true;
-        true -> atom_shorthand
+        _ -> atom_shorthand
     }.
 
 @pure
@@ -890,7 +890,7 @@ type_declaration_message(
 ): String ->
     if {
         assignment_found and not representation_valid -> representation_message;
-        true -> missing_representation_message(assignment_found, is_opaque, atom_shorthand)
+        _ -> missing_representation_message(assignment_found, is_opaque, atom_shorthand)
     }.
 
 @pure
@@ -901,7 +901,7 @@ missing_representation_message(
 ): String ->
     if {
         not assignment_found and not is_opaque and not atom_shorthand -> "generic type declaration is missing = representation";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -915,17 +915,17 @@ last_text(values: List[ProjectedCanonicalToken], fallback: String): String ->
 without_terminal_dot_text(value: String): String ->
     if {
         String.ends_with(value, ".") -> value.utf8_slice(0, value.byte_size() - 1);
-        true -> value
+        _ -> value
     }.
 
 @pure
 type_declaration_name(assignment: TokenSplit, generic_head: TokenSplit): String ->
     if {
         generic_head.found -> last_text(generic_head.left, "");
-        true -> let representation_separator = split(assignment.left, ":");
+        _ -> let representation_separator = split(assignment.left, ":");
         if {
             representation_separator.found -> last_text(representation_separator.left, "");
-            true -> last_text(assignment.left, "")
+            _ -> last_text(assignment.left, "")
         }
     }.
 
@@ -939,11 +939,11 @@ generic_parameter_names_at(
 ): List[String] ->
     if {
         values == [] -> reverse(output);
-        true -> let comma = split(values, ",");
+        _ -> let comma = split(values, ",");
         let name = generic_parameter_name(comma.left);
         if {
             comma.found -> generic_parameter_names_at(comma.right, [name | output]);
-            true -> reverse([name | output])
+            _ -> reverse([name | output])
         }
     }.
 
@@ -1004,7 +1004,7 @@ non_method_callable(
         );
         value.declaration.class == FunctionDeclaration
             or value.declaration.class == ConstFunctionDeclaration -> [function_signature(value.tokens, value.declaration) | callables_at(rest)];
-        true -> callables_at(rest)
+        _ -> callables_at(rest)
     }.
 
 @pure
@@ -1024,7 +1024,7 @@ callable_declaration(
 ): List[ProjectedCallableSignature] ->
     if {
         value.declaration.class == MethodDeclaration -> [method_signature(value.tokens, value.declaration) | callables_at(rest)];
-        true -> non_method_callable(value, rest)
+        _ -> non_method_callable(value, rest)
     }.
 
 @pure
@@ -1071,7 +1071,7 @@ non_generic_constructor_name(
 ): String ->
     if {
         class == StructDeclaration or class == ConstructorDeclaration -> last_text(split(values, "{").left, "");
-        true -> let assignment = split(values, "=");
+        _ -> let assignment = split(values, "=");
         type_declaration_name(assignment, split(values, "["))
     }.
 
@@ -1085,7 +1085,7 @@ type_constructor_entry(
     let name =
         if {
             generic_head.found -> last_text(generic_head.left, "");
-            true -> non_generic_constructor_name(values, declaration.class)
+            _ -> non_generic_constructor_name(values, declaration.class)
         };
     ProjectedTypeConstructorArity(name, generic_parameter_count(generic_head)).
 

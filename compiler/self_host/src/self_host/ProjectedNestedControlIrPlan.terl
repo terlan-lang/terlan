@@ -153,7 +153,7 @@ pub linear_binding(
                 resolved_or_dynamic(source.result_type),
             ),
         ];
-        true -> List[SemanticInstructionPlan]()
+        _ -> List[SemanticInstructionPlan]()
     }.
 
 nested_let_if_at(
@@ -165,7 +165,7 @@ nested_let_if_at(
 ): Option[List[SemanticBlockPlan]] ->
     if {
         node.kind == "let" -> nested_let_if_parts(node.children, node_id, entry_instructions, facts, parameters);
-        true -> None
+        _ -> None
     }.
 
 pub struct ExpressionNodePair {
@@ -327,7 +327,7 @@ nested_let_if_source_at(
             facts,
             parameters,
         );
-        true -> nested_let_if_continuation_at(
+        _ -> nested_let_if_continuation_at(
             pattern,
             source,
             continuation,

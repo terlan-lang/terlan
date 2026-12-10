@@ -46,7 +46,7 @@ pub normalize_os(raw: String): Option[String] ->
         value == "linux" -> Some("linux");
         value == "darwin" or value == "macos" or value == "mac" -> Some("macos");
         value == "windows" or value == "win32" or value == "mingw" or value == "msys" -> Some("windows");
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -55,7 +55,7 @@ pub normalize_arch(raw: String): Option[String] ->
     if {
         value == "x86_64" or value == "amd64" -> Some("x86_64");
         value == "aarch64" or value == "arm64" -> Some("aarch64");
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -71,12 +71,12 @@ build(os: String, arch: String): Platform ->
     let suffix =
         if {
             windows -> ".zip";
-            true -> ".tar.gz"
+            _ -> ".tar.gz"
         };
     let prefix =
         if {
             windows -> "terlc-windows-";
-            true -> String.append("terlc-", String.append(os, "-"))
+            _ -> String.append("terlc-", String.append(os, "-"))
         };
     Platform(
         operating_system = os,
@@ -92,7 +92,7 @@ build(os: String, arch: String): Platform ->
 executable(name: String, windows: Bool): String ->
     if {
         windows -> String.append(name, ".exe");
-        true -> name
+        _ -> name
     }.
 
 pub aliases_and_artifacts_are_canonical(): Bool ->

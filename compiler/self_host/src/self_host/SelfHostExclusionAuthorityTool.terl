@@ -19,7 +19,7 @@ manifest_paths(lines: List[String]): List[String] ->
             let path = String.trim(line);
             if {
                 path == "" or String.starts_with(path, "#") -> manifest_paths(rest);
-                true -> [path | manifest_paths(rest)]
+                _ -> [path | manifest_paths(rest)]
             }
     }.
 
@@ -43,7 +43,7 @@ write_admitted(
 ): Bool ->
     if {
         not SelfHostExclusionAuthority.admit(sources, entries) -> false;
-        true -> case File.write_text(output_path, SelfHostExclusionAuthority.render(sources, entries)) {
+        _ -> case File.write_text(output_path, SelfHostExclusionAuthority.render(sources, entries)) {
             Err(_) -> false;
             Ok(_) -> true
         }

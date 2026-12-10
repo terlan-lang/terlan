@@ -36,7 +36,7 @@ struct FixtureFile {
 child(parent: String, name: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, name);
-        true -> String.append(parent, String.append("/", name))
+        _ -> String.append(parent, String.append("/", name))
     }.
 
 @pure
@@ -147,7 +147,7 @@ installer_environment(
             "TERLAN_INSTALL_DRY_RUN",
             if {
                 dry_run -> "1";
-                true -> "0"
+                _ -> "0"
             },
         ),
     ].
@@ -265,7 +265,7 @@ dry_run_cases(root: String, items: List[InstallerCase]): Bool ->
                     if {
                         output.status != 0 -> fail(String.append(item.artifact, " dry run failed"));
                         not dry_run_output_holds(item, output.stdout) -> fail(String.append(item.artifact, " dry run output drifted"));
-                        true -> dry_run_cases(root, rest)
+                        _ -> dry_run_cases(root, rest)
                     };
                 Err(reason) -> fail(reason.message)
             }
@@ -447,7 +447,7 @@ finalize_fixture_archive(
 ): Bool ->
     if {
         not write_internal_checksums(stage, fixture_files(compiler_exit)) -> cleanup(workspace, fail("could not write internal fixture checksums"));
-        true -> create_fixture_archive(root, workspace, stage, release, item, remaining, rollback)
+        _ -> create_fixture_archive(root, workspace, stage, release, item, remaining, rollback)
     }.
 
 continue_fixture_file(
@@ -501,7 +501,7 @@ internal_checksum_rows(stage: String, files: List[FixtureFile], output: String):
         [file | rest] ->
             if {
                 file.relative == "SHA256SUMS" -> internal_checksum_rows(stage, rest, output);
-                true -> case Hash.sha256_file(child(stage, file.relative)) {
+                _ -> case Hash.sha256_file(child(stage, file.relative)) {
                     Err(_reason) -> None;
                     Ok(digest) ->
                         internal_checksum_rows(
@@ -570,7 +570,7 @@ write_fixture_checksum(
         Ok(Unit) ->
             if {
                 rollback -> run_initial_rollback_install(root, workspace, release, item);
-                true -> run_local_install(root, workspace, release, item, remaining)
+                _ -> run_local_install(root, workspace, release, item, remaining)
             };
         Err(_reason) -> cleanup(workspace, fail("could not write archive checksum"))
     }.
@@ -600,7 +600,7 @@ inspect_local_install(
     if {
         output.status != 0 -> cleanup(workspace, fail(String.append(item.artifact, " local install failed")));
         not installed_layout_holds(workspace, install) -> cleanup(workspace, fail(String.append(item.artifact, " installed layout is incomplete")));
-        true -> cleanup_and_continue(root, workspace, remaining)
+        _ -> cleanup_and_continue(root, workspace, remaining)
     }.
 
 cleanup_and_continue(root: String, workspace: String, remaining: List[InstallerCase]): Bool ->
@@ -626,7 +626,7 @@ executables_hold(paths: List[String]): Bool ->
         [path | rest] ->
             if {
                 not exists(path) -> false;
-                true -> case is_executable(path) {
+                _ -> case is_executable(path) {
                     Ok(true) -> executables_hold(rest);
                     _ -> false
                 }
@@ -663,7 +663,7 @@ run_initial_rollback_install(
         Ok(output) ->
             if {
                 output.status != 0 -> cleanup(workspace, fail("initial rollback fixture install failed"));
-                true -> snapshot_rollback_compiler(root, workspace, release, item, install)
+                _ -> snapshot_rollback_compiler(root, workspace, release, item, install)
             };
         Err(reason) -> cleanup(workspace, fail(reason.message))
     }.
@@ -830,7 +830,7 @@ finalize_bad_fixture_archive(
 ): Bool ->
     if {
         not write_internal_checksums(stage, fixture_files(9)) -> cleanup(workspace, false);
-        true -> create_bad_rollback_archive(root, workspace, stage, release, item, install, baseline)
+        _ -> create_bad_rollback_archive(root, workspace, stage, release, item, install, baseline)
     }.
 
 continue_bad_fixture_file(
@@ -904,7 +904,7 @@ run_bad_rollback_install(
 inspect_rollback(workspace: String, install: String, baseline: String, output: Output): Bool ->
     if {
         output.status == 0 -> cleanup(workspace, fail("failing upgrade unexpectedly succeeded"));
-        true -> case read_text(child(install, "terlc")) {
+        _ -> case read_text(child(install, "terlc")) {
             Ok(restored) ->
                 cleanup(
                     workspace,
@@ -926,7 +926,7 @@ pub windows_installer_retains_the_required_static_contract(): Bool ->
             if {
                 String.contains(source, "Get-FileHash") -> false;
                 String.contains(source, "Expand-Archive") -> false;
-                true -> contains_all(
+                _ -> contains_all(
                     source,
                     [
                         "terlc-windows-$terlanArch.zip",

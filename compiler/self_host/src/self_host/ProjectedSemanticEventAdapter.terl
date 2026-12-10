@@ -79,7 +79,7 @@ normalized_binding_name(value: String): String ->
     let name = String.trim(value);
     if {
         String.starts_with(name, "mut ") -> String.trim(name.utf8_slice(4, name.byte_size() - 4));
-        true -> name
+        _ -> name
     }.
 
 @pure
@@ -90,7 +90,7 @@ pub pattern_binding_name(node: ProjectedExpressionNode): String ->
             [name | _rest] -> normalized_binding_name(name);
             [] -> ""
         };
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -101,7 +101,7 @@ pattern_event_output(
     let name = pattern_binding_name(node);
     if {
         name != "" and name != "_" -> [BindingEvent(kind = "declare", name = name, binding_kind = "pattern", byte_offset = node.start_byte) | output];
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -144,7 +144,7 @@ ordinary_binding_output(
 ): List[BindingEvent] ->
     if {
         ordinary_binding_use(node) -> [BindingEvent(kind = "use", name = node.text, binding_kind = "value", byte_offset = node.start_byte) | output];
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -310,7 +310,7 @@ callee_single(
             or callee.kind == "binding"
             or callee.kind == "atom"
             or callee.kind == "constructor" -> binding_events_at(rest, output);
-        true -> callee_non_binding(callee, rest, output)
+        _ -> callee_non_binding(callee, rest, output)
     }.
 
 @pure
@@ -325,7 +325,7 @@ callee_non_binding(
             [base, argument] where type_argument(argument) -> callee_single(base, rest, output);
             _ -> binding_events_at([callee | rest], output)
         };
-        true -> binding_events_at([callee | rest], output)
+        _ -> binding_events_at([callee | rest], output)
     }.
 
 @pure
@@ -337,7 +337,7 @@ callee_tail(
 ): List[BindingEvent] ->
     if {
         tail == [] -> callee_single(callee, rest, output);
-        true -> binding_events_at(rest, output)
+        _ -> binding_events_at(rest, output)
     }.
 
 @pure
@@ -470,7 +470,7 @@ binding_lambda(
 ): List[BindingEvent] ->
     if {
         node.kind == "lambda" -> lambda_binding_events(node, rest, output);
-        true -> binding_comprehension(node, rest, output)
+        _ -> binding_comprehension(node, rest, output)
     }.
 
 @pure
@@ -481,7 +481,7 @@ binding_comprehension(
 ): List[BindingEvent] ->
     if {
         node.kind == "list-comprehension" -> list_comprehension_binding_events(node, rest, output);
-        true -> binding_record_access(node, rest, output)
+        _ -> binding_record_access(node, rest, output)
     }.
 
 @pure
@@ -492,7 +492,7 @@ binding_record_access(
 ): List[BindingEvent] ->
     if {
         node.kind == "record_access" or node.kind == "record-access" -> record_access_binding_events(node.children, rest, output);
-        true -> ordinary_binding_events(node, rest, output)
+        _ -> ordinary_binding_events(node, rest, output)
     }.
 
 @pure
@@ -503,7 +503,7 @@ binding_clause(
 ): List[BindingEvent] ->
     if {
         node.kind == "clause" -> clause_binding_events(node, rest, output);
-        true -> binding_lambda(node, rest, output)
+        _ -> binding_lambda(node, rest, output)
     }.
 
 @pure
@@ -514,7 +514,7 @@ binding_let(
 ): List[BindingEvent] ->
     if {
         node.kind == "let" -> let_binding_events(node, rest, output);
-        true -> binding_refutable(node, rest, output)
+        _ -> binding_refutable(node, rest, output)
     }.
 
 @pure
@@ -525,7 +525,7 @@ binding_refutable(
 ): List[BindingEvent] ->
     if {
         node.kind == "let-refutable" -> refutable_binding_events(node, rest, output);
-        true -> binding_clause(node, rest, output)
+        _ -> binding_clause(node, rest, output)
     }.
 
 @pure
@@ -536,7 +536,7 @@ binding_call(
 ): List[BindingEvent] ->
     if {
         node.kind == "call" -> call_binding_events(node, rest, output);
-        true -> binding_if(node, rest, output)
+        _ -> binding_if(node, rest, output)
     }.
 
 @pure
@@ -547,7 +547,7 @@ binding_if(
 ): List[BindingEvent] ->
     if {
         node.kind == "if" -> if_binding_events(node, rest, output);
-        true -> binding_let(node, rest, output)
+        _ -> binding_let(node, rest, output)
     }.
 
 @pure
@@ -558,7 +558,7 @@ binding_callee(
 ): List[BindingEvent] ->
     if {
         node.kind == "$callee" -> callee_events(node.children, rest, output);
-        true -> binding_call(node, rest, output)
+        _ -> binding_call(node, rest, output)
     }.
 
 @pure
@@ -569,7 +569,7 @@ binding_pattern_task(
 ): List[BindingEvent] ->
     if {
         node.kind == "$pattern" -> binding_events_at(rest, pattern_events_at(node.children, output));
-        true -> binding_callee(node, rest, output)
+        _ -> binding_callee(node, rest, output)
     }.
 
 @pure
@@ -583,7 +583,7 @@ binding_leave(
             rest,
             [BindingEvent(kind = "leave-scope", name = "", binding_kind = "", byte_offset = node.end_byte) | output],
         );
-        true -> binding_pattern_task(node, rest, output)
+        _ -> binding_pattern_task(node, rest, output)
     }.
 
 @pure
@@ -597,7 +597,7 @@ binding_node(
             rest,
             [BindingEvent(kind = "enter-scope", name = "", binding_kind = "", byte_offset = node.start_byte) | output],
         );
-        true -> binding_leave(node, rest, output)
+        _ -> binding_leave(node, rest, output)
     }.
 
 @pure
@@ -618,7 +618,7 @@ binding_events(node: ProjectedExpressionNode): List[BindingEvent] ->
 body_binding_events(node: ProjectedExpressionNode): List[BindingEvent] ->
     if {
         node.text == "native" -> List[BindingEvent]();
-        true -> binding_events(node)
+        _ -> binding_events(node)
     }.
 
 @pure
@@ -660,7 +660,7 @@ parameter_pattern_output(
     binding_kind = "parameter",
     byte_offset = node.start_byte,
 ) | output];
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -717,7 +717,7 @@ callable_binding_events(
     let byte_offset =
         if {
             String.starts_with(body.declaration_head, "pub ") -> body.span.start_byte + 4;
-            true -> body.span.start_byte
+            _ -> body.span.start_byte
         };
     concat(
         [
@@ -786,7 +786,7 @@ binding_type_link_output(
     if {
         node.kind == "let" or node.kind == "let-refutable" -> binding_type_link_children(node.children, output);
         node.kind == "lambda" -> lambda_binding_type_links(node.children, output);
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -796,7 +796,7 @@ typed_pattern_type_link_output(
 ): List[BindingTypeLink] ->
     if {
         node.kind == "typed-pattern" -> [BindingTypeLink(node.start_byte, node.start_byte) | output];
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -834,7 +834,7 @@ binding_type_link_value(
         (pattern.kind == "binding-pattern" or pattern.kind == "typed-pattern")
             and name != ""
             and name != "_" -> [BindingTypeLink(declaration_offset = pattern.start_byte, source_offset = source.start_byte) | output];
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -883,7 +883,7 @@ child_id(values: List[Int], index: Int): Int ->
         [value | rest] ->
             if {
                 index == 0 -> value;
-                true -> child_id(rest, index - 1)
+                _ -> child_id(rest, index - 1)
             }
     }.
 
@@ -899,7 +899,7 @@ last_child_id(values: List[Int]): Int ->
 constraint_kind(node: ProjectedExpressionNode): String ->
     if {
         node.kind == "binary" and (node.text == "and" or node.text == "or") -> "logical";
-        true -> comparison_constraint_kind(node)
+        _ -> comparison_constraint_kind(node)
     }.
 
 @pure
@@ -918,7 +918,7 @@ typed_pattern_constraint(
     let type_name = lambda_parameter_type(node);
     if {
         type_name == "" -> unknown_constraint(node, node_id, child_ids);
-        true -> known_constraint(node, node_id, type_name)
+        _ -> known_constraint(node, node_id, type_name)
     }.
 
 @pure
@@ -963,14 +963,14 @@ comparison_constraint_kind(node: ProjectedExpressionNode): String ->
     or node.text == "<="
     or node.text == ">="
     or node.text == "in") -> "compare-same";
-        true -> binary_constraint_kind(node)
+        _ -> binary_constraint_kind(node)
     }.
 
 @pure
 binary_constraint_kind(node: ProjectedExpressionNode): String ->
     if {
         node.kind == "binary" -> "same";
-        true -> propagation_constraint_kind(node)
+        _ -> propagation_constraint_kind(node)
     }.
 
 @pure
@@ -986,7 +986,7 @@ propagation_constraint_kind(node: ProjectedExpressionNode): String ->
             or node.kind == "named-argument"
             or node.kind == "clause"
             or node.kind == "constructor-chain" -> "propagate";
-        true -> "unknown"
+        _ -> "unknown"
     }.
 
 @pure
@@ -1008,7 +1008,7 @@ propagated_child(node: ProjectedExpressionNode, child_ids: List[Int]): Int ->
             or node.kind == "named-argument"
             or node.kind == "clause"
             or node.kind == "constructor-chain" -> last_child_id(child_ids);
-        true -> child_id(child_ids, 0)
+        _ -> child_id(child_ids, 0)
     }.
 
 @pure
@@ -1016,7 +1016,7 @@ constraint_left(node: ProjectedExpressionNode, child_ids: List[Int]): Int ->
     if {
         node.kind == "let-refutable" -> last_child_id(child_ids);
         node.kind == "let" -> child_id(child_ids, 2);
-        true -> propagated_child(node, child_ids)
+        _ -> propagated_child(node, child_ids)
     }.
 
 @pure
@@ -1045,7 +1045,7 @@ list_constraint(
             or node.kind == "list-cons"
             or node.kind == "list-comprehension"
             or node.kind == "list-flat-map" -> known_constraint(node, node_id, "List");
-        true -> unknown_constraint(node, node_id, child_ids)
+        _ -> unknown_constraint(node, node_id, child_ids)
     }.
 
 @pure
@@ -1056,7 +1056,7 @@ unit_constraint(
 ): TypeConstraintEvent ->
     if {
         node.kind == "primary" and node.text == "Unit" -> known_constraint(node, node_id, "Unit");
-        true -> list_constraint(node, node_id, child_ids)
+        _ -> list_constraint(node, node_id, child_ids)
     }.
 
 @pure
@@ -1067,7 +1067,7 @@ bool_constraint(
 ): TypeConstraintEvent ->
     if {
         node.kind == "primary" and (node.text == "true" or node.text == "false") -> known_constraint(node, node_id, "Bool");
-        true -> unit_constraint(node, node_id, child_ids)
+        _ -> unit_constraint(node, node_id, child_ids)
     }.
 
 @pure
@@ -1080,7 +1080,7 @@ string_constraint(
         node.kind == "atom-literal" -> known_constraint(node, node_id, "Atom");
         node.kind == "string" -> known_constraint(node, node_id, "String");
         node.kind == "html-raw-block" -> known_constraint(node, node_id, "Html");
-        true -> bool_constraint(node, node_id, child_ids)
+        _ -> bool_constraint(node, node_id, child_ids)
     }.
 
 @pure
@@ -1091,7 +1091,7 @@ float_constraint(
 ): TypeConstraintEvent ->
     if {
         node.kind == "float" -> known_constraint(node, node_id, "Float");
-        true -> string_constraint(node, node_id, child_ids)
+        _ -> string_constraint(node, node_id, child_ids)
     }.
 
 @pure
@@ -1106,7 +1106,7 @@ dynamic_call_node(node: ProjectedExpressionNode): Bool ->
                     or callee.kind == "tuple-or-group";
             [] -> false
         };
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -1133,7 +1133,7 @@ node_constraint(
         node.kind == "lambda" -> lambda_constraint(node, node_id, child_ids);
         node.kind == "typed-pattern" -> typed_pattern_constraint(node, node_id, child_ids);
         node.kind == "integer" -> known_constraint(node, node_id, "Int");
-        true -> float_constraint(node, node_id, child_ids)
+        _ -> float_constraint(node, node_id, child_ids)
     }.
 
 @pure
@@ -1219,7 +1219,7 @@ node_constraints(
     if {
         node.kind == "if" -> branch_constraints(node, node_id, child_ids);
         node.kind == "case" -> branch_constraints(node, node_id, case_clause_ids(child_ids));
-        true -> [node_constraint(node, node_id, child_ids)]
+        _ -> [node_constraint(node, node_id, child_ids)]
     }.
 
 @pure

@@ -169,7 +169,7 @@ valid_artifact(value: Artifact): Bool ->
         and value.header == None
         and not value.allow_empty_rows
         and OwnerDirectoryContract.valid(value.members);
-    true -> case value.header {
+    _ -> case value.header {
         None -> value.schema != "";
         Some(header) -> value.schema == "" and valid_header(header)
     }
@@ -237,7 +237,7 @@ describe_artifact(value: Artifact): Json ->
         value.members != [] -> identity
             .put("format", Json.string("flat-json-directory"))
             .put("members", OwnerDirectoryContract.describe(value.members));
-        true -> case value.header {
+        _ -> case value.header {
             None -> identity.put("schema", Json.string(value.schema));
             Some(header) ->
                 identity
@@ -254,7 +254,7 @@ staged(workspace: String, index: Int): String ->
             "/output",
             if {
                 index == 0 -> "";
-                true -> String.append("-", Int.to_string(index))
+                _ -> String.append("-", Int.to_string(index))
             },
             ".json",
         ],
@@ -291,7 +291,7 @@ schemas_at(root: String, workspace: String, values: List[Artifact], index: Int):
             let path =
                 if {
                     workspace == "" -> value.path;
-                    true -> staged(workspace, index)
+                    _ -> staged(workspace, index)
                 };
             validates(OwnerStorage.child(root, path), value)
                 and schemas_at(root, workspace, rest, index + 1)
@@ -300,7 +300,7 @@ schemas_at(root: String, workspace: String, values: List[Artifact], index: Int):
 validates(path: String, value: Artifact): Bool ->
     if {
         value.members != [] -> OwnerDirectoryContract.schemas(path, value.members);
-        true -> case value.header {
+        _ -> case value.header {
             None ->
                 when {
                     Ok(document) <- OwnerStorage.read_json(path);
@@ -355,6 +355,6 @@ publications_at(workspace: String, values: List[Artifact], index: Int): List[Pub
         [value | rest] ->
             [if {
     value.members != [] -> OwnerCommit.declare_directory(staged(workspace, index), value.path);
-    true -> OwnerCommit.declare_publication(staged(workspace, index), value.path)
+    _ -> OwnerCommit.declare_publication(staged(workspace, index), value.path)
 } | publications_at(workspace, rest, index + 1)]
     }.

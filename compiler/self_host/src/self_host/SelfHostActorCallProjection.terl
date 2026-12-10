@@ -106,7 +106,7 @@ direct_entry(
                 entry.continuation_identity == "" -> Err("static actor call entry has no continuation identity");
                 entry.capture_count < 0 -> Err("static actor call entry has a negative capture count");
                 not entry_present(entry, suspension.profile.entries) -> Err("static actor call entry is outside its suspension profile");
-                true -> Ok(entry)
+                _ -> Ok(entry)
             }
     }.
 
@@ -121,7 +121,7 @@ direct_entries_at(
         [entry | rest] ->
             if {
                 entry_present(entry, result) -> Err("static actor call has duplicate callee entries");
-                true -> case direct_entry(entry, suspension) {
+                _ -> case direct_entry(entry, suspension) {
                     Err(reason) -> Err(reason);
                     Ok(valid) -> direct_entries_at(rest, suspension, append(result, valid))
                 }
@@ -141,7 +141,7 @@ direct_entries(
                 Ok(valid) ->
                     if {
                         not same_size(valid, suspension.profile.entries) -> Err("static actor call does not cover its complete suspension profile");
-                        true -> Ok(valid)
+                        _ -> Ok(valid)
                     }
             }
     }.
@@ -155,7 +155,7 @@ dynamic_entry(entry: ActorCalleeEntry): Result[ActorCalleeEntry, String] ->
                 export_identity == "" -> Err("dynamic actor call entry has an empty export identity");
                 entry.continuation_identity == "" -> Err("dynamic actor call entry has no continuation identity");
                 entry.capture_count < 0 -> Err("dynamic actor call entry has a negative capture count");
-                true -> Ok(entry)
+                _ -> Ok(entry)
             }
     }.
 
@@ -188,7 +188,7 @@ validated_entries(
 ): Result[List[ActorCalleeEntry], String] ->
     if {
         target.dynamic -> dynamic_entries(values);
-        true -> direct_entries(values, suspension)
+        _ -> direct_entries(values, suspension)
     }.
 
 @pure
@@ -200,14 +200,14 @@ callee_coordinates(
         target.dynamic -> if {
             suspension.profile.module_name == "" -> Err("dynamic actor profile has no logical module identity");
             suspension.profile.callable_name == "" -> Err("dynamic actor profile has no logical callable identity");
-            true -> Ok(
+            _ -> Ok(
                 ActorCalleeCoordinates(
                     suspension.profile.module_name,
                     suspension.profile.callable_name,
                 ),
             )
         };
-        true -> case {target.module_name, target.callable_name} {
+        _ -> case {target.module_name, target.callable_name} {
             {Some(module_name), Some(callable_name)} ->
                 Ok(ActorCalleeCoordinates(module_name, callable_name));
             _ -> Err("static actor call has no callable identity")
@@ -260,7 +260,7 @@ project_suspension(
         !same_size(evidence.capture_names, evidence.capture_types) -> Err("actor call capture names and types have different lengths");
         evidence.result_type == "" -> Err("actor call has no result type");
         evidence.function_return_type == "" -> Err("actor call has no function return type");
-        true -> case validated_entries(evidence.call.target, evidence.callee_entries, suspension) {
+        _ -> case validated_entries(evidence.call.target, evidence.callee_entries, suspension) {
             Err(reason) -> Err(reason);
             Ok(entries) ->
                 case callee_coordinates(evidence.call.target, suspension) {
@@ -291,7 +291,7 @@ project_one(
         None ->
             if {
                 evidence.callee_entries == [] -> Ok(projection);
-                true -> Err("non-suspending actor call cannot carry callee entries")
+                _ -> Err("non-suspending actor call cannot carry callee entries")
             };
         Some(suspension) -> project_suspension(evidence, suspension, projection)
     }.

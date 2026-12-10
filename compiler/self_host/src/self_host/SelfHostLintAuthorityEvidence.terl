@@ -14,7 +14,7 @@ parse_flag(value: String): Result[Bool, String] ->
     if {
         value == "pass" -> Ok(true);
         value == "fail" -> Ok(false);
-        true -> Err("lint parity values must be `pass` or `fail`")
+        _ -> Err("lint parity values must be `pass` or `fail`")
     }.
 
 parse_line(line: String, expected_key: String): Result[Bool, String] ->
@@ -24,7 +24,7 @@ parse_line(line: String, expected_key: String): Result[Bool, String] ->
             if {
                 key != expected_key -> Err("expected lint parity key `" + expected_key + "`");
                 String.contains(value, "\t") -> Err("lint parity rows must contain exactly two fields");
-                true -> parse_flag(value)
+                _ -> parse_flag(value)
             }
     }.
 
@@ -91,7 +91,7 @@ pub decode(body: String, registry_artifact: String): Result[LintAuthorityEvidenc
 flag(value: Bool): String ->
     if {
         value -> "pass";
-        true -> "fail"
+        _ -> "fail"
     }.
 
 /**

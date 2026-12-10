@@ -64,7 +64,7 @@ source_file(path: String): Bool ->
 add_path(path: String, state: ClosureState): ClosureState ->
     if {
         not source_file(path) or contains(state.seen, path) -> state;
-        true -> ClosureState(
+        _ -> ClosureState(
             queue = append_strings(state.queue, [path]),
             seen = [path | state.seen],
             unresolved = state.unresolved,
@@ -82,21 +82,21 @@ add_paths(values: List[String], state: ClosureState): ClosureState ->
 strip_terminal_dot(value: String): String ->
     if {
         String.ends_with(value, ".") -> String.trim(String.utf8_slice(value, 0, String.byte_size(value) - 1));
-        true -> value
+        _ -> value
     }.
 
 @pure
 imported_text(declaration: String): String ->
     if {
         String.starts_with(declaration, "import ") -> String.trim(String.utf8_slice(declaration, 7, String.byte_size(declaration) - 7));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 typed_text(imported: String): String ->
     if {
         String.starts_with(imported, "type ") -> String.trim(String.utf8_slice(imported, 5, String.byte_size(imported) - 5));
-        true -> imported
+        _ -> imported
     }.
 
 @pure
@@ -110,14 +110,14 @@ first_part(values: List[String], fallback: String): String ->
 unquoted_module_name(module_name: String): String ->
     if {
         String.contains(module_name, "\"") or String.contains(module_name, "'") -> "";
-        true -> module_name
+        _ -> module_name
     }.
 
 @pure
 supported_module_name(module_name: String): String ->
     if {
         String.starts_with(module_name, "asset ") or String.starts_with(module_name, "native ") -> "";
-        true -> unquoted_module_name(module_name)
+        _ -> unquoted_module_name(module_name)
     }.
 
 @pure
@@ -138,7 +138,7 @@ import_modules(values: List[String]): List[String] ->
             let module_name = import_module(value);
             if {
                 module_name == "" -> import_modules(rest);
-                true -> [module_name | import_modules(rest)]
+                _ -> [module_name | import_modules(rest)]
             }
     }.
 
@@ -150,7 +150,7 @@ manifest_lines(values: List[String]): List[String] ->
             let line = String.trim(value);
             if {
                 line == "" or String.starts_with(line, "#") -> manifest_lines(rest);
-                true -> [line | manifest_lines(rest)]
+                _ -> [line | manifest_lines(rest)]
             }
     }.
 
@@ -161,7 +161,7 @@ module_declaration(line: String): String ->
         String.starts_with(declaration, "module ") -> strip_terminal_dot(
             String.trim(String.utf8_slice(declaration, 7, String.byte_size(declaration) - 7)),
         );
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -172,7 +172,7 @@ declared_module(values: List[String]): String ->
             let declared = module_declaration(value);
             if {
                 declared == "" -> declared_module(rest);
-                true -> declared
+                _ -> declared
             }
     }.
 
@@ -201,7 +201,7 @@ affected_modules(records: List[DependencyRecord], affected: List[String]): List[
         [record | rest] ->
             if {
                 contains(affected, record.path) -> [record.module_name | affected_modules(rest, affected)];
-                true -> affected_modules(rest, affected)
+                _ -> affected_modules(rest, affected)
             }
     }.
 
@@ -224,7 +224,7 @@ add_affected_dependents(
             let expanded =
                 if {
                     contains(affected, record.path) or not imports_any(record.imports, modules) -> affected;
-                    true -> [record.path | affected]
+                    _ -> [record.path | affected]
                 };
             add_affected_dependents(rest, modules, expanded)
     }.
@@ -234,7 +234,7 @@ expand_affected(records: List[DependencyRecord], affected: List[String]): List[S
     let expanded = add_affected_dependents(records, affected_modules(records, affected), affected);
     if {
         expanded == affected -> affected;
-        true -> expand_affected(records, expanded)
+        _ -> expand_affected(records, expanded)
     }.
 
 @pure
@@ -244,7 +244,7 @@ ordered_affected(paths: List[String], affected: List[String]): List[String] ->
         [path | rest] ->
             if {
                 contains(affected, path) -> [path | ordered_affected(rest, affected)];
-                true -> ordered_affected(rest, affected)
+                _ -> ordered_affected(rest, affected)
             }
     }.
 
@@ -258,14 +258,14 @@ module_file(name: String): String ->
                 ".terl",
             ],
         );
-        true -> String.append(String.replace(name, ".", "/"), ".terl")
+        _ -> String.append(String.replace(name, ".", "/"), ".terl")
     }.
 
 @pure
 module_directory(name: String): String ->
     if {
         name == "self_host" -> "compiler/self_host/src/self_host";
-        true -> nested_module_directory(name)
+        _ -> nested_module_directory(name)
     }.
 
 @pure
@@ -277,14 +277,14 @@ nested_module_directory(name: String): String ->
                 String.utf8_slice(name, 10, String.byte_size(name) - 10),
             ],
         );
-        true -> String.replace(name, ".", "/")
+        _ -> String.replace(name, ".", "/")
     }.
 
 @pure
 append_parent(output: String, part: String): String ->
     if {
         output == "" -> part;
-        true -> String.concat([output, ".", part])
+        _ -> String.concat([output, ".", part])
     }.
 
 @pure
@@ -302,14 +302,14 @@ module_parent(name: String): String ->
 expand_unresolved(module_name: String, state: ClosureState): ClosureState ->
     if {
         String.starts_with(module_name, "self_host.") -> state;
-        true -> expand_parent(module_name, state)
+        _ -> expand_parent(module_name, state)
     }.
 
 expand_parent(module_name: String, state: ClosureState): ClosureState ->
     let parent = module_parent(module_name);
     if {
         parent != "" -> expand_module(parent, state);
-        true -> ClosureState(
+        _ -> ClosureState(
             queue = state.queue,
             seen = state.seen,
             unresolved = [module_name | state.unresolved],
@@ -330,7 +330,7 @@ expand_existing(
 ): ClosureState ->
     if {
         exists -> add_path(file, state);
-        true -> expand_directory(module_name, state)
+        _ -> expand_directory(module_name, state)
     }.
 
 expand_module(module_name: String, state: ClosureState): ClosureState ->
@@ -389,7 +389,7 @@ write_closure(output: String, closure: ClosureState): Bool ->
                 manifest(reverse_strings(closure.unresolved)),
             );
         false;
-        true -> let _cleared = File.write_text(String.append(output, ".errors"), "");
+        _ -> let _cleared = File.write_text(String.append(output, ".errors"), "");
         write_manifest(output, closure)
     }.
 
@@ -415,7 +415,7 @@ write_affected_sources(source_text: String, changed_text: String, output: String
     let changed = manifest_lines(String.split(changed_text, "\n"));
     if {
         sources == [] or changed == [] -> false;
-        true -> let records = dependency_records(sources);
+        _ -> let records = dependency_records(sources);
         case File.write_text(
             output,
             manifest(ordered_affected(sources, expand_affected(records, changed))),

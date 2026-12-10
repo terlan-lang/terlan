@@ -51,7 +51,7 @@ pub root(): String ->
 child(parent: String, name: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, name);
-        true -> String.append(parent, String.append("/", name))
+        _ -> String.append(parent, String.append("/", name))
     }.
 
 pub policy_path(repository: String): String ->
@@ -246,7 +246,7 @@ profile_fingerprint(repository: String, command: String): Option[String] ->
 usage(path: String): Int ->
     if {
         not exists(path) -> 0;
-        true -> case tree_usage(path) {
+        _ -> case tree_usage(path) {
             Ok(value) -> value.allocated_bytes;
             Err(_reason) -> -1
         }
@@ -255,7 +255,7 @@ usage(path: String): Int ->
 file_size(path: String): Int ->
     if {
         not exists(path) -> 0;
-        true -> case size(path) {
+        _ -> case size(path) {
             Ok(bytes) -> bytes;
             Err(_reason) -> -1
         }
@@ -315,7 +315,7 @@ report_command_failure(label: String, output: Option[Output]): Bool ->
             let error = String.trim(value.stderr);
             if {
                 error == "" -> false;
-                true -> let _error = eprintln(error);
+                _ -> let _error = eprintln(error);
                 false
             };
         None ->
@@ -376,7 +376,7 @@ run_lane(
             let _reported =
                 if {
                     valid -> true;
-                    true -> let _printed =
+                    _ -> let _printed =
                         eprintln(
                             String.concat(
                                 [
@@ -471,7 +471,7 @@ lane_json(lane: Lane): Json ->
     let _c =
         if {
             lane.edited_file == "" -> value.put("edited_file", Json.null());
-            true -> value.put("edited_file", Json.string(lane.edited_file))
+            _ -> value.put("edited_file", Json.string(lane.edited_file))
         };
     let _d = value.put("started_unix_ns", Json.int(lane.started_unix_ns));
     let _e = value.put("finished_unix_ns", Json.int(lane.finished_unix_ns));
@@ -505,7 +505,7 @@ copy_int_object(source: Json, keys: List[String]): Option[Json] ->
     let object = Json.object();
     if {
         copy_int_members(object, source, keys) -> Some(object);
-        true -> None
+        _ -> None
     }.
 
 copy_int_members(mut object: Json, source: Json, keys: List[String]): Bool ->
@@ -595,7 +595,7 @@ run_executable_check(target: String, policy: Json): Bool ->
     if {
         executable_sizes_within_budget(executable_sizes_at(target), policy) -> let _passed = println("Canonical debug and release executable sizes passed.");
         true;
-        true -> fail("Executable size check failed: missing files, invalid policy, or budget exceeded")
+        _ -> fail("Executable size check failed: missing files, invalid policy, or budget exceeded")
     }.
 
 profile_fingerprints(repository: String): Option[Json] ->
@@ -649,7 +649,7 @@ command_stdout(repository: String, program: String, arguments: List[String]): St
         Ok(output) ->
             if {
                 output.status == 0 -> String.trim(output.stdout);
-                true -> "unavailable"
+                _ -> "unavailable"
             };
         Err(_reason) -> "unavailable"
     }.
@@ -666,7 +666,7 @@ rustc_target_triple_lines(lines: List[String]): String ->
                     Some({_prefix, target}) -> target;
                     None -> "unavailable"
                 };
-                true -> rustc_target_triple_lines(rest)
+                _ -> rustc_target_triple_lines(rest)
             }
     }.
 
@@ -687,7 +687,7 @@ preserve_quality(repository: String): Option[String] ->
             let quality = child(repository, "target/quality");
             if {
                 not exists(quality) -> Some(temporary);
-                true -> case copy_tree_excluding(quality, child(temporary, "quality"), []) {
+                _ -> case copy_tree_excluding(quality, child(temporary, "quality"), []) {
                     Ok(Unit) -> Some(temporary);
                     Err(_reason) -> None
                 }
@@ -699,13 +699,13 @@ restore_quality(repository: String, temporary: String): Bool ->
     let quality = child(repository, "target/quality");
     if {
         exists(saved) -> restore_saved_quality(saved, quality, temporary);
-        true -> create_empty_quality(quality, temporary)
+        _ -> create_empty_quality(quality, temporary)
     }.
 
 restore_saved_quality(saved: String, quality: String, temporary: String): Bool ->
     if {
         exists(quality) -> remove_preserved_quality(temporary, true);
-        true -> case copy_tree_excluding(saved, quality, []) {
+        _ -> case copy_tree_excluding(saved, quality, []) {
             Ok(Unit) -> remove_preserved_quality(temporary, true);
             Err(_reason) -> remove_preserved_quality(temporary, false)
         }
@@ -737,7 +737,7 @@ measure(repository: String, policy: Json): Option[Json] ->
                     None -> None;
                     Some(temporary) -> measure_preserved(repository, policy, input_hash, temporary)
                 };
-                true -> reject_target_roots(roots)
+                _ -> reject_target_roots(roots)
             };
         _ -> None
     }.
@@ -788,7 +788,7 @@ measure_preserved(
             clean_finished,
             lane_set,
         );
-        true -> let _reported = report_command_failure("initial cargo clean", cleaned);
+        _ -> let _reported = report_command_failure("initial cargo clean", cleaned);
         let _cleaned = cleanup_failed_measurement(repository, temporary);
         None
     }.
@@ -803,7 +803,7 @@ cleanup_failed_measurement(repository: String, temporary: String): Bool ->
     let _reported =
         if {
             cargo_cleaned -> true;
-            true -> report_command_failure("cleanup cargo clean", cleaned)
+            _ -> report_command_failure("cleanup cargo clean", cleaned)
         };
     let restored = restore_quality(repository, temporary);
     cargo_cleaned and restored.
@@ -871,7 +871,7 @@ finish_measurement(
     if {
         not lane_set_valid(lane_set) -> let _cleaned = cleanup_failed_measurement(repository, temporary);
         None;
-        true -> finish_valid_measurement(
+        _ -> finish_valid_measurement(
             repository,
             policy,
             input_hash,
@@ -910,9 +910,9 @@ finish_valid_measurement(
                         Some(report) -> Some(report);
                         None -> post_measurement_failure("report assembly failed")
                     };
-                    true -> post_measurement_failure("quality evidence restoration failed")
+                    _ -> post_measurement_failure("quality evidence restoration failed")
                 };
-                true -> let _cleaned = cleanup_failed_measurement(repository, temporary);
+                _ -> let _cleaned = cleanup_failed_measurement(repository, temporary);
                 post_measurement_failure("compilation inputs changed during measurement")
             };
         None ->
@@ -995,7 +995,7 @@ unaccounted_paths(paths: List[String], mut output: Json): Json ->
                     or String.ends_with(path, "/tmp");
             if {
                 allowed -> unaccounted_paths(rest, output);
-                true -> let _pushed = output.push(Json.string(path));
+                _ -> let _pushed = output.push(Json.string(path));
                 unaccounted_paths(rest, output)
             }
     }.
@@ -1019,7 +1019,7 @@ pub write_report(repository: String, report: Json): Bool ->
 append_finding(findings: List[String], condition: Bool, message: String): List[String] ->
     if {
         condition -> [message | findings];
-        true -> findings
+        _ -> findings
     }.
 
 optional_string_equals(value: Option[String], expected: String): Bool ->
@@ -1512,13 +1512,13 @@ fail_without_message(): Bool ->
 checked_exit(repository: String, policy: Json, report: Json): Bool ->
     if {
         check(repository, policy, report) -> true;
-        true -> fail_without_message()
+        _ -> fail_without_message()
     }.
 
 persist_and_check(repository: String, policy: Json, report: Json): Bool ->
     if {
         write_report(repository, report) -> checked_exit(repository, policy, report);
-        true -> fail("Build artifact budget check failed: cannot write report")
+        _ -> fail("Build artifact budget check failed: cannot write report")
     }.
 
 refresh_report(repository: String, report: Json, policy: Json): Bool ->
@@ -1547,7 +1547,7 @@ run_measure(repository: String, policy: Json, refresh: Bool): Bool ->
         Some(report) ->
             if {
                 refresh and not refresh_report(repository, report, policy) -> fail("Build artifact budget check failed: cannot refresh policy evidence");
-                true -> persist_and_check(repository, policy, report)
+                _ -> persist_and_check(repository, policy, report)
             }
     }.
 
@@ -1561,7 +1561,7 @@ run_measure_if_stale(repository: String, policy: Json): Bool ->
                         "Build artifact budget evidence is current; reusing sealed measurement.",
                     );
                 true;
-                true -> run_measure(repository, policy, false)
+                _ -> run_measure(repository, policy, false)
             };
         None -> run_measure(repository, policy, false)
     }.
@@ -1572,7 +1572,7 @@ run_refresh(repository: String, policy: Json): Bool ->
         Some(report) ->
             if {
                 refresh_report(repository, report, policy) -> persist_and_check(repository, policy, report);
-                true -> fail("Build artifact budget check failed: cannot refresh policy evidence")
+                _ -> fail("Build artifact budget check failed: cannot refresh policy evidence")
             }
     }.
 
@@ -1586,7 +1586,7 @@ run_self_test(repository: String, policy: Json): Bool ->
     if {
         self_test(repository, policy) -> let _passed = println("Build artifact budget self-test passed.");
         true;
-        true -> fail("Build artifact budget self-test failed")
+        _ -> fail("Build artifact budget self-test failed")
     }.
 
 pub check_entry(): Bool ->
@@ -1623,7 +1623,7 @@ run_measure_mode(repository: String, policy: Json): Bool ->
         Some("--refresh-policy") ->
             if {
                 Arguments.count() == 2 -> run_measure(repository, policy, true);
-                true -> fail("Build artifact budget check failed: unsupported argument")
+                _ -> fail("Build artifact budget check failed: unsupported argument")
             };
         Some(_unsupported) -> fail("Build artifact budget check failed: unsupported argument")
     }.
@@ -1634,7 +1634,7 @@ run_refresh_mode(repository: String, policy: Json): Bool ->
         Some("--measure") ->
             if {
                 Arguments.count() == 2 -> run_measure(repository, policy, true);
-                true -> fail("Build artifact budget check failed: unsupported argument")
+                _ -> fail("Build artifact budget check failed: unsupported argument")
             };
         Some(_unsupported) -> fail("Build artifact budget check failed: unsupported argument")
     }.
@@ -1649,13 +1649,13 @@ run_mode(repository: String, policy: Json): Bool ->
         Some("--self-test") ->
             if {
                 Arguments.count() == 1 -> run_self_test(repository, policy);
-                true -> fail("Build artifact budget check failed: unsupported argument")
+                _ -> fail("Build artifact budget check failed: unsupported argument")
             };
         Some("--measure") -> run_measure_mode(repository, policy);
         Some("--measure-if-stale") ->
             if {
                 Arguments.count() == 1 -> run_measure_if_stale(repository, policy);
-                true -> fail("Build artifact budget check failed: unsupported argument")
+                _ -> fail("Build artifact budget check failed: unsupported argument")
             };
         Some("--refresh-policy") -> run_refresh_mode(repository, policy);
         None -> run_existing_check(repository, policy);

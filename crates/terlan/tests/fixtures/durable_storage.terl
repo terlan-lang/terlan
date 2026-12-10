@@ -491,5 +491,5 @@ pub main(): Bool ->
             and resources_without_authority_cannot_issue_proof()
             and resource_validation_with_supervisor_authority()
             and resource_registration_rejects_replaced_backend();
-        true -> true
+        _ -> true
     }.

@@ -15,7 +15,7 @@ import std.system.Process.
 pub minimum(architecture: String): String ->
     if {
         architecture == "x86_64" -> "2.35";
-        true -> "2.39"
+        _ -> "2.39"
     }.
 
 /**
@@ -83,7 +83,7 @@ pub symbols_supported(output: String, baseline: String): Bool ->
 pub check(paths: List[String], operating_system: String, architecture: String): Bool ->
     if {
         operating_system != "linux" -> true;
-        true -> check_files(paths, minimum(architecture))
+        _ -> check_files(paths, minimum(architecture))
     }.
 
 check_files(paths: List[String], baseline: String): Bool ->
@@ -102,7 +102,7 @@ check_files(paths: List[String], baseline: String): Bool ->
                 };
             if {
                 valid -> check_files(rest, baseline);
-                true -> let _printed =
+                _ -> let _printed =
                     eprintln(
                         "error[release_artifact.glibc]: " + path + " must require at most glibc " + baseline + " (readelf required)",
                     );

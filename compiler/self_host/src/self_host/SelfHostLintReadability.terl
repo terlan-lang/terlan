@@ -155,7 +155,7 @@ position_at(source: String, target: Int, offset: Int, line: Int, column: Int): S
     if {
         offset >= target or offset >= String.byte_size(source) -> SourcePosition(line, column);
         String.utf8_byte_at(source, offset) == 10 -> position_at(source, target, offset + 1, line + 1, 1);
-        true -> position_at(source, target, offset + 1, line, column + 1)
+        _ -> position_at(source, target, offset + 1, line, column + 1)
     }.
 
 at_offset(
@@ -218,7 +218,7 @@ pub weak_callback_name(name: String): Bool ->
         name == "_arg" or name == "_it" or name == "_tmp" or name == "_val" -> true;
         size == 1 -> String.utf8_byte_at(name, 0) >= 97 and String.utf8_byte_at(name, 0) <= 122;
         size == 2 and String.utf8_byte_at(name, 0) == 95 -> String.utf8_byte_at(name, 1) >= 97 and String.utf8_byte_at(name, 1) <= 122;
-        true -> false
+        _ -> false
     }.
 
 pub intentionally_unused_name(name: String): Bool ->
@@ -262,7 +262,7 @@ callback_diagnostics(
     "warning",
     "multi-expression callbacks should use meaningful parameter names",
 ) | callback_diagnostics(source, path, start_byte, multi_expression, rest)];
-                true -> callback_diagnostics(source, path, start_byte, multi_expression, rest)
+                _ -> callback_diagnostics(source, path, start_byte, multi_expression, rest)
             }
     }.
 
@@ -286,7 +286,7 @@ binding_diagnostics(
     "warning",
     "unused destructured bindings should use `_` or a meaningful used name",
 ) | binding_diagnostics(source, path, start_byte, destructured, rest)];
-                true -> binding_diagnostics(source, path, start_byte, destructured, rest)
+                _ -> binding_diagnostics(source, path, start_byte, destructured, rest)
             }
     }.
 
@@ -305,7 +305,7 @@ deep_value(source: String, path: String, value: {Int, Int}): List[ReadabilityDia
                         "deep expression tree should use let bindings, receiver methods, or a named helper",
                     ),
                 ];
-                true -> []
+                _ -> []
             }
     }.
 
@@ -338,7 +338,7 @@ grouped_diagnostics(
     "error",
     "linear nested cases with one repeated fallback should use grouped `when { ... <- ... } else { ... }` bindings",
 ) | grouped_diagnostics(source, path, rest)];
-                true -> grouped_diagnostics(source, path, rest)
+                _ -> grouped_diagnostics(source, path, rest)
             }
     }.
 
@@ -360,7 +360,7 @@ reference_diagnostics(
     "error",
     "a lambda that only forwards its parameters should be a direct function reference",
 ) | reference_diagnostics(source, path, rest)];
-                true -> reference_diagnostics(source, path, rest)
+                _ -> reference_diagnostics(source, path, rest)
             }
     }.
 
@@ -385,7 +385,7 @@ public_diagnostics(
     "warning",
     "public API declarations should have documentation",
 ) | public_diagnostics(source, path, rest)];
-                true -> public_diagnostics(source, path, rest)
+                _ -> public_diagnostics(source, path, rest)
             }
     }.
 
@@ -412,7 +412,7 @@ line_diagnostics_for(
                             "comments should explain intent instead of restating the next expression",
                         ),
                     ];
-                    true -> []
+                    _ -> []
                 };
             let docs =
                 if {
@@ -426,7 +426,7 @@ line_diagnostics_for(
                             "block doc lines should use ` * ` spacing",
                         ),
                     ];
-                    true -> []
+                    _ -> []
                 };
             let branch =
                 if {
@@ -440,7 +440,7 @@ line_diagnostics_for(
                             "boolean-heavy branch condition should use case, guards, or a named predicate",
                         ),
                     ];
-                    true -> []
+                    _ -> []
                 };
             append(
                 comment,

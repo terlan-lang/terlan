@@ -13,7 +13,7 @@ import type std.data.Json.
 inputs(rows: Json, index: Int, count: Int): Result[List[Input], Bool] ->
     if {
         index == count -> Ok([]);
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index);
             Ok(path_value) <- row.get("path");
             Ok(path) <- path_value.as_string();

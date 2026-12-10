@@ -406,7 +406,7 @@ pub array_set_replaces_one_existing_element(): Bool ->
 walk_array(value: Json, index: Int, count: Int): Int ->
     if {
         index == count -> count;
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Ok(_element) -> walk_array(value, index + 1, count);
             Err(_reason) -> -1
         }
@@ -431,7 +431,7 @@ walk_wide_array(
 ): WideScan ->
     if {
         index == count -> WideScan(valid = first == second, values = values, count = accepted + offset);
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Ok(element) ->
                 let _push = output.push(element);
                 walk_wide_array(
@@ -462,7 +462,7 @@ walk_mutual_array(
 ): WideScan ->
     if {
         index == count -> WideScan(valid = first == second, values = values, count = accepted + offset);
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Ok(element) ->
                 walk_mutual_element(
                     value,

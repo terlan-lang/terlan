@@ -15,5 +15,5 @@ pub lower(source: DeclarationSyntax): NativeSyntax ->
     NativeSyntax(supported and raw != "", source.body, source.span, if {
             not supported -> "declaration is not native";
             raw == "" -> "native declaration is empty";
-            true -> ""
+            _ -> ""
         }).

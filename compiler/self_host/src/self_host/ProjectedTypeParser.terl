@@ -114,42 +114,42 @@ end(values: List[ProjectedCanonicalToken]): Int ->
 close_parens(text: String, current: Int): Int ->
     if {
         text == ")" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_parens(text: String, current: Int): Int ->
     if {
         text == "(" -> current + 1;
-        true -> close_parens(text, current)
+        _ -> close_parens(text, current)
     }.
 
 @pure
 close_brackets(text: String, current: Int): Int ->
     if {
         text == "]" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_brackets(text: String, current: Int): Int ->
     if {
         text == "[" -> current + 1;
-        true -> close_brackets(text, current)
+        _ -> close_brackets(text, current)
     }.
 
 @pure
 close_braces(text: String, current: Int): Int ->
     if {
         text == "}" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_braces(text: String, current: Int): Int ->
     if {
         text == "{" -> current + 1;
-        true -> close_braces(text, current)
+        _ -> close_braces(text, current)
     }.
 
 @pure
@@ -201,14 +201,14 @@ split(values: List[ProjectedCanonicalToken], delimiter: String): TokenSplit ->
 close_group_depth(text: String, depth: Int): Int ->
     if {
         text == ")" or text == "]" or text == "}" -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 @pure
 next_group_depth(text: String, depth: Int): Int ->
     if {
         text == "(" or text == "[" or text == "{" -> depth + 1;
-        true -> close_group_depth(text, depth)
+        _ -> close_group_depth(text, depth)
     }.
 
 @pure
@@ -245,14 +245,14 @@ group_at(
 non_paren_close(text: String): String ->
     if {
         text == "[" -> "]";
-        true -> "}"
+        _ -> "}"
     }.
 
 @pure
 group_close(text: String): String ->
     if {
         text == "(" -> ")";
-        true -> non_paren_close(text)
+        _ -> non_paren_close(text)
     }.
 
 @pure
@@ -279,7 +279,7 @@ continue_type_list(
 ): ProjectedTypeResult ->
     if {
         comma.found -> type_list(comma.right, [value | output]);
-        true -> finish_type_list(current, value, comma, output)
+        _ -> finish_type_list(current, value, comma, output)
     }.
 
 @pure
@@ -310,28 +310,28 @@ type_list(
         values == [] -> let ordered = reverse(output);
         let types_node = node("types", "", 0, 0, ordered);
         ProjectedTypeResult(true, Some(types_node), List[ProjectedCanonicalToken](), "");
-        true -> nonempty_type_list(values, output)
+        _ -> nonempty_type_list(values, output)
     }.
 
 @pure
 field_type(is_field: Bool, colon: TokenSplit, comma: TokenSplit): ProjectedTypeResult ->
     if {
         is_field -> parse(colon.right);
-        true -> parse(comma.left)
+        _ -> parse(comma.left)
     }.
 
 @pure
 field_kind(is_field: Bool): String ->
     if {
         is_field -> "field";
-        true -> "item"
+        _ -> "item"
     }.
 
 @pure
 field_text(is_field: Bool, colon: TokenSplit): String ->
     if {
         is_field -> token_text(colon.left);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -360,7 +360,7 @@ continue_record_field(
 ): ProjectedTypeResult ->
     if {
         comma.found -> record_fields(comma.right, [field | output]);
-        true -> finish_record_field(values, field_type_value, field, output)
+        _ -> finish_record_field(values, field_type_value, field, output)
     }.
 
 @pure
@@ -417,7 +417,7 @@ record_fields(
         values == [] -> let ordered = reverse(output);
         let fields_node = node("fields", "", 0, 0, ordered);
         ProjectedTypeResult(true, Some(fields_node), List[ProjectedCanonicalToken](), "");
-        true -> nonempty_record_fields(values, output)
+        _ -> nonempty_record_fields(values, output)
     }.
 
 @pure
@@ -506,7 +506,7 @@ group_rest(
         [arrow | return_tokens] ->
             if {
                 opening.text == "(" and arrow.text == "->" -> function_group(opening, items, return_tokens);
-                true -> tuple_group(opening, close, slice, items)
+                _ -> tuple_group(opening, close, slice, items)
             }
     }.
 
@@ -526,7 +526,7 @@ closed_group(
 ): ProjectedTypeResult ->
     if {
         opening.text == "{" -> record_group(opening, close, slice);
-        true -> non_record_group(opening, close, slice)
+        _ -> non_record_group(opening, close, slice)
     }.
 
 @pure
@@ -559,7 +559,7 @@ atom_alias(values: List[ProjectedCanonicalToken]): Bool ->
 named_kind(is_atom_alias: Bool, qualified: TokenSplit): String ->
     if {
         is_atom_alias and not qualified.found -> "atom-type";
-        true -> "named-type"
+        _ -> "named-type"
     }.
 
 @pure
@@ -585,7 +585,7 @@ plain_named(
 ): ProjectedTypeResult ->
     if {
         values == [] -> ProjectedTypeResult(false, None, List[ProjectedCanonicalToken](), "type name is empty");
-        true -> nonempty_named(values, is_atom_alias, qualified)
+        _ -> nonempty_named(values, is_atom_alias, qualified)
     }.
 
 @pure
@@ -648,14 +648,14 @@ parse_named(values: List[ProjectedCanonicalToken]): ProjectedTypeResult ->
     let qualified = split(values, ".");
     if {
         not generic.found -> plain_named(values, atom_alias(values), qualified);
-        true -> generic_named(values, generic)
+        _ -> generic_named(values, generic)
     }.
 
 @pure
 union_message(left: ProjectedTypeResult, right: ProjectedTypeResult): String ->
     if {
         not left.valid -> left.message;
-        true -> right.message
+        _ -> right.message
     }.
 
 @pure
@@ -725,7 +725,7 @@ existential_type(request: ExistentialParse): ProjectedTypeResult ->
 opening_or_named(request: OpeningParse): ProjectedTypeResult ->
     if {
         request.opening.text == "(" or request.opening.text == "{" -> parse_grouped(request.opening, request.rest);
-        true -> parse_named(request.values)
+        _ -> parse_named(request.values)
     }.
 
 @pure
@@ -742,7 +742,7 @@ existential_candidate(request: ExistentialParse): ProjectedTypeResult ->
                         rest: request.rest,
                     },
                 );
-                true -> opening_or_named(
+                _ -> opening_or_named(
                     OpeningParse {
                         values: request.values,
                         opening: request.exists,
@@ -791,5 +791,5 @@ pub parse(values: List[ProjectedCanonicalToken]): ProjectedTypeResult ->
     let union = split(values, "|");
     if {
         union.found -> parse_union(values, union);
-        true -> parse_nonunion(values)
+        _ -> parse_nonunion(values)
     }.

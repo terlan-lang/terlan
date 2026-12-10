@@ -129,7 +129,7 @@ pub range_of(start: Int, stop: Int): Gen[std.range.Range] ->
     let step =
         if {
             start <= stop -> 1;
-            true -> -1
+            _ -> -1
         };
     {Atom["gen"], [Range(start, stop, step, true), Range(start, stop, step, false)]}.
 
@@ -222,7 +222,7 @@ pub (generator: Gen[T]) discard_report(max_discards: Int, predicate: (T) -> Asse
     let discarded = discard_count(sample(generator), predicate);
     if {
         discarded <= max_discards -> {true, discarded, "ok"};
-        true -> {false, discarded, "discard limit exceeded"}
+        _ -> {false, discarded, "discard limit exceeded"}
     }.
 
 /**
@@ -241,7 +241,7 @@ pub (generator: Gen[T]) discard_ratio_report(max_discard_percent: Int, predicate
         total <= 0 -> {true, discarded, "ok"};
         max_discard_percent < 0 -> {false, discarded, "discard ratio exceeded"};
         discarded * 100 <= total * max_discard_percent -> {true, discarded, "ok"};
-        true -> {false, discarded, "discard ratio exceeded"}
+        _ -> {false, discarded, "discard ratio exceeded"}
     }.
 
 /**
@@ -278,7 +278,7 @@ pub sized(size: Int, builder: (Int) -> Gen[T]): Gen[T] ->
 pub recursive(depth: Int, base: Gen[T], step: (Gen[T]) -> Gen[T]): Gen[T] ->
     if {
         depth <= 0 -> base;
-        true -> recursive(depth - 1, step(base), step)
+        _ -> recursive(depth - 1, step(base), step)
     }.
 
 /**
@@ -447,7 +447,7 @@ pub (generator: Gen[T]) step_report(max_steps: Int, property: (T) -> Assertion):
         passed == false -> {false, executed, "property failed"};
         max_steps < 0 -> {false, executed, "step limit exceeded"};
         total <= max_steps -> {true, executed, "ok"};
-        true -> {false, executed, "step limit exceeded"}
+        _ -> {false, executed, "step limit exceeded"}
     }.
 
 /**
@@ -519,7 +519,7 @@ pub label(name: String, property: Assertion): PropertyObservation ->
 pub classify(condition: Bool, name: String, property: Assertion): PropertyObservation ->
     if {
         condition -> {property, [name]};
-        true -> {property, List[String]()}
+        _ -> {property, List[String]()}
     }.
 
 /**
@@ -544,7 +544,7 @@ pub collect(value: String, property: Assertion): PropertyObservation ->
 pub cover(required: Int, observed: Int, name: String, property: Assertion): PropertyObservation ->
     if {
         observed >= required -> {property, [name]};
-        true -> {false, [name]}
+        _ -> {false, [name]}
     }.
 
 /**
@@ -568,7 +568,7 @@ pub reproduction_command(seed: Int): String ->
 pub implies(condition: Bool, property: Assertion): Assertion ->
     if {
         condition -> property;
-        true -> true
+        _ -> true
     }.
 
 /**
@@ -582,7 +582,7 @@ pub implies(condition: Bool, property: Assertion): Assertion ->
 pub expect_failure(property: Assertion): Assertion ->
     if {
         property -> false;
-        true -> true
+        _ -> true
     }.
 
 /**
@@ -596,7 +596,7 @@ pub expect_failure(property: Assertion): Assertion ->
 pub int_range_values(current: Int, max: Int): List[Int] ->
     if {
         current > max -> [];
-        true -> [current | int_range_values(current + 1, max)]
+        _ -> [current | int_range_values(current + 1, max)]
     }.
 
 /**
@@ -625,7 +625,7 @@ pub frequency_values(weighted: List[{Int, Gen[T]}]): List[T] ->
 pub repeat_samples(count: Int, values: List[T]): List[T] ->
     if {
         count <= 0 -> [];
-        true -> append(values, repeat_samples(count - 1, values))
+        _ -> append(values, repeat_samples(count - 1, values))
     }.
 
 /**
@@ -639,7 +639,7 @@ pub repeat_samples(count: Int, values: List[T]): List[T] ->
 pub replay_values(seed: Int, values: List[T]): List[T] ->
     if {
         seed <= 0 -> values;
-        true -> case values {
+        _ -> case values {
             [] -> [];
             [head | tail] -> replay_values(seed - 1, append(tail, [head]))
         }
@@ -659,7 +659,7 @@ pub filter_values(values: List[T], predicate: (T) -> Assertion): List[T] ->
         [head | tail] ->
             if {
                 predicate(head) -> [head | filter_values(tail, predicate)];
-                true -> filter_values(tail, predicate)
+                _ -> filter_values(tail, predicate)
             }
     }.
 
@@ -676,7 +676,7 @@ pub discard_count(values: List[T], predicate: (T) -> Assertion): Int ->
         [head | tail] ->
             if {
                 predicate(head) -> discard_count(tail, predicate);
-                true -> 1 + discard_count(tail, predicate)
+                _ -> 1 + discard_count(tail, predicate)
             }
     }.
 
@@ -705,7 +705,7 @@ pub count_values(values: List[T]): Int ->
 pub take_values(max: Int, values: List[T]): List[T] ->
     if {
         max <= 0 -> [];
-        true -> case values {
+        _ -> case values {
             [] -> [];
             [head | tail] -> [head | take_values(max - 1, tail)]
         }
@@ -743,7 +743,7 @@ pub shrink_failure_values(
         [head | tail] ->
             if {
                 property(head) -> shrink_failure_values(tail, property, shrinker);
-                true -> filter_values(shrinker(head), (candidate) -> property(candidate) == false)
+                _ -> filter_values(shrinker(head), (candidate) -> property(candidate) == false)
             }
     }.
 
@@ -765,7 +765,7 @@ pub shrink_report_values(
         [head | tail] ->
             if {
                 property(head) -> shrink_report_values(tail, property, shrinker);
-                true -> let path = filter_values(shrinker(head), (candidate) -> property(candidate) == false);
+                _ -> let path = filter_values(shrinker(head), (candidate) -> property(candidate) == false);
                 let minimal = last_or_default(head, path);
                 {false, Some(minimal), path}
             }

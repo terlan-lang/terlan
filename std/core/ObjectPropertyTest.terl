@@ -27,7 +27,7 @@ pub generated_objects_report_empty_or_member_state(): Bool ->
         (object) ->
             if {
                 object.is_empty() -> object.size() == 0 and object.contains_key("status") == false;
-                true -> object.size() >= 1 and object.contains_key("status")
+                _ -> object.size() >= 1 and object.contains_key("status")
             },
     ).
 

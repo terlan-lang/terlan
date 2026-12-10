@@ -969,7 +969,7 @@ pub embedded_if_at(
             facts,
             parameters,
         );
-        true -> embedded_if_nonlet_at(
+        _ -> embedded_if_nonlet_at(
             node,
             node_id,
             entry_label,
@@ -1088,7 +1088,7 @@ embedded_if_nonlet_at(
             facts,
             parameters,
         );
-        true -> embedded_if_after_two(
+        _ -> embedded_if_after_two(
             node,
             node_id,
             entry_label,
@@ -1121,7 +1121,7 @@ embedded_if_after_two(
             facts,
             parameters,
         );
-        true -> embedded_if_after_three(
+        _ -> embedded_if_after_three(
             node,
             node_id,
             entry_label,
@@ -1154,7 +1154,7 @@ embedded_if_after_three(
             facts,
             parameters,
         );
-        true -> None
+        _ -> None
     }.
 
 pub root_embedded_if_blocks(

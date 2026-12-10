@@ -206,7 +206,7 @@ array_contains_string(value: Json, expected: String): Bool ->
 array_contains_string_at(value: Json, expected: String, index: Int, length: Int): Bool ->
     if {
         index >= length -> false;
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Err(_reason) -> false;
             Ok(item) ->
                 case item.as_string() {
@@ -231,7 +231,7 @@ required_values_hold(required: Json, index: Int): Bool ->
         Ok(length) ->
             if {
                 index >= length -> true;
-                true -> when {
+                _ -> when {
                     Ok(item) <- required.at(index);
                     Ok(text) <- item.as_string()
                 } else {
@@ -266,14 +266,14 @@ coverage_in_rows(rows: Json, expected: String, index: Int): Bool ->
         Ok(length) ->
             if {
                 index >= length -> false;
-                true -> case rows.at(index) {
+                _ -> case rows.at(index) {
                     Err(_reason) -> false;
                     Ok(row) ->
                         case array_member(row, "covers") {
                             Some(covers) ->
                                 if {
                                     array_contains_string(covers, expected) -> true;
-                                    true -> coverage_in_rows(rows, expected, index + 1)
+                                    _ -> coverage_in_rows(rows, expected, index + 1)
                                 };
                             None -> coverage_in_rows(rows, expected, index + 1)
                         }
@@ -404,7 +404,7 @@ parse_rows_at(
 ): Option[List[BenchmarkRow]] ->
     if {
         index >= length -> Some(reverse_rows(rows, List[BenchmarkRow]()));
-        true -> case values.at(index) {
+        _ -> case values.at(index) {
             Err(_reason) -> None;
             Ok(value) ->
                 case parse_row(value) {
@@ -431,13 +431,13 @@ row_base_parts(parts: List[String], base: String, present: Bool): Option[String]
         [_scale | []] ->
             if {
                 present -> Some(base);
-                true -> None
+                _ -> None
             };
         [part | rest] ->
             let next =
                 if {
                     present -> String.append(base, String.append("-", part));
-                    true -> part
+                    _ -> part
                 };
             row_base_parts(rest, next, true)
     }.
@@ -461,7 +461,7 @@ point_count_at(
         [row | rest] ->
             if {
                 row_has_point(row, base, scale, phase) -> point_count_at(rest, base, scale, phase, count + 1);
-                true -> point_count_at(rest, base, scale, phase, count)
+                _ -> point_count_at(rest, base, scale, phase, count)
             }
     }.
 
@@ -487,7 +487,7 @@ scale_coverage_at(all_rows: List[BenchmarkRow], remaining: List[BenchmarkRow]): 
                 Some(base) ->
                     if {
                         base_coverage_holds(all_rows, base) -> scale_coverage_at(all_rows, rest);
-                        true -> false
+                        _ -> false
                     }
             }
     }.
@@ -498,7 +498,7 @@ legacy_status_present(legacy: Json, expected: String, index: Int): Bool ->
         Ok(length) ->
             if {
                 index >= length -> false;
-                true -> case legacy.at(index) {
+                _ -> case legacy.at(index) {
                     Err(_reason) -> false;
                     Ok(lane) ->
                         case string_member(lane, "status") {
@@ -513,7 +513,7 @@ tsv_line_count(tsv: String): Int ->
     let count = List.length(String.split(tsv, "\n"));
     if {
         String.ends_with(tsv, "\n") -> count - 1;
-        true -> count
+        _ -> count
     }.
 
 /**
@@ -596,12 +596,12 @@ http_lane_holds(lanes: Json, group: String, index: Int): Bool ->
         Ok(length) ->
             if {
                 index >= length -> false;
-                true -> case lanes.at(index) {
+                _ -> case lanes.at(index) {
                     Err(_reason) -> false;
                     Ok(lane) ->
                         if {
                             lane_group_holds(lane, group) -> lane_result_holds(lane);
-                            true -> http_lane_holds(lanes, group, index + 1)
+                            _ -> http_lane_holds(lanes, group, index + 1)
                         }
                 }
             }
@@ -640,7 +640,7 @@ pub validate_anchor(anchor: String, manifest: Json): Bool ->
         Some(report) -> validate_http_concurrency_artifact(report);
         None -> false
     };
-    true -> false
+    _ -> false
 }.
 
 pub raw_benchmark_arguments(): List[String] ->
@@ -687,7 +687,7 @@ run_raw_benchmark(manifest: Json): Bool ->
         Ok(output) ->
             if {
                 output.status == 0 -> read_and_execute_raw(manifest);
-                true -> let status = Int.to_string(output.status);
+                _ -> let status = Int.to_string(output.status);
                 let diagnostic =
                     String.append(
                         "[protocol-benchmark] error: benchmark command failed (",
@@ -755,7 +755,7 @@ list_int_at(values: List[Int], index: Int): Option[Int] ->
         [value | rest] ->
             if {
                 index == 0 -> Some(value);
-                true -> list_int_at(rest, index - 1)
+                _ -> list_int_at(rest, index - 1)
             }
     }.
 
@@ -769,7 +769,7 @@ percentile(values: List[Int], percent: Int): Option[Int] ->
     let length = List.length(values);
     if {
         length == 0 -> None;
-        true -> list_int_at(values, ((length - 1) * percent + 99) / 100)
+        _ -> list_int_at(values, ((length - 1) * percent + 99) / 100)
     }.
 
 mean(values: List[Int]): Float ->
@@ -778,7 +778,7 @@ mean(values: List[Int]): Float ->
 round_three(value: Float): Float ->
     if {
         value >= 0 -> Float.floor(value * 1_000 + 0.5) / 1_000;
-        true -> Float.ceil(value * 1_000 - 0.5) / 1_000
+        _ -> Float.ceil(value * 1_000 - 0.5) / 1_000
     }.
 
 metric_row(base: ScenarioBase, phase: String, values: List[Int]): Option[BenchmarkRow] ->
@@ -820,7 +820,7 @@ int_values(value: Json): Option[List[Int]] ->
 int_values_at(value: Json, index: Int, length: Int, output: List[Int]): Option[List[Int]] ->
     if {
         index >= length -> Some(reverse_ints(output, List[Int]()));
-        true -> when {
+        _ -> when {
             Ok(item) <- value.at(index);
             Ok(number) <- item.as_int()
         } else {
@@ -876,7 +876,7 @@ normalize_group(
         Ok(length) ->
             if {
                 index >= length -> Some(output);
-                true -> case values.at(index) {
+                _ -> case values.at(index) {
                     Err(_reason) -> None;
                     Ok(value) ->
                         normalize_scenario(values, value, meta, cold_key, warm_key, index, output)
@@ -916,7 +916,7 @@ normalize_raw_report(raw: Json): Option[List[BenchmarkRow]] ->
     };
     if {
         not int_array_equals(scale_points, scales()) -> None;
-        true -> let meta = metadata(raw);
+        _ -> let meta = metadata(raw);
         when {
             Some(source_rows) <-
                 normalize_group(
@@ -942,7 +942,7 @@ normalize_raw_report(raw: Json): Option[List[BenchmarkRow]] ->
         (let rows = reverse_rows(reversed, List[BenchmarkRow]());
 if {
     scale_coverage_holds(rows) -> Some(rows);
-    true -> None
+    _ -> None
 })
     }.
 
@@ -958,7 +958,7 @@ find_reference(rows: List[BenchmarkRow], current: BenchmarkRow): Option[Benchmar
         [row | rest] ->
             if {
                 same_key(row, current) -> Some(row);
-                true -> find_reference(rest, current)
+                _ -> find_reference(rest, current)
             }
     }.
 
@@ -967,9 +967,9 @@ compared_row(row: BenchmarkRow, reference: BenchmarkRow): BenchmarkRow ->
         if {
             reference.mean_us == 0.0 -> if {
                 row.mean_us == 0.0 -> 0.0;
-                true -> 100.0
+                _ -> 100.0
             };
-            true -> round_three((row.mean_us - reference.mean_us) * 100 / reference.mean_us)
+            _ -> round_three((row.mean_us - reference.mean_us) * 100 / reference.mean_us)
         };
     BenchmarkRow(
         runtime_lane = row.runtime_lane,
@@ -992,7 +992,7 @@ compared_row(row: BenchmarkRow, reference: BenchmarkRow): BenchmarkRow ->
         winner = if {
             delta < 0 -> "current-terlan-vm";
             delta > 0 -> "baseline-terlan-vm";
-            true -> "tie"
+            _ -> "tie"
         },
         delta_percent = delta,
     ).
@@ -1007,7 +1007,7 @@ pub compare_rows(
 ): Option[List[BenchmarkRow]] ->
     if {
         not blessing and List.length(rows) != List.length(baseline) -> None;
-        true -> compare_rows_at(rows, baseline, blessing, List[BenchmarkRow]())
+        _ -> compare_rows_at(rows, baseline, blessing, List[BenchmarkRow]())
     }.
 
 compare_rows_at(
@@ -1021,7 +1021,7 @@ compare_rows_at(
         [row | rest] ->
             if {
                 blessing -> compare_rows_at(rest, baseline, blessing, [compared_row(row, row) | output]);
-                true -> compare_reference(rest, baseline, row, output)
+                _ -> compare_reference(rest, baseline, row, output)
             }
     }.
 
@@ -1110,13 +1110,13 @@ row_tsv(row: BenchmarkRow): String ->
 append_tsv(current: String, value: String): String ->
     if {
         current == "" -> value;
-        true -> String.append(current, String.append("\t", value))
+        _ -> String.append(current, String.append("\t", value))
     }.
 
 tsv_cell(value: String): String ->
     if {
         String.contains(value, "\t") or String.contains(value, "\n") or String.contains(value, "\"") -> String.append("\"", String.append(String.replace(value, "\"", "\"\""), "\""));
-        true -> value
+        _ -> value
     }.
 
 rows_tsv(rows: List[BenchmarkRow]): String ->
@@ -1141,9 +1141,9 @@ selected_benchmark_mode(): String ->
             if {
                 environment_or("TERLAN_PROTOCOL_BENCHMARK_AUTORUN", "0") == "1" -> if {
                     environment_or("TERLAN_PROTOCOL_BENCHMARK_ALREADY_RUN", "0") == "1" -> "validate";
-                    true -> "run"
+                    _ -> "run"
                 };
-                true -> "validate"
+                _ -> "validate"
             }
     }.
 
@@ -1161,7 +1161,7 @@ pub execute(): Bool ->
                 not validate_manifest(manifest) -> false;
                 mode == "run" -> execute_run(manifest);
                 mode == "validate" -> execute_validate(manifest);
-                true -> false
+                _ -> false
             }
     }.
 
@@ -1169,7 +1169,7 @@ execute_validate(manifest: Json): Bool ->
     let anchor = environment_or("TERLAN_PROTOCOL_BENCHMARK_ANCHOR", "");
     if {
         anchor == "" -> validate_baseline_artifacts(manifest);
-        true -> validate_anchor(anchor, manifest)
+        _ -> validate_anchor(anchor, manifest)
     }.
 
 execute_run(manifest: Json): Bool ->
@@ -1183,7 +1183,7 @@ read_and_execute_raw(manifest: Json): Bool ->
         Some(raw) ->
             if {
                 seeds_match(raw, manifest) -> execute_raw_report(raw, manifest);
-                true -> false
+                _ -> false
             }
     }.
 
@@ -1221,7 +1221,7 @@ compare_and_publish(
 baseline_rows_for(blessing: Bool): Option[List[BenchmarkRow]] ->
     if {
         blessing -> Some(List[BenchmarkRow]());
-        true -> let path = baseline_json_path();
+        _ -> let path = baseline_json_path();
         let report_result = read_json(path);
         when {
             Some(report) <- report_result;
@@ -1255,7 +1255,7 @@ legacy_templates_at(
 ): Option[List[LegacyLane]] ->
     if {
         index >= length -> Some(reverse_lanes(output, List[LegacyLane]()));
-        true -> when {
+        _ -> when {
             Ok(value) <- values.at(index);
             Some(lane) <- legacy_template(value)
         } else {
@@ -1351,7 +1351,7 @@ comparisons_for_lane(lane: LegacyLane, cached: Json): Option[List[LegacyComparis
     if {
         lane.status == "unsupported" -> Some(List[LegacyComparison]());
         lane.status == "comparable-cached" -> comparisons_for_scales(lane.scales, cached, List[LegacyComparison]());
-        true -> None
+        _ -> None
     }.
 
 comparisons_for_scales(
@@ -1375,7 +1375,7 @@ find_cached_lane(cached: Json, group: String, index: Int): Option[LegacyComparis
         Ok(length) ->
             if {
                 index >= length -> None;
-                true -> case cached.at(index) {
+                _ -> case cached.at(index) {
                     Err(_reason) -> None;
                     Ok(lane) ->
                         case string_member(lane, "group") {
@@ -1430,7 +1430,7 @@ build_and_persist_report(
 ): Bool ->
     if {
         not row_classes_hold(rows) -> false;
-        true -> let report = build_report(raw, rows, lanes);
+        _ -> let report = build_report(raw, rows, lanes);
         persist_current_then_baseline(report, rows, blessing)
     }.
 
@@ -1508,7 +1508,7 @@ lane_json(lane: LegacyLane): Json ->
 put_optional_scales(mut value: Json, scales: List[Int]): Json ->
     if {
         List.is_empty(scales) -> value;
-        true -> let _put = value.put("scales", int_list_json(scales));
+        _ -> let _put = value.put("scales", int_list_json(scales));
         value
     }.
 
@@ -1528,7 +1528,7 @@ put_optional_comparisons(
     if {
         status == "comparable-cached" -> let _put = value.put("comparisons", comparisons_json(comparisons));
         value;
-        true -> value
+        _ -> value
     }.
 
 comparisons_json(comparisons: List[LegacyComparison]): Json ->
@@ -1576,7 +1576,7 @@ write_current_tsv(report: Json, rows: List[BenchmarkRow], blessing: Bool, encode
         Ok(_unit) ->
             if {
                 blessing -> persist_baseline(report, rows, encoded);
-                true -> print_comparisons(rows)
+                _ -> print_comparisons(rows)
             }
     }.
 

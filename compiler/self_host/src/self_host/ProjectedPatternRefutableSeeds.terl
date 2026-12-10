@@ -45,7 +45,7 @@ refutable_source_types(
             if {
                 value.kind == "fallback" -> RefutableSources([], true);
                 value.kind != "binding" -> refutable_source_types(rest, node_id + node_size(value), facts);
-                true -> case value.children {
+                _ -> case value.children {
                     [pattern_node, source] ->
                         let remaining = refutable_source_types(rest, node_id + node_size(value), facts);
                         case subject_type(source, node_id + 1 + node_size(pattern_node), facts) {
@@ -83,7 +83,7 @@ refutable_fallback_seeds(
         [value | rest] ->
             if {
                 value.kind == "fallback" -> clauses_seeds(value.children, node_id + 1, source_type, catalog);
-                true -> refutable_fallback_seeds(rest, node_id + node_size(value), source_type, catalog)
+                _ -> refutable_fallback_seeds(rest, node_id + node_size(value), source_type, catalog)
             }
     }.
 

@@ -78,7 +78,7 @@ run_command(root: String, program: String, arguments: List[String]): Option[Outp
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output);
-                true -> output_failure(
+                _ -> output_failure(
                     "command",
                     String.concat([program, " failed:\n", output.stdout, output.stderr]),
                 )
@@ -88,7 +88,7 @@ run_command(root: String, program: String, arguments: List[String]): Option[Outp
 copy_binary(source: String, destination: String): Bool ->
     if {
         not remove_file(destination) -> failure("binary", String.append("cannot replace `", String.append(destination, "`")));
-        true -> case File.copy(source, destination) {
+        _ -> case File.copy(source, destination) {
             Err(_reason) ->
                 failure("binary", String.append("cannot copy `", String.append(source, "`")));
             Ok(Unit) ->
@@ -129,7 +129,7 @@ copy_release_binaries(root: String, platform: ReleasePlatform): Option[ReleaseBi
                 not copy_binary(vm_source, vm) -> None;
                 not copy_binary(worker_source, worker) -> None;
                 not copy_binary(lsp_source, lsp) -> None;
-                true -> Some(
+                _ -> Some(
                     ReleaseBinaries(
                         compiler = compiler,
                         vm = vm,
@@ -171,7 +171,7 @@ only_tvm(paths: List[String], reversed: List[String]): List[String] ->
         [path | rest] ->
             if {
                 String.ends_with(path, ".tvm") -> only_tvm(rest, [path | reversed]);
-                true -> only_tvm(rest, reversed)
+                _ -> only_tvm(rest, reversed)
             }
     }.
 
@@ -194,7 +194,7 @@ pub native_metadata_valid(metadata: Json, expected_target: String): Bool ->
                         target != expected_target -> failure("self_test", "native self-test target drifted");
                         continuation_count == 0 -> failure("self_test", "native self-test omitted continuations");
                         debug_count < 2 -> failure("self_test", "native self-test omitted debug records");
-                        true -> true
+                        _ -> true
                     };
                 _ -> failure("self_test", "native self-test projection is incomplete")
             }
@@ -227,7 +227,7 @@ inspect_self_test(
                 Ok(metadata) ->
                     if {
                         native_metadata_valid(metadata, ReleasePlatform.target_triple(platform)) -> Some(NativeSelfTest(image = image, metadata = metadata_text));
-                        true -> None
+                        _ -> None
                     }
             }
     }.
@@ -260,7 +260,7 @@ build_self_test(
         [image] ->
             if {
                 not remove_file(packaged) -> self_test_failure("self_test", "cannot replace release native self-test");
-                true -> case File.copy(image, packaged) {
+                _ -> case File.copy(image, packaged) {
                     Ok(Unit) -> inspect_self_test(root, platform, binaries, packaged);
                     Err(_reason) ->
                         self_test_failure("self_test", "cannot copy release native self-test")
@@ -288,7 +288,7 @@ generated_entries(metadata: GeneratedMetadata): List[Payload] ->
 remove_file(path: String): Bool ->
     if {
         not File.exists(path) -> true;
-        true -> case File.delete(path) {
+        _ -> case File.delete(path) {
             Ok(Unit) -> true;
             Err(_reason) -> false
         }
@@ -334,7 +334,7 @@ create_staged_archive(
         not ReleasePayload.copy_all(entries, staging) -> cleanup_archive_failure(staging, "cannot stage release payloads");
         not remove_file(artifact) -> cleanup_archive_failure(staging, "cannot replace previous release archive");
         not remove_file(checksum) -> cleanup_archive_failure(staging, "cannot replace previous archive checksum");
-        true -> case Archive.create(staging, artifact) {
+        _ -> case Archive.create(staging, artifact) {
             Err(_reason) ->
                 cleanup_archive_failure(staging, "cannot construct deterministic release archive");
             Ok(Unit) -> write_archive_checksum(staging, artifact, checksum, artifact_name)

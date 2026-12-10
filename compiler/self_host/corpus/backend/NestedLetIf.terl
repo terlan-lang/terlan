@@ -6,6 +6,6 @@ import std.core.{Bool, String}.
 pub choose(flag: Bool, output: List[String]): List[String] ->
     let next = if {
         flag -> ["selected" | output];
-        true -> output
+        _ -> output
     };
     next.

@@ -95,7 +95,7 @@ expected_type(node_id: Int, values: List[ExpectedNodeType]): Option[String] ->
         [value | rest] ->
             if {
                 value.node_id == node_id -> Some(value.type_name);
-                true -> expected_type(node_id, rest)
+                _ -> expected_type(node_id, rest)
             }
     }.
 
@@ -105,7 +105,7 @@ next_depth(value: String, index: Int, depth: Int): Int ->
     if {
         byte == 40 or byte == 91 or byte == 123 -> depth + 1;
         byte == 41 or byte == 93 or byte == 125 -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 @pure
@@ -113,7 +113,7 @@ arrow_at(value: String, index: Int, depth: Int): Int ->
     if {
         index + 1 >= value.byte_size() -> -1;
         depth == 0 and value.utf8_byte_at(index) == 45 and value.utf8_byte_at(index + 1) == 62 -> index;
-        true -> arrow_at(value, index + 1, next_depth(value, index, depth))
+        _ -> arrow_at(value, index + 1, next_depth(value, index, depth))
     }.
 
 @pure
@@ -121,7 +121,7 @@ parameter_source(value: String, arrow: Int): String ->
     let text = String.trim(value.utf8_slice(0, arrow));
     if {
         String.starts_with(text, "(") and String.ends_with(text, ")") -> text.utf8_slice(1, text.byte_size() - 2);
-        true -> text
+        _ -> text
     }.
 
 @pure
@@ -129,7 +129,7 @@ function_parameter_types(value: String): List[String] ->
     let arrow = arrow_at(value, 0, 0);
     if {
         arrow < 0 -> List[String]();
-        true -> Delimited.split_top_level(parameter_source(value, arrow), 44)
+        _ -> Delimited.split_top_level(parameter_source(value, arrow), 44)
     }.
 
 @pure
@@ -184,7 +184,7 @@ scan_node(
     let facts =
         if {
             value.kind != "lambda" -> List[InferredTypeFact]();
-            true -> case expected_type(node_id, expected) {
+            _ -> case expected_type(node_id, expected) {
                 None -> List[InferredTypeFact]();
                 Some(type_name) -> lambda_facts(value, node_id, type_name)
             }

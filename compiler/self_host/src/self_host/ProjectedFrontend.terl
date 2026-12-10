@@ -32,7 +32,7 @@ frontend_message(
 ): String ->
     if {
         not concrete_valid -> concrete_message;
-        true -> frontend_message_after_concrete(
+        _ -> frontend_message_after_concrete(
             surface_valid,
             surface_message,
             signatures_valid,
@@ -53,7 +53,7 @@ frontend_message_after_concrete(
 ): String ->
     if {
         not surface_valid -> surface_message;
-        true -> frontend_message_after_surface(
+        _ -> frontend_message_after_surface(
             signatures_valid,
             bodies_valid,
             backend_valid,
@@ -70,7 +70,7 @@ frontend_message_after_surface(
 ): String ->
     if {
         not signatures_valid -> "one or more declaration signatures are invalid";
-        true -> frontend_message_after_signatures(bodies_valid, backend_valid, backend_message)
+        _ -> frontend_message_after_signatures(bodies_valid, backend_valid, backend_message)
     }.
 
 @pure
@@ -81,14 +81,14 @@ frontend_message_after_signatures(
 ): String ->
     if {
         not bodies_valid -> "one or more callable bodies are invalid";
-        true -> frontend_message_after_bodies(backend_valid, backend_message)
+        _ -> frontend_message_after_bodies(backend_valid, backend_message)
     }.
 
 @pure
 frontend_message_after_bodies(backend_valid: Bool, backend_message: String): String ->
     if {
         not backend_valid -> backend_message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -98,7 +98,7 @@ first_invalid_body_message(values: List[ProjectedBody]): String ->
         [value | rest] ->
             if {
                 not value.expression.valid -> String.concat([value.declaration_head, ": ", value.expression.message]);
-                true -> first_invalid_body_message(rest)
+                _ -> first_invalid_body_message(rest)
             }
     }.
 
@@ -106,7 +106,7 @@ first_invalid_body_message(values: List[ProjectedBody]): String ->
 body_aware_frontend_message(bodies: ProjectedBodies, message: String): String ->
     if {
         not bodies.valid -> String.concat([message, ": ", first_invalid_body_message(bodies.values)]);
-        true -> message
+        _ -> message
     }.
 
 /**

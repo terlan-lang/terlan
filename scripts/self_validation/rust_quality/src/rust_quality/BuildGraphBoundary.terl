@@ -52,7 +52,7 @@ has_cycle(pending: List[WorkItem], nodes: List[GraphNode]): Bool ->
         [item | rest] ->
             if {
                 CargoMetadata.contains(item.path, item.name) -> true;
-                true -> case CargoMetadata.find_node(item.name, nodes) {
+                _ -> case CargoMetadata.find_node(item.name, nodes) {
                     None -> has_cycle(rest, nodes);
                     Some(node) ->
                         let expanded = prepend_work(node.dependencies, [item.name | item.path], rest);
@@ -77,7 +77,7 @@ cycle_diagnostics_at(
                     all,
                     [String.append("workspace dependency cycle involving `", String.append(node.name, "`")) | output],
                 );
-                true -> cycle_diagnostics_at(rest, all, output)
+                _ -> cycle_diagnostics_at(rest, all, output)
             }
     }.
 
@@ -98,7 +98,7 @@ required_targets(): List[FeatureTarget] ->
 package_named(packages: Json, index: Int, count: Int, expected: String): Option[Json] ->
     if {
         index == count -> None;
-        true -> when {
+        _ -> when {
             Ok(package) <- Json.at(packages, index);
             Ok(name_value) <- Json.get(package, "name");
             Ok(name) <- Json.as_string(name_value)
@@ -107,14 +107,14 @@ package_named(packages: Json, index: Int, count: Int, expected: String): Option[
         };
         if {
             name == expected -> Some(package);
-            true -> package_named(packages, index + 1, count, expected)
+            _ -> package_named(packages, index + 1, count, expected)
         }
     }.
 
 target_has_feature(targets: Json, index: Int, count: Int, expected: FeatureTarget): Bool ->
     if {
         index == count -> false;
-        true -> when {
+        _ -> when {
             Ok(target) <- Json.at(targets, index);
             Ok(name_value) <- Json.get(target, "name");
             Ok(name) <- Json.as_string(name_value)
@@ -123,7 +123,7 @@ target_has_feature(targets: Json, index: Int, count: Int, expected: FeatureTarge
         };
         if {
             name != expected.name -> target_has_feature(targets, index + 1, count, expected);
-            true -> case CargoMetadata.object_string_array(target, "required-features") {
+            _ -> case CargoMetadata.object_string_array(target, "required-features") {
                 Some(features) -> CargoMetadata.contains(features, expected.feature);
                 None -> false
             }
@@ -141,7 +141,7 @@ feature_findings(
         [target | rest] ->
             if {
                 target_has_feature(targets, 0, count, target) -> feature_findings(targets, count, rest, output);
-                true -> feature_findings(
+                _ -> feature_findings(
                     targets,
                     count,
                     rest,
@@ -165,7 +165,7 @@ manifest_feature_diagnostics(metadata: Json): List[String] ->
 ast_rows(rows: Json, index: Int, count: Int, kind: String, output: List[String]): List[String] ->
     if {
         index == count -> SourceInventory.reverse(output);
-        true -> when {
+        _ -> when {
             Ok(row) <- Json.at(rows, index);
             Ok(path_value) <- Json.get(row, "path");
             Ok(path) <- Json.as_string(path_value)
@@ -205,7 +205,7 @@ text);
                 kind,
                 [String.concat([path, ": cross-tree #[path] compilation of `", target, "`"]) | output],
             );
-            true -> let message =
+            _ -> let message =
                 (when {
     Ok(value) <- Json.get(row, "message");
     Ok(text) <- Json.as_string(value)
@@ -257,7 +257,7 @@ text);
                         diagnostics = List.concat(entrypoints, features),
                         message = if {
                             schema == "terlan.rust-structural-input.v1" -> "";
-                            true -> "Rust structural input has an unsupported schema"
+                            _ -> "Rust structural input has an unsupported schema"
                         },
                     )
             }
@@ -276,11 +276,11 @@ pub check(root: String): Bool ->
     if {
         not metadata.valid -> let _printed = eprintln(String.append("Rust build-graph boundary check failed: ", metadata.message));
         false;
-        true -> let graph = CargoMetadata.workspace_graph(metadata.document);
+        _ -> let graph = CargoMetadata.workspace_graph(metadata.document);
         if {
             not graph.valid -> let _printed = eprintln(String.append("Rust build-graph boundary check failed: ", graph.message));
             false;
-            true -> let source = ast_source_diagnostics(root);
+            _ -> let source = ast_source_diagnostics(root);
             let canonical = CanonicalTypes.check(root);
             let policy = BuildGraphPolicy.check(root, graph.nodes);
             if {
@@ -299,7 +299,7 @@ pub check(root: String): Bool ->
                         String.append("Rust build-graph boundary check failed: ", policy.message),
                     );
                 false;
-                true -> let cycles = cycle_diagnostics(graph.nodes);
+                _ -> let cycles = cycle_diagnostics(graph.nodes);
                 let manifest_features = manifest_feature_diagnostics(metadata.document);
                 let source_and_features = List.concat(source.diagnostics, manifest_features);
                 let canonical_and_policy = List.concat(canonical.diagnostics, policy.diagnostics);
@@ -311,7 +311,7 @@ pub check(root: String): Bool ->
                             "Rust build graph: acyclic workspace, thin binaries, isolated tooling, canonical AST types, and reviewed crate responsibilities verified.",
                         );
                     true;
-                    true -> let _printed = eprintln("Rust build-graph boundary check failed:");
+                    _ -> let _printed = eprintln("Rust build-graph boundary check failed:");
                     print_diagnostics(diagnostics)
                 }
             }

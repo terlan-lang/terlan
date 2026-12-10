@@ -31,7 +31,7 @@ rebuild_modules(values: List[IncrementalDecision]): List[String] ->
 take(values: List[String], remaining: Int): List[String] ->
     if {
         remaining <= 0 -> List[String]();
-        true -> case values {
+        _ -> case values {
             [] -> List[String]();
             [value | rest] -> [value | take(rest, remaining - 1)]
         }
@@ -41,7 +41,7 @@ take(values: List[String], remaining: Int): List[String] ->
 drop(values: List[String], remaining: Int): List[String] ->
     if {
         remaining <= 0 -> values;
-        true -> case values {
+        _ -> case values {
             [] -> List[String]();
             [_value | rest] -> drop(rest, remaining - 1)
         }
@@ -62,7 +62,7 @@ batches(values: List[String], width: Int, index: Int): List[WorkerBatch] ->
 pub plan(values: List[IncrementalDecision], worker_limit: Int): Option[List[WorkerBatch]] ->
     if {
         worker_limit <= 0 -> None;
-        true -> Some(batches(rebuild_modules(values), worker_limit, 0))
+        _ -> Some(batches(rebuild_modules(values), worker_limit, 0))
     }.
 
 @pure
@@ -107,7 +107,7 @@ dependencies(module_name: String, values: List[IncrementalUnit]): List[String] -
         [value | rest] ->
             if {
                 value.module_name == module_name -> value.dependencies;
-                true -> dependencies(module_name, rest)
+                _ -> dependencies(module_name, rest)
             }
     }.
 
@@ -125,7 +125,7 @@ ready_modules(pending: List[String], units: List[IncrementalUnit]): List[String]
         [value | rest] ->
             if {
                 depends_on_pending(dependencies(value, units), pending) -> ready_modules(rest, units);
-                true -> [value | ready_modules(rest, units)]
+                _ -> [value | ready_modules(rest, units)]
             }
     }.
 
@@ -136,7 +136,7 @@ remove_modules(values: List[String], removed: List[String]): List[String] ->
         [value | rest] ->
             if {
                 contains(value, removed) -> remove_modules(rest, removed);
-                true -> [value | remove_modules(rest, removed)]
+                _ -> [value | remove_modules(rest, removed)]
             }
     }.
 
@@ -151,7 +151,7 @@ append[T](left: List[T], right: List[T]): List[T] ->
 batch_count(value_count: Int, width: Int): Int ->
     if {
         value_count <= 0 -> 0;
-        true -> 1 + batch_count(value_count - width, width)
+        _ -> 1 + batch_count(value_count - width, width)
     }.
 
 @pure
@@ -167,7 +167,7 @@ dependency_batches(
             let ready = ready_modules(pending, units);
             if {
                 ready == [] -> Err("rebuild dependency graph contains a cycle");
-                true -> let current = batches(ready, worker_limit, index);
+                _ -> let current = batches(ready, worker_limit, index);
                 case dependency_batches(
                     remove_modules(pending, ready),
                     units,
@@ -197,5 +197,5 @@ pub plan_dependencies(
         has_duplicate(unit_names(units)) -> Err("incremental units contain duplicate module identities");
         has_duplicate(rebuild) -> Err("incremental decisions contain duplicate rebuild modules");
         not all_units_exist(rebuild, units) -> Err("incremental decision has no matching unit");
-        true -> dependency_batches(rebuild, units, worker_limit, 0)
+        _ -> dependency_batches(rebuild, units, worker_limit, 0)
     }.

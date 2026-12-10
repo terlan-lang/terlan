@@ -111,7 +111,7 @@ evidence_for(
         [value | rest] ->
             if {
                 !same_function(value, function) -> evidence_for(function, rest, found);
-                true -> case found {
+                _ -> case found {
                     None -> evidence_for(function, rest, Some(value));
                     Some(_) -> Err("actor backend has duplicate function evidence")
                 }
@@ -138,7 +138,7 @@ all_evidence_matches(
                 value.function_name == "" -> Err("actor function evidence has no function name");
                 value.arity < 0 -> Err("actor function evidence has a negative arity");
                 !function_exists(value, functions) -> Err("actor function evidence does not belong to the lowered module");
-                true -> all_evidence_matches(rest, functions)
+                _ -> all_evidence_matches(rest, functions)
             }
     }.
 
@@ -296,7 +296,7 @@ encoded(
     let validation = SelfHostIrValidation.validate(ir_module);
     if {
         !validation.valid -> failed(diagnostic_messages(validation.diagnostics));
-        true -> case SelfHostTypedCoreAuthority.attach(request.source, ir_module) {
+        _ -> case SelfHostTypedCoreAuthority.attach(request.source, ir_module) {
             None -> failed(["variant-layout-authority-attachment-failed"]);
             Some(core) ->
                 case SelfHostVariantIrJson.encode(core) {
@@ -396,7 +396,7 @@ project_with_environment(
                                                 Ok(projection) ->
                                                     if {
                                                         !projection.valid -> failed(projection.diagnostics);
-                                                        true -> let generated =
+                                                        _ -> let generated =
                                                             SelfHostActorProfileDerivation.derive(
                                                                 projection.actors,
                                                             );
@@ -419,7 +419,7 @@ project_with_environment(
                                                                     "actor suspension profiles did not converge within the bounded projection phases",
                                                                 ],
                                                             );
-                                                            true -> project_with_environment(
+                                                            _ -> project_with_environment(
                                                                 ActorBackendRequest(
                                                                     seeded_request.source,
                                                                     seeded_request.semantic_plan,

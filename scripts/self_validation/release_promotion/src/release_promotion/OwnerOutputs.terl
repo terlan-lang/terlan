@@ -28,7 +28,7 @@ row(root: String, path: String, optional: Bool): Result[Json, String] ->
         Err(reason) ->
             if {
                 optional and reason.code == NotFound -> Ok(absent(path));
-                true -> OwnerDirectory.row(root, path, path)
+                _ -> OwnerDirectory.row(root, path, path)
             }
     }.
 

@@ -18,7 +18,7 @@ pub sources(paths: List[String]): List[String] ->
         [path | rest] ->
             if {
                 is_source(path) -> [path | sources(rest)];
-                true -> sources(rest)
+                _ -> sources(rest)
             }
     }.
 
@@ -31,7 +31,7 @@ pub requires_all(paths: List[String]): Bool ->
 pub select(changed: List[String], tracked: List[String], force_all: Bool): List[String] ->
     if {
         force_all or requires_all(changed) -> sources(tracked);
-        true -> sources(changed)
+        _ -> sources(changed)
     }.
 
 pub required(paths: List[String], force_all: Bool): Bool ->

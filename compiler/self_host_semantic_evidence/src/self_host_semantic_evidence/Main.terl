@@ -26,7 +26,7 @@ render(mode: String, source: String): Option[String] ->
         mode == "semantic" -> Some(ProjectedSemanticEvidence.common(frontend));
         mode == "semantic-full" -> Some(ProjectedSemanticEvidence.supplemental(frontend));
         mode == "backend" -> ProjectedBackendEvidence.document(frontend, "terlan-vm");
-        true -> None
+        _ -> None
     }.
 
 pub main(): Bool ->
@@ -36,7 +36,7 @@ pub main(): Bool ->
     if {
         mode == "" or source_path == "" or output_path == "" ->
             fail("usage: semantic-evidence semantic|semantic-full|backend <source.terl> <output>");
-        true -> case read_text(source_path) {
+        _ -> case read_text(source_path) {
             Err(_reason) -> fail("self-host semantic evidence could not read source");
             Ok(source) -> case render(mode, source) {
                 None -> fail("self-host semantic evidence generation failed");

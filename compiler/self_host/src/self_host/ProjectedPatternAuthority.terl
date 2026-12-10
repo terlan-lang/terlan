@@ -123,7 +123,7 @@ type_base_at(value: String, index: Int): String ->
     if {
         index == value.byte_size() -> unqualified(value);
         value.utf8_byte_at(index) == 91 -> unqualified(value.utf8_slice(0, index));
-        true -> type_base_at(value, index + 1)
+        _ -> type_base_at(value, index + 1)
     }.
 
 @pure
@@ -135,7 +135,7 @@ payload_part(value: String): Int ->
     let part = String.trim(value);
     if {
         part == "" or String.starts_with(part, "Atom[") -> 0;
-        true -> 1
+        _ -> 1
     }.
 
 @pure
@@ -150,7 +150,7 @@ payload_arity_text(value: String): Int ->
     let text = String.trim(value);
     if {
         not String.starts_with(text, "{") or not String.ends_with(text, "}") -> 0;
-        true -> payload_arity_parts(Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44))
+        _ -> payload_arity_parts(Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44))
     }.
 
 @pure
@@ -158,10 +158,10 @@ payload_type(value: String): Option[String] ->
     let text = String.trim(value);
     if {
         text == "" or String.starts_with(text, "Atom[") -> None;
-        true -> let colon = Delimited.top_level_byte(text, 58);
+        _ -> let colon = Delimited.top_level_byte(text, 58);
         if {
             colon < 0 -> Some(text);
-            true -> Some(String.trim(text.utf8_slice(colon + 1, text.byte_size() - colon - 1)))
+            _ -> Some(String.trim(text.utf8_slice(colon + 1, text.byte_size() - colon - 1)))
         }
     }.
 
@@ -180,10 +180,10 @@ payload_types(values: List[String]): List[Option[String]] ->
 constructor_payload_types(value: TypeDeclarationSyntax): List[Option[String]] ->
     if {
         not value.has_representation or not value.representation.valid -> List[Option[String]]();
-        true -> let text = String.trim(value.representation.syntax.text);
+        _ -> let text = String.trim(value.representation.syntax.text);
         if {
             not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[Option[String]]();
-            true -> payload_types(Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44))
+            _ -> payload_types(Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44))
         }
     }.
 
@@ -192,7 +192,7 @@ declaration_type_name(value: String): String ->
     let name = String.trim(value);
     if {
         String.ends_with(name, ".") -> name.utf8_slice(0, name.byte_size() - 1);
-        true -> name
+        _ -> name
     }.
 
 @pure
@@ -209,12 +209,12 @@ type_constructor(value: TypeDeclarationSyntax): PatternConstructorContract ->
 type_members(value: TypeDeclarationSyntax): List[String] ->
     if {
         not value.has_representation or not value.representation.valid -> List[String]();
-        true -> let text = String.trim(value.representation.syntax.text);
+        _ -> let text = String.trim(value.representation.syntax.text);
         let parts = Delimited.split_top_level(text, 124);
         if {
             String.starts_with(text, "{") -> List[String]();
             List.length(parts) < 2 -> [type_base(text)];
-            true -> member_names(parts)
+            _ -> member_names(parts)
         }
     }.
 
@@ -254,7 +254,7 @@ declaration_sums(value: TypedDeclaration): List[FiniteSumContract] ->
             let members = type_members(declaration);
             if {
                 members == [] -> List[FiniteSumContract]();
-                true -> [FiniteSumContract(declaration.name, members)]
+                _ -> [FiniteSumContract(declaration.name, members)]
             };
         ValuedUnionPayload(union) where union.valid ->
             [FiniteSumContract(union.name, arm_names(union.arms))];
@@ -275,7 +275,7 @@ constructor_owner(name: String, values: List[FiniteSumContract]): Option[String]
         [value | rest] ->
             if {
                 contains(value.members, name) -> Some(value.name);
-                true -> constructor_owner(name, rest)
+                _ -> constructor_owner(name, rest)
             }
     }.
 
@@ -290,7 +290,7 @@ constructor_type_parameters(
         [value | rest] ->
             if {
                 value.name == name -> value.type_parameters;
-                true -> constructor_type_parameters(name, rest, fallback)
+                _ -> constructor_type_parameters(name, rest, fallback)
             }
     }.
 
@@ -339,7 +339,7 @@ record_field(value: String): List[ExportedStructField] ->
     let colon = Delimited.top_level_byte(text, 58);
     if {
         colon < 0 -> List[ExportedStructField]();
-        true -> [
+        _ -> [
             ExportedStructField(
                 String.trim(text.utf8_slice(0, colon)),
                 Some(String.trim(text.utf8_slice(colon + 1, text.byte_size() - colon - 1))),
@@ -358,16 +358,16 @@ record_fields_at(values: List[String]): List[ExportedStructField] ->
 type_record(value: TypeDeclarationSyntax): List[PatternRecordContract] ->
     if {
         not value.has_representation or not value.representation.valid -> List[PatternRecordContract]();
-        true -> let text = String.trim(value.representation.syntax.text);
+        _ -> let text = String.trim(value.representation.syntax.text);
         if {
             not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[PatternRecordContract]();
-            true -> let fields =
+            _ -> let fields =
                 record_fields_at(
                     Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44),
                 );
             if {
                 fields == [] -> List[PatternRecordContract]();
-                true -> [PatternRecordContract(value.name, value.type_parameters, fields)]
+                _ -> [PatternRecordContract(value.name, value.type_parameters, fields)]
             }
         }
     }.
@@ -379,7 +379,7 @@ struct_record_fields(values: List[StructFieldSyntax]): List[ExportedStructField]
         [value | rest] ->
             if {
                 value.is_private -> struct_record_fields(rest);
-                true -> [ExportedStructField(value.name, struct_record_field_type(value)) | struct_record_fields(rest)]
+                _ -> [ExportedStructField(value.name, struct_record_field_type(value)) | struct_record_fields(rest)]
             }
     }.
 
@@ -387,7 +387,7 @@ struct_record_fields(values: List[StructFieldSyntax]): List[ExportedStructField]
 struct_record_field_type(value: StructFieldSyntax): Option[String] ->
     if {
         value.annotation.valid -> Some(value.annotation.syntax.text);
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -440,7 +440,7 @@ interface_type_parameters(
         [value | rest] ->
             if {
                 value.name == name and value.class == TypeDeclaration and value.owner == None -> value.type_parameters;
-                true -> interface_type_parameters(name, rest, fallback)
+                _ -> interface_type_parameters(name, rest, fallback)
             }
     }.
 
@@ -454,7 +454,7 @@ interface_constructors_at(
         [value | rest] ->
             if {
                 not owned_type_symbol(value) -> interface_constructors_at(rest, symbols);
-                true -> case value.owner {
+                _ -> case value.owner {
                     None -> interface_constructors_at(rest, symbols);
                     Some(owner) ->
                         [PatternConstructorContract(
@@ -476,7 +476,7 @@ interface_constructors(values: List[ExportedSymbol]): List[PatternConstructorCon
 sum_members(value: FiniteSumContract, member: String): List[String] ->
     if {
         contains(value.members, member) -> value.members;
-        true -> append(value.members, [member])
+        _ -> append(value.members, [member])
     }.
 
 @pure
@@ -490,7 +490,7 @@ add_sum_member(
         [value | rest] ->
             if {
                 value.name == owner -> [FiniteSumContract(owner, sum_members(value, member)) | rest];
-                true -> [value | add_sum_member(owner, member, rest)]
+                _ -> [value | add_sum_member(owner, member, rest)]
             }
     }.
 
@@ -504,7 +504,7 @@ interface_sums_at(
         [value | rest] ->
             if {
                 not owned_type_symbol(value) -> interface_sums_at(rest, output);
-                true -> case value.owner {
+                _ -> case value.owner {
                     Some(owner) ->
                         interface_sums_at(rest, add_sum_member(owner, value.name, output));
                     None -> interface_sums_at(rest, output)
@@ -538,7 +538,7 @@ interface_records(values: List[ExportedSymbol]): List[PatternRecordContract] ->
         [value | rest] ->
             if {
                 value.owner == None and value.record_fields != [] -> [PatternRecordContract(value.name, value.type_parameters, value.record_fields) | interface_records(rest)];
-                true -> interface_records(rest)
+                _ -> interface_records(rest)
             }
     }.
 
@@ -564,7 +564,7 @@ selected_symbol(value: ImportSyntax, symbol: ExportedSymbol): Bool ->
 selected_submodule(module_name: String, value: ImportSyntax): Bool ->
     if {
         not value.is_selected -> false;
-        true -> selected_submodule_items(module_name, value.module_name, value.items)
+        _ -> selected_submodule_items(module_name, value.module_name, value.items)
     }.
 
 @pure
@@ -642,7 +642,7 @@ visible_symbols_at(
             if {
                 declarations_expose(declarations, module_name, value)
                     or value.owner == None and exposed_owner(value.name, symbols, module_name, declarations) -> [value | visible_symbols_at(rest, symbols, module_name, declarations)];
-                true -> visible_symbols_at(rest, symbols, module_name, declarations)
+                _ -> visible_symbols_at(rest, symbols, module_name, declarations)
             }
     }.
 
@@ -665,7 +665,7 @@ visible_interfaces(
             let symbols = visible_symbols(value.symbols, value.module_name, declarations);
             if {
                 symbols == [] -> visible_interfaces(rest, declarations);
-                true -> [ModuleInterface(value.schema, value.module_name, symbols) | visible_interfaces(rest, declarations)]
+                _ -> [ModuleInterface(value.schema, value.module_name, symbols) | visible_interfaces(rest, declarations)]
             }
     }.
 
@@ -686,7 +686,7 @@ unshadowed_constructors(
         [value | rest] ->
             if {
                 has_constructor(value.name, local) -> unshadowed_constructors(rest, local);
-                true -> [value | unshadowed_constructors(rest, local)]
+                _ -> [value | unshadowed_constructors(rest, local)]
             }
     }.
 
@@ -697,7 +697,7 @@ unshadowed_members(values: List[String], local: List[PatternConstructorContract]
         [value | rest] ->
             if {
                 has_constructor(value, local) -> unshadowed_members(rest, local);
-                true -> [value | unshadowed_members(rest, local)]
+                _ -> [value | unshadowed_members(rest, local)]
             }
     }.
 
@@ -712,7 +712,7 @@ unshadowed_sums(
             let members = unshadowed_members(value.members, local);
             if {
                 members == [] -> unshadowed_sums(rest, local);
-                true -> [FiniteSumContract(value.name, members) | unshadowed_sums(rest, local)]
+                _ -> [FiniteSumContract(value.name, members) | unshadowed_sums(rest, local)]
             }
     }.
 
@@ -733,7 +733,7 @@ unshadowed_records(
         [value | rest] ->
             if {
                 has_record(value.name, local) -> unshadowed_records(rest, local);
-                true -> [value | unshadowed_records(rest, local)]
+                _ -> [value | unshadowed_records(rest, local)]
             }
     }.
 
@@ -781,7 +781,7 @@ find_constructor(
         [value | rest] ->
             if {
                 value.name == name -> Some(value);
-                true -> find_constructor(name, rest)
+                _ -> find_constructor(name, rest)
             }
     }.
 
@@ -794,7 +794,7 @@ sum_owner(name: String, values: List[FiniteSumContract], found: String): String 
                 not contains(value.members, name) -> sum_owner(name, rest, found);
                 found == "" -> sum_owner(name, rest, value.name);
                 found == value.name -> sum_owner(name, rest, found);
-                true -> "<ambiguous>"
+                _ -> "<ambiguous>"
             }
     }.
 
@@ -805,7 +805,7 @@ find_sum(name: String, values: List[FiniteSumContract]): Option[FiniteSumContrac
         [value | rest] ->
             if {
                 value.name == name -> Some(value);
-                true -> find_sum(name, rest)
+                _ -> find_sum(name, rest)
             }
     }.
 
@@ -826,12 +826,12 @@ constructor_diagnostics(
     let own =
         if {
             value.kind != "constructor-pattern" -> List[ProjectedPatternSemanticDiagnostic]();
-            true -> case find_constructor(value.text, catalog.constructors) {
+            _ -> case find_constructor(value.text, catalog.constructors) {
                 None -> List[ProjectedPatternSemanticDiagnostic]();
                 Some(contract) ->
                     if {
                         List.length(value.children) == contract.arity -> List[ProjectedPatternSemanticDiagnostic]();
-                        true -> [
+                        _ -> [
                             diagnostic(
                                 head,
                                 value,
@@ -881,7 +881,7 @@ unwrapped_pattern(value: ProjectedExpressionNode): ProjectedExpressionNode ->
             [child] -> unwrapped_pattern(child);
             _ -> value
         };
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -894,7 +894,7 @@ first_known_owner(clauses: List[ProjectedExpressionNode], sums: List[FiniteSumCo
                     let owner = sum_owner(pattern.text, sums, "");
                     if {
                         owner == "" -> first_known_owner(rest, sums);
-                        true -> owner
+                        _ -> owner
                     };
                 _ -> first_known_owner(rest, sums)
             }
@@ -915,7 +915,7 @@ covered_members(
     and sum_owner(pattern.text, catalog.sums, "") == owner ->
                     if {
                         contains(covered_members(rest, owner, catalog), pattern.text) -> covered_members(rest, owner, catalog);
-                        true -> [pattern.text | covered_members(rest, owner, catalog)]
+                        _ -> [pattern.text | covered_members(rest, owner, catalog)]
                     };
                 _ -> covered_members(rest, owner, catalog)
             }
@@ -941,7 +941,7 @@ missing_members(values: List[String], covered: List[String]): List[String] ->
         [value | rest] ->
             if {
                 contains(covered, value) -> missing_members(rest, covered);
-                true -> [value | missing_members(rest, covered)]
+                _ -> [value | missing_members(rest, covered)]
             }
     }.
 
@@ -960,7 +960,7 @@ mixed_owner_diagnostic(
                     let candidate = sum_owner(pattern.text, catalog.sums, "");
                     if {
                         candidate == "" or candidate == owner -> mixed_owner_diagnostic(rest, owner, catalog, head);
-                        true -> [
+                        _ -> [
                             diagnostic(
                                 head,
                                 pattern,
@@ -988,7 +988,7 @@ literal_pattern_type(text: String): Option[String] ->
         value == "true" or value == "false" -> Some("Bool");
         String.contains(value, ".") -> Some("Float");
         value != "" and value.utf8_byte_at(0) >= 48 and value.utf8_byte_at(0) <= 57 -> Some("Int");
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -1001,7 +1001,7 @@ subject_syntax_type(value: ProjectedExpressionNode): Option[String] ->
         value.kind == "primary" and (value.text == "true" or value.text == "false") -> Some("Bool");
         value.kind == "list" or value.kind == "list-cons" -> Some("List");
         value.kind == "tuple" or value.kind == "tuple-or-group" -> Some("Tuple");
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -1017,9 +1017,9 @@ pattern_expected_type(
         value.kind == "constructor-pattern" -> let owner = sum_owner(value.text, catalog.sums, "");
         if {
             owner == "" or owner == "<ambiguous>" -> None;
-            true -> Some(owner)
+            _ -> Some(owner)
         };
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -1027,7 +1027,7 @@ compatible_pattern_type(actual: String, expected: String): Bool ->
     if {
         expected == "List" -> type_base(actual) == "List";
         expected == "Tuple" -> actual == "Tuple" or String.starts_with(String.trim(actual), "{");
-        true -> type_base(actual) == type_base(expected)
+        _ -> type_base(actual) == type_base(expected)
     }.
 
 @pure
@@ -1048,7 +1048,7 @@ clause_type_diagnostics(
             };
             if {
                 compatible_pattern_type(subject_type, expected) -> clause_type_diagnostics(rest, subject_type, catalog, head);
-                true -> [diagnostic(
+                _ -> [diagnostic(
     head,
     pattern,
     String.concat(
@@ -1081,16 +1081,16 @@ coverage_diagnostics(
     if {
         owner == "" -> List[ProjectedPatternSemanticDiagnostic]();
         owner == "<ambiguous>" -> [diagnostic(head, value, "constructor pattern has ambiguous finite-sum ownership")];
-        true -> let mixed = mixed_owner_diagnostic(clauses, owner, catalog, head);
+        _ -> let mixed = mixed_owner_diagnostic(clauses, owner, catalog, head);
         if {
             mixed != [] or has_catch_all(clauses) -> mixed;
-            true -> case find_sum(owner, catalog.sums) {
+            _ -> case find_sum(owner, catalog.sums) {
                 None -> mixed;
                 Some(sum) ->
                     let missing = missing_members(sum.members, covered_members(clauses, owner, catalog));
                     if {
                         missing == [] -> mixed;
-                        true -> append(
+                        _ -> append(
                             mixed,
                             [
                                 diagnostic(
@@ -1142,7 +1142,7 @@ local_node_diagnostics(
 ): List[ProjectedPatternSemanticDiagnostic] ->
     if {
         value.kind == "case" -> case_diagnostics(value, catalog, head);
-        true -> List[ProjectedPatternSemanticDiagnostic]()
+        _ -> List[ProjectedPatternSemanticDiagnostic]()
     }.
 
 @pure

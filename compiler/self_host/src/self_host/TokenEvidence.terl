@@ -49,7 +49,7 @@ display_terminal(terminal: String): String ->
         terminal == "closing-semicolon" -> ";";
         terminal == "remote-call-colon" -> ":";
         terminal == "function-body-arrow" -> "->";
-        true -> terminal
+        _ -> terminal
     }.
 
 @pure
@@ -93,7 +93,7 @@ authority_rows_at(tokens: List[CanonicalToken], output: String): String ->
         [] -> output;
         [token | rest] -> if {
             token.category == EndToken -> authority_rows_at(rest, output);
-            true -> authority_rows_at(rest, String.append(output, authority_row(token)))
+            _ -> authority_rows_at(rest, String.append(output, authority_row(token)))
         }
     }.
 

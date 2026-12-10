@@ -71,7 +71,7 @@ licensed_document(root: String, document: Json): Option[Int] ->
 licensed_at(packages: Json, count: Int, index: Int): Bool ->
     if {
         index >= count -> true;
-        true -> when {
+        _ -> when {
             Ok(package) <- packages.at(index);
             Ok(name_value) <- package.get("name");
             Ok(name) <- name_value.as_string();

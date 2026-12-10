@@ -57,7 +57,7 @@ pub current(request: Request): Session ->
     let pending =
         if {
             identity == requested -> "";
-            true -> identity
+            _ -> identity
         };
     Session {#identity: identity, #pending_identity: pending, #ttl_seconds: ttl_seconds}.
 
@@ -79,16 +79,16 @@ allocate(excluded_identity: String, ttl_seconds: Int, rotating: Bool, attempts: 
                 "error[http.session.identity_collision]: could not allocate a distinct session identity",
             ),
         );
-        true -> let identity = candidate(32);
+        _ -> let identity = candidate(32);
         let accepted =
             if {
                 identity == excluded_identity -> false;
                 rotating -> try_rotate(excluded_identity, identity, ttl_seconds);
-                true -> try_create(identity, ttl_seconds)
+                _ -> try_create(identity, ttl_seconds)
             };
         if {
             accepted -> identity;
-            true -> allocate(excluded_identity, ttl_seconds, rotating, attempts - 1)
+            _ -> allocate(excluded_identity, ttl_seconds, rotating, attempts - 1)
         }
     }.
 
@@ -220,7 +220,7 @@ response_cookie(session: Session): Option[String] ->
 live_identity(session: Session): Option[String] ->
     if {
         is_live(session.#identity) -> Some(session.#pending_identity);
-        true -> None
+        _ -> None
     }.
 
 @compiler.native

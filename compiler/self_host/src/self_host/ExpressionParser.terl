@@ -31,7 +31,7 @@ inner(source: String): String ->
 starts_digit(source: String): Bool ->
     if {
         source == "" -> false;
-        true -> let byte = source.utf8_byte_at(0);
+        _ -> let byte = source.utf8_byte_at(0);
         byte >= 48 and byte <= 57
     }.
 
@@ -39,7 +39,7 @@ starts_digit(source: String): Bool ->
 is_quoted(source: String): Bool ->
     if {
         source.byte_size() < 2 -> false;
-        true -> let first = source.utf8_byte_at(0);
+        _ -> let first = source.utf8_byte_at(0);
         let last = source.utf8_byte_at(source.byte_size() - 1);
         first == 34 and last == 34 or first == 39 and last == 39
     }.
@@ -59,7 +59,7 @@ is_refutable(source: String): Bool ->
     if {
         String.starts_with(source, "let ") -> false;
         Delimited.top_level_pair(source, 60, 45) >= 0 -> true;
-        true -> String.starts_with(source, "when {")
+        _ -> String.starts_with(source, "when {")
             and String.contains(source, "<-")
             and String.contains(source, "} else {")
     }.
@@ -68,21 +68,21 @@ is_refutable(source: String): Bool ->
 is_lambda(source: String): Bool ->
     if {
         not String.starts_with(source, "(") -> false;
-        true -> Delimited.top_level_pair(source, 45, 62) >= 0
+        _ -> Delimited.top_level_pair(source, 45, 62) >= 0
     }.
 
 @pure
 is_binary_layout(source: String): Bool ->
     if {
         String.contains(source, "]{") -> true;
-        true -> String.contains(source, "] {")
+        _ -> String.contains(source, "] {")
     }.
 
 @pure
 is_nominal_keyed(source: String): Bool ->
     if {
         String.starts_with(source, "{") -> false;
-        true -> String.contains(source, "{")
+        _ -> String.contains(source, "{")
     }.
 
 @pure
@@ -90,7 +90,7 @@ is_add(source: String): Bool ->
     if {
         Delimited.top_level_text(source, " + ") >= 0 -> true;
         Delimited.top_level_text(source, " - ") >= 0 -> true;
-        true -> Delimited.top_level_pair(source, 46, 46) >= 0
+        _ -> Delimited.top_level_pair(source, 46, 46) >= 0
     }.
 
 @pure
@@ -99,7 +99,7 @@ is_multiply(source: String): Bool ->
         Delimited.top_level_text(source, " * ") >= 0 -> true;
         Delimited.top_level_text(source, " / ") >= 0 -> true;
         Delimited.top_level_text(source, " div ") >= 0 -> true;
-        true -> Delimited.top_level_text(source, " rem ") >= 0
+        _ -> Delimited.top_level_text(source, " rem ") >= 0
     }.
 
 @pure
@@ -108,7 +108,7 @@ is_unary(source: String): Bool ->
         String.starts_with(source, "-") -> true;
         String.starts_with(source, "!") -> true;
         String.starts_with(source, "~") -> true;
-        true -> String.starts_with(source, "not ")
+        _ -> String.starts_with(source, "not ")
     }.
 
 @pure
@@ -117,7 +117,7 @@ is_float_number(source: String): Bool ->
         not starts_digit(source) -> false;
         String.contains(source, ".") -> true;
         String.contains(source, "e") -> true;
-        true -> String.contains(source, "E")
+        _ -> String.contains(source, "E")
     }.
 
 @pure
@@ -126,7 +126,7 @@ classify_braced(source: String): ExpressionClass ->
     if {
         String.trim(contents) == "" or Delimited.top_level_byte(contents, 58) >= 0 -> MapExpression;
         Delimited.top_level_byte(contents, 44) >= 0 -> TupleExpression;
-        true -> InvalidExpression
+        _ -> InvalidExpression
     }.
 
 @pure
@@ -136,63 +136,63 @@ classify_list(source: String): ExpressionClass ->
     if {
         pipe < 0 -> ListExpression;
         Delimited.top_level_pair(contents, 60, 45) >= 0 -> ListComprehensionExpression;
-        true -> ListConsExpression
+        _ -> ListConsExpression
     }.
 
 @pure
 classify_call(source: String): ExpressionClass ->
     if {
         String.contains(source, "(") and String.ends_with(source, ")") -> CallExpression;
-        true -> NameExpression
+        _ -> NameExpression
     }.
 
 @pure
 classify_group(source: String): ExpressionClass ->
     if {
         String.starts_with(source, "(") -> GroupExpression;
-        true -> classify_call(source)
+        _ -> classify_call(source)
     }.
 
 @pure
 classify_integer(source: String): ExpressionClass ->
     if {
         starts_digit(source) -> IntegerExpression;
-        true -> classify_group(source)
+        _ -> classify_group(source)
     }.
 
 @pure
 classify_float(source: String): ExpressionClass ->
     if {
         is_float_number(source) -> FloatExpression;
-        true -> classify_integer(source)
+        _ -> classify_integer(source)
     }.
 
 @pure
 classify_unary(source: String): ExpressionClass ->
     if {
         is_unary(source) -> UnaryExpression;
-        true -> classify_float(source)
+        _ -> classify_float(source)
     }.
 
 @pure
 classify_cast(source: String): ExpressionClass ->
     if {
         Delimited.top_level_text(source, " as ") >= 0 -> CastExpression;
-        true -> classify_unary(source)
+        _ -> classify_unary(source)
     }.
 
 @pure
 classify_multiply(source: String): ExpressionClass ->
     if {
         is_multiply(source) -> MultiplyExpression;
-        true -> classify_cast(source)
+        _ -> classify_cast(source)
     }.
 
 @pure
 classify_add(source: String): ExpressionClass ->
     if {
         is_add(source) -> AddExpression;
-        true -> classify_multiply(source)
+        _ -> classify_multiply(source)
     }.
 
 @pure
@@ -200,175 +200,175 @@ classify_shift(source: String): ExpressionClass ->
     if {
         Delimited.top_level_text(source, " << ") >= 0 -> ShiftExpression;
         Delimited.top_level_text(source, " >> ") >= 0 -> ShiftExpression;
-        true -> classify_add(source)
+        _ -> classify_add(source)
     }.
 
 @pure
 classify_bit_and(source: String): ExpressionClass ->
     if {
         Delimited.top_level_text(source, " & ") >= 0 -> BitAndExpression;
-        true -> classify_shift(source)
+        _ -> classify_shift(source)
     }.
 
 @pure
 classify_bit_xor(source: String): ExpressionClass ->
     if {
         Delimited.top_level_text(source, " ^ ") >= 0 -> BitXorExpression;
-        true -> classify_bit_and(source)
+        _ -> classify_bit_and(source)
     }.
 
 @pure
 classify_bit_or(source: String): ExpressionClass ->
     if {
         Delimited.top_level_text(source, " | ") >= 0 -> BitOrExpression;
-        true -> classify_bit_xor(source)
+        _ -> classify_bit_xor(source)
     }.
 
 @pure
 classify_compare(source: String): ExpressionClass ->
     if {
         has_compare(source) -> CompareExpression;
-        true -> classify_bit_or(source)
+        _ -> classify_bit_or(source)
     }.
 
 @pure
 classify_and(source: String): ExpressionClass ->
     if {
         Delimited.top_level_text(source, " and ") >= 0 -> AndExpression;
-        true -> classify_compare(source)
+        _ -> classify_compare(source)
     }.
 
 @pure
 classify_or(source: String): ExpressionClass ->
     if {
         Delimited.top_level_text(source, " or ") >= 0 -> OrExpression;
-        true -> classify_and(source)
+        _ -> classify_and(source)
     }.
 
 @pure
 classify_constructor_chain(source: String): ExpressionClass ->
     if {
         Delimited.top_level_text(source, " with ") >= 0 -> ConstructorChainExpression;
-        true -> classify_or(source)
+        _ -> classify_or(source)
     }.
 
 @pure
 classify_assignment(source: String): ExpressionClass ->
     if {
         Delimited.top_level_assignment(source) >= 0 -> AssignmentExpression;
-        true -> classify_constructor_chain(source)
+        _ -> classify_constructor_chain(source)
     }.
 
 @pure
 classify_sequence(source: String, sequence: List[String]): ExpressionClass ->
     if {
         List.length(sequence) > 1 -> SequenceExpression;
-        true -> classify_assignment(source)
+        _ -> classify_assignment(source)
     }.
 
 @pure
 classify_braces(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "{") -> classify_braced(source);
-        true -> classify_sequence(source, sequence)
+        _ -> classify_sequence(source, sequence)
     }.
 
 @pure
 classify_square(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "[") -> classify_list(source);
-        true -> classify_braces(source, sequence)
+        _ -> classify_braces(source, sequence)
     }.
 
 @pure
 classify_nominal(source: String, sequence: List[String]): ExpressionClass ->
     if {
         is_nominal_keyed(source) -> NominalKeyedExpression;
-        true -> classify_square(source, sequence)
+        _ -> classify_square(source, sequence)
     }.
 
 @pure
 classify_layout(source: String, sequence: List[String]): ExpressionClass ->
     if {
         is_binary_layout(source) -> BinaryLayoutExpression;
-        true -> classify_nominal(source, sequence)
+        _ -> classify_nominal(source, sequence)
     }.
 
 @pure
 classify_array(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "#[") -> ArrayExpression;
-        true -> classify_layout(source, sequence)
+        _ -> classify_layout(source, sequence)
     }.
 
 @pure
 classify_binary(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "<<") -> BinaryExpression;
-        true -> classify_array(source, sequence)
+        _ -> classify_array(source, sequence)
     }.
 
 @pure
 classify_string(source: String, sequence: List[String]): ExpressionClass ->
     if {
         is_quoted(source) -> StringExpression;
-        true -> classify_binary(source, sequence)
+        _ -> classify_binary(source, sequence)
     }.
 
 @pure
 classify_macro(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "?") -> MacroExpression;
-        true -> classify_string(source, sequence)
+        _ -> classify_string(source, sequence)
     }.
 
 @pure
 classify_unquote(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "unquote(") -> UnquoteExpression;
-        true -> classify_macro(source, sequence)
+        _ -> classify_macro(source, sequence)
     }.
 
 @pure
 classify_if(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "if {") -> IfExpression;
-        true -> classify_unquote(source, sequence)
+        _ -> classify_unquote(source, sequence)
     }.
 
 @pure
 classify_try(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "try ") -> TryExpression;
-        true -> classify_if(source, sequence)
+        _ -> classify_if(source, sequence)
     }.
 
 @pure
 classify_case(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "case ") -> CaseExpression;
-        true -> classify_try(source, sequence)
+        _ -> classify_try(source, sequence)
     }.
 
 @pure
 classify_quote(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "quote ") -> QuoteExpression;
-        true -> classify_case(source, sequence)
+        _ -> classify_case(source, sequence)
     }.
 
 @pure
 classify_lambda(source: String, sequence: List[String]): ExpressionClass ->
     if {
         is_lambda(source) -> LambdaExpression;
-        true -> classify_quote(source, sequence)
+        _ -> classify_quote(source, sequence)
     }.
 
 @pure
 classify_let(source: String, sequence: List[String]): ExpressionClass ->
     if {
         String.starts_with(source, "let ") -> LetExpression;
-        true -> classify_lambda(source, sequence)
+        _ -> classify_lambda(source, sequence)
     }.
 
 @pure
@@ -376,49 +376,49 @@ classify(source: String): ExpressionClass ->
     let sequence = Delimited.split_top_level(source, 59);
     if {
         is_refutable(source) -> RefutableExpression;
-        true -> classify_let(source, sequence)
+        _ -> classify_let(source, sequence)
     }.
 
 @pure
 parts_comprehension(source: String, class: ExpressionClass): List[String] ->
     if {
         class == ListComprehensionExpression -> Delimited.split_top_level(inner(source), 124);
-        true -> List[String]()
+        _ -> List[String]()
     }.
 
 @pure
 parts_cons(source: String, class: ExpressionClass): List[String] ->
     if {
         class == ListConsExpression -> Delimited.split_top_level(inner(source), 124);
-        true -> parts_comprehension(source, class)
+        _ -> parts_comprehension(source, class)
     }.
 
 @pure
 parts_list(source: String, class: ExpressionClass): List[String] ->
     if {
         class == ListExpression -> drop_terminal_empty(Delimited.split_top_level(inner(source), 44));
-        true -> parts_cons(source, class)
+        _ -> parts_cons(source, class)
     }.
 
 @pure
 parts_map(source: String, class: ExpressionClass): List[String] ->
     if {
         class == MapExpression -> drop_terminal_empty(Delimited.split_top_level(inner(source), 44));
-        true -> parts_list(source, class)
+        _ -> parts_list(source, class)
     }.
 
 @pure
 parts_tuple(source: String, class: ExpressionClass): List[String] ->
     if {
         class == TupleExpression -> drop_terminal_empty(Delimited.split_top_level(inner(source), 44));
-        true -> parts_map(source, class)
+        _ -> parts_map(source, class)
     }.
 
 @pure
 parts_for(source: String, class: ExpressionClass): List[String] ->
     if {
         class == SequenceExpression -> drop_terminal_empty(Delimited.split_top_level(source, 59));
-        true -> parts_tuple(source, class)
+        _ -> parts_tuple(source, class)
     }.
 
 @pure
@@ -434,7 +434,7 @@ parse_comprehension(
 ): ExpressionParse ->
     if {
         class == ListComprehensionExpression and List.length(parts) != 2 -> invalid(source, "list comprehension requires a value and qualifiers");
-        true -> ExpressionParse(true, ExpressionSyntax(class, normalized, parts), "")
+        _ -> ExpressionParse(true, ExpressionSyntax(class, normalized, parts), "")
     }.
 
 @pure
@@ -446,7 +446,7 @@ parse_cons(
 ): ExpressionParse ->
     if {
         class == ListConsExpression and List.length(parts) != 2 -> invalid(source, "list-cons expression requires one head and one tail");
-        true -> parse_comprehension(source, normalized, class, parts)
+        _ -> parse_comprehension(source, normalized, class, parts)
     }.
 
 @pure
@@ -458,7 +458,7 @@ parse_tuple(
 ): ExpressionParse ->
     if {
         class == TupleExpression and List.length(parts) < 2 -> invalid(source, "tuple expression requires at least two items");
-        true -> parse_cons(source, normalized, class, parts)
+        _ -> parse_cons(source, normalized, class, parts)
     }.
 
 @pure
@@ -470,7 +470,7 @@ parse_parts(
 ): ExpressionParse ->
     if {
         not all_nonempty(parts) -> invalid(source, "expression contains an empty component");
-        true -> parse_tuple(source, normalized, class, parts)
+        _ -> parse_tuple(source, normalized, class, parts)
     }.
 
 @pure
@@ -482,7 +482,7 @@ parse_class(
 ): ExpressionParse ->
     if {
         class == InvalidExpression -> invalid(source, "braced expression must be a tuple or keyed map");
-        true -> parse_parts(source, normalized, class, parts)
+        _ -> parse_parts(source, normalized, class, parts)
     }.
 
 @pure
@@ -494,7 +494,7 @@ parse_balanced(
 ): ExpressionParse ->
     if {
         not Delimited.balanced(normalized) -> invalid(source, "expression has unbalanced delimiters");
-        true -> parse_class(source, normalized, class, parts)
+        _ -> parse_class(source, normalized, class, parts)
     }.
 
 /**
@@ -508,5 +508,5 @@ pub parse(source: String): ExpressionParse ->
     if {
         normalized == "" -> invalid(source, "expression is empty");
         Delimited.top_level_text(normalized, "|>") >= 0 -> invalid(source, "unsupported expression operator");
-        true -> parse_balanced(source, normalized, class, parts)
+        _ -> parse_balanced(source, normalized, class, parts)
     }.

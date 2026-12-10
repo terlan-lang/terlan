@@ -99,7 +99,7 @@ pub open(root: String, candidate: String, graph: String): Result[Json, String] -
             Err(reason) ->
                 if {
                     reason.code == NotFound -> Ok(fresh(candidate, graph));
-                    true -> Err("cannot inspect native cycle checkpoint")
+                    _ -> Err("cannot inspect native cycle checkpoint")
                 }
         };
     when {
@@ -133,7 +133,7 @@ signature(root: String, owner: Owner): Result[String, String] ->
         Err(reason) ->
             if {
                 reason.code == NotFound -> Ok("absent");
-                true -> Err("cannot fingerprint native owner log")
+                _ -> Err("cannot fingerprint native owner log")
             }
     }.
 
@@ -155,7 +155,7 @@ pub before(root: String, journal: String, state: Json, owner: Owner): Bool ->
 claim(inputs: Json, index: Int, count: Int, claims: Json, owner: String): Result[Bool, String] ->
     if {
         index == count -> Ok(true);
-        true -> when {
+        _ -> when {
             Ok(value) <- inputs.at(index);
             Ok(key) <- value.as_string();
             true <- key.byte_size() >= 76 and key.byte_size() <= 83
@@ -216,7 +216,7 @@ pub accept(root: String, journal: String, state: Json, owner: Owner, report: Jso
             Ok(digest) ->
                 if {
                     digest == "absent" -> Err("completed native log is missing");
-                    true -> merge(state, owner.name, digest, report)
+                    _ -> merge(state, owner.name, digest, report)
                 };
             Err(reason) -> Err(reason)
         };
@@ -261,7 +261,7 @@ recover_retained(root: String, journal: String, state: Json, owner: Owner): Bool
     };
     if {
         before == current or current == "absent" -> clear(root, journal, state);
-        true -> when {
+        _ -> when {
             Ok(ledger) <-
                 OwnerStorage.read_json(
                     OwnerStorage.child(root, PreparationOwner.ledger_path(owner)),
@@ -277,7 +277,7 @@ recover_retained(root: String, journal: String, state: Json, owner: Owner): Bool
             .get(
                 if {
                     outcome == "pass" -> "outputs";
-                    true -> "native_outputs"
+                    _ -> "native_outputs"
                 },
             );
     Ok(actual) <-
@@ -288,7 +288,7 @@ recover_retained(root: String, journal: String, state: Json, owner: Owner): Bool
                     PreparationOwner.output_paths(owner),
                     [PreparationOwner.activity_path(owner)],
                 );
-                true -> [PreparationOwner.failed_activity_path(owner)]
+                _ -> [PreparationOwner.failed_activity_path(owner)]
             },
         );
     Ok(expected_hash) <- OwnerStorage.digest(expected);
@@ -297,7 +297,7 @@ recover_retained(root: String, journal: String, state: Json, owner: Owner): Bool
     Ok(report) <-
         if {
             outcome == "pass" -> NativeActivity.read(OwnerStorage.child(root, PreparationOwner.activity_path(owner)));
-            true -> OwnerNative.inspect_file(
+            _ -> OwnerNative.inspect_file(
                 OwnerStorage.child(root, PreparationOwner.failed_activity_path(owner)),
             )
         }

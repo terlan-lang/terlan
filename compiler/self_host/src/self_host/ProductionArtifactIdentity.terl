@@ -15,7 +15,7 @@ import std.io.File.
 pub identity(artifact: String): String ->
     if {
         artifact == "" -> "";
-        true -> String.concat(["sha256:", Hash.sha256(artifact)])
+        _ -> String.concat(["sha256:", Hash.sha256(artifact)])
     }.
 
 /**
@@ -28,7 +28,7 @@ pub write(artifact_path: String, identity_output: String): Bool ->
         Ok(size) ->
             if {
                 size <= 0 -> false;
-                true -> when {
+                _ -> when {
                     Ok(digest) <- Hash.sha256_file(artifact_path);
                     Ok(_unit) <- File.write_text(identity_output, String.concat(["sha256:", digest, "\n"]))
                 } else {

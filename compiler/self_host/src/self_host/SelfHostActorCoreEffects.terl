@@ -173,7 +173,7 @@ append_identity(
 ): List[ActorCallableIdentity] ->
     if {
         identity_present(value, values) -> values;
-        true -> [value | values]
+        _ -> [value | values]
     }.
 
 @pure
@@ -188,7 +188,7 @@ imported_at(
             let identity = edge_callee(edge);
             if {
                 local_identity(identity, functions) -> imported_at(rest, functions, output);
-                true -> imported_at(rest, functions, append_identity(identity, output))
+                _ -> imported_at(rest, functions, append_identity(identity, output))
             }
     }.
 

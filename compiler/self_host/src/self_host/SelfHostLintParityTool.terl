@@ -15,7 +15,7 @@ non_empty_lines(values: List[String]): List[String] ->
         [value | rest] ->
             if {
                 String.trim(value) == "" -> non_empty_lines(rest);
-                true -> [value | non_empty_lines(rest)]
+                _ -> [value | non_empty_lines(rest)]
             }
     }.
 
@@ -31,7 +31,7 @@ length[T](values: List[T], count: Int): Int ->
 next_count(equal: Bool, count: Int): Int ->
     if {
         equal -> count + 1;
-        true -> count
+        _ -> count
     }.
 
 occurrences(target: String, values: List[String], count: Int): Int ->

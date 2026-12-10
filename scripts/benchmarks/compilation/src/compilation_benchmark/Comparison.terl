@@ -29,11 +29,11 @@ sample(
                 directory,
                 if {
                     retain -> "/reuse/";
-                    true -> "/control/"
+                    _ -> "/control/"
                 },
                 if {
                     records -> "records-";
-                    true -> "scalar-"
+                    _ -> "scalar-"
                 },
                 Int.to_string(index),
             ],
@@ -66,7 +66,7 @@ samples(
 ): Bool ->
     if {
         index > repetitions -> true;
-        true -> pair(compiler, directory, count, width, index, false)
+        _ -> pair(compiler, directory, count, width, index, false)
             and pair(compiler, directory, count, width, index, true)
             and samples(compiler, directory, count, width, index + 1, repetitions)
     }.
@@ -82,7 +82,7 @@ pub run(compiler: String, directory: String, count: Int, width: Int, repetitions
             and repetitions rem 2 == 1;
     if {
         not valid or exists(directory) -> false;
-        true -> when {
+        _ -> when {
             Ok(compiler_hash) <- sha256_file(compiler);
             Some(stdlib_hash) <- Evidence.stdlib_digest(Environment.current_directory());
             Ok(_) <- create_all(String.append(directory, "/control"));

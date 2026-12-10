@@ -58,7 +58,7 @@ struct OperationMatch {
 child(root: String, relative: String): String ->
     if {
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 selected_root(): String ->
@@ -128,7 +128,7 @@ parse_manifest_lines(
             let finished =
                 if {
                     header_seen -> diagnostics;
-                    true -> add_diagnostic(diagnostics, String.append(path, ": missing header"))
+                    _ -> add_diagnostic(diagnostics, String.append(path, ": missing header"))
                 };
             ManifestInventory(
                 rows = reverse_manifest_rows(rows),
@@ -141,13 +141,13 @@ parse_manifest_lines(
                 not header_seen -> let next =
                     if {
                         header_holds(String.split(raw, "\t")) -> diagnostics;
-                        true -> add_diagnostic(
+                        _ -> add_diagnostic(
                             diagnostics,
                             line_diagnostic(path, line_number, "invalid header"),
                         )
                     };
                 parse_manifest_lines(rest, path, line_number + 1, true, rows, next);
-                true -> parse_manifest_row(
+                _ -> parse_manifest_row(
                     rest,
                     path,
                     line_number,
@@ -262,7 +262,7 @@ metadata_paths_at(
         [row | rest] ->
             if {
                 contains_string(seen, row.module_name) -> metadata_paths_at(root, rest, seen, paths);
-                true -> let relative = String.append("std/summaries/", metadata_name(row.module_name));
+                _ -> let relative = String.append("std/summaries/", metadata_name(row.module_name));
                 metadata_paths_at(
                     root,
                     rest,
@@ -289,7 +289,7 @@ pub validate(root: String): Bool ->
 validate_inventory(root: String, inventory: ManifestInventory): Bool ->
     if {
         diagnostics_empty(inventory.diagnostics) -> read_metadata(root, inventory.rows);
-        true -> report(inventory.diagnostics)
+        _ -> report(inventory.diagnostics)
     }.
 
 @pure
@@ -558,7 +558,7 @@ append_native_operation(
             operations,
             [String.append(task.module_name, ": function row must be an object") | diagnostics],
         );
-        true -> case task.row.values {
+        _ -> case task.row.values {
             [Some(operation) | [Some(function_name) | []]] ->
                 load_arities(
                     rest,
@@ -614,7 +614,7 @@ validate_manifest_row(
     let d1 =
         if {
             allowed_crate(row.crate_name) -> diagnostics;
-            true -> [String.append(
+            _ -> [String.append(
     row.source,
     String.append(": unsupported Rust crate `", String.append(row.crate_name, "`")),
 ) | diagnostics]
@@ -623,7 +623,7 @@ validate_manifest_row(
     let d2 =
         if {
             duplicates <= 1 -> d1;
-            true -> [String.append(
+            _ -> [String.append(
     row.source,
     String.append(": duplicate operation `", String.append(row.operation, "`")),
 ) | d1]
@@ -634,9 +634,9 @@ validate_manifest_row(
     row.source,
     String.append(": manifest row `", String.append(row.operation, "` is not in source")),
 ) | d2];
-        true -> if {
+        _ -> if {
             row.function_name == found.function_name and row.arity == found.arity -> d2;
-            true -> [String.append(
+            _ -> [String.append(
     row.source,
     String.append(
         String.append(": `", row.operation),
@@ -663,7 +663,7 @@ operation_count_at(
             let next =
                 if {
                     row.module_name == module_name and row.operation == operation -> count + 1;
-                    true -> count
+                    _ -> count
                 };
             operation_count_at(rest, module_name, operation, next)
     }.
@@ -683,7 +683,7 @@ find_native_operation(
                     function_name = candidate.function_name,
                     arity = candidate.arity,
                 );
-                true -> find_native_operation(rest, module_name, operation)
+                _ -> find_native_operation(rest, module_name, operation)
             }
     }.
 
@@ -699,7 +699,7 @@ validate_native_operations(
             let next =
                 if {
                     manifest_has_operation(rows, operation.module_name, operation.operation) -> diagnostics;
-                    true -> [String.append(
+                    _ -> [String.append(
     expected_source(operation.module_name),
     String.append(": missing manifest row for `", String.append(operation.operation, "`")),
 ) | diagnostics]
@@ -802,5 +802,5 @@ pub repository_manifest_matches_compiler_metadata(): Bool ->
 pub main(): Unit ->
     if {
         repository_manifest_matches_compiler_metadata() -> Unit;
-        true -> println("[rust-backed-std-manifest] validation failed")
+        _ -> println("[rust-backed-std-manifest] validation failed")
     }.

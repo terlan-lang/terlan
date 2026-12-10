@@ -80,7 +80,7 @@ compile_provenance_holds(metadata: Json, commands: Json): Bool ->
 ids_are_sorted_unique(symbols: Json, index: Int, count: Int, previous: String): Bool ->
     if {
         index >= count -> true;
-        true -> when {
+        _ -> when {
             Ok(symbol) <- symbols.at(index);
             Ok(id_value) <- symbol.get("id");
             Ok(id) <- id_value.as_string()
@@ -130,7 +130,7 @@ parameters_have_pointer(symbol: Json): Bool ->
 parameter_pointer_at(parameters: Json, index: Int, count: Int): Bool ->
     if {
         index >= count -> false;
-        true -> case parameters.at(index) {
+        _ -> case parameters.at(index) {
             Ok(parameter) ->
                 case parameter.get("ty") {
                     Ok(ty) ->
@@ -165,13 +165,13 @@ symbol_has_fact(symbol: Json, fact: Int): Bool ->
         fact == 5 -> int_field_above(symbol, "overload_candidates", 1);
         fact == 6 -> not string_field_is(symbol, "kind", "record") and bool_field_is(symbol, "noexcept", false);
         fact == 7 -> array_nonempty(symbol, "direct_calls");
-        true -> false
+        _ -> false
     }.
 
 symbols_have_fact(symbols: Json, index: Int, count: Int, fact: Int): Bool ->
     if {
         index >= count -> false;
-        true -> case symbols.at(index) {
+        _ -> case symbols.at(index) {
             Ok(symbol) ->
                 symbol_has_fact(symbol, fact) or symbols_have_fact(symbols, index + 1, count, fact);
             Err(_reason) -> false
@@ -181,7 +181,7 @@ symbols_have_fact(symbols: Json, index: Int, count: Int, fact: Int): Bool ->
 all_required_facts(symbols: Json, count: Int, fact: Int): Bool ->
     if {
         fact > 7 -> true;
-        true -> symbols_have_fact(symbols, 0, count, fact) and all_required_facts(symbols, count, fact + 1)
+        _ -> symbols_have_fact(symbols, 0, count, fact) and all_required_facts(symbols, count, fact + 1)
     }.
 
 symbols_hold(metadata: Json): Bool ->
@@ -279,7 +279,7 @@ include_paths(lines: List[String], collecting: Bool, paths: List[String]): List[
                     Ok(_entries) -> include_paths(rest, true, [candidate | paths]);
                     Err(_reason) -> include_paths(rest, true, paths)
                 };
-                true -> include_paths(rest, collecting, paths)
+                _ -> include_paths(rest, collecting, paths)
             }
     }.
 
@@ -385,7 +385,7 @@ run_extractor(
                 child(fixture, "extractor_fixture.hpp"),
                 child(fixture, "extractor_fixture.cpp"),
             ];
-            true -> [
+            _ -> [
                 "-p",
                 database,
                 "--namespace",
@@ -443,7 +443,7 @@ live_configure(
             ["-S", tool_root(repository), "-B", build, "-DCMAKE_BUILD_TYPE=Release"],
             repository,
         ) -> live_build(repository, build, database, executable, output, exact_output);
-        true -> false
+        _ -> false
     }.
 
 live_build(
@@ -456,7 +456,7 @@ live_build(
 ): Bool ->
     if {
         command_succeeds("cmake", ["--build", build, "--config", "Release"], repository) -> live_write_database(repository, database, executable, output, exact_output);
-        true -> false
+        _ -> false
     }.
 
 live_write_database(
@@ -477,9 +477,9 @@ live_write_database(
                 exact_output,
                 environment.entries,
             );
-            true -> false
+            _ -> false
         };
-        true -> false
+        _ -> false
     }.
 
 live_extract(
@@ -492,7 +492,7 @@ live_extract(
 ): Bool ->
     if {
         run_extractor(repository, executable, database, output, false, environment) -> live_compare(repository, database, executable, output, exact_output, environment);
-        true -> false
+        _ -> false
     }.
 
 live_compare(
@@ -508,7 +508,7 @@ live_compare(
             output,
             child(fixture_root(repository), "expected-metadata.json"),
         ) -> live_extract_exact(repository, database, executable, exact_output, environment);
-        true -> false
+        _ -> false
     }.
 
 live_extract_exact(
@@ -523,7 +523,7 @@ live_extract_exact(
             exact_output,
             child(fixture_root(repository), "expected-metadata.json"),
         );
-        true -> false
+        _ -> false
     }.
 
 @test
@@ -538,7 +538,7 @@ pub live_producer_version_is_the_only_normalized_field(): Bool ->
         Ok(metadata) ->
             if {
                 normalize_live(metadata) -> normalized_fixture_fields_hold(metadata);
-                true -> false
+                _ -> false
             };
         Err(_reason) -> false
     }.

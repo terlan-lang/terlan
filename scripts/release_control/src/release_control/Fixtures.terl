@@ -67,10 +67,10 @@ git_tag(): Bool ->
         arg(3) == "--list" -> show(
             if {
                 mode() == "submit-existing" -> "v0.0.9";
-                true -> ""
+                _ -> ""
             },
         );
-        true -> log("annotate")
+        _ -> log("annotate")
     }.
 
 git_push(): Bool ->
@@ -83,14 +83,14 @@ git_push(): Bool ->
     if {
         not successful -> false;
         mode() == "submit-hosted-failed" or mode() == "submit-waiting" -> true;
-        true -> write("published", "1")
+        _ -> write("published", "1")
     }.
 
 submit_remote(): Bool ->
     let pushed = File.exists("pushed");
     if {
         pushed or mode() == "submit-existing" -> show(String.concat([revision(), "\t", arg(4), "\n", revision(), "\t", arg(5)]));
-        true -> show("")
+        _ -> show("")
     }.
 
 git(): Bool ->
@@ -100,14 +100,14 @@ git(): Bool ->
                 if {
                     mode() == "submit-not-main" -> "side";
                     String.starts_with(mode(), "tag-") -> "";
-                    true -> "main"
+                    _ -> "main"
                 },
             );
         "cat-file" ->
             show(
                 if {
                     mode() == "tag-lightweight" or mode() == "submit-lightweight" -> "commit";
-                    true -> "tag"
+                    _ -> "tag"
                 },
             );
         "fetch" -> true;
@@ -119,7 +119,7 @@ git(): Bool ->
             show(
                 if {
                     mode() == "dirty" or mode() == "tag-dirty" or mode() == "submit-dirty" -> " M source.terl";
-                    true -> ""
+                    _ -> ""
                 },
             );
         "ls-remote" ->
@@ -131,12 +131,12 @@ git(): Bool ->
                 mode() == "submit-moved" -> show("changed tag");
                 String.starts_with(mode(), "submit-") and arg(5) != "" -> submit_remote();
                 String.starts_with(mode(), "tag-") and arg(5) != "" -> show(String.concat([revision(), "\t", arg(4), "\n", revision(), "\t", arg(5)]));
-                true -> show(
+                _ -> show(
                     String.concat(
                         [
                             if {
                                 mode() == "remote-changed" -> "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-                                true -> revision()
+                                _ -> revision()
                             },
                             "\t",
                             arg(4),
@@ -157,7 +157,7 @@ workflow(): Bool ->
         mode() == "missing-delayed" and File.exists(String.append("dispatched-", arg(9))) == false -> json(Json.array());
         mode() == "missing-delayed" and File.exists(String.append("observed-", arg(9))) == false -> let _written = write(String.append("observed-", arg(9)), "1");
         json(Json.array());
-        true -> workflow_row()
+        _ -> workflow_row()
     }.
 
 workflow_row(): Bool ->
@@ -170,7 +170,7 @@ workflow_row(): Bool ->
     let _written =
         if {
             compiler -> write("ticks", Int.to_string(ticks + 1));
-            true -> true
+            _ -> true
         };
     let waiting = compiler and (mode() == "pending" and ticks < 2 or mode() == "timeout" or mode() == "drift");
     let conclusion =
@@ -180,7 +180,7 @@ workflow_row(): Bool ->
                 and (mode() == "failed" or mode() == "failed-missing" or mode() == "tag-failed") -> "failure";
             compiler and mode() == "cancelled" -> "cancelled";
             waiting -> "";
-            true -> "success"
+            _ -> "success"
         };
     json(
         Json.array()
@@ -191,7 +191,7 @@ workflow_row(): Bool ->
                         Json.int(
                             if {
                                 compiler -> 17;
-                                true -> 18
+                                _ -> 18
                             },
                         ),
                     )
@@ -200,7 +200,7 @@ workflow_row(): Bool ->
                         Json.string(
                             if {
                                 mode() == "wrong-revision" -> "stale";
-                                true -> revision()
+                                _ -> revision()
                             },
                         ),
                     )
@@ -214,7 +214,7 @@ workflow_row(): Bool ->
                             if {
                                 arg(9) == "publish.yml" -> "push";
                                 mode() == "push-compiler" and compiler -> "push";
-                                true -> "workflow_dispatch"
+                                _ -> "workflow_dispatch"
                             },
                         ),
                     )
@@ -223,7 +223,7 @@ workflow_row(): Bool ->
                         Json.string(
                             if {
                                 waiting -> "in_progress";
-                                true -> "completed"
+                                _ -> "completed"
                             },
                         ),
                     )
@@ -244,7 +244,7 @@ release_rows(): Json ->
                         Json.string("https://github.com/terlan-lang/terlan/releases/tag/v0.0.9"),
                     ),
             );
-        true -> Json.array()
+        _ -> Json.array()
     }.
 
 artifact_rows(): Json ->
@@ -282,7 +282,7 @@ compiler_jobs(): Json ->
                     Json.string(
                         if {
                             skipped -> "skipped";
-                            true -> "success"
+                            _ -> "success"
                         },
                     ),
                 ),
@@ -295,7 +295,7 @@ workflow_details(): Json ->
             "jobs",
             if {
                 arg(4) == "17" -> compiler_jobs();
-                true -> Json.array()
+                _ -> Json.array()
             },
         ).
 
@@ -304,7 +304,7 @@ dispatch_operation(workflow: String): String ->
         "dispatch ",
         if {
             workflow == "release.yml" -> "release.yml compiler_run_id=17";
-            true -> workflow
+            _ -> workflow
         },
     ).
 
@@ -314,7 +314,7 @@ api(path: String): Bool ->
     if {
         artifact_request == true -> json(artifact_rows());
         release_request == true -> json(release_rows());
-        true -> false
+        _ -> false
     }.
 
 github(): Bool ->
@@ -332,7 +332,7 @@ github(): Bool ->
             if {
                 mode() == "api-failed" -> false;
                 mode() == "api-transient" and not File.exists("api-recovered") -> write("api-recovered", "1") and false;
-                true -> api(path)
+                _ -> api(path)
             };
         _ -> false
     }.
@@ -349,14 +349,14 @@ pub entry(): Bool ->
                 and if {
     mode() == "drift" -> write("drifted", "1");
     mode() == "submit-waiting" -> write("published", "1");
-    true -> true
+    _ -> true
 };
         "make" ->
             log(arg(3))
                 and if {
     mode() == "prepare-failed" -> false;
     arg(3) == "publish-upload" or arg(3) == "publish-tag" -> write("published", "1");
-    true -> arg(3) == "publish-prepare"
+    _ -> arg(3) == "publish-prepare"
 };
         _ -> false
     }.

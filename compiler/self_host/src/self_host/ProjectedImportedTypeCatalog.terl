@@ -48,7 +48,7 @@ qualified_names(module_name: String, symbol_name: String): List[String] ->
             String.concat([symbol_name, ".", symbol_name]),
             String.concat([module_name, ".", symbol_name]),
         ];
-        true -> [
+        _ -> [
             symbol_name,
             String.concat([module_alias(module_name), ".", symbol_name]),
             String.concat([module_name, ".", symbol_name]),
@@ -59,14 +59,14 @@ qualified_names(module_name: String, symbol_name: String): List[String] ->
 selected_names(imported: ImportSyntax, symbol: ExportedSymbol): List[String] ->
     if {
         selected_item(symbol.name, imported.items) -> qualified_names(imported.module_name, symbol.name);
-        true -> List[String]()
+        _ -> List[String]()
     }.
 
 @pure
 exact_module_names(imported: ImportSyntax, symbol: ExportedSymbol): List[String] ->
     if {
         imported.is_selected -> selected_names(imported, symbol);
-        true -> qualified_names(imported.module_name, symbol.name)
+        _ -> qualified_names(imported.module_name, symbol.name)
     }.
 
 @pure
@@ -77,7 +77,7 @@ direct_symbol_names(
 ): List[String] ->
     if {
         imported.module_name == String.concat([module_name, ".", symbol.name]) -> [symbol.name];
-        true -> List[String]()
+        _ -> List[String]()
     }.
 
 @pure
@@ -87,7 +87,7 @@ selected_submodule_at(module_name: String, parent: String, values: List[ImportIt
         [value | rest] ->
             if {
                 module_name == String.concat([parent, ".", value.name]) -> true;
-                true -> selected_submodule_at(module_name, parent, rest)
+                _ -> selected_submodule_at(module_name, parent, rest)
             }
     }.
 
@@ -105,7 +105,7 @@ names_for_import(
         not imported.valid or not is_type_symbol(symbol) -> List[String]();
         imported.module_name == module_name -> exact_module_names(imported, symbol);
         selected_submodule(module_name, imported) -> qualified_names(module_name, symbol.name);
-        true -> direct_symbol_names(imported, module_name, symbol)
+        _ -> direct_symbol_names(imported, module_name, symbol)
     }.
 
 @pure
@@ -189,7 +189,7 @@ symbol_import_bindings(
         [value | rest] ->
             if {
                 not is_type_symbol(value) -> symbol_import_bindings(imported, module_name, rest);
-                true -> append_bindings(
+                _ -> append_bindings(
                     bindings_for_names(
                         names_for_import(imported, module_name, value),
                         String.concat([module_name, ".", value.name]),

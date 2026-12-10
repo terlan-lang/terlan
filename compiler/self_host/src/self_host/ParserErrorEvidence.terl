@@ -30,31 +30,31 @@ constructor NormalizedError {
 class_unterminated(value: ParseErrorClass): String ->
     if {
         value == UnterminatedDeclaration -> "unterminated-declaration";
-        true -> "lexical"
+        _ -> "lexical"
     }.
 
 class_lexical(value: ParseErrorClass): String ->
     if {
         value == LexicalParseError -> "lexical";
-        true -> class_unterminated(value)
+        _ -> class_unterminated(value)
     }.
 
 class_source_before(value: ParseErrorClass): String ->
     if {
         value == SourceBeforeModuleDeclaration -> "source-before-module";
-        true -> class_lexical(value)
+        _ -> class_lexical(value)
     }.
 
 class_invalid_module(value: ParseErrorClass): String ->
     if {
         value == InvalidModuleDeclaration -> "invalid-module";
-        true -> class_source_before(value)
+        _ -> class_source_before(value)
     }.
 
 class_name(value: ParseErrorClass): String ->
     if {
         value == MissingModuleDeclaration -> "missing-module";
-        true -> class_invalid_module(value)
+        _ -> class_invalid_module(value)
     }.
 
 first_body_error(values: List[ProjectedBody]): Option[NormalizedError] ->
@@ -69,7 +69,7 @@ first_body_error(values: List[ProjectedBody]): Option[NormalizedError] ->
                         end_byte = value.span.end_byte,
                     ),
                 );
-                true -> first_body_error(rest)
+                _ -> first_body_error(rest)
             }
     }.
 
@@ -91,7 +91,7 @@ first_pattern_error(values: List[ProjectedCallableSignature]): Option[Normalized
                         end_byte = value.span.end_byte,
                     ),
                 );
-                true -> first_pattern_error(rest)
+                _ -> first_pattern_error(rest)
             }
     }.
 
@@ -107,7 +107,7 @@ first_callable_error(values: List[ProjectedCallableSignature]): Option[Normalize
                         end_byte = value.span.end_byte,
                     ),
                 );
-                true -> first_callable_error(rest)
+                _ -> first_callable_error(rest)
             }
     }.
 
@@ -123,7 +123,7 @@ first_type_error(values: List[ProjectedTypeDeclarationTree]): Option[NormalizedE
                         end_byte = value.span.end_byte,
                     ),
                 );
-                true -> first_type_error(rest)
+                _ -> first_type_error(rest)
             }
     }.
 
@@ -169,7 +169,7 @@ group_depth(text: String, depth: Int): Int ->
     if {
         text == "(" or text == "[" or text == "{" -> depth + 1;
         text == ")" or text == "]" or text == "}" -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 has_unclosed_group_at(tokens: List[CanonicalToken], depth: Int): Bool ->
@@ -196,7 +196,7 @@ surface_first_error(
                 end_byte = value.span.end_byte,
             ),
         );
-        true -> Some(
+        _ -> Some(
             NormalizedError(
                 class_name = class_name(value.class),
                 start_byte = value.span.start_byte,
@@ -221,7 +221,7 @@ surface_fallback_error(
                 ),
             ),
         );
-        true -> projected_error(source, tokens)
+        _ -> projected_error(source, tokens)
     }.
 
 surface_error(

@@ -30,7 +30,7 @@ invalid_clause(): ClauseParts ->
 clause_parts(value: ProjectedExpressionNode): ClauseParts ->
     if {
         value.kind != "clause" or value.text == "where" -> invalid_clause();
-        true -> case value.children {
+        _ -> case value.children {
             [pattern, body] -> ClauseParts(true, pattern, body);
             _ -> invalid_clause()
         }
@@ -43,7 +43,7 @@ token_at(values: List[ToolingToken], start_byte: Int): Option[ToolingToken] ->
             if {
                 value.start_byte == start_byte -> Some(value);
                 value.start_byte > start_byte -> None;
-                true -> token_at(rest, start_byte)
+                _ -> token_at(rest, start_byte)
             }
     }.
 
@@ -60,7 +60,7 @@ pattern_names(value: ProjectedExpressionNode, tokens: List[ToolingToken]): List[
                 [value.text];
             _ -> []
         };
-        true -> pattern_names_at(value.children, tokens)
+        _ -> pattern_names_at(value.children, tokens)
     }.
 
 pattern_names_at(
@@ -121,7 +121,7 @@ nested_case_repeats(
 ): Bool ->
     if {
         value.kind != "case" -> false;
-        true -> case value.children {
+        _ -> case value.children {
             [_subject, first, second] ->
                 nested_clause_repeats(first, fallback, tokens)
                     or nested_clause_repeats(second, fallback, tokens);
@@ -135,7 +135,7 @@ nested_case_repeats(
 pub candidate(value: ProjectedExpressionNode, tokens: List[ToolingToken]): Bool ->
     if {
         value.kind != "case" -> false;
-        true -> case value.children {
+        _ -> case value.children {
             [_subject, first, second] ->
                 let first_parts = clause_parts(first);
                 let second_parts = clause_parts(second);
@@ -153,7 +153,7 @@ node_facts(
 ): List[GroupedBindingCandidate] ->
     if {
         candidate(value, tokens) -> [GroupedBindingCandidate(value.start_byte, 2, 2, true, true, false)];
-        true -> nodes_facts(value.children, tokens)
+        _ -> nodes_facts(value.children, tokens)
     }.
 
 nodes_facts(
@@ -185,7 +185,7 @@ body_facts(
 pub facts(value: ToolingDocument): List[GroupedBindingCandidate] ->
     if {
         value.valid and value.frontend.bodies.valid -> body_facts(value.frontend.bodies.values, value.tokens);
-        true -> []
+        _ -> []
     }.
 
 /**

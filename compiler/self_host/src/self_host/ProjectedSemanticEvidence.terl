@@ -227,7 +227,7 @@ matching_signature(
                 signature.name == value.name
                     and parameter_count(signature.parameters) == value.arity
                     and signature.name_start_byte == value.byte_offset -> Some(signature);
-                true -> matching_signature(value, rest)
+                _ -> matching_signature(value, rest)
             }
     }.
 

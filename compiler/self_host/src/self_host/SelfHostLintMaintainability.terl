@@ -38,7 +38,7 @@ path_has_test_component(parts: List[String]): Bool ->
     case parts {
         [] -> false;
         [part | rest] ->
-            if { part == "test" or part == "tests" -> true; true -> path_has_test_component(rest) }
+            if { part == "test" or part == "tests" -> true; _ -> path_has_test_component(rest) }
     }.
 
 last(values: List[String], value: String): String ->
@@ -67,7 +67,7 @@ name_start_at(line: String, offset: Int): Int ->
     if {
         offset < 0 -> 0;
         ascii_name_byte(String.utf8_byte_at(line, offset)) -> name_start_at(line, offset - 1);
-        true -> offset + 1
+        _ -> offset + 1
     }.
 
 call_name(line: String, open_paren: Int): String ->
@@ -75,7 +75,7 @@ call_name(line: String, open_paren: Int): String ->
     let end = String.byte_size(prefix);
     if {
         end <= 0 -> "";
-        true ->
+        _ ->
             let start = name_start_at(prefix, end - 1);
             String.utf8_slice(prefix, start, end - start)
     }.
@@ -83,7 +83,7 @@ call_name(line: String, open_paren: Int): String ->
 unstructured_debug(name: String): Bool ->
     if {
         String.starts_with(name, "Logger.") or String.starts_with(name, "Log.") -> false;
-        true ->
+        _ ->
             let final_name = last(String.split(name, "."), "");
             final_name == "debug"
                 or final_name == "dbg"
@@ -117,9 +117,9 @@ debug_column_at(
                     String.byte_size(String.trim_end(String.utf8_slice(line, 0, offset)))
                         - String.byte_size(name)
                         + 1;
-                true -> debug_column_at(line, offset + 1, false, false)
+                _ -> debug_column_at(line, offset + 1, false, false)
             };
-        true -> debug_column_at(line, offset + 1, false, false)
+        _ -> debug_column_at(line, offset + 1, false, false)
     }.
 
 debug_at(
@@ -134,7 +134,7 @@ debug_at(
             let column = debug_column_at(line, 0, false, false);
             if {
                 column < 0 -> remaining;
-                true -> [MaintainabilityDiagnostic(
+                _ -> [MaintainabilityDiagnostic(
                     path,
                     line_number,
                     column,
@@ -152,7 +152,7 @@ debug_at(
 pub debug_calls(path: String, source: String): List[MaintainabilityDiagnostic] ->
     if {
         test_source_path(path) -> [];
-        true -> debug_at(String.split(source, "\n"), path, 1)
+        _ -> debug_at(String.split(source, "\n"), path, 1)
     }.
 
 sql_at(
@@ -185,7 +185,7 @@ sql_at(
                     "embedded SQL lines must be wrapped to at most 100 columns",
                     false,
                 ) | remaining];
-                true -> remaining
+                _ -> remaining
             }
     }.
 

@@ -68,7 +68,7 @@ requirements(
                 message = "Requirement selection exhausted its checked-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ ->
@@ -100,7 +100,7 @@ requirements(
     ),
     maximum,
 ));
-            true -> requirements(
+            _ -> requirements(
                 selection,
                 rows,
                 index + 1,
@@ -136,11 +136,11 @@ contracts(selection: Selection, maximum: Int): Result[Selected, Failure] ->
             Ok(contract) -> contract;
             _ -> Json.null()
         };
-        true -> payload
+        _ -> payload
     };
 if {
     evidence.is_null() -> Ok(empty);
-    true -> Ok(
+    _ -> Ok(
         Selected(
             rows = Json.array().push(definition_value(selection, kind + "_definition", evidence)),
             work_used = selection.work_used,
@@ -165,7 +165,7 @@ if {
             Selected(rows = Json.array(), work_used = selection.work_used, truncated = truncated),
             maximum,
         );
-        true -> Ok(empty)
+        _ -> Ok(empty)
     }.
 
 relations(
@@ -183,7 +183,7 @@ relations(
                 message = "Relation selection exhausted its checked-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ ->
@@ -215,7 +215,7 @@ pub select(selection: Selection, maximum: Int): Result[Selected, Failure] ->
             Err(reason) -> Err(reason)
         };
         Ok(Selected(rows = origins.rows, work_used = origins.work_used, truncated = false));
-        true -> select_declaration(selection, maximum)
+        _ -> select_declaration(selection, maximum)
     }.
 
 select_declaration(selection: Selection, maximum: Int): Result[Selected, Failure] ->

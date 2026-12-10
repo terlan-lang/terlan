@@ -20,7 +20,7 @@ non_empty_paths(values: List[String]): List[String] ->
         [value | rest] ->
             if {
                 String.trim(value) == "" -> non_empty_paths(rest);
-                true -> [String.trim(value) | non_empty_paths(rest)]
+                _ -> [String.trim(value) | non_empty_paths(rest)]
             }
     }.
 
@@ -126,7 +126,7 @@ write_actor_compilation(
 ): Bool ->
     if {
         not List.is_empty(compilation.diagnostics) -> write_backend_diagnostics(diagnostics_output, diagnostics_text(compilation.diagnostics));
-        true -> write_actor_artifacts(
+        _ -> write_actor_artifacts(
             compilation,
             core_output,
             variant_output,
@@ -155,7 +155,7 @@ write_actor_source(
             diagnostics_output,
             String.concat(["projected frontend rejected actor backend source: ", frontend.message]),
         );
-        true -> write_actor_compilation(
+        _ -> write_actor_compilation(
             ProjectedBackendCompile.compile_actor_with_evidence(
                 frontend,
                 interfaces,
@@ -189,7 +189,7 @@ pub write_actor_backend(
     let interfaces = ProjectedInterfaceCatalog.load(interface_manifest);
     if {
         not interfaces.valid -> write_failure(diagnostics_output, interfaces.message);
-        true -> case read_actor_profiles(actor_profile_manifest) {
+        _ -> case read_actor_profiles(actor_profile_manifest) {
             Err(reason) -> write_failure(diagnostics_output, reason);
             Ok(profiles) ->
                 case read_actor_evidence(actor_dynamic_evidence_manifest) {
@@ -230,7 +230,7 @@ run_actor_lines(
             let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") -> run_actor_lines(rest, interfaces, profiles, function_evidence);
-                true -> case String.split(normalized, "\t") {
+                _ -> case String.split(normalized, "\t") {
                     [source_path, core_output, variant_output, actor_output, diagnostics_output, completion_marker] ->
                         let _removed = File.delete(completion_marker);
                         let completed =
@@ -287,7 +287,7 @@ pub write_actor_backends(
     let interfaces = ProjectedInterfaceCatalog.load(interface_manifest);
     if {
         not interfaces.valid -> false;
-        true -> run_actor_manifest(
+        _ -> run_actor_manifest(
             interfaces.interfaces,
             actor_profile_manifest,
             actor_dynamic_evidence_manifest,

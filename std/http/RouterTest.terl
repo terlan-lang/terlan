@@ -30,13 +30,13 @@ pub should_not_run(_request: Request): MiddlewareResult ->
 pub inner_response(_request: Request, response: Response): Response ->
     if {
         response == Response.text("start") -> Response.text("middle");
-        true -> Response.text("wrong")
+        _ -> Response.text("wrong")
     }.
 
 pub outer_response(_request: Request, response: Response): Response ->
     if {
         response == Response.text("middle") -> Response.text("done");
-        true -> Response.text("wrong")
+        _ -> Response.text("wrong")
     }.
 
 @compiler.native {std.test.fixture.http_request}

@@ -51,7 +51,7 @@ report(message: String): Bool ->
 print_nonempty(message: String): Bool ->
     if {
         message == "" -> true;
-        true -> let _reported = eprintln(message);
+        _ -> let _reported = eprintln(message);
         true
     }.
 
@@ -70,7 +70,7 @@ diagnostics_empty(path: String): Bool ->
         Ok(value) ->
             if {
                 value == "" -> true;
-                true -> report(value)
+                _ -> report(value)
             }
     }.
 
@@ -83,7 +83,7 @@ output_succeeded(job: BackendWorkerJob, value: Output): Bool ->
         value.status != 0 -> report(String.concat([job.identity, ": backend worker exited unsuccessfully"]));
         not artifact -> report(String.concat([job.identity, ": backend worker did not publish its artifact"]));
         not diagnostics -> false;
-        true -> stdout_reported and stderr_reported
+        _ -> stdout_reported and stderr_reported
     }.
 
 completion_succeeded(job: BackendWorkerJob, value: BatchCompletion): Bool ->
@@ -109,7 +109,7 @@ jobs_succeeded(values: List[BackendWorkerJob]): Bool ->
             let artifact =
                 if {
                     artifact_present(value.output) -> true;
-                    true -> report(
+                    _ -> report(
                         String.concat(
                             [value.identity, ": backend worker did not publish its artifact"],
                         ),
@@ -126,7 +126,7 @@ batch_output_succeeded(jobs: List[BackendWorkerJob], value: Output): Bool ->
     let outputs_present = jobs_succeeded(jobs);
     if {
         value.status != 0 -> report("backend worker shard exited unsuccessfully");
-        true -> stdout_reported and stderr_reported and outputs_present
+        _ -> stdout_reported and stderr_reported and outputs_present
     }.
 
 batch_completion_succeeded(jobs: List[BackendWorkerJob], value: BatchCompletion): Bool ->
@@ -189,7 +189,7 @@ pub run(
 ): Bool ->
     if {
         not catalog.valid -> report(catalog.message);
-        true -> case SelfHostParallelBackendDriver.plan(values, worker_limit) {
+        _ -> case SelfHostParallelBackendDriver.plan(values, worker_limit) {
             Err(reason) -> report(reason);
             Ok(_) ->
                 let batches = SelfHostProcessBatchPlan.shards(values, worker_limit);

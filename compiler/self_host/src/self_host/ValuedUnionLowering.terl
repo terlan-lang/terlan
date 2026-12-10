@@ -16,14 +16,14 @@ strip_terminal_dot(source: String): String ->
     let value = String.trim(source);
     if {
         String.ends_with(value, ".") -> String.trim(value.utf8_slice(0, value.byte_size() - 1));
-        true -> value
+        _ -> value
     }.
 
 @pure
 arm_value(normalized: String, assignment: Int): ExpressionParse ->
     if {
         assignment < 0 -> ExpressionParser.parse("");
-        true -> ExpressionParser.parse(
+        _ -> ExpressionParser.parse(
             String.trim(
                 normalized.utf8_slice(assignment + 1, normalized.byte_size() - assignment - 1),
             ),
@@ -34,21 +34,21 @@ arm_value(normalized: String, assignment: Int): ExpressionParse ->
 arm_name(normalized: String, assignment: Int): String ->
     if {
         assignment < 0 -> "";
-        true -> String.trim(normalized.utf8_slice(0, assignment))
+        _ -> String.trim(normalized.utf8_slice(0, assignment))
     }.
 
 @pure
 arm_message_after_assignment(value_valid: Bool, value_message: String): String ->
     if {
         not value_valid -> value_message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 arm_message(assignment: Int, value_valid: Bool, value_message: String): String ->
     if {
         assignment < 0 -> "valued-union arm is missing its value";
-        true -> arm_message_after_assignment(value_valid, value_message)
+        _ -> arm_message_after_assignment(value_valid, value_message)
     }.
 
 @pure
@@ -85,7 +85,7 @@ first_error(values: List[ValuedUnionArmSyntax]): String ->
         [value | rest] ->
             if {
                 value.valid -> first_error(rest);
-                true -> value.message
+                _ -> value.message
             }
     }.
 
@@ -93,7 +93,7 @@ first_error(values: List[ValuedUnionArmSyntax]): String ->
 union_base(source: DeclarationSyntax, colon: Int, assignment: Int, supported: Bool): TypeParse ->
     if {
         supported -> TypeParser.parse(String.trim(source.body.utf8_slice(colon + 1, assignment - colon - 1)));
-        true -> TypeParser.parse("")
+        _ -> TypeParser.parse("")
     }.
 
 @pure
@@ -102,21 +102,21 @@ union_arm_text(source: DeclarationSyntax, assignment: Int, supported: Bool): Str
         supported -> strip_terminal_dot(
             source.body.utf8_slice(assignment + 1, source.body.byte_size() - assignment - 1),
         );
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 union_arms(arm_text: String, supported: Bool): List[ValuedUnionArmSyntax] ->
     if {
         supported -> lower_arms(Delimited.split_top_level(arm_text, 124));
-        true -> List[ValuedUnionArmSyntax]()
+        _ -> List[ValuedUnionArmSyntax]()
     }.
 
 @pure
 union_message_after_base(arms: List[ValuedUnionArmSyntax]): String ->
     if {
         not arms_valid(arms) -> first_error(arms);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -127,7 +127,7 @@ union_message_after_supported(
 ): String ->
     if {
         not base_valid -> base_message;
-        true -> union_message_after_base(arms)
+        _ -> union_message_after_base(arms)
     }.
 
 @pure
@@ -139,7 +139,7 @@ union_message(
 ): String ->
     if {
         not supported -> "declaration is not a valued union";
-        true -> union_message_after_supported(base_valid, base_message, arms)
+        _ -> union_message_after_supported(base_valid, base_message, arms)
     }.
 
 @pure

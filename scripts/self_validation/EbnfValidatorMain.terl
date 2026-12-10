@@ -47,7 +47,7 @@ join(parent: String, child: String): String ->
     if {
         parent == "." -> child;
         String.ends_with(parent, "/") -> String.append(parent, child);
-        true -> String.append(parent, String.append("/", child))
+        _ -> String.append(parent, String.append("/", child))
     }.
 
 options(): Options ->
@@ -61,7 +61,7 @@ options(): Options ->
         );
         count == 1 -> one_argument_options();
         count == 2 -> two_argument_options();
-        true -> invalid_options()
+        _ -> invalid_options()
     }.
 
 one_argument_options(): Options ->
@@ -82,7 +82,7 @@ one_argument_options(): Options ->
                     path = "docs/grammar/TERLAN_SYNTAX_SPEC.ebnf",
                 );
                 String.starts_with(value, "--") -> invalid_options();
-                true -> Options(valid = true, self_test = false, strict = true, path = value)
+                _ -> Options(valid = true, self_test = false, strict = true, path = value)
             };
         None -> invalid_options()
     }.
@@ -97,7 +97,7 @@ two_argument_options(): Options ->
     if {
         mode == "--strict" -> Options(valid = true, self_test = false, strict = true, path = path);
         mode == "--no-strict" -> Options(valid = true, self_test = false, strict = false, path = path);
-        true -> invalid_options()
+        _ -> invalid_options()
     }.
 
 invalid_options(): Options ->
@@ -112,7 +112,7 @@ command(
     let arguments =
         if {
             strict -> ["syntax-contract", "--validate", path];
-            true -> ["syntax-contract", "--validate", path, "--no-strict"]
+            _ -> ["syntax-contract", "--validate", path, "--no-strict"]
         };
     Process.with_output_limit_bytes(
         Process.with_timeout_ms(
@@ -171,7 +171,7 @@ report_summary(source: String): Option[ReportSummary] ->
     };
     if {
         schema != "terlan.ebnf-validation.v1" -> None;
-        true -> Some(
+        _ -> Some(
             ReportSummary(
                 valid = undefined_count == 0 and unreachable_count == 0 and strict_count == 0,
                 definitions = definitions,
@@ -197,7 +197,7 @@ canonical_summary_matches(repository: String, path: String, definitions: Int): B
     if {
         path != "docs/grammar/TERLAN_SYNTAX_SPEC.ebnf"
             and path != join(repository, "docs/grammar/TERLAN_SYNTAX_SPEC.ebnf") -> true;
-        true -> case read_text(
+        _ -> case read_text(
             join(
                 repository,
                 "docs/grammar/fixtures/contract/terlan_syntax_spec_contract_summary.json",
@@ -206,7 +206,7 @@ canonical_summary_matches(repository: String, path: String, definitions: Int): B
             Ok(source) ->
                 if {
                     summary_fixture_matches(definitions, source) -> true;
-                    true -> failure(
+                    _ -> failure(
                         "canonical grammar summary is stale or malformed; review its rule_count alongside the EBNF change",
                     )
                 };
@@ -221,7 +221,7 @@ render_count(label: String, count: Int): Unit ->
 render_findings(report: Json, field: String, heading: String, index: Int, count: Int): Bool ->
     if {
         index >= count -> true;
-        true -> when {
+        _ -> when {
             Some(findings) <- json_member(report, field);
             Ok(finding) <- findings.at(index);
             Some(line) <- json_int(finding, "line");
@@ -232,7 +232,7 @@ render_findings(report: Json, field: String, heading: String, index: Int, count:
         (let prefix =
     if {
         index == 0 -> String.append("\n", String.append(heading, ":\n"));
-        true -> ""
+        _ -> ""
     };
 let _printed =
     println(
@@ -257,7 +257,7 @@ render_report(path: String, strict: Bool, source: String, summary: ReportSummary
             let _strict =
                 if {
                     strict -> render_count("  strict EBNF findings: ", summary.strict_count);
-                    true -> Unit
+                    _ -> Unit
                 };
             render_findings(
     report,
@@ -300,7 +300,7 @@ validate(repository: String, compiler_path: String, path: String, strict: Bool):
                         not rendered -> failure("compiler emitted a malformed EBNF report");
                         output.status == 0 and summary.valid -> canonical_summary_matches(repository, path, summary.definitions);
                         output.status == 1 and not summary.valid -> false;
-                        true -> failure("compiler status disagrees with its EBNF report")
+                        _ -> failure("compiler status disagrees with its EBNF report")
                     };
                 None ->
                     failure(
@@ -348,7 +348,7 @@ self_test(repository: String, compiler_path: String): Bool ->
             let result =
                 if {
                     not write_fixtures(directory) -> false;
-                    true -> when {
+                    _ -> when {
                         Some(valid) <-
                             validation_output(
                                 repository,
@@ -404,7 +404,7 @@ self_test(repository: String, compiler_path: String): Bool ->
             if {
                 result -> let _printed = println("Terlan EBNF validator self-test passed");
                 true;
-                true -> failure("self-test cases did not produce the expected reports")
+                _ -> failure("self-test cases did not produce the expected reports")
             };
         Err(reason) ->
             failure(String.append("could not create self-test directory: ", reason.message))
@@ -420,5 +420,5 @@ pub run(): Bool ->
     if {
         not selected.valid -> failure("usage: EbnfValidator.terls [--strict|--no-strict] [path] | --self-test");
         selected.self_test -> self_test(repository, compiler(repository));
-        true -> validate(repository, compiler(repository), selected.path, selected.strict)
+        _ -> validate(repository, compiler(repository), selected.path, selected.strict)
     }.

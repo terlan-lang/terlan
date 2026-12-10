@@ -48,7 +48,7 @@ scan(
                     "This exact lexical binding has no checked type observation. Types are not inferred from source text or a matching name.",
                 ),
             );
-            true -> Ok(
+            _ -> Ok(
                 Selected(
                     rows = Json.array().push(selected),
                     code = "",
@@ -63,7 +63,7 @@ scan(
                 message = "Binding type selection exhausted its compiler-record inspection budget.",
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index);
             Ok(binding) <- row.get("binding")
         } else {
@@ -78,7 +78,7 @@ scan(
         if {
             EntityLookup.text(row, "module") != EntityLookup.module_name(selection.artifact)
                 or Json.to_string(binding) != Json.to_string(selection.record) -> scan(selection, rows, index + 1, count, selected, conflict, used + 1, maximum);
-            true -> when {
+            _ -> when {
                 true <- EntityLookup.text(row, "model") == "checked-binding-type.v1";
                 true <- EntityLookup.text(row, "type_encoding") == "terlan.typecheck.type.v1";
                 true <- EntityLookup.text(row, "scope") == "checked_binding_definition";
@@ -150,5 +150,5 @@ if {
             "The compiler capture reached its bound. Missing or conflicting observations may have been omitted, so no inferred type is claimed.",
         ),
     );
-    true -> scan(selection, rows, 0, count, Json.null(), false, used + 1, maximum)
+    _ -> scan(selection, rows, 0, count, Json.null(), false, used + 1, maximum)
 })).

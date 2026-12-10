@@ -417,7 +417,7 @@ pub (value: Float) signum(): Float ->
     if {
         value < 0.0 -> -1.0;
         value > 0.0 -> 1.0;
-        true -> 0.0
+        _ -> 0.0
     }.
 
 /**

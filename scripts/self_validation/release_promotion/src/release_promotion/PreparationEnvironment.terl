@@ -41,7 +41,7 @@ append_missing(keys: List[String], controls: List[String]): List[String] ->
             append_missing(
                 if {
                     contains(keys, key) -> keys;
-                    true -> List.concat(keys, [key])
+                    _ -> List.concat(keys, [key])
                 },
                 rest,
             )

@@ -36,7 +36,7 @@ diagnostic_offset(
         offset >= String.byte_size(source) -> offset;
         line == target_line and column >= target_column -> offset;
         String.utf8_byte_at(source, offset) == 10 -> diagnostic_offset(source, target_line, target_column, offset + 1, line + 1, 1);
-        true -> diagnostic_offset(source, target_line, target_column, offset + 1, line, column + 1)
+        _ -> diagnostic_offset(source, target_line, target_column, offset + 1, line, column + 1)
     }.
 
 from_semicolon(
@@ -158,7 +158,7 @@ readability_rule(
         [value | rest] ->
             if {
                 value.rule_id == rule_id -> [value | readability_rule(rest, rule_id)];
-                true -> readability_rule(rest, rule_id)
+                _ -> readability_rule(rest, rule_id)
             }
     }.
 
@@ -277,7 +277,7 @@ pub lint(path: String, source: String): LintReport ->
     let document = SelfHostToolingDocument.build(source);
     if {
         not document.valid -> LintReport(false, [], document.message);
-        true -> let lambda = SelfHostLintLambdaProjection.diagnostics(path, document);
+        _ -> let lambda = SelfHostLintLambdaProjection.diagnostics(path, document);
         let readability_source = SelfHostLintReadabilitySource.diagnostics(path, source);
         LintReport(
             true,

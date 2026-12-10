@@ -22,7 +22,7 @@ run(program: String, arguments: List[String]): Option[String] ->
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output.stdout);
-                true -> let printed = eprintln(program + " failed:\n" + output.stdout + output.stderr);
+                _ -> let printed = eprintln(program + " failed:\n" + output.stdout + output.stderr);
                 None
             };
         Err(error) ->
@@ -73,7 +73,7 @@ when {
 };
 if {
     not ReleasePackage.native_metadata_valid(metadata, ReleasePlatform.target_triple(platform)) -> false;
-    true -> let manifest =
+    _ -> let manifest =
         Json.object()
             .put("schema", Json.string("terlan.release-artifact.v1"))
             .put("target_triple", Json.string(ReleasePlatform.target_triple(platform)))

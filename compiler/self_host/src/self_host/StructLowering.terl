@@ -34,7 +34,7 @@ trimmed_nonempty(values: List[String]): List[String] ->
             let normalized = String.trim(value);
             if {
                 normalized == "" -> trimmed_nonempty(rest);
-                true -> [normalized | trimmed_nonempty(rest)]
+                _ -> [normalized | trimmed_nonempty(rest)]
             }
     }.
 
@@ -42,7 +42,7 @@ trimmed_nonempty(values: List[String]): List[String] ->
 included_types(source: DeclarationSyntax, open: Int): List[String] ->
     if {
         open < 0 -> List[String]();
-        true -> let header = String.trim(source.body.utf8_slice(0, open));
+        _ -> let header = String.trim(source.body.utf8_slice(0, open));
         case String.split(header, " includes ") {
             [_only] -> List[String]();
             [_prefix | names] ->
@@ -55,7 +55,7 @@ included_types(source: DeclarationSyntax, open: Int): List[String] ->
 struct_type_parameters(source: DeclarationSyntax, open: Int): List[String] ->
     if {
         open < 0 -> List[String]();
-        true -> let header = String.trim(source.body.utf8_slice(0, open));
+        _ -> let header = String.trim(source.body.utf8_slice(0, open));
         when {
             [_prefix, tail] <- String.split(header, "[");
             [parameters | _rest] <- String.split(tail, "]")
@@ -70,28 +70,28 @@ field_name(source: String, colon: Int): String ->
     let name = String.trim(source.utf8_slice(0, colon));
     if {
         String.starts_with(name, "#") -> String.trim(name.utf8_slice(1, name.byte_size() - 1));
-        true -> name
+        _ -> name
     }.
 
 @pure
 field_type_end(normalized: String, assignment: Int): Int ->
     if {
         assignment < 0 -> normalized.byte_size();
-        true -> assignment
+        _ -> assignment
     }.
 
 @pure
 field_annotation(normalized: String, colon: Int, type_end: Int): TypeParse ->
     if {
         colon < 0 -> TypeParser.parse("");
-        true -> TypeParser.parse(String.trim(normalized.utf8_slice(colon + 1, type_end - colon - 1)))
+        _ -> TypeParser.parse(String.trim(normalized.utf8_slice(colon + 1, type_end - colon - 1)))
     }.
 
 @pure
 field_default(normalized: String, assignment: Int): ExpressionParse ->
     if {
         assignment < 0 -> ExpressionParser.parse("");
-        true -> ExpressionParser.parse(
+        _ -> ExpressionParser.parse(
             String.trim(
                 normalized.utf8_slice(assignment + 1, normalized.byte_size() - assignment - 1),
             ),
@@ -102,7 +102,7 @@ field_default(normalized: String, assignment: Int): ExpressionParse ->
 field_name_or_empty(normalized: String, colon: Int): String ->
     if {
         colon < 0 -> "";
-        true -> field_name(normalized, colon)
+        _ -> field_name(normalized, colon)
     }.
 
 @pure
@@ -113,7 +113,7 @@ field_message_after_annotation(
 ): String ->
     if {
         assignment >= 0 and not default_valid -> default_message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -126,7 +126,7 @@ field_message_after_colon(
 ): String ->
     if {
         not annotation_valid -> annotation_message;
-        true -> field_message_after_annotation(assignment, default_valid, default_message)
+        _ -> field_message_after_annotation(assignment, default_valid, default_message)
     }.
 
 @pure
@@ -140,7 +140,7 @@ field_message(
 ): String ->
     if {
         colon < 0 -> "struct field is missing its type annotation";
-        true -> field_message_after_colon(
+        _ -> field_message_after_colon(
             annotation_valid,
             annotation_message,
             assignment,
@@ -196,7 +196,7 @@ pub first_error(values: List[StructFieldSyntax]): String ->
         [value | rest] ->
             if {
                 value.valid -> first_error(rest);
-                true -> value.message
+                _ -> value.message
             }
     }.
 
@@ -214,7 +214,7 @@ first_duplicate_field(values: List[StructFieldSyntax]): String ->
         [value | rest] ->
             if {
                 contains_field_name(rest, value.name) -> value.name;
-                true -> first_duplicate_field(rest)
+                _ -> first_duplicate_field(rest)
             }
     }.
 
@@ -222,7 +222,7 @@ first_duplicate_field(values: List[StructFieldSyntax]): String ->
 struct_field_text(source: DeclarationSyntax, open: Int, body_valid: Bool): String ->
     if {
         body_valid -> source.body.utf8_slice(open + 1, source.body.byte_size() - open - 3);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -238,7 +238,7 @@ strip_comments_at(
     if {
         index >= source.byte_size() -> if {
             comment == 0 -> String.append(output, source.utf8_slice(copy_start, source.byte_size() - copy_start));
-            true -> output
+            _ -> output
         };
         comment == 1
             and index + 1 < source.byte_size()
@@ -282,7 +282,7 @@ strip_comments_at(
             false,
             String.append(output, source.utf8_slice(copy_start, index - copy_start)),
         );
-        true -> strip_comments_at(source, index + 1, copy_start, 0, 0, false, output)
+        _ -> strip_comments_at(source, index + 1, copy_start, 0, 0, false, output)
     }.
 
 @pure
@@ -293,7 +293,7 @@ strip_comments(source: String): String ->
 struct_fields(field_text: String, body_valid: Bool): List[StructFieldSyntax] ->
     if {
         body_valid -> lower_fields(drop_terminal_empty(Delimited.split_top_level(strip_comments(field_text), 44)));
-        true -> List[StructFieldSyntax]()
+        _ -> List[StructFieldSyntax]()
     }.
 
 @pure
@@ -301,7 +301,7 @@ struct_message_after_fields(fields: List[StructFieldSyntax], duplicate_field: St
     if {
         not fields_valid(fields) -> first_error(fields);
         duplicate_field != "" -> String.concat(["duplicate field `", duplicate_field, "` in struct declaration"]);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -312,7 +312,7 @@ struct_message_after_supported(
 ): String ->
     if {
         not body_valid -> "struct body is incomplete";
-        true -> struct_message_after_fields(fields, duplicate_field)
+        _ -> struct_message_after_fields(fields, duplicate_field)
     }.
 
 @pure
@@ -324,7 +324,7 @@ struct_message(
 ): String ->
     if {
         not supported -> "declaration is not a struct";
-        true -> struct_message_after_supported(body_valid, fields, duplicate_field)
+        _ -> struct_message_after_supported(body_valid, fields, duplicate_field)
     }.
 
 @pure

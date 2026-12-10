@@ -344,17 +344,17 @@ pub decode_protocol_value(fields: List[DecodedField], name: String): Option[Deco
                 {DecodedIntFieldTag, field_name, value} ->
                     if {
                         field_name == name -> Some(value);
-                        true -> decode_protocol_value(rest, name)
+                        _ -> decode_protocol_value(rest, name)
                     };
                 {DecodedBitsFieldTag, field_name, value} ->
                     if {
                         field_name == name -> Some(value);
-                        true -> decode_protocol_value(rest, name)
+                        _ -> decode_protocol_value(rest, name)
                     };
                 {DecodedBytesFieldTag, field_name, value} ->
                     if {
                         field_name == name -> Some(value);
-                        true -> decode_protocol_value(rest, name)
+                        _ -> decode_protocol_value(rest, name)
                     }
             }
     }.
@@ -376,7 +376,7 @@ pub decode_protocol_int_value(fields: List[DecodedField], name: String): Option[
                 {DecodedIntFieldTag, field_name, value} ->
                     if {
                         field_name == name -> Some(value);
-                        true -> decode_protocol_int_value(rest, name)
+                        _ -> decode_protocol_int_value(rest, name)
                     };
                 _ -> decode_protocol_int_value(rest, name)
             }
@@ -399,7 +399,7 @@ pub decode_protocol_bits_value(fields: List[DecodedField], name: String): Option
                 {DecodedBitsFieldTag, field_name, value} ->
                     if {
                         field_name == name -> Some(value);
-                        true -> decode_protocol_bits_value(rest, name)
+                        _ -> decode_protocol_bits_value(rest, name)
                     };
                 _ -> decode_protocol_bits_value(rest, name)
             }
@@ -422,7 +422,7 @@ pub decode_protocol_bytes_value(fields: List[DecodedField], name: String): Optio
                 {DecodedBytesFieldTag, field_name, value} ->
                     if {
                         field_name == name -> Some(value);
-                        true -> decode_protocol_bytes_value(rest, name)
+                        _ -> decode_protocol_bytes_value(rest, name)
                     };
                 _ -> decode_protocol_bytes_value(rest, name)
             }
@@ -639,7 +639,7 @@ pub (set: ProtocolShapeSet) validate_protocol_shape_set(): Result[ProtocolShapeS
     if {
         set.name.is_empty() -> Err(InvalidShapeSet);
         List.is_empty(shapes) -> Err(InvalidShapeSet);
-        true -> case validate_protocol_shapes(shapes, Map[String, Bool]()) {
+        _ -> case validate_protocol_shapes(shapes, Map[String, Bool]()) {
             Err(reason) -> Err(reason);
             Ok(shape_names) ->
                 case validate_protocol_shape_aliases(set.aliases, shape_names, Map[String, Bool]()) {
@@ -662,7 +662,7 @@ pub validate_protocol_shapes(
             let name = shape.name;
             if {
                 names.contains_key(name) -> Err(DuplicateShape);
-                true -> case validate_protocol_shape(shape) {
+                _ -> case validate_protocol_shape(shape) {
                     Err(reason) -> Err(reason);
                     Ok(_shape) ->
                         let _put = names.put(name, true);
@@ -688,7 +688,7 @@ pub validate_protocol_shape_aliases(
                 name.is_empty() or target.is_empty() -> Err(InvalidShapeAlias);
                 shape_names.contains_key(name) or alias_names.contains_key(name) -> Err(DuplicateShape);
                 shape_names.contains_key(target) == false -> Err(UnknownShape);
-                true -> let _put = alias_names.put(name, true);
+                _ -> let _put = alias_names.put(name, true);
                 validate_protocol_shape_aliases(next, shape_names, alias_names)
             }
     }.
@@ -718,7 +718,7 @@ pub resolve_direct_protocol_shape(
         [shape | next] ->
             if {
                 shape.name == name -> Ok(shape);
-                true -> resolve_direct_protocol_shape(next, all_shapes, aliases, name)
+                _ -> resolve_direct_protocol_shape(next, all_shapes, aliases, name)
             }
     }.
 
@@ -735,7 +735,7 @@ pub resolve_protocol_shape_alias(
         [alias | next] ->
             if {
                 alias.name == name -> resolve_named_protocol_shape(shapes, alias.target);
-                true -> resolve_protocol_shape_alias(next, shapes, name)
+                _ -> resolve_protocol_shape_alias(next, shapes, name)
             }
     }.
 
@@ -751,7 +751,7 @@ pub resolve_named_protocol_shape(
         [shape | next] ->
             if {
                 shape.name == name -> Ok(shape);
-                true -> resolve_named_protocol_shape(next, name)
+                _ -> resolve_named_protocol_shape(next, name)
             }
     }.
 
@@ -812,11 +812,11 @@ pub (descriptor: BinaryDescriptor) validate_descriptor(): Result[BinaryDescripto
                 length.maximum < 0 -> Err(InvalidWidth);
                 descriptor.width != 0 -> Err(InvalidWidth);
                 descriptor.terminal -> Err(RestNotTerminal);
-                true -> case descriptor.kind {
+                _ -> case descriptor.kind {
                     BytesSegment ->
                         if {
                             length.maximum > 1_152_921_504_606_846_975 -> Err(InvalidWidth);
-                            true -> Ok(descriptor)
+                            _ -> Ok(descriptor)
                         };
                     BitsSegment -> Ok(descriptor);
                     _ -> Err(UnknownDescriptor)
@@ -836,13 +836,13 @@ validate_fixed_descriptor(
             if {
                 descriptor.width != 0 -> Err(InvalidWidth);
                 descriptor.terminal == false -> Err(RestNotTerminal);
-                true -> Ok(descriptor)
+                _ -> Ok(descriptor)
             };
         _ ->
             if {
                 descriptor.width <= 0 -> Err(InvalidWidth);
                 descriptor.terminal -> Err(RestNotTerminal);
-                true -> Ok(descriptor)
+                _ -> Ok(descriptor)
             }
     }.
 
@@ -861,12 +861,12 @@ pub (shape: ProtocolShape) validate_protocol_shape(): Result[ProtocolShape, Bina
     if {
         shape.name.is_empty() -> Err(UnknownDescriptor);
         List.is_empty(fields) -> Err(UnknownDescriptor);
-        true -> case validate_protocol_fields(fields, Map[String, Bool](), false) {
+        _ -> case validate_protocol_fields(fields, Map[String, Bool](), false) {
             Ok(has_rest) ->
                 if {
                     shape.terminal_rest == has_rest -> Ok(shape);
                     shape.terminal_rest -> Err(UnknownDescriptor);
-                    true -> Err(RestNotTerminal)
+                    _ -> Err(RestNotTerminal)
                 };
             Err(reason) -> Err(reason)
         }
@@ -889,7 +889,7 @@ pub validate_protocol_fields(
                 seen.contains_key(name) -> Err(DuplicateField);
                 descriptor.terminal and has_rest -> Err(MultipleRest);
                 has_rest -> Err(RestNotTerminal);
-                true -> case validate_descriptor(descriptor) {
+                _ -> case validate_descriptor(descriptor) {
                     Err(reason) -> Err(reason);
                     Ok(_descriptor) ->
                         validate_remaining_protocol_fields(next, name, descriptor, seen)
@@ -912,7 +912,7 @@ pub validate_protocol_field(
         seen.contains_key(name) -> Err(DuplicateField);
         descriptor.terminal and has_rest -> Err(MultipleRest);
         has_rest -> Err(RestNotTerminal);
-        true -> validate_protocol_field_descriptor(next, name, descriptor, seen)
+        _ -> validate_protocol_field_descriptor(next, name, descriptor, seen)
     }.
 
 /**
@@ -942,7 +942,7 @@ pub validate_remaining_protocol_fields(
         Some(length) ->
             if {
                 seen.get(length.source).with_default(false) -> record_protocol_field(next, name, descriptor, seen);
-                true -> Err(UnknownDescriptor)
+                _ -> Err(UnknownDescriptor)
             };
         None -> record_protocol_field(next, name, descriptor, seen)
     }.
@@ -980,7 +980,7 @@ resolve_descriptor_width(
                 Some(width) ->
                     if {
                         width < 0 or width > length.maximum -> Err(InvalidWidth);
-                        true -> Ok(width)
+                        _ -> Ok(width)
                     }
             }
     }.
@@ -1058,7 +1058,7 @@ pub (codec: BinaryCodec[T]) decode_exact(payload: BitString): Result[T, BinaryDe
         Ok({value, remaining}) ->
             if {
                 remaining.bit_length() != 0 -> Err(TrailingPayload);
-                true -> Ok(value)
+                _ -> Ok(value)
             }
     }.
 
@@ -1103,12 +1103,12 @@ pub bits_codec(width: Int): BinaryCodec[BitString] ->
             if {
                 width < 0 -> Err(InvalidWidth);
                 payload.bit_length() < width -> Err(TruncatedPayload);
-                true -> Ok({payload.slice(0, width), payload.slice(width, payload.bit_length() - width)})
+                _ -> Ok({payload.slice(0, width), payload.slice(width, payload.bit_length() - width)})
             },
         (value: BitString) ->
             if {
                 width < 0 or value.bit_length() != width -> Err(InvalidWidth);
-                true -> Ok(value)
+                _ -> Ok(value)
             },
     ).
 
@@ -1126,7 +1126,7 @@ pub bounded_bytes_codec(width: Int, maximum: Int): BinaryCodec[VmBytes] ->
         (payload: BitString) ->
             if {
                 maximum < 0 or maximum > 1_152_921_504_606_846_975 or width < 0 or width > maximum -> Err(InvalidWidth);
-                true -> case decode_prefix(bits_codec(width * 8), payload) {
+                _ -> case decode_prefix(bits_codec(width * 8), payload) {
                     Err(reason) -> Err(reason);
                     Ok({value, remaining}) -> Ok({value.to_bytes(), remaining})
                 }
@@ -1135,7 +1135,7 @@ pub bounded_bytes_codec(width: Int, maximum: Int): BinaryCodec[VmBytes] ->
             if {
                 maximum < 0 or maximum > 1_152_921_504_606_846_975 or width < 0 or width > maximum -> Err(InvalidWidth);
                 VmBytes.length(value) != width -> Err(InvalidWidth);
-                true -> Ok(BitString.from_bytes(value, width * 8))
+                _ -> Ok(BitString.from_bytes(value, width * 8))
             },
     ).
 
@@ -1147,7 +1147,7 @@ pub rest_codec(): BinaryCodec[VmBytes] ->
         (payload: BitString) ->
             if {
                 payload.is_byte_aligned() == false -> Err(InvalidAlignment);
-                true -> Ok({payload.to_bytes(), empty_codec_bits()})
+                _ -> Ok({payload.to_bytes(), empty_codec_bits()})
             },
         (value: VmBytes) -> Ok(BitString.from_bytes(value, VmBytes.length(value) * 8)),
     ).
@@ -1219,13 +1219,13 @@ pub repeated_codec[T](item: BinaryCodec[T], count: Int, maximum: Int): BinaryCod
         (payload: BitString) ->
             if {
                 count < 0 or maximum < 0 or count > maximum -> Err(InvalidWidth);
-                true -> decode_repeated_values(item, count, payload, List[T]())
+                _ -> decode_repeated_values(item, count, payload, List[T]())
             },
         (values: List[T]) ->
             if {
                 count < 0 or maximum < 0 or count > maximum -> Err(InvalidWidth);
                 List.length(values) != count -> Err(InvalidWidth);
-                true -> encode_repeated_values(item, values, empty_codec_bits())
+                _ -> encode_repeated_values(item, values, empty_codec_bits())
             },
     ).
 
@@ -1247,14 +1247,14 @@ decode_protocol_codec(
 ): Result[{DecodedProtocol, BitString}, BinaryDecodeError] ->
     if {
         payload.is_byte_aligned() == false -> Err(InvalidAlignment);
-        true -> case decode_prefixed_body(shape, payload.to_bytes()) {
+        _ -> case decode_prefixed_body(shape, payload.to_bytes()) {
             Err(reason) -> Err(reason);
             Ok(decoded) ->
                 case decoded {
                     {fields, remaining} ->
                         if {
                             shape.terminal_rest -> Ok({decoded, empty_codec_bits()});
-                            true -> Ok(
+                            _ -> Ok(
                                 {
                                     decoded_protocol(fields, Bytes.from_list([])),
                                     BitString.from_bytes(remaining, VmBytes.length(remaining) * 8),
@@ -1276,7 +1276,7 @@ construct_protocol_codec(
         {_fields, body} ->
             if {
                 shape.terminal_rest == false and VmBytes.length(body) != 0 -> Err(InvalidValue);
-                true -> case encode_exact(shape, value) {
+                _ -> case encode_exact(shape, value) {
                     Err(reason) -> Err(reason);
                     Ok(encoded) -> Ok(BitString.from_bytes(encoded, VmBytes.length(encoded) * 8))
                 }
@@ -1300,7 +1300,7 @@ decode_repeated_values[T](
 ): Result[{List[T], BitString}, BinaryDecodeError] ->
     if {
         count == 0 -> Ok({values, payload});
-        true -> case decode_prefix(item, payload) {
+        _ -> case decode_prefix(item, payload) {
             Err(reason) -> Err(reason);
             Ok({value, remaining}) ->
                 let _pushed = values.push(value);
@@ -1339,7 +1339,7 @@ encode_integer_bits(
         signed -> let limit = power_of_two(width - 1);
         if {
             value < -limit or value >= limit -> Err(InvalidWidth);
-            true -> Ok(
+            _ -> Ok(
                 case endian {
                     BigEndian -> BitString.from_int_be(value, width);
                     LittleEndian -> BitString.from_int_le(value, width)
@@ -1348,7 +1348,7 @@ encode_integer_bits(
         };
         value < 0 -> Err(InvalidWidth);
         width < 63 and value >= power_of_two(width) -> Err(InvalidWidth);
-        true -> Ok(
+        _ -> Ok(
             case endian {
                 BigEndian -> BitString.from_uint_be(value, width);
                 LittleEndian -> BitString.from_uint_le(value, width)
@@ -1368,7 +1368,7 @@ decode_integer_bits(
     if {
         width < 1 or width > 63 -> Err(InvalidWidth);
         payload.bit_length() < width -> Err(TruncatedPayload);
-        true -> let bits = payload.slice(0, width);
+        _ -> let bits = payload.slice(0, width);
         let value =
             case {signed, endian} {
                 {false, BigEndian} -> bits.to_uint_be();
@@ -1410,7 +1410,7 @@ pub split_header_body(
     if {
         header_length < 0 -> Err(InvalidWidth);
         header_length > payload_length -> Err(TruncatedPayload);
-        true -> Ok(
+        _ -> Ok(
             {
                 payload.slice(0, header_length),
                 payload.slice(header_length, payload_length - header_length),
@@ -1446,7 +1446,7 @@ pub split_protocol_header_fields(
         [] ->
             if {
                 total / 8 * 8 != total -> Err(InvalidAlignment);
-                true -> split_header_body(payload, total / 8)
+                _ -> split_header_body(payload, total / 8)
             };
         [field | next] ->
             let descriptor = field.descriptor;
@@ -1454,14 +1454,14 @@ pub split_protocol_header_fields(
                 Some(_length) ->
                     if {
                         total / 8 * 8 != total -> Err(InvalidAlignment);
-                        true -> split_header_body(payload, total / 8)
+                        _ -> split_header_body(payload, total / 8)
                     };
                 None ->
                     case descriptor.kind {
                         RestSegment ->
                             if {
                                 total / 8 * 8 != total -> Err(InvalidAlignment);
-                                true -> split_header_body(payload, total / 8)
+                                _ -> split_header_body(payload, total / 8)
                             };
                         BytesSegment ->
                             split_protocol_header_fields(
@@ -1504,7 +1504,7 @@ pub (header: ProtocolShape) compose_valid_header_body(body: ProtocolShape): Resu
             if {
                 header.terminal_rest -> Err(RestNotTerminal);
                 header.endian != body.endian -> Err(UnknownDescriptor);
-                true -> Ok(composed_protocol_shape(header, body))
+                _ -> Ok(composed_protocol_shape(header, body))
             }
     }.
 
@@ -1678,7 +1678,7 @@ decode_protocol_field(
             if {
                 width < 1 or width > 63 -> Err(InvalidWidth);
                 width > payload_bits or bit_offset > payload_bits - width -> Err(TruncatedPayload);
-                true -> let value =
+                _ -> let value =
                     case endian {
                         BigEndian -> payload.read_uint_be(bit_offset, width);
                         LittleEndian -> payload.read_uint_le(bit_offset, width)
@@ -1690,7 +1690,7 @@ decode_protocol_field(
             if {
                 width < 1 or width > 63 -> Err(InvalidWidth);
                 width > payload_bits or bit_offset > payload_bits - width -> Err(TruncatedPayload);
-                true -> let value =
+                _ -> let value =
                     case endian {
                         BigEndian -> payload.read_int_be(bit_offset, width);
                         LittleEndian -> payload.read_int_le(bit_offset, width)
@@ -1703,7 +1703,7 @@ decode_protocol_field(
                 bit_offset / 8 * 8 != bit_offset -> Err(InvalidAlignment);
                 width < 0 -> Err(InvalidWidth);
                 bit_offset / 8 > payload.length() or width > payload.length() - bit_offset / 8 -> Err(TruncatedPayload);
-                true -> let value = payload.slice(bit_offset / 8, width);
+                _ -> let value = payload.slice(bit_offset / 8, width);
                 let _pushed = decoded.push(decoded_bytes_field(name, value));
                 decode_protocol_fields(next, endian, payload, bit_offset + width * 8, decoded)
             };
@@ -1711,7 +1711,7 @@ decode_protocol_field(
             if {
                 width < 0 -> Err(InvalidWidth);
                 width > payload_bits or bit_offset > payload_bits - width -> Err(TruncatedPayload);
-                true -> let value = BitString.from_bytes(payload, payload_bits).slice(bit_offset, width);
+                _ -> let value = BitString.from_bytes(payload, payload_bits).slice(bit_offset, width);
                 let _pushed = decoded.push(decoded_bits_field(name, value));
                 decode_protocol_fields(next, endian, payload, bit_offset + width, decoded)
             };
@@ -1734,7 +1734,7 @@ pub decode_protocol_bits(
     if {
         width < 1 -> Err(InvalidWidth);
         width > payload_bits or bit_offset > payload_bits - width -> Err(TruncatedPayload);
-        true -> let value = BitString.from_bytes(payload, payload_bits).slice(bit_offset, width);
+        _ -> let value = BitString.from_bytes(payload, payload_bits).slice(bit_offset, width);
         let _pushed = decoded.push(decoded_bits_field(name, value));
         decode_protocol_fields(next, endian, payload, bit_offset + width, decoded)
     }.
@@ -1756,7 +1756,7 @@ pub decode_protocol_integer(
     if {
         width < 1 or width > 63 -> Err(InvalidWidth);
         width > payload_bits or bit_offset > payload_bits - width -> Err(TruncatedPayload);
-        true -> let value =
+        _ -> let value =
             case {signed, endian} {
                 {false, BigEndian} -> payload.read_uint_be(bit_offset, width);
                 {false, LittleEndian} -> payload.read_uint_le(bit_offset, width);
@@ -1784,7 +1784,7 @@ pub decode_protocol_bytes(
         byte_offset * 8 != bit_offset -> Err(InvalidAlignment);
         width < 1 -> Err(InvalidWidth);
         byte_offset > payload.length() or width > payload.length() - byte_offset -> Err(TruncatedPayload);
-        true -> let value = payload.slice(byte_offset, width);
+        _ -> let value = payload.slice(byte_offset, width);
         let _pushed = decoded.push(decoded_bytes_field(name, value));
         decode_protocol_fields(next, endian, payload, bit_offset + width * 8, decoded)
     }.
@@ -1801,7 +1801,7 @@ pub decode_protocol_tail(
     if {
         byte_offset * 8 != bit_offset -> Err(InvalidAlignment);
         byte_offset > payload.length() -> Err(TruncatedPayload);
-        true -> Ok(decoded_protocol(decoded, payload.slice(byte_offset, payload.length() - byte_offset)))
+        _ -> Ok(decoded_protocol(decoded, payload.slice(byte_offset, payload.length() - byte_offset)))
     }.
 
 /**
@@ -1867,7 +1867,7 @@ pub encode_protocol_fields(
                 Ok(width) ->
                     if {
                         include_rest == false and counted -> finish_protocol_encoding(encoded);
-                        true -> encode_protocol_field(
+                        _ -> encode_protocol_field(
                             next,
                             endian,
                             decoded,
@@ -1938,7 +1938,7 @@ pub (endian: EndianPolicy) encode_protocol_uint_value(
                 width < 1 or width > 63 -> Err(InvalidWidth);
                 value < 0 -> Err(InvalidWidth);
                 width < 63 and value >= power_of_two(width) -> Err(InvalidWidth);
-                true -> let field =
+                _ -> let field =
                     case endian {
                         BigEndian -> BitString.from_uint_be(value, width);
                         LittleEndian -> BitString.from_uint_le(value, width)
@@ -1961,10 +1961,10 @@ pub (endian: EndianPolicy) encode_protocol_int_value(
         Some(value) ->
             if {
                 width < 1 or width > 63 -> Err(InvalidWidth);
-                true -> let limit = power_of_two(width - 1);
+                _ -> let limit = power_of_two(width - 1);
                 if {
                     value < -limit or value >= limit -> Err(InvalidWidth);
-                    true -> let field =
+                    _ -> let field =
                         case endian {
                             BigEndian -> BitString.from_int_be(value, width);
                             LittleEndian -> BitString.from_int_le(value, width)
@@ -1988,7 +1988,7 @@ pub (decoded: DecodedProtocol) encode_protocol_bytes_value(
             if {
                 width < 0 or value.length() != width -> Err(InvalidWidth);
                 encoded.is_byte_aligned() == false -> Err(InvalidAlignment);
-                true -> Ok(encoded.concat(BitString.from_bytes(value, width * 8)))
+                _ -> Ok(encoded.concat(BitString.from_bytes(value, width * 8)))
             }
     }.
 
@@ -2005,7 +2005,7 @@ pub (decoded: DecodedProtocol) encode_protocol_bits_value(
         Some(value) ->
             if {
                 width < 0 or value.bit_length() != width -> Err(InvalidWidth);
-                true -> Ok(encoded.concat(value))
+                _ -> Ok(encoded.concat(value))
             }
     }.
 
@@ -2028,7 +2028,7 @@ pub encode_protocol_uint(
                 width < 1 or width > 63 -> Err(InvalidWidth);
                 value < 0 -> Err(InvalidWidth);
                 width < 63 and value >= power_of_two(width) -> Err(InvalidWidth);
-                true -> let field =
+                _ -> let field =
                     case endian {
                         BigEndian -> BitString.from_uint_be(value, width);
                         LittleEndian -> BitString.from_uint_le(value, width)
@@ -2054,10 +2054,10 @@ pub encode_protocol_int(
         Some(value) ->
             if {
                 width < 1 or width > 63 -> Err(InvalidWidth);
-                true -> let limit = power_of_two(width - 1);
+                _ -> let limit = power_of_two(width - 1);
                 if {
                     value < -limit or value >= limit -> Err(InvalidWidth);
-                    true -> let field =
+                    _ -> let field =
                         case endian {
                             BigEndian -> BitString.from_int_be(value, width);
                             LittleEndian -> BitString.from_int_le(value, width)
@@ -2091,7 +2091,7 @@ pub encode_protocol_bytes(
             if {
                 width < 1 or value.length() != width -> Err(InvalidWidth);
                 encoded.is_byte_aligned() == false -> Err(InvalidAlignment);
-                true -> let field = BitString.from_bytes(value, width * 8);
+                _ -> let field = BitString.from_bytes(value, width * 8);
                 encode_protocol_fields(next, endian, decoded, encoded.concat(field), include_rest)
             }
     }.
@@ -2113,7 +2113,7 @@ pub encode_protocol_bits(
         Some(value) ->
             if {
                 width < 1 or value.bit_length() != width -> Err(InvalidWidth);
-                true -> encode_protocol_fields(next, endian, decoded, encoded.concat(value), include_rest)
+                _ -> encode_protocol_fields(next, endian, decoded, encoded.concat(value), include_rest)
             }
     }.
 
@@ -2127,7 +2127,7 @@ pub (decoded: DecodedProtocol) encode_protocol_rest(
     if {
         encoded.is_byte_aligned() == false -> Err(InvalidAlignment);
         include_rest -> Ok(Bytes.concat(encoded.to_bytes(), decoded_protocol_remaining_bytes(decoded)));
-        true -> Ok(encoded.to_bytes())
+        _ -> Ok(encoded.to_bytes())
     }.
 
 /**
@@ -2136,7 +2136,7 @@ pub (decoded: DecodedProtocol) encode_protocol_rest(
 pub finish_protocol_encoding(encoded: BitString): Result[VmBytes, BinaryConstructError] ->
     if {
         encoded.is_byte_aligned() -> Ok(encoded.to_bytes());
-        true -> Err(InvalidAlignment)
+        _ -> Err(InvalidAlignment)
     }.
 
 /**
@@ -2145,5 +2145,5 @@ pub finish_protocol_encoding(encoded: BitString): Result[VmBytes, BinaryConstruc
 pub power_of_two(exponent: Int): Int ->
     if {
         exponent <= 0 -> 1;
-        true -> 2 * power_of_two(exponent - 1)
+        _ -> 2 * power_of_two(exponent - 1)
     }.

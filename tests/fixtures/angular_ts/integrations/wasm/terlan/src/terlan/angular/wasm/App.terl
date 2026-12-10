@@ -8,5 +8,5 @@ pub remaining(open: Int, completed: Int): Int ->
 pub status(open: Int, completed: Int): String ->
     if {
         remaining(open, completed) == 0 -> "complete";
-        true -> "active"
+        _ -> "active"
     }.

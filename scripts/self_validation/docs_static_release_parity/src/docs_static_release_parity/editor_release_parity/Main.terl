@@ -148,7 +148,7 @@ run_smokes(installed: String, pending: List[Smoke]): Option[List[String]] ->
         Ok(batch) ->
             if {
                 smoke_completions_hold(batch.completions) -> Some(smoke_labels(pending));
-                true -> None
+                _ -> None
             }
     }.
 
@@ -163,7 +163,7 @@ fresh_parser_hash(installed: String, tree_cli: String): Option[String] ->
     };
     if {
         before_hash == after_hash -> Some(after_hash);
-        true -> None
+        _ -> None
     }.
 
 build_surface_report(
@@ -219,7 +219,7 @@ validate_artifact_size(repository: String): Bool ->
                         Json.string(
                             if {
                                 passed -> "pass";
-                                true -> "fail"
+                                _ -> "fail"
                             },
                         ),
                     );
@@ -260,7 +260,7 @@ if {
     tree.version != version -> false;
     not version_holds(compiler, version, repository, environment) -> false;
     not lsp_help_holds(lsp, repository, environment) -> false;
-    true -> case Support.file_hash(artifact) {
+    _ -> case Support.file_hash(artifact) {
         None -> false;
         Some(artifact_hash) ->
             Support.write_json(
@@ -283,7 +283,7 @@ parser_freshness(): Bool ->
     let tree_cli = Support.child(repository, "tree-sitter-terlan/node_modules/.bin/tree-sitter");
     if {
         not Support.nonempty_file(tree_cli) -> false;
-        true -> case fresh_parser_hash(installed_root(repository), tree_cli) {
+        _ -> case fresh_parser_hash(installed_root(repository), tree_cli) {
             None -> false;
             Some(hash) -> Support.write_json(parser_hash_path(repository), Json.string(hash))
         }
@@ -369,7 +369,7 @@ failure(message: String): Unit ->
 finish_stage(stage: String, passed: Bool): Unit ->
     if {
         passed -> println(String.append("Editor release parity stage passed: ", stage));
-        true -> failure(String.append("Editor release parity stage failed: ", stage))
+        _ -> failure(String.append("Editor release parity stage failed: ", stage))
     }.
 
 pub extract_entry(): Unit ->

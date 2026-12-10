@@ -22,7 +22,7 @@ pub main(): Bool ->
     let output_path = argument(1);
     if {
         source_path == "" or output_path == "" -> fail("usage: token-evidence <source.terl> <output>");
-        true -> case read_text(source_path) {
+        _ -> case read_text(source_path) {
             Err(_reason) -> fail("self-host token evidence could not read source");
             Ok(source) -> case write_text(output_path, TokenEvidence.authority_document(source)) {
                 Err(_reason) -> fail("self-host token evidence could not write artifact");

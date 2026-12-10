@@ -37,7 +37,7 @@ resolved_callable_at(
         [value | rest] ->
             if {
                 value.source.byte_offset == byte_offset and value.source.name == name -> value.declaration;
-                true -> resolved_callable_at(byte_offset, name, rest)
+                _ -> resolved_callable_at(byte_offset, name, rest)
             }
     }.
 
@@ -69,7 +69,7 @@ resolved_call_kind(
         declaration.owner_module == module_name -> "resolved-local-call";
         method_call and declaration.receiver_mutable -> String.append("resolved-import-mut-method:", declaration.owner_module);
         method_call -> String.append("resolved-import-method:", declaration.owner_module);
-        true -> String.append("resolved-import:", declaration.owner_module)
+        _ -> String.append("resolved-import:", declaration.owner_module)
     }.
 
 method_callable_kind(value: String): Bool ->
@@ -101,7 +101,7 @@ normalized_call_target(callee: ProjectedExpressionNode): ProjectedExpressionNode
 upper_name(value: String): Bool ->
     if {
         value == "" -> false;
-        true -> let byte = value.utf8_byte_at(0);
+        _ -> let byte = value.utf8_byte_at(0);
         byte >= 65 and byte <= 90
     }.
 
@@ -176,7 +176,7 @@ normalize_generic_import_call(
         None ->
             if {
                 syntactic_constructor(callee) -> normalize_syntactic_constructor_call(node);
-                true -> node
+                _ -> node
             }
     }.
 
@@ -206,7 +206,7 @@ normalize_resolved_call_children(
                             resolved_callee.end_byte,
                             resolved_callee.children,
                         );
-                        true -> resolved_callee
+                        _ -> resolved_callee
                     };
                 ProjectedExpressionNode(
                     "resolved-constructor-call",
@@ -215,7 +215,7 @@ normalize_resolved_call_children(
                     node.end_byte,
                     [constructor_callee | arguments],
                 );
-                true -> ProjectedExpressionNode(
+                _ -> ProjectedExpressionNode(
                     node.kind,
                     node.text,
                     node.start_byte,
@@ -268,7 +268,7 @@ normalize_expression(
         );
     if {
         normalized.kind == "call" -> normalize_resolved_call(normalized, module_name, callables);
-        true -> normalized
+        _ -> normalized
     }.
 
 normalize_expression_result(

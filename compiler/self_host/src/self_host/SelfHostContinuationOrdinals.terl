@@ -53,7 +53,7 @@ contains(value: Int, values: List[Int]): Bool ->
 next_available(value: Int, used: List[Int]): Int ->
     if {
         contains(value, used) -> next_available(value + 1, used);
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -75,7 +75,7 @@ reserve_instruction(
             if {
                 ordinal < 0 -> Err("semantic IR has a negative continuation ordinal");
                 contains(ordinal, reserved) -> Err("semantic IR repeats a continuation ordinal within a function");
-                true -> Ok(append(reserved, ordinal))
+                _ -> Ok(append(reserved, ordinal))
             }
     }.
 
@@ -135,7 +135,7 @@ assign_instruction(
                     state.next_ordinal,
                     state.used_ordinals,
                 );
-                true -> let ordinal = next_available(state.next_ordinal, state.used_ordinals);
+                _ -> let ordinal = next_available(state.next_ordinal, state.used_ordinals);
                 OrdinalInstructionState(
                     append(state.instructions, with_ordinal(value, ordinal)),
                     ordinal + 1,

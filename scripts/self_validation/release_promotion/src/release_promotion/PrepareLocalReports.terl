@@ -47,5 +47,5 @@ message(result: Summary): String ->
                 Int.to_string(result.reused),
             ],
         );
-        true -> result.message
+        _ -> result.message
     }.

@@ -27,7 +27,7 @@ struct Rows {
 pub step(used: Int, maximum: Int): Result[Int, Failure] ->
     if {
         used < maximum -> Ok(used + 1);
-        true -> Err(
+        _ -> Err(
             Failure(
                 code = "semantic.query.work_limit",
                 message = "Call origin traversal exhausted its checked-record inspection budget.",
@@ -44,7 +44,7 @@ pub units(selection: Selection): Json ->
 pub target_module(target: Json): String ->
     if {
         EntityLookup.text(target, "identity_kind") == "checked_source_declaration" -> EntityLookup.text(target, "module");
-        true -> case target.get("signature") {
+        _ -> case target.get("signature") {
             Ok(signature) -> EntityLookup.text(signature, "module");
             _ -> ""
         }
@@ -60,7 +60,7 @@ parameters(
 ): Result[Rows, Failure] ->
     if {
         index == count -> Ok(Rows(rows = types, used = used));
-        true -> when {
+        _ -> when {
             Ok(next) <- step(used, maximum)
         } else {
             Err(reason) -> Err(reason)
@@ -123,7 +123,7 @@ let receiver_types =
             _ -> Json.array()
         };
         Json.array().push(ty);
-        true -> Json.array()
+        _ -> Json.array()
     };
 (when {
     Ok(types) <- parameters(params, 0, count, receiver_types, used, maximum)
@@ -153,7 +153,7 @@ Ok(
     Rows(
         rows = if {
             matched -> Json.array().push(signature);
-            true -> Json.array()
+            _ -> Json.array()
         },
         used = types.used,
     ),
@@ -173,12 +173,12 @@ contracts(
             Rows(
                 rows = if {
                     found == 1 -> Json.array().push(signature);
-                    true -> Json.array()
+                    _ -> Json.array()
                 },
                 used = used,
             ),
         );
-        true -> when {
+        _ -> when {
             Ok(next) <- step(used, maximum)
         } else {
             Err(reason) -> Err(reason)
@@ -201,7 +201,7 @@ contracts(
     count,
     found + if {
     Json.to_string(row) == Json.to_string(signature) -> 1;
-    true -> 0
+    _ -> 0
 },
     next,
     maximum,
@@ -220,7 +220,7 @@ declarations(
 ): Result[Rows, Failure] ->
     if {
         index == count -> Ok(output);
-        true -> when {
+        _ -> when {
             Ok(next) <- step(output.used, maximum)
         } else {
             Err(reason) -> Err(reason)
@@ -253,12 +253,12 @@ declarations(
                 Rows(
                     rows = if {
                         precise -> Json.array().push(target);
-                        true -> Json.array()
+                        _ -> Json.array()
                     },
                     used = next,
                 ),
             );
-            true -> case target.get("signature") {
+            _ -> case target.get("signature") {
                 Ok(signature) -> signature_matches(payload, signature, next, maximum);
                 _ -> Ok(Rows(rows = Json.array(), used = next))
             }
@@ -289,7 +289,7 @@ if {
         Rows(rows = output.rows.push(entity), used = matched.used),
         maximum,
     );
-    true -> declarations(
+    _ -> declarations(
         selection,
         artifact,
         target,
@@ -313,7 +313,7 @@ providers(
 ): Result[Rows, Failure] ->
     if {
         index == count -> Ok(output);
-        true -> when {
+        _ -> when {
             Ok(next) <- step(output.used, maximum)
         } else {
             Err(reason) -> Err(reason)
@@ -342,11 +342,11 @@ if {
         Rows(rows = output.rows, used = next),
         maximum,
     );
-    true -> when {
+    _ -> when {
         Ok(admitted) <-
             if {
                 EntityLookup.text(target, "identity_kind") == "checked_source_declaration" -> Ok(Rows(rows = Json.array().push(target), used = next));
-                true -> when {
+                _ -> when {
                     Ok(signature) <- target.get("signature");
                     Ok(rows) <- artifact.get("purity_contracts");
                     Ok(length) <- rows.length()
@@ -362,7 +362,7 @@ if {
     Ok(found) <-
         if {
             admitted.rows.length() != Ok(1) -> Ok(Rows(rows = output.rows, used = admitted.used));
-            true -> when {
+            _ -> when {
                 Ok(rows) <- artifact.get("source_declarations");
                 Ok(length) <- rows.length()
             } else {
@@ -430,7 +430,7 @@ if {
                 ),
             )
     };
-    true -> Ok(
+    _ -> Ok(
         Found(
             entity = Json.null(),
             used = found.used,

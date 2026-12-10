@@ -29,13 +29,13 @@ write_report(
     let rendered = SelfHostLintSyntax.render_all(diagnostics);
     let output = if {
         rendered == "" -> "";
-        true -> String.concat([rendered, "\n"])
+        _ -> String.concat([rendered, "\n"])
     };
     case File.write_text(diagnostics_path, output) {
         Err(_) -> false;
         Ok(_) -> case File.write_text(
             marker_path,
-            if { diagnostics == [] -> "clean\n"; true -> "findings\n" },
+            if { diagnostics == [] -> "clean\n"; _ -> "findings\n" },
         ) {
             Err(_) -> false;
             Ok(_) -> true
@@ -50,7 +50,7 @@ pub write(source_path: String, diagnostics_path: String, marker_path: String): B
         Ok(source) -> let report = SelfHostLint.lint(source_path, source);
         if {
             not report.valid_source -> write_failure(diagnostics_path, marker_path, report.message);
-            true -> write_report(diagnostics_path, marker_path, report.diagnostics)
+            _ -> write_report(diagnostics_path, marker_path, report.diagnostics)
         }
     }.
 

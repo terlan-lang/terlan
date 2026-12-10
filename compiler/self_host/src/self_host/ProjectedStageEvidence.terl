@@ -64,7 +64,7 @@ build_file(normalized: String, rest: List[String], evidence: StageEvidence): Sta
 
 build_path(path: String, rest: List[String], evidence: StageEvidence): StageEvidence ->
     let normalized = String.trim(path);
-    if { normalized == "" or String.starts_with(normalized, "#") -> build(rest, evidence); true -> build_file(normalized, rest, evidence) }.
+    if { normalized == "" or String.starts_with(normalized, "#") -> build(rest, evidence); _ -> build_file(normalized, rest, evidence) }.
 
 build(paths: List[String], evidence: StageEvidence): StageEvidence ->
     case paths {
@@ -158,20 +158,20 @@ semantic_layer(source: String, layer: String, lexed: CanonicalLexOutput): String
     if {
         layer == "semantics" -> let frontend = ProjectedFrontend.compile(source, lexed.tokens);
             ProjectedSemanticEvidence.document(frontend);
-        true -> ""
+        _ -> ""
     }.
 
 syntax_layer(source: String, layer: String, lexed: CanonicalLexOutput): String ->
     if {
         layer == "syntax" -> let tokens = ProjectionAdapter.rewrite(source, lexed.tokens);
             ProjectedParserEvidence.document(ProjectedParser.parse(source, tokens));
-        true -> semantic_layer(source, layer, lexed)
+        _ -> semantic_layer(source, layer, lexed)
     }.
 
 render_layer(source: String, layer: String, lexed: CanonicalLexOutput): String ->
     if {
         layer == "tokens" -> ProjectedTokenEvidence.document(ProjectionAdapter.rewrite(source, lexed.tokens));
-        true -> syntax_layer(source, layer, lexed)
+        _ -> syntax_layer(source, layer, lexed)
     }.
 
 write_rendered(output: String, rendered: String): Bool ->
@@ -181,7 +181,7 @@ write_rendered(output: String, rendered: String): Bool ->
     }.
 
 write_selected_layer(output: String, rendered: String): Bool ->
-    if { rendered == "" -> false; true -> write_rendered(output, rendered) }.
+    if { rendered == "" -> false; _ -> write_rendered(output, rendered) }.
 
 write_layer_source(source: String, layer: String, output: String): Bool ->
     let lexed = CanonicalLexer.lex(source);
@@ -213,7 +213,7 @@ write_token_bundle(output: String, evidence: StageEvidence): Bool ->
     }.
 
 write_evidence(output: String, evidence: StageEvidence): Bool ->
-    if { evidence.count <= 0 -> false; true -> write_token_bundle(output, evidence) }.
+    if { evidence.count <= 0 -> false; _ -> write_token_bundle(output, evidence) }.
 
 write_manifest_evidence(paths: String, output: String): Bool ->
     let evidence = build(String.split(paths, "\n"), StageEvidence(count = 0, tokens = "", syntax = "", semantics = ""));

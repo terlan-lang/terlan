@@ -69,7 +69,7 @@ contains(values: List[String], expected: String): Bool ->
 add_unique(values: List[String], value: String): List[String] ->
     if {
         value == "" or contains(values, value) -> values;
-        true -> [value | values]
+        _ -> [value | values]
     }.
 
 quoted_after(text: String, marker: String): Option[String] ->
@@ -100,7 +100,7 @@ section_name(line: String): Option[String] ->
         String.starts_with(value, "[")
             and String.ends_with(value, "]")
             and String.byte_size(value) >= 2 -> Some(String.utf8_slice(value, 1, String.byte_size(value) - 2));
-        true -> None
+        _ -> None
     }.
 
 strip_quotes(value: String): String ->
@@ -108,13 +108,13 @@ strip_quotes(value: String): String ->
         String.starts_with(value, "\"")
             and String.ends_with(value, "\"")
             and String.byte_size(value) >= 2 -> String.utf8_slice(value, 1, String.byte_size(value) - 2);
-        true -> value
+        _ -> value
     }.
 
 table_dependency_name(table: String): Option[String] ->
     if {
         String.starts_with(table, "dependencies.") -> Some(strip_quotes(String.utf8_slice(table, 13, String.byte_size(table) - 13)));
-        true -> case String.split_once(table, ".dependencies.") {
+        _ -> case String.split_once(table, ".dependencies.") {
             Some({_prefix, name}) -> Some(strip_quotes(name));
             None -> None
         }
@@ -129,7 +129,7 @@ assignment_name(line: String): Option[String] ->
             let normalized = String.trim(name);
             if {
                 normalized == "" -> None;
-                true -> Some(normalized)
+                _ -> Some(normalized)
             };
         None -> None
     }.
@@ -158,7 +158,7 @@ manifest_body_line(
             Some(package) -> add_unique(names, package);
             None -> names
         };
-        true -> names
+        _ -> names
     }.
 
 manifest_names_at(
@@ -205,7 +205,7 @@ missing_at(
         [requirement | rest] ->
             if {
                 contains(names, requirement.name) -> missing_at(rest, names, result);
-                true -> missing_at(rest, names, concat(result, [requirement | List[Requirement]()]))
+                _ -> missing_at(rest, names, concat(result, [requirement | List[Requirement]()]))
             }
     }.
 
@@ -218,7 +218,7 @@ feature_names_at(values: List[Requirement], result: List[String]): List[String] 
         [value | rest] ->
             if {
                 contains(result, value.feature) -> feature_names_at(rest, result);
-                true -> feature_names_at(rest, concat(result, [value.feature]))
+                _ -> feature_names_at(rest, concat(result, [value.feature]))
             }
     }.
 
@@ -300,7 +300,7 @@ diagnostics(lockfile_missing: List[Requirement], manifest_missing: List[Requirem
     let manifest_action =
         if {
             manifest_missing == [] -> List[String]();
-            true -> [
+            _ -> [
                 String.concat(
                     [
                         "runtime-release-dependency-check next action: add ",
@@ -313,7 +313,7 @@ diagnostics(lockfile_missing: List[Requirement], manifest_missing: List[Requirem
     let lockfile_action =
         if {
             lockfile_missing == [] -> List[String]();
-            true -> [
+            _ -> [
                 String.concat(
                     [
                         "runtime-release-dependency-check next action: resolve ",
@@ -360,7 +360,7 @@ pub check(root: String): Bool ->
     };
     if {
         sources_valid(lockfile, manifest) -> true;
-        true -> report_missing(lockfile, manifest)
+        _ -> report_missing(lockfile, manifest)
     }.
 
 complete_lockfile_at(values: List[Requirement], result: String): String ->
@@ -409,5 +409,5 @@ pub self_test(): Bool ->
             or not contains(targets, "cookie") -> failure("target dependency tables were not parsed");
         length(missing(requirements(), ["terlan-libpq", "rustls"])) != 5 -> failure("partial lockfile fixture did not expose five missing crates");
         contains(requirement_names(requirements()), "refinery") -> failure("obsolete refinery dependency returned to the VM-owned migration contract");
-        true -> true
+        _ -> true
     }.

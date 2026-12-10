@@ -76,14 +76,14 @@ empty_outcome(code: Json, success: Json, error: Json): Bool ->
 error_name(reason: String, offset: Int): Bool ->
     if {
         offset == reason.byte_size() -> offset > 0;
-        true -> contains("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", reason.utf8_slice(offset, 1))
+        _ -> contains("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", reason.utf8_slice(offset, 1))
             and error_name(reason, offset + 1)
     }.
 
 valid_code(code: Json, success: Bool): Bool ->
     if {
         code.is_null() -> not success;
-        true -> when {
+        _ -> when {
             Ok(number) <- code.as_int()
         } else {
             _ -> false
@@ -115,9 +115,9 @@ outcome(document: Json, phase: String): Result[Bool, String] ->
             _ -> Err("invalid process spawn failure")
         };
         Ok(false);
-        true -> if {
+        _ -> if {
             empty_outcome(code, success, error) -> Ok(false);
-            true -> Err("process outcome precedes termination")
+            _ -> Err("process outcome precedes termination")
         }
     }.
 
@@ -169,7 +169,7 @@ transition(previous: Event, event: Event): Bool ->
     event.phase == "spawn_failed" -> previous.phase == "started" and event.child == -1;
     event.phase == "reaped" -> previous.phase == "spawned" and event.child == previous.child;
     event.phase == "abandoned" -> event.child == previous.child;
-    true -> false
+    _ -> false
 }.
 
 save(inventory: ProcessInventory, event: Event, fresh: Bool): ProcessInventory ->
@@ -199,12 +199,12 @@ pub accept(inventory: ProcessInventory, document: Json): Result[ProcessInventory
         None ->
             if {
                 event.phase == "started" and event.child == -1 -> Ok(save(inventory, event, true));
-                true -> Err("process activity lacks a valid start event")
+                _ -> Err("process activity lacks a valid start event")
             };
         Some(previous) ->
             if {
                 compatible(previous, event) and transition(previous, event) -> Ok(save(inventory, event, false));
-                true -> Err("invalid process transition or changed attempt identity")
+                _ -> Err("invalid process transition or changed attempt identity")
             }
     }.
 
@@ -241,5 +241,5 @@ summary_remaining(counts: Json, inventory: ProcessInventory): Json ->
 decision(inventory: ProcessInventory): String ->
     if {
         complete(inventory) -> "pass";
-        true -> "interrupted"
+        _ -> "interrupted"
     }.

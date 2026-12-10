@@ -197,7 +197,7 @@ run_fixtures(root: String): Bool ->
 check(label: String, passed: Bool): Bool ->
     if {
         passed -> true;
-        true -> let _printed = Console.eprintln(String.append("cache retention fixture failed: ", label));
+        _ -> let _printed = Console.eprintln(String.append("cache retention fixture failed: ", label));
         false
     }.
 

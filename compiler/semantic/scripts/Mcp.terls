@@ -35,7 +35,7 @@ serve(context: Context, session: Session): Bool ->
                 };
             if {
                 event.action == "close" -> true;
-                true -> serve(context, event.session)
+                _ -> serve(context, event.session)
             }
     }.
 

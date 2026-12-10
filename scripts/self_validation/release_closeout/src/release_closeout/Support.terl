@@ -49,7 +49,7 @@ pub repository_root(): String ->
 pub child(parent: String, relative: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.append(parent, String.append("/", relative))
+        _ -> String.append(parent, String.append("/", relative))
     }.
 
 pub fail(code: String, message: String): Bool ->
@@ -63,18 +63,18 @@ platform_artifact(): Option[{String, String, String}] ->
             host.operating_system == "linux" -> "linux";
             host.operating_system == "macos" or host.operating_system == "darwin" -> "macos";
             host.operating_system == "windows" -> "windows";
-            true -> ""
+            _ -> ""
         };
     let arch =
         if {
             host.architecture == "x86_64" or host.architecture == "amd64" -> "x86_64";
             host.architecture == "aarch64" or host.architecture == "arm64" -> "aarch64";
-            true -> ""
+            _ -> ""
         };
     if {
         os == "" or arch == "" -> None;
         os == "windows" -> Some({String.concat(["terlc-windows-", arch, ".zip"]), ".exe", ";"});
-        true -> Some({String.concat(["terlc-", os, "-", arch, ".tar.gz"]), "", ":"})
+        _ -> Some({String.concat(["terlc-", os, "-", arch, ".tar.gz"]), "", ":"})
     }.
 
 /**
@@ -96,7 +96,7 @@ version_from_lines(lines: List[String]): String ->
                     [_prefix, version, _suffix] -> version;
                     _ -> ""
                 };
-                true -> version_from_lines(rest)
+                _ -> version_from_lines(rest)
             }
     }.
 
@@ -151,7 +151,7 @@ if {
         or not File.exists(lsp) -> let _failed = fail("candidate", "installed candidate identity or executable inventory is incomplete");
     let _removed = Directory.remove_all(temporary);
     None;
-    true -> Some(
+    _ -> Some(
         Candidate(
             temporary = temporary,
             installed = installed,
@@ -179,7 +179,7 @@ join_arguments(arguments: List[String], output: String): String ->
             let next =
                 if {
                     output == "" -> argument;
-                    true -> String.concat([output, " ", argument])
+                    _ -> String.concat([output, " ", argument])
                 };
             join_arguments(rest, next)
     }.

@@ -50,7 +50,7 @@ expected(component: String, role: String, mode: String, path: String): Bool ->
         component == "rust-toolchain" -> role == "build-toolchain"
             and mode == "normal-and-recovery"
             and path == "rust-toolchain.toml";
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -73,7 +73,7 @@ decode_row(line: String, output: List[TrustedBaseEntry]): Option[List[TrustedBas
                 normalized_rationale == "" -> None;
                 not expected(normalized_component, normalized_role, normalized_mode, normalized_path) -> None;
                 duplicate(output, normalized_component) -> None;
-                true -> Some(
+                _ -> Some(
                     [TrustedBaseEntry(
     normalized_component,
     normalized_role,
@@ -97,7 +97,7 @@ decode_lines(
             let normalized = String.trim(line);
             if {
                 normalized == "" or String.starts_with(normalized, "#") -> decode_lines(rest, output);
-                true -> case decode_row(normalized, output) {
+                _ -> case decode_row(normalized, output) {
                     None -> None;
                     Some(next) -> decode_lines(rest, next)
                 }
@@ -146,7 +146,7 @@ sha256_hex_at(value: String, index: Int): Bool ->
     if {
         index == value.byte_size() -> true;
         sha256_hex_byte(value.utf8_byte_at(index)) -> sha256_hex_at(value, index + 1);
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -167,7 +167,7 @@ render_rows(values: List[TrustedBaseEntry], identities: List[String]): Option[St
                 [identity | remaining] ->
                     if {
                         not canonical_sha256(identity) -> None;
-                        true -> case render_rows(rest, remaining) {
+                        _ -> case render_rows(rest, remaining) {
                             None -> None;
                             Some(rendered) ->
                                 Some(

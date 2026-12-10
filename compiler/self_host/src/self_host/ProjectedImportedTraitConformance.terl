@@ -42,7 +42,7 @@ base_name(value: String): String ->
 without_closing_bracket(value: String): String ->
     if {
         String.ends_with(value, "]") -> String.utf8_slice(value, 0, value.byte_size() - 1);
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -122,7 +122,7 @@ interface_contracts(
                         owned_members(value.name, interface.symbols),
                     ),
                 ];
-                true -> interface_contracts(
+                _ -> interface_contracts(
                     requested,
                     ModuleInterface(interface.schema, interface.module_name, rest),
                     visible,
@@ -168,7 +168,7 @@ local_trait(name: String, values: List[BackendDeclaration]): Bool ->
 parameter_type(value: ParameterSyntax): Option[String] ->
     if {
         value.has_annotation and value.annotation.valid -> Some(value.annotation.syntax.text);
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -182,7 +182,7 @@ parameter_types(values: List[ParameterSyntax]): List[Option[String]] ->
 method_return_type(method: FunctionSyntax): Option[String] ->
     if {
         method.return_type.valid -> Some(method.return_type.syntax.text);
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -237,7 +237,7 @@ method_contract(name: String, values: List[ExportedSymbol]): Option[ExportedSymb
         [value | rest] ->
             if {
                 value.name == name and value.class == MethodDeclaration -> Some(value);
-                true -> method_contract(name, rest)
+                _ -> method_contract(name, rest)
             }
     }.
 
@@ -261,7 +261,7 @@ substitution(name: String, parameters: List[String], arguments: List[String]): O
         {[parameter | parameter_rest], [argument | argument_rest]} ->
             if {
                 name == parameter -> Some(argument);
-                true -> substitution(name, parameter_rest, argument_rest)
+                _ -> substitution(name, parameter_rest, argument_rest)
             };
         _ -> None
     }.
@@ -341,7 +341,7 @@ required_member_diagnostics(
     "missing",
     String.concat(["trait implementation is missing required constant: ", value.name]),
 ) | required_member_diagnostics(trait_name, rest, implementation, type_parameters, type_arguments)];
-                true -> required_member_diagnostics(
+                _ -> required_member_diagnostics(
                     trait_name,
                     rest,
                     implementation,
@@ -362,7 +362,7 @@ extra_method_diagnostics(
         [value | rest] ->
             if {
                 member_declared(value.name, MethodDeclaration, members) -> extra_method_diagnostics(trait_name, rest, members);
-                true -> [diagnostic(
+                _ -> [diagnostic(
     trait_name,
     "declared trait method",
     value.name,
@@ -382,7 +382,7 @@ extra_constant_diagnostics(
         [value | rest] ->
             if {
                 member_declared(value.name, ConstantDeclaration, members) -> extra_constant_diagnostics(trait_name, rest, members);
-                true -> [diagnostic(
+                _ -> [diagnostic(
     trait_name,
     "declared trait constant",
     value.name,
@@ -420,7 +420,7 @@ method_signature_diagnostics(
                             type_parameters,
                             type_arguments,
                         );
-                        true -> [diagnostic(
+                        _ -> [diagnostic(
     trait_name,
     String.concat([contract.name, "/", Int.to_string(contract.arity)]),
     String.concat([value.name, "/", Int.to_string(value.typed_parameters.length())]),
@@ -438,7 +438,7 @@ contract_diagnostics(
 ): List[ProjectedExpressionTypeDiagnostic] ->
     if {
         implementation.is_negative -> List[ProjectedExpressionTypeDiagnostic]();
-        true -> append(
+        _ -> append(
             required_member_diagnostics(
                 contract.name,
                 contract.members,
@@ -477,11 +477,11 @@ implementation_diagnostics(
     let arguments =
         if {
             implementation.is_negative -> [implementation.target_type.syntax.text];
-            true -> type_arguments(implementation.trait_type.syntax.text)
+            _ -> type_arguments(implementation.trait_type.syntax.text)
         };
     if {
         local_trait(requested, source.declarations) -> List[ProjectedExpressionTypeDiagnostic]();
-        true -> case contracts(requested, interfaces, visible) {
+        _ -> case contracts(requested, interfaces, visible) {
             [] ->
                 [
                     diagnostic(
@@ -499,7 +499,7 @@ implementation_diagnostics(
             [contract] ->
                 if {
                     contract.type_parameters.length() == arguments.length() -> contract_diagnostics(contract, implementation, arguments);
-                    true -> [
+                    _ -> [
                         diagnostic(
                             requested,
                             Int.to_string(contract.type_parameters.length()),

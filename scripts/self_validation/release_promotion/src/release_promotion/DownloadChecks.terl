@@ -164,7 +164,7 @@ run(root: String, mode: String, expected_status: Int, expected_calls: String): B
                 .with_arguments(
                     ["-x", child(root, "target/publication-inputs.lock"), "bash", script, revision],
                 );
-            true -> Process.command("bash").with_arguments([script, revision])
+            _ -> Process.command("bash").with_arguments([script, revision])
         };
     when {
         Ok(_reset) <- File.write_text(child(root, "calls"), "");
@@ -189,7 +189,7 @@ run(root: String, mode: String, expected_status: Int, expected_calls: String): B
     };
     if {
         output.status == expected_status and calls == expected_calls -> true;
-        true -> let _reported =
+        _ -> let _reported =
             Console.eprintln(
                 String.concat(
                     [
@@ -216,7 +216,7 @@ corrupt_archives(paths: List[String]): Bool ->
                         Ok(_written) -> true;
                         _ -> false
                     };
-                    true -> true
+                    _ -> true
                 };
             written and corrupt_archives(rest)
     }.

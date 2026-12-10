@@ -87,7 +87,7 @@ pub child(parent: String, relative: String): String ->
     if {
         parent == "" or parent == "." -> relative;
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.append(parent, String.append("/", relative))
+        _ -> String.append(parent, String.append("/", relative))
     }.
 
 bounded_command(
@@ -111,7 +111,7 @@ run_text(root: String, program: String, arguments: List[String]): Option[String]
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output.stdout);
-                true -> None
+                _ -> None
             };
         Err(_reason) -> None
     }.
@@ -143,7 +143,7 @@ nonempty_lines_at(lines: List[String], output: List[String]): List[String] ->
             let normalized = String.trim(line);
             if {
                 normalized == "" -> nonempty_lines_at(rest, output);
-                true -> nonempty_lines_at(rest, [normalized | output])
+                _ -> nonempty_lines_at(rest, [normalized | output])
             }
     }.
 
@@ -156,7 +156,7 @@ strip_root_prefix(root: String, absolute: String): Option[String] ->
     let prefix = String.append(root, "/");
     if {
         String.starts_with(absolute, prefix) -> Some(absolute.utf8_slice(prefix.byte_size(), absolute.byte_size() - prefix.byte_size()));
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -164,7 +164,7 @@ parent_at(path: String, index: Int): String ->
     if {
         index < 0 -> "";
         path.utf8_byte_at(index) == 47 -> path.utf8_slice(0, index);
-        true -> parent_at(path, index - 1)
+        _ -> parent_at(path, index - 1)
     }.
 
 @pure
@@ -180,7 +180,7 @@ package_roots_at(
 ): Option[List[String]] ->
     if {
         index == count -> Some(reverse(output));
-        true -> when {
+        _ -> when {
             Ok(package) <- Json.at(packages, index);
             Ok(manifest_value) <- Json.get(package, "manifest_path");
             Ok(manifest) <- Json.as_string(manifest_value);
@@ -224,7 +224,7 @@ workspace_paths_at(
         [path | rest] ->
             if {
                 not under_any_package(path, packages) -> workspace_paths_at(rest, packages, output);
-                true -> workspace_paths_at(rest, packages, [path | output])
+                _ -> workspace_paths_at(rest, packages, [path | output])
             }
     }.
 
@@ -291,7 +291,7 @@ component_is_at(parts: List[String], expected: String): Bool ->
 first_lines_contain_at(lines: List[String], remaining: Int, expected: String): Bool ->
     if {
         remaining == 0 -> false;
-        true -> case lines {
+        _ -> case lines {
             [] -> false;
             [line | rest] ->
                 let tail_contains = first_lines_contain_at(rest, remaining - 1, expected);
@@ -331,7 +331,7 @@ pub category(path: String, contents: String): String ->
             or String.ends_with(name, "_test.rs")
             or String.contains(name, "_test_part_")
             or name == "test.rs" -> "test";
-        true -> "implementation"
+        _ -> "implementation"
     }.
 
 @pure
@@ -349,7 +349,7 @@ physical_lines_at(contents: String, index: Int, lines: Int): Int ->
     if {
         index == contents.byte_size() -> lines;
         contents.utf8_byte_at(index) == 10 -> physical_lines_at(contents, index + 1, lines + 1);
-        true -> physical_lines_at(contents, index + 1, lines)
+        _ -> physical_lines_at(contents, index + 1, lines)
     }.
 
 @pure
@@ -358,7 +358,7 @@ pub physical_lines(contents: String): Int ->
     if {
         contents == "" -> 0;
         String.ends_with(contents, "\n") -> split_count - 1;
-        true -> split_count
+        _ -> split_count
     }.
 
 @pure
@@ -371,7 +371,7 @@ source(relative: String, contents: String): RustSource ->
         physical_lines = physical_lines(contents),
         line_limit = if {
             kind == "test" or kind == "fixture" -> 2_000;
-            true -> 1_000
+            _ -> 1_000
         },
     ).
 
@@ -413,7 +413,7 @@ remove_path(paths: List[String], selected: String): List[String] ->
             let retained = remove_path(rest, selected);
             if {
                 path == selected -> retained;
-                true -> [path | retained]
+                _ -> [path | retained]
             }
     }.
 
@@ -427,7 +427,7 @@ sources_at(root: String, files: List[TextFile]): List[RustSource] ->
 take_path_batch_at(paths: List[String], maximum: Int, selected: List[String]): PathBatch ->
     if {
         maximum == 0 -> PathBatch(paths = reverse(selected), remaining = paths);
-        true -> case paths {
+        _ -> case paths {
             [] -> PathBatch(paths = reverse(selected), remaining = []);
             [path | rest] -> take_path_batch_at(rest, maximum - 1, [path | selected])
         }
@@ -448,7 +448,7 @@ load_prepared_batch(
             let failed = reason.path;
             if {
                 File.exists(failed) -> failure(String.append("could not read workspace Rust source: ", failed));
-                true -> load_prepared_batch(root, remaining, remove_path(paths, failed), output)
+                _ -> load_prepared_batch(root, remaining, remove_path(paths, failed), output)
             };
         Ok(files) ->
             let loaded = sources_at(root, files);
@@ -464,7 +464,7 @@ load_prepared_next(root: String, remaining: List[String], paths: List[String]): 
                     String.append("could not read workspace Rust source: ", failed),
                     remaining,
                 );
-                true -> load_prepared_next(root, remaining, remove_path(paths, failed))
+                _ -> load_prepared_next(root, remaining, remove_path(paths, failed))
             };
         Ok(files) ->
             SourceBatch(
@@ -514,7 +514,7 @@ pub load(root: String): SourceLoad ->
     let discovered = discover(root);
     if {
         not discovered.valid -> failure(discovered.message);
-        true -> load_paths(root, discovered.paths, List[RustSource]())
+        _ -> load_paths(root, discovered.paths, List[RustSource]())
     }.
 
 pub self_test(): Bool ->
@@ -534,7 +534,7 @@ pub self_test(): Bool ->
             and physical_lines("a\n\n") == 2;
     if {
         generated and marked and categories and lines -> true;
-        true -> let _printed =
+        _ -> let _printed =
             eprintln(
                 "error[rust_quality.source_inventory.self_test]: source inventory invariant failed",
             );

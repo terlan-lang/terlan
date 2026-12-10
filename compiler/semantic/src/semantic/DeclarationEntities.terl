@@ -26,7 +26,7 @@ text(value: Json, key: String): String ->
 module_name(artifact: Json): String ->
     if {
         text(artifact, "module_name") != "" -> text(artifact, "module_name");
-        true -> case artifact.get("core") {
+        _ -> case artifact.get("core") {
             Ok(core) -> text(core, "module");
             _ -> ""
         }
@@ -38,7 +38,7 @@ strip_object(value: Json, mut output: Json, keys: List[String]): Bool ->
         [key | rest] ->
             if {
                 key == "span" -> strip_object(value, output, rest);
-                true -> when {
+                _ -> when {
                     Ok(field) <- value.get(key);
                     Ok(clean) <- without_spans(field)
                 } else {
@@ -51,7 +51,7 @@ strip_object(value: Json, mut output: Json, keys: List[String]): Bool ->
 strip_array(value: Json, mut output: Json, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(field) <- value.at(index);
             Ok(clean) <- without_spans(field)
         } else {
@@ -69,7 +69,7 @@ without_spans(value: Json): Result[Json, Failure] ->
             let output = Json.object();
             if {
                 strip_object(value, output, keys) -> Ok(output);
-                true -> Err(
+                _ -> Err(
                     Failure(
                         code = "semantic.declaration.payload",
                         message = "Cannot normalize checked declaration origins.",
@@ -82,7 +82,7 @@ without_spans(value: Json): Result[Json, Failure] ->
                     let output = Json.array();
                     if {
                         strip_array(value, output, 0, count) -> Ok(output);
-                        true -> Err(
+                        _ -> Err(
                             Failure(
                                 code = "semantic.declaration.payload",
                                 message = "Cannot normalize checked declaration origins.",
@@ -104,7 +104,7 @@ pub kind(payload: Json): String ->
         "raw" ->
             if {
                 text(payload, "raw_kind") == "shape" and text(payload, "name") != "" -> "shape";
-                true -> ""
+                _ -> ""
             };
         _ -> ""
     }.
@@ -198,7 +198,7 @@ project(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index);
             Ok(payload) <- row.get("payload")
         } else {
@@ -216,7 +216,7 @@ project(
                 index + 1,
                 count,
             );
-            true -> when {
+            _ -> when {
                 Ok(projected) <- entity(artifact, module_name, snapshot, artifact_digest, row)
             } else {
                 _ -> false

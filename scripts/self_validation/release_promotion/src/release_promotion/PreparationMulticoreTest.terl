@@ -170,7 +170,7 @@ let _printed =
     Console.println(
         if {
             valid and removed -> "multicore preparation rehearsal passed: cold, warm, dirty source, hosted attempt, changed/failed evidence, corrupt image, recovery";
-            true -> "multicore preparation rehearsal failed"
+            _ -> "multicore preparation rehearsal failed"
         },
     );
 valid and removed).

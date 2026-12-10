@@ -15,7 +15,7 @@ pub canonical_evidence_reaches_the_live_authority_plan(): Bool ->
         Ok(plan) ->
             if {
                 SelfHostLintRegistry.projection_rule_count() == 0 -> plan.ready;
-                true -> not plan.ready
+                _ -> not plan.ready
             };
         Err(_) -> false
     }.

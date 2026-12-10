@@ -37,13 +37,13 @@ node_seeds(
         value.kind == "case" -> case_seeds(value, node_id, facts, catalog, cache);
         value.kind == "let-refutable" -> let_refutable_seeds(value, node_id, facts, catalog, cache);
         value.kind == "binding" -> binding_seeds(value, node_id, facts, catalog, cache);
-        true -> []
+        _ -> []
     }.
 
 pattern_site(value: ProjectedExpressionNode, node_id: Int): List[PatternSite] ->
     if {
         value.kind == "case" or value.kind == "let-refutable" or value.kind == "binding" -> [PatternSite(value, node_id)];
-        true -> List[PatternSite]()
+        _ -> List[PatternSite]()
     }.
 
 scan_plan_node_at(

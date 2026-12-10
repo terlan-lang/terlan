@@ -52,7 +52,7 @@ pub toggle_item(item: TodoItem): TodoItem ->
         title: item#TodoItem.title,
         completed: if {
             item#TodoItem.completed -> false;
-            true -> true
+            _ -> true
         },
     }.
 
@@ -66,20 +66,20 @@ pub visible(item: TodoItem, filter: String): Bool ->
     if {
         filter == "active" -> if {
             item#TodoItem.completed -> false;
-            true -> true
+            _ -> true
         };
         filter == "completed" -> item#TodoItem.completed;
-        true -> true
+        _ -> true
     }.
 
 pub list_state(count: Int): String ->
     if {
         count == 0 -> "empty";
-        true -> "list"
+        _ -> "list"
     }.
 
 pub render_row(item: TodoItem): String ->
     if {
         item#TodoItem.completed -> item#TodoItem.title + ":done";
-        true -> item#TodoItem.title + ":active"
+        _ -> item#TodoItem.title + ":active"
     }.

@@ -27,7 +27,7 @@ changed_paths(base: String, head: String): Option[List[String]] ->
     (let trimmed = String.trim(output.stdout);
 if {
     trimmed == "" -> Some(List[String]());
-    true -> Some(String.split(trimmed, "\n"))
+    _ -> Some(String.split(trimmed, "\n"))
 }).
 
 entry(): Bool ->
@@ -44,7 +44,7 @@ when {
     Some(paths) <-
         if {
             force_full -> Some(List[String]());
-            true -> changed_paths(base, head)
+            _ -> changed_paths(base, head)
         };
     Ok(_) <-
         File.append_text(

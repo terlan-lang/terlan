@@ -18,7 +18,7 @@ symbol_base_at(value: String, index: Int): String ->
     if {
         index == value.byte_size() -> value;
         value.utf8_byte_at(index) == 91 -> value.utf8_slice(0, index);
-        true -> symbol_base_at(value, index + 1)
+        _ -> symbol_base_at(value, index + 1)
     }.
 
 @pure
@@ -73,7 +73,7 @@ declaration_diagnostics(
             let arity = declaration_arity(value);
             if {
                 arity < 0 -> List[String]();
-                true -> when {
+                _ -> when {
                     Some(body) <- ProjectedExpressionSupportIrPlan.body_for(value.symbol_name, bodies);
                     Some(_expression) <- body.expression.node
                 } else {
@@ -81,7 +81,7 @@ declaration_diagnostics(
                 };
                 if {
                     contains_plan(functions, module_name, symbol_base(value.symbol_name), arity) -> List[String]();
-                    true -> [missing_message(module_name, value, arity)]
+                    _ -> [missing_message(module_name, value, arity)]
                 }
             }
     }.
@@ -106,7 +106,7 @@ constructor_clause_diagnostic(
 ): List[String] ->
     if {
         contains_plan(functions, module_name, symbol_base(declaration.symbol_name), arity) -> List[String]();
-        true -> [missing_message(module_name, declaration, arity)]
+        _ -> [missing_message(module_name, declaration, arity)]
     }.
 
 constructor_clause_diagnostics_next(

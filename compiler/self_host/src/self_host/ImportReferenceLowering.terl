@@ -15,7 +15,7 @@ strip_terminal_dot(source: String): String ->
     let value = String.trim(source);
     if {
         String.ends_with(value, ".") -> String.trim(String.utf8_slice(value, 0, String.byte_size(value) - 1));
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -36,14 +36,14 @@ all_named(values: List[String]): Bool ->
 imported_text(text: String, supported: Bool): String ->
     if {
         supported -> String.trim(String.utf8_slice(text, 7, String.byte_size(text) - 7));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 import_payload(imported: String, is_type: Bool): String ->
     if {
         is_type -> String.trim(String.utf8_slice(imported, 5, String.byte_size(imported) - 5));
-        true -> imported
+        _ -> imported
     }.
 
 @pure
@@ -64,7 +64,7 @@ has_two(values: List[String]): Bool ->
 module_name_after_first(first: String, rest: List[String], payload: String): String ->
     if {
         has_one(rest) -> String.trim(first);
-        true -> String.trim(payload)
+        _ -> String.trim(payload)
     }.
 
 @pure
@@ -78,7 +78,7 @@ import_module_name(parts: List[String], payload: String): String ->
 selective_items_after_raw(raw: String, tail: List[String]): List[String] ->
     if {
         List.is_empty(tail) and String.ends_with(raw, "}") -> trim_items(String.split(String.utf8_slice(raw, 0, String.byte_size(raw) - 1), ","));
-        true -> List[String]()
+        _ -> List[String]()
     }.
 
 @pure
@@ -99,21 +99,21 @@ selective_items(parts: List[String]): List[String] ->
 import_message_after_module(valid_items: Bool): String ->
     if {
         not valid_items -> "selective import items are invalid";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 import_message_after_supported(module_name: String, valid_items: Bool): String ->
     if {
         module_name == "" -> "import module name is empty";
-        true -> import_message_after_module(valid_items)
+        _ -> import_message_after_module(valid_items)
     }.
 
 @pure
 import_message(supported: Bool, module_name: String, valid_items: Bool): String ->
     if {
         not supported -> "declaration is not an import";
-        true -> import_message_after_supported(module_name, valid_items)
+        _ -> import_message_after_supported(module_name, valid_items)
     }.
 
 @pure

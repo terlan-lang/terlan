@@ -27,12 +27,12 @@ lookup_at(lines: List[String], key: String, found: Bool, value: String): Catalog
             let normalized = String.trim(line);
             if {
                 normalized == "" -> lookup_at(rest, key, found, value);
-                true -> case String.split(normalized, "\t") {
+                _ -> case String.split(normalized, "\t") {
                     [row_key, row_value] ->
                         if {
                             row_key != key -> lookup_at(rest, key, found, value);
                             found -> CatalogValue(false, true, "");
-                            true -> lookup_at(rest, key, true, row_value)
+                            _ -> lookup_at(rest, key, true, row_value)
                         };
                     _ -> CatalogValue(false, found, "")
                 }
@@ -116,11 +116,11 @@ rows_valid(lines: List[String]): Bool ->
             let normalized = String.trim(line);
             if {
                 normalized == "" -> rows_valid(rest);
-                true -> case String.split(normalized, "\t") {
+                _ -> case String.split(normalized, "\t") {
                     [key, _value] ->
                         if {
                             known_key(key) -> rows_valid(rest);
-                            true -> false
+                            _ -> false
                         };
                     _ -> false
                 }
@@ -145,7 +145,7 @@ identity(lines: List[String], schema_ok: Bool, key: String): String ->
     let value = lookup(lines, key);
     if {
         schema_ok and value.valid and value.found -> value.value;
-        true -> ""
+        _ -> ""
     }.
 
 /**

@@ -47,7 +47,7 @@ project(source: String): List[ProjectedCanonicalToken] ->
     let lexed = CanonicalLexer.lex(source);
     if {
         lexed.valid -> ProjectionAdapter.rewrite(source, lexed.tokens);
-        true -> List[ProjectedCanonicalToken]()
+        _ -> List[ProjectedCanonicalToken]()
     }.
 
 @pure
@@ -111,14 +111,14 @@ definition_body(shape: ShapeSyntax, guard_result: DefinitionResult): DefinitionR
 definition(shape: ShapeSyntax): DefinitionResult ->
     if {
         not shape.valid -> DefinitionResult(false, empty_definition(), shape.message);
-        true -> let guard_result =
+        _ -> let guard_result =
             if {
                 shape.has_guard -> definition_guard(shape);
-                true -> definition_without_guard(shape)
+                _ -> definition_without_guard(shape)
             };
         if {
             not guard_result.valid -> guard_result;
-            true -> definition_body(shape, guard_result)
+            _ -> definition_body(shape, guard_result)
         }
     }.
 
@@ -145,7 +145,7 @@ build_at(
                     output,
                     String.concat(["duplicate shape declaration `", lowered.definition.name, "`"]),
                 );
-                true -> build_at(rest, [lowered.definition | output])
+                _ -> build_at(rest, [lowered.definition | output])
             }
     }.
 

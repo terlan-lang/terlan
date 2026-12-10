@@ -47,7 +47,7 @@ import_tokens(values: List[CanonicalToken], found: Bool): List[CanonicalToken] -
             if {
                 found -> [value | import_tokens(rest, true)];
                 value.terminal == "import" -> [value | import_tokens(rest, true)];
-                true -> import_tokens(rest, false)
+                _ -> import_tokens(rest, false)
             }
     }.
 
@@ -65,7 +65,7 @@ canonical_text(values: List[CanonicalToken]): String ->
         [value | rest] ->
             if {
                 is_trivia(value) -> canonical_text(rest);
-                true -> String.concat([value.text, canonical_text(rest)])
+                _ -> String.concat([value.text, canonical_text(rest)])
             }
     }.
 
@@ -73,7 +73,7 @@ canonical_text(values: List[CanonicalToken]): String ->
 prepend_if_present(value: String, values: List[String]): List[String] ->
     if {
         value == "" -> values;
-        true -> [value | values]
+        _ -> [value | values]
     }.
 
 @pure
@@ -96,7 +96,7 @@ selected_values(
                 value.terminal == "}" -> reverse(prepend_if_present(current, output), List[String]());
                 value.terminal == "," -> selected_values(rest, "", prepend_if_present(current, output));
                 is_trivia(value) -> selected_values(rest, current, output);
-                true -> selected_values(rest, String.concat([current, value.text]), output)
+                _ -> selected_values(rest, String.concat([current, value.text]), output)
             }
     }.
 
@@ -107,7 +107,7 @@ selected_after_open(values: List[CanonicalToken]): List[String] ->
         [value | rest] ->
             if {
                 value.terminal == "{" or value.terminal == "nominal-keyed-{" -> selected_values(rest, "", []);
-                true -> selected_after_open(rest)
+                _ -> selected_after_open(rest)
             }
     }.
 
@@ -143,7 +143,7 @@ position_at(source: String, target: Int, index: Int, line: Int, column: Int): So
     if {
         index >= target -> SourcePosition(line, column);
         source.utf8_byte_at(index) == 10 -> position_at(source, target, index + 1, line + 1, 1);
-        true -> position_at(source, target, index + 1, line, column + 1)
+        _ -> position_at(source, target, index + 1, line, column + 1)
     }.
 
 @pure
@@ -195,7 +195,7 @@ duplicate_imports(
     "imports.duplicate",
     "duplicate import declaration; keep one import",
 ) | duplicate_imports(rest, seen, path, source)];
-                true -> duplicate_imports(rest, [value.key | seen], path, source)
+                _ -> duplicate_imports(rest, [value.key | seen], path, source)
             }
     }.
 
@@ -224,7 +224,7 @@ duplicate_selected(
     "imports.duplicate-selected",
     "duplicate selected import name; keep one selected name",
 ) | duplicate_selected(rest, path, source)];
-                true -> duplicate_selected(rest, path, source)
+                _ -> duplicate_selected(rest, path, source)
             }
     }.
 
@@ -235,7 +235,7 @@ string_less_at(left: String, right: String, index: Int): Bool ->
         index == right.byte_size() -> false;
         left.utf8_byte_at(index) < right.utf8_byte_at(index) -> true;
         left.utf8_byte_at(index) > right.utf8_byte_at(index) -> false;
-        true -> string_less_at(left, right, index + 1)
+        _ -> string_less_at(left, right, index + 1)
     }.
 
 @pure
@@ -288,7 +288,7 @@ selected_sort(values: List[ImportEntry], path: String, source: String): List[Lin
     "imports.selected-sort-order",
     "selected import names should be sorted for stable import lists",
 ) | selected_sort(rest, path, source)];
-                true -> selected_sort(rest, path, source)
+                _ -> selected_sort(rest, path, source)
             }
     }.
 

@@ -104,7 +104,7 @@ take_identifier(characters: List[String], value: String, bytes: Int): Take ->
             let width = String.byte_size(character);
             if {
                 is_identifier_continue(character) -> take_identifier(rest, String.append(value, character), bytes + width);
-                true -> Take(value, characters, bytes)
+                _ -> Take(value, characters, bytes)
             }
     }.
 
@@ -116,7 +116,7 @@ take_integer(characters: List[String], value: String, bytes: Int): Take ->
             let width = String.byte_size(character);
             if {
                 is_digit(character) -> take_integer(rest, String.append(value, character), bytes + width);
-                true -> Take(value, characters, bytes)
+                _ -> Take(value, characters, bytes)
             }
     }.
 
@@ -130,7 +130,7 @@ take_string(characters: List[String], bytes: Int, columns: Int, escaped: Bool): 
                 character == "\n" -> Skip(rest, bytes + 1, 1, 1, false);
                 character == "\"" and not escaped -> Skip(rest, bytes + width, 0, columns + 1, true);
                 character == "\\" and not escaped -> take_string(rest, bytes + width, columns + 1, true);
-                true -> take_string(rest, bytes + width, columns + 1, false)
+                _ -> take_string(rest, bytes + width, columns + 1, false)
             }
     }.
 
@@ -151,7 +151,7 @@ skip_block_after_star(rest: List[String], byte: Int, line: Int, column: Int): Sk
         [next | tail] ->
             if {
                 next == "/" -> Skip(tail, byte + 2, line, column + 2, true);
-                true -> skip_block_comment(rest, byte + 1, line, column + 1)
+                _ -> skip_block_comment(rest, byte + 1, line, column + 1)
             }
     }.
 
@@ -165,7 +165,7 @@ skip_block_character(
 ): Skip ->
     if {
         character == "*" -> skip_block_after_star(rest, byte, line, column);
-        true -> skip_block_non_star(character, rest, byte, line, column)
+        _ -> skip_block_non_star(character, rest, byte, line, column)
     }.
 
 @pure
@@ -178,7 +178,7 @@ skip_block_non_star(
 ): Skip ->
     if {
         character == "\n" -> skip_block_comment(rest, byte + 1, line + 1, 1);
-        true -> skip_block_comment(rest, byte + String.byte_size(character), line, column + 1)
+        _ -> skip_block_comment(rest, byte + String.byte_size(character), line, column + 1)
     }.
 
 @pure
@@ -202,7 +202,7 @@ two_character_symbol(first: String, second: String): Bool ->
 token_kind(value: String): TokenKind ->
     if {
         is_keyword(value) -> Keyword;
-        true -> Identifier
+        _ -> Identifier
     }.
 
 @pure
@@ -255,7 +255,7 @@ scan_integer(
 unterminated_column(taken: Skip, end_column: Int): Int ->
     if {
         taken.line == 0 -> end_column;
-        true -> taken.column
+        _ -> taken.column
     }.
 
 @pure
@@ -282,7 +282,7 @@ scan_string_result(
 ) | tokens],
             errors,
         );
-        true -> scan(
+        _ -> scan(
             taken.rest,
             byte + taken.byte,
             line + taken.line,
@@ -329,7 +329,7 @@ scan_non_digit(
 ): LexResult ->
     if {
         character == "\"" -> scan_string(characters, rest, byte, line, column, tokens, errors);
-        true -> scan_symbol(characters, byte, line, column, tokens, errors)
+        _ -> scan_symbol(characters, byte, line, column, tokens, errors)
     }.
 
 @pure
@@ -345,7 +345,7 @@ scan_non_identifier(
 ): LexResult ->
     if {
         is_digit(character) -> scan_integer(characters, byte, line, column, tokens, errors);
-        true -> scan_non_digit(character, characters, rest, byte, line, column, tokens, errors)
+        _ -> scan_non_digit(character, characters, rest, byte, line, column, tokens, errors)
     }.
 
 @pure
@@ -361,7 +361,7 @@ scan_non_slash(
 ): LexResult ->
     if {
         is_identifier_start(character) -> scan_identifier(characters, byte, line, column, tokens, errors);
-        true -> scan_non_identifier(character, characters, rest, byte, line, column, tokens, errors)
+        _ -> scan_non_identifier(character, characters, rest, byte, line, column, tokens, errors)
     }.
 
 @pure
@@ -377,7 +377,7 @@ scan_non_space(
 ): LexResult ->
     if {
         character == "/" and not List.is_empty(rest) -> scan_slash(characters, byte, line, column, tokens, errors);
-        true -> scan_non_slash(character, characters, rest, byte, line, column, tokens, errors)
+        _ -> scan_non_slash(character, characters, rest, byte, line, column, tokens, errors)
     }.
 
 @pure
@@ -394,7 +394,7 @@ scan_character(
     let width = String.byte_size(character);
     if {
         character == " " or character == "\t" or character == "\r" -> scan(rest, byte + width, line, column + 1, tokens, errors);
-        true -> scan_non_space(character, characters, rest, byte, line, column, tokens, errors)
+        _ -> scan_non_space(character, characters, rest, byte, line, column, tokens, errors)
     }.
 
 @pure
@@ -425,7 +425,7 @@ source_slice_string_loop(characters: List[String], bytes: Int, output: String): 
             let width = String.byte_size(character);
             if {
                 bytes <= 0 -> output;
-                true -> source_slice_string_loop(rest, bytes - width, String.append(output, character))
+                _ -> source_slice_string_loop(rest, bytes - width, String.append(output, character))
             }
     }.
 
@@ -441,7 +441,7 @@ scan_block_comment(
     let skipped = skip_block_comment(rest, byte + 2, line, column + 2);
     if {
         skipped.closed -> scan(skipped.rest, skipped.byte, skipped.line, skipped.column, tokens, errors);
-        true -> scan(
+        _ -> scan(
             skipped.rest,
             skipped.byte,
             skipped.line,
@@ -469,7 +469,7 @@ scan_after_slash(
     if {
         second == "/" -> let skipped = skip_line_comment(tail, byte + 2, line, column + 2);
         scan(skipped.rest, skipped.byte, skipped.line, skipped.column, tokens, errors);
-        true -> scan_after_non_line_slash(second, tail, characters, byte, line, column, tokens, errors)
+        _ -> scan_after_non_line_slash(second, tail, characters, byte, line, column, tokens, errors)
     }.
 
 @pure
@@ -485,7 +485,7 @@ scan_after_non_line_slash(
 ): LexResult ->
     if {
         second == "*" -> scan_block_comment(tail, byte, line, column, tokens, errors);
-        true -> scan_symbol(characters, byte, line, column, tokens, errors)
+        _ -> scan_symbol(characters, byte, line, column, tokens, errors)
     }.
 
 @pure
@@ -540,7 +540,7 @@ scan_symbol_pair(
             [Token(Symbol, lexeme, span(byte, byte + 2, line, column, line, column + 2)) | tokens],
             errors,
         );
-        true -> scan_one_symbol(characters, byte, line, column, tokens, errors)
+        _ -> scan_one_symbol(characters, byte, line, column, tokens, errors)
     }.
 
 @pure
@@ -597,7 +597,7 @@ scan_one_symbol(
                     [Token(Symbol, character, span(byte, byte + width, line, column, line, column + 1)) | tokens],
                     errors,
                 );
-                true -> scan(
+                _ -> scan(
                     rest,
                     byte + width,
                     line,

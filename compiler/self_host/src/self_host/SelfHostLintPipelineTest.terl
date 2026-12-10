@@ -10,7 +10,7 @@ rule_index(values: List[self_host.SelfHostLintSyntax.LintDiagnostic], rule_id: S
         [] -> -1;
         [value | rest] -> if {
             value.rule_id == rule_id -> index;
-            true -> rule_index(rest, rule_id, index + 1)
+            _ -> rule_index(rest, rule_id, index + 1)
         }
     }.
 

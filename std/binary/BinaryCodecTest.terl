@@ -43,14 +43,14 @@ pub sensor_from_wire(value: {Int, Int}): Result[Sensor, BinaryDecodeError] ->
         {id, reading} ->
             if {
                 id == 0 -> Err(InvalidValue);
-                true -> Ok(Sensor {id: id, reading: reading})
+                _ -> Ok(Sensor {id: id, reading: reading})
             }
     }.
 
 pub sensor_to_wire(value: Sensor): Result[{Int, Int}, BinaryConstructError] ->
     if {
         value.id == 0 -> Err(InvalidValue);
-        true -> Ok({value.id, value.reading})
+        _ -> Ok({value.id, value.reading})
     }.
 
 pub sensor_codec(): BinaryCodec[Sensor] ->

@@ -55,7 +55,7 @@ first_deep(value: ProjectedExpressionNode, depth: Int): List[{Int, Int}] ->
         depth > 8 -> [{value.start_byte, depth}];
         value.kind == "lambda" -> lambda_body(value.children, depth + 1);
         value.kind == "let" -> let_children(value.children, depth + 1);
-        true -> first_children(value.children, depth + 1)
+        _ -> first_children(value.children, depth + 1)
     }.
 
 body_fact(value: ProjectedBody): List[{Int, Int}] ->
@@ -80,7 +80,7 @@ body_facts(values: List[ProjectedBody]): List[{Int, Int}] ->
 pub deep_expression_facts(value: ToolingDocument): List[{Int, Int}] ->
     if {
         value.valid and value.frontend.bodies.valid -> body_facts(value.frontend.bodies.values);
-        true -> []
+        _ -> []
     }.
 
 /**

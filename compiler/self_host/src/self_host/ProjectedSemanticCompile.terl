@@ -44,7 +44,7 @@ interface_types(value: ModuleInterface, symbols: List[ExportedSymbol]): List[Str
             if {
                 value.module_name == symbol.name
                     or String.ends_with(value.module_name, String.concat([".", symbol.name])) -> [symbol.name | [value.module_name | [String.concat([value.module_name, ".", symbol.name]) | interface_types(value, rest)]]];
-                true -> [symbol.name | [String.concat([value.module_name, ".", symbol.name]) | interface_types(value, rest)]]
+                _ -> [symbol.name | [String.concat([value.module_name, ".", symbol.name]) | interface_types(value, rest)]]
             };
         [_symbol | rest] -> interface_types(value, rest)
     }.
@@ -90,7 +90,7 @@ expression_diagnostic_messages(values: List[ProjectedExpressionTypeDiagnostic]):
 type_resolution_messages(semantics: ProjectedSemanticModule): List[String] ->
     if {
         semantics.type_resolution.valid -> List[String]();
-        true -> append(
+        _ -> append(
             ["projected-type-resolution-failed"],
             resolution_diagnostic_messages(semantics.type_resolution.diagnostics),
         )
@@ -99,7 +99,7 @@ type_resolution_messages(semantics: ProjectedSemanticModule): List[String] ->
 expression_typecheck_messages(semantics: ProjectedSemanticModule): List[String] ->
     if {
         semantics.expression_typecheck.valid -> List[String]();
-        true -> append(
+        _ -> append(
             ["projected-expression-typecheck-failed"],
             expression_diagnostic_messages(semantics.expression_typecheck.diagnostics),
         )
@@ -108,7 +108,7 @@ expression_typecheck_messages(semantics: ProjectedSemanticModule): List[String] 
 pattern_semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
     if {
         semantics.pattern_semantics.valid -> List[String]();
-        true -> ["projected-pattern-semantics-failed"]
+        _ -> ["projected-pattern-semantics-failed"]
     }.
 
 semantic_messages(semantics: ProjectedSemanticModule): List[String] ->
@@ -135,7 +135,7 @@ compile_with_local(
             type_diagnostic_messages(semantics.types.diagnostics),
             semantics.types.facts,
         );
-        true -> SemanticCompilation(List[String](), semantics.types.facts)
+        _ -> SemanticCompilation(List[String](), semantics.types.facts)
     }.
 
 /**

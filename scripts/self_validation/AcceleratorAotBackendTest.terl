@@ -104,7 +104,7 @@ rejection_inventory_is_valid(report: Json): Bool ->
 array_contains(values: Json, index: Int, count: Int, expected: String): Bool ->
     if {
         index == count -> false;
-        true -> case values.at(index) {
+        _ -> case values.at(index) {
             Ok(value) ->
                 with_default(value.as_string(), "") == expected
                     or array_contains(values, index + 1, count, expected);

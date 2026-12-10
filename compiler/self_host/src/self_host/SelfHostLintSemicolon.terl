@@ -59,7 +59,7 @@ split_result(
 ): SplitResult ->
     if {
         not saw_semicolon or in_string -> SplitResult(false, [], -1);
-        true -> SplitResult(
+        _ -> SplitResult(
             true,
             append(parts, [String.utf8_slice(line, start, offset - start)]),
             first_column,
@@ -69,7 +69,7 @@ split_result(
 semicolon_column(first_column: Int, offset: Int): Int ->
     if {
         first_column < 0 -> offset + 1;
-        true -> first_column
+        _ -> first_column
     }.
 
 split_at(
@@ -102,7 +102,7 @@ split_at(
             semicolon_column(first_column, offset),
             append(parts, [String.utf8_slice(line, start, offset - start)]),
         );
-        true -> split_at(line, offset + 1, start, false, false, saw_semicolon, first_column, parts)
+        _ -> split_at(line, offset + 1, start, false, false, saw_semicolon, first_column, parts)
     }.
 
 nonempty_parts(values: List[String]): Bool ->
@@ -111,7 +111,7 @@ nonempty_parts(values: List[String]): Bool ->
         [value | rest] ->
             if {
                 String.trim(value) == "" -> false;
-                true -> nonempty_parts(rest)
+                _ -> nonempty_parts(rest)
             }
     }.
 
@@ -119,10 +119,10 @@ split(line: String): SplitResult ->
     let trimmed = String.trim_start(line);
     if {
         String.starts_with(trimmed, "//") or String.starts_with(trimmed, "*") -> SplitResult(false, [], -1);
-        true -> let result = split_at(line, 0, 0, false, false, false, -1, []);
+        _ -> let result = split_at(line, 0, 0, false, false, false, -1, []);
         if {
             result.valid and List.length(result.parts) > 1 and nonempty_parts(result.parts) -> result;
-            true -> SplitResult(false, [], -1)
+            _ -> SplitResult(false, [], -1)
         }
     }.
 
@@ -134,7 +134,7 @@ diagnostics_at(lines: List[String], path: String, line_number: Int): List[Semico
             let result = split(line);
             if {
                 not result.valid -> remaining;
-                true -> [SemicolonDiagnostic(
+                _ -> [SemicolonDiagnostic(
     path,
     line_number,
     result.first_column,
@@ -167,7 +167,7 @@ fix_line(line: String): String ->
     let result = split(line);
     if {
         not result.valid -> line;
-        true -> let indent_length = String.byte_size(line) - String.byte_size(String.trim_start(line));
+        _ -> let indent_length = String.byte_size(line) - String.byte_size(String.trim_start(line));
         let indent = String.utf8_slice(line, 0, indent_length);
         String.join(render_parts(result.parts, indent, []), "\n")
     }.

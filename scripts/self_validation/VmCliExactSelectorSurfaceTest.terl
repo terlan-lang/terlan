@@ -67,5 +67,5 @@ pub policy_rejects_missing_exact_selector(): Bool ->
 pub main(): Unit ->
     if {
         repository_surface_holds("Makefile") -> println("VM CLI exact-selector surface covers repl, run, test, and artifact execution.");
-        true -> println("VM CLI exact-selector surface check failed")
+        _ -> println("VM CLI exact-selector surface check failed")
     }.

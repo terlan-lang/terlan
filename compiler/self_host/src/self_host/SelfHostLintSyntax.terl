@@ -71,7 +71,7 @@ pub render(value: LintDiagnostic): String ->
         ": ", value.severity,
         "[", value.rule_id, ":", value.rule_name, "]: ",
         value.message,
-        if { value.fix_available -> " [fix available]"; true -> "" },
+        if { value.fix_available -> " [fix available]"; _ -> "" },
     ]).
 
 @pure

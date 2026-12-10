@@ -13,7 +13,7 @@ find_arrow_at(source: String, index: Int): Int ->
     if {
         index + 1 >= source.byte_size() -> -1;
         source.utf8_byte_at(index) == 45 and source.utf8_byte_at(index + 1) == 62 -> index;
-        true -> find_arrow_at(source, index + 1)
+        _ -> find_arrow_at(source, index + 1)
     }.
 
 @pure
@@ -28,7 +28,7 @@ first_separator_at(source: String, index: Int): Int ->
             or source.utf8_byte_at(index) == 123
             or source.utf8_byte_at(index) == 61
             or source.utf8_byte_at(index) == 46 -> index;
-        true -> first_separator_at(source, index + 1)
+        _ -> first_separator_at(source, index + 1)
     }.
 
 @pure
@@ -39,7 +39,7 @@ drop_prefix(source: String, count: Int): String ->
 without_public(source: String): String ->
     if {
         String.starts_with(source, "pub ") -> drop_prefix(source, 4);
-        true -> source
+        _ -> source
     }.
 
 @pure
@@ -56,7 +56,7 @@ declaration_head_at(lines: List[String]): String ->
                     or String.starts_with(head, "*")
                     or head == "*/"
                     or String.starts_with(head, "@") -> declaration_head_at(rest);
-                true -> head
+                _ -> head
             }
     }.
 
@@ -77,7 +77,7 @@ import_name(source: String): String ->
     if {
         selector >= 0 -> tail.utf8_slice(0, selector);
         String.ends_with(tail, ".") -> tail.utf8_slice(0, tail.byte_size() - 1);
-        true -> tail
+        _ -> tail
     }.
 
 @pure
@@ -85,109 +85,109 @@ find_selector_at(source: String, index: Int): Int ->
     if {
         index + 1 >= source.byte_size() -> -1;
         source.utf8_byte_at(index) == 46 and source.utf8_byte_at(index + 1) == 123 -> index;
-        true -> find_selector_at(source, index + 1)
+        _ -> find_selector_at(source, index + 1)
     }.
 
 declaration_name_native(class: DeclarationClass, head: String): String ->
     if {
         class == NativeDeclaration -> word_after(head, 7);
-        true -> ""
+        _ -> ""
     }.
 
 declaration_name_config(class: DeclarationClass, head: String): String ->
     if {
         class == ConfigDeclaration -> word_after(head, 7);
-        true -> declaration_name_native(class, head)
+        _ -> declaration_name_native(class, head)
     }.
 
 declaration_name_shape(class: DeclarationClass, head: String): String ->
     if {
         class == ShapeDeclaration -> word_after(head, 6);
-        true -> declaration_name_config(class, head)
+        _ -> declaration_name_config(class, head)
     }.
 
 declaration_name_template(class: DeclarationClass, head: String): String ->
     if {
         class == TemplateDeclaration -> word_after(head, 9);
-        true -> declaration_name_shape(class, head)
+        _ -> declaration_name_shape(class, head)
     }.
 
 declaration_name_annotation(class: DeclarationClass, head: String): String ->
     if {
         class == AnnotationSchemaDeclaration -> word_after(head, 11);
-        true -> declaration_name_template(class, head)
+        _ -> declaration_name_template(class, head)
     }.
 
 declaration_name_impl(class: DeclarationClass, head: String): String ->
     if {
         class == TraitImplDeclaration -> "impl";
-        true -> declaration_name_annotation(class, head)
+        _ -> declaration_name_annotation(class, head)
     }.
 
 declaration_name_trait(class: DeclarationClass, head: String): String ->
     if {
         class == TraitDeclaration -> word_after(head, 6);
-        true -> declaration_name_impl(class, head)
+        _ -> declaration_name_impl(class, head)
     }.
 
 declaration_name_method(class: DeclarationClass, head: String): String ->
     if {
         class == MethodDeclaration -> word_after(head, 7);
-        true -> declaration_name_trait(class, head)
+        _ -> declaration_name_trait(class, head)
     }.
 
 declaration_name_function(class: DeclarationClass, head: String): String ->
     if {
         class == FunctionDeclaration -> word_after(head, 0);
-        true -> declaration_name_method(class, head)
+        _ -> declaration_name_method(class, head)
     }.
 
 declaration_name_constructor(class: DeclarationClass, head: String): String ->
     if {
         class == ConstructorDeclaration -> word_after(head, 12);
-        true -> declaration_name_function(class, head)
+        _ -> declaration_name_function(class, head)
     }.
 
 declaration_name_struct(class: DeclarationClass, head: String): String ->
     if {
         class == StructDeclaration -> word_after(head, 7);
-        true -> declaration_name_constructor(class, head)
+        _ -> declaration_name_constructor(class, head)
     }.
 
 declaration_name_opaque(class: DeclarationClass, head: String): String ->
     if {
         class == OpaqueTypeDeclaration -> word_after(head, 12);
-        true -> declaration_name_struct(class, head)
+        _ -> declaration_name_struct(class, head)
     }.
 
 declaration_name_type(class: DeclarationClass, head: String): String ->
     if {
         class == TypeDeclaration -> word_after(head, 5);
-        true -> declaration_name_opaque(class, head)
+        _ -> declaration_name_opaque(class, head)
     }.
 
 declaration_name_const_function(class: DeclarationClass, head: String): String ->
     if {
         class == ConstFunctionDeclaration -> word_after(head, 6);
-        true -> declaration_name_type(class, head)
+        _ -> declaration_name_type(class, head)
     }.
 
 declaration_name_constant(class: DeclarationClass, head: String): String ->
     if {
         class == ConstantDeclaration -> word_after(head, 6);
-        true -> declaration_name_const_function(class, head)
+        _ -> declaration_name_const_function(class, head)
     }.
 
 declaration_name_export(class: DeclarationClass, head: String): String ->
     if {
         class == ExportDeclaration -> "export";
-        true -> declaration_name_constant(class, head)
+        _ -> declaration_name_constant(class, head)
     }.
 
 declaration_name_import(class: DeclarationClass, head: String): String ->
     if {
         class == ImportDeclaration -> import_name(head);
-        true -> declaration_name_export(class, head)
+        _ -> declaration_name_export(class, head)
     }.
 
 @pure
@@ -200,7 +200,7 @@ header(source: String): String ->
     let arrow = find_arrow_at(source, 0);
     if {
         arrow < 0 -> source;
-        true -> source.utf8_slice(0, arrow + 2)
+        _ -> source.utf8_slice(0, arrow + 2)
     }.
 
 @pure

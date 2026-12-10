@@ -115,7 +115,7 @@ scan_node(value: ProjectedExpressionNode, node_id: Int): UpdateScan ->
             None -> nested;
             Some(site) -> UpdateScan(nested.next_id, [site | nested.sites])
         };
-        true -> nested
+        _ -> nested
     }.
 
 body_scan(values: List[ProjectedBody], next_id: Int): UpdateScan ->
@@ -140,7 +140,7 @@ layout_at(name: String, values: List[RecordLayoutType]): Option[RecordLayoutType
         [value | rest] ->
             if {
                 value.name == name or value.qualified_name == name -> Some(value);
-                true -> layout_at(name, rest)
+                _ -> layout_at(name, rest)
             }
     }.
 
@@ -150,7 +150,7 @@ private_field_name(name: String): Bool ->
 canonical_field_name(name: String): String ->
     if {
         private_field_name(name) -> String.utf8_slice(name, 1, String.byte_size(name) - 1);
-        true -> name
+        _ -> name
     }.
 
 field_at(name: String, values: List[RecordFieldType]): Option[RecordFieldType] ->
@@ -159,7 +159,7 @@ field_at(name: String, values: List[RecordFieldType]): Option[RecordFieldType] -
         [value | rest] ->
             if {
                 value.name == canonical_field_name(name) -> Some(value);
-                true -> field_at(name, rest)
+                _ -> field_at(name, rest)
             }
     }.
 
@@ -169,7 +169,7 @@ fact_type(node_id: Int, byte_offset: Int, values: List[InferredTypeFact]): Optio
         [value | rest] ->
             if {
                 value.node_id == node_id and value.byte_offset == byte_offset -> value.type_name;
-                true -> fact_type(node_id, byte_offset, rest)
+                _ -> fact_type(node_id, byte_offset, rest)
             }
     }.
 
@@ -183,7 +183,7 @@ site_at(
         [value | rest] ->
             if {
                 value.node_id == node_id and value.byte_offset == byte_offset -> Some(value);
-                true -> site_at(node_id, byte_offset, rest)
+                _ -> site_at(node_id, byte_offset, rest)
             }
     }.
 
@@ -233,7 +233,7 @@ field_diagnostics(
     String.concat(["record update repeats field: ", value.name]),
     value.byte_offset,
 ) | remaining];
-                true -> case field_at(value.name, layout.fields) {
+                _ -> case field_at(value.name, layout.fields) {
                     None ->
                         [TypeConstraintDiagnostic(
     "unknown-record-field",
@@ -247,7 +247,7 @@ field_diagnostics(
     "record-field-visibility",
     if {
         field.is_private -> "private record field must be written with #";
-        true -> "public record field must not be written with #"
+        _ -> "public record field must not be written with #"
     },
     value.byte_offset,
 ) | remaining];
@@ -268,7 +268,7 @@ field_diagnostics(
                                     Some(actual) ->
                                         if {
                                             type_matches(expected, actual) -> remaining;
-                                            true -> [TypeConstraintDiagnostic(
+                                            _ -> [TypeConstraintDiagnostic(
     "record-update-type-mismatch",
     String.concat(["record field requires ", expected, ", found ", actual]),
     value.value_offset,
@@ -297,7 +297,7 @@ source_diagnostics(
         Some(actual) ->
             if {
                 record_type_matches(value.type_name, actual, layout) -> [];
-                true -> [
+                _ -> [
                     TypeConstraintDiagnostic(
                         "record-update-source-type-mismatch",
                         String.concat(
@@ -357,7 +357,7 @@ without_deferred_diagnostics(
         [value | rest] ->
             if {
                 value.code == "unknown-type-constraint" and owned_offset(value.byte_offset, sites) -> without_deferred_diagnostics(rest, sites);
-                true -> [value | without_deferred_diagnostics(rest, sites)]
+                _ -> [value | without_deferred_diagnostics(rest, sites)]
             }
     }.
 

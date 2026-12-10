@@ -31,7 +31,7 @@ pub render(extraction: DoctestExtraction): String ->
     let admitted = SelfHostDocumentationDoctestCompile.admit(extraction);
     if {
         not admitted.valid -> "";
-        true -> render_blocks(
+        _ -> render_blocks(
             extraction.blocks,
             0,
             String.concat([
@@ -46,7 +46,7 @@ pub write(extraction: DoctestExtraction, output: String): Bool ->
     let evidence = render(extraction);
     if {
         evidence == "" -> false;
-        true ->
+        _ ->
             case File.write_text(output, evidence) {
                 Err(_reason) -> false;
                 Ok(_unit) -> true

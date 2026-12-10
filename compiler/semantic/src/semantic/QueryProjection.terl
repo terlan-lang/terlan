@@ -58,7 +58,7 @@ function_stream(selection: Selection, maximum: Int, kind: String): Result[Stream
 };
 if {
     count == 1 -> Ok(stream(matches.rows, kind, "complete", Json.array(), matches.work_used));
-    true -> Ok(
+    _ -> Ok(
         unavailable(
             matches.work_used,
             "semantic.query.source_link_unavailable",
@@ -115,7 +115,7 @@ type_stream(selection: Selection, maximum: Int): Result[Stream, Failure] ->
                     "No unique containing-module Core type matches this checked declaration; interface-only sources retain their declared syntax through declaration queries.",
                 ),
             );
-            true -> when {
+            _ -> when {
                 Ok(payload) <- selection.record.get("payload")
             } else {
                 _ ->
@@ -144,7 +144,7 @@ let complete = origins.unavailable.length() == Ok(0);
 let limitations =
     if {
         complete -> Json.array();
-        true -> Json.array()
+        _ -> Json.array()
             .push(
                 limitation(
                     "semantic.query.include_origin_unavailable",
@@ -158,7 +158,7 @@ Ok(
         "type_declaration",
         if {
             complete -> "complete";
-            true -> "partial"
+            _ -> "partial"
         },
         limitations,
         origins.used,
@@ -186,7 +186,7 @@ case parameter_type {
         };
         if {
             observed.code != "" -> Ok(unavailable(observed.work_used, observed.code, observed.message));
-            true -> Ok(
+            _ -> Ok(
                 stream(
                     observed.rows,
                     "inferred_binding_type",
@@ -197,7 +197,7 @@ case parameter_type {
             )
         }
 });
-        true -> Ok(
+        _ -> Ok(
             unavailable(
                 selection.work_used,
                 "semantic.query.type_projection_unavailable",
@@ -214,7 +214,7 @@ expected_values(selection: Selection, maximum: Int): Result[Stream, Failure] ->
     };
     if {
         types.status == "unavailable" -> Ok(types);
-        true -> when {
+        _ -> when {
             Ok(row) <- types.rows.at(0)
         } else {
             _ ->
@@ -231,7 +231,7 @@ expected_values(selection: Selection, maximum: Int): Result[Stream, Failure] ->
             Ok(value) -> value;
             _ -> Json.null()
         };
-        true -> case row.get("compiler_type") {
+        _ -> case row.get("compiler_type") {
             Ok(value) -> value;
             _ -> Json.null()
         }
@@ -263,7 +263,7 @@ if {
             types.work_used,
         ),
     );
-    true -> Ok(
+    _ -> Ok(
         unavailable(
             types.work_used,
             "semantic.query.inhabitants_not_exported",
@@ -284,7 +284,7 @@ effects(selection: Selection, maximum: Int): Result[Stream, Failure] ->
     };
     if {
         functions.status == "unavailable" -> Ok(functions);
-        true -> when {
+        _ -> when {
             Ok(function) <- functions.rows.at(0)
         } else {
             _ ->
@@ -308,7 +308,7 @@ if {
             "No unique checked interface purity contract matches this exact function signature; absent metadata is not proof of purity.",
         ),
     );
-    true -> when {
+    _ -> when {
         Ok(contract) <- contracts.rows.at(0)
     } else {
         _ ->
@@ -351,7 +351,7 @@ coverage(selection: Selection, maximum: Int): Result[Stream, Failure] ->
     };
     if {
         functions.status == "unavailable" -> Ok(functions);
-        true -> when {
+        _ -> when {
             Ok(function) <- functions.rows.at(0)
         } else {
             _ ->
@@ -375,7 +375,7 @@ if {
             "No finite-pattern checker observations are available for this exact checked function; absence does not establish exhaustiveness.",
         ),
     );
-    true -> let limits =
+    _ -> let limits =
         Json.array()
             .push(
                 limitation(
@@ -392,7 +392,7 @@ if {
                         "Compiler observation capture reached its 4096-record limit; the exported set is incomplete.",
                     ),
                 );
-            true -> limits
+            _ -> limits
         };
     Ok(stream(found.rows, "finite_pattern_coverage", "partial", bounded, found.work_used))
 })
@@ -413,7 +413,7 @@ call_reference_limits(incomplete: Bool): Json ->
                     "At least one source has an incomplete capture, unknown target, unavailable provider link or missing call observations.",
                 ),
             );
-        true -> Json.array().push(scope)
+        _ -> Json.array().push(scope)
     }.
 
 /**
@@ -427,7 +427,7 @@ pub prepare(selection: Selection, fact: String, maximum: Int): Result[Stream, Fa
                 single(
                     if {
                         kind == "module" -> selection.entity;
-                        true -> selection.record
+                        _ -> selection.record
                     },
                     "checked_declaration",
                     selection.work_used,
@@ -493,7 +493,7 @@ pub prepare(selection: Selection, fact: String, maximum: Int): Result[Stream, Fa
                         found.used,
                     ),
                 );
-                true -> Ok(
+                _ -> Ok(
                     unavailable(
                         selection.work_used,
                         "semantic.query.references_not_exported",
@@ -514,7 +514,7 @@ pub prepare(selection: Selection, fact: String, maximum: Int): Result[Stream, Fa
                                 "No checked public interface is available.",
                             ),
                         );
-                        true -> let contents =
+                        _ -> let contents =
                             case value.as_string() {
                                 Ok(text) -> text;
                                 _ -> ""
@@ -553,7 +553,7 @@ pub prepare(selection: Selection, fact: String, maximum: Int): Result[Stream, Fa
                                     "Checked interfaces do not contain executable Core.",
                                 ),
                             );
-                            true -> Ok(single(core, "typed_core", selection.work_used))
+                            _ -> Ok(single(core, "typed_core", selection.work_used))
                         };
                     _ ->
                         Ok(
@@ -564,7 +564,7 @@ pub prepare(selection: Selection, fact: String, maximum: Int): Result[Stream, Fa
                             ),
                         )
                 };
-                true -> Ok(
+                _ -> Ok(
                     unavailable(
                         selection.work_used,
                         "semantic.query.core_projection_unavailable",
@@ -586,7 +586,7 @@ pub prepare(selection: Selection, fact: String, maximum: Int): Result[Stream, Fa
                         "No checked requirements or conformance contracts are available for this selection. Absence does not prove satisfaction or rejection.",
                     ),
                 );
-                true -> let limits =
+                _ -> let limits =
                     Json.array()
                         .push(
                             limitation(
@@ -603,7 +603,7 @@ pub prepare(selection: Selection, fact: String, maximum: Int): Result[Stream, Fa
                                     "Checked requirement capture reached its 4096-record cap; the exported requirement set is incomplete.",
                                 ),
                             );
-                        true -> limits
+                        _ -> limits
                     };
                 Ok(
                     stream(
@@ -651,7 +651,7 @@ pub prepare(selection: Selection, fact: String, maximum: Int): Result[Stream, Fa
                         selection.work_used,
                     ),
                 );
-                true -> Ok(
+                _ -> Ok(
                     unavailable(
                         selection.work_used,
                         "semantic.query.transformations_unavailable",
@@ -701,7 +701,7 @@ project_value(selection: Selection, prepared: Stream, row: Json): Result[Json, F
             };
             if {
                 Json.to_string(target) != Json.to_string(binding) -> Ok(Json.null());
-                true -> when {
+                _ -> when {
                     Ok(start) <- row.get("span_start");
                     Ok(end) <- row.get("span_end")
                 } else {
@@ -742,7 +742,7 @@ project_value(selection: Selection, prepared: Stream, row: Json): Result[Json, F
                         Json.string(
                             if {
                                 EntityLookup.text(row, "kind") == "module" -> "file_anchor";
-                                true -> "enclosing_syntax"
+                                _ -> "enclosing_syntax"
                             },
                         ),
                     ),
@@ -799,7 +799,7 @@ pub project(selection: Selection, prepared: Stream, row: Json): Result[Json, Fai
     };
     if {
         value.is_null() -> Ok(value);
-        true -> Ok(
+        _ -> Ok(
             Json.object()
                 .put("kind", Json.string(prepared.format))
                 .put("value", value)

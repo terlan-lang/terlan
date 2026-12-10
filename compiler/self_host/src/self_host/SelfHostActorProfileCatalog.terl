@@ -78,7 +78,7 @@ bool_field(value: Json, name: String): Result[Bool, String] ->
 export_option(has_export: Bool, export_identity: String): Option[String] ->
     if {
         has_export -> Some(export_identity);
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -99,7 +99,7 @@ entry(value: Json): Result[ActorCalleeEntry, String] ->
                                         has_export != (export_identity != "") -> Err(
                                             "actor profile entry has inconsistent export identity presence",
                                         );
-                                        true -> Ok(
+                                        _ -> Ok(
                                             ActorCalleeEntry(
                                                 export_option(has_export, export_identity),
                                                 continuation_identity,
@@ -121,7 +121,7 @@ entries_at(
 ): Result[List[ActorCalleeEntry], String] ->
     if {
         index == length -> Ok(output);
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Err(_) -> Err("actor profile entry index is unavailable");
             Ok(item) ->
                 case entry(item) {
@@ -184,7 +184,7 @@ profile(value: Json): Result[ActorSuspensionProfile, String] ->
                                                         SelfHostActorCallFacts.profile_valid(
                                                             decoded,
                                                         ) -> Ok(decoded);
-                                                        true -> Err("actor suspension profile is invalid")
+                                                        _ -> Err("actor suspension profile is invalid")
                                                     }
                                             }
                                     }
@@ -215,7 +215,7 @@ profiles_at(
 ): Result[List[ActorSuspensionProfile], String] ->
     if {
         index == length -> Ok(output);
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Err(_) -> Err("actor profile index is unavailable");
             Ok(item) ->
                 case profile(item) {
@@ -223,7 +223,7 @@ profiles_at(
                     Ok(decoded) ->
                         if {
                             profile_present(decoded, output) -> Err("actor profile catalog contains duplicate callable identities");
-                            true -> profiles_at(value, index + 1, length, [decoded | output])
+                            _ -> profiles_at(value, index + 1, length, [decoded | output])
                         }
                 }
         }
@@ -287,7 +287,7 @@ outward_entry(value: Json): Result[Option[ActorOutwardEntry], String] ->
         Ok(outward) ->
             if {
                 not outward -> Ok(None);
-                true -> present_outward_entry(value)
+                _ -> present_outward_entry(value)
             }
     }.
 
@@ -300,7 +300,7 @@ outward_at(
 ): Result[List[ActorOutwardEntry], String] ->
     if {
         index == length -> Ok(output);
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Err(_) -> Err("actor continuation index is unavailable");
             Ok(item) ->
                 case outward_entry(item) {
@@ -351,7 +351,7 @@ profile_entries_outward(
 ): Bool ->
     if {
         profile.runtime_owned -> true;
-        true -> case values {
+        _ -> case values {
             [] -> true;
             [entry | rest] ->
                 profile_entry_outward(profile, entry, outward)
@@ -375,7 +375,7 @@ outward_profiled(value: ActorOutwardEntry, profiles: List[ActorSuspensionProfile
         [profile | rest] ->
             if {
                 profile.runtime_owned or not profile_matches_outward(profile, value) -> outward_profiled(value, rest);
-                true -> profile_entry_outward(
+                _ -> profile_entry_outward(
                     profile,
                     ActorCalleeEntry(None, value.continuation_identity, value.capture_count),
                     [value],
@@ -419,7 +419,7 @@ decode_catalog(value: Json): Result[List[ActorSuspensionProfile], String] ->
                                                 not all_outward_profiled(outward, profiles) -> Err(
                                                     "actor outward continuation is absent from its profile catalog",
                                                 );
-                                                true -> Ok(profiles)
+                                                _ -> Ok(profiles)
                                             }
                                     }
                             }
@@ -434,7 +434,7 @@ decode_document(value: Json): Result[List[ActorSuspensionProfile], String] ->
         Ok(schema) ->
             if {
                 schema != "terlan.self-host.actor-ir/v2" -> Err("unsupported actor profile catalog schema");
-                true -> decode_catalog(value)
+                _ -> decode_catalog(value)
             }
     }.
 
@@ -466,7 +466,7 @@ append_unique(
         [value | rest] ->
             if {
                 profile_present(value, output) -> Err("dependency actor profiles contain duplicate callable identities");
-                true -> case append_unique(rest, output) {
+                _ -> case append_unique(rest, output) {
                     Err(reason) -> Err(reason);
                     Ok(remaining) -> Ok([value | remaining])
                 }
@@ -513,7 +513,7 @@ pub check_file(path: String, marker: String): Bool ->
         marker,
         if {
             valid -> "valid\n";
-            true -> "invalid\n"
+            _ -> "invalid\n"
         },
     ) {
         Err(_) -> false;

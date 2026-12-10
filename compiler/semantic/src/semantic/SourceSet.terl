@@ -40,7 +40,7 @@ insert(input: Input, values: List[Input]): List[Input] ->
         [first | rest] ->
             if {
                 input.path.compare(first.path) == Lt -> [input | values];
-                true -> [first | insert(input, rest)]
+                _ -> [first | insert(input, rest)]
             }
     }.
 
@@ -105,7 +105,7 @@ freeze(values: List[Input], stage: String, mut sources: Json, mut files: Json, i
 collect_dependencies(rows: Json, mut dependencies: Json, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ -> false
@@ -124,7 +124,7 @@ agrees and collect_dependencies(rows, dependencies, index + 1, count))
 normalize_diagnostic_paths(mut diagnostics: Json, root: String, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(row) <- diagnostics.at(index);
             Ok(diagnostic) <- row.get("diagnostic")
         } else {
@@ -141,7 +141,7 @@ let _path =
                     path.utf8_slice(prefix.byte_size(), path.byte_size() - prefix.byte_size()),
                 ),
             );
-        true -> diagnostic
+        _ -> diagnostic
     };
 let _diagnostic = row.put("diagnostic", diagnostic);
 let _row = diagnostics.set(index, row);
@@ -159,7 +159,7 @@ normalize_units(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(row) <- units.at(index);
             Ok(exported) <- row.get("export");
             Ok(normalized) <-
@@ -329,7 +329,7 @@ let _invalid =
                         ),
                     ),
             );
-        true -> limits
+        _ -> limits
     };
 let compiler_identity =
     Json.object()
@@ -376,7 +376,7 @@ let document =
                     Json.string(
                         if {
                             invalid -> "invalid";
-                            true -> "partial"
+                            _ -> "partial"
                         },
                     ),
                 )
@@ -434,7 +434,7 @@ pub capture(compiler: String, inputs: List[Input], store: String): Result[Json, 
 let cleaned = Directory.remove_all(stage) == Ok(Unit);
 if {
     cleaned -> result;
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.snapshot.cleanup",
             message = "Cannot release owned source-set staging files.",

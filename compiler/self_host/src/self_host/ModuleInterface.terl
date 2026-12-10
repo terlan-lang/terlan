@@ -51,7 +51,7 @@ declaration_arity(name: String, start_byte: Int, values: List[TypedDeclaration])
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> callable_arity(value);
-                true -> declaration_arity(name, start_byte, rest)
+                _ -> declaration_arity(name, start_byte, rest)
             }
     }.
 
@@ -59,7 +59,7 @@ declaration_arity(name: String, start_byte: Int, values: List[TypedDeclaration])
 selected_return_type(valid: Bool, text: String): Option[String] ->
     if {
         valid -> Some(text);
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -69,7 +69,7 @@ constructor_return_type(arity: Int, values: List[ConstructorClauseSyntax]): Opti
         [value | rest] ->
             if {
                 List.length(value.parameters) == arity -> selected_return_type(value.return_type.valid, value.return_type.syntax.text);
-                true -> constructor_return_type(arity, rest)
+                _ -> constructor_return_type(arity, rest)
             }
     }.
 
@@ -109,7 +109,7 @@ declaration_return_type(
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> payload_return_type(value.payload, arity);
-                true -> declaration_return_type(name, start_byte, arity, rest)
+                _ -> declaration_return_type(name, start_byte, arity, rest)
             }
     }.
 
@@ -117,7 +117,7 @@ declaration_return_type(
 parameter_type(value: ParameterSyntax): Option[String] ->
     if {
         value.has_annotation and value.annotation.valid -> Some(value.annotation.syntax.text);
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -144,7 +144,7 @@ constructor_parameter_types(
         [value | rest] ->
             if {
                 value.parameters.length() == arity -> parameter_types(value.parameters);
-                true -> constructor_parameter_types(arity, rest)
+                _ -> constructor_parameter_types(arity, rest)
             }
     }.
 
@@ -171,7 +171,7 @@ declaration_parameter_types(
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> payload_parameter_types(value.payload, arity);
-                true -> declaration_parameter_types(name, start_byte, arity, rest)
+                _ -> declaration_parameter_types(name, start_byte, arity, rest)
             }
     }.
 
@@ -193,7 +193,7 @@ declaration_receiver_mutable(
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> payload_receiver_mutable(value.payload);
-                true -> declaration_receiver_mutable(name, start_byte, rest)
+                _ -> declaration_receiver_mutable(name, start_byte, rest)
             }
     }.
 
@@ -211,7 +211,7 @@ declaration_pure(name: String, start_byte: Int, values: List[TypedDeclaration]):
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> has_pure_annotation(value.annotations);
-                true -> declaration_pure(name, start_byte, rest)
+                _ -> declaration_pure(name, start_byte, rest)
             }
     }.
 
@@ -222,7 +222,7 @@ constructor_variadic(arity: Int, values: List[ConstructorClauseSyntax]): Bool ->
         [value | rest] ->
             if {
                 value.parameters.length() == arity -> parameters_variadic(value.parameters);
-                true -> constructor_variadic(arity, rest)
+                _ -> constructor_variadic(arity, rest)
             }
     }.
 
@@ -248,7 +248,7 @@ declaration_variadic(
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> payload_variadic(value.payload, arity);
-                true -> declaration_variadic(name, start_byte, arity, rest)
+                _ -> declaration_variadic(name, start_byte, arity, rest)
             }
     }.
 
@@ -263,7 +263,7 @@ trimmed_strings(values: List[String]): List[String] ->
 generic_tail(value: String): String ->
     if {
         String.ends_with(value, "]") -> String.utf8_slice(value, 0, value.byte_size() - 1);
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -284,7 +284,7 @@ contains_string(values: List[String], expected: String): Bool ->
 append_unique(values: List[String], value: String): List[String] ->
     if {
         contains_string(values, value) -> values;
-        true -> append(values, [value])
+        _ -> append(values, [value])
     }.
 
 @pure
@@ -298,7 +298,7 @@ implicit_type_parts(values: List[String], output: List[String]): List[String] ->
                     name.byte_size() == 1
                         and name.utf8_byte_at(0) >= 65
                         and name.utf8_byte_at(0) <= 90 -> append_unique(output, name);
-                    true -> output
+                    _ -> output
                 };
             implicit_type_parts(rest, next)
     }.
@@ -308,7 +308,7 @@ generic_open_at(value: String, index: Int): Int ->
     if {
         index == value.byte_size() -> -1;
         value.utf8_byte_at(index) == 91 -> index;
-        true -> generic_open_at(value, index + 1)
+        _ -> generic_open_at(value, index + 1)
     }.
 
 @pure
@@ -325,7 +325,7 @@ implicit_type_text(value: String, output: List[String]): List[String] ->
     if {
         text.byte_size() == 1 and text.utf8_byte_at(0) >= 65 and text.utf8_byte_at(0) <= 90 -> append_unique(output, text);
         opening < 0 or not String.ends_with(text, "]") -> output;
-        true -> implicit_type_texts(
+        _ -> implicit_type_texts(
             Delimited.split_top_level(
                 text.utf8_slice(opening + 1, text.byte_size() - opening - 2),
                 44,
@@ -341,7 +341,7 @@ implicit_parameter_type(value: ParameterSyntax, output: List[String]): List[Stri
             value.annotation.syntax.text,
             implicit_type_parts(value.annotation.syntax.parts, output),
         );
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -366,7 +366,7 @@ constructor_clause_type_parameters(
                         value.return_type.syntax.text,
                         implicit_type_parts(value.return_type.syntax.parts, parameters),
                     );
-                    true -> parameters
+                    _ -> parameters
                 };
             constructor_clause_type_parameters(rest, returned)
     }.
@@ -384,7 +384,7 @@ payload_callable_type_parameters(
                     function.return_type.syntax.text,
                     implicit_type_parts(function.return_type.syntax.parts, parameters),
                 );
-                true -> parameters
+                _ -> parameters
             };
         MethodPayload(method) ->
             let receiver = implicit_parameter_type(method.receiver, explicit);
@@ -394,7 +394,7 @@ payload_callable_type_parameters(
                     method.return_type.syntax.text,
                     implicit_type_parts(method.return_type.syntax.parts, parameters),
                 );
-                true -> parameters
+                _ -> parameters
             };
         ConstructorPayload(constructor_payload) ->
             constructor_clause_type_parameters(constructor_payload.clauses, explicit);
@@ -412,7 +412,7 @@ declaration_type_parameters(
         [value | rest] ->
             if {
                 value.symbol_name == name and value.span.start_byte == start_byte -> payload_type_parameters(value.payload, value.symbol_name);
-                true -> declaration_type_parameters(name, start_byte, rest)
+                _ -> declaration_type_parameters(name, start_byte, rest)
             }
     }.
 
@@ -429,7 +429,7 @@ payload_type_parameters(value: TypedDeclarationPayload, symbol_name: String): Li
 exported_struct_field_type(value: StructFieldSyntax): Option[String] ->
     if {
         value.annotation.valid -> Some(value.annotation.syntax.text);
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -441,7 +441,7 @@ exported_struct_fields(
         [value | rest] ->
             if {
                 value.is_private -> exported_struct_fields(rest);
-                true -> [ExportedStructField(value.name, exported_struct_field_type(value)) | exported_struct_fields(rest)]
+                _ -> [ExportedStructField(value.name, exported_struct_field_type(value)) | exported_struct_fields(rest)]
             }
     }.
 
@@ -451,7 +451,7 @@ type_record_field(value: String): List[ExportedStructField] ->
     let colon = Delimited.top_level_byte(text, 58);
     if {
         colon < 0 -> List[ExportedStructField]();
-        true -> [
+        _ -> [
             ExportedStructField(
                 String.trim(text.utf8_slice(0, colon)),
                 Some(String.trim(text.utf8_slice(colon + 1, text.byte_size() - colon - 1))),
@@ -470,10 +470,10 @@ type_record_fields_at(values: List[String]): List[ExportedStructField] ->
 type_record_fields(value: TypeDeclarationSyntax): List[ExportedStructField] ->
     if {
         not value.has_representation or not value.representation.valid -> List[ExportedStructField]();
-        true -> let text = String.trim(value.representation.syntax.text);
+        _ -> let text = String.trim(value.representation.syntax.text);
         if {
             not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[ExportedStructField]();
-            true -> type_record_fields_at(
+            _ -> type_record_fields_at(
                 Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44),
             )
         }
@@ -494,7 +494,7 @@ declaration_record_fields(
                     TypePayload(declaration) -> type_record_fields(declaration);
                     _ -> declaration_record_fields(name, start_byte, rest)
                 };
-                true -> declaration_record_fields(name, start_byte, rest)
+                _ -> declaration_record_fields(name, start_byte, rest)
             }
     }.
 
@@ -512,7 +512,7 @@ declaration_included_types(
                     StructPayload(layout) -> layout.included_types;
                     _ -> List[String]()
                 };
-                true -> declaration_included_types(name, start_byte, rest)
+                _ -> declaration_included_types(name, start_byte, rest)
             }
     }.
 
@@ -581,7 +581,7 @@ exported_symbol(
                             ),
                         ]
                 };
-                true -> exported_symbol(value, declarations, rest)
+                _ -> exported_symbol(value, declarations, rest)
             }
     }.
 
@@ -631,7 +631,7 @@ exported_reference(value: TypedDeclaration, rest: List[TypedDeclaration]): List[
     None,
     value.span,
 ) | interface_exports(rest)];
-        true -> interface_exports(rest)
+        _ -> interface_exports(rest)
     }.
 
 @pure
@@ -682,7 +682,7 @@ trait_method_symbols(
                         value.return_type.syntax.text,
                         implicit_type_parts(value.return_type.syntax.parts, parameters),
                     );
-                    true -> parameters
+                    _ -> parameters
                 };
             [ExportedSymbol(
     value.name,
@@ -706,7 +706,7 @@ trait_method_symbols(
 trait_symbols(value: TraitSyntax, type_parameters: List[String]): List[ExportedSymbol] ->
     if {
         not value.is_public -> List[ExportedSymbol]();
-        true -> append(
+        _ -> append(
             trait_constant_symbols(value.name, type_parameters, value.constants, value.span),
             trait_method_symbols(value.name, type_parameters, value.methods, value.span),
         )
@@ -745,7 +745,7 @@ impl_type_parameters(value: TraitImplSyntax, method: FunctionSyntax): List[Strin
             method.return_type.syntax.text,
             implicit_type_parts(method.return_type.syntax.parts, parameter_types),
         );
-        true -> parameter_types
+        _ -> parameter_types
     }.
 
 @pure
@@ -799,7 +799,7 @@ type_base_at(value: String, index: Int): String ->
     if {
         index == value.byte_size() -> value;
         value.utf8_byte_at(index) == 91 -> value.utf8_slice(0, index);
-        true -> type_base_at(value, index + 1)
+        _ -> type_base_at(value, index + 1)
     }.
 
 @pure
@@ -810,10 +810,10 @@ type_base(value: String): String ->
 union_member_names(value: TypeDeclarationSyntax): List[String] ->
     if {
         not value.has_representation or not value.representation.valid -> List[String]();
-        true -> let parts = Delimited.split_top_level(value.representation.syntax.text, 124);
+        _ -> let parts = Delimited.split_top_level(value.representation.syntax.text, 124);
         if {
             parts.length() < 2 -> List[String]();
-            true -> union_member_bases(parts)
+            _ -> union_member_bases(parts)
         }
     }.
 
@@ -828,10 +828,10 @@ union_member_bases(values: List[String]): List[String] ->
 payload_parts(value: TypeDeclarationSyntax): List[String] ->
     if {
         not value.has_representation or not value.representation.valid -> List[String]();
-        true -> let text = String.trim(value.representation.syntax.text);
+        _ -> let text = String.trim(value.representation.syntax.text);
         if {
             not String.starts_with(text, "{") or not String.ends_with(text, "}") -> List[String]();
-            true -> Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44)
+            _ -> Delimited.split_top_level(text.utf8_slice(1, text.byte_size() - 2), 44)
         }
     }.
 
@@ -840,10 +840,10 @@ payload_part_type(value: String): Option[String] ->
     let text = String.trim(value);
     if {
         text == "" or String.starts_with(text, "Atom[") -> None;
-        true -> let colon = Delimited.top_level_byte(text, 58);
+        _ -> let colon = Delimited.top_level_byte(text, 58);
         if {
             colon < 0 -> Some(text);
-            true -> Some(String.trim(text.utf8_slice(colon + 1, text.byte_size() - colon - 1)))
+            _ -> Some(String.trim(text.utf8_slice(colon + 1, text.byte_size() - colon - 1)))
         }
     }.
 
@@ -868,7 +868,7 @@ member_declaration(name: String, values: List[TypedDeclaration]): Option[TypedDe
                     TypePayload(_) -> Some(value);
                     _ -> member_declaration(name, rest)
                 };
-                true -> member_declaration(name, rest)
+                _ -> member_declaration(name, rest)
             }
     }.
 
@@ -961,7 +961,7 @@ module_symbols(source: SemanticModule): List[ExportedSymbol] ->
             exported_interface_declarations(source.symbols),
             interface_exports(source.declarations),
         );
-        true -> append(
+        _ -> append(
             exported(source.symbols, source.declarations),
             append(
                 exported_trait_members(source.declarations),
@@ -1006,7 +1006,7 @@ pub lower_typed(source: TypedModule): ModuleInterface ->
 rendered_arity(arity: Int): String ->
     if {
         arity < 0 -> "";
-        true -> String.append("/", Int.to_string(arity))
+        _ -> String.append("/", Int.to_string(arity))
     }.
 
 @pure

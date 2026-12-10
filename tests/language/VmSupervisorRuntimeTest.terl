@@ -52,7 +52,7 @@ pub replay_counter(state: RecoveryState): Int ->
     };
     if {
         state.generation == 1 and state.sequence == 1 and event.sequence == 2 -> value + delta;
-        true -> 0
+        _ -> 0
     }.
 
 pub durable_restart(path: String): Bool ->

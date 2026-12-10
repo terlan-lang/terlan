@@ -38,7 +38,7 @@ scalar_inventory_is_valid(report: Json): Bool ->
 scalars_are_valid(scalars: Json, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> case scalars.at(index) {
+        _ -> case scalars.at(index) {
             Ok(scalar) ->
                 let identifier = string_field(scalar, "id");
                 let width = int_field(scalar, "byte_width");
@@ -55,7 +55,7 @@ scalars_are_valid(scalars: Json, index: Int, count: Int): Bool ->
 scalar_id_exists_after(scalars: Json, index: Int, count: Int, identifier: String): Bool ->
     if {
         index == count -> false;
-        true -> case scalars.at(index) {
+        _ -> case scalars.at(index) {
             Ok(scalar) ->
                 string_field(scalar, "id") == identifier
                     or scalar_id_exists_after(scalars, index + 1, count, identifier);
@@ -91,7 +91,7 @@ adapter_inventory_is_canonical(report: Json): Bool ->
 adapter_ids_are_canonical(adapters: Json, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> case adapters.at(index) {
+        _ -> case adapters.at(index) {
             Ok(adapter) ->
                 let identifier = string_field(adapter, "id");
                 identifier == ""
@@ -130,7 +130,7 @@ object_array_contains_field(
 ): Bool ->
     if {
         index == count -> false;
-        true -> case values.at(index) {
+        _ -> case values.at(index) {
             Ok(value) ->
                 string_field(value, field) == expected
                     or object_array_contains_field(values, index + 1, count, field, expected);
@@ -141,7 +141,7 @@ object_array_contains_field(
 string_array_contains(values: Json, index: Int, count: Int, expected: String): Bool ->
     if {
         index == count -> false;
-        true -> case values.at(index) {
+        _ -> case values.at(index) {
             Ok(value) ->
                 with_default(value.as_string(), "") == expected
                     or string_array_contains(values, index + 1, count, expected);

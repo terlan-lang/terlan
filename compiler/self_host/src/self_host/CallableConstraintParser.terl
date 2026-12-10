@@ -30,7 +30,7 @@ first_error(values: List[TypeParse]): String ->
         [value | rest] ->
             if {
                 not value.valid -> value.message;
-                true -> first_error(rest)
+                _ -> first_error(rest)
             }
     }.
 
@@ -43,15 +43,15 @@ pub parse(source: String): CallableConstraints ->
     if {
         value == "" -> CallableConstraints(true, List[TypeParse](), "");
         not String.starts_with(value, "[") or not String.ends_with(value, "]") -> CallableConstraints(false, List[TypeParse](), "callable constraints must use `[Type, ...]`");
-        true -> let body = String.trim(value.utf8_slice(1, value.byte_size() - 2));
+        _ -> let body = String.trim(value.utf8_slice(1, value.byte_size() - 2));
         let constraints =
             if {
                 body == "" -> List[TypeParse]();
-                true -> parse_values(Delimited.split_top_level(body, 44))
+                _ -> parse_values(Delimited.split_top_level(body, 44))
             };
         if {
             body == "" -> CallableConstraints(false, constraints, "callable constraint list is empty");
             all_valid(constraints) -> CallableConstraints(true, constraints, "");
-            true -> CallableConstraints(false, constraints, first_error(constraints))
+            _ -> CallableConstraints(false, constraints, first_error(constraints))
         }
     }.

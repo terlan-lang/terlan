@@ -99,7 +99,7 @@ checkpoint(root: String, outcome: String): Bool ->
             "/managed-list-profile",
             if {
                 outcome == "pass" -> ".native.jsonl";
-                true -> ".failed-native.jsonl"
+                _ -> ".failed-native.jsonl"
             },
         ],
     );
@@ -109,7 +109,7 @@ checkpoint(root: String, outcome: String): Bool ->
             .get(
                 if {
                     outcome == "pass" -> "outputs";
-                    true -> "native_outputs"
+                    _ -> "native_outputs"
                 },
             );
     Ok(actual_files) <-
@@ -117,7 +117,7 @@ checkpoint(root: String, outcome: String): Bool ->
             root,
             if {
                 outcome == "pass" -> ["target/quality/tvm-managed-list-profile.json", native];
-                true -> [native]
+                _ -> [native]
             },
         );
     Ok(expected_hash) <- OwnerStorage.digest(expected);
@@ -133,7 +133,7 @@ expected_hash == actual_hash
     and expected_inventory == actual_inventory
     and if {
     outcome == "pass" -> successful_launch(ledger);
-    true -> true
+    _ -> true
 })).
 
 successful_launch(ledger: Json): Bool ->
@@ -231,7 +231,7 @@ let _printed =
     Console.println(
         if {
             valid and removed -> "preparation candidate rehearsal passed: cold, warm (zero Cargo replay), changed dependency, killed producer, resumed equivalent output";
-            true -> "preparation candidate rehearsal failed"
+            _ -> "preparation candidate rehearsal failed"
         },
     );
 valid and removed).

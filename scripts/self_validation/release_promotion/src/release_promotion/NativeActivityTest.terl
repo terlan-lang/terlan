@@ -15,7 +15,7 @@ import type std.data.Json.
 nullable(value: Int): Json ->
     if {
         value < 0 -> Json.null();
-        true -> Json.int(value)
+        _ -> Json.int(value)
     }.
 
 event(
@@ -227,7 +227,7 @@ pub self_test(): Bool ->
         Console.println(
             if {
                 passed -> "native activity validation self-test passed";
-                true -> "native activity validation self-test failed"
+                _ -> "native activity validation self-test failed"
             },
         );
     passed.

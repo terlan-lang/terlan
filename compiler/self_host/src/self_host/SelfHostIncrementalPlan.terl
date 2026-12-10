@@ -78,7 +78,7 @@ previous_identity(module_name: String, previous: List[IncrementalUnit]): String 
         [candidate | rest] ->
             if {
                 candidate.module_name == module_name -> candidate.identity;
-                true -> previous_identity(module_name, rest)
+                _ -> previous_identity(module_name, rest)
             }
     }.
 
@@ -98,7 +98,7 @@ affected_pass(
             if {
                 contains(value.module_name, affected) -> affected_pass(rest, previous, affected);
                 directly_changed(value, previous) or any_affected(value.dependencies, affected) -> affected_pass(rest, previous, [value.module_name | affected]);
-                true -> affected_pass(rest, previous, affected)
+                _ -> affected_pass(rest, previous, affected)
             }
     }.
 
@@ -111,7 +111,7 @@ affected_fixed_point(
     let next = affected_pass(current, previous, affected);
     if {
         List.length(next) == List.length(affected) -> next;
-        true -> affected_fixed_point(current, previous, next)
+        _ -> affected_fixed_point(current, previous, next)
     }.
 
 @pure
@@ -119,7 +119,7 @@ reason(value: IncrementalUnit, previous: List[IncrementalUnit], affected: List[S
     if {
         directly_changed(value, previous) -> "identity-changed";
         any_affected(value.dependencies, affected) -> "dependency-changed";
-        true -> "reused"
+        _ -> "reused"
     }.
 
 @pure

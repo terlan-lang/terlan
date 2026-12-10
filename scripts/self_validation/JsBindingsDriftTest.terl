@@ -26,7 +26,7 @@ struct PathPage {
 child(root: String, relative: String): String ->
     if {
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 environment_or(name: String, fallback: String): String ->
@@ -58,7 +58,7 @@ pub relative_generated_path(output: String, path: String): Option[String] ->
         Some({before, relative}) ->
             if {
                 before == "" and relative != "" -> Some(relative);
-                true -> None
+                _ -> None
             };
         None -> None
     }.
@@ -82,7 +82,7 @@ path_page(paths: List[String], limit: Int): PathPage ->
 path_page_at(paths: List[String], limit: Int, selected: List[String], count: Int): PathPage ->
     if {
         count == limit -> PathPage(paths = reverse_strings(selected), remaining = paths, count = count);
-        true -> case paths {
+        _ -> case paths {
             [] ->
                 PathPage(
                     paths = reverse_strings(selected),
@@ -126,7 +126,7 @@ first_interleaved_mismatch(output: String, files: List[TextFile]): Option[String
         [generated_file | [committed_file | rest]] ->
             if {
                 generated_file.contents == committed_file.contents -> first_interleaved_mismatch(output, rest);
-                true -> case relative_generated_path(output, generated_file.path) {
+                _ -> case relative_generated_path(output, generated_file.path) {
                     Some(relative) ->
                         Some(String.append(relative, ": committed generated artifact is stale"));
                     None -> Some("generated artifact escaped output root")
@@ -174,7 +174,7 @@ run_generator(root: String, compiler: String, output: String): Bool ->
         Ok(result) ->
             if {
                 result.status == 0 -> discover_generated(root, output);
-                true -> finish(
+                _ -> finish(
                     output,
                     false,
                     0,
@@ -203,7 +203,7 @@ reviewed_paths_at(paths: List[String], selected: List[String]): List[String] ->
         [path | rest] ->
             if {
                 String.ends_with(path, ".typi.deps") -> reviewed_paths_at(rest, selected);
-                true -> reviewed_paths_at(rest, [path | selected])
+                _ -> reviewed_paths_at(rest, [path | selected])
             }
     }.
 
@@ -266,7 +266,7 @@ report(valid: Bool, count: Int, reason: String): Bool ->
                 "[std-js-bindings-drift] generated artifacts match committed files: ",
                 Int.to_string(count),
             );
-            true -> String.append("[std-js-bindings-drift] failure: ", reason)
+            _ -> String.append("[std-js-bindings-drift] failure: ", reason)
         };
     let _printed = println(message);
     valid.
@@ -302,5 +302,5 @@ pub repository_js_bindings_match_generated_output(): Bool ->
 pub main(): Unit ->
     if {
         repository_js_bindings_match_generated_output() -> Unit;
-        true -> println("[std-js-bindings-drift] validation failed")
+        _ -> println("[std-js-bindings-drift] validation failed")
     }.

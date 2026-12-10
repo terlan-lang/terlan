@@ -19,7 +19,7 @@ prior(root: String, path: String): Result[String, String] ->
         Err(reason) ->
             if {
                 reason.code == NotFound -> Ok("");
-                true -> Err("cannot inspect prior output")
+                _ -> Err("cannot inspect prior output")
             };
         Ok(size) ->
             when {
@@ -113,5 +113,5 @@ let path = String.concat([directory, "/", owner, ".json"]);
     };
 if {
     ready and OwnerStorage.discard_pending(root, path) -> Ok(path);
-    true -> Err("prior-output history is invalid or unavailable; evidence preserved")
+    _ -> Err("prior-output history is invalid or unavailable; evidence preserved")
 }))).

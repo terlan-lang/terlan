@@ -42,7 +42,7 @@ child(parent: String, name: String): String ->
     if {
         parent == "." -> name;
         String.ends_with(parent, "/") -> String.append(parent, name);
-        true -> String.append(parent, String.append("/", name))
+        _ -> String.append(parent, String.append("/", name))
     }.
 
 failure(code: String, message: String): Bool ->
@@ -69,25 +69,25 @@ host_abi(): HostAbi ->
         if {
             host.architecture == "amd64" or host.architecture == "x86_64" -> "x86_64";
             host.architecture == "arm64" or host.architecture == "aarch64" -> "aarch64";
-            true -> ""
+            _ -> ""
         };
     let object_format =
         if {
             host.operating_system == "linux" -> "elf";
             host.operating_system == "darwin" or host.operating_system == "macos" -> "mach-o";
             host.operating_system == "windows" -> "pe";
-            true -> ""
+            _ -> ""
         };
     let operating_system =
         if {
             host.operating_system == "macos" -> "darwin";
-            true -> host.operating_system
+            _ -> host.operating_system
         };
     let calling_convention =
         if {
             operating_system == "windows" -> "windows_fastcall";
             operating_system == "darwin" and architecture == "aarch64" -> "apple_aarch64";
-            true -> "system_v"
+            _ -> "system_v"
         };
     HostAbi(
         valid = architecture != ""
@@ -153,7 +153,7 @@ run_success(root: String, program: String, arguments: List[String]): Option[Outp
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output);
-                true -> output_failure(
+                _ -> output_failure(
                     "command",
                     String.concat(["command failed: ", program, "\n", output.stdout, output.stderr]),
                 )
@@ -173,7 +173,7 @@ run_failure(root: String, program: String, arguments: List[String]): Option[Outp
         Ok(output) ->
             if {
                 output.status != 0 -> Some(output);
-                true -> output_failure(
+                _ -> output_failure(
                     "command",
                     String.append("command unexpectedly succeeded: ", program),
                 )
@@ -253,7 +253,7 @@ metadata_matches_host(metadata: Json, abi: HostAbi): Bool ->
         calling_convention != abi.calling_convention -> failure("metadata", "package fixture calling convention drifted");
         continuation_count == 0 -> failure("metadata", "package fixture omitted continuation metadata");
         debug_count < 2 -> failure("metadata", "package fixture omitted native debug records");
-        true -> true
+        _ -> true
     }.
 
 fixture_source(): String ->
@@ -285,7 +285,7 @@ tvm_images(paths: List[String], reversed: List[String]): List[String] ->
         [path | rest] ->
             if {
                 is_tvm(path) -> tvm_images(rest, [path | reversed]);
-                true -> tvm_images(rest, reversed)
+                _ -> tvm_images(rest, reversed)
             }
     }.
 
@@ -322,7 +322,7 @@ case images {
                     Int.to_string(length(images)),
                 ),
             );
-            true -> when {
+            _ -> when {
                 Some(metadata_output) <-
                     run_success(
                         root,
@@ -342,7 +342,7 @@ case images {
             };
             if {
                 metadata_matches_host(metadata, host_abi()) -> Some(ImageFixture(image = image, metadata = metadata));
-                true -> None
+                _ -> None
             }
         };
     _ ->
@@ -389,7 +389,7 @@ if {
     rendered.contains("instructions") -> failure("support_bundle", "support bundle leaked instructions");
     rendered.contains("executableBytes") -> failure("support_bundle", "support bundle leaked executable bytes");
     rendered.contains("sourcePath") -> failure("support_bundle", "support bundle leaked source paths");
-    true -> true
+    _ -> true
 }).
 
 check_support_bundle(root: String, vm: String, fixture: ImageFixture, temporary: String): Bool ->
@@ -417,20 +417,20 @@ if {
     not deterministic -> failure("support_bundle", "support bundle changed across identical captures");
     not bundle_valid -> false;
     not rejection -> failure("support_bundle", "support-bundle consumer accepted renamed JSON");
-    true -> true
+    _ -> true
 }).
 
 replace_tvm_suffix(path: String, replacement: String): String ->
     let total = String.length(path);
     if {
         total < 4 -> String.append(path, replacement);
-        true -> String.append(String.utf8_slice(path, 0, total - 4), replacement)
+        _ -> String.append(String.utf8_slice(path, 0, total - 4), replacement)
     }.
 
 remove_file(path: String): Bool ->
     if {
         not exists(path) -> true;
-        true -> case delete(path) {
+        _ -> case delete(path) {
             Ok(_unit) -> true;
             Err(_reason) ->
                 failure("cleanup", String.append("cannot remove `", String.append(path, "`")))
@@ -464,7 +464,7 @@ check_sidecars(root: String, vm: String, image: String, sidecars: List[String]):
                             ),
                         );
                         not removed -> false;
-                        true -> check_sidecars(root, vm, image, rest)
+                        _ -> check_sidecars(root, vm, image, rest)
                     }
             }
     }.
@@ -484,7 +484,7 @@ check_direct_admission_rejections(
     let third_party = child(temporary, "third-party.tvm");
     if {
         not check_sidecars(root, vm, image, sidecars) -> false;
-        true -> when {
+        _ -> when {
             Ok(_copied) <- copy(vm, third_party);
             Some(output) <- run_failure(root, vm, ["run", third_party, "--entry", entry_name(), "--test-eval"])
         } else {
@@ -492,7 +492,7 @@ check_direct_admission_rejections(
         };
         if {
             output.stderr.contains("tvm.image.descriptor_section") -> true;
-            true -> failure("native_format", "direct image consumer admitted an unrelated executable")
+            _ -> failure("native_format", "direct image consumer admitted an unrelated executable")
         }
     }.
 
@@ -521,7 +521,7 @@ write_archive_package(temporary: String, image: String, metadata: Json): Option[
     };
     if {
         write_json(child(package, "terlan-release.json"), release) -> Some(package);
-        true -> None
+        _ -> None
     }.
 
 validate_success(root: String, vm: String, package: String): Bool ->
@@ -534,7 +534,7 @@ validate_success(root: String, vm: String, package: String): Bool ->
     };
     if {
         entry == entry_name() -> true;
-        true -> failure("validation", "package validation returned the wrong entry")
+        _ -> failure("validation", "package validation returned the wrong entry")
     }.
 
 expect_rejection(root: String, vm: String, package: String, diagnostic: String): Bool ->
@@ -543,7 +543,7 @@ expect_rejection(root: String, vm: String, package: String, diagnostic: String):
         Some(output) ->
             if {
                 output.stderr.contains(diagnostic) -> true;
-                true -> failure(
+                _ -> failure(
                     "rejection",
                     String.concat(
                         ["expected `", diagnostic, "`, received:\n", output.stdout, output.stderr],
@@ -725,7 +725,7 @@ after_installed_layout(
 ): Bool ->
     if {
         not passed -> finish_temporary(temporary, false);
-        true -> run_negative_packages(archive, temporary, root, vm)
+        _ -> run_negative_packages(archive, temporary, root, vm)
     }.
 
 run_installed_layout(archive: String, temporary: String, root: String, vm: String): Bool ->
@@ -741,7 +741,7 @@ after_archive_validation(
 ): Bool ->
     if {
         not passed -> finish_temporary(temporary, false);
-        true -> run_installed_layout(archive, temporary, root, vm)
+        _ -> run_installed_layout(archive, temporary, root, vm)
     }.
 
 run_archive_validation(archive: String, temporary: String, root: String, vm: String): Bool ->
@@ -777,7 +777,7 @@ after_support_bundle(
 ): Bool ->
     if {
         not passed -> finish_temporary(temporary, false);
-        true -> write_and_validate_archive(fixture, temporary, root, vm)
+        _ -> write_and_validate_archive(fixture, temporary, root, vm)
     }.
 
 run_support_bundle(fixture: ImageFixture, temporary: String, root: String, vm: String): Bool ->
@@ -793,7 +793,7 @@ after_direct_admission(
 ): Bool ->
     if {
         not passed -> finish_temporary(temporary, false);
-        true -> run_support_bundle(fixture, temporary, root, vm)
+        _ -> run_support_bundle(fixture, temporary, root, vm)
     }.
 
 run_direct_admission(fixture: ImageFixture, temporary: String, root: String, vm: String): Bool ->
@@ -819,7 +819,7 @@ start_temporary(root: String, compiler: String, vm: String): Bool ->
 after_host_abi(root: String, compiler: String, vm: String, abi: HostAbi): Bool ->
     if {
         not abi.valid -> failure("platform", "unsupported host ABI");
-        true -> start_temporary(root, compiler, vm)
+        _ -> start_temporary(root, compiler, vm)
     }.
 
 check_host_abi(root: String, compiler: String, vm: String): Bool ->
@@ -829,7 +829,7 @@ check_host_abi(root: String, compiler: String, vm: String): Bool ->
 after_vm_exists(root: String, compiler: String, vm: String, available: Bool): Bool ->
     if {
         not available -> failure("binary", String.append("required VM is missing: ", vm));
-        true -> check_host_abi(root, compiler, vm)
+        _ -> check_host_abi(root, compiler, vm)
     }.
 
 check_vm_exists(root: String, compiler: String, vm: String): Bool ->
@@ -839,7 +839,7 @@ check_vm_exists(root: String, compiler: String, vm: String): Bool ->
 after_compiler_exists(root: String, compiler: String, vm: String, available: Bool): Bool ->
     if {
         not available -> failure("binary", String.append("required compiler is missing: ", compiler));
-        true -> check_vm_exists(root, compiler, vm)
+        _ -> check_vm_exists(root, compiler, vm)
     }.
 
 check_compiler_exists(root: String, compiler: String, vm: String): Bool ->
@@ -872,13 +872,13 @@ self_test(): Bool ->
         epoch != 1 -> failure("self_test", "JSON integer projection failed");
         replace_tvm_suffix("fixture.tvm", ".json") != "fixture.json" -> failure("self_test", "suffix replacement failed");
         not fixture_has_reachable_silent_continuation() -> failure("self_test", "fixture continuation contract failed");
-        true -> true
+        _ -> true
     }.
 
 report_check(passed: Bool): Bool ->
     if {
         not passed -> false;
-        true -> let _printed = println("TVM package/install consumer check passed");
+        _ -> let _printed = println("TVM package/install consumer check passed");
         true
     }.
 

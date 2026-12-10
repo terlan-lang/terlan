@@ -33,14 +33,14 @@ token_at(values: List[ToolingToken], start_byte: Int): Option[ToolingToken] ->
             if {
                 value.start_byte == start_byte -> Some(value);
                 value.start_byte > start_byte -> None;
-                true -> token_at(rest, start_byte)
+                _ -> token_at(rest, start_byte)
             }
     }.
 
 variable_token(value: ProjectedExpressionNode, tokens: List[ToolingToken]): Bool ->
     if {
         value.kind != "pattern-token" and value.kind != "binding-pattern" -> false;
-        true -> case token_at(tokens, value.start_byte) {
+        _ -> case token_at(tokens, value.start_byte) {
             Some(token) -> token.category == LowerIdentifierToken;
             None -> false
         }
@@ -49,7 +49,7 @@ variable_token(value: ProjectedExpressionNode, tokens: List[ToolingToken]): Bool
 pattern_names(value: ProjectedExpressionNode, tokens: List[ToolingToken]): List[String] ->
     if {
         variable_token(value, tokens) and value.text != "_" -> [value.text];
-        true -> pattern_names_at(value.children, tokens)
+        _ -> pattern_names_at(value.children, tokens)
     }.
 
 pattern_names_at(
@@ -68,7 +68,7 @@ direct_pattern(value: ProjectedExpressionNode, tokens: List[ToolingToken]): Bool
             [single] -> variable_token(single, tokens);
             _ -> false
         };
-        true -> false
+        _ -> false
     }.
 
 expression_uses(value: ProjectedExpressionNode, name: String): Bool ->
@@ -100,7 +100,7 @@ pattern_fact(
     let bindings = binding_values(pattern_names(pattern, tokens), uses);
     if {
         direct_pattern(pattern, tokens) or bindings == [] -> [];
-        true -> [{start_byte, true, bindings}]
+        _ -> [{start_byte, true, bindings}]
     }.
 
 regular_let_facts(
@@ -203,7 +203,7 @@ local_facts(
         value.kind == "let" -> regular_let_facts(value, tokens);
         value.kind == "let-refutable" -> refutable_let_facts(value, tokens);
         value.kind == "clause" -> clause_facts(value, tokens);
-        true -> []
+        _ -> []
     }.
 
 node_facts(
@@ -241,7 +241,7 @@ body_facts(
 pub facts(value: ToolingDocument): List[{Int, Bool, List[DestructureBinding]}] ->
     if {
         value.valid and value.frontend.bodies.valid -> body_facts(value.frontend.bodies.values, value.tokens);
-        true -> []
+        _ -> []
     }.
 
 /**

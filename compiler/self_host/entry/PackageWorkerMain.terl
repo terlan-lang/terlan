@@ -24,7 +24,7 @@ report_unit(message: String): Unit ->
 ensure_directory(path: String): Bool ->
     if {
         path == "" -> true;
-        true -> case Directory.create_all(path) {
+        _ -> case Directory.create_all(path) {
             Ok(_unit) -> true;
             Err(reason) -> report_false(reason.message)
         }
@@ -45,7 +45,7 @@ run_interface_units(index: Int): Bool ->
 main_interface_units(): Unit ->
     if {
         run_interface_units(1) -> Unit;
-        true -> report_unit("usage: terlan-self-host interface-units [<source.terl> <interface>]...")
+        _ -> report_unit("usage: terlan-self-host interface-units [<source.terl> <interface>]...")
     }.
 
 run_interface_cache_units(index: Int): Bool ->
@@ -69,7 +69,7 @@ run_interface_cache_units(index: Int): Bool ->
 main_interface_cache_units(): Unit ->
     if {
         run_interface_cache_units(1) -> Unit;
-        true -> report_unit(
+        _ -> report_unit(
             "usage: terlan-self-host interface-cache-units [<source.terl> <interface> <cache> <key>]...",
         )
     }.
@@ -93,7 +93,7 @@ main_backend_units(): Unit ->
             let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
             if {
                 run_backend_units(2, catalog) -> Unit;
-                true -> report_unit(
+                _ -> report_unit(
                     "usage: terlan-self-host backend-units <interfaces.manifest> [<source.terl> <output> <diagnostics>]...",
                 )
             };
@@ -120,7 +120,7 @@ run_backend_cache_units(index: Int, catalog: InterfaceCatalog): Bool ->
                 if {
                     cache == "" and key == "" -> completed;
                     cache != "" and key != "" -> completed and SelfHostPackageCache.publish_backend(cache, key, output);
-                    true -> false
+                    _ -> false
                 };
             let remaining = run_backend_cache_units(index + 5, catalog);
             published and remaining;
@@ -134,7 +134,7 @@ main_backend_cache_units(): Unit ->
             let catalog = ProjectedInterfaceCatalog.load(interface_manifest);
             if {
                 run_backend_cache_units(2, catalog) -> Unit;
-                true -> report_unit(
+                _ -> report_unit(
                     "usage: terlan-self-host backend-cache-units <interfaces.manifest> [<source.terl> <output> <diagnostics> <cache> <key>]...",
                 )
             };
@@ -151,7 +151,7 @@ main_semantic_profile_unit(): Unit ->
             let _interfaces_loaded = report_unit("profile:interfaces-loaded");
             if {
                 not catalog.valid -> report_unit(catalog.message);
-                true -> case File.read_text(input) {
+                _ -> case File.read_text(input) {
                     Err(reason) -> report_unit(reason.message);
                     Ok(source) ->
                         let _source_read = report_unit("profile:source-read");
@@ -162,7 +162,7 @@ main_semantic_profile_unit(): Unit ->
                         if {
                             not lexed.valid -> report_unit("canonical lexer rejected profile source");
                             not frontend.valid -> report_unit(frontend.message);
-                            true -> let analyzed =
+                            _ -> let analyzed =
                                 ProjectedLocalSemantic.analyze_frontend_profile(
                                     frontend,
                                     catalog.interfaces,

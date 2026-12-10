@@ -82,7 +82,7 @@ put_identity(metadata: Json, platform: ReleasePlatform, version: String, revisio
                     "minimum_glibc",
                     Json.string(LinuxCompatibility.minimum(platform.architecture)),
                 );
-            true -> metadata
+            _ -> metadata
         };
     metadata
         .put("schema", Json.string("terlan.release-artifact.v1"))

@@ -112,7 +112,7 @@ position_at(source: String, target: Int, offset: Int, line: Int, column: Int): S
     if {
         offset >= target or offset >= String.byte_size(source) -> SourcePosition(line, column);
         String.utf8_byte_at(source, offset) == 10 -> position_at(source, target, offset + 1, line + 1, 1);
-        true -> position_at(source, target, offset + 1, line, column + 1)
+        _ -> position_at(source, target, offset + 1, line, column + 1)
     }.
 
 strip_terminal_period(value: String): String ->
@@ -120,14 +120,14 @@ strip_terminal_period(value: String): String ->
     let size = String.byte_size(trimmed);
     if {
         size > 0 and String.ends_with(trimmed, ".") -> String.trim_end(String.utf8_slice(trimmed, 0, size - 1));
-        true -> trimmed
+        _ -> trimmed
     }.
 
 import_body(value: String): String ->
     let trimmed = strip_terminal_period(value);
     if {
         String.starts_with(trimmed, "import ") -> String.trim(String.utf8_slice(trimmed, 7, String.byte_size(trimmed) - 7));
-        true -> ""
+        _ -> ""
     }.
 
 selected_source_name(value: String): String ->
@@ -148,7 +148,7 @@ selected_items(values: List[String], module_name: String): List[SelectedValueImp
             let name = selected_source_name(value);
             if {
                 name == "" or upper_camel(name) -> selected_items(rest, module_name);
-                true -> [SelectedValueImport(module_name, module_visible_name(module_name), name) | selected_items(rest, module_name)]
+                _ -> [SelectedValueImport(module_name, module_visible_name(module_name), name) | selected_items(rest, module_name)]
             }
     }.
 
@@ -156,13 +156,13 @@ selected_import(value: String): List[SelectedValueImport] ->
     let body = import_body(value);
     if {
         body == "" or String.starts_with(body, "type ") -> [];
-        true -> case String.split_once(body, ".{") {
+        _ -> case String.split_once(body, ".{") {
             None -> [];
             Some({module_name, selected}) ->
                 let selected_size = String.byte_size(selected);
                 if {
                     selected_size == 0 or not String.ends_with(selected, "}") -> [];
-                    true -> selected_items(
+                    _ -> selected_items(
                         String.split(String.utf8_slice(selected, 0, selected_size - 1), ","),
                         String.trim(module_name),
                     )
@@ -180,7 +180,7 @@ ordinary_import(value: ProjectedSurfaceDeclaration, source: String): Option[Ordi
     let body = import_body(text);
     if {
         body == "" or String.starts_with(body, "type ") or String.contains(body, "{") -> None;
-        true -> case String.split_once(body, " as ") {
+        _ -> case String.split_once(body, " as ") {
             Some({module_name, alias}) ->
                 Some(
                     OrdinaryImport(
@@ -251,17 +251,17 @@ remote_text(value: ProjectedExpressionNode): String ->
                 let prefix = remote_text(receiver);
                 if {
                     prefix == "" -> "";
-                    true -> prefix + "." + value.text
+                    _ -> prefix + "." + value.text
                 };
             _ -> ""
         };
-        true -> ""
+        _ -> ""
     }.
 
 call_site(value: ProjectedExpressionNode): Option[CallSite] ->
     if {
         value.kind != "call" -> None;
-        true -> case value.children {
+        _ -> case value.children {
             [callee, _arguments] where callee.kind == "constructor" ->
                 Some(CallSite("", callee.text, true, value.start_byte, value.end_byte));
             [callee, _arguments] where callee.kind == "identifier" ->
@@ -346,7 +346,7 @@ redundant_diagnostics(
     "selected import already makes this call unambiguous; use the selected name",
     false,
 ) | redundant_diagnostics(rest, imports, [position.line | seen_lines], path, source)];
-                true -> redundant_diagnostics(rest, imports, seen_lines, path, source)
+                _ -> redundant_diagnostics(rest, imports, seen_lines, path, source)
             }
     }.
 
@@ -381,7 +381,7 @@ member_names(
                 lower_name(value.name)
                     and (value.remote == import_value.visible_name or value.remote == import_value.module_name)
                     and not contains_string(value.name, output) -> member_names(import_value, rest, [value.name | output]);
-                true -> member_names(import_value, rest, output)
+                _ -> member_names(import_value, rest, output)
             }
     }.
 
@@ -411,7 +411,7 @@ default_diagnostics(
     "module import is used for one member; prefer a selected import",
     false,
 ) | default_diagnostics(rest, calls, path, source)];
-                true -> default_diagnostics(rest, calls, path, source)
+                _ -> default_diagnostics(rest, calls, path, source)
             }
     }.
 
@@ -422,7 +422,7 @@ default_diagnostics(
 pub lint(path: String, value: ToolingDocument): List[LintDiagnostic] ->
     if {
         not value.valid or not value.frontend.surface.valid or not value.frontend.bodies.valid -> [];
-        true -> let calls = body_calls(value.frontend.bodies.values);
+        _ -> let calls = body_calls(value.frontend.bodies.values);
         append_diagnostics(
             redundant_diagnostics(
                 calls,

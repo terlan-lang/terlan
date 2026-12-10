@@ -106,7 +106,7 @@ proof_evidence_input(paths: List[String]): Bool ->
 selected(condition: Bool, name: String, lanes: List[String]): List[String] ->
     if {
         condition -> [name | lanes];
-        true -> lanes
+        _ -> lanes
     }.
 
 pub preflight_lanes(paths: List[String]): List[String] ->
@@ -204,7 +204,7 @@ without_hosted_preflight_lanes(values: List[String]): List[String] ->
         [value | rest] ->
             if {
                 hosted_preflight_owns(value) -> without_hosted_preflight_lanes(rest);
-                true -> [value | without_hosted_preflight_lanes(rest)]
+                _ -> [value | without_hosted_preflight_lanes(rest)]
             }
     }.
 
@@ -232,7 +232,7 @@ pub specialized_terlan_tests(paths: List[String]): List[String] ->
         [path | rest] ->
             if {
                 specialized_terlan_test(path) -> [path | specialized_terlan_tests(rest)];
-                true -> specialized_terlan_tests(rest)
+                _ -> specialized_terlan_tests(rest)
             }
     }.
 
@@ -424,7 +424,7 @@ only_build_cache_command_paths(paths: List[String]): Bool ->
             if {
                 String.starts_with(path, "crates/terlan/src/commands/build/")
                     and String.ends_with(path, ".rs") -> build_cache_path(path) and only_build_cache_command_paths(rest);
-                true -> only_build_cache_command_paths(rest)
+                _ -> only_build_cache_command_paths(rest)
             }
     }.
 
@@ -605,7 +605,7 @@ single_native_construction_after(paths: List[String], found: Bool): Bool ->
             if {
                 native_construction_path(path) -> not found and single_native_construction_after(rest, true);
                 native_lowering([path]) -> false;
-                true -> single_native_construction_after(rest, found)
+                _ -> single_native_construction_after(rest, found)
             }
     }.
 
@@ -749,7 +749,7 @@ focused_clippy_sources(paths: List[String]): Bool ->
                     or String.starts_with(path, "crates/terlan-type-fuzz/")
                     or String.starts_with(path, "crates/terlan-test-orchestrator/")
                     or String.starts_with(path, "tools/rust_boundary_audit/") -> focused_clippy_sources(rest);
-                true -> false
+                _ -> false
             }
     }.
 
@@ -857,32 +857,32 @@ pub lanes(paths: List[String]): List[String] ->
     let orchestrator_rust =
         if {
             test_orchestrator(paths) and not bootstrap(paths) -> ["test-orchestrator"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let boundary_rust =
         if {
             rust_boundary_audit(paths) -> ["rust-boundary-audit"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let focused_crates =
         append(
             if {
                 native_reachability(paths) -> ["native-reachability"];
-                true -> List[String]()
+                _ -> List[String]()
             },
             append(
                 if {
                     native_planning(paths) -> ["native-planning"];
-                    true -> List[String]()
+                    _ -> List[String]()
                 },
                 append(
                     if {
                         process_owner(paths) -> ["process-owner"];
-                        true -> List[String]()
+                        _ -> List[String]()
                     },
                     if {
                         type_fuzz(paths) -> ["type-fuzz"];
-                        true -> List[String]()
+                        _ -> List[String]()
                     },
                 ),
             ),
@@ -890,12 +890,12 @@ pub lanes(paths: List[String]): List[String] ->
     let command_rust =
         if {
             commands(paths) -> command_lanes(paths);
-            true -> List[String]()
+            _ -> List[String]()
         };
     let cli_rust =
         if {
             cli_integration(paths) -> ["cli-integration"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let compiler_rust =
         if {
@@ -906,27 +906,27 @@ pub lanes(paths: List[String]): List[String] ->
             syntax_contract(paths) or build_support(paths) -> ["syntax", "phase"];
             formatter(paths) -> ["syntax"];
             phase(paths) -> ["phase"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let runtime_rust =
         if {
             runtime(paths) -> ["runtime"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let package_helper_rust =
         if {
             package_native_helper(paths) -> ["package-native-helper"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let quality_rust =
         if {
             quality(paths) -> ["quality"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let workspace_rust =
         if {
             workspace(paths) -> ["workspace"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let source_rust =
         append(
@@ -954,73 +954,73 @@ pub lanes(paths: List[String]): List[String] ->
     let rust =
         if {
             dependency_inputs(paths) -> ["dependencies" | source_rust];
-            true -> source_rust
+            _ -> source_rust
         };
     let workflows =
         if {
             workflow(paths) -> ["workflow"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let sources =
         if {
             terlan(paths) -> ["terlan" | workflows];
-            true -> workflows
+            _ -> workflows
         };
     let tooling =
         if {
             editor(paths) -> ["editor" | sources];
-            true -> sources
+            _ -> sources
         };
     let summarized_rust =
         if {
             summaries(paths) -> ["summaries" | rust];
-            true -> rust
+            _ -> rust
         };
     let reported_rust =
         if {
             reports(paths) -> ["rust-reports" | summarized_rust];
-            true -> summarized_rust
+            _ -> summarized_rust
         };
     let checked_rust =
         if {
             focused_clippy(paths) -> reported_rust;
             clippy(paths) -> ["clippy" | reported_rust];
-            true -> reported_rust
+            _ -> reported_rust
         };
     let bootstrapped =
         if {
             bootstrap(paths) -> ["bootstrap" | checked_rust];
-            true -> checked_rust
+            _ -> checked_rust
         };
     let contracted =
         if {
             release_contract(paths) -> ["release-contract" | tooling];
-            true -> tooling
+            _ -> tooling
         };
     let proved =
         if {
             proofs(paths) -> ["proofs" | bootstrapped];
-            true -> bootstrapped
+            _ -> bootstrapped
         };
     let native =
         if {
             native_bindings(paths) -> ["native-bindings"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let vm =
         if {
             vm_contracts(paths) -> ["vm-contracts"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let core =
         if {
             core_contracts(paths) -> ["core-contracts"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     let css =
         if {
             typed_css(paths) -> ["typed-css"];
-            true -> List[String]()
+            _ -> List[String]()
         };
     append(["shell" | native], append(vm, append(core, append(css, append(proved, contracted))))).
 
@@ -1046,7 +1046,7 @@ pub hosted_execution_lanes(paths: List[String]): List[String] ->
 include_proof_workspace(values: List[String]): List[String] ->
     if {
         contains_lane(values, "proofs") and not contains_lane(values, "workspace") -> ["workspace" | values];
-        true -> values
+        _ -> values
     }.
 
 minimal_test_lanes(values: List[String]): List[String] ->
@@ -1058,7 +1058,7 @@ retain_minimal_test_lanes(selected: List[String], remaining: List[String]): List
         [lane | rest] ->
             if {
                 test_lane_is_superseded(selected, lane) -> retain_minimal_test_lanes(selected, rest);
-                true -> [lane | retain_minimal_test_lanes(selected, rest)]
+                _ -> [lane | retain_minimal_test_lanes(selected, rest)]
             }
     }.
 
@@ -1155,7 +1155,7 @@ selected_priority_lanes(priority: List[String], values: List[String]): List[Stri
         [lane | rest] ->
             if {
                 contains_lane(values, lane) -> [lane | selected_priority_lanes(rest, values)];
-                true -> selected_priority_lanes(rest, values)
+                _ -> selected_priority_lanes(rest, values)
             }
     }.
 
@@ -1165,7 +1165,7 @@ remaining_lanes(values: List[String]): List[String] ->
         [lane | rest] ->
             if {
                 contains_lane(test_lane_priority(), lane) -> remaining_lanes(rest);
-                true -> [lane | remaining_lanes(rest)]
+                _ -> [lane | remaining_lanes(rest)]
             }
     }.
 
@@ -1181,7 +1181,7 @@ without_hosted_lanes(values: List[String]): List[String] ->
         [value | rest] ->
             if {
                 value == "summaries" or value == "workflow" -> without_hosted_lanes(rest);
-                true -> [value | without_hosted_lanes(rest)]
+                _ -> [value | without_hosted_lanes(rest)]
             }
     }.
 

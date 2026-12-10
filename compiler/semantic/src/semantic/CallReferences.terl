@@ -32,7 +32,7 @@ row_value(artifact: Json, observation: Json, entity: Json, reason: String, scope
                     Json.string(
                         if {
                             entity.is_null() -> "unavailable";
-                            true -> "resolved"
+                            _ -> "resolved"
                         },
                     ),
                 )
@@ -41,7 +41,7 @@ row_value(artifact: Json, observation: Json, entity: Json, reason: String, scope
                     "reason",
                     if {
                         entity.is_null() -> Json.string(reason);
-                        true -> Json.null()
+                        _ -> Json.null()
                     },
                 ),
         ).
@@ -57,7 +57,7 @@ calls(
 ): Result[Selected, Failure] ->
     if {
         index == count -> Ok(output);
-        true -> when {
+        _ -> when {
             Ok(next) <- CallOrigins.step(output.used, maximum)
         } else {
             Err(reason) -> Err(reason)
@@ -109,14 +109,14 @@ if {
                             "selected_module_calls",
                         ),
                     );
-                true -> output.rows
+                _ -> output.rows
             },
             used = next,
             incomplete = true,
         ),
         maximum,
     );
-    true -> when {
+    _ -> when {
         Ok(origin) <- CallOrigins.resolve(selection, target, next, maximum)
     } else {
         Err(reason) -> Err(reason)
@@ -134,11 +134,11 @@ let projected =
                     origin.reason,
                     if {
                         module_view -> "selected_module_calls";
-                        true -> "checked_calls_in_snapshot"
+                        _ -> "checked_calls_in_snapshot"
                     },
                 ),
             );
-        true -> output.rows
+        _ -> output.rows
     };
 calls(
     selection,
@@ -166,7 +166,7 @@ scan_units(
 ): Result[Selected, Failure] ->
     if {
         index == count -> Ok(output);
-        true -> when {
+        _ -> when {
             Ok(next) <- CallOrigins.step(output.used, maximum)
         } else {
             Err(reason) -> Err(reason)
@@ -205,7 +205,7 @@ if {
         Selected(rows = output.rows, used = next, incomplete = output.incomplete),
         maximum,
     );
-    true -> case artifact.get("call_resolution_observations") {
+    _ -> case artifact.get("call_resolution_observations") {
         Ok(capture) ->
             when {
                 Ok(flag) <- capture.get("truncated");
@@ -230,7 +230,7 @@ if {
                     Selected(rows = output.rows, used = next, incomplete = true),
                     maximum,
                 );
-                true -> when {
+                _ -> when {
                     Ok(found) <-
                         calls(
                             selection,

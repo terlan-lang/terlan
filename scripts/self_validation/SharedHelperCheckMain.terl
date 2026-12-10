@@ -132,7 +132,7 @@ child(parent: String, relative: String): String ->
     if {
         parent == "." -> relative;
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.append(parent, String.append("/", relative))
+        _ -> String.append(parent, String.append("/", relative))
     }.
 
 @pure
@@ -141,7 +141,7 @@ relative_path(repository: String, path: String): String ->
         if {
             repository == "." -> "./";
             String.ends_with(repository, "/") -> repository;
-            true -> String.append(repository, "/")
+            _ -> String.append(repository, "/")
         };
     case String.split_once(path, prefix) {
         Some({"", relative}) -> relative;
@@ -157,7 +157,7 @@ options(): Options ->
                 Options(valid = true, self_test = false, write_baseline = true);
             _ -> Options(valid = false, self_test = false, write_baseline = false)
         };
-        true -> Options(valid = false, self_test = false, write_baseline = false)
+        _ -> Options(valid = false, self_test = false, write_baseline = false)
     }.
 
 @pure
@@ -205,14 +205,14 @@ raw_hashes_at(source: String, size: Int, index: Int, hashes: Int): IndexedRawOpe
         index >= size -> IndexedRawOpen(valid = false, tail = index, hashes = hashes);
         text_byte_at(source, index) == 34 -> IndexedRawOpen(valid = true, tail = index + 1, hashes = hashes);
         text_byte_at(source, index) == 35 -> raw_hashes_at(source, size, index + 1, hashes + 1);
-        true -> IndexedRawOpen(valid = false, tail = index, hashes = hashes)
+        _ -> IndexedRawOpen(valid = false, tail = index, hashes = hashes)
     }.
 
 @pure
 raw_close_at(source: String, size: Int, index: Int, hashes: Int): Bool ->
     if {
         index >= size or text_byte_at(source, index) != 34 -> false;
-        true -> raw_close_hashes(source, size, index + 1, hashes)
+        _ -> raw_close_hashes(source, size, index + 1, hashes)
     }.
 
 @pure
@@ -220,7 +220,7 @@ raw_close_hashes(source: String, size: Int, index: Int, remaining: Int): Bool ->
     if {
         remaining == 0 -> true;
         index >= size or text_byte_at(source, index) != 35 -> false;
-        true -> raw_close_hashes(source, size, index + 1, remaining - 1)
+        _ -> raw_close_hashes(source, size, index + 1, remaining - 1)
     }.
 
 @pure
@@ -229,14 +229,14 @@ scan_name_at(source: String, size: Int, index: Int): IndexedNameScan ->
         index >= size -> IndexedNameScan(valid = false, name = "", tail = index);
         whitespace(text_byte_at(source, index)) -> scan_name_at(source, size, index + 1);
         identifier_character(text_byte_at(source, index)) -> take_name_at(source, size, index, index);
-        true -> IndexedNameScan(valid = false, name = "", tail = index)
+        _ -> IndexedNameScan(valid = false, name = "", tail = index)
     }.
 
 @pure
 take_name_at(source: String, size: Int, start: Int, index: Int): IndexedNameScan ->
     if {
         index < size and identifier_character(text_byte_at(source, index)) -> take_name_at(source, size, start, index + 1);
-        true -> IndexedNameScan(
+        _ -> IndexedNameScan(
             valid = index > start,
             name = text_slice(source, start, index - start),
             tail = index,
@@ -256,15 +256,15 @@ find_body_at(
         index >= size -> BodySearch(found = false, body = "");
         mode == 1 -> if {
             text_byte_at(source, index) == 10 -> find_body_at(source, size, index + 1, 0, 0, 0);
-            true -> find_body_at(source, size, index + 1, 1, 0, 0)
+            _ -> find_body_at(source, size, index + 1, 1, 0, 0)
         };
         mode == 2 -> find_body_block_at(source, size, index, comment_depth);
         mode == 3 or mode == 4 -> find_body_quoted_at(source, size, index, mode);
         mode == 5 -> if {
             raw_close_at(source, size, index, raw_hashes) -> find_body_at(source, size, index + raw_hashes + 1, 0, 0, 0);
-            true -> find_body_at(source, size, index + 1, 5, 0, raw_hashes)
+            _ -> find_body_at(source, size, index + 1, 5, 0, raw_hashes)
         };
-        true -> find_body_code_at(source, size, index)
+        _ -> find_body_code_at(source, size, index)
     }.
 
 @pure
@@ -273,7 +273,7 @@ find_body_code_at(source: String, size: Int, index: Int): BodySearch ->
     let next =
         if {
             index + 1 < size -> text_byte_at(source, index + 1);
-            true -> -1
+            _ -> -1
         };
     if {
         current == 59 -> BodySearch(found = false, body = "");
@@ -285,9 +285,9 @@ find_body_code_at(source: String, size: Int, index: Int): BodySearch ->
         current == 114 -> let opened = raw_open_at(source, size, index);
         if {
             opened.valid -> find_body_at(source, size, opened.tail, 5, 0, opened.hashes);
-            true -> find_body_at(source, size, index + 1, 0, 0, 0)
+            _ -> find_body_at(source, size, index + 1, 0, 0, 0)
         };
-        true -> find_body_at(source, size, index + 1, 0, 0, 0)
+        _ -> find_body_at(source, size, index + 1, 0, 0, 0)
     }.
 
 @pure
@@ -296,13 +296,13 @@ find_body_block_at(source: String, size: Int, index: Int, depth: Int): BodySearc
     let next =
         if {
             index + 1 < size -> text_byte_at(source, index + 1);
-            true -> -1
+            _ -> -1
         };
     if {
         current == 47 and next == 42 -> find_body_at(source, size, index + 2, 2, depth + 1, 0);
         current == 42 and next == 47 and depth == 1 -> find_body_at(source, size, index + 2, 0, 0, 0);
         current == 42 and next == 47 -> find_body_at(source, size, index + 2, 2, depth - 1, 0);
-        true -> find_body_at(source, size, index + 1, 2, depth, 0)
+        _ -> find_body_at(source, size, index + 1, 2, depth, 0)
     }.
 
 @pure
@@ -311,12 +311,12 @@ find_body_quoted_at(source: String, size: Int, index: Int, mode: Int): BodySearc
     let delimiter =
         if {
             mode == 3 -> 34;
-            true -> 39
+            _ -> 39
         };
     if {
         current == 92 and index + 1 < size -> find_body_at(source, size, index + 2, mode, 0, 0);
         current == delimiter -> find_body_at(source, size, index + 1, 0, 0, 0);
-        true -> find_body_at(source, size, index + 1, mode, 0, 0)
+        _ -> find_body_at(source, size, index + 1, mode, 0, 0)
     }.
 
 @pure
@@ -337,9 +337,9 @@ collect_body_at(
         mode == 3 or mode == 4 -> collect_body_quoted_at(source, size, start, index, brace_depth, mode);
         mode == 5 -> if {
             raw_close_at(source, size, index, raw_hashes) -> collect_body_at(source, size, start, index + raw_hashes + 1, brace_depth, 0, 0, 0);
-            true -> collect_body_at(source, size, start, index + 1, brace_depth, 5, 0, raw_hashes)
+            _ -> collect_body_at(source, size, start, index + 1, brace_depth, 5, 0, raw_hashes)
         };
-        true -> collect_body_code_at(source, size, start, index, brace_depth)
+        _ -> collect_body_code_at(source, size, start, index, brace_depth)
     }.
 
 @pure
@@ -348,7 +348,7 @@ collect_body_code_at(source: String, size: Int, start: Int, index: Int, depth: I
     let next =
         if {
             index + 1 < size -> text_byte_at(source, index + 1);
-            true -> -1
+            _ -> -1
         };
     if {
         current == 123 -> collect_body_at(source, size, start, index + 1, depth + 1, 0, 0, 0);
@@ -361,16 +361,16 @@ collect_body_code_at(source: String, size: Int, start: Int, index: Int, depth: I
         current == 114 -> let opened = raw_open_at(source, size, index);
         if {
             opened.valid -> collect_body_at(source, size, start, opened.tail, depth, 5, 0, opened.hashes);
-            true -> collect_body_at(source, size, start, index + 1, depth, 0, 0, 0)
+            _ -> collect_body_at(source, size, start, index + 1, depth, 0, 0, 0)
         };
-        true -> collect_body_at(source, size, start, index + 1, depth, 0, 0, 0)
+        _ -> collect_body_at(source, size, start, index + 1, depth, 0, 0, 0)
     }.
 
 @pure
 collect_body_line_at(source: String, size: Int, start: Int, index: Int, depth: Int): BodySearch ->
     if {
         text_byte_at(source, index) == 10 -> collect_body_at(source, size, start, index + 1, depth, 0, 0, 0);
-        true -> collect_body_at(source, size, start, index + 1, depth, 1, 0, 0)
+        _ -> collect_body_at(source, size, start, index + 1, depth, 1, 0, 0)
     }.
 
 @pure
@@ -386,13 +386,13 @@ collect_body_block_at(
     let next =
         if {
             index + 1 < size -> text_byte_at(source, index + 1);
-            true -> -1
+            _ -> -1
         };
     if {
         current == 47 and next == 42 -> collect_body_at(source, size, start, index + 2, brace_depth, 2, depth + 1, 0);
         current == 42 and next == 47 and depth == 1 -> collect_body_at(source, size, start, index + 2, brace_depth, 0, 0, 0);
         current == 42 and next == 47 -> collect_body_at(source, size, start, index + 2, brace_depth, 2, depth - 1, 0);
-        true -> collect_body_at(source, size, start, index + 1, brace_depth, 2, depth, 0)
+        _ -> collect_body_at(source, size, start, index + 1, brace_depth, 2, depth, 0)
     }.
 
 @pure
@@ -408,12 +408,12 @@ collect_body_quoted_at(
     let delimiter =
         if {
             mode == 3 -> 34;
-            true -> 39
+            _ -> 39
         };
     if {
         current == 92 and index + 1 < size -> collect_body_at(source, size, start, index + 2, depth, mode, 0, 0);
         current == delimiter -> collect_body_at(source, size, start, index + 1, depth, 0, 0, 0);
-        true -> collect_body_at(source, size, start, index + 1, depth, mode, 0, 0)
+        _ -> collect_body_at(source, size, start, index + 1, depth, mode, 0, 0)
     }.
 
 @pure
@@ -439,12 +439,12 @@ walk_source_at(
             index + 1,
             if {
                 current == 10 -> line + 1;
-                true -> line
+                _ -> line
             },
             current,
             if {
                 current == 10 -> 0;
-                true -> 1
+                _ -> 1
             },
             0,
             0,
@@ -454,7 +454,7 @@ walk_source_at(
         mode == 3 or mode == 4 -> walk_source_quoted_at(source, size, path, index, line, prior, mode, reversed);
         mode == 5 -> if {
             raw_close_at(source, size, index, raw_hashes) -> walk_source_at(source, size, path, index + raw_hashes + 1, line, 34, 0, 0, 0, reversed);
-            true -> let current = text_byte_at(source, index);
+            _ -> let current = text_byte_at(source, index);
             walk_source_at(
                 source,
                 size,
@@ -462,7 +462,7 @@ walk_source_at(
                 index + 1,
                 if {
                     current == 10 -> line + 1;
-                    true -> line
+                    _ -> line
                 },
                 current,
                 5,
@@ -471,7 +471,7 @@ walk_source_at(
                 reversed,
             )
         };
-        true -> walk_source_code_at(source, size, path, index, line, prior, reversed)
+        _ -> walk_source_code_at(source, size, path, index, line, prior, reversed)
     }.
 
 @pure
@@ -488,12 +488,12 @@ walk_source_code_at(
     let next =
         if {
             index + 1 < size -> text_byte_at(source, index + 1);
-            true -> -1
+            _ -> -1
         };
     let next_line =
         if {
             current == 10 -> line + 1;
-            true -> line
+            _ -> line
         };
     if {
         current == 47 and next == 47 -> walk_source_at(source, size, path, index + 2, line, current, 1, 0, 0, reversed);
@@ -514,7 +514,7 @@ walk_source_code_at(
                 opened.hashes,
                 reversed,
             );
-            true -> walk_source_at(source, size, path, index + 1, next_line, current, 0, 0, 0, reversed)
+            _ -> walk_source_at(source, size, path, index + 1, next_line, current, 0, 0, 0, reversed)
         };
         current == 102
             and next == 110
@@ -523,15 +523,15 @@ walk_source_code_at(
         let searched =
             if {
                 named.valid -> find_body_at(source, size, named.tail, 0, 0, 0);
-                true -> BodySearch(found = false, body = "")
+                _ -> BodySearch(found = false, body = "")
             };
         let found =
             if {
                 searched.found -> [FunctionBody(path = path, name = named.name, line = line, body = searched.body) | reversed];
-                true -> reversed
+                _ -> reversed
             };
         walk_source_at(source, size, path, index + 1, next_line, current, 0, 0, 0, found);
-        true -> walk_source_at(source, size, path, index + 1, next_line, current, 0, 0, 0, reversed)
+        _ -> walk_source_at(source, size, path, index + 1, next_line, current, 0, 0, 0, reversed)
     }.
 
 @pure
@@ -549,18 +549,18 @@ walk_source_block_at(
     let next =
         if {
             index + 1 < size -> text_byte_at(source, index + 1);
-            true -> -1
+            _ -> -1
         };
     let next_line =
         if {
             current == 10 -> line + 1;
-            true -> line
+            _ -> line
         };
     if {
         current == 47 and next == 42 -> walk_source_at(source, size, path, index + 2, line, current, 2, depth + 1, 0, reversed);
         current == 42 and next == 47 and depth == 1 -> walk_source_at(source, size, path, index + 2, line, current, 0, 0, 0, reversed);
         current == 42 and next == 47 -> walk_source_at(source, size, path, index + 2, line, current, 2, depth - 1, 0, reversed);
-        true -> walk_source_at(source, size, path, index + 1, next_line, current, 2, depth, 0, reversed)
+        _ -> walk_source_at(source, size, path, index + 1, next_line, current, 2, depth, 0, reversed)
     }.
 
 @pure
@@ -578,17 +578,17 @@ walk_source_quoted_at(
     let delimiter =
         if {
             mode == 3 -> 34;
-            true -> 39
+            _ -> 39
         };
     let next_line =
         if {
             current == 10 -> line + 1;
-            true -> line
+            _ -> line
         };
     if {
         current == 92 and index + 1 < size -> walk_source_at(source, size, path, index + 2, line, current, mode, 0, 0, reversed);
         current == delimiter -> walk_source_at(source, size, path, index + 1, next_line, current, 0, 0, 0, reversed);
-        true -> walk_source_at(source, size, path, index + 1, next_line, current, mode, 0, 0, reversed)
+        _ -> walk_source_at(source, size, path, index + 1, next_line, current, mode, 0, 0, reversed)
     }.
 
 @pure
@@ -603,7 +603,7 @@ strip_comments(source: String): String ->
 prepend_utf8_slice(source: String, start: Int, end: Int, reversed: List[String]): List[String] ->
     if {
         end <= start -> reversed;
-        true -> [text_slice(source, start, end - start) | reversed]
+        _ -> [text_slice(source, start, end - start) | reversed]
     }.
 
 @pure
@@ -630,7 +630,7 @@ strip_comments_at(
                 0,
                 [text_slice(source, index, 1) | reversed],
             );
-            true -> strip_comments_at(source, size, index + 1, segment_start, 1, 0, 0, reversed)
+            _ -> strip_comments_at(source, size, index + 1, segment_start, 1, 0, 0, reversed)
         };
         mode == 2 -> strip_comments_block_at(source, size, index, segment_start, comment_depth, reversed);
         mode == 3 or mode == 4 -> strip_comments_quoted_at(source, size, index, segment_start, mode, reversed);
@@ -645,9 +645,9 @@ strip_comments_at(
                 0,
                 reversed,
             );
-            true -> strip_comments_at(source, size, index + 1, segment_start, 5, 0, raw_hashes, reversed)
+            _ -> strip_comments_at(source, size, index + 1, segment_start, 5, 0, raw_hashes, reversed)
         };
-        true -> strip_comments_code_at(source, size, index, segment_start, reversed)
+        _ -> strip_comments_code_at(source, size, index, segment_start, reversed)
     }.
 
 @pure
@@ -662,7 +662,7 @@ strip_comments_code_at(
     let next =
         if {
             index + 1 < size -> text_byte_at(source, index + 1);
-            true -> -1
+            _ -> -1
         };
     if {
         current == 47 and next == 47 -> strip_comments_at(
@@ -699,9 +699,9 @@ strip_comments_code_at(
                 opened.hashes,
                 reversed,
             );
-            true -> strip_comments_at(source, size, index + 1, segment_start, 0, 0, 0, reversed)
+            _ -> strip_comments_at(source, size, index + 1, segment_start, 0, 0, 0, reversed)
         };
-        true -> strip_comments_at(source, size, index + 1, segment_start, 0, 0, 0, reversed)
+        _ -> strip_comments_at(source, size, index + 1, segment_start, 0, 0, 0, reversed)
     }.
 
 @pure
@@ -717,7 +717,7 @@ strip_comments_block_at(
     let next =
         if {
             index + 1 < size -> text_byte_at(source, index + 1);
-            true -> -1
+            _ -> -1
         };
     if {
         current == 47 and next == 42 -> strip_comments_at(source, size, index + 2, segment_start, 2, depth + 1, 0, reversed);
@@ -733,7 +733,7 @@ strip_comments_block_at(
             0,
             [text_slice(source, index, 1) | reversed],
         );
-        true -> strip_comments_at(source, size, index + 1, segment_start, 2, depth, 0, reversed)
+        _ -> strip_comments_at(source, size, index + 1, segment_start, 2, depth, 0, reversed)
     }.
 
 @pure
@@ -749,12 +749,12 @@ strip_comments_quoted_at(
     let delimiter =
         if {
             mode == 3 -> 34;
-            true -> 39
+            _ -> 39
         };
     if {
         current == 92 and index + 1 < size -> strip_comments_at(source, size, index + 2, segment_start, mode, 0, 0, reversed);
         current == delimiter -> strip_comments_at(source, size, index + 1, segment_start, 0, 0, 0, reversed);
-        true -> strip_comments_at(source, size, index + 1, segment_start, mode, 0, 0, reversed)
+        _ -> strip_comments_at(source, size, index + 1, segment_start, mode, 0, 0, reversed)
     }.
 
 @pure
@@ -770,7 +770,7 @@ normalize_body_lines(lines: List[String], reversed: List[String], count: Int): N
             let trimmed = String.trim(line);
             if {
                 trimmed == "" -> normalize_body_lines(rest, reversed, count);
-                true -> normalize_body_lines(rest, [trimmed | reversed], count + 1)
+                _ -> normalize_body_lines(rest, [trimmed | reversed], count + 1)
             }
     }.
 
@@ -786,7 +786,7 @@ join_lines(lines: List[String]): String ->
 take_characters(values: List[String], count: Int, reversed: List[String]): String ->
     if {
         count <= 0 -> String.concat(reverse_strings(reversed, []));
-        true -> case values {
+        _ -> case values {
             [] -> String.concat(reverse_strings(reversed, []));
             [value | rest] -> take_characters(rest, count - 1, [value | reversed])
         }
@@ -800,7 +800,7 @@ add_function_to_groups(index: GroupIndex, function: FunctionBody): GroupIndex ->
     let normalized = normalized_body(function.body);
     if {
         normalized.logical_lines < min_logical_lines() -> index;
-        true -> let location =
+        _ -> let location =
             FunctionBody(
                 path = function.path,
                 name = function.name,
@@ -875,7 +875,7 @@ file_count(functions: List[FunctionBody], paths: List[String]): Int ->
         [function | rest] ->
             if {
                 path_seen(function.path, paths) -> file_count(rest, paths);
-                true -> file_count(rest, [function.path | paths])
+                _ -> file_count(rest, [function.path | paths])
             }
     }.
 
@@ -892,7 +892,7 @@ duplicate_groups(
                 Some(group) ->
                     if {
                         file_count(group.functions, []) > 1 -> duplicate_groups(rest, groups, [group | reversed]);
-                        true -> duplicate_groups(rest, groups, reversed)
+                        _ -> duplicate_groups(rest, groups, reversed)
                     }
             }
     }.
@@ -917,7 +917,7 @@ insert_duplicate_group(
         [head | rest] ->
             if {
                 String.compare(group.body_hash, head.body_hash) == Lt -> [group | sorted];
-                true -> [head | insert_duplicate_group(group, rest)]
+                _ -> [head | insert_duplicate_group(group, rest)]
             }
     }.
 
@@ -925,12 +925,12 @@ insert_duplicate_group(
 take_path_batch(paths: List[String], count: Int, reversed: List[String]): PathBatch ->
     if {
         count <= 0 -> PathBatch(paths = reverse_strings(reversed, []), remaining = paths);
-        true -> case paths {
+        _ -> case paths {
             [] -> PathBatch(paths = reverse_strings(reversed, []), remaining = paths);
             [path | rest] ->
                 if {
                     implementation_path(path) -> take_path_batch(rest, count - 1, [path | reversed]);
-                    true -> take_path_batch(rest, count, reversed)
+                    _ -> take_path_batch(rest, count, reversed)
                 }
         }
     }.
@@ -979,7 +979,7 @@ groups_from_input_values(
     };
     if {
         byte_size(hash) != 16 or complexity_units < min_logical_lines() or path == "" or name == "" -> None;
-        true -> groups_from_input_rows(
+        _ -> groups_from_input_rows(
             rest,
             add_hashed_function(
                 index,
@@ -996,7 +996,7 @@ groups_from_input_rows(rows: List[String], index: GroupIndex): Option[List[Dupli
         [row | rest] ->
             if {
                 row == "" -> groups_from_input_rows(rest, index);
-                true -> case String.split(row, "\t") {
+                _ -> case String.split(row, "\t") {
                     [hash, complexity_text, path, line_text, name] ->
                         groups_from_input_values(
                             rest,
@@ -1022,7 +1022,7 @@ repository_input_rows(lines: List[String]): Option[List[DuplicateGroup]] ->
     if {
         schema != "schema\tterlan.rust-shared-helper-input.v1"
             or header != "hash\tcomplexity_units\tpath\tline\tname" -> None;
-        true -> groups_from_input_rows(
+        _ -> groups_from_input_rows(
             rows,
             GroupIndex(groups = Map[String, DuplicateGroup](), hashes = List[String]()),
         )
@@ -1062,16 +1062,16 @@ parse_baseline_lines(
         [line | rest] ->
             if {
                 line == "" or String.starts_with(line, "#") -> parse_baseline_lines(rest, path, line_number + 1, groups, diagnostics);
-                true -> let row = parse_baseline_row(String.split(line, "\t"), path, line_number, groups);
+                _ -> let row = parse_baseline_row(String.split(line, "\t"), path, line_number, groups);
                 let next_groups =
                     if {
                         row.valid -> [row.group | groups];
-                        true -> groups
+                        _ -> groups
                     };
                 let next_diagnostics =
                     if {
                         row.diagnostic == "" -> diagnostics;
-                        true -> [row.diagnostic | diagnostics]
+                        _ -> [row.diagnostic | diagnostics]
                     };
                 parse_baseline_lines(rest, path, line_number + 1, next_groups, next_diagnostics)
             }
@@ -1109,7 +1109,7 @@ parse_baseline_row(
                                 String.append(hash, "`"),
                             ),
                         );
-                        true -> BaselineRowParse(
+                        _ -> BaselineRowParse(
                             valid = true,
                             group = BaselineGroup(
                                 body_hash = hash,
@@ -1167,7 +1167,7 @@ find_baseline(hash: String, groups: List[BaselineGroup]): Option[BaselineGroup] 
         [group | rest] ->
             if {
                 group.body_hash == hash -> Some(group);
-                true -> find_baseline(hash, rest)
+                _ -> find_baseline(hash, rest)
             }
     }.
 
@@ -1178,7 +1178,7 @@ find_duplicate(hash: String, groups: List[DuplicateGroup]): Option[DuplicateGrou
         [group | rest] ->
             if {
                 group.body_hash == hash -> Some(group);
-                true -> find_duplicate(hash, rest)
+                _ -> find_duplicate(hash, rest)
             }
     }.
 
@@ -1199,7 +1199,7 @@ insert_string(value: String, sorted: List[String]): List[String] ->
         [head | rest] ->
             if {
                 String.compare(value, head) == Lt -> [value | sorted];
-                true -> [head | insert_string(value, rest)]
+                _ -> [head | insert_string(value, rest)]
             }
     }.
 
@@ -1300,7 +1300,7 @@ current_group_diagnostics(
         ),
     ),
 ) | diagnostics];
-                            true -> diagnostics
+                            _ -> diagnostics
                         };
                     let with_occurrences =
                         if {
@@ -1320,7 +1320,7 @@ current_group_diagnostics(
         ),
     ),
 ) | with_lines];
-                            true -> with_lines
+                            _ -> with_lines
                         };
                     current_group_diagnostics(rest, baselines, with_occurrences)
             }
@@ -1400,7 +1400,7 @@ report_single(error: String, success: String): Bool ->
     if {
         error == "" -> let _printed = println(success);
         true;
-        true -> let _header = eprintln("shared-helper-check failed:");
+        _ -> let _header = eprintln("shared-helper-check failed:");
         let _message = eprintln(String.append("  - ", error));
         false
     }.
@@ -1408,7 +1408,7 @@ report_single(error: String, success: String): Bool ->
 report_comparison(error: String, diagnostics: List[String], success: String): Bool ->
     if {
         error == "" -> report_result(diagnostics, success);
-        true -> report_single(error, success)
+        _ -> report_single(error, success)
     }.
 
 print_diagnostics(diagnostics: List[String]): Unit ->
@@ -1428,13 +1428,13 @@ validate_repository(repository: String, write: Bool): Bool ->
         };
     if {
         write -> validate_write_mode(repository, loaded);
-        true -> validate_check_mode(repository, loaded)
+        _ -> validate_check_mode(repository, loaded)
     }.
 
 validate_write_mode(repository: String, loaded: GroupLoad): Bool ->
     if {
         not loaded.valid -> report_single("could not read Rust implementation sources", "");
-        true -> let destination = baseline_path(repository);
+        _ -> let destination = baseline_path(repository);
         let contents = render_baseline(loaded.groups);
         let success =
             String.append(
@@ -1473,7 +1473,7 @@ validate_check_mode(repository: String, loaded: GroupLoad): Bool ->
         if {
             not loaded.valid -> "could not read Rust implementation sources";
             not baseline.valid -> "could not read duplicate-helper baseline";
-            true -> ""
+            _ -> ""
         };
     let success =
         String.append(
@@ -1518,7 +1518,7 @@ self_test(): Bool ->
             and not implementation_path("crates/terlan/src/runtime/value_test.rs")
             and not implementation_path("crates/terlan/src/generated/value.rs") -> let _printed = println("Terlan shared-helper checker self-test passed");
         true;
-        true -> report_failure(["self-test cases did not preserve scanner and baseline behavior"])
+        _ -> report_failure(["self-test cases did not preserve scanner and baseline behavior"])
     }.
 
 pub run(): Bool ->
@@ -1527,6 +1527,6 @@ pub run(): Bool ->
     if {
         not selected.valid -> report_failure(["usage: SharedHelperCheck.terls [--self-test|--write-baseline]"]);
         selected.self_test -> self_test();
-        true -> let validated = validate_repository(repository, selected.write_baseline);
+        _ -> let validated = validate_repository(repository, selected.write_baseline);
         validated
     }.

@@ -98,7 +98,7 @@ has_to_map_symbol(
                     and value.owner == Some("ToMap")
                     and value.type_parameters == type_parameters
                     and value.parameter_types == [Some(parameter_type)] -> true;
-                true -> has_to_map_symbol(rest, class, type_parameters, parameter_type)
+                _ -> has_to_map_symbol(rest, class, type_parameters, parameter_type)
             }
     }.
 

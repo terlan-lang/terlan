@@ -29,7 +29,7 @@ non_empty_rows(values: List[String]): List[String] ->
         [] -> [];
         [value | rest] -> if {
             String.trim(value) == "" -> non_empty_rows(rest);
-            true -> [String.trim(value) | non_empty_rows(rest)]
+            _ -> [String.trim(value) | non_empty_rows(rest)]
         }
     }.
 
@@ -63,7 +63,7 @@ read_values(paths: List[String]): Option[List[String]] ->
                 let value = String.trim(source);
                 if {
                     value == "" -> None;
-                    true -> case read_values(rest) {
+                    _ -> case read_values(rest) {
                         Some(values) -> Some([value | values]);
                         None -> None
                     }

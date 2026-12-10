@@ -112,14 +112,14 @@ commands(root: String, context: Context, names: List[String], reused: Bool): Boo
     true <-
         if {
             result.valid and result.reused == reused -> true;
-            true -> fail(String.concat(["result invalid ", name, ": ", result.message]))
+            _ -> fail(String.concat(["result invalid ", name, ": ", result.message]))
         };
     Ok(receipt) <- OwnerStorage.read_json(OwnerStorage.child(root, owner.output));
     Some(actual) <- OwnerStorage.text(receipt, "command");
     true <-
         if {
             actual == name -> true;
-            true -> fail(String.append("receipt command mismatch ", name))
+            _ -> fail(String.append("receipt command mismatch ", name))
         };
     Some("pass") <- OwnerStorage.text(receipt, "decision")
 } else {
@@ -136,7 +136,7 @@ launches(root: String, expected: String): Bool ->
     };
     if {
         actual == expected -> true;
-        true -> fail("contract launch sequence mismatch")
+        _ -> fail("contract launch sequence mismatch")
     }.
 
 exercise(root: String): Bool ->
@@ -237,7 +237,7 @@ let _printed =
     Console.println(
         if {
             passed and cleaned -> "contract owner rehearsal passed: four cold launches, zero warm launches, selective repair, interrupted publication without replay, candidate isolation";
-            true -> "contract owner rehearsal failed"
+            _ -> "contract owner rehearsal failed"
         },
     );
 passed and cleaned).

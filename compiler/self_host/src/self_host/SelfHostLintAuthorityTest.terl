@@ -49,5 +49,5 @@ pub current_registry_remains_pending_until_projection_debt_is_zero(): Bool ->
     let decision = SelfHostLintAuthority.decide(complete_evidence());
     if {
         SelfHostLintRegistry.projection_rule_count() == 0 -> decision.ready;
-        true -> not decision.ready
+        _ -> not decision.ready
     }.

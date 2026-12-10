@@ -49,7 +49,7 @@ strip_terminal_dot(source: String): String ->
     let value = String.trim(source);
     if {
         String.ends_with(value, ".") -> String.trim(value.utf8_slice(0, value.byte_size() - 1));
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -74,7 +74,7 @@ method_metadata_trivia(source: String): Bool ->
 append_method_source(source: String, line: String): String ->
     if {
         source == "" -> line;
-        true -> String.append(source, String.append("\n", line))
+        _ -> String.append(source, String.append("\n", line))
     }.
 
 @pure
@@ -93,7 +93,7 @@ prepare_method_lines(values: List[String], state: PreparedMethodSource): Prepare
                     ),
                 );
                 state.leading and method_metadata_trivia(normalized) -> prepare_method_lines(rest, state);
-                true -> prepare_method_lines(
+                _ -> prepare_method_lines(
                     rest,
                     PreparedMethodSource(
                         append_method_source(state.source, line),
@@ -116,28 +116,28 @@ word_end(source: String, index: Int): Int ->
             or source.utf8_byte_at(index) == 9
             or source.utf8_byte_at(index) == 40
             or source.utf8_byte_at(index) == 58 -> index;
-        true -> word_end(source, index + 1)
+        _ -> word_end(source, index + 1)
     }.
 
 @pure
 constant_type_end(value: String, assignment: Int): Int ->
     if {
         assignment < 0 -> value.byte_size();
-        true -> assignment
+        _ -> assignment
     }.
 
 @pure
 constant_annotation(value: String, colon: Int, type_end: Int): TypeParse ->
     if {
         colon > 6 -> TypeParser.parse(String.trim(value.utf8_slice(colon + 1, type_end - colon - 1)));
-        true -> TypeParser.parse("")
+        _ -> TypeParser.parse("")
     }.
 
 @pure
 constant_default(value: String, assignment: Int): ExpressionParse ->
     if {
         assignment < 0 -> ExpressionParser.parse("");
-        true -> ExpressionParser.parse(
+        _ -> ExpressionParser.parse(
             String.trim(value.utf8_slice(assignment + 1, value.byte_size() - assignment - 1)),
         )
     }.
@@ -146,7 +146,7 @@ constant_default(value: String, assignment: Int): ExpressionParse ->
 constant_name(value: String, colon: Int): String ->
     if {
         colon > 6 -> String.trim(value.utf8_slice(6, colon - 6));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -158,7 +158,7 @@ constant_message(
 ): String ->
     if {
         colon <= 6 -> "trait constant is missing its annotation";
-        true -> constant_annotation_message(annotation, assignment, default_value)
+        _ -> constant_annotation_message(annotation, assignment, default_value)
     }.
 
 @pure
@@ -169,14 +169,14 @@ constant_annotation_message(
 ): String ->
     if {
         not annotation.valid -> annotation.message;
-        true -> constant_default_message(assignment, default_value)
+        _ -> constant_default_message(assignment, default_value)
     }.
 
 @pure
 constant_default_message(assignment: Int, default_value: ExpressionParse): String ->
     if {
         assignment >= 0 and not default_value.valid -> default_value.message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -203,35 +203,35 @@ matching_parenthesis(value: String, index: Int, depth: Int): Int ->
         value.utf8_byte_at(index) == 40 -> matching_parenthesis(value, index + 1, depth + 1);
         value.utf8_byte_at(index) == 41 and depth == 1 -> index;
         value.utf8_byte_at(index) == 41 -> matching_parenthesis(value, index + 1, depth - 1);
-        true -> matching_parenthesis(value, index + 1, depth)
+        _ -> matching_parenthesis(value, index + 1, depth)
     }.
 
 @pure
 method_parameter_text(value: String, open: Int, close: Int, parameters_closed: Bool): String ->
     if {
         parameters_closed -> value.utf8_slice(open + 1, close - open - 1);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 method_return_end(value: String, arrow: Int): Int ->
     if {
         arrow < 0 -> value.byte_size();
-        true -> arrow
+        _ -> arrow
     }.
 
 @pure
 method_return_type(value: String, colon: Int, return_end: Int): TypeParse ->
     if {
         colon >= 0 -> TypeParser.parse(String.trim(value.utf8_slice(colon + 1, return_end - colon - 1)));
-        true -> TypeParser.parse("")
+        _ -> TypeParser.parse("")
     }.
 
 @pure
 method_body(value: String, arrow: Int): ExpressionParse ->
     if {
         arrow < 0 -> ExpressionParser.parse("");
-        true -> ExpressionParser.parse(
+        _ -> ExpressionParser.parse(
             String.trim(value.utf8_slice(arrow + 2, value.byte_size() - arrow - 2)),
         )
     }.
@@ -240,7 +240,7 @@ method_body(value: String, arrow: Int): ExpressionParse ->
 method_name(value: String, open: Int): String ->
     if {
         open <= 0 -> "";
-        true -> case String.split(String.trim(value.utf8_slice(0, open)), "[") {
+        _ -> case String.split(String.trim(value.utf8_slice(0, open)), "[") {
             [] -> "";
             [name | _rest] -> String.trim(name)
         }
@@ -259,7 +259,7 @@ method_message(
 ): String ->
     if {
         open <= 0 or not parameters_closed -> "trait method signature is incomplete";
-        true -> method_parameter_message(parameters, return_type, arrow, body)
+        _ -> method_parameter_message(parameters, return_type, arrow, body)
     }.
 
 @pure
@@ -271,7 +271,7 @@ method_parameter_message(
 ): String ->
     if {
         not ParameterParser.all_valid(parameters) -> ParameterParser.first_error(parameters);
-        true -> method_return_message(return_type, arrow, body)
+        _ -> method_return_message(return_type, arrow, body)
     }.
 
 @pure
@@ -284,7 +284,7 @@ method_constraint_message(
 ): String ->
     if {
         not constraints_valid -> constraints_message;
-        true -> method_return_message(return_type, arrow, body)
+        _ -> method_return_message(return_type, arrow, body)
     }.
 
 @pure
@@ -298,28 +298,28 @@ method_parameter_and_constraint_message(
 ): String ->
     if {
         not ParameterParser.all_valid(parameters) -> ParameterParser.first_error(parameters);
-        true -> method_constraint_message(constraints_valid, constraints_message, return_type, arrow, body)
+        _ -> method_constraint_message(constraints_valid, constraints_message, return_type, arrow, body)
     }.
 
 @pure
 method_return_message(return_type: TypeParse, arrow: Int, body: ExpressionParse): String ->
     if {
         not return_type.valid -> return_type.message;
-        true -> method_body_message(arrow, body)
+        _ -> method_body_message(arrow, body)
     }.
 
 @pure
 method_body_message(arrow: Int, body: ExpressionParse): String ->
     if {
         arrow >= 0 and not body.valid -> body.message;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 method_close(value: String, open: Int): Int ->
     if {
         open < 0 -> -1;
-        true -> matching_parenthesis(value, open + 1, 1)
+        _ -> matching_parenthesis(value, open + 1, 1)
     }.
 
 @pure
@@ -327,7 +327,7 @@ method_parameters_closed(open: Int, close: Int, colon: Int): Bool ->
     if {
         open < 0 -> false;
         colon <= open -> false;
-        true -> close > open and close < colon
+        _ -> close > open and close < colon
     }.
 
 @pure
@@ -339,7 +339,7 @@ method_constraints(
 ): CallableConstraints ->
     if {
         parameters_closed -> CallableConstraintParser.parse(value.utf8_slice(close + 1, colon - close - 1));
-        true -> CallableConstraintParser.parse("")
+        _ -> CallableConstraintParser.parse("")
     }.
 
 @pure
@@ -354,7 +354,7 @@ trait_method_message(
 ): String ->
     if {
         open <= 0 or not parameters_closed -> "trait method signature is incomplete";
-        true -> method_parameter_and_constraint_message(
+        _ -> method_parameter_and_constraint_message(
             parameters,
             constraints.valid,
             constraints.message,
@@ -371,19 +371,19 @@ trait_method(source: String): TraitMethodSyntax ->
     let receiver_close =
         if {
             value.byte_size() > 0 and value.utf8_byte_at(0) == 40 -> matching_parenthesis(value, 1, 1);
-            true -> -1
+            _ -> -1
         };
     let callable =
         if {
             receiver_close > 0 -> String.trim(
                 value.utf8_slice(receiver_close + 1, value.byte_size() - receiver_close - 1),
             );
-            true -> ""
+            _ -> ""
         };
     let receiver =
         if {
             receiver_close > 0 -> ParameterParser.parse(value.utf8_slice(1, receiver_close - 1));
-            true -> ParameterParser.parse("")
+            _ -> ParameterParser.parse("")
         };
     let open = Delimited.top_level_byte(callable, 40);
     let close = method_close(callable, open);
@@ -433,7 +433,7 @@ segment_text(source: String, segment: TokenSegment): String ->
 first_message(current: String, candidate: String): String ->
     if {
         current != "" -> current;
-        true -> candidate
+        _ -> candidate
     }.
 
 @pure
@@ -456,7 +456,7 @@ member_at(
                 message = first_message(state.message, constant.message),
             ),
         );
-        true -> let method = trait_method(text);
+        _ -> let method = trait_method(text);
         members_at(
             source,
             rest,
@@ -517,7 +517,7 @@ generic_open_at(value: String, index: Int): Int ->
     if {
         index >= value.byte_size() -> -1;
         value.utf8_byte_at(index) == 91 -> index;
-        true -> generic_open_at(value, index + 1)
+        _ -> generic_open_at(value, index + 1)
     }.
 
 @pure
@@ -527,14 +527,14 @@ generic_close_at(value: String, index: Int, depth: Int): Int ->
         value.utf8_byte_at(index) == 91 -> generic_close_at(value, index + 1, depth + 1);
         value.utf8_byte_at(index) == 93 and depth == 1 -> index;
         value.utf8_byte_at(index) == 93 -> generic_close_at(value, index + 1, depth - 1);
-        true -> generic_close_at(value, index + 1, depth)
+        _ -> generic_close_at(value, index + 1, depth)
     }.
 
 @pure
 trait_header(source: DeclarationSyntax, open: Int): String ->
     if {
         open < 0 -> "";
-        true -> String.trim(source.body.utf8_slice(0, open))
+        _ -> String.trim(source.body.utf8_slice(0, open))
     }.
 
 @pure
@@ -548,16 +548,16 @@ trait_declaration_head(header: String): String ->
 trait_type_parameters(source: DeclarationSyntax, open: Int): List[String] ->
     if {
         open < 0 -> List[String]();
-        true -> let head = trait_declaration_head(trait_header(source, open));
+        _ -> let head = trait_declaration_head(trait_header(source, open));
         let generic_open = generic_open_at(head, 0);
         let generic_close =
             if {
                 generic_open < 0 -> -1;
-                true -> generic_close_at(head, generic_open + 1, 1)
+                _ -> generic_close_at(head, generic_open + 1, 1)
             };
         if {
             generic_open < 0 or generic_close < 0 -> List[String]();
-            true -> trait_parameter_names(
+            _ -> trait_parameter_names(
                 Delimited.split_top_level(
                     head.utf8_slice(generic_open + 1, generic_close - generic_open - 1),
                     44,
@@ -577,14 +577,14 @@ trait_parents(source: DeclarationSyntax, open: Int): List[String] ->
 trait_body(source: DeclarationSyntax, open: Int, body_valid: Bool): String ->
     if {
         body_valid -> source.body.utf8_slice(open + 1, source.body.byte_size() - open - 3);
-        true -> ""
+        _ -> ""
     }.
 
 @pure
 parsed_members(body: String, lexical: CanonicalLexOutput, segmented: TokenSegments): Members ->
     if {
         lexical.valid and segmented.valid -> members_at(body, segmented.segments, empty_members());
-        true -> empty_members()
+        _ -> empty_members()
     }.
 
 @pure
@@ -597,7 +597,7 @@ lower_message(
 ): String ->
     if {
         not supported -> "declaration is not a trait";
-        true -> lower_body_message(body_valid, lexical, segmented, members)
+        _ -> lower_body_message(body_valid, lexical, segmented, members)
     }.
 
 @pure
@@ -609,7 +609,7 @@ lower_body_message(
 ): String ->
     if {
         not body_valid -> "trait body is incomplete";
-        true -> lower_lexical_message(lexical, segmented, members)
+        _ -> lower_lexical_message(lexical, segmented, members)
     }.
 
 @pure
@@ -620,21 +620,21 @@ lower_lexical_message(
 ): String ->
     if {
         not lexical.valid -> "trait member has a lexical error";
-        true -> lower_segment_message(segmented, members)
+        _ -> lower_segment_message(segmented, members)
     }.
 
 @pure
 lower_segment_message(segmented: TokenSegments, members: Members): String ->
     if {
         not segmented.valid -> "trait member is missing its terminating dot";
-        true -> lower_member_message(members)
+        _ -> lower_member_message(members)
     }.
 
 @pure
 lower_member_message(members: Members): String ->
     if {
         not members.valid -> members.message;
-        true -> ""
+        _ -> ""
     }.
 
 /**

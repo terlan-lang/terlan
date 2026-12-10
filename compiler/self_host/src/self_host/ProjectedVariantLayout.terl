@@ -104,21 +104,21 @@ lookup_constructor(
 selected_count(value: ConstructorLookup): Int ->
     if {
         value.exact_count > 0 -> value.exact_count;
-        true -> value.fallback_count
+        _ -> value.fallback_count
     }.
 
 @pure
 selected_value(value: ConstructorLookup): Option[PatternConstructorContract] ->
     if {
         value.exact_count > 0 -> value.exact;
-        true -> value.fallback
+        _ -> value.fallback
     }.
 
 @pure
 member_diagnostic(owner: String, name: String, count: Int): String ->
     if {
         count == 0 -> String.concat(["sum ", owner, " has no constructor schema for ", name]);
-        true -> String.concat(["sum ", owner, " has ambiguous constructor schema for ", name])
+        _ -> String.concat(["sum ", owner, " has ambiguous constructor schema for ", name])
     }.
 
 @pure

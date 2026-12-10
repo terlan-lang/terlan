@@ -16,7 +16,7 @@ import std.core.{Int, String}.
 without_terminal_dot(text: String): String ->
     if {
         String.ends_with(text, ".") -> String.trim(text.utf8_slice(0, text.byte_size() - 1));
-        true -> text
+        _ -> text
     }.
 
 @pure
@@ -24,7 +24,7 @@ export_payload(source: TypedDeclaration, text: String): String ->
     if {
         source.class == ExportDeclaration and String.starts_with(text, "export ") ->
             String.trim(text.utf8_slice(7, text.byte_size() - 7));
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -50,7 +50,7 @@ export_message(source: TypedDeclaration, name: String, valid_arity: Bool): Strin
         source.class != ExportDeclaration -> "declaration is not an export summary";
         name == "" -> "exported function name is empty";
         not valid_arity -> "exported function arity is invalid";
-        true -> ""
+        _ -> ""
     }.
 
 @pure

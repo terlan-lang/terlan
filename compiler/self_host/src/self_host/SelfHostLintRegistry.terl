@@ -424,7 +424,7 @@ pub valid(): Bool ->
 projection_count(value: LintRuleAuthority, count: Int): Int ->
     if {
         value.projection_required -> count + 1;
-        true -> count
+        _ -> count
     }.
 
 count_projection(values: List[LintRuleAuthority], count: Int): Int ->
@@ -445,10 +445,10 @@ render_rows(values: List[LintRuleAuthority]): String ->
         [value | rest] ->
             value.rule_id + "\t" + value.rule_name + "\t" + value.severity + "\t" + value.policy_module + "\t" + if {
     value.projection_required -> "projected";
-    true -> "source"
+    _ -> "source"
 } + "\t" + if {
     value.fix_available -> "fix";
-    true -> "diagnostic"
+    _ -> "diagnostic"
 } + "\n" + render_rows(rest)
     }.
 

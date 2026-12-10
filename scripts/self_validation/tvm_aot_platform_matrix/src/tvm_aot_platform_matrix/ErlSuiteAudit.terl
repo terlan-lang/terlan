@@ -79,7 +79,7 @@ split_nonempty(values: List[String], result: List[String]): List[String] ->
             let normalized = String.trim(value);
             if {
                 normalized == "" -> split_nonempty(rest, result);
-                true -> let _pushed = result.push(normalized);
+                _ -> let _pushed = result.push(normalized);
                 split_nonempty(rest, result)
             }
     }.
@@ -90,7 +90,7 @@ parse_inventory_at(lines: List[String], rows: List[InventoryRow]): Option[List[I
         [line | rest] ->
             if {
                 String.trim(line) == "" or String.starts_with(String.trim(line), "#") -> parse_inventory_at(rest, rows);
-                true -> case String.split(line, "\t") {
+                _ -> case String.split(line, "\t") {
                     [pattern, classification, gate, owner, notes] ->
                         let _pushed =
                             rows
@@ -118,7 +118,7 @@ parse_plan_at(lines: List[String], rows: List[PortPlanRow]): Option[List[PortPla
         [line | rest] ->
             if {
                 String.trim(line) == "" or String.starts_with(String.trim(line), "#") -> parse_plan_at(rest, rows);
-                true -> case String.split(line, "\t") {
+                _ -> case String.split(line, "\t") {
                     [priority, area, raw_patterns, classification, gate, action, delete_rule] ->
                         let _pushed =
                             rows
@@ -151,7 +151,7 @@ parse_status_at(lines: List[String], rows: List[PortStatusRow]): Option[List[Por
         [line | rest] ->
             if {
                 String.trim(line) == "" or String.starts_with(String.trim(line), "#") -> parse_status_at(rest, rows);
-                true -> case String.split(line, "\t") {
+                _ -> case String.split(line, "\t") {
                     [area, priority, classification, gate, execution_path, execution_gate, port_status, notes] ->
                         let _pushed =
                             rows
@@ -185,7 +185,7 @@ parse_file_status_at(
         [line | rest] ->
             if {
                 String.trim(line) == "" or String.starts_with(String.trim(line), "#") -> parse_file_status_at(rest, rows);
-                true -> case String.split(line, "\t") {
+                _ -> case String.split(line, "\t") {
                     [path, port_status, evidence] ->
                         let _pushed =
                             rows
@@ -211,7 +211,7 @@ parse_summary_at(lines: List[String], rows: List[SummaryRow]): Option[List[Summa
         [line | rest] ->
             if {
                 String.trim(line) == "" or String.starts_with(String.trim(line), "#") -> parse_summary_at(rest, rows);
-                true -> when {
+                _ -> when {
                     [kind, name, raw_count] <- String.split(line, "\t");
                     Some(count) <- Int.from_string(raw_count)
                 } else {
@@ -331,7 +331,7 @@ plan_for_area(rows: List[PortPlanRow], area: String): Option[PortPlanRow] ->
         [row | rest] ->
             if {
                 row.area == area -> Some(row);
-                true -> plan_for_area(rest, area)
+                _ -> plan_for_area(rest, area)
             }
     }.
 
@@ -363,7 +363,7 @@ execution_evidence_valid(row: PortStatusRow, targets: List[String]): Bool ->
             or row.execution_gate == "-"
             or not contains(targets, row.execution_gate) -> false;
         row.execution_path == "native-aot" -> native_aot_gate(row.execution_gate);
-        true -> true
+        _ -> true
     }.
 
 status_rows_valid(
@@ -410,7 +410,7 @@ matching_rows(path: String, rows: List[InventoryRow]): List[InventoryRow] ->
     let exact = exact_rows(path, rows, List[InventoryRow]());
     if {
         exact != [] -> exact;
-        true -> glob_rows(path, rows, List[InventoryRow]())
+        _ -> glob_rows(path, rows, List[InventoryRow]())
     }.
 
 exact_rows(
@@ -424,7 +424,7 @@ exact_rows(
             if {
                 row.pattern == path -> let _pushed = result.push(row);
                 exact_rows(path, rest, result);
-                true -> exact_rows(path, rest, result)
+                _ -> exact_rows(path, rest, result)
             }
     }.
 
@@ -439,7 +439,7 @@ glob_rows(
             if {
                 glob_matches(row.pattern, path) -> let _pushed = result.push(row);
                 glob_rows(path, rest, result);
-                true -> glob_rows(path, rest, result)
+                _ -> glob_rows(path, rest, result)
             }
     }.
 
@@ -457,7 +457,7 @@ file_row_for_path(rows: List[FileStatusRow], path: String): Option[FileStatusRow
         [row | rest] ->
             if {
                 row.path == path -> Some(row);
-                true -> file_row_for_path(rest, path)
+                _ -> file_row_for_path(rest, path)
             }
     }.
 
@@ -502,7 +502,7 @@ file_row_values_valid(
                             and file_row_values_valid(rest, discovered, inventory, targets);
                     _ -> false
                 };
-                true -> false
+                _ -> false
             }
     }.
 
@@ -517,7 +517,7 @@ summary_key_count_at(rows: List[SummaryRow], kind: String, name: String, count: 
         [row | rest] ->
             if {
                 row.kind == kind and row.name == name -> summary_key_count_at(rest, kind, name, count + 1);
-                true -> summary_key_count_at(rest, kind, name, count)
+                _ -> summary_key_count_at(rest, kind, name, count)
             }
     }.
 
@@ -535,11 +535,11 @@ count_plan_value_at(rows: List[PortPlanRow], kind: String, name: String, count: 
                     kind == "priority" -> row.priority == name;
                     kind == "classification" -> row.classification == name;
                     kind == "replacement_gate" -> row.replacement_gate == name;
-                    true -> false
+                    _ -> false
                 };
             if {
                 matches -> count_plan_value_at(rest, kind, name, count + 1);
-                true -> count_plan_value_at(rest, kind, name, count)
+                _ -> count_plan_value_at(rest, kind, name, count)
             }
     }.
 
@@ -549,7 +549,7 @@ summary_plan_row_valid(row: SummaryRow, plan: List[PortPlanRow]): Bool ->
         row.kind == "total" and row.name == "areas" -> row.count == List.length(plan);
         row.kind == "priority" or row.kind == "classification" or row.kind == "replacement_gate" -> let expected = count_plan_value(plan, row.kind, row.name);
         expected > 0 and row.count == expected;
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -561,11 +561,11 @@ unique_plan_values(rows: List[PortPlanRow], kind: String, values: List[String]):
                 if {
                     kind == "priority" -> row.priority;
                     kind == "classification" -> row.classification;
-                    true -> row.replacement_gate
+                    _ -> row.replacement_gate
                 };
             if {
                 contains(values, value) -> unique_plan_values(rest, kind, values);
-                true -> unique_plan_values(rest, kind, [value | values])
+                _ -> unique_plan_values(rest, kind, [value | values])
             }
     }.
 
@@ -586,7 +586,7 @@ summary_rows_unique_and_valid(
             if {
                 summary_key_count(all_rows, row.kind, row.name) != 1
                     or not summary_plan_row_valid(row, plan) -> false;
-                true -> summary_rows_unique_and_valid(rest, all_rows, plan)
+                _ -> summary_rows_unique_and_valid(rest, all_rows, plan)
             }
     }.
 
@@ -603,7 +603,7 @@ zero_file_summary_rows_valid(rows: List[SummaryRow]): Bool ->
         [row | rest] ->
             if {
                 row.kind != "total" or row.name != "files" or row.count != 0 -> false;
-                true -> zero_file_summary_rows_valid(rest)
+                _ -> zero_file_summary_rows_valid(rest)
             }
     }.
 
@@ -625,7 +625,7 @@ zero_active_summary_rows_valid(rows: List[SummaryRow]): Bool ->
                     or row.kind == "port_status" and contains(["ported", "not-ported"], row.name);
             if {
                 row.count != 0 or not known -> false;
-                true -> zero_active_summary_rows_valid(rest)
+                _ -> zero_active_summary_rows_valid(rest)
             }
     }.
 
@@ -635,7 +635,7 @@ contents_for(files: List[TextFile], expected: String): Option[String] ->
         [file | rest] ->
             if {
                 file.path == expected -> Some(file.contents);
-                true -> contents_for(rest, expected)
+                _ -> contents_for(rest, expected)
             }
     }.
 
@@ -669,7 +669,7 @@ validate_inputs(
         not zero_active_summary_valid(file_summary) -> failure("file-status summary does not prove zero active files");
         not plan_summary_valid(plan_summary, plan) -> failure("port-plan summary has drifted");
         not zero_file_summary_valid(suite_summary) -> failure("suite summary does not prove zero active files");
-        true -> true
+        _ -> true
     }.
 
 print_summary(plan: List[PortPlanRow], status: List[PortStatusRow]): Bool ->
@@ -709,11 +709,11 @@ count_status_at(rows: List[PortStatusRow], kind: String, name: String, count: In
             let matches =
                 if {
                     kind == "port_status" -> row.port_status == name;
-                    true -> row.execution_path == name
+                    _ -> row.execution_path == name
                 };
             if {
                 matches -> count_status_at(rest, kind, name, count + 1);
-                true -> count_status_at(rest, kind, name, count)
+                _ -> count_status_at(rest, kind, name, count)
             }
     }.
 
@@ -770,7 +770,7 @@ external_test_names(words: List[String], result: List[String]): List[String] ->
                         let _pushed = result.push(name);
                         external_test_names(remaining, result)
                 };
-                true -> external_test_names(rest, result)
+                _ -> external_test_names(rest, result)
             }
     }.
 
@@ -780,7 +780,7 @@ external_make_lines_valid(lines: List[String], discovered: List[String]): Bool -
         [line | rest] ->
             if {
                 not String.contains(line, "erts/rust/terlan_vm/Cargo.toml") -> external_make_lines_valid(rest, discovered);
-                true -> let names =
+                _ -> let names =
                     external_test_names(
                         split_nonempty(String.split(String.trim(line), " "), List[String]()),
                         List[String](),
@@ -898,5 +898,5 @@ pub self_test(): Bool ->
         not file_status_test() -> failure("file-status evidence test failed");
         not external_make_test() -> failure("external Make integration-test source test failed");
         fixture_plan().priority != "P0" -> failure("fixture plan construction failed");
-        true -> true
+        _ -> true
     }.

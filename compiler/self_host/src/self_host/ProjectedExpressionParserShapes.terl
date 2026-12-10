@@ -59,7 +59,7 @@ pub build_field(
 pub field_message(parsed: ProjectedExpressionResult, following: String): String ->
     if {
         parsed.rest != [] -> "keyed field value contains trailing tokens";
-        true -> following
+        _ -> following
     }.
 
 @pure
@@ -130,7 +130,7 @@ pub argument_node(
 ): ProjectedExpressionNode ->
     if {
         named_argument_assignment(assignment) -> named_argument_node(assignment.left, value);
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -147,42 +147,42 @@ pub named_argument_node(
 pub argument_message(parsed: ProjectedExpressionResult, following: String): String ->
     if {
         parsed.rest != [] -> "call argument contains trailing tokens";
-        true -> following
+        _ -> following
     }.
 
 @pure
 pub group_kind(opening: String, inner: List[ProjectedCanonicalToken]): String ->
     if {
         opening == "(" -> "tuple-or-group";
-        true -> non_round_group_kind(opening, inner)
+        _ -> non_round_group_kind(opening, inner)
     }.
 
 @pure
 pub non_round_group_kind(opening: String, inner: List[ProjectedCanonicalToken]): String ->
     if {
         opening == "[" -> "list";
-        true -> brace_group_kind(opening, inner)
+        _ -> brace_group_kind(opening, inner)
     }.
 
 @pure
 pub brace_group_kind(opening: String, inner: List[ProjectedCanonicalToken]): String ->
     if {
         opening == "{" and has_top_level(inner, ":") -> "keyed-container";
-        true -> "tuple"
+        _ -> "tuple"
     }.
 
 @pure
 pub result_message(result: ProjectedExpressionResult): String ->
     if {
         not result.valid -> result.message;
-        true -> trailing_message(result.rest)
+        _ -> trailing_message(result.rest)
     }.
 
 @pure
 pub trailing_message(rest: List[ProjectedCanonicalToken]): String ->
     if {
         rest != [] -> "expression contains trailing tokens";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -233,21 +233,21 @@ pub validate_list_cons(
             slice.rest,
             list_cons_message(heads, tail),
         );
-        true -> invalid_list_cons(slice)
+        _ -> invalid_list_cons(slice)
     }.
 
 @pure
 pub list_cons_message(heads: ProjectedExpressionResult, tail: ProjectedExpressionResult): String ->
     if {
         heads.rest != [] -> "list cons head contains trailing tokens";
-        true -> list_cons_tail_message(tail)
+        _ -> list_cons_tail_message(tail)
     }.
 
 @pure
 pub list_cons_tail_message(tail: ProjectedExpressionResult): String ->
     if {
         tail.rest != [] -> "list cons tail contains trailing tokens";
-        true -> tail.message
+        _ -> tail.message
     }.
 
 @pure
@@ -290,7 +290,7 @@ pub lambda_parameter_parsed(
     if {
         not parsed.valid or parsed.rest != [] -> NodeListParse(false, reverse(output), "lambda parameter is invalid");
         item.found -> lambda_parameters_at(item.right, [parameter | output]);
-        true -> NodeListParse(true, reverse([parameter | output]), "")
+        _ -> NodeListParse(true, reverse([parameter | output]), "")
     }.
 
 @pure
@@ -305,7 +305,7 @@ pub irrefutable_let_pattern(value: ProjectedExpressionNode): Bool ->
     if {
         value.kind == "binding-pattern" or value.kind == "wildcard-pattern" -> true;
         value.kind == "tuple-pattern" -> irrefutable_let_children(value.children);
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -320,7 +320,7 @@ pub finish_group_inner(
         None ->
             if {
                 slice.inner == [] and inner.valid -> validate_empty_group(opening, slice, close);
-                true -> invalid_group(slice)
+                _ -> invalid_group(slice)
             }
     }.
 
@@ -334,7 +334,7 @@ pub validate_group_value(
 ): ProjectedExpressionResult ->
     if {
         slice.valid and inner.valid -> build_group_value(opening, slice, inner, value, close);
-        true -> invalid_group(slice)
+        _ -> invalid_group(slice)
     }.
 
 @pure
@@ -357,7 +357,7 @@ pub build_group_value(
 pub group_message(rest: List[ProjectedCanonicalToken]): String ->
     if {
         rest == [] -> "";
-        true -> "group contains an unparsed token"
+        _ -> "group contains an unparsed token"
     }.
 
 @pure
@@ -368,7 +368,7 @@ pub validate_empty_group(
 ): ProjectedExpressionResult ->
     if {
         slice.valid -> build_empty_group(opening, slice, close);
-        true -> invalid_group(slice)
+        _ -> invalid_group(slice)
     }.
 
 @pure
@@ -407,28 +407,28 @@ pub postfix_kind(opening: String, base: ProjectedExpressionNode): String ->
     or base.kind == "tuple-or-group"
     or base.text == ""
     or base.text == "(") -> "dynamic-call";
-        true -> call_postfix_kind(opening, base.text)
+        _ -> call_postfix_kind(opening, base.text)
     }.
 
 @pure
 pub call_postfix_kind(opening: String, base: String): String ->
     if {
         opening == "(" -> "call";
-        true -> index_postfix_kind(opening, base)
+        _ -> index_postfix_kind(opening, base)
     }.
 
 @pure
 pub index_postfix_kind(opening: String, base: String): String ->
     if {
         opening == "[" and base == "Atom" -> "atom-literal";
-        true -> "index"
+        _ -> "index"
     }.
 
 @pure
 pub postfix_message(rest: List[ProjectedCanonicalToken]): String ->
     if {
         rest == [] -> "";
-        true -> "postfix arguments contain an unparsed token"
+        _ -> "postfix arguments contain an unparsed token"
     }.
 
 @pure

@@ -5,7 +5,7 @@ import self_host.SelfHostLintMaintainability.
 import std.core.String.
 
 repeat(value: String, count: Int, output: String): String ->
-    if { count <= 0 -> output; true -> repeat(value, count - 1, String.concat([output, value])) }.
+    if { count <= 0 -> output; _ -> repeat(value, count - 1, String.concat([output, value])) }.
 
 @test
 pub reports_first_unstructured_debug_call_per_line(): Bool ->

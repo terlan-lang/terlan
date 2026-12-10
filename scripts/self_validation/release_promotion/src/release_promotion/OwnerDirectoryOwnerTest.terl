@@ -222,7 +222,7 @@ scenario(mode: String): Bool ->
     (let valid =
     if {
         mode == "replacement" -> replacement(root);
-        true -> recovery(root)
+        _ -> recovery(root)
     };
 let removed = Directory.remove_all(root) == Ok(Unit);
 let _printed =
@@ -233,7 +233,7 @@ let _printed =
                 mode,
                 if {
                     valid and removed -> ": passed";
-                    true -> ": failed"
+                    _ -> ": failed"
                 },
             ],
         ),

@@ -33,7 +33,7 @@ string_value(value: Json): Option[String] ->
         Ok(text) ->
             if {
                 text == "" -> None;
-                true -> Some(text)
+                _ -> Some(text)
             };
         Err(_reason) -> None
     }.
@@ -125,7 +125,7 @@ report(value: ConvergenceEvidence): String ->
             "converged\t",
             if {
                 value.converged -> "true";
-                true -> "false"
+                _ -> "false"
             },
             "\n",
             "compared_layers\t",

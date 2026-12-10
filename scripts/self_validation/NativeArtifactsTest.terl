@@ -34,7 +34,7 @@ summaries_relative(): String -> "std/summaries".
 child(root: String, relative: String): String ->
     if {
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 environment_or(name: String, fallback: String): String ->
@@ -122,7 +122,7 @@ parse_manifest_lines(
             let finished =
                 if {
                     header_seen -> diagnostics;
-                    true -> add_diagnostic(diagnostics, path_diagnostic(path, "missing header"))
+                    _ -> add_diagnostic(diagnostics, path_diagnostic(path, "missing header"))
                 };
             SourceInventory(
                 sources = reverse_sources(sources),
@@ -143,13 +143,13 @@ parse_manifest_lines(
                 not header_seen -> let next =
                     if {
                         header_holds(String.split(raw, "\t")) -> diagnostics;
-                        true -> add_diagnostic(
+                        _ -> add_diagnostic(
                             diagnostics,
                             line_diagnostic(path, line_number, "invalid manifest header"),
                         )
                     };
                 parse_manifest_lines(rest, path, line_number + 1, true, sources, seen, next);
-                true -> parse_manifest_row(
+                _ -> parse_manifest_row(
                     rest,
                     path,
                     line_number,
@@ -186,7 +186,7 @@ parse_manifest_row(
                     seen,
                     diagnostics,
                 );
-                true -> parse_manifest_lines(
+                _ -> parse_manifest_lines(
                     rest,
                     path,
                     line_number + 1,
@@ -289,7 +289,7 @@ validate_inventory(
 ): Bool ->
     if {
         diagnostics_empty(inventory.diagnostics) -> create_workspace(root, compiler, rustc, inventory.sources);
-        true -> report(inventory.diagnostics)
+        _ -> report(inventory.diagnostics)
     }.
 
 @pure
@@ -396,7 +396,7 @@ emit_source(
                     output,
                     diagnostics,
                 );
-                true -> next_source(
+                _ -> next_source(
                     root,
                     compiler,
                     rustc,
@@ -495,7 +495,7 @@ check_artifacts(
             let next =
                 if {
                     comparable_count > 0 -> diagnostics;
-                    true -> add_diagnostic(
+                    _ -> add_diagnostic(
                         diagnostics,
                         String.append(
                             source.source,
@@ -521,7 +521,7 @@ check_artifacts(
                     comparable_count + 1,
                     diagnostics,
                 );
-                true -> check_artifacts(
+                _ -> check_artifacts(
                     root,
                     compiler,
                     rustc,
@@ -575,7 +575,7 @@ compare_artifact(
                 String.append("missing committed NativeBoundary artifact: ", committed_relative),
             ),
         );
-        true -> case read_text_many([artifact, committed]) {
+        _ -> case read_text_many([artifact, committed]) {
             Ok([generated | [checked_in | []]]) ->
                 let next = compare_texts(generated, checked_in, committed_relative, diagnostics);
                 compile_artifact(
@@ -624,7 +624,7 @@ compare_texts(
 ): List[String] ->
     if {
         generated.contents == committed.contents -> diagnostics;
-        true -> add_diagnostic(
+        _ -> add_diagnostic(
             diagnostics,
             String.append(
                 "stale NativeBoundary artifact: ",
@@ -663,7 +663,7 @@ compile_artifact(
             comparable_count,
             diagnostics,
         );
-        true -> let name = last_component(artifact);
+        _ -> let name = last_component(artifact);
         let crate_name = rust_crate_name(name);
         let rust_output = child(output, String.append(crate_name, ".rlib"));
         case Process.run(rustc_command(rustc, root, artifact, rust_output, crate_name)) {
@@ -689,7 +689,7 @@ compile_artifact(
                 let next =
                     if {
                         result.status == 0 -> diagnostics;
-                        true -> add_diagnostic(
+                        _ -> add_diagnostic(
                             diagnostics,
                             String.append(
                                 String.append(name, ": rustc failed\n"),
@@ -834,5 +834,5 @@ pub repository_native_artifacts_match(): Bool ->
 pub main(): Unit ->
     if {
         repository_native_artifacts_match() -> Unit;
-        true -> println("[stdlib-native-artifacts] validation failed")
+        _ -> println("[stdlib-native-artifacts] validation failed")
     }.

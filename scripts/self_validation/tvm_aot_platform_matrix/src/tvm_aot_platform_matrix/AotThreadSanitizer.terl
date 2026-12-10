@@ -32,7 +32,7 @@ failure(message: String): Bool ->
 child(parent: String, name: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, name);
-        true -> String.append(parent, String.append("/", name))
+        _ -> String.append(parent, String.append("/", name))
     }.
 
 configured(
@@ -68,7 +68,7 @@ run_command(
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output);
-                true -> let _failed = failure(String.concat([program, " failed:\n", output.stdout, output.stderr]));
+                _ -> let _failed = failure(String.concat([program, " failed:\n", output.stdout, output.stderr]));
                 None
             }
     }.
@@ -118,7 +118,7 @@ report_fields_valid(value: Json): Bool ->
         filter != test_filter() -> false;
         report_toolchain != toolchain() -> false;
         String.length(revision) != 40 -> false;
-        true -> String.contains(rustc, "rustc ")
+        _ -> String.contains(rustc, "rustc ")
     }.
 
 ci_fields_valid(value: Json): Bool ->
@@ -136,14 +136,14 @@ ci_fields_valid(value: Json): Bool ->
         environment != "github-actions" -> false;
         repository != official_repository() -> false;
         commit != revision -> false;
-        true -> true
+        _ -> true
     }.
 
 pub validate_report(value: Json, require_ci: Bool): Bool ->
     report_fields_valid(value)
         and if {
     require_ci -> ci_fields_valid(value);
-    true -> true
+    _ -> true
 }.
 
 attach_provenance(mut report: Json, evidence: Json): Option[Json] ->
@@ -209,7 +209,7 @@ string_mutation_rejected(valid: Json, field: String, invalid: String): Bool ->
                 Some(observed) ->
                     if {
                         observed != invalid -> failure(String.append("mutation did not replace ", field));
-                        true -> not validate_report(changed, true)
+                        _ -> not validate_report(changed, true)
                     };
                 None -> failure(String.append("mutation removed ", field))
             };
@@ -226,7 +226,7 @@ mutations_rejected(valid: Json): Bool ->
         not string_mutation_rejected(valid, "repository", "fork/terlan") -> failure("invalid repository was accepted");
         not string_mutation_rejected(valid, "commit_sha", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb") -> failure("invalid commit_sha was accepted");
         not mutation_rejected(valid, "run_id", Json.string("7")) -> failure("invalid run_id was accepted");
-        true -> true
+        _ -> true
     }.
 
 /**
@@ -255,7 +255,7 @@ pub self_test(): Bool ->
     if {
         not validate_report(valid, true) -> failure("valid report was rejected");
         not mutations_rejected(valid) -> failure("an invalid report mutation was accepted");
-        true -> let _printed = println("TVM AOT ThreadSanitizer self-test passed");
+        _ -> let _printed = println("TVM AOT ThreadSanitizer self-test passed");
         true
     }.
 
@@ -283,7 +283,7 @@ finish_report(root: String, revision: String, rustc: String): Bool ->
     if {
         not validate_report(value, local_ci_required()) -> failure("generated report is invalid");
         not write_report(root, value) -> false;
-        true -> let _printed = println(String.append("TVM AOT ThreadSanitizer passed: ", target()));
+        _ -> let _printed = println(String.append("TVM AOT ThreadSanitizer passed: ", target()));
         true
     }.
 
@@ -319,7 +319,7 @@ rustflags(): String ->
         Some(value) ->
             if {
                 String.trim(value) == "" -> "-Zsanitizer=thread";
-                true -> String.append(value, " -Zsanitizer=thread")
+                _ -> String.append(value, " -Zsanitizer=thread")
             };
         None -> "-Zsanitizer=thread"
     }.
@@ -356,7 +356,7 @@ run_tests(root: String): Bool ->
 after_toolchains(root: String, installed: String): Bool ->
     if {
         not toolchain_is_installed(String.split(installed, "\n")) -> failure(String.append("required Rust toolchain is missing: ", toolchain()));
-        true -> run_tests(root)
+        _ -> run_tests(root)
     }.
 
 /**
@@ -366,7 +366,7 @@ pub run(): Bool ->
     let host = Platform.current();
     if {
         host.operating_system != "linux" or host.architecture != "x86_64" -> failure("ThreadSanitizer validation requires Linux x86-64");
-        true -> let root = Environment.current_directory();
+        _ -> let root = Environment.current_directory();
         case command_output(root, "rustup", ["toolchain", "list"]) {
             Some(installed) -> after_toolchains(root, installed);
             None -> false

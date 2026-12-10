@@ -30,7 +30,7 @@ pub resolve(
                     if {
                         player == first_player -> Ok(Some({room, 1}));
                         player == second_player -> Ok(Some({room, 2}));
-                        true -> Err("error[serve.websocket.restore]: unknown player")
+                        _ -> Err("error[serve.websocket.restore]: unknown player")
                     };
                 _ ->
                     Err(
@@ -48,7 +48,7 @@ last_value(pairs: List[{String, String}], key: String, found: Option[String]): O
                 key,
                 if {
                     name == key -> Some(value);
-                    true -> found
+                    _ -> found
                 },
             )
     }.

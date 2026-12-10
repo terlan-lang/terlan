@@ -56,7 +56,7 @@ project(
                     true,
                     docs_pending,
                 ) | project(rest, next_offset, false, false)];
-                true -> project(rest, next_offset, false, false)
+                _ -> project(rest, next_offset, false, false)
             }
     }.
 

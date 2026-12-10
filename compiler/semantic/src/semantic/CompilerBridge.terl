@@ -40,12 +40,12 @@ run_bounded(
     let timeout =
         if {
             timeout_ms < limits.maximum_timeout_ms -> timeout_ms;
-            true -> limits.maximum_timeout_ms
+            _ -> limits.maximum_timeout_ms
         };
     let output_limit =
         if {
             output_bytes < limits.maximum_output_bytes -> output_bytes;
-            true -> limits.maximum_output_bytes
+            _ -> limits.maximum_output_bytes
         };
     case Process.run(
         Process.with_output_limit_bytes(Process.with_timeout_ms(command, timeout), output_limit),
@@ -60,7 +60,7 @@ run_bounded(
                     reason.code == InvalidRequest -> "semantic.bridge.invalid_request";
                     reason.code == SpawnFailed -> "semantic.bridge.spawn_failed";
                     reason.code == InvalidFrame -> "semantic.bridge.invalid_frame";
-                    true -> "semantic.bridge.process"
+                    _ -> "semantic.bridge.process"
                 };
             Err(Failure(code = code, message = reason.message))
     }.
@@ -126,7 +126,7 @@ if {
         and exit_status > 0
         and core.is_null()
         and diagnostic_count > 0 -> Ok(value);
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.bridge.status",
             message = "Compiler status, exit code, and typed artifact disagree.",
@@ -178,11 +178,11 @@ admit(output.stdout, source_digest, output.status)))).
 source_digest(sources: Json, path: String, index: Int, count: Int): String ->
     if {
         index == count -> "";
-        true -> case sources.at(index) {
+        _ -> case sources.at(index) {
             Ok(row) ->
                 if {
                     text(row, "path") == path -> text(row, "digest");
-                    true -> source_digest(sources, path, index + 1, count)
+                    _ -> source_digest(sources, path, index + 1, count)
                 };
             _ -> ""
         }
@@ -198,7 +198,7 @@ admit_units(
 ): Result[Bool, Failure] ->
     if {
         index == count -> Ok(true);
-        true -> when {
+        _ -> when {
             Ok(row) <- units.at(index);
             Ok(exported) <- row.get("export");
             Ok(syntax) <- exported.get("syntax_contract");
@@ -247,7 +247,7 @@ admit_units(
             expected,
             if {
                 unit_invalid -> 1;
-                true -> 0
+                _ -> 0
             },
         )
 } else {
@@ -319,11 +319,11 @@ pub admit_sources(source: String, sources: Json, exit_status: Int): Result[Json,
 (let valid_status =
     if {
         checked -> text(bundle, "status") == "checked" and exit_status == 0;
-        true -> text(bundle, "status") == "invalid" and exit_status > 0
+        _ -> text(bundle, "status") == "invalid" and exit_status > 0
     };
 if {
     valid_status -> Ok(bundle);
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.bridge.status",
             message = "Compiler source-set status disagrees with its checked units.",

@@ -81,7 +81,7 @@ pub evaluate(
     ).
 
 @pure
-status(value: Bool): String -> if { value -> "pass"; true -> "fail" }.
+status(value: Bool): String -> if { value -> "pass"; _ -> "fail" }.
 
 /** Renders the production-consumable v1 evidence record. */
 @pure

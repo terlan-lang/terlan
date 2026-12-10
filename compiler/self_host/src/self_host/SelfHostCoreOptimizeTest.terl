@@ -68,7 +68,7 @@ block_named(values: List[IrBlock], label: String): Option[IrBlock] ->
         [value | rest] ->
             if {
                 value.label == label -> Some(value);
-                true -> block_named(rest, label)
+                _ -> block_named(rest, label)
             }
     }.
 

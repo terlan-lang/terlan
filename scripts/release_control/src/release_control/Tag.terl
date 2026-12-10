@@ -25,7 +25,7 @@ version_lines(lines: List[String], version: String, inside: Bool): Bool ->
                 value == "[workspace.package]" -> version_lines(rest, version, true);
                 inside and String.starts_with(value, "[") -> false;
                 inside and value == String.concat(["version = \"", version, "\""]) -> true;
-                true -> version_lines(rest, version, inside)
+                _ -> version_lines(rest, version, inside)
             }
     }.
 
@@ -62,5 +62,5 @@ if {
     changes != "" -> Err("tagged release source must be clean");
     kind != "tag" -> Err("release tag must be annotated");
     remote != String.concat([object, "\t", reference, "\n", revision, "\t", reference, "^{}"]) -> Err("remote annotated tag differs from the release candidate");
-    true -> Ok(Unit)
+    _ -> Ok(Unit)
 }).

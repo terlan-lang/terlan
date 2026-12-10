@@ -88,7 +88,7 @@ class_entries(): List[ClassEntry] ->
 class_name_entry(value: DeclarationClass, entry: ClassEntry, rest: List[ClassEntry]): String ->
     if {
         value == entry.declaration_class -> entry.name;
-        true -> class_name_at(value, rest)
+        _ -> class_name_at(value, rest)
     }.
 
 @pure
@@ -127,7 +127,7 @@ known_class(value: String): Bool ->
 class_from_entry(value: String, entry: ClassEntry, rest: List[ClassEntry]): DeclarationClass ->
     if {
         value == entry.name -> entry.declaration_class;
-        true -> class_from_name_at(value, rest)
+        _ -> class_from_name_at(value, rest)
     }.
 
 @pure
@@ -201,21 +201,21 @@ rendered_owner(value: Option[String]): String ->
 parsed_owner(value: String): Option[String] ->
     if {
         value == "_" -> None;
-        true -> Some(value)
+        _ -> Some(value)
     }.
 
 @pure
 rendered_default(value: Bool): String ->
     if {
         value -> "true";
-        true -> "false"
+        _ -> "false"
     }.
 
 @pure
 parsed_return_type(value: String): Option[String] ->
     if {
         value == "_" -> None;
-        true -> Some(value)
+        _ -> Some(value)
     }.
 
 @pure
@@ -229,14 +229,14 @@ parsed_parameter_types_at(values: List[String]): List[Option[String]] ->
 parsed_parameter_types(value: String): List[Option[String]] ->
     if {
         value == "" -> List[Option[String]]();
-        true -> parsed_parameter_types_at(String.split(value, ";"))
+        _ -> parsed_parameter_types_at(String.split(value, ";"))
     }.
 
 @pure
 parsed_type_parameters(value: String): List[String] ->
     if {
         value == "" -> List[String]();
-        true -> String.split(value, ",")
+        _ -> String.split(value, ",")
     }.
 
 @pure
@@ -302,7 +302,7 @@ invalid_interface(message: String): InterfaceParse ->
 interface_message(module_name: String): String ->
     if {
         module_name == "" -> "missing interface header";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -323,7 +323,7 @@ header_name(
 ): InterfaceParse ->
     if {
         tail == [] and module_name == "" and name != "" -> parse_symbols(rest, name, symbols);
-        true -> invalid_interface("invalid interface catalog record")
+        _ -> invalid_interface("invalid interface catalog record")
     }.
 
 @pure
@@ -352,7 +352,7 @@ header_schema_name(
     if {
         schema == "terlan.self-host.interface-catalog/v7"
             or schema == "terlan.self-host.interface-catalog/v6" -> header_name(name, remaining, rest, module_name, symbols);
-        true -> invalid_interface("invalid interface catalog record")
+        _ -> invalid_interface("invalid interface catalog record")
     }.
 
 @pure
@@ -402,7 +402,7 @@ parsed_variadic(values: List[String]): Bool ->
 normalized_symbol_name(value: String): String ->
     if {
         String.ends_with(value, ".") and value.byte_size() > 0 -> value.utf8_slice(0, value.byte_size() - 1);
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -585,7 +585,7 @@ symbol_values(
             module_name,
             symbols,
         );
-        true -> invalid_interface("invalid interface catalog record")
+        _ -> invalid_interface("invalid interface catalog record")
     }.
 
 @pure
@@ -858,7 +858,7 @@ non_header_record(
         kind == "symbol" -> symbol_parts(values, rest, module_name, symbols);
         kind == "field" -> field_parts(values, rest, module_name, symbols);
         kind == "include" -> include_parts(values, rest, module_name, symbols);
-        true -> invalid_interface("invalid interface catalog record")
+        _ -> invalid_interface("invalid interface catalog record")
     }.
 
 @pure
@@ -960,7 +960,7 @@ record_kind(
 ): InterfaceParse ->
     if {
         kind == "interface" -> header_parts(tail, rest, module_name, symbols);
-        true -> non_header_record(kind, tail, rest, module_name, symbols)
+        _ -> non_header_record(kind, tail, rest, module_name, symbols)
     }.
 
 @pure
@@ -984,7 +984,7 @@ parse_line(
 ): InterfaceParse ->
     if {
         String.trim(line) == "" -> parse_symbols(rest, module_name, symbols);
-        true -> record_parts(String.split(line, "\t"), rest, module_name, symbols)
+        _ -> record_parts(String.split(line, "\t"), rest, module_name, symbols)
     }.
 
 @pure
@@ -1010,7 +1010,7 @@ pub decode(source: String): Option[ModuleInterface] ->
     let parsed = parse(source);
     if {
         parsed.valid -> Some(parsed.interface);
-        true -> None
+        _ -> None
     }.
 
 write_rendered_interface(output: String, rendered: String): Bool ->
@@ -1022,7 +1022,7 @@ write_rendered_interface(output: String, rendered: String): Bool ->
 write_compiled_interface(output: String, valid: Bool, interface: ModuleInterface): Bool ->
     if {
         not valid -> false;
-        true -> write_rendered_interface(output, render(interface))
+        _ -> write_rendered_interface(output, render(interface))
     }.
 
 write_interface_source(source: String, output: String): Bool ->
@@ -1076,7 +1076,7 @@ pub canonical_diagnostic(source_path: String): String ->
             if {
                 analyzed.valid -> "valid";
                 not List.is_empty(analyzed.diagnostics) -> String.concat(semantic_diagnostics(analyzed.diagnostics));
-                true -> "canonical compiler rejected source without a diagnostic"
+                _ -> "canonical compiler rejected source without a diagnostic"
             }
     }.
 
@@ -1093,7 +1093,7 @@ read_interface_source(
             List[ModuleInterface](),
             String.concat([String.trim(path), ": ", parsed.message]),
         );
-        true -> read_interfaces(rest, [parsed.interface | interfaces])
+        _ -> read_interfaces(rest, [parsed.interface | interfaces])
     }.
 
 read_interface_file(
@@ -1118,7 +1118,7 @@ read_interface_path(
 ): InterfaceCatalog ->
     if {
         String.trim(path) == "" -> read_interfaces(rest, interfaces);
-        true -> read_interface_file(path, rest, interfaces)
+        _ -> read_interface_file(path, rest, interfaces)
     }.
 
 read_interfaces(paths: List[String], interfaces: List[ModuleInterface]): InterfaceCatalog ->

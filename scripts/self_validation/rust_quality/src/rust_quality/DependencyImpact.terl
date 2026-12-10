@@ -67,14 +67,14 @@ document_failure(message: String): DocumentResult ->
 append_item(output: String, item: String): String ->
     if {
         output == "" -> item;
-        true -> String.concat([output, ",", item])
+        _ -> String.concat([output, ",", item])
     }.
 
 @pure
 json_bool(value: Bool): String ->
     if {
         value -> "true";
-        true -> "false"
+        _ -> "false"
     }.
 
 @pure
@@ -206,7 +206,7 @@ fan_in_sources(domain: String, edges: List[Edge], output: List[String]): List[St
                 rest,
                 if {
                     edge.target == domain -> CargoMetadata.insert_sorted_unique(edge.source, output);
-                    true -> output
+                    _ -> output
                 },
             )
     }.
@@ -221,7 +221,7 @@ fan_in_sites(domain: String, edges: List[Edge], count: Int): Int ->
                 rest,
                 if {
                     edge.target == domain -> count + edge.reference_sites;
-                    true -> count
+                    _ -> count
                 },
             )
     }.
@@ -354,12 +354,12 @@ edited_domain(row: Json): String ->
         Ok(value) ->
             if {
                 Json.is_null(value) -> "workspace";
-                true -> case Json.as_string(value) {
+                _ -> case Json.as_string(value) {
                     Err(_reason) -> "workspace";
                     Ok(path) ->
                         if {
                             String.starts_with(path, "crates/terlan/src/") -> DependencyImpactSource.source_domain(path);
-                            true -> "workspace"
+                            _ -> "workspace"
                         }
                 }
             }
@@ -368,7 +368,7 @@ edited_domain(row: Json): String ->
 timing_rows(values: Json, index: Int, count: Int, output: List[TimingRow]): TimingResult ->
     if {
         index == count -> TimingResult(valid = true, rows = SourceInventory.reverse(output), message = "");
-        true -> when {
+        _ -> when {
             Ok(row) <- Json.at(values, index);
             Ok(name_value) <- Json.get(row, "name");
             Ok(name) <- Json.as_string(name_value);
@@ -434,7 +434,7 @@ ast_parse_diagnostics(report: Json): List[String] ->
     };
     if {
         primary_count == 0 and boundary_count == 0 -> List[String]();
-        true -> ["Rust boundary AST report contains parse failures"]
+        _ -> ["Rust boundary AST report contains parse failures"]
     }.
 
 /**
@@ -449,7 +449,7 @@ maximum_direct_dependencies(): Int -> 50.
 dependency_budget_diagnostics(count: Int, previous: List[String]): List[String] ->
     if {
         count <= maximum_direct_dependencies() -> previous;
-        true -> [String.concat(
+        _ -> [String.concat(
     [
         "main-package external non-optional normal dependency count ",
         Int.to_string(count),
@@ -474,13 +474,13 @@ budget_diagnostics(
     let workspace =
         if {
             workspace_cycle_count == 0 -> diagnostics;
-            true -> ["workspace dependency graph contains a cycle" | diagnostics]
+            _ -> ["workspace dependency graph contains a cycle" | diagnostics]
         };
     let dependencies = dependency_budget_diagnostics(direct_dependencies, workspace);
     let duplicates =
         if {
             duplicate_count <= 34 -> dependencies;
-            true -> [String.concat(
+            _ -> [String.concat(
     ["resolved duplicate-version family count ", Int.to_string(duplicate_count), " exceeds 34"],
 ) | dependencies]
         };
@@ -488,38 +488,38 @@ budget_diagnostics(
         if {
             List.length(integration_targets) <= 13
                 and integration_targets == CargoMetadata.sort_unique(integration_targets) -> duplicates;
-            true -> ["integration-test target inventory exceeds its unique sorted budget" | duplicates]
+            _ -> ["integration-test target inventory exceeds its unique sorted budget" | duplicates]
         };
     let evidence =
         if {
             List.length(source.production_domains) > 0 and timing_count > 0 -> integrations;
-            true -> ["dependency-impact report lacks domain or timing evidence" | integrations]
+            _ -> ["dependency-impact report lacks domain or timing evidence" | integrations]
         };
     let blast_diagnostics =
         if {
             maximum_blast <= 13 -> evidence;
-            true -> [String.concat(["domain blast radius exceeds budget: maximum=", Int.to_string(maximum_blast)]) | evidence]
+            _ -> [String.concat(["domain blast radius exceeds budget: maximum=", Int.to_string(maximum_blast)]) | evidence]
         };
     let semantic =
         if {
             List.length(source.production_domains) > 0 -> blast_diagnostics;
-            true -> ["dependency-impact report lacks semantic fanout evidence" | blast_diagnostics]
+            _ -> ["dependency-impact report lacks semantic fanout evidence" | blast_diagnostics]
         };
     let milestone_dependencies =
         if {
             enforce_milestone and direct_dependencies > 50 -> ["0.0.9 main dependency target 50 not met" | semantic];
-            true -> semantic
+            _ -> semantic
         };
     let milestone_duplicates =
         if {
             enforce_milestone and duplicate_count > 24 -> ["0.0.9 duplicate-family target 24 not met" | milestone_dependencies];
-            true -> milestone_dependencies
+            _ -> milestone_dependencies
         };
     if {
         enforce_milestone and maximum_blast > 9 -> [String.concat(
     ["0.0.9 production blast-radius target 9 not met (actual ", Int.to_string(maximum_blast), ")"],
 ) | milestone_duplicates];
-        true -> milestone_duplicates
+        _ -> milestone_duplicates
     }.
 
 @pure
@@ -592,19 +592,19 @@ build(root: String, enforce_milestone: Bool): Model ->
     let metadata = CargoMetadata.load_precomputed(root);
     if {
         not metadata.valid -> model_failure(metadata.message);
-        true -> let cargo = DependencyImpactCargo.analyze(metadata.document);
+        _ -> let cargo = DependencyImpactCargo.analyze(metadata.document);
         if {
             not cargo.valid -> model_failure(cargo.message);
-            true -> let ast = load_ast(root);
+            _ -> let ast = load_ast(root);
             if {
                 not ast.valid -> model_failure(ast.message);
-                true -> let source = DependencyImpactSource.analyze(ast.document);
+                _ -> let source = DependencyImpactSource.analyze(ast.document);
                 if {
                     not source.valid -> model_failure(source.message);
-                    true -> let timings = load_timings(root);
+                    _ -> let timings = load_timings(root);
                     if {
                         not timings.valid -> model_failure(timings.message);
-                        true -> let workspace_cycles = DependencyImpactGraph.cycles(cargo.nodes);
+                        _ -> let workspace_cycles = DependencyImpactGraph.cycles(cargo.nodes);
                         let domain_graph =
                             DependencyImpactGraph.domain_graph(
                                 source.production_domains,
@@ -690,7 +690,7 @@ checked_diagnostics(root: String, current: String): List[String] ->
             if {
                 contains_ephemeral_compilation_hash(source) -> ["checked dependency-impact report contains an ephemeral compilation hash"];
                 same_json(current, source) -> List[String]();
-                true -> ["checked dependency-impact report is stale"]
+                _ -> ["checked dependency-impact report is stale"]
             }
     }.
 
@@ -722,12 +722,12 @@ pub check(root: String, enforce_milestone: Bool): Bool ->
     if {
         not model.valid -> let _printed = eprintln(String.append("Rust dependency impact failed: ", model.message));
         false;
-        true -> let stale = checked_diagnostics(root, model.document);
+        _ -> let stale = checked_diagnostics(root, model.document);
         let diagnostics = List.concat(model.diagnostics, stale);
         if {
             List.length(diagnostics) > 0 -> let _printed = eprintln("Rust dependency impact failed:");
             print_diagnostics(diagnostics);
-            true -> let _printed =
+            _ -> let _printed =
                 println(
                     String.concat(
                         [
@@ -754,11 +754,11 @@ pub record(root: String): Bool ->
         false;
         List.length(model.diagnostics) > 0 -> let _printed = eprintln("Rust dependency impact failed:");
         print_diagnostics(model.diagnostics);
-        true -> let written = write_report(root, model.document);
+        _ -> let written = write_report(root, model.document);
         if {
             written -> let _printed = println("Recorded docs/quality/RUST_DEPENDENCY_IMPACT.json");
             true;
-            true -> false
+            _ -> false
         }
     }.
 

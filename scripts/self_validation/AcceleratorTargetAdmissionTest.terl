@@ -44,7 +44,7 @@ validate_report(report: Json): Bool ->
 plans_are_valid(plans: Json, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> case plans.at(index) {
+        _ -> case plans.at(index) {
             Ok(plan) -> plan_is_valid(plan) and plans_are_valid(plans, index + 1, count);
             _ -> false
         }
@@ -71,7 +71,7 @@ backend_is_allowed(backend: String): Bool ->
 plans_contain_backend(plans: Json, index: Int, count: Int, expected: String): Bool ->
     if {
         index == count -> false;
-        true -> when {
+        _ -> when {
             Ok(plan) <- plans.at(index);
             Ok(packages) <- plan.get("packages");
             Ok(package) <- packages.at(0)
@@ -97,7 +97,7 @@ rejection_evidence_is_complete(evidence: Json): Bool ->
 array_contains(values: Json, index: Int, count: Int, expected: String): Bool ->
     if {
         index == count -> false;
-        true -> case values.at(index) {
+        _ -> case values.at(index) {
             Ok(value) ->
                 with_default(value.as_string(), "") == expected
                     or array_contains(values, index + 1, count, expected);

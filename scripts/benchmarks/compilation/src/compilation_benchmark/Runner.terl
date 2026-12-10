@@ -101,7 +101,7 @@ capture(
                         stderr = output.stderr,
                     ),
                 );
-                true -> None
+                _ -> None
             }
     }.
 
@@ -122,7 +122,7 @@ build_arguments(session: Session, reference: Bool): List[String] ->
     let suffix =
         if {
             reference -> "-reference";
-            true -> ""
+            _ -> ""
         };
     [
         "build",
@@ -140,7 +140,7 @@ binary(session: Session, reference: Bool): String ->
             session.build,
             if {
                 reference -> "-reference";
-                true -> ""
+                _ -> ""
             },
             "/bin/app",
         ],
@@ -160,7 +160,7 @@ build(session: Session, name: String, reference: Bool, expected: Int): Bool ->
                     session.cache,
                     if {
                         reference -> "-reference";
-                        true -> ""
+                        _ -> ""
                     },
                 ),
                 session.retain_checked_reuse,
@@ -208,7 +208,7 @@ check_arguments(session: Session, fresh: Bool): List[String] ->
             session.cache,
             if {
                 fresh -> "-check-fresh";
-                true -> "-check"
+                _ -> "-check"
             },
         ),
         String.append(session.project, "/src"),
@@ -307,7 +307,7 @@ pub run_with_reuse(
     if {
         not valid_input or exists(directory) -> let _error = eprintln("Benchmark requires positive bounded dimensions and a new output directory.");
         false;
-        true -> when {
+        _ -> when {
             Ok(_) <- create_all(directory)
         } else {
             _ -> false
@@ -326,7 +326,7 @@ let _shape =
             Json.string(
                 if {
                     records -> "records-generics";
-                    true -> "scalar-calls"
+                    _ -> "scalar-calls"
                 },
             ),
         );
@@ -363,7 +363,7 @@ let _host_after = report.put("host_after", Evidence.host_snapshot());
 let cleaned =
     if {
         passed -> clean_artifacts(session);
-        true -> false
+        _ -> false
     };
 let _passed = report.put("passed", Json.bool(passed));
 let _cleaned = report.put("build_artifacts_removed", Json.bool(cleaned));

@@ -37,7 +37,7 @@ pub spawn_40(): Unit ->
 pub queue_updates(agent: Agent[Int], value: Int, last: Int): Unit ->
     if {
         value > last -> Unit;
-        true -> let _queued = Agent.update[Int](agent, value);
+        _ -> let _queued = Agent.update[Int](agent, value);
         queue_updates(agent, value + 1, last)
     }.
 

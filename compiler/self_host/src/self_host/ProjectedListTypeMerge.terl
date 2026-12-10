@@ -112,7 +112,7 @@ list_site(value: ProjectedExpressionNode, node_id: Int): Option[ListSite] ->
                 );
             _ -> None
         };
-        true -> None
+        _ -> None
     }.
 
 scan_children_at(
@@ -198,7 +198,7 @@ list_element_type(value: String): Option[String] ->
     let length = value.byte_size();
     if {
         length >= 6 and value.utf8_slice(0, 5) == "List[" and value.utf8_slice(length - 1, 1) == "]" -> Some(value.utf8_slice(5, length - 6));
-        true -> None
+        _ -> None
     }.
 
 indexed_type(node_id: Int, byte_offset: Int, facts: FactIndex): Option[String] ->
@@ -258,7 +258,7 @@ literal_type(site: ListSite, facts: FactIndex): Option[String] ->
                 Some(expected) ->
                     if {
                         all_known_type(site.elements, expected, facts) -> Some(existing);
-                        true -> None
+                        _ -> None
                     };
                 None -> None
             };
@@ -268,7 +268,7 @@ literal_type(site: ListSite, facts: FactIndex): Option[String] ->
                 Some(element_type) ->
                     if {
                         all_known_type(site.elements, element_type, facts) -> Some(String.concat(["List[", element_type, "]"]));
-                        true -> None
+                        _ -> None
                     }
             }
     }.
@@ -310,14 +310,14 @@ cons_type(site: ListSite, facts: FactIndex): Option[String] ->
                 Some(tail_element) ->
                     if {
                         cons_compatible(site, tail_element, facts) -> Some(String.concat(["List[", tail_element, "]"]));
-                        true -> None
+                        _ -> None
                     };
                 None ->
                     case first_known_type(site.elements, facts) {
                         Some(head_type) ->
                             if {
                                 cons_compatible(site, head_type, facts) -> Some(String.concat(["List[", head_type, "]"]));
-                                true -> None
+                                _ -> None
                             };
                         None -> None
                     }
@@ -327,7 +327,7 @@ cons_type(site: ListSite, facts: FactIndex): Option[String] ->
 inferred_type(site: ListSite, facts: FactIndex): Option[String] ->
     if {
         site.kind == "list-cons" -> cons_type(site, facts);
-        true -> literal_type(site, facts)
+        _ -> literal_type(site, facts)
     }.
 
 scalar_type(value: String): Bool ->
@@ -361,7 +361,7 @@ put_expected_type(value: ElementRef, type_name: String, facts: FactIndex): FactI
                 let _node = nodes.put(value.node_id, type_name);
                 let _offset = offsets.put(value.byte_offset, type_name);
                 FactIndex(nodes, offsets);
-                true -> facts
+                _ -> facts
             };
         None ->
             let nodes = facts.by_node;
@@ -482,7 +482,7 @@ site_diagnostic(
                 value.byte_offset,
             ),
         );
-        true -> None
+        _ -> None
     }.
 
 site_diagnostics(
@@ -521,7 +521,7 @@ without_deferred_diagnostics(
         [value | rest] ->
             if {
                 deferred_list_diagnostic(value) and site_offsets.get(value.byte_offset) != None -> without_deferred_diagnostics(rest, site_offsets);
-                true -> [value | without_deferred_diagnostics(rest, site_offsets)]
+                _ -> [value | without_deferred_diagnostics(rest, site_offsets)]
             }
     }.
 
@@ -568,7 +568,7 @@ merge_callable_types_at(
     let merged = ProjectedCallableTypeMerge.merge(listed, callables);
     if {
         remaining <= 0 or merged.facts == value.facts -> merged;
-        true -> merge_callable_types_at(sites, merged, callables, remaining - 1)
+        _ -> merge_callable_types_at(sites, merged, callables, remaining - 1)
     }.
 
 /**

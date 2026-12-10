@@ -47,7 +47,7 @@ child(parent: String, relative: String): String ->
     if {
         parent == "." -> relative;
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.append(parent, String.append("/", relative))
+        _ -> String.append(parent, String.append("/", relative))
     }.
 
 @pure
@@ -81,7 +81,7 @@ all_files_exist(repository: String, paths: List[String]): Bool ->
         [path | rest] ->
             if {
                 File.exists(child(repository, path)) -> all_files_exist(repository, rest);
-                true -> failure("required_file", String.append("missing ", path))
+                _ -> failure("required_file", String.append("missing ", path))
             }
     }.
 
@@ -120,7 +120,7 @@ first_missing(source: String, fragments: List[String]): String ->
         [fragment | rest] ->
             if {
                 String.contains(source, fragment) -> first_missing(source, rest);
-                true -> fragment
+                _ -> fragment
             }
     }.
 
@@ -134,7 +134,7 @@ ordered_fragments(lines: List[String], fragments: List[String]): Bool ->
                 [line | rest] ->
                     if {
                         String.contains(line, fragment) -> ordered_fragments(rest, remaining);
-                        true -> ordered_fragments(rest, fragments)
+                        _ -> ordered_fragments(rest, fragments)
                     }
             }
     }.
@@ -169,7 +169,7 @@ run_ok(repository: String, program: String, arguments: List[String], timeout_ms:
         Some(output) ->
             if {
                 output.status == 0 -> true;
-                true -> failure("process.status", String.concat([program, " failed: ", output.stderr]))
+                _ -> failure("process.status", String.concat([program, " failed: ", output.stderr]))
             };
         None -> false
     }.
@@ -217,7 +217,7 @@ if {
     not String.contains(manifest, "[workspace.package]") -> failure("workspace.root", "Cargo.toml is missing [workspace.package]");
     not Regex.is_match(version_pattern, manifest) -> failure("workspace.version", "root semantic version is missing");
     not Regex.is_match(edition_pattern, manifest) -> failure("workspace.edition", "root workspace edition is missing");
-    true -> workspace_members(repository, entries)
+    _ -> workspace_members(repository, entries)
 }).
 
 workspace_members(repository: String, entries: List[String]): Bool ->
@@ -227,7 +227,7 @@ workspace_members(repository: String, entries: List[String]): Bool ->
             let manifest_path = child(entry, "Cargo.toml");
             if {
                 not File.exists(manifest_path) -> workspace_members(repository, rest);
-                true -> case File.read_text(manifest_path) {
+                _ -> case File.read_text(manifest_path) {
                     Err(reason) -> failure("workspace.member", reason.message);
                     Ok(source) ->
                         if {
@@ -239,7 +239,7 @@ workspace_members(repository: String, entries: List[String]): Bool ->
                                 "workspace.member",
                                 String.append(manifest_path, " must inherit edition"),
                             );
-                            true -> workspace_members(repository, rest)
+                            _ -> workspace_members(repository, rest)
                         }
                 }
             }
@@ -275,7 +275,7 @@ first_existing_scratch(repository: String, paths: List[String]): String ->
         [path | rest] ->
             if {
                 scratch_path(path) and File.exists(child(repository, path)) -> path;
-                true -> first_existing_scratch(repository, rest)
+                _ -> first_existing_scratch(repository, rest)
             }
     }.
 
@@ -299,7 +299,7 @@ if {
         or String.contains(surface, "release-0-0-1")
         or String.contains(surface, "release-0-0-2")
         or String.contains(surface, "release-0-0-3") -> failure("boundary.stale", "stale pre-0.0.4 release surface remains");
-    true -> true
+    _ -> true
 }).
 
 accelerator_files_hold(files: List[TextFile], pattern: Regex): Bool ->
@@ -312,7 +312,7 @@ accelerator_files_hold(files: List[TextFile], pattern: Regex): Bool ->
                     "accelerator.compiler",
                     String.append("package-specific term in ", file.path),
                 );
-                true -> accelerator_files_hold(rest, pattern)
+                _ -> accelerator_files_hold(rest, pattern)
             }
     }.
 
@@ -330,10 +330,10 @@ accelerator_roots_hold(repository: String, roots: List[String], pattern: Regex):
                                 "accelerator.compiler",
                                 String.append("package-specific term in ", relative),
                             );
-                            true -> accelerator_roots_hold(repository, rest, pattern)
+                            _ -> accelerator_roots_hold(repository, rest, pattern)
                         }
                 };
-                true -> case File.read_text_tree_matching(path, List[String](), [".rs"], ["_test.rs"], 0, 10_000) {
+                _ -> case File.read_text_tree_matching(path, List[String](), [".rs"], ["_test.rs"], 0, 10_000) {
                     Err(reason) -> failure("accelerator.read", reason.message);
                     Ok(files) ->
                         accelerator_files_hold(files, pattern)
@@ -352,7 +352,7 @@ cargo_accelerator_dependencies_absent(files: List[TextFile], pattern: Regex): Bo
                     "accelerator.dependency",
                     String.append("CUDA implementation dependency in ", file.path),
                 );
-                true -> cargo_accelerator_dependencies_absent(rest, pattern)
+                _ -> cargo_accelerator_dependencies_absent(rest, pattern)
             }
     }.
 
@@ -391,7 +391,7 @@ accelerator_hard_contract(repository: String): Bool ->
         not cargo_accelerator_dependencies_absent(cargo_files, dependency) -> false;
         not File.exists(child(repository, "crates/terlan/src/compiler/accelerator/aot/llvm_nvptx.rs")) -> failure("accelerator.aot", "isolated NVPTX backend is missing");
         not File.exists(child(repository, "tests/fixtures/accelerator-synthetic/accelerator.toml")) -> failure("accelerator.fixture", "synthetic package fixture is missing");
-        true -> true
+        _ -> true
     }.
 
 @pure
@@ -407,7 +407,7 @@ fenced_lines(lines: List[String], opener: String, active: Bool, output: String):
                 active and String.trim(line) == "```" -> output;
                 active -> fenced_lines(rest, opener, true, String.concat([output, line, "\n"]));
                 String.trim(line) == opener -> fenced_lines(rest, opener, true, output);
-                true -> fenced_lines(rest, opener, false, output)
+                _ -> fenced_lines(rest, opener, false, output)
             }
     }.
 
@@ -446,13 +446,13 @@ let result =
     if {
         source == "" or expected == "" -> failure("readme.block", "README example or output block is missing");
         not prepared -> failure("readme.fixture", "cannot construct README example fixture");
-        true -> case Process.run(Process.with_timeout_ms(command, 120_000)) {
+        _ -> case Process.run(Process.with_timeout_ms(command, 120_000)) {
             Err(reason) -> failure("readme.process", reason.message);
             Ok(output) ->
                 if {
                     output.status != 0 -> failure("readme.run", output.stderr);
                     String.trim(output.stdout) != String.trim(expected) -> failure("readme.output", "README hello-world output mismatch");
-                    true -> true
+                    _ -> true
                 }
         }
     };
@@ -506,7 +506,7 @@ release_expected(local_payload: Bool): List[String] ->
                 "terlc",
             ],
         );
-        true -> with_sidecars
+        _ -> with_sidecars
     }.
 
 @pure
@@ -575,7 +575,7 @@ release_artifact_set(root_path: String, local_payload: Bool): Bool ->
                     "artifacts.files",
                     "release artifact set must contain nonempty regular files",
                 );
-                true -> checksums_hold(root_path, release_archives())
+                _ -> checksums_hold(root_path, release_archives())
             }
     }.
 
@@ -605,7 +605,7 @@ release_artifact_self_test(): Bool ->
             let base = write_release_fixture(temporary, release_archives());
             if {
                 not base -> cleanup_temporary(temporary, false);
-                true -> let accepted = release_artifact_set(temporary, false);
+                _ -> let accepted = release_artifact_set(temporary, false);
                 when {
                     Ok(Unit) <- File.write_text(child(temporary, "unexpected.txt"), "unexpected\n");
                     Ok(paths) <- Directory.entries(temporary)
@@ -660,7 +660,7 @@ bootstrap_order_holds(plan: String): Bool ->
             compiler_planned and quality_planned -> [compiler, quality];
             compiler_planned -> [compiler];
             quality_planned -> [quality];
-            true -> List[String]()
+            _ -> List[String]()
         };
     ordered_fragments(
         String.split(plan, "\n"),
@@ -678,7 +678,7 @@ validator_parallelism(plan: String): Int ->
     if {
         String.contains(plan, "make --no-print-directory --jobs=2") -> 2;
         String.contains(plan, "make --no-print-directory --jobs=1") -> 1;
-        true -> 0
+        _ -> 0
     }.
 
 @pure
@@ -721,7 +721,7 @@ job_lines(lines: List[String], in_jobs: Bool, scan: JobScan): JobScan ->
                     true,
                     JobScan(valid = scan.valid, active = scan.active, timeout = true),
                 );
-                true -> job_lines(rest, true, scan)
+                _ -> job_lines(rest, true, scan)
             }
     }.
 
@@ -731,7 +731,7 @@ workflow_contract(files: List[TextFile]): Bool ->
         [file | rest] ->
             if {
                 String.ends_with(file.path, ".yml") and not jobs_have_timeouts(file.contents) -> failure("workflow.timeout", String.append("job missing timeout in ", file.path));
-                true -> workflow_contract(rest)
+                _ -> workflow_contract(rest)
             }
     }.
 
@@ -752,7 +752,7 @@ direct_cargo_line(line: String): Bool ->
     if {
         normalized == "" or String.starts_with(normalized, "#") -> false;
         String.starts_with(normalized, "grep ") or String.starts_with(normalized, "if grep ") -> false;
-        true -> String.contains(normalized, "cargo run")
+        _ -> String.contains(normalized, "cargo run")
             or String.contains(normalized, "cargo test")
             or String.contains(normalized, "cargo build")
             or String.contains(normalized, "cargo check")
@@ -782,7 +782,7 @@ first_unowned_script_cargo(files: List[TextFile]): String ->
             if {
                 approved_direct_cargo_script(path) -> first_unowned_script_cargo(rest);
                 script_has_direct_cargo(file.contents) -> path;
-                true -> first_unowned_script_cargo(rest)
+                _ -> first_unowned_script_cargo(rest)
             }
     }.
 
@@ -1144,7 +1144,7 @@ if {
     ["--draft --verify-tag", "uploaded asset set does not exactly match", "--draft=false"],
 ) -> failure("build_release.publish", "draft publication verification drifted");
     not workflow_contract(workflows) -> false;
-    true -> build_release_process_contract(repository)
+    _ -> build_release_process_contract(repository)
 }).
 
 build_release_process_contract(repository: String): Bool ->
@@ -1271,7 +1271,7 @@ if {
         String.append("release plan requests a typed validator twice: ", duplicate_validator),
     );
     oversized != "" -> failure("build_release.size", String.append("oversized tracked file: ", oversized));
-    true -> case run_output(
+    _ -> case run_output(
         repository,
         "git",
         ["check-ignore", "tests/example/.terlan/native-aot/module.o"],
@@ -1331,7 +1331,7 @@ write_build_plan_report(
                 Json.int(
                     if {
                         duplicate_validator == "" -> 0;
-                        true -> 1
+                        _ -> 1
                     },
                 ),
             )
@@ -1352,7 +1352,7 @@ when {
 };
 if {
     sealed == expected -> build_plan_report_text_valid(sealed);
-    true -> failure("build_release.report", "validation build-plan report changed before seal")
+    _ -> failure("build_release.report", "validation build-plan report changed before seal")
 }).
 
 @pure
@@ -1431,7 +1431,7 @@ rust_orchestrator_rows(lines: List[String], pattern: Regex, count: Int): Int ->
             let next =
                 if {
                     Regex.is_match(pattern, String.trim(line)) -> count + 1;
-                    true -> count
+                    _ -> count
                 };
             rust_orchestrator_rows(rest, pattern, next)
     }.
@@ -1442,7 +1442,7 @@ duplicate_validator_rows(lines: List[String], seen: List[String]): String ->
         [line | rest] ->
             if {
                 not String.starts_with(line, "bash scripts/build_typed_validator.sh ") -> duplicate_validator_rows(rest, seen);
-                true -> when {
+                _ -> when {
                     Some({_prefix, suffix}) <- String.split_once(line, "bash scripts/build_typed_validator.sh ");
                     Some({output, _arguments}) <- String.split_once(suffix, " ")
                 } else {
@@ -1450,7 +1450,7 @@ duplicate_validator_rows(lines: List[String], seen: List[String]): String ->
                 };
                 if {
                     string_member(seen, output) -> output;
-                    true -> duplicate_validator_rows(rest, [output | seen])
+                    _ -> duplicate_validator_rows(rest, [output | seen])
                 }
             }
     }.
@@ -1461,11 +1461,11 @@ first_oversized(repository: String, paths: List[String]): String ->
         [path | rest] ->
             if {
                 path == "" or not File.exists(child(repository, path)) -> first_oversized(repository, rest);
-                true -> case File.size(child(repository, path)) {
+                _ -> case File.size(child(repository, path)) {
                     Ok(size) ->
                         if {
                             size >= 52_428_800 -> path;
-                            true -> first_oversized(repository, rest)
+                            _ -> first_oversized(repository, rest)
                         };
                     Err(_reason) -> first_oversized(repository, rest)
                 }

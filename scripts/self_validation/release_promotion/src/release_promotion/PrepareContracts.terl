@@ -91,7 +91,7 @@ pub run_locked(root: String, vm: String, image: String): Bool ->
                     if {
                         not result.valid -> result.message;
                         result.reused -> String.append("[preparation] reused contract: ", command);
-                        true -> String.append("[preparation] completed contract: ", command)
+                        _ -> String.append("[preparation] completed contract: ", command)
                     },
                 );
             result.valid

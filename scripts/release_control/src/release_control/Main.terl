@@ -36,7 +36,7 @@ wait_seconds(): Result[Int, String] ->
                 Some(seconds) ->
                     if {
                         seconds >= 1 and seconds <= 21_600 -> Ok(seconds);
-                        true -> Err("TERLAN_RELEASE_WAIT_SECONDS must be between 1 and 21600")
+                        _ -> Err("TERLAN_RELEASE_WAIT_SECONDS must be between 1 and 21600")
                     };
                 _ -> Err("TERLAN_RELEASE_WAIT_SECONDS must be an integer")
             }
@@ -48,13 +48,13 @@ wait_seconds(): Result[Int, String] ->
 pub guard(revision: String): Result[Unit, String] ->
     if {
         argument(0, "") == "publish-tag" -> Tag.guard(revision, argument(1, ""));
-        true -> guard_main(revision)
+        _ -> guard_main(revision)
     }.
 
 observe(revision: String, version: String): Result[Json, String] ->
     if {
         argument(0, "") == "publish-tag" -> Status.collect_tag(revision, version);
-        true -> Status.collect(revision, version)
+        _ -> Status.collect(revision, version)
     }.
 
 guard_main(revision: String): Result[Unit, String] ->
@@ -71,7 +71,7 @@ guard_main(revision: String): Result[Unit, String] ->
         head != revision -> Err("candidate revision changed; restart release control explicitly");
         changes != "" -> Err("candidate source changed; commit it before restarting release control");
         remote != String.concat([revision, "\trefs/heads/main"]) -> Err("candidate must equal origin/main; push or reconcile it first");
-        true -> Ok(Unit)
+        _ -> Ok(Unit)
     }.
 
 save(document: Json): Result[Unit, String] ->
@@ -125,13 +125,13 @@ Ok(Unit)).
 dispatch_seen(state: DispatchState, index: Int): Bool ->
     if {
         index == 0 -> state.compiler;
-        true -> state.release
+        _ -> state.release
     }.
 
 mark_dispatched(state: DispatchState, index: Int): DispatchState ->
     if {
         index == 0 -> DispatchState(compiler = true, release = state.release);
-        true -> DispatchState(compiler = state.compiler, release = true)
+        _ -> DispatchState(compiler = state.compiler, release = true)
     }.
 
 dispatch_missing(
@@ -141,7 +141,7 @@ dispatch_missing(
 ): Result[DispatchState, String] ->
     if {
         index >= 2 -> Ok(state);
-        true -> case document.get("checks") {
+        _ -> case document.get("checks") {
             Err(_reason) -> Err("status has no workflow checks");
             Ok(checks) ->
                 case checks.at(index) {
@@ -150,7 +150,7 @@ dispatch_missing(
                         let compiler_ready =
                             if {
                                 index == 0 -> true;
-                                true -> case checks.at(0) {
+                                _ -> case checks.at(0) {
                                     Ok(compiler) -> Support.text(compiler, "state") == "success";
                                     _ -> false
                                 }
@@ -178,7 +178,7 @@ dispatch_missing(
                                     ],
                                     60_000,
                                 );
-                                true -> case checks.at(0) {
+                                _ -> case checks.at(0) {
                                     Err(_reason) -> Err("status has no Compiler CI evidence");
                                     Ok(compiler) ->
                                         Support.run(
@@ -216,7 +216,7 @@ dispatch_missing(
                                     index + 1,
                                     if {
                                         needed -> mark_dispatched(state, index);
-                                        true -> state
+                                        _ -> state
                                     },
                                 )
                         }
@@ -245,7 +245,7 @@ wait(
         _ ->
             if {
                 Clock.monotonic_time_ns() >= deadline -> Err("release validation wait deadline reached; rerun the same command to resume");
-                true -> when {
+                _ -> when {
                     Ok(next_dispatches) <- dispatch_missing(document, 0, dispatches)
                 } else {
                     Err(reason) -> Err(reason)
@@ -300,7 +300,7 @@ stage(
         ["--no-print-directory", target, String.append("VERSION=", version)],
         if {
             target == "publish-prepare" -> 18_000_000;
-            true -> 3_600_000
+            _ -> 3_600_000
         },
     ) {
         Err(reason) ->
@@ -319,7 +319,7 @@ stage(
 publish(document: Json, version: String): Result[Unit, String] ->
     if {
         Support.text(document, "state") == "published" -> Ok(Unit);
-        true -> when {
+        _ -> when {
             Ok(prepared) <-
                 stage(
                     document,
@@ -335,7 +335,7 @@ publish(document: Json, version: String): Result[Unit, String] ->
                     "verify and upload the prepared candidate",
                     if {
                         argument(0, "") == "publish-tag" -> "tag_publication";
-                        true -> "publication"
+                        _ -> "publication"
                     },
                     version,
                 );
@@ -345,7 +345,7 @@ publish(document: Json, version: String): Result[Unit, String] ->
         };
         if {
             Support.text(release, "state") == "published" -> announce(release);
-            true -> Err("publisher completed but the exact public release could not be observed")
+            _ -> Err("publisher completed but the exact public release could not be observed")
         }
     }.
 
@@ -386,7 +386,7 @@ execute_candidate_plan(
                 ["--no-print-directory", target, String.append("VERSION=", version)],
                 if {
                     plan_stage == "preparation" -> 18_000_000;
-                    true -> 3_600_000
+                    _ -> 3_600_000
                 },
             )
     } else {
@@ -412,7 +412,7 @@ if {
     changes != "" -> Err("release candidate plan requires clean committed source");
     branch == "main" -> Ok(Unit);
     branch == "" and ci_revision == revision -> Ok(Unit);
-    true -> Err("release candidate plan requires main or its exact CI checkout")
+    _ -> Err("release candidate plan requires main or its exact CI checkout")
 }).
 
 run(command: String, version: String): Result[Unit, String] ->
@@ -458,7 +458,7 @@ if {
 (let _printed = println(source);
 if {
     command == "status" or Status.publishable(document) -> Ok(Unit);
-    true -> Err(String.append("publication prediction: ", Support.text(document, "next_action")))
+    _ -> Err(String.append("publication prediction: ", Support.text(document, "next_action")))
 }));
     command == "publish" or command == "wait" or command == "publish-tag" -> when {
         Ok(seconds) <- wait_seconds();
@@ -478,9 +478,9 @@ if {
     };
     if {
         command == "publish" or command == "publish-tag" -> publish(ready, version);
-        true -> Ok(Unit)
+        _ -> Ok(Unit)
     };
-    true -> Err(
+    _ -> Err(
         "usage: Release.terls plan|verify-plan|execute-plan|status|predict|wait|publish|publish-tag|submit <version> [stage, plan path, or validated revision] (or self-test)",
     )
 }).
@@ -494,7 +494,7 @@ pub entry(): Bool ->
         command == "self-test" -> Tests.run();
         command == "acceptance-test" -> Acceptance.run(argument(1, ""), argument(2, ""));
         command == "fixture" -> Fixtures.entry();
-        true -> case run(command, argument(1, "")) {
+        _ -> case run(command, argument(1, "")) {
             Ok(_unit) -> true;
             Err(reason) ->
                 let document =

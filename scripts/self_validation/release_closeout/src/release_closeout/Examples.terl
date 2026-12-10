@@ -299,7 +299,7 @@ report(
             Json.string(
                 if {
                     passed -> "pass";
-                    true -> "fail"
+                    _ -> "fail"
                 },
             ),
         )
@@ -313,7 +313,7 @@ report(
             Json.string(
                 if {
                     cleaned -> "pass";
-                    true -> "fail"
+                    _ -> "fail"
                 },
             ),
         ).
@@ -352,7 +352,7 @@ pub check(root: String): Bool ->
                     if {
                         passed and written -> let _printed = println("installed release example projects passed");
                         true;
-                        true -> false
+                        _ -> false
                     }
             }
     }.

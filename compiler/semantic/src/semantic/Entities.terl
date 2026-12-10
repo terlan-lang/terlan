@@ -99,7 +99,7 @@ project(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(binding) <- rows.at(index);
             Ok(projected) <- entity(artifact, core, binding, snapshot, artifact_digest)
         } else {
@@ -130,7 +130,7 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
     let reason =
         if {
             checked -> "Lexical bindings only; spans cover enclosing syntax and expansion origin chains are not yet exported.";
-            true -> "Checked binding facts are unavailable for this source."
+            _ -> "Checked binding facts are unavailable for this source."
         };
     let limits =
         Json.array()
@@ -141,7 +141,7 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
                         Json.string(
                             if {
                                 checked -> "semantic.entities.lexical_only";
-                                true -> "semantic.entities.unavailable"
+                                _ -> "semantic.entities.unavailable"
                             },
                         ),
                     )
@@ -167,7 +167,7 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
                 0,
                 count,
             );
-            true -> true
+            _ -> true
         };
     when {
         true <- collected
@@ -189,7 +189,7 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
                 Json.string(
                     if {
                         checked -> "partial";
-                        true -> "unavailable"
+                        _ -> "unavailable"
                     },
                 ),
             )
@@ -223,7 +223,7 @@ find(rows: Json, id: String, index: Int, count: Int): Result[Json, Failure] ->
 };
 if {
     text(row, "entity_id") == id -> Ok(row);
-    true -> find(rows, id, index + 1, count)
+    _ -> find(rows, id, index + 1, count)
 }).
 
 /**
@@ -255,7 +255,7 @@ pub resolve_binding(
 };
 if {
     text(entity, "digest") == expected_digest -> Ok(entity);
-    true -> Err(
+    _ -> Err(
         Failure(
             code = "semantic.entity.stale",
             message = "Entity content changed; refresh the selection from the requested snapshot.",

@@ -127,7 +127,7 @@ hex_at(value: String, index: Int): Bool ->
     if {
         index == value.byte_size() -> true;
         not hex_digit(value.utf8_byte_at(index)) -> false;
-        true -> hex_at(value, index + 1)
+        _ -> hex_at(value, index + 1)
     }.
 
 @pure
@@ -217,7 +217,7 @@ contains(values: List[String], expected: String): Bool ->
 schema_diagnostics(schema: Int, diagnostics: List[String]): List[String] ->
     if {
         schema == 1 or schema == 2 or schema == 3 -> diagnostics;
-        true -> ["timing schema version must be 1, 2, or 3" | diagnostics]
+        _ -> ["timing schema version must be 1, 2, or 3" | diagnostics]
     }.
 
 @pure
@@ -228,11 +228,11 @@ policy_diagnostics(policy: Policy, diagnostics: List[String]): List[String] ->
                 and policy.rustc != ""
                 and policy.host != ""
                 and policy.procedure != "" -> diagnostics;
-            true -> ["timing policy is missing a required identity or procedure field" | diagnostics]
+            _ -> ["timing policy is missing a required identity or procedure field" | diagnostics]
         };
     if {
         policy.target_directory == "target/cq0-timings" -> required;
-        true -> ["timing target directory must remain isolated" | required]
+        _ -> ["timing target directory must remain isolated" | required]
     }.
 
 @pure
@@ -243,17 +243,17 @@ structural_row_diagnostics(rows: List[TimingRow], diagnostics: List[String]): Li
             let positive =
                 if {
                     row.wall_time_ms > 0 -> diagnostics;
-                    true -> [String.concat([row.name, ": wall_time_ms must be a positive integer"]) | diagnostics]
+                    _ -> [String.concat([row.name, ": wall_time_ms must be a positive integer"]) | diagnostics]
                 };
             let digest =
                 if {
                     valid_sha256(row.digest) -> positive;
-                    true -> [String.concat([row.name, ": invalid Cargo timing SHA-256"]) | positive]
+                    _ -> [String.concat([row.name, ": invalid Cargo timing SHA-256"]) | positive]
                 };
             let command =
                 if {
                     row.command == expected_command(row.name) -> digest;
-                    true -> [String.concat([row.name, ": timing command drifted"]) | digest]
+                    _ -> [String.concat([row.name, ": timing command drifted"]) | digest]
                 };
             structural_row_diagnostics(rest, command)
     }.
@@ -268,10 +268,10 @@ artifact_diagnostics(
         [row | rest] ->
             if {
                 row.artifact == "" -> artifact_diagnostics(root, rest, diagnostics);
-                true -> let path = SourceInventory.child(root, row.artifact);
+                _ -> let path = SourceInventory.child(root, row.artifact);
                 if {
                     not File.exists(path) -> artifact_diagnostics(root, rest, diagnostics);
-                    true -> case Hash.sha256_file(path) {
+                    _ -> case Hash.sha256_file(path) {
                         Err(reason) ->
                             artifact_diagnostics(
                                 root,
@@ -284,7 +284,7 @@ artifact_diagnostics(
                                 rest,
                                 if {
                                     actual == row.digest -> diagnostics;
-                                    true -> [String.concat([row.name, ": Cargo timing artifact hash drifted"]) | diagnostics]
+                                    _ -> [String.concat([row.name, ": Cargo timing artifact hash drifted"]) | diagnostics]
                                 },
                             )
                     }
@@ -295,7 +295,7 @@ artifact_diagnostics(
 provenance_diagnostics(document: Json, schema: Int, diagnostics: List[String]): List[String] ->
     if {
         schema == 1 -> diagnostics;
-        true -> when {
+        _ -> when {
             Ok(provenance) <- document.get("provenance");
             Ok(fields) <-
                 provenance
@@ -315,7 +315,7 @@ provenance_diagnostics(document: Json, schema: Int, diagnostics: List[String]): 
                         and operating_system != ""
                         and cpu_model != ""
                         and memory_bytes > 0 -> diagnostics;
-                    true -> ["timing provenance has invalid host or compilation-input evidence" | diagnostics]
+                    _ -> ["timing provenance has invalid host or compilation-input evidence" | diagnostics]
                 };
             _ -> ["timing provenance has an unsupported shape" | diagnostics]
         }
@@ -336,7 +336,7 @@ let policy_checked = policy_diagnostics(policy, diagnostics);
 let names_checked =
     if {
         row_names(rows, []) == scenario_names() -> policy_checked;
-        true -> ["timing scenarios must be ordered as clean, parser-edit, type-model-edit, runtime-leaf-edit, lsp-edit, focused-test, full-test" | policy_checked]
+        _ -> ["timing scenarios must be ordered as clean, parser-edit, type-model-edit, runtime-leaf-edit, lsp-edit, focused-test, full-test" | policy_checked]
     };
 Report(
     valid = true,
@@ -370,7 +370,7 @@ find_row(rows: List[TimingRow], name: String): Option[TimingRow] ->
         [row | rest] ->
             if {
                 row.name == name -> Some(row);
-                true -> find_row(rest, name)
+                _ -> find_row(rest, name)
             }
     }.
 
@@ -380,7 +380,7 @@ pad_four(value: Int): String ->
         value < 10 -> String.concat(["000", Int.to_string(value)]);
         value < 100 -> String.concat(["00", Int.to_string(value)]);
         value < 1_000 -> String.concat(["0", Int.to_string(value)]);
-        true -> Int.to_string(value)
+        _ -> Int.to_string(value)
     }.
 
 @pure
@@ -388,7 +388,7 @@ trim_fraction(value: String): String ->
     if {
         value.byte_size() == 0 -> value;
         String.ends_with(value, "0") -> trim_fraction(value.utf8_slice(0, value.byte_size() - 1));
-        true -> value
+        _ -> value
     }.
 
 @pure
@@ -398,7 +398,7 @@ ratio_text(numerator: Int, denominator: Int): String ->
     let fraction = trim_fraction(pad_four(scaled - whole * 10_000));
     if {
         fraction == "" -> Int.to_string(whole);
-        true -> String.concat([Int.to_string(whole), ".", fraction])
+        _ -> String.concat([Int.to_string(whole), ".", fraction])
     }.
 
 comparison_rows(
@@ -411,7 +411,7 @@ comparison_rows(
 ): List[String] ->
     if {
         index == count -> diagnostics;
-        true -> when {
+        _ -> when {
             Ok(value) <- values.at(index);
             Ok(fields) <- value.required_fields(["name"], ["baseline_ms", "closeout_ms", "delta_ms"], []);
             Ok(ratio_value) <- value.get("ratio");
@@ -448,7 +448,7 @@ comparison_rows(
     closeout,
     if {
         exact -> diagnostics;
-        true -> [String.concat([name, ": closeout timing comparison is stale"]) | diagnostics]
+        _ -> [String.concat([name, ": closeout timing comparison is stale"]) | diagnostics]
     },
 ));
             _ -> ["closeout timing comparison has an unsupported scalar shape" | diagnostics]
@@ -460,7 +460,7 @@ closeout_diagnostics(baseline: Report, closeout: Report): List[String] ->
     let policy =
         if {
             same_policy(baseline.policy, closeout.policy) -> initial;
-            true -> ["closeout timing policy changed" | initial]
+            _ -> ["closeout timing policy changed" | initial]
         };
     when {
         Ok(comparison) <- closeout.document.get("comparison");
@@ -474,12 +474,12 @@ closeout_diagnostics(baseline: Report, closeout: Report): List[String] ->
     (let report_checked =
     if {
         report == "docs/quality/RUST_STRUCTURE_TIMINGS.json" -> policy;
-        true -> ["closeout timing baseline report changed" | policy]
+        _ -> ["closeout timing baseline report changed" | policy]
     };
 let count_checked =
     if {
         count == List.length(scenario_names()) -> report_checked;
-        true -> ["closeout timing comparison scenario count changed" | report_checked]
+        _ -> ["closeout timing comparison scenario count changed" | report_checked]
     };
 comparison_rows(values, 0, count, baseline.rows, closeout.rows, count_checked)).
 
@@ -498,7 +498,7 @@ finish(label: String, report: Report, diagnostics: List[String]): Bool ->
         List.length(diagnostics) > 0 -> let _heading = eprintln(String.concat(["Rust structure ", label, " failed:"]));
         let _printed = print_diagnostics(diagnostics);
         false;
-        true -> let _printed = println(String.concat(["Rust structure timings: 7-scenario ", label, " validated"]));
+        _ -> let _printed = println(String.concat(["Rust structure timings: 7-scenario ", label, " validated"]));
         true
     }.
 
@@ -507,7 +507,7 @@ pub check(root: String): Bool ->
     let diagnostics =
         if {
             report.valid -> artifact_diagnostics(root, report.rows, report.diagnostics);
-            true -> []
+            _ -> []
         };
     finish("timing matrix", report, diagnostics).
 
@@ -517,7 +517,7 @@ pub check_closeout(root: String): Bool ->
     if {
         not baseline.valid -> finish("closeout timing matrix", baseline, []);
         not closeout.valid -> finish("closeout timing matrix", closeout, []);
-        true -> finish("closeout timing matrix", closeout, closeout_diagnostics(baseline, closeout))
+        _ -> finish("closeout timing matrix", closeout, closeout_diagnostics(baseline, closeout))
     }.
 
 @pure
@@ -655,7 +655,7 @@ complete_process(
                         ],
                     ),
                 );
-                true -> copy_artifact(
+                _ -> copy_artifact(
                     root,
                     artifact_directory,
                     scenario,
@@ -703,7 +703,7 @@ run_touched(root: String, artifact_directory: String, scenario: Scenario): Measu
 run_scenario(root: String, artifact_directory: String, scenario: Scenario): Measurement ->
     if {
         scenario.edited_file == "" -> run_untouched(root, artifact_directory, scenario);
-        true -> run_touched(root, artifact_directory, scenario)
+        _ -> run_touched(root, artifact_directory, scenario)
     }.
 
 run_rows(
@@ -718,7 +718,7 @@ run_rows(
             let measurement = run_scenario(root, artifact_directory, scenario);
             if {
                 not measurement.valid -> Measurements(valid = false, rows = List[TimingRow](), message = measurement.message);
-                true -> run_rows(root, artifact_directory, rest, [measurement.row | rows])
+                _ -> run_rows(root, artifact_directory, rest, [measurement.row | rows])
             }
     }.
 
@@ -728,7 +728,7 @@ run_prewarm(root: String, scenario: Scenario): String ->
         Ok(output) ->
             if {
                 output.status == 0 -> "";
-                true -> String.concat(["editor-feature prewarm failed: ", output.stderr])
+                _ -> String.concat(["editor-feature prewarm failed: ", output.stderr])
             }
     }.
 
@@ -743,7 +743,7 @@ run_matrix(root: String, artifact_directory: String): Measurements ->
                     rows = List[TimingRow](),
                     message = clean_result.message,
                 );
-                true -> let prewarm =
+                _ -> let prewarm =
                     run_prewarm(
                         root,
                         Scenario(
@@ -766,7 +766,7 @@ run_matrix(root: String, artifact_directory: String): Measurements ->
                     );
                 if {
                     prewarm != "" -> Measurements(valid = false, rows = List[TimingRow](), message = prewarm);
-                    true -> run_rows(root, artifact_directory, rest, [clean_result.row])
+                    _ -> run_rows(root, artifact_directory, rest, [clean_result.row])
                 }
             };
         _ ->
@@ -781,7 +781,7 @@ remove_timing_target(root: String): Bool ->
     let target = SourceInventory.child(root, "target/cq0-timings");
     if {
         not File.exists(target) -> true;
-        true -> case Directory.remove_all(target) {
+        _ -> case Directory.remove_all(target) {
             Err(reason) ->
                 let _printed = eprintln(reason.message);
                 false;
@@ -830,7 +830,7 @@ process_text(root: String, program: String, arguments: List[String]): String ->
         Ok(output) ->
             if {
                 output.status == 0 -> String.trim(output.stdout);
-                true -> ""
+                _ -> ""
             }
     }.
 
@@ -927,7 +927,7 @@ pub measure(root: String, artifact_directory: String): Measurements ->
             rows = List[TimingRow](),
             message = "cannot clean isolated timing target",
         );
-        true -> let measured = run_matrix(root, artifact_directory);
+        _ -> let measured = run_matrix(root, artifact_directory);
         let _cleaned = remove_timing_target(root);
         measured
     }.
@@ -936,27 +936,27 @@ pub record(root: String, closeout: Bool): Bool ->
     let artifact_directory =
         if {
             closeout -> "target/quality/rust-structure-timings-closeout";
-            true -> "target/quality/rust-structure-timings"
+            _ -> "target/quality/rust-structure-timings"
         };
     let measured = measure(root, artifact_directory);
     if {
         not measured.valid -> let _printed = eprintln(String.append("Rust structure timing recording failed: ", measured.message));
         false;
-        true -> let document =
+        _ -> let document =
             Json.object()
                 .put("policy", policy_json(root))
                 .put("scenarios", timing_rows_json(measured.rows, Json.array()))
                 .put("schema_version", Json.int(1));
         if {
             not closeout -> write_record(root, "docs/quality/RUST_STRUCTURE_TIMINGS.json", document);
-            true -> let baseline = read_report(root, "docs/quality/RUST_STRUCTURE_TIMINGS.json");
+            _ -> let baseline = read_report(root, "docs/quality/RUST_STRUCTURE_TIMINGS.json");
             if {
                 not baseline.valid -> let _printed =
                     eprintln(
                         String.append("Rust structure timing recording failed: ", baseline.message),
                     );
                 false;
-                true -> write_record(
+                _ -> write_record(
                     root,
                     "docs/quality/RUST_STRUCTURE_TIMINGS_CLOSEOUT.json",
                     document.put("comparison", comparison_json(baseline.rows, measured.rows)),

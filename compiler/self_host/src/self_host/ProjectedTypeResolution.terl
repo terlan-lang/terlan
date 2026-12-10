@@ -95,7 +95,7 @@ builtin_constructor_arity(name: String): Option[Int] ->
         name == "List" or name == "Set" or name == "Vector" or name == "Option" or name == "Atom" -> Some(1);
         name == "Map" or name == "Result" -> Some(2);
         is_builtin(name) -> Some(0);
-        true -> None
+        _ -> None
     }.
 
 @pure
@@ -107,7 +107,7 @@ constructor_arity(
     if {
         contains(parameters, name) -> Some(0);
         is_builtin(name) -> builtin_constructor_arity(name);
-        true -> local_constructor_arity(name, declarations)
+        _ -> local_constructor_arity(name, declarations)
     }.
 
 @pure
@@ -132,12 +132,12 @@ resolve_constructor_arity(
 ): List[ProjectedTypeDiagnostic] ->
     if {
         value.kind != "generic-type" -> output;
-        true -> case constructor_arity(value.text, parameters, declarations) {
+        _ -> case constructor_arity(value.text, parameters, declarations) {
             Some(expected) ->
                 let found = value.children.length();
                 if {
                     expected == found -> output;
-                    true -> [ProjectedTypeDiagnostic(value.text, arity_message(value.text, expected, found)) | output]
+                    _ -> [ProjectedTypeDiagnostic(value.text, arity_message(value.text, expected, found)) | output]
                 };
             None -> output
         }
@@ -166,7 +166,7 @@ missing_signature_types(
         [value | rest] ->
             if {
                 contains(known, value.name) -> missing_signature_types(rest, known);
-                true -> [value.name | missing_signature_types(rest, [value.name | known])]
+                _ -> [value.name | missing_signature_types(rest, [value.name | known])]
             }
     }.
 
@@ -196,7 +196,7 @@ binding_conflict(value: TypeIdentityBinding, values: List[TypeIdentityBinding]):
             if {
                 candidate.visible_name == value.visible_name
                     and candidate.canonical_name != value.canonical_name -> true;
-                true -> binding_conflict(value, rest)
+                _ -> binding_conflict(value, rest)
             }
     }.
 
@@ -268,7 +268,7 @@ binding_diagnostics_at(
     String.append("ambiguous imported type: ", value.visible_name),
 ) | output],
                 );
-                true -> binding_diagnostics_at(rest, callables, declarations, output)
+                _ -> binding_diagnostics_at(rest, callables, declarations, output)
             }
     }.
 
@@ -314,7 +314,7 @@ external_symbol_arities(
                     ),
                     external_symbol_arities(module_name, rest, bindings),
                 );
-                true -> external_symbol_arities(module_name, rest, bindings)
+                _ -> external_symbol_arities(module_name, rest, bindings)
             }
     }.
 
@@ -329,7 +329,7 @@ binding_constructor_arities(
         [value | rest] ->
             if {
                 value.canonical_name == canonical_name -> [ProjectedTypeConstructorArity(value.visible_name, arity) | binding_constructor_arities(rest, canonical_name, arity)];
-                true -> binding_constructor_arities(rest, canonical_name, arity)
+                _ -> binding_constructor_arities(rest, canonical_name, arity)
             }
     }.
 
@@ -377,7 +377,7 @@ duplicate_parameter_diagnostics(
                     seen,
                     [ProjectedTypeDiagnostic(value, String.append("duplicate generic parameter: ", value)) | output],
                 );
-                true -> duplicate_parameter_diagnostics(rest, [value | seen], output)
+                _ -> duplicate_parameter_diagnostics(rest, [value | seen], output)
             }
     }.
 
@@ -394,7 +394,7 @@ resolve_node(
     let named =
         if {
             requires_name and not known(value.text, local, external, parameters) -> [ProjectedTypeDiagnostic(value.text, String.append("unknown type: ", value.text)) | output];
-            true -> output
+            _ -> output
         };
     resolve_nodes(
         value.children,
@@ -477,7 +477,7 @@ implicit_type_parameters_at(value: ProjectedTypeNode, output: List[String]): Lis
         value.kind == "named-type"
             and value.text.byte_size() == 1
             and not contains(nested, value.text) -> [value.text | nested];
-        true -> nested
+        _ -> nested
     }.
 
 @pure
@@ -631,7 +631,7 @@ qualified_external_types(values: List[String]): List[String] ->
         [value | rest] ->
             if {
                 String.contains(value, ".") -> [value | qualified_external_types(rest)];
-                true -> qualified_external_types(rest)
+                _ -> qualified_external_types(rest)
             }
     }.
 
@@ -650,13 +650,13 @@ pub resolve_with_interfaces(
     let imported_bindings =
         if {
             imported_interfaces == [] -> identity_bindings(external_types);
-            true -> ProjectedImportedTypeCatalog.build_bindings(source.backend, imported_interfaces)
+            _ -> ProjectedImportedTypeCatalog.build_bindings(source.backend, imported_interfaces)
         };
     let bindings = append_bindings(local_type_bindings(source.backend.module_name, local), imported_bindings);
     let resolved_external =
         if {
             imported_interfaces == [] -> external_types;
-            true -> append_names(visible_external, qualified_external_types(external_types))
+            _ -> append_names(visible_external, qualified_external_types(external_types))
         };
     let constructor_arities =
         append_arities(

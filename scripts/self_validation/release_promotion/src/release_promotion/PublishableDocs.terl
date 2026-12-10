@@ -32,7 +32,7 @@ child(parent: String, relative: String): String ->
     if {
         parent == "" or parent == "." -> relative;
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.concat([parent, "/", relative])
+        _ -> String.concat([parent, "/", relative])
     }.
 
 @pure
@@ -68,7 +68,7 @@ load_rows(
                         not String.starts_with(path, "docs/") or String.contains(path, "..") -> failure(String.append("publishable documentation path is invalid: ", path));
                         prior != "" and String.compare(prior, path) != Lt -> failure("publishable documentation paths must be unique and sorted");
                         not File.exists(child(root, path)) -> failure(String.append("publishable documentation file is missing: ", path));
-                        true -> load_rows(root, rest, Some(path), [path | output])
+                        _ -> load_rows(root, rest, Some(path), [path | output])
                     }
             }
     }.
@@ -81,6 +81,6 @@ pub load(root: String): Manifest ->
             if {
                 not manifest.accepted -> manifest;
                 List.length(manifest.files) == 0 -> failure("publishable documentation manifest is empty");
-                true -> manifest
+                _ -> manifest
             }
     }.

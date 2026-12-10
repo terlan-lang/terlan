@@ -16,7 +16,7 @@ import std.system.Arguments.
 ensure_directory(path: String): Bool ->
     if {
         path == "" -> true;
-        true -> case Directory.create_all(path) {
+        _ -> case Directory.create_all(path) {
             Ok(_unit) -> true;
             Err(reason) -> report_false(reason.message)
         }
@@ -78,11 +78,11 @@ manifest_diagnostics_at(paths: List[String], invalid: Int): Int ->
             let normalized = String.trim(path);
             if {
                 normalized == "" -> manifest_diagnostics_at(rest, invalid);
-                true -> let diagnostic = ProjectedInterfaceCatalog.canonical_diagnostic(normalized);
+                _ -> let diagnostic = ProjectedInterfaceCatalog.canonical_diagnostic(normalized);
                 let next =
                     if {
                         diagnostic == "valid" -> invalid;
-                        true -> report_invalid_interface(normalized, diagnostic, invalid)
+                        _ -> report_invalid_interface(normalized, diagnostic, invalid)
                     };
                 manifest_diagnostics_at(rest, next)
             }
@@ -149,7 +149,7 @@ print_segments(source: String, values: List[ProjectedSegment]): Unit ->
                             "\t",
                             if {
                                 value.terminated -> "terminated";
-                                true -> "unterminated"
+                                _ -> "unterminated"
                             },
                             "\t",
                             source.utf8_slice(value.start_byte, value.end_byte - value.start_byte),

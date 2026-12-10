@@ -70,7 +70,7 @@ import_tokens(values: List[CanonicalToken], found: Bool): List[CanonicalToken] -
             if {
                 found -> [value | import_tokens(rest, true)];
                 value.terminal == "import" -> [value | import_tokens(rest, true)];
-                true -> import_tokens(rest, false)
+                _ -> import_tokens(rest, false)
             }
     }.
 
@@ -89,7 +89,7 @@ selected_module(values: List[CanonicalToken], output: String): String ->
             if {
                 value.terminal == "{" or value.terminal == "nominal-keyed-{" -> output;
                 is_trivia(value) -> selected_module(rest, output);
-                true -> selected_module(rest, String.concat([output, value.text]))
+                _ -> selected_module(rest, String.concat([output, value.text]))
             }
     }.
 
@@ -103,7 +103,7 @@ finish_selected(
     if {
         key == "" -> values;
         alias != "" -> [SelectedBinding(key, alias) | values];
-        true -> [SelectedBinding(key, original) | values]
+        _ -> [SelectedBinding(key, original) | values]
     }.
 
 @pure
@@ -163,7 +163,7 @@ selected_values(
                     saw_alias,
                     output,
                 );
-                true -> selected_values(
+                _ -> selected_values(
                     rest,
                     String.concat([key, value.text]),
                     original,
@@ -181,7 +181,7 @@ selected_after_open(values: List[CanonicalToken]): List[SelectedBinding] ->
         [value | rest] ->
             if {
                 value.terminal == "{" or value.terminal == "nominal-keyed-{" -> selected_values(rest, "", "", "", false, []);
-                true -> selected_after_open(rest)
+                _ -> selected_after_open(rest)
             }
     }.
 
@@ -196,7 +196,7 @@ module_binding_at(
         [] ->
             if {
                 alias != "" -> alias;
-                true -> last_identifier
+                _ -> last_identifier
             };
         [value | rest] ->
             if {
@@ -205,7 +205,7 @@ module_binding_at(
                 value.terminal == "as" -> module_binding_at(rest, last_identifier, alias, true);
                 is_identifier(value) and saw_alias -> module_binding_at(rest, last_identifier, value.text, saw_alias);
                 is_identifier(value) and value.terminal != "import" and value.terminal != "type" -> module_binding_at(rest, value.text, alias, saw_alias);
-                true -> module_binding_at(rest, last_identifier, alias, saw_alias)
+                _ -> module_binding_at(rest, last_identifier, alias, saw_alias)
             }
     }.
 
@@ -242,7 +242,7 @@ position_at(source: String, target: Int, index: Int, line: Int, column: Int): So
     if {
         index >= target -> SourcePosition(line, column);
         source.utf8_byte_at(index) == 10 -> position_at(source, target, index + 1, line + 1, 1);
-        true -> position_at(source, target, index + 1, line, column + 1)
+        _ -> position_at(source, target, index + 1, line, column + 1)
     }.
 
 @pure
@@ -295,7 +295,7 @@ grouped(
     "imports.grouped-selected",
     "selected imports from the same module should be grouped",
 ) | grouped(rest, seen, path, source)];
-                true -> grouped(rest, [value.selected_module | seen], path, source)
+                _ -> grouped(rest, [value.selected_module | seen], path, source)
             }
     }.
 
@@ -307,7 +307,7 @@ segment_uses(binding: String, values: List[CanonicalToken]): Bool ->
             if {
                 is_trivia(value) -> segment_uses(binding, rest);
                 value.text == binding -> true;
-                true -> segment_uses(binding, rest)
+                _ -> segment_uses(binding, rest)
             }
     }.
 
@@ -339,7 +339,7 @@ unused_selected_bindings(
         [value | rest] ->
             if {
                 constructor_shaped(value.binding) or used(value.binding, segments) -> unused_selected_bindings(import_value, rest, segments, path, source);
-                true -> [diagnostic(
+                _ -> [diagnostic(
     path,
     source,
     import_value,
@@ -378,7 +378,7 @@ unused_modules(
         [value | rest] ->
             if {
                 value.module_binding == "" or used(value.module_binding, segments) -> unused_modules(rest, segments, path, source);
-                true -> [diagnostic(path, source, value, "TL0607", "imports.unused-module", "module import is unused") | unused_modules(rest, segments, path, source)]
+                _ -> [diagnostic(path, source, value, "TL0607", "imports.unused-module", "module import is unused") | unused_modules(rest, segments, path, source)]
             }
     }.
 

@@ -110,7 +110,7 @@ index_concrete_nodes_at(values: List[InferredTypeFact], index: Map[Int, Int]): M
         [value | rest] ->
             if {
                 not concrete_type(value.type_name) -> index_concrete_nodes_at(rest, index);
-                true -> case index.get(value.byte_offset) {
+                _ -> case index.get(value.byte_offset) {
                     Some(node_id) where node_id >= value.node_id ->
                         index_concrete_nodes_at(rest, index);
                     _ ->
@@ -151,7 +151,7 @@ index_facts_at(
         [value | rest] ->
             if {
                 not selected_fact(value, nodes, concrete_nodes) -> index_facts_at(rest, nodes, concrete_nodes, index);
-                true -> let _inserted = index.put(value.byte_offset, value.type_name);
+                _ -> let _inserted = index.put(value.byte_offset, value.type_name);
                 index_facts_at(rest, nodes, concrete_nodes, index)
             }
     }.
@@ -205,7 +205,7 @@ index_outer_facts_at(values: List[InferredTypeFact], index: OuterFactIndex): Out
         [value | rest] ->
             if {
                 value.node_id < 0 or value.type_name == None -> index_outer_facts_at(rest, index);
-                true -> case index.nodes.get(value.byte_offset) {
+                _ -> case index.nodes.get(value.byte_offset) {
                     Some(node_id) where node_id <= value.node_id ->
                         index_outer_facts_at(rest, index);
                     _ ->
@@ -252,7 +252,7 @@ source_link_fact(
 ): InferredTypeFact ->
     if {
         more_specific_fact(value, specific_nodes) -> value;
-        true -> when {
+        _ -> when {
             Some(source_offset) <- linked_source_offset(value.byte_offset, references, links);
             Some(type_name) <- outer_types.get(source_offset)
         } else {
@@ -303,7 +303,7 @@ resolve_type(
 ): Option[String] ->
     if {
         remaining <= 0 -> none_string();
-        true -> resolve_fact(
+        _ -> resolve_fact(
             fact_type(byte_offset, facts),
             byte_offset,
             remaining,
@@ -341,7 +341,7 @@ merged_type(
                 None ->
                     if {
                         more_specific_fact(value, specific_nodes) -> none_string();
-                        true -> normalize_string(
+                        _ -> normalize_string(
                             resolve_type(value.byte_offset, depth, all, references, links),
                         )
                     }

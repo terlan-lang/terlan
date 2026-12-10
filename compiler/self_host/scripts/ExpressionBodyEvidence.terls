@@ -17,7 +17,7 @@ body_named(name: String, values: List[ProjectedBody]): Option[ProjectedBody] ->
         [] -> None;
         [value | rest] -> if {
             value.declaration_head == name -> Some(value);
-            true -> body_named(name, rest)
+            _ -> body_named(name, rest)
         }
     }.
 

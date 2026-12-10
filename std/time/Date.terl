@@ -34,7 +34,7 @@ pub struct Date {
 pub new(year: Int, month: Int, day: Int): Option[Date] ->
     if {
         valid_components(year, month, day) -> Some(Date(year = year, month = month, day = day));
-        true -> None
+        _ -> None
     }.
 
 /**
@@ -53,7 +53,7 @@ pub parse_iso(source: String): Option[Date] ->
             };
             if {
                 to_iso(date) == source -> Some(date);
-                true -> None
+                _ -> None
             };
         _ -> None
     }.
@@ -111,7 +111,7 @@ days_in_month(year_value: Int, month_value: Int): Int ->
         month_value == 2 and leap_year(year_value) -> 29;
         month_value == 2 -> 28;
         month_value == 4 or month_value == 6 or month_value == 9 or month_value == 11 -> 30;
-        true -> 31
+        _ -> 31
     }.
 
 @pure
@@ -122,7 +122,7 @@ leap_year(year_value: Int): Bool ->
 padded_pair(value: Int): String ->
     if {
         value < 10 -> "0".append(Int.to_string(value));
-        true -> Int.to_string(value)
+        _ -> Int.to_string(value)
     }.
 
 @pure
@@ -131,7 +131,7 @@ padded_year(value: Int): String ->
         value < 10 -> "000".append(Int.to_string(value));
         value < 100 -> "00".append(Int.to_string(value));
         value < 1_000 -> "0".append(Int.to_string(value));
-        true -> Int.to_string(value)
+        _ -> Int.to_string(value)
     }.
 
 @pure
@@ -139,7 +139,7 @@ floor_div(value: Int, divisor: Int): Int ->
     let quotient = value / divisor;
     if {
         value rem divisor < 0 -> quotient - 1;
-        true -> quotient
+        _ -> quotient
     }.
 
 @pure
@@ -147,14 +147,14 @@ to_epoch_days(date: Date): Int ->
     let adjusted_year =
         if {
             date.month <= 2 -> date.year - 1;
-            true -> date.year
+            _ -> date.year
         };
     let era = floor_div(adjusted_year, 400);
     let year_of_era = adjusted_year - era * 400;
     let adjusted_month =
         if {
             date.month > 2 -> date.month - 3;
-            true -> date.month + 9
+            _ -> date.month + 9
         };
     let day_of_year = (153 * adjusted_month + 2) / 5 + date.day - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
@@ -173,11 +173,11 @@ from_epoch_days(days: Int): Date ->
     let month_value =
         if {
             month_part < 10 -> month_part + 3;
-            true -> month_part - 9
+            _ -> month_part - 9
         };
     let year_value =
         if {
             month_value <= 2 -> base_year + 1;
-            true -> base_year
+            _ -> base_year
         };
     Date(year = year_value, month = month_value, day = day_value).

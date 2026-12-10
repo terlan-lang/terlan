@@ -70,7 +70,7 @@ block_named(label: String, values: List[IrBlock]): Option[IrBlock] ->
         [value | rest] ->
             if {
                 value.label == label -> Some(value);
-                true -> block_named(label, rest)
+                _ -> block_named(label, rest)
             }
     }.
 
@@ -90,7 +90,7 @@ reachable_targets(
 reachable(label: String, blocks: List[IrBlock], path: List[String]): List[String] ->
     if {
         contains(label, path) -> List[String]();
-        true -> case block_named(label, blocks) {
+        _ -> case block_named(label, blocks) {
             None -> List[String]();
             Some(block) ->
                 [label | reachable_targets(block.terminator.targets, blocks, [label | path])]
@@ -226,7 +226,7 @@ callee_for(result_name: String, values: List[ActorResolvedCallee]): Option[Actor
         [value | rest] ->
             if {
                 value.result_name == result_name -> Some(value);
-                true -> callee_for(result_name, rest)
+                _ -> callee_for(result_name, rest)
             }
     }.
 

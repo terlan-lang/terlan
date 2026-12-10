@@ -43,7 +43,7 @@ find(rows: Json, kind: String, name: String, index: Int, count: Int): Result[Jso
 };
 if {
     text(row, "kind") == kind and (name == "" or text(row, "name") == name) -> Ok(row);
-    true -> find(rows, kind, name, index + 1, count)
+    _ -> find(rows, kind, name, index + 1, count)
 }).
 
 check_functions(
@@ -56,14 +56,14 @@ check_functions(
 ): Bool ->
     if {
         index == count -> observed == 2 and arity_sum == 3;
-        true -> when {
+        _ -> when {
             Ok(row) <- rows.at(index)
         } else {
             _ -> false
         };
         if {
             text(row, "name") != "add" -> check_functions(rows, origin, index + 1, count, observed, arity_sum);
-            true -> when {
+            _ -> when {
                 Ok(source) <- row.get("source");
                 Ok(span) <- source.get("declaration_span");
                 Ok(start) <- span.get("start");

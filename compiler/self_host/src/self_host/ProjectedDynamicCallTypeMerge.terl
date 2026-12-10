@@ -64,7 +64,7 @@ argument_offset(value: ProjectedExpressionNode): Int ->
             [expression] -> expression.start_byte;
             _ -> value.start_byte
         };
-        true -> value.start_byte
+        _ -> value.start_byte
     }.
 
 argument_offsets(values: List[ProjectedExpressionNode]): List[Int] ->
@@ -91,7 +91,7 @@ nodes_size(values: List[ProjectedExpressionNode]): Int ->
 argument_node_id(value: ProjectedExpressionNode, node_id: Int): Int ->
     if {
         value.kind == "named-argument" and value.children != [] -> node_id + 1;
-        true -> node_id
+        _ -> node_id
     }.
 
 argument_node_ids(values: List[ProjectedExpressionNode], node_id: Int): List[Int] ->
@@ -135,7 +135,7 @@ scan_node(value: ProjectedExpressionNode, node_id: Int): DynamicScan ->
                 );
             _ -> nested
         };
-        true -> nested
+        _ -> nested
     }.
 
 node_sites(value: ProjectedExpressionNode): List[DynamicCallSite] ->
@@ -167,7 +167,7 @@ fact_type(node_id: Int, byte_offset: Int, values: List[InferredTypeFact]): Optio
                     Some(name) -> Some(name);
                     None -> fact_type(node_id, byte_offset, rest)
                 };
-                true -> fact_type(node_id, byte_offset, rest)
+                _ -> fact_type(node_id, byte_offset, rest)
             }
     }.
 
@@ -183,7 +183,7 @@ result_fact_type(
             if {
                 (node_id >= 0 and value.node_id == node_id or node_id < 0 and value.byte_offset == byte_offset)
                     and value.type_name != None -> value.type_name;
-                true -> result_fact_type(node_id, byte_offset, rest, current)
+                _ -> result_fact_type(node_id, byte_offset, rest, current)
             }
     }.
 
@@ -193,7 +193,7 @@ site_at(node_id: Int, byte_offset: Int, values: List[DynamicCallSite]): Option[D
         [value | rest] ->
             if {
                 node_id >= 0 and value.call_node_id == node_id or value.call_offset == byte_offset -> Some(value);
-                true -> site_at(node_id, byte_offset, rest)
+                _ -> site_at(node_id, byte_offset, rest)
             }
     }.
 
@@ -274,7 +274,7 @@ argument_diagnostics(
                 None ->
                     if {
                         diagnostic_exists("unresolved-call-argument-type", offset, existing) -> rest;
-                        true -> [TypeConstraintDiagnostic(
+                        _ -> [TypeConstraintDiagnostic(
     "unresolved-call-argument-type",
     "call argument type is unresolved",
     offset,
@@ -284,7 +284,7 @@ argument_diagnostics(
                     if {
                         type_matches(expected_type, actual_type)
                             or diagnostic_exists("call-argument-type-mismatch", offset, existing) -> rest;
-                        true -> [TypeConstraintDiagnostic(
+                        _ -> [TypeConstraintDiagnostic(
     "call-argument-type-mismatch",
     String.concat(
         ["call argument type mismatch: expected ", expected_type, ", found ", actual_type],
@@ -305,7 +305,7 @@ callable_diagnostics(
         None ->
             if {
                 diagnostic_exists("invalid-dynamic-call-target", site.call_offset, existing) -> [];
-                true -> [
+                _ -> [
                     TypeConstraintDiagnostic(
                         "invalid-dynamic-call-target",
                         "dynamic call target does not have a function type",
@@ -317,7 +317,7 @@ callable_diagnostics(
             if {
                 size(expected) != size(site.argument_offsets) -> if {
                     diagnostic_exists("dynamic-call-arity-mismatch", site.call_offset, existing) -> [];
-                    true -> [
+                    _ -> [
                         TypeConstraintDiagnostic(
                             "dynamic-call-arity-mismatch",
                             "dynamic call argument count does not match the function type",
@@ -325,7 +325,7 @@ callable_diagnostics(
                         ),
                     ]
                 };
-                true -> argument_diagnostics(
+                _ -> argument_diagnostics(
                     expected,
                     site.argument_node_ids,
                     site.argument_offsets,

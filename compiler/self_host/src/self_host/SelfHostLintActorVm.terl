@@ -155,7 +155,7 @@ position_at(source: String, target: Int, offset: Int, line: Int, column: Int): S
         offset >= target or offset >= String.byte_size(source) -> SourcePosition(line, column);
         String.utf8_byte_at(source, offset) == 10 ->
             position_at(source, target, offset + 1, line + 1, 1);
-        true -> position_at(source, target, offset + 1, line, column + 1)
+        _ -> position_at(source, target, offset + 1, line, column + 1)
     }.
 
 tag_diagnostics(
@@ -169,7 +169,7 @@ tag_diagnostics(
             let remaining = tag_diagnostics(source, path, rest);
             if {
                 not manual_tag_equality(value) -> remaining;
-                true ->
+                _ ->
                     let position = position_at(source, value.start_byte, 0, 1, 1);
                     [ActorVmDiagnostic(
                         path, position.line, position.column,
@@ -191,7 +191,7 @@ state_diagnostics(
             let remaining = state_diagnostics(source, path, rest);
             if {
                 not state_type(value.type_name) or state_name(value.name) -> remaining;
-                true ->
+                _ ->
                     let position = position_at(source, value.start_byte, 0, 1, 1);
                     [ActorVmDiagnostic(
                         path, position.line, position.column,
@@ -218,11 +218,11 @@ function_diagnostics(
         [value | rest] ->
             let tags = if {
                 handler_name(value.name) -> tag_diagnostics(source, path, value.tag_equalities);
-                true -> []
+                _ -> []
             };
             let states = if {
                 lifecycle_name(value.name) -> state_diagnostics(source, path, value.params);
-                true -> []
+                _ -> []
             };
             append(tags, append(states, function_diagnostics(source, path, rest)))
     }.
@@ -236,5 +236,5 @@ pub diagnostics(
 ): List[ActorVmDiagnostic] ->
     if {
         SelfHostLintMaintainability.test_source_path(path) -> [];
-        true -> function_diagnostics(source, path, functions)
+        _ -> function_diagnostics(source, path, functions)
     }.

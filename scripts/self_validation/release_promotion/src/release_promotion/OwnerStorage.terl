@@ -30,7 +30,7 @@ pub safe_name(value: String): Bool ->
 safe_bytes(value: String, index: Int): Bool ->
     if {
         index == value.byte_size() -> true;
-        true -> let byte = value.utf8_slice(index, 1);
+        _ -> let byte = value.utf8_slice(index, 1);
         String.contains("abcdefghijklmnopqrstuvwxyz0123456789-_.", byte)
             and safe_bytes(value, index + 1)
     }.
@@ -78,7 +78,7 @@ file_row(root: String, path: String, optional: Bool): Result[Json, String] ->
         Err(reason) ->
             if {
                 optional and reason.code == FileNotFound -> Ok(row.put("absent", Json.bool(true)));
-                true -> Err(String.append("cannot hash owner input: ", path))
+                _ -> Err(String.append("cannot hash owner input: ", path))
             };
         Ok(digest) ->
             when {
@@ -145,7 +145,7 @@ pub atomic_json(root: String, path: String, value: Json): Bool ->
     (let moved = command(root, "/usr/bin/mv", ["-f", "-T", "--", child(root, pending), child(root, path)]);
 if {
     moved -> true;
-    true -> let _removed = File.delete(child(root, pending));
+    _ -> let _removed = File.delete(child(root, pending));
     false
 }).
 

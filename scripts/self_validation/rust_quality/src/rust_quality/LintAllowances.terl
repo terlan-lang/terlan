@@ -81,7 +81,7 @@ allowance_before(left: Allowance, right: Allowance): Bool ->
         left.path != right.path -> false;
         left.line < right.line -> true;
         left.line != right.line -> false;
-        true -> String.compare(left.lints, right.lints) == Lt
+        _ -> String.compare(left.lints, right.lints) == Lt
     }.
 
 @pure
@@ -91,7 +91,7 @@ insert_allowance(value: Allowance, values: List[Allowance]): List[Allowance] ->
         [head | rest] ->
             if {
                 allowance_before(value, head) -> [value | values];
-                true -> [head | insert_allowance(value, rest)]
+                _ -> [head | insert_allowance(value, rest)]
             }
     }.
 
@@ -123,7 +123,7 @@ load_allowances_at(root: String, paths: List[String], output: List[Allowance]): 
                     allowances = List[Allowance](),
                     message = batch.message,
                 );
-                true -> load_allowances_at(root, batch.remaining, scan_sources(batch.sources, output))
+                _ -> load_allowances_at(root, batch.remaining, scan_sources(batch.sources, output))
             }
     }.
 
@@ -185,7 +185,7 @@ classification(value: Allowance): String ->
     if {
         String.contains(path, "/generated/") -> if {
             String.contains(value.lints, "unnecessary_cast") -> "generated-abi";
-            true -> "generated-code"
+            _ -> "generated-code"
         };
         String.contains(value.lints, "unsafe_code") -> "unsafe-boundary";
         String.contains(value.lints, "deprecated") -> "compatibility";
@@ -204,7 +204,7 @@ classification(value: Allowance): String ->
             ["shared", "standalone", "not every binary", "embedding", "source-reuse"],
         ) -> "facade-reachability";
         String.starts_with(value.source_line, "#![allow") -> "facade-reachability";
-        true -> "target-conditional"
+        _ -> "target-conditional"
     }.
 
 @pure
@@ -239,7 +239,7 @@ default_rationale(category: String): String ->
 long_rationale(value: String): InlineRationale ->
     if {
         value.byte_size() >= 20 -> InlineRationale(present = true, value = value);
-        true -> InlineRationale(present = false, value = "")
+        _ -> InlineRationale(present = false, value = "")
     }.
 
 @pure
@@ -261,7 +261,7 @@ fallback_rationale(value: Allowance, category: String): String ->
         category == "unsafe-boundary"
             and String.ends_with(value.path, "pure_native/direct_backend.rs") -> "The admitted native image exposes symbol addresses that this backend validates before invoking as typed entry points.";
         category == "compatibility" and String.contains(value.path, "/lsp/") -> "Pinned lsp-types 0.94 still requires the deprecated DocumentSymbol field while callers use its replacement tags field.";
-        true -> default_rationale(category)
+        _ -> default_rationale(category)
     }.
 
 @pure
@@ -269,7 +269,7 @@ rationale(value: Allowance, category: String): String ->
     let inline = inline_rationale(value.source_line);
     if {
         inline.present -> inline.value;
-        true -> fallback_rationale(value, category)
+        _ -> fallback_rationale(value, category)
     }.
 
 @pure
@@ -340,7 +340,7 @@ parse_rows(
             let row = parse_row(String.split(line, "\t"), number);
             if {
                 row.valid -> parse_rows(rest, number + 1, [row | rows], diagnostics);
-                true -> parse_rows(
+                _ -> parse_rows(
                     rest,
                     number + 1,
                     rows,
@@ -355,7 +355,7 @@ parse_registry(source: String): Registry ->
         [first | rest] ->
             if {
                 first == header() -> parse_rows(rest, 2, List[RegistryRow](), List[String]());
-                true -> Registry(
+                _ -> Registry(
                     valid_header = false,
                     rows = List[RegistryRow](),
                     diagnostics = List[String](),
@@ -398,7 +398,7 @@ validate_rows(
             let d1 =
                 if {
                     contains_exact(current_key, seen) -> [String.concat(["duplicate allowance row ", row.path, ":", Int.to_string(row.line), ":", row.lints]) | diagnostics];
-                    true -> diagnostics
+                    _ -> diagnostics
                 };
             let d2 =
                 if {
@@ -422,7 +422,7 @@ validate_rows(
         selected.expires,
     ],
 ) | d1];
-                    true -> d1
+                    _ -> d1
                 };
             let d3 =
                 if {
@@ -434,7 +434,7 @@ validate_rows(
         ": allowance needs a concrete non-placeholder rationale",
     ],
 ) | d2];
-                    true -> d2
+                    _ -> d2
                 };
             validate_rows(rest, [current_key | seen], d3)
     }.
@@ -451,7 +451,7 @@ unclassified(
             let next =
                 if {
                     contains_key(rows, allowance_key(value)) -> diagnostics;
-                    true -> [String.concat(
+                    _ -> [String.concat(
     [value.path, ":", Int.to_string(value.line), ": unclassified allowance `", value.lints, "`"],
 ) | diagnostics]
                 };
@@ -466,7 +466,7 @@ stale(rows: List[RegistryRow], values: List[Allowance], diagnostics: List[String
             let next =
                 if {
                     contains_allowance(values, row_key(row)) -> diagnostics;
-                    true -> [String.concat(
+                    _ -> [String.concat(
     [row.path, ":", Int.to_string(row.line), ": stale allowance registry row `", row.lints, "`"],
 ) | diagnostics]
                 };
@@ -487,7 +487,7 @@ selected_rows(
                 paths,
                 if {
                     contains_exact(row.path, paths) -> [row | output];
-                    true -> output
+                    _ -> output
                 },
             )
     }.
@@ -555,7 +555,7 @@ check_loaded(root: String, loaded: AllowanceLoad, changed_paths: Option[List[Str
     if {
         not loaded.valid -> let _printed = eprintln(String.concat(["[rust-lint-allowances] failure: ", loaded.message]));
         false;
-        true -> case File.read_text(registry_path(root)) {
+        _ -> case File.read_text(registry_path(root)) {
             Err(_reason) ->
                 let _printed = eprintln("[rust-lint-allowances] failure: missing lint allowance registry");
                 false;
@@ -569,7 +569,7 @@ check_loaded(root: String, loaded: AllowanceLoad, changed_paths: Option[List[Str
                             ),
                         );
                     false;
-                    true -> let diagnostics =
+                    _ -> let diagnostics =
                         case changed_paths {
                             None -> validate(loaded.allowances, registry);
                             Some(paths) -> validate_changed(loaded.allowances, registry, paths)
@@ -586,7 +586,7 @@ check_loaded(root: String, loaded: AllowanceLoad, changed_paths: Option[List[Str
                                 ),
                             );
                         true;
-                        true -> let _printed = eprintln("[rust-lint-allowances] failures:");
+                        _ -> let _printed = eprintln("[rust-lint-allowances] failures:");
                         print_diagnostics(diagnostics)
                     }
                 }
@@ -598,7 +598,7 @@ pub check(root: String): Bool ->
     if {
         not discovery.valid -> let _printed = eprintln(String.concat(["[rust-lint-allowances] failure: ", discovery.message]));
         false;
-        true -> check_loaded(root, all_allowances(root, discovery), None)
+        _ -> check_loaded(root, all_allowances(root, discovery), None)
     }.
 
 pub check_changed(root: String, paths: List[String]): Bool ->
@@ -618,7 +618,7 @@ rust_paths(paths: List[String]): List[String] ->
         [path | rest] ->
             if {
                 path.ends_with(".rs") -> [path | rust_paths(rest)];
-                true -> rust_paths(rest)
+                _ -> rust_paths(rest)
             }
     }.
 
@@ -634,7 +634,7 @@ pub check_changed_revisions(root: String, base: String, head: String): Bool ->
         not discovery.valid -> let _printed = eprintln(String.concat(["[rust-lint-allowances] failure: ", discovery.message]));
         false;
         registry_changed(discovery.paths) -> check(root);
-        true -> check_changed(root, rust_paths(discovery.paths))
+        _ -> check_changed(root, rust_paths(discovery.paths))
     }.
 
 write_registry(path: String, rendered: String, count: Int): Bool ->
@@ -657,11 +657,11 @@ record_loaded(root: String): Bool ->
     if {
         not discovery.valid -> let _printed = eprintln(String.concat(["[rust-lint-allowances] failure: ", discovery.message]));
         false;
-        true -> let loaded = all_allowances(root, discovery);
+        _ -> let loaded = all_allowances(root, discovery);
         if {
             not loaded.valid -> let _printed = eprintln(String.concat(["[rust-lint-allowances] failure: ", loaded.message]));
             false;
-            true -> let path = registry_path(root);
+            _ -> let path = registry_path(root);
             let rendered = render_registry(loaded.allowances);
             let count = List.length(loaded.allowances);
             write_registry(path, rendered, count)
@@ -682,7 +682,7 @@ pub record_new(root: String): Bool ->
                 ),
             );
         false;
-        true -> record_loaded(root)
+        _ -> record_loaded(root)
     }.
 
 pub replace_reviewed(root: String): Bool ->
@@ -824,6 +824,6 @@ pub self_test(): Bool ->
                 "error[rust_quality.lint_allowances.self_test.inline_rationale]: reviewed inline rationale was not preserved",
             );
         false;
-        true -> let _printed = println("Rust lint-allowance self-test passed");
+        _ -> let _printed = println("Rust lint-allowance self-test passed");
         true
     }.

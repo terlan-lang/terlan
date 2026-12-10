@@ -32,5 +32,5 @@ lower_layouts(values: List[VariantLayout]): List[IrVariantLayout] ->
 pub lower(source: VariantLayoutPlan): Option[List[IrVariantLayout]] ->
     if {
         source.valid and source.diagnostics == [] -> Some(lower_layouts(source.layouts));
-        true -> None
+        _ -> None
     }.

@@ -9,7 +9,7 @@ pub ordinary_test_is_separate(): Bool -> true.
 benchmark_sum(value: Int, total: Int): Int ->
     if {
         value == 0 -> total;
-        true -> benchmark_sum(value - 1, total + value)
+        _ -> benchmark_sum(value - 1, total + value)
     }.
 
 @benchmark

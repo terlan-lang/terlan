@@ -95,7 +95,7 @@ import_after_selected(
 ): List[String] ->
     if {
         value.local_name == "" -> append(imported_interface_types(value, interfaces), import_types(rest, interfaces, owner));
-        true -> import_types(rest, interfaces, owner)
+        _ -> import_types(rest, interfaces, owner)
     }.
 
 @pure
@@ -107,7 +107,7 @@ import_after_owner(
 ): List[String] ->
     if {
         value.local_name != "" and value.is_type -> [value.local_name | import_types(rest, interfaces, owner)];
-        true -> import_after_selected(value, rest, interfaces, owner)
+        _ -> import_after_selected(value, rest, interfaces, owner)
     }.
 
 @pure
@@ -119,7 +119,7 @@ import_head(
 ): List[String] ->
     if {
         value.owner_module != owner -> import_types(rest, interfaces, owner);
-        true -> import_after_owner(value, rest, interfaces, owner)
+        _ -> import_after_owner(value, rest, interfaces, owner)
     }.
 
 @pure

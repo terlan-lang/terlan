@@ -50,10 +50,10 @@ restore(root: String, category: String, key: String, suffix: String, output: Str
     let cached = cache_path(root, category, key, suffix);
     if {
         key == "" or not File.exists(cached) -> false;
-        true -> let _removed =
+        _ -> let _removed =
             if {
                 File.exists(output) -> File.delete(output);
-                true -> Ok(Unit)
+                _ -> Ok(Unit)
             };
         case File.copy(cached, output) {
             Err(_reason) -> false;
@@ -68,7 +68,7 @@ publish(root: String, category: String, key: String, suffix: String, input: Stri
     if {
         key == "" or not File.exists(input) -> false;
         File.exists(cached) -> same_file(input, cached);
-        true -> case File.copy(input, cached) {
+        _ -> case File.copy(input, cached) {
             Ok(_unit) -> true;
             Err(_reason) -> File.exists(cached) and same_file(input, cached)
         }

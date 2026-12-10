@@ -50,7 +50,7 @@ normalize_os(raw: String): Option[String] ->
         value == "linux" -> Some("linux");
         value == "darwin" or value == "macos" or value == "mac" -> Some("macos");
         value == "windows" or value == "win32" or value == "mingw" or value == "msys" -> Some("windows");
-        true -> None
+        _ -> None
     }.
 
 normalize_arch(raw: String): Option[String] ->
@@ -58,7 +58,7 @@ normalize_arch(raw: String): Option[String] ->
     if {
         value == "x86_64" or value == "amd64" -> Some("x86_64");
         value == "aarch64" or value == "arm64" -> Some("aarch64");
-        true -> None
+        _ -> None
     }.
 
 /**
@@ -73,12 +73,12 @@ pub detect(): Option[ReleasePlatform] ->
             let suffix =
                 if {
                     os == "windows" -> ".zip";
-                    true -> ".tar.gz"
+                    _ -> ".tar.gz"
                 };
             let prefix =
                 if {
                     os == "windows" -> "terlc-windows-";
-                    true -> String.append("terlc-", String.append(os, "-"))
+                    _ -> String.append("terlc-", String.append(os, "-"))
                 };
             Some(
                 ReleasePlatform(
@@ -87,11 +87,11 @@ pub detect(): Option[ReleasePlatform] ->
                     artifact_name = String.append(prefix, String.append(arch, suffix)),
                     compiler_binary_name = if {
                         os == "windows" -> "terlc.exe";
-                        true -> "terlc"
+                        _ -> "terlc"
                     },
                     lsp_binary_name = if {
                         os == "windows" -> "terlan-lsp.exe";
-                        true -> "terlan-lsp"
+                        _ -> "terlan-lsp"
                     },
                 ),
             );
@@ -101,7 +101,7 @@ pub detect(): Option[ReleasePlatform] ->
 pub child(parent: String, name: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, name);
-        true -> String.append(parent, String.append("/", name))
+        _ -> String.append(parent, String.append("/", name))
     }.
 
 safe_payload_path(root: String, relative: String): Option[String] ->
@@ -109,11 +109,11 @@ safe_payload_path(root: String, relative: String): Option[String] ->
         {Ok(root_path), Ok(relative_path)} ->
             if {
                 relative_path.is_absolute() -> None;
-                true -> case root_path.join(relative) {
+                _ -> case root_path.join(relative) {
                     Ok(joined) ->
                         if {
                             joined.normalize().starts_with(root_path.normalize()) -> Some(joined.normalize().to_string());
-                            true -> None
+                            _ -> None
                         };
                     Err(_reason) -> None
                 }

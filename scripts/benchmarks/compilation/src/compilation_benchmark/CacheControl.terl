@@ -16,7 +16,7 @@ pub prepare(cache: String, retain: Bool): Option[Int] ->
     let directory = String.append(cache, "/native-aot");
     if {
         retain or not exists(directory) -> Some(0);
-        true -> case entries(directory) {
+        _ -> case entries(directory) {
             Ok(paths) -> remove_indices(paths, String.append(directory, "/core-reuse-"), 0);
             Err(_) -> None
         }
@@ -31,6 +31,6 @@ remove_indices(paths: List[String], prefix: String, removed: Int): Option[Int] -
                     Ok(_) -> remove_indices(rest, prefix, removed + 1);
                     Err(_) -> None
                 };
-                true -> remove_indices(rest, prefix, removed)
+                _ -> remove_indices(rest, prefix, removed)
             }
     }.

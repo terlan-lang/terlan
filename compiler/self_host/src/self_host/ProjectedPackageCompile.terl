@@ -21,14 +21,14 @@ append[T](left: List[T], right: List[T]): List[T] ->
 artifact_json(frontend_valid: Bool, json: Option[String]): Option[String] ->
     if {
         frontend_valid -> json;
-        true -> None
+        _ -> None
     }.
 
 @pure
 compile_diagnostics(frontend_valid: Bool, diagnostics: List[String]): List[String] ->
     if {
         frontend_valid -> diagnostics;
-        true -> ["projected-frontend-invalid" | diagnostics]
+        _ -> ["projected-frontend-invalid" | diagnostics]
     }.
 
 compile_modules(
@@ -78,7 +78,7 @@ artifact_diagnostics(values: List[ProjectedPackageArtifact]): List[String] ->
 program_diagnostics(valid: Bool): List[String] ->
     if {
         valid -> List[String]();
-        true -> ["package-import-resolution-failed"]
+        _ -> ["package-import-resolution-failed"]
     }.
 
 /**

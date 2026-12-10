@@ -71,7 +71,7 @@ find(rows: Json, kind: String, name: String, index: Int, count: Int): Result[Jso
 };
 if {
     text(row, "kind") == kind and text(row, "name") == name -> Ok(row);
-    true -> find(rows, kind, name, index + 1, count)
+    _ -> find(rows, kind, name, index + 1, count)
 }).
 
 selected(store: String, snapshot: Json, kind: String, name: String): Result[Json, Bool] ->

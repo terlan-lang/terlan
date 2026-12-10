@@ -73,9 +73,9 @@ find(
 if {
     text(row, "kind") == kind and text(row, "name") == name -> if {
         occurrence == 0 -> Ok(row);
-        true -> find(rows, kind, name, occurrence - 1, index + 1, count)
+        _ -> find(rows, kind, name, occurrence - 1, index + 1, count)
     };
-    true -> find(rows, kind, name, occurrence, index + 1, count)
+    _ -> find(rows, kind, name, occurrence, index + 1, count)
 }).
 
 selected(context: Fixture, kind: String, name: String, occurrence: Int): Result[Json, Bool] ->
@@ -204,7 +204,7 @@ pages(
     };
     if {
         next.is_null() -> Ok(collected + count);
-        true -> pages(context, entity, next, remaining - 1, collected + count)
+        _ -> pages(context, entity, next, remaining - 1, collected + count)
     }.
 
 repeated_source(): String ->
@@ -417,20 +417,20 @@ pattern_selected(context: Fixture, fragment: String, index: Int, count: Int): Re
 };
 if {
     text(row, "kind") == "pattern" and text(row, "name").contains(fragment) -> Ok(row);
-    true -> pattern_selected(context, fragment, index + 1, count)
+    _ -> pattern_selected(context, fragment, index + 1, count)
 }).
 
 check_pattern_rows(context: Fixture, index: Int, count: Int, observed: Int): Bool ->
     if {
         index == count -> observed == 5;
-        true -> when {
+        _ -> when {
             Ok(row) <- context.entities.at(index)
         } else {
             _ -> false
         };
         if {
             text(row, "kind") != "pattern" -> check_pattern_rows(context, index + 1, count, observed);
-            true -> when {
+            _ -> when {
                 Ok(declaration) <- run(context, row, "declaration", 16_384, 100_000, Json.null());
                 Ok(value) <- first_value(declaration);
                 Ok(payload) <- value.get("payload");
@@ -727,7 +727,7 @@ coverage_value(rows: Json, subject: String, index: Int, count: Int): Result[Json
     };
     if {
         text(value, "subject_kind") == subject -> Ok(value);
-        true -> coverage_value(rows, subject, index + 1, count)
+        _ -> coverage_value(rows, subject, index + 1, count)
     }.
 
 coverage_observation(result: Json, subject: String): Result[Json, Bool] ->

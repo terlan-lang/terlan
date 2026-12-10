@@ -83,14 +83,14 @@ prefix_text(
 ): String ->
     if {
         found -> value.text;
-        true -> opening.text
+        _ -> opening.text
     }.
 
 @pure
 prefix_start(found: Bool, value: ProjectedCanonicalToken, opening: ProjectedCanonicalToken): Int ->
     if {
         found -> value.start_byte;
-        true -> opening.start_byte
+        _ -> opening.start_byte
     }.
 
 @pure
@@ -112,42 +112,42 @@ token_nodes(values: List[ProjectedCanonicalToken]): List[ProjectedExpressionNode
 close_parens(text: String, current: Int): Int ->
     if {
         text == ")" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_parens(text: String, current: Int): Int ->
     if {
         text == "(" -> current + 1;
-        true -> close_parens(text, current)
+        _ -> close_parens(text, current)
     }.
 
 @pure
 close_brackets(text: String, current: Int): Int ->
     if {
         text == "]" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_brackets(text: String, current: Int): Int ->
     if {
         text == "[" -> current + 1;
-        true -> close_brackets(text, current)
+        _ -> close_brackets(text, current)
     }.
 
 @pure
 close_braces(text: String, current: Int): Int ->
     if {
         text == "}" -> current - 1;
-        true -> current
+        _ -> current
     }.
 
 @pure
 next_braces(text: String, current: Int): Int ->
     if {
         text == "{" -> current + 1;
-        true -> close_braces(text, current)
+        _ -> close_braces(text, current)
     }.
 
 @pure
@@ -198,14 +198,14 @@ split(values: List[ProjectedCanonicalToken], delimiter: String): TokenSplit ->
 close_group_depth(text: String, depth: Int): Int ->
     if {
         text == ")" or text == "]" or text == "}" -> depth - 1;
-        true -> depth
+        _ -> depth
     }.
 
 @pure
 next_group_depth(text: String, depth: Int): Int ->
     if {
         text == "(" or text == "[" or text == "{" -> depth + 1;
-        true -> close_group_depth(text, depth)
+        _ -> close_group_depth(text, depth)
     }.
 
 @pure
@@ -242,14 +242,14 @@ group_at(
 non_paren_close(text: String): String ->
     if {
         text == "[" -> "]";
-        true -> "}"
+        _ -> "}"
     }.
 
 @pure
 group_close(text: String): String ->
     if {
         text == "(" -> ")";
-        true -> non_paren_close(text)
+        _ -> non_paren_close(text)
     }.
 
 @pure
@@ -275,7 +275,7 @@ continue_pattern_sequence(
 ): ProjectedExpressionResult ->
     if {
         comma.found -> pattern_sequence(comma.right, [value | output]);
-        true -> finish_pattern_sequence(current, value, output)
+        _ -> finish_pattern_sequence(current, value, output)
     }.
 
 @pure
@@ -307,7 +307,7 @@ pattern_sequence(
         values == [] -> let ordered = reverse(output);
         let sequence = node("patterns", "", 0, 0, ordered);
         ProjectedExpressionResult(true, Some(sequence), List[ProjectedCanonicalToken](), "");
-        true -> nonempty_pattern_sequence(values, output)
+        _ -> nonempty_pattern_sequence(values, output)
     }.
 
 @pure
@@ -329,7 +329,7 @@ continue_keyed_pattern(
 ): ProjectedExpressionResult ->
     if {
         comma.found -> keyed_pattern_sequence(comma.right, [field_node | output]);
-        true -> finish_keyed_pattern(parsed, field_node, output)
+        _ -> finish_keyed_pattern(parsed, field_node, output)
     }.
 
 @pure
@@ -376,7 +376,7 @@ keyed_field(
 ): ProjectedExpressionResult ->
     if {
         not field.found -> ProjectedExpressionResult(false, None, comma.right, "keyed pattern field is missing :");
-        true -> keyed_name(field.left, parse(field.right), comma, output)
+        _ -> keyed_name(field.left, parse(field.right), comma, output)
     }.
 
 @pure
@@ -396,7 +396,7 @@ keyed_pattern_sequence(
         values == [] -> let ordered = reverse(output);
         let fields_node = node("keyed-pattern-fields", "", 0, 0, ordered);
         ProjectedExpressionResult(true, Some(fields_node), List[ProjectedCanonicalToken](), "");
-        true -> nonempty_keyed_pattern(values, output)
+        _ -> nonempty_keyed_pattern(values, output)
     }.
 
 @pure
@@ -454,28 +454,28 @@ group_elements(
 ): ProjectedExpressionResult ->
     if {
         opening.text == "{" and colon.found -> keyed_pattern_sequence(values, List[ProjectedExpressionNode]());
-        true -> pattern_sequence(values, List[ProjectedExpressionNode]())
+        _ -> pattern_sequence(values, List[ProjectedExpressionNode]())
     }.
 
 @pure
 non_struct_kind(opening: ProjectedCanonicalToken, colon: TokenSplit): String ->
     if {
         opening.text == "[" -> "list-pattern";
-        true -> container_kind(opening, colon)
+        _ -> container_kind(opening, colon)
     }.
 
 @pure
 container_kind(opening: ProjectedCanonicalToken, colon: TokenSplit): String ->
     if {
         opening.text == "{" and colon.found -> "keyed-container-pattern";
-        true -> "tuple-pattern"
+        _ -> "tuple-pattern"
     }.
 
 @pure
 group_kind(prefix_found: Bool, opening: ProjectedCanonicalToken, colon: TokenSplit): String ->
     if {
         prefix_found and opening.text == "{" -> "struct-pattern";
-        true -> prefixed_group_kind(prefix_found, opening, colon)
+        _ -> prefixed_group_kind(prefix_found, opening, colon)
     }.
 
 @pure
@@ -486,7 +486,7 @@ prefixed_group_kind(
 ): String ->
     if {
         prefix_found -> "constructor-pattern";
-        true -> non_struct_kind(opening, colon)
+        _ -> non_struct_kind(opening, colon)
     }.
 
 @pure
@@ -526,7 +526,7 @@ non_list_group(
 ): ProjectedExpressionResult ->
     if {
         opening.text == "{" and not prefix_found and not colon.found and not comma.found -> ProjectedExpressionResult(false, None, slice.rest, "keyed pattern field is missing :");
-        true -> regular_group(prefix_found, prefix, opening, close, slice, colon)
+        _ -> regular_group(prefix_found, prefix, opening, close, slice, colon)
     }.
 
 @pure
@@ -542,7 +542,7 @@ closed_group(
 ): ProjectedExpressionResult ->
     if {
         opening.text == "[" and pipe.found -> list_cons_pattern(opening, close, slice, pipe);
-        true -> non_list_group(prefix_found, prefix, opening, close, slice, colon, comma)
+        _ -> non_list_group(prefix_found, prefix, opening, close, slice, colon, comma)
     }.
 
 @pure
@@ -566,7 +566,7 @@ parse_grouped(
 literal_pattern_kind(value: ProjectedCanonicalToken): String ->
     if {
         value.terminal == "upper-ident" -> "constructor-pattern";
-        true -> "literal-pattern"
+        _ -> "literal-pattern"
     }.
 
 @pure
@@ -587,28 +587,28 @@ binding_keyword(text: String): Bool ->
 binding_pattern_kind(value: ProjectedCanonicalToken): String ->
     if {
         value.terminal == "var" or value.terminal == "atom" or binding_keyword(value.text) -> "binding-pattern";
-        true -> literal_pattern_kind(value)
+        _ -> literal_pattern_kind(value)
     }.
 
 @pure
 capture_pattern_kind(value: ProjectedCanonicalToken): String ->
     if {
         String.contains(value.text, "\${") -> "string-capture-pattern";
-        true -> binding_pattern_kind(value)
+        _ -> binding_pattern_kind(value)
     }.
 
 @pure
 wildcard_pattern_kind(value: ProjectedCanonicalToken): String ->
     if {
         value.text == "_" -> "wildcard-pattern";
-        true -> capture_pattern_kind(value)
+        _ -> capture_pattern_kind(value)
     }.
 
 @pure
 single_pattern_kind(value: ProjectedCanonicalToken): String ->
     if {
         value.terminal == "typed-lambda-pattern" -> "typed-pattern";
-        true -> wildcard_pattern_kind(value)
+        _ -> wildcard_pattern_kind(value)
     }.
 
 @pure
@@ -616,7 +616,7 @@ find_string_capture(value: String, index: Int): Int ->
     if {
         index + 1 >= value.byte_size() -> -1;
         value.utf8_byte_at(index) == 36 and value.utf8_byte_at(index + 1) == 123 -> index;
-        true -> find_string_capture(value, index + 1)
+        _ -> find_string_capture(value, index + 1)
     }.
 
 @pure
@@ -624,7 +624,7 @@ find_string_capture_close(value: String, index: Int): Int ->
     if {
         index >= value.byte_size() -> -1;
         value.utf8_byte_at(index) == 125 -> index;
-        true -> find_string_capture_close(value, index + 1)
+        _ -> find_string_capture_close(value, index + 1)
     }.
 
 struct StringPatternSegments {
@@ -684,7 +684,7 @@ string_segments_tail(
 ): StringPatternSegments ->
     if {
         cursor >= body.byte_size() -> StringPatternSegments(true, reverse(output), "");
-        true -> StringPatternSegments(
+        _ -> StringPatternSegments(
             true,
             reverse([string_literal_segment(body, cursor, body.byte_size(), source_start) | output]),
             "",
@@ -713,7 +713,7 @@ string_segments_closed_capture(
             "adjacent string captures require a literal separator",
         );
         opening == cursor -> string_segments_at(body, closing + 1, source_start, [capture | output]);
-        true -> string_segments_at(
+        _ -> string_segments_at(
             body,
             closing + 1,
             source_start,
@@ -736,7 +736,7 @@ string_segments_capture(
             List[ProjectedExpressionNode](),
             "string capture pattern is unterminated",
         );
-        true -> string_segments_closed_capture(body, cursor, opening, closing, source_start, output)
+        _ -> string_segments_closed_capture(body, cursor, opening, closing, source_start, output)
     }.
 
 @pure
@@ -749,7 +749,7 @@ string_segments_at(
     let opening = find_string_capture(body, cursor);
     if {
         opening < 0 -> string_segments_tail(body, cursor, source_start, output);
-        true -> string_segments_capture(
+        _ -> string_segments_capture(
             body,
             cursor,
             opening,
@@ -779,7 +779,7 @@ string_pattern_result(
             List[ProjectedCanonicalToken](),
             "",
         );
-        true -> ProjectedExpressionResult(false, None, List[ProjectedCanonicalToken](), parsed.message)
+        _ -> ProjectedExpressionResult(false, None, List[ProjectedCanonicalToken](), parsed.message)
     }.
 
 @pure
@@ -793,7 +793,7 @@ string_pattern(value: ProjectedCanonicalToken): ProjectedExpressionResult ->
             List[ProjectedCanonicalToken](),
             "string capture pattern must be quoted",
         );
-        true -> let body = value.text.utf8_slice(1, size - 2);
+        _ -> let body = value.text.utf8_slice(1, size - 2);
         string_pattern_result(
             value,
             string_segments_at(body, 0, value.start_byte + 1, List[ProjectedExpressionNode]()),
@@ -805,7 +805,7 @@ single_pattern(value: ProjectedCanonicalToken): ProjectedExpressionResult ->
     let kind = single_pattern_kind(value);
     if {
         kind == "string-capture-pattern" -> string_pattern(value);
-        true -> let value_node =
+        _ -> let value_node =
             node(
                 kind,
                 value.text,
@@ -820,7 +820,7 @@ single_pattern(value: ProjectedCanonicalToken): ProjectedExpressionResult ->
 trailing_pattern_message(parsed: ProjectedExpressionResult): String ->
     if {
         parsed.rest == [] -> parsed.message;
-        true -> "constructor pattern contains trailing tokens"
+        _ -> "constructor pattern contains trailing tokens"
     }.
 
 @pure
@@ -847,7 +847,7 @@ multi_pattern_rest(
 ): ProjectedExpressionResult ->
     if {
         opening.text == "(" or opening.text == "{" -> prefixed_pattern(first, opening, tail);
-        true -> opening_pattern(values, first, rest)
+        _ -> opening_pattern(values, first, rest)
     }.
 
 @pure
@@ -869,7 +869,7 @@ opening_pattern(
 ): ProjectedExpressionResult ->
     if {
         opening.text == "(" or opening.text == "[" or opening.text == "{" -> parse_grouped(false, opening, opening, rest);
-        true -> plain_pattern(values)
+        _ -> plain_pattern(values)
     }.
 
 @pure

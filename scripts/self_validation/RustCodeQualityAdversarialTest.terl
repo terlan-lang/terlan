@@ -39,7 +39,7 @@ locked_check_fixture(root: String): Bool ->
     let target = child(root, "locked-target");
     if {
         not write_binary_crate(crate, "fn main() {}\n") -> false;
-        true -> case Process.run(
+        _ -> case Process.run(
             Process.with_working_directory(
                 Process.with_arguments(Process.command("cargo"), ["generate-lockfile", "--offline"]),
                 crate,
@@ -48,7 +48,7 @@ locked_check_fixture(root: String): Bool ->
             Ok(generated) ->
                 if {
                     generated.status != 0 -> false;
-                    true -> locked_dependency_fixture(crate, target)
+                    _ -> locked_dependency_fixture(crate, target)
                 };
             _ -> false
         }
@@ -94,7 +94,7 @@ clippy_fixture(root: String): Bool ->
     let target = child(root, "clippy-target");
     if {
         not write_binary_crate(crate, "fn main() { let _same = 1 == 1; }\n") -> false;
-        true -> let request =
+        _ -> let request =
             Process.with_environment(
                 Process.with_working_directory(
                     Process.with_arguments(

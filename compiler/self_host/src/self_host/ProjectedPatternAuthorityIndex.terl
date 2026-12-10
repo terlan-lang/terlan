@@ -25,7 +25,7 @@ generic_open_at(value: String, index: Int): Int ->
     if {
         index == value.byte_size() -> -1;
         value.utf8_byte_at(index) == 91 -> index;
-        true -> generic_open_at(value, index + 1)
+        _ -> generic_open_at(value, index + 1)
     }.
 
 generic_arguments(value: String): List[String] ->
@@ -33,7 +33,7 @@ generic_arguments(value: String): List[String] ->
     let opening = generic_open_at(text, 0);
     if {
         opening < 0 or not String.ends_with(text, "]") -> List[String]();
-        true -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
+        _ -> Delimited.split_top_level(text.utf8_slice(opening + 1, text.byte_size() - opening - 2), 44)
     }.
 
 pub cached_generic_arguments(value: String, catalog: PatternAuthorityIndex): List[String] ->
@@ -49,7 +49,7 @@ list_element_type(value: String): Option[String] ->
     let opening = Delimited.top_level_byte(value, 91);
     if {
         type_base(value) != "List" or opening < 0 or not String.ends_with(value, "]") -> None;
-        true -> Some(String.trim(value.utf8_slice(opening + 1, value.byte_size() - opening - 2)))
+        _ -> Some(String.trim(value.utf8_slice(opening + 1, value.byte_size() - opening - 2)))
     }.
 
 pub cached_list_element_type(value: String, catalog: PatternAuthorityIndex): Option[String] ->
@@ -68,7 +68,7 @@ tuple_element_types(value: String): Option[List[String]] ->
         size < 2 -> None;
         text.utf8_byte_at(0) == 40 and text.utf8_byte_at(size - 1) == 41
             or text.utf8_byte_at(0) == 123 and text.utf8_byte_at(size - 1) == 125 -> Some(Delimited.split_top_level(text.utf8_slice(1, size - 2), 44));
-        true -> None
+        _ -> None
     }.
 
 pub cached_tuple_element_types(value: String, catalog: PatternAuthorityIndex): Option[List[String]] ->
@@ -148,7 +148,7 @@ find_matching_constructor(
         [value | rest] ->
             if {
                 constructor_owner_matches(value, subject_type, catalog) -> Some(value);
-                true -> find_matching_constructor(subject_type, rest, catalog)
+                _ -> find_matching_constructor(subject_type, rest, catalog)
             }
     }.
 
@@ -184,6 +184,6 @@ pub record_field_type(name: String, values: List[ExportedStructField]): Option[S
         [value | rest] ->
             if {
                 value.name == name -> value.type_name;
-                true -> record_field_type(name, rest)
+                _ -> record_field_type(name, rest)
             }
     }.

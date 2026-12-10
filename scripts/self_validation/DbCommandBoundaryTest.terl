@@ -28,7 +28,7 @@ repository_files_hold(files: List[std.io.File.TextFile], readme_found: Bool): Bo
                 String.ends_with(path, "/psql.rs") -> false;
                 String.ends_with(path, ".rs") and not String.ends_with(path, "_test.rs") -> source_uses_vm_worker(String.split(contents, "\n"))
                     and repository_files_hold(rest, readme_found);
-                true -> repository_files_hold(rest, readme_found)
+                _ -> repository_files_hold(rest, readme_found)
             }
     }.
 
@@ -95,5 +95,5 @@ pub policy_rejects_compatibility_adapter_calls(): Bool ->
 pub main(): Unit ->
     if {
         repository_boundary_holds(".") -> println("DB command maintained adapter boundary OK");
-        true -> println("db-command-check failed")
+        _ -> println("db-command-check failed")
     }.

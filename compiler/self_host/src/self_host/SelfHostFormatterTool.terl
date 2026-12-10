@@ -53,6 +53,6 @@ pub write(
                     marker_path,
                     result.source,
                 );
-                true -> write_failure(diagnostics_path, marker_path, result.message)
+                _ -> write_failure(diagnostics_path, marker_path, result.message)
             }
     }.

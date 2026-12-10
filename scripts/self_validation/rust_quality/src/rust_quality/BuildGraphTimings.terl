@@ -67,7 +67,7 @@ join_arguments(values: List[String], output: String): String ->
             let next =
                 if {
                     output == "" -> value;
-                    true -> String.concat([output, " ", value])
+                    _ -> String.concat([output, " ", value])
                 };
             join_arguments(rest, next)
     }.
@@ -180,7 +180,7 @@ execute_and_restore(root: String, scenario: Scenario, accessed: Int, modified: I
                                 ],
                             ),
                         );
-                        true -> Measurement(
+                        _ -> Measurement(
                             valid = true,
                             message = "",
                             scenario = scenario.name,
@@ -188,7 +188,7 @@ execute_and_restore(root: String, scenario: Scenario, accessed: Int, modified: I
                             edited = scenario.edited,
                             edit_mode = if {
                                 scenario.touch -> "mtime-only";
-                                true -> "clean-target"
+                                _ -> "clean-target"
                             },
                             wall_time_ms = elapsed,
                         )
@@ -208,7 +208,7 @@ run_scenario(root: String, scenario: Scenario): Measurement ->
                     original.accessed_unix_ns,
                     original.modified_unix_ns,
                 );
-                true -> case File.set_timestamps(
+                _ -> case File.set_timestamps(
                     edited,
                     original.accessed_unix_ns,
                     original.modified_unix_ns + 1_000_000_000,
@@ -232,7 +232,7 @@ run_scenarios(root: String, pending: List[Scenario], rows: List[Measurement]): M
             let row = run_scenario(root, scenario);
             if {
                 not row.valid -> Measurements(valid = false, message = row.message, rows = List[Measurement]());
-                true -> run_scenarios(root, rest, [row | rows])
+                _ -> run_scenarios(root, rest, [row | rows])
             }
     }.
 
@@ -258,7 +258,7 @@ remove_owned_target(root: String): Bool ->
                 Ok(entries) ->
                     if {
                         not contains_exact(entries, target) -> true;
-                        true -> case Directory.remove_all(target) {
+                        _ -> case Directory.remove_all(target) {
                             Ok(_removed) -> true;
                             Err(reason) ->
                                 let _printed = eprintln(reason.message);
@@ -318,17 +318,17 @@ print_rows(rows: List[Measurement]): Bool ->
 pub record(root: String): Bool ->
     if {
         not remove_owned_target(root) -> false;
-        true -> let measured = run_scenarios(root, scenarios(root), List[Measurement]());
+        _ -> let measured = run_scenarios(root, scenarios(root), List[Measurement]());
         if {
             not measured.valid -> let _cleaned = remove_owned_target(root);
             let _printed = eprintln(String.concat(["Rust build-graph timings failed: ", measured.message]));
             false;
-            true -> let rendered = render_report(root, measured.rows);
+            _ -> let rendered = render_report(root, measured.rows);
             if {
                 not rendered.valid -> let _cleaned = remove_owned_target(root);
                 let _printed = eprintln(String.concat(["Rust build-graph timings failed: ", rendered.message]));
                 false;
-                true -> case File.write_text(rendered.scenario, rendered.message) {
+                _ -> case File.write_text(rendered.scenario, rendered.message) {
                     Err(reason) ->
                         let _cleaned = remove_owned_target(root);
                         let _printed = eprintln(reason.message);

@@ -22,7 +22,7 @@ child(root: String, relative: String): String ->
     if {
         root == "." -> relative;
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 @pure
@@ -49,7 +49,7 @@ report_failure(message: String): Bool ->
 proof_output_holds(output: Output): Bool ->
     if {
         output.status == 0 -> true;
-        true -> report_failure(
+        _ -> report_failure(
             String.concat(
                 [
                     "Lean proof failed with status ",
@@ -66,7 +66,7 @@ proof_output_holds(output: Output): Bool ->
 proof_holds(root: String, proof_path: String): Bool ->
     if {
         not proof_path_is_safe(proof_path) -> false;
-        true -> case Process.run(proof_command(root, proof_path)) {
+        _ -> case Process.run(proof_command(root, proof_path)) {
             Ok(output) -> proof_output_holds(output);
             Err(reason) ->
                 report_failure(

@@ -31,7 +31,7 @@ identity_count(value: ActorCallableIdentity, values: List[ActorCallableIdentity]
         [] -> 0;
         [current | rest] -> if {
             same_identity(value, current) -> 1 + identity_count(value, rest);
-            true -> identity_count(value, rest)
+            _ -> identity_count(value, rest)
         }
     }.
 
@@ -41,7 +41,7 @@ effect_identity_count(value: ActorCallableIdentity, values: List[ActorCallableEf
         [] -> 0;
         [current | rest] -> if {
             same_identity(value, current.identity) -> 1 + effect_identity_count(value, rest);
-            true -> effect_identity_count(value, rest)
+            _ -> effect_identity_count(value, rest)
         }
     }.
 
@@ -51,7 +51,7 @@ profile_count(value: ActorCallableIdentity, profiles: List[ActorSuspensionProfil
         [] -> 0;
         [current | rest] -> if {
             profile_matches(value, current) -> 1 + profile_count(value, rest);
-            true -> profile_count(value, rest)
+            _ -> profile_count(value, rest)
         }
     }.
 
@@ -112,7 +112,7 @@ runtime_ownership_valid(profile: ActorSuspensionProfile, functions: List[IrFunct
                     None -> not profile.runtime_owned;
                     Some(_) -> profile.runtime_owned
                 };
-            true -> runtime_ownership_valid(profile, rest)
+            _ -> runtime_ownership_valid(profile, rest)
         }
     }.
 
@@ -150,5 +150,5 @@ pub authorize(
             Err("actor suspension profile is not authorized by callable effects");
         not runtime_ownerships_valid(profiles, functions) ->
             Err("actor suspension profile runtime ownership contradicts Core function provenance");
-        true -> Ok(profiles)
+        _ -> Ok(profiles)
     }.

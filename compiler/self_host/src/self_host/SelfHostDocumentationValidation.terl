@@ -21,7 +21,7 @@ link_parts(parts: List[String], first: Bool): List[String] ->
         [part | rest] ->
             if {
                 first -> link_parts(rest, false);
-                true -> case String.split(part, ")") {
+                _ -> case String.split(part, ")") {
                     [target | _tail] -> [target | link_parts(rest, false)];
                     _ -> link_parts(rest, false)
                 }
@@ -61,7 +61,7 @@ fence_lines(lines: List[String], open: Bool): List[Option[String]] ->
             if {
                 not String.starts_with(normalized, "```") -> fence_lines(rest, open);
                 open -> [None | fence_lines(rest, false)];
-                true -> [Some(opening_language(normalized)) | fence_lines(rest, true)]
+                _ -> [Some(opening_language(normalized)) | fence_lines(rest, true)]
             }
     }.
 
@@ -83,7 +83,7 @@ whitespace(character: String): Bool ->
 arity_result(commas: Int, content: Bool): Int ->
     if {
         content -> commas + 1;
-        true -> 0
+        _ -> 0
     }.
 
 callable_arity_at(
@@ -114,7 +114,7 @@ callable_arity_at(
                 character == ")" or character == "]" or character == "}" -> callable_arity_at(rest, true, depth - 1, commas, true, false, false, false);
                 character == "," and depth == 1 -> callable_arity_at(rest, true, depth, commas + 1, content, false, false, false);
                 whitespace(character) -> callable_arity_at(rest, true, depth, commas, content, false, false, false);
-                true -> callable_arity_at(rest, true, depth, commas, true, false, false, false)
+                _ -> callable_arity_at(rest, true, depth, commas, true, false, false, false)
             }
     }.
 
@@ -145,7 +145,7 @@ pub resolves_local_anchor(target: String, anchors: List[String]): Bool ->
         [anchor | remaining] ->
             if {
                 anchor == target -> true;
-                true -> resolves_local_anchor(target, remaining)
+                _ -> resolves_local_anchor(target, remaining)
             }
     }.
 
@@ -241,7 +241,7 @@ validate_items(items: List[DocumentationItem], anchors: List[String]): Result[Bo
 pub validate_module(documentation: DocumentationModule): Result[Bool, String] ->
     if {
         not documentation.valid -> Err(documentation.message);
-        true -> let anchors = [documentation.module_name | item_anchors(documentation.items)];
+        _ -> let anchors = [documentation.module_name | item_anchors(documentation.items)];
         case validate_document(documentation.module_docs, anchors) {
             Err(message) -> Err(message);
             Ok(_) -> validate_items(documentation.items, anchors)

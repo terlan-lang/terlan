@@ -33,7 +33,7 @@ count_key(entries: List[EnvironmentEntry], key: String): Int ->
         [entry | rest] ->
             if {
     entry.key == key -> 1;
-    true -> 0
+    _ -> 0
 } + count_key(rest, key)
     }.
 

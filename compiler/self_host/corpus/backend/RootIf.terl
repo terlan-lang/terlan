@@ -5,5 +5,5 @@ module self_host_probe.RootIf.
 pub choose(value: Bool): Int ->
     if {
         value -> 1;
-        true -> 2
+        _ -> 2
     }.

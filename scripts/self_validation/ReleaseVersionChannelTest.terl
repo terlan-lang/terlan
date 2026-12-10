@@ -51,7 +51,7 @@ child(root: String, relative: String): String ->
     if {
         root == "." -> relative;
         String.ends_with(root, "/") -> String.append(root, relative);
-        true -> String.append(root, String.append("/", relative))
+        _ -> String.append(root, String.append("/", relative))
     }.
 
 environment_or(name: String, fallback: String): String ->
@@ -115,7 +115,7 @@ workspace_version(root: String): Option[String] ->
 expected_channel(version: String): String ->
     if {
         String.contains(version, "-") -> "rc";
-        true -> "stable"
+        _ -> "stable"
     }.
 
 @pure
@@ -127,7 +127,7 @@ checked(path: String, field: String, observed: String, expected: String): Checke
         expected = expected,
         status = if {
             observed == expected -> "ok";
-            true -> "mismatch"
+            _ -> "mismatch"
         },
     ).
 
@@ -282,7 +282,7 @@ source_contains(root: String, relative: String, marker: String): Bool ->
 bool_text(value: Bool): String ->
     if {
         value -> "true";
-        true -> "false"
+        _ -> "false"
     }.
 
 collect_text_fields(
@@ -351,7 +351,7 @@ compiler_field(root: String, compiler: String, version: String): CheckedField ->
             Ok(output) ->
                 if {
                     output.status == 0 -> String.trim(output.stdout);
-                    true -> String.append(
+                    _ -> String.append(
                         "<error: status ",
                         String.append(Int.to_string(output.status), ">"),
                     )
@@ -369,11 +369,11 @@ compiler_display(root: String, compiler: String): String ->
     let prefix =
         if {
             root == "." -> "./";
-            true -> String.append(root, "/")
+            _ -> String.append(root, "/")
         };
     if {
         String.starts_with(compiler, prefix) -> String.replace(compiler, prefix, "");
-        true -> compiler
+        _ -> compiler
     }.
 
 fields_with_release_contract(
@@ -385,19 +385,19 @@ fields_with_release_contract(
     let channel_expected =
         if {
             config.channel == "dev" or config.channel == required -> config.channel;
-            true -> required
+            _ -> required
         };
     let channel_field = checked("<release>", "channel", config.channel, channel_expected);
     let with_channel = append_fields(fields, [channel_field | List[CheckedField]()]);
     let with_tag =
         if {
             config.tag == "" -> with_channel;
-            true -> let tag_field = checked("<release>", "tag", config.tag, String.append("v", version));
+            _ -> let tag_field = checked("<release>", "tag", config.tag, String.append("v", version));
             append_fields(with_channel, [tag_field | List[CheckedField]()])
         };
     if {
         config.compiler == "" -> with_tag;
-        true -> let binary_field = compiler_field(config.root, config.compiler, version);
+        _ -> let binary_field = compiler_field(config.root, config.compiler, version);
         append_fields(with_tag, [binary_field | List[CheckedField]()])
     }.
 
@@ -413,7 +413,7 @@ mismatch_count(fields: List[CheckedField]): Int ->
         [field | rest] ->
             if {
                 field.status == "ok" -> mismatch_count(rest);
-                true -> 1 + mismatch_count(rest)
+                _ -> 1 + mismatch_count(rest)
             }
     }.
 
@@ -440,7 +440,7 @@ checked_fields_json_into(
         [field | rest] ->
             if {
                 mismatches_only and field.status == "ok" -> checked_fields_json_into(rest, mismatches_only, values);
-                true -> let _push = values.push(checked_field_json(field));
+                _ -> let _push = values.push(checked_field_json(field));
                 checked_fields_json_into(rest, mismatches_only, values)
             }
     }.
@@ -496,7 +496,7 @@ report_json(fields: List[CheckedField], version: String, channel: String, tag: S
                 Json.string(
                     if {
                         channel == "dev" -> "not-published";
-                        true -> "candidate"
+                        _ -> "candidate"
                     },
                 ),
             );
@@ -508,7 +508,7 @@ report_json(fields: List[CheckedField], version: String, channel: String, tag: S
                 Json.string(
                     if {
                         ok -> "ok";
-                        true -> "failed"
+                        _ -> "failed"
                     },
                 ),
             );
@@ -519,7 +519,7 @@ report_json(fields: List[CheckedField], version: String, channel: String, tag: S
                 Json.string(
                     if {
                         tag == "" -> String.append("v", version);
-                        true -> tag
+                        _ -> tag
                     },
                 ),
             );
@@ -550,7 +550,7 @@ parent_directory_parts(parts: List[String], accumulated: String): String ->
         [_name] ->
             if {
                 accumulated == "" -> ".";
-                true -> accumulated
+                _ -> accumulated
             };
         [head | rest] ->
             parent_directory_parts(
@@ -559,7 +559,7 @@ parent_directory_parts(parts: List[String], accumulated: String): String ->
                     accumulated == "" and head == "" -> "/";
                     accumulated == "" -> head;
                     accumulated == "/" -> String.append("/", head);
-                    true -> String.append(accumulated, String.append("/", head))
+                    _ -> String.append(accumulated, String.append("/", head))
                 },
             )
     }.
@@ -571,7 +571,7 @@ print_mismatches(fields: List[CheckedField]): Unit ->
             let _printed =
                 if {
                     field.status == "ok" -> Unit;
-                    true -> println(
+                    _ -> println(
                         String.append(
                             field.path,
                             String.append(
@@ -607,7 +607,7 @@ write_json_version(path: String, lockfile: Bool, version: String): Bool ->
 let nested_ok =
     if {
         not lockfile -> true;
-        true -> when {
+        _ -> when {
             Ok(packages) <- value.get("packages");
             Ok(package) <- packages.get("")
         } else {
@@ -617,7 +617,7 @@ let nested_ok =
     };
 if {
     not nested_ok -> false;
-    true -> when {
+    _ -> when {
         Ok(encoded) <- Json.stringify_pretty(value);
         Ok(Unit) <- write_text(path, String.append(encoded, "\n"))
     } else {
@@ -662,11 +662,11 @@ write_text_fields(root: String, specs: List[TextField]): Bool ->
                                     String.append(spec.replacement, "\n"),
                                 ),
                             );
-                            true -> ""
+                            _ -> ""
                         };
                     if {
                         updated == "" -> false;
-                        true -> case write_text(child(root, spec.path), updated) {
+                        _ -> case write_text(child(root, spec.path), updated) {
                             Ok(Unit) -> write_text_fields(root, rest);
                             Err(_reason) -> false
                         }
@@ -701,14 +701,14 @@ write_versions(root: String, version: String): Bool ->
                                 let json_ok = write_json_versions(root, version);
                                 if {
                                     not json_ok -> false;
-                                    true -> let specs = text_fields(version);
+                                    _ -> let specs = text_fields(version);
                                     write_text_fields(root, specs)
                                 };
                             Err(_reason) -> false
                         };
                     Err(_reason) -> false
                 };
-                true -> false
+                _ -> false
             };
         Err(_reason) -> false
     }.
@@ -722,13 +722,13 @@ write_json_versions(root: String, version: String): Bool ->
     let vscode_package = write_json_version(child(root, "editors/vscode/package.json"), false, version);
     if {
         not bindings or not vscode_package -> false;
-        true -> let tree_package = write_json_version(child(root, "tree-sitter-terlan/package.json"), false, version);
+        _ -> let tree_package = write_json_version(child(root, "tree-sitter-terlan/package.json"), false, version);
         if {
             not tree_package -> false;
-            true -> let vscode_lock = write_json_version(child(root, "editors/vscode/package-lock.json"), true, version);
+            _ -> let vscode_lock = write_json_version(child(root, "editors/vscode/package-lock.json"), true, version);
             if {
                 not vscode_lock -> false;
-                true -> write_json_version(
+                _ -> write_json_version(
                     child(root, "tree-sitter-terlan/package-lock.json"),
                     true,
                     version,
@@ -740,7 +740,7 @@ write_json_versions(root: String, version: String): Bool ->
 run(config: RunConfig): Bool ->
     if {
         config.write and config.requested_version == "" -> false;
-        true -> run_validated(config)
+        _ -> run_validated(config)
     }.
 
 run_validated(config: RunConfig): Bool ->
@@ -749,23 +749,23 @@ run_validated(config: RunConfig): Bool ->
             let requested =
                 if {
                     config.requested_version == "" -> canonical;
-                    true -> config.requested_version
+                    _ -> config.requested_version
                 };
             if {
                 String.starts_with(requested, "v") -> false;
                 requested != canonical and not config.write -> false;
                 config.channel != "dev" and config.channel != "rc" and config.channel != "stable" -> false;
-                true -> let write_ok =
+                _ -> let write_ok =
                     if {
                         config.write -> write_versions(config.root, requested);
-                        true -> true
+                        _ -> true
                     };
                 if {
                     not write_ok -> false;
-                    true -> let version =
+                    _ -> let version =
                         if {
                             config.write -> requested;
-                            true -> canonical
+                            _ -> canonical
                         };
                     let collected = collect_fields(config.root, version);
                     let fields = fields_with_release_contract(collected, config, version);
@@ -779,7 +779,7 @@ run_validated(config: RunConfig): Bool ->
                                     String.append(" (", String.append(config.channel, ").")),
                                 ),
                             );
-                            true -> mismatch_text(fields, "")
+                            _ -> mismatch_text(fields, "")
                         };
                     let _printed = println(diagnostic);
                     let report = report_json(fields, version, config.channel, config.tag);
@@ -797,7 +797,7 @@ mismatch_text(fields: List[CheckedField], accumulated: String): String ->
         [field | rest] ->
             if {
                 field.status == "ok" -> mismatch_text(rest, accumulated);
-                true -> let line =
+                _ -> let line =
                     String.append(
                         field.path,
                         String.append(
@@ -828,7 +828,7 @@ field_status(fields: List[CheckedField], path: String, name: String): String ->
         [field | rest] ->
             if {
                 field.path == path and field.field == name -> field.status;
-                true -> field_status(rest, path, name)
+                _ -> field_status(rest, path, name)
             }
     }.
 
@@ -874,7 +874,7 @@ stage_files(source_root: String, target_root: String, paths: List[String]): Bool
             let staged = stage_file(source_root, target_root, path);
             if {
                 staged -> stage_files(source_root, target_root, rest);
-                true -> let _printed = println(String.append("failed to stage release fixture path: ", path));
+                _ -> let _printed = println(String.append("failed to stage release fixture path: ", path));
                 false
             }
     }.
@@ -884,7 +884,7 @@ replace_fixture(root: String, relative: String, old: String, replacement: String
         Ok(source) ->
             if {
                 not String.contains(source, old) -> false;
-                true -> case write_text(child(root, relative), String.replace(source, old, replacement)) {
+                _ -> case write_text(child(root, relative), String.replace(source, old, replacement)) {
                     Ok(Unit) -> true;
                     Err(_reason) -> false
                 }
@@ -937,7 +937,7 @@ list_at_text_field(values: List[TextField], index: Int): TextField ->
         [head | rest] ->
             if {
                 index == 0 -> head;
-                true -> list_at_text_field(rest, index - 1)
+                _ -> list_at_text_field(rest, index - 1)
             };
         [] -> TextField(path = "", field = "", pattern = "", replacement = "")
     }.
@@ -966,12 +966,12 @@ pub write_mode_updates_supported_metadata(): Bool ->
             let written =
                 if {
                     staged -> write_versions(root, "0.0.8-test");
-                    true -> false
+                    _ -> false
                 };
             let updated =
                 if {
                     not written -> false;
-                    true -> updated_fixture_holds(root)
+                    _ -> updated_fixture_holds(root)
                 };
             let cleaned = remove_succeeds(root);
             written and updated and cleaned;

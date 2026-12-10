@@ -313,7 +313,7 @@ find_profile(
         [profile | rest] ->
             if {
                 !same_profile(target, profile) -> find_profile(target, rest, found);
-                true -> case found {
+                _ -> case found {
                     None -> find_profile(target, rest, Some(profile));
                     Some(_) -> Err("actor suspension profile is ambiguous")
                 }
@@ -336,10 +336,10 @@ pub suspension_profile(
             Some(profile) ->
                 if {
                     profile.arity != target.arity -> Err("call-value continuation profile has the wrong arity");
-                    true -> Ok(Some(profile))
+                    _ -> Ok(Some(profile))
                 }
         };
-        true -> case dynamic_profile {
+        _ -> case dynamic_profile {
             Some(_) -> Err("static call cannot use a dynamic continuation profile");
             None -> find_profile(target, profiles, None)
         }
@@ -362,7 +362,7 @@ pub suspending_fact(
         global_continuation_ordinal < 0 -> Err("global continuation ordinal must be non-negative");
         not profile_entries_valid(profile.entries) -> Err("actor suspension profile has invalid or duplicate entries");
         profile.arity != target.arity -> Err("actor suspension profile has the wrong arity");
-        true -> Ok(ActorSuspendingCallFact(native_call_index, global_continuation_ordinal, target, profile))
+        _ -> Ok(ActorSuspendingCallFact(native_call_index, global_continuation_ordinal, target, profile))
     }.
 
 @pure
@@ -388,7 +388,7 @@ identity_hex_valid(value: String, index: Int): Bool ->
     if {
         index == value.byte_size() -> true;
         not hex_byte(value.utf8_byte_at(index)) -> false;
-        true -> identity_hex_valid(value, index + 1)
+        _ -> identity_hex_valid(value, index + 1)
     }.
 
 @pure

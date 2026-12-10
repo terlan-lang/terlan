@@ -55,7 +55,7 @@ find(values: List[Node], name: String): Option[Node] ->
         [value | rest] ->
             if {
                 value.producer.name == name -> Some(value);
-                true -> find(rest, name)
+                _ -> find(rest, name)
             }
     }.
 
@@ -154,7 +154,7 @@ producer_for_path(nodes: List[Node], path: String): Option[String] ->
                 PreparationOwner.owns_output_path(value.producer, path)
                     or PreparationOwner.activity_path(value.producer) == path
                     or PreparationOwner.ledger_path(value.producer) == path -> Some(value.producer.name);
-                true -> producer_for_path(rest, path)
+                _ -> producer_for_path(rest, path)
             }
     }.
 
@@ -256,7 +256,7 @@ advance(
         warm -> let result = make_summary(true, completed, reused + 1, "");
         let _updated = rows.push(owner_row(owner, result, true));
         result;
-        true -> advance_owned(
+        _ -> advance_owned(
             root,
             path,
             candidate,
@@ -304,18 +304,18 @@ let accounted =
             if {
                 decision.valid and not decision.reused -> false;
                 decision.reused -> NativeCycle.clear(root, journal, cycle);
-                true -> NativeCycle.recover(root, journal, cycle, owner)
+                _ -> NativeCycle.recover(root, journal, cycle, owner)
             }
     };
 let executed_count =
     if {
         decision.valid and not decision.reused -> 1;
-        true -> 0
+        _ -> 0
     };
 let reused_count =
     if {
         decision.reused -> 1;
-        true -> 0
+        _ -> 0
     };
 let result =
     make_summary(
@@ -324,18 +324,18 @@ let result =
         reused + reused_count,
         if {
             accounted -> decision.message;
-            true -> "native cycle rejected replayed work or could not checkpoint it"
+            _ -> "native cycle rejected replayed work or could not checkpoint it"
         },
     );
 let _updated = rows.push(owner_row(owner, result, decision.reused));
 let outcome =
     if {
         result.valid -> "running";
-        true -> "failed"
+        _ -> "failed"
     };
 if {
     record(root, path, candidate, outcome, rows, result) -> result;
-    true -> make_summary(false, result.completed, result.reused, "cannot checkpoint preparation graph")
+    _ -> make_summary(false, result.completed, result.reused, "cannot checkpoint preparation graph")
 }).
 
 execute(
@@ -356,7 +356,7 @@ execute(
             if {
                 NativeCycle.complete(root, journal, cycle)
                     and record(root, path, candidate, "pass", rows, result) -> result;
-                true -> make_summary(false, completed, reused, "cannot seal preparation graph")
+                _ -> make_summary(false, completed, reused, "cannot seal preparation graph")
             };
         [value | rest] ->
             let owner =
@@ -367,7 +367,7 @@ execute(
             let result = advance(root, path, candidate, owner, rows, completed, reused, cycle, journal);
             if {
                 not result.valid -> result;
-                true -> execute(
+                _ -> execute(
                     root,
                     path,
                     candidate,
@@ -386,7 +386,7 @@ recover_cycle(root: String, journal: String, cycle: Json, nodes: List[Node]): Bo
     let owner = NativeCycle.active(cycle);
     if {
         owner == "" -> true;
-        true -> case find(nodes, owner) {
+        _ -> case find(nodes, owner) {
             Some(node) -> NativeCycle.recover(root, journal, cycle, node.producer);
             None -> false
         }

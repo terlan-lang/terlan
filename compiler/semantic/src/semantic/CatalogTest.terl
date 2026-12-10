@@ -65,7 +65,7 @@ find(rows: Json, kind: String, fragment: String, index: Int, count: Int): Result
 };
 if {
     text(row, "kind") == kind and text(row, "name").contains(fragment) -> Ok(row);
-    true -> find(rows, kind, fragment, index + 1, count)
+    _ -> find(rows, kind, fragment, index + 1, count)
 }).
 
 selected(catalog: Json, kind: String, fragment: String): Result[Json, Bool] ->
@@ -80,11 +80,11 @@ selected(catalog: Json, kind: String, fragment: String): Result[Json, Bool] ->
 count_kind(rows: Json, kind: String, index: Int, count: Int): Int ->
     if {
         index == count -> 0;
-        true -> case rows.at(index) {
+        _ -> case rows.at(index) {
             Ok(row) ->
                 if {
     text(row, "kind") == kind -> 1;
-    true -> 0
+    _ -> 0
 } + count_kind(rows, kind, index + 1, count);
             _ -> -1_000
         }

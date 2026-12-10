@@ -14,7 +14,7 @@ import std.io.File.
 status(value: Bool): String ->
     if {
         value -> "pass";
-        true -> "fail"
+        _ -> "fail"
     }.
 
 @pure
@@ -56,7 +56,7 @@ publish(decision: ProductionDecision, decision_output: String, complete_marker: 
         Ok(_unit) ->
             if {
                 decision.transferable -> write_completion(complete_marker);
-                true -> false
+                _ -> false
             }
     }.
 

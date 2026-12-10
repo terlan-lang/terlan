@@ -182,7 +182,7 @@ resolve_exported_symbol(
             reference,
             state,
         );
-        true -> resolved_item(owner, reference.module_name, name, reference, state)
+        _ -> resolved_item(owner, reference.module_name, name, reference, state)
     }.
 
 @pure
@@ -208,7 +208,7 @@ resolve_item(
 ): ResolutionState ->
     if {
         contains(state.imported_names, name) -> duplicate_item(owner, name, reference, state);
-        true -> resolve_export(
+        _ -> resolve_export(
             owner,
             name,
             find_symbol(interface#ModuleInterface.symbols, name),
@@ -274,7 +274,7 @@ resolve_namespace_interface(
             reference,
             state,
         );
-        true -> resolved_item(owner, module_name, name, reference, state)
+        _ -> resolved_item(owner, module_name, name, reference, state)
     }.
 
 @pure
@@ -303,7 +303,7 @@ resolve_namespace_item(
     let module_name = String.concat([reference.module_name, ".", name]);
     if {
         contains(state.imported_names, name) -> duplicate_item(owner, name, reference, state);
-        true -> resolve_namespace_export(
+        _ -> resolve_namespace_export(
             owner,
             module_name,
             name,
@@ -342,7 +342,7 @@ missing_module(
 ): ResolutionState ->
     if {
         reference.selective -> resolve_namespace_items(owner, reference, interfaces, reference.items, state);
-        true -> ResolutionState(
+        _ -> ResolutionState(
             valid = false,
             imported_names = state.imported_names,
             imports = state.imports,
@@ -365,7 +365,7 @@ found_module(
 ): ResolutionState ->
     if {
         reference.selective -> resolve_items(owner, reference, interface, reference.items, state);
-        true -> ResolutionState(
+        _ -> ResolutionState(
             valid = state.valid,
             imported_names = state.imported_names,
             imports = [ResolvedImport(owner, reference.module_name, "", reference.is_type, reference.span) | state.imports],
@@ -400,7 +400,7 @@ resolve_reference(
             imports = state.imports,
             diagnostics = [diagnostic(InvalidImportReference, owner, reference.module_name, reference.message, reference) | state.diagnostics],
         );
-        true -> resolve_interface(
+        _ -> resolve_interface(
             owner,
             reference,
             interfaces,

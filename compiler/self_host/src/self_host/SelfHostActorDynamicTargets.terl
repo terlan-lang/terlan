@@ -32,7 +32,7 @@ profile_for(
                 value.module_name != target.module_name
                     or value.callable_name != target.function_name
                     or value.arity != target.arity -> profile_for(target, rest, found);
-                true -> case found {
+                _ -> case found {
                     None -> profile_for(target, rest, Some(value));
                     Some(_) -> Err("dynamic target has ambiguous suspension profiles")
                 }
@@ -56,7 +56,7 @@ entry_present(value: ActorCalleeEntry, values: List[ActorCalleeEntry]): Bool ->
 append_entry(value: ActorCalleeEntry, values: List[ActorCalleeEntry]): List[ActorCalleeEntry] ->
     if {
         entry_present(value, values) -> values;
-        true -> [value | values]
+        _ -> [value | values]
     }.
 
 @pure
@@ -100,7 +100,7 @@ target_entries(
         [target | rest] ->
             if {
                 target.arity != arity -> Err("dynamic target arity contradicts call-value arity");
-                true -> case profile_for(target, profiles, None) {
+                _ -> case profile_for(target, profiles, None) {
                     Err(reason) -> Err(reason);
                     Ok(None) -> target_entries(rest, profiles, arity, output);
                     Ok(Some(profile)) ->

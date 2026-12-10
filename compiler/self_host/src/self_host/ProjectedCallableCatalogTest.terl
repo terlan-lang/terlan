@@ -23,7 +23,7 @@ catalog_preserves_signatures(values: List[CallableDeclaration]): Bool ->
                 value.name == "reverse" -> value.type_parameters == ["T"]
                     and value.parameter_types == [Some("List[T]")]
                     and value.return_type == Some("List[T]");
-                true -> catalog_preserves_signatures(rest)
+                _ -> catalog_preserves_signatures(rest)
             }
     }.
 
@@ -33,7 +33,7 @@ callable_count(name: String, values: List[CallableDeclaration]): Int ->
         [value | rest] ->
             if {
                 value.name == name -> 1 + callable_count(name, rest);
-                true -> callable_count(name, rest)
+                _ -> callable_count(name, rest)
             }
     }.
 

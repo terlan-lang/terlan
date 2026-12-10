@@ -39,7 +39,7 @@ first(values: List[String]): String ->
 trim_periods(value: String): String ->
     if {
         String.ends_with(value, ".") -> trim_periods(String.utf8_slice(value, 0, String.byte_size(value) - 1));
-        true -> value
+        _ -> value
     }.
 
 /**
@@ -49,11 +49,11 @@ pub import_module(line: String): String ->
     let trimmed = String.trim(line);
     if {
         not String.starts_with(trimmed, "import ") -> "";
-        true -> let after_import = String.utf8_slice(trimmed, 7, String.byte_size(trimmed) - 7);
+        _ -> let after_import = String.utf8_slice(trimmed, 7, String.byte_size(trimmed) - 7);
         let rest =
             if {
                 String.starts_with(after_import, "type ") -> String.utf8_slice(after_import, 5, String.byte_size(after_import) - 5);
-                true -> after_import
+                _ -> after_import
             };
         trim_periods(String.trim(first(String.split(first(String.split(rest, "{")), " as "))))
     }.
@@ -67,7 +67,7 @@ pub target_family(module_name: String): String ->
         module_name == "std.wasm" or String.starts_with(module_name, "std.wasm.") -> "wasm";
         module_name == "std.vm" or String.starts_with(module_name, "std.vm.") -> "vm";
         module_name == "std.native" or String.starts_with(module_name, "std.native.") -> "native";
-        true -> ""
+        _ -> ""
     }.
 
 compatible(left: String, right: String): Bool ->
@@ -79,7 +79,7 @@ incompatible_with_seen(family: String, seen: List[String]): Bool ->
         [value | rest] ->
             if {
                 compatible(family, value) -> incompatible_with_seen(family, rest);
-                true -> true
+                _ -> true
             }
     }.
 
@@ -89,7 +89,7 @@ contains(value: String, values: List[String]): Bool ->
         [item | rest] ->
             if {
                 item == value -> true;
-                true -> contains(value, rest)
+                _ -> contains(value, rest)
             }
     }.
 
@@ -121,7 +121,7 @@ diagnostics_at(
                     seen,
                 );
                 not String.starts_with(trimmed, "import ") -> diagnostics_at(rest, path, line_number + 1, false, seen);
-                true -> let family = target_family(import_module(trimmed));
+                _ -> let family = target_family(import_module(trimmed));
                 if {
                     family == "" -> diagnostics_at(rest, path, line_number + 1, false, seen);
                     incompatible_with_seen(family, seen) -> [
@@ -137,7 +137,7 @@ diagnostics_at(
                         ),
                     ];
                     contains(family, seen) -> diagnostics_at(rest, path, line_number + 1, false, seen);
-                    true -> diagnostics_at(rest, path, line_number + 1, false, [family | seen])
+                    _ -> diagnostics_at(rest, path, line_number + 1, false, [family | seen])
                 }
             }
     }.

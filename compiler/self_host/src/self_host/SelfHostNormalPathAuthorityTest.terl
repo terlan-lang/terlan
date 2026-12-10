@@ -38,7 +38,7 @@ sources(recovery: Bool): List[NormalPathSource] ->
     sources_with_package(
         if {
             recovery -> "TERLC=\${TERLC:-target/debug/terlc}\ntarget/quality/self-host/bin/terlan-self-host";
-            true -> "target/quality/self-host/bin/terlan-self-host"
+            _ -> "target/quality/self-host/bin/terlan-self-host"
         },
     ).
 

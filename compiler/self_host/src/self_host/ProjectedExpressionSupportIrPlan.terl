@@ -70,7 +70,7 @@ pub parameter_named(name: String, values: List[IrParameter]): Bool ->
         [value | rest] ->
             if {
                 value.name == name -> true;
-                true -> parameter_named(name, rest)
+                _ -> parameter_named(name, rest)
             }
     }.
 
@@ -114,7 +114,7 @@ lambda_parameter_type_with_facts(
     let declared = lambda_pattern_type(pattern);
     if {
         declared != "" -> declared;
-        true -> let inferred = expression_type(pattern, facts, List[IrParameter]());
+        _ -> let inferred = expression_type(pattern, facts, List[IrParameter]());
         resolved_type_or_dynamic(inferred)
     }.
 
@@ -178,7 +178,7 @@ pub lambda_symbol(node: ProjectedExpressionNode): String ->
 node_references(name: String, node: ProjectedExpressionNode): Bool ->
     if {
         (node.kind == "identifier" or node.kind == "atom") and node.text == name -> true;
-        true -> children_reference(name, node.children)
+        _ -> children_reference(name, node.children)
     }.
 
 children_reference(name: String, values: List[ProjectedExpressionNode]): Bool ->
@@ -187,7 +187,7 @@ children_reference(name: String, values: List[ProjectedExpressionNode]): Bool ->
         [value | rest] ->
             if {
                 node_references(name, value) -> true;
-                true -> children_reference(name, rest)
+                _ -> children_reference(name, rest)
             }
     }.
 
@@ -201,7 +201,7 @@ lambda_capture_parameters(
         [value | rest] ->
             if {
                 not parameter_named(value.name, local) and node_references(value.name, body) -> [value | lambda_capture_parameters(body, local, rest)];
-                true -> lambda_capture_parameters(body, local, rest)
+                _ -> lambda_capture_parameters(body, local, rest)
             }
     }.
 
@@ -242,7 +242,7 @@ shallow_pattern_supported_pair(
 ): Bool ->
     if {
         rest == [] -> first.children == [] and second.children == [];
-        true -> false
+        _ -> false
     }.
 
 pub shallow_pattern_operands(subject: String, pattern: ProjectedExpressionNode): List[String] ->
@@ -290,7 +290,7 @@ implicit_binding_pattern(pattern: ProjectedExpressionNode): Bool ->
     if {
         pattern.kind != "literal-pattern" -> false;
         pattern.text == "true" or pattern.text == "false" or pattern.text == "" -> false;
-        true -> binding_initial(pattern.text.utf8_byte_at(0))
+        _ -> binding_initial(pattern.text.utf8_byte_at(0))
     }.
 
 binding_initial(value: Int): Bool ->
@@ -301,19 +301,19 @@ pattern_ir_kind(pattern: ProjectedExpressionNode): String ->
         pattern.kind == "string-capture-segment" -> pattern.kind;
         binding_pattern(pattern) -> "binding-pattern";
         typed_wildcard_pattern(pattern) -> "wildcard-pattern";
-        true -> pattern.kind
+        _ -> pattern.kind
     }.
 
 pattern_ir_text(pattern: ProjectedExpressionNode): String ->
     if {
         typed_binding_pattern(pattern) or typed_wildcard_pattern(pattern) -> lambda_pattern_name(pattern);
-        true -> pattern.text
+        _ -> pattern.text
     }.
 
 pattern_binding_name(pattern: ProjectedExpressionNode): String ->
     if {
         pattern.kind == "string-capture-segment" -> string_capture_name(pattern);
-        true -> pattern_ir_text(pattern)
+        _ -> pattern_ir_text(pattern)
     }.
 
 pattern_binding_type(
@@ -324,13 +324,13 @@ pattern_binding_type(
     if {
         pattern.kind == "string-capture-segment" -> Some(string_capture_type(pattern));
         pattern.kind == "typed-pattern" and lambda_pattern_type(pattern) != "" -> Some(lambda_pattern_type(pattern));
-        true -> expression_type(pattern, facts, parameters)
+        _ -> expression_type(pattern, facts, parameters)
     }.
 
 list_element_type(value: String): String ->
     if {
         String.starts_with(value, "List[") and String.ends_with(value, "]") -> value.utf8_slice(5, value.byte_size() - 6);
-        true -> "Dynamic"
+        _ -> "Dynamic"
     }.
 
 pattern_child_source_type(kind: String, index: Int, source_type: String): String ->
@@ -338,7 +338,7 @@ pattern_child_source_type(kind: String, index: Int, source_type: String): String
         kind == "list-cons-pattern" and index == 0 -> list_element_type(source_type);
         kind == "list-cons-pattern" and index == 1 -> source_type;
         kind == "list-pattern" -> list_element_type(source_type);
-        true -> "Dynamic"
+        _ -> "Dynamic"
     }.
 
 resolved_pattern_binding_type(
@@ -399,7 +399,7 @@ shallow_pattern_operand_pair(
             second.text,
             "0",
         ];
-        true -> List[String]()
+        _ -> List[String]()
     }.
 
 shallow_binding(
@@ -417,7 +417,7 @@ shallow_binding(
                 pattern_binding_type(value, facts, parameters),
             ),
         ];
-        true -> List[SemanticInstructionPlan]()
+        _ -> List[SemanticInstructionPlan]()
     }.
 
 struct IndexedPatternBindings {
@@ -452,7 +452,7 @@ indexed_binding(
             ],
             index + 1,
         );
-        true -> IndexedPatternBindings(List[SemanticInstructionPlan](), index)
+        _ -> IndexedPatternBindings(List[SemanticInstructionPlan](), index)
     }.
 
 indexed_pattern_bindings(
@@ -590,7 +590,7 @@ pattern_parameters_at(
             Some(type_name) -> [IrParameter(pattern_binding_name(pattern), type_name)];
             None -> List[IrParameter]()
         };
-        true -> pattern_child_parameters(pattern.children, pattern.kind, 0, source_type, facts, parameters)
+        _ -> pattern_child_parameters(pattern.children, pattern.kind, 0, source_type, facts, parameters)
     }.
 
 pattern_child_parameters(
@@ -676,7 +676,7 @@ shallow_pattern_binding_pair(
                 shallow_binding(second, environment, List[InferredTypeFact](), List[IrParameter]()),
             ),
         );
-        true -> List[SemanticInstructionPlan]()
+        _ -> List[SemanticInstructionPlan]()
     }.
 
 pub node_size(node: ProjectedExpressionNode): Int ->
@@ -710,7 +710,7 @@ result_fact_type(
         [value | rest] ->
             if {
                 value.byte_offset == byte_offset and value.type_name != None -> value.type_name;
-                true -> result_fact_type(byte_offset, rest, current)
+                _ -> result_fact_type(byte_offset, rest, current)
             }
     }.
 
@@ -724,7 +724,7 @@ select_fact_type(
             Some(name) -> Some(name);
             None -> fact_type(byte_offset, rest)
         };
-        true -> fact_type(byte_offset, rest)
+        _ -> fact_type(byte_offset, rest)
     }.
 
 fact_type_by_node(node_id: Int, values: List[InferredTypeFact]): Option[String] ->
@@ -733,7 +733,7 @@ fact_type_by_node(node_id: Int, values: List[InferredTypeFact]): Option[String] 
         [value | rest] ->
             if {
                 value.node_id == node_id and value.type_name != None -> value.type_name;
-                true -> fact_type_by_node(node_id, rest)
+                _ -> fact_type_by_node(node_id, rest)
             }
     }.
 
@@ -746,7 +746,7 @@ parameter_type(name: String, values: List[IrParameter]): Option[String] ->
 select_parameter_type(name: String, value: IrParameter, rest: List[IrParameter]): Option[String] ->
     if {
         value.name == name -> Some(value.type_name);
-        true -> parameter_type(name, rest)
+        _ -> parameter_type(name, rest)
     }.
 
 pub some_string(value: String): Option[String] ->
@@ -791,7 +791,7 @@ pub expression_type(
                     None -> expression_type_without_fact(node, facts, parameters)
                 }
         };
-        true -> case fact_type(node.start_byte, facts) {
+        _ -> case fact_type(node.start_byte, facts) {
             Some(name) -> some_string(name);
             None -> expression_type_without_fact(node, facts, parameters)
         }
@@ -819,7 +819,7 @@ pub expression_type_at(
                     None -> expression_type(node, facts, parameters)
                 }
         };
-        true -> case fact_type_by_node(node_id, facts) {
+        _ -> case fact_type_by_node(node_id, facts) {
             Some(name) -> Some(name);
             None -> expression_type(node, facts, parameters)
         }
@@ -832,7 +832,7 @@ expression_type_without_fact(
 ): Option[String] ->
     if {
         node.kind == "identifier" or node.kind == "atom" or node.kind == "binding" -> expression_identifier_type(node.text, parameters);
-        true -> expression_type_after_identifier(node, facts, parameters)
+        _ -> expression_type_after_identifier(node, facts, parameters)
     }.
 
 expression_identifier_type(text: String, parameters: List[IrParameter]): Option[String] ->
@@ -848,7 +848,7 @@ expression_type_after_identifier(
 ): Option[String] ->
     if {
         node.kind == "atom-literal" -> some_string("Atom");
-        true -> expression_type_after_atom_literal(node, facts, parameters)
+        _ -> expression_type_after_atom_literal(node, facts, parameters)
     }.
 
 expression_type_after_atom_literal(
@@ -858,7 +858,7 @@ expression_type_after_atom_literal(
 ): Option[String] ->
     if {
         node.kind == "integer" -> some_string("Int");
-        true -> expression_type_after_integer(node, facts, parameters)
+        _ -> expression_type_after_integer(node, facts, parameters)
     }.
 
 expression_type_after_integer(
@@ -868,7 +868,7 @@ expression_type_after_integer(
 ): Option[String] ->
     if {
         node.kind == "float" -> some_string("Float");
-        true -> expression_type_after_float(node, facts, parameters)
+        _ -> expression_type_after_float(node, facts, parameters)
     }.
 
 expression_type_after_float(
@@ -878,7 +878,7 @@ expression_type_after_float(
 ): Option[String] ->
     if {
         node.kind == "string" -> some_string("String");
-        true -> expression_type_after_string(node, facts, parameters)
+        _ -> expression_type_after_string(node, facts, parameters)
     }.
 
 expression_type_after_string(
@@ -888,7 +888,7 @@ expression_type_after_string(
 ): Option[String] ->
     if {
         node.kind == "constructor" -> some_string(node.text);
-        true -> expression_type_after_constructor(node, facts, parameters)
+        _ -> expression_type_after_constructor(node, facts, parameters)
     }.
 
 expression_type_after_constructor(
@@ -901,7 +901,7 @@ expression_type_after_constructor(
         node.kind == "primary" and String.starts_with(node.text, "\"") -> some_string("String");
         node.kind == "primary" and Int.from_string(node.text) != None -> some_string("Int");
         node.kind == "primary" and Float.from_string(node.text) != None -> some_string("Float");
-        true -> expression_type_after_boolean(node, facts, parameters)
+        _ -> expression_type_after_boolean(node, facts, parameters)
     }.
 
 expression_type_after_boolean(
@@ -911,7 +911,7 @@ expression_type_after_boolean(
 ): Option[String] ->
     if {
         node.kind == "primary" -> none_string();
-        true -> expression_type_after_primary(node, facts, parameters)
+        _ -> expression_type_after_primary(node, facts, parameters)
     }.
 
 expression_type_after_primary(
@@ -921,7 +921,7 @@ expression_type_after_primary(
 ): Option[String] ->
     if {
         node.kind == "call" or node.kind == "field" or node.kind == "index" -> none_string();
-        true -> expression_type_after_dynamic(node, facts, parameters)
+        _ -> expression_type_after_dynamic(node, facts, parameters)
     }.
 
 expression_type_after_dynamic(
@@ -931,7 +931,7 @@ expression_type_after_dynamic(
 ): Option[String] ->
     if {
         node.kind == "list" or node.kind == "list-cons" or node.kind == "list-comprehension" -> some_string("List");
-        true -> expression_type_after_list(node, facts, parameters)
+        _ -> expression_type_after_list(node, facts, parameters)
     }.
 
 expression_type_after_list(
@@ -941,7 +941,7 @@ expression_type_after_list(
 ): Option[String] ->
     if {
         node.kind == "tuple" -> some_string("Tuple");
-        true -> expression_type_after_tuple(node, facts, parameters)
+        _ -> expression_type_after_tuple(node, facts, parameters)
     }.
 
 expression_type_after_tuple(
@@ -951,7 +951,7 @@ expression_type_after_tuple(
 ): Option[String] ->
     if {
         node.kind == "tuple-or-group" -> tuple_or_group_type(node, facts, parameters);
-        true -> expression_type_after_group(node, facts, parameters)
+        _ -> expression_type_after_group(node, facts, parameters)
     }.
 
 tuple_or_group_type(
@@ -961,7 +961,7 @@ tuple_or_group_type(
 ): Option[String] ->
     if {
         node.children.length() == 1 -> last_expression_type(node.children, facts, parameters);
-        true -> some_string("Tuple")
+        _ -> some_string("Tuple")
     }.
 
 expression_type_after_group(
@@ -971,7 +971,7 @@ expression_type_after_group(
 ): Option[String] ->
     if {
         node.kind == "cast" -> some_string(node.text);
-        true -> expression_type_after_cast(node, facts, parameters)
+        _ -> expression_type_after_cast(node, facts, parameters)
     }.
 
 expression_type_after_cast(
@@ -987,7 +987,7 @@ expression_type_after_cast(
             or node.kind == "let-refutable" -> last_expression_type(node.children, facts, parameters);
         node.kind == "if" -> branch_expression_types(node.children, facts, parameters, None);
         node.kind == "case" -> case_expression_type(node.children, facts, parameters);
-        true -> expression_type_after_structural(node, facts, parameters)
+        _ -> expression_type_after_structural(node, facts, parameters)
     }.
 
 clause_expression_type(
@@ -997,7 +997,7 @@ clause_expression_type(
 ): Option[String] ->
     if {
         value.kind == "clause" -> last_expression_type(value.children, facts, parameters);
-        true -> expression_type(value, facts, parameters)
+        _ -> expression_type(value, facts, parameters)
     }.
 
 merge_expression_type(current: Option[String], next: Option[String]): Option[String] ->
@@ -1048,7 +1048,7 @@ expression_type_after_structural(
 ): Option[String] ->
     if {
         node.kind == "binary" and boolean_binary_operator(node.text) -> some_string("Bool");
-        true -> expression_type_after_boolean_binary(node, facts, parameters)
+        _ -> expression_type_after_boolean_binary(node, facts, parameters)
     }.
 
 boolean_binary_operator(operator: String): Bool ->
@@ -1069,7 +1069,7 @@ expression_type_after_boolean_binary(
 ): Option[String] ->
     if {
         node.kind == "binary" -> binary_expression_type(node.children, facts, parameters);
-        true -> expression_type_after_binary(node, facts, parameters)
+        _ -> expression_type_after_binary(node, facts, parameters)
     }.
 
 binary_expression_type(
@@ -1113,7 +1113,7 @@ expression_type_after_binary(
 ): Option[String] ->
     if {
         node.kind == "unary" and (node.text == "not" or node.text == "!") -> some_string("Bool");
-        true -> expression_type_after_boolean_unary(node, facts, parameters)
+        _ -> expression_type_after_boolean_unary(node, facts, parameters)
     }.
 
 expression_type_after_boolean_unary(
@@ -1123,7 +1123,7 @@ expression_type_after_boolean_unary(
 ): Option[String] ->
     if {
         node.kind == "unary" -> unary_expression_type(node.children, facts, parameters);
-        true -> none_string()
+        _ -> none_string()
     }.
 
 unary_expression_type(
@@ -1146,43 +1146,43 @@ pub last_string(values: List[String]): String ->
 binary_opcode(text: String): String ->
     if {
         text == "+" -> "add-small";
-        true -> binary_sub_opcode(text)
+        _ -> binary_sub_opcode(text)
     }.
 
 binary_sub_opcode(text: String): String ->
     if {
         text == "-" -> "sub-small";
-        true -> binary_mul_opcode(text)
+        _ -> binary_mul_opcode(text)
     }.
 
 binary_mul_opcode(text: String): String ->
     if {
         text == "*" -> "mul-small";
-        true -> binary_div_opcode(text)
+        _ -> binary_div_opcode(text)
     }.
 
 binary_div_opcode(text: String): String ->
     if {
         text == "/" or text == "div" -> "div-small";
-        true -> binary_rem_opcode(text)
+        _ -> binary_rem_opcode(text)
     }.
 
 binary_rem_opcode(text: String): String ->
     if {
         text == "rem" -> "rem-small";
-        true -> binary_equal_opcode(text)
+        _ -> binary_equal_opcode(text)
     }.
 
 binary_equal_opcode(text: String): String ->
     if {
         text == "==" -> "equal";
-        true -> binary_less_opcode(text)
+        _ -> binary_less_opcode(text)
     }.
 
 binary_less_opcode(text: String): String ->
     if {
         text == "<" -> "less-small";
-        true -> String.append("binary-", text)
+        _ -> String.append("binary-", text)
     }.
 
 pub node_opcode(node: ProjectedExpressionNode): String ->
@@ -1193,7 +1193,7 @@ pub node_opcode(node: ProjectedExpressionNode): String ->
             or node.kind == "atom-literal"
             or node.kind == "constructor"
             or node.kind == "primary" and (node.text == "true" or node.text == "false") -> "load-literal";
-        true -> move_node_opcode(node)
+        _ -> move_node_opcode(node)
     }.
 
 move_node_opcode(node: ProjectedExpressionNode): String ->
@@ -1202,25 +1202,25 @@ move_node_opcode(node: ProjectedExpressionNode): String ->
             or node.kind == "atom"
             or node.kind == "binding"
             or node.kind == "primary" -> "move";
-        true -> binary_node_opcode(node)
+        _ -> binary_node_opcode(node)
     }.
 
 binary_node_opcode(node: ProjectedExpressionNode): String ->
     if {
         node.kind == "binary" -> binary_opcode(node.text);
-        true -> negative_node_opcode(node)
+        _ -> negative_node_opcode(node)
     }.
 
 negative_node_opcode(node: ProjectedExpressionNode): String ->
     if {
         node.kind == "unary" and node.text == "-" -> "neg-small";
-        true -> unary_node_opcode(node)
+        _ -> unary_node_opcode(node)
     }.
 
 unary_node_opcode(node: ProjectedExpressionNode): String ->
     if {
         node.kind == "unary" -> String.append("unary-", node.text);
-        true -> list_node_opcode(node)
+        _ -> list_node_opcode(node)
     }.
 
 list_node_opcode(node: ProjectedExpressionNode): String ->
@@ -1228,31 +1228,31 @@ list_node_opcode(node: ProjectedExpressionNode): String ->
         node.kind == "list" -> "put-list";
         node.kind == "list-cons" -> "put-list-cons";
         node.kind == "list-comprehension" -> "unsupported-list-comprehension";
-        true -> tuple_node_opcode(node)
+        _ -> tuple_node_opcode(node)
     }.
 
 tuple_node_opcode(node: ProjectedExpressionNode): String ->
     if {
         node.kind == "tuple-or-group" or node.kind == "tuple" -> "put-tuple";
-        true -> field_node_opcode(node)
+        _ -> field_node_opcode(node)
     }.
 
 field_node_opcode(node: ProjectedExpressionNode): String ->
     if {
         node.kind == "field" -> "get-map-elements";
-        true -> index_node_opcode(node)
+        _ -> index_node_opcode(node)
     }.
 
 index_node_opcode(node: ProjectedExpressionNode): String ->
     if {
         node.kind == "index" -> "get-tuple-element";
-        true -> cast_node_opcode(node)
+        _ -> cast_node_opcode(node)
     }.
 
 cast_node_opcode(node: ProjectedExpressionNode): String ->
     if {
         node.kind == "cast" -> "move";
-        true -> String.append("unsupported-", node.kind)
+        _ -> String.append("unsupported-", node.kind)
     }.
 
 pub literal_operands(node: ProjectedExpressionNode): List[String] ->
@@ -1264,19 +1264,19 @@ pub literal_operands(node: ProjectedExpressionNode): List[String] ->
             or node.kind == "atom"
             or node.kind == "constructor"
             or node.kind == "primary" -> [node.text];
-        true -> identifier_operands(node)
+        _ -> identifier_operands(node)
     }.
 
 identifier_operands(node: ProjectedExpressionNode): List[String] ->
     if {
         node.kind == "identifier" or node.kind == "binding" -> [node.text];
-        true -> field_operands(node)
+        _ -> field_operands(node)
     }.
 
 field_operands(node: ProjectedExpressionNode): List[String] ->
     if {
         node.kind == "field" -> [node.text];
-        true -> List[String]()
+        _ -> List[String]()
     }.
 
 pub parameter(value: ParameterSyntax): IrParameter ->
@@ -1285,13 +1285,13 @@ pub parameter(value: ParameterSyntax): IrParameter ->
 parameter_annotation_type(value: ParameterSyntax): String ->
     if {
         value.has_annotation and value.annotation.valid -> value.annotation.syntax.text;
-        true -> ""
+        _ -> ""
     }.
 
 pub resolved_return(declared: String, inferred: Option[String]): Option[String] ->
     if {
         declared == "" -> resolved_or_dynamic(inferred);
-        true -> some_string(declared)
+        _ -> some_string(declared)
     }.
 
 pub body_for(name: String, values: List[ProjectedBody]): Option[ProjectedBody] ->
@@ -1310,7 +1310,7 @@ select_body(
     if {
         String.starts_with(value.declaration_head, direct)
             or String.contains(value.declaration_head, qualified) -> Some(value);
-        true -> body_for(name, rest)
+        _ -> body_for(name, rest)
     }.
 
 pub nested_if_result_type(

@@ -46,7 +46,7 @@ pub constructor LintAuthorityDecision {
 prepend_when(condition: Bool, value: String, values: List[String]): List[String] ->
     if {
         condition -> [value | values];
-        true -> values
+        _ -> values
     }.
 
 missing_evidence(value: LintAuthorityEvidence, projection_count: Int): List[String] ->
@@ -109,7 +109,7 @@ render_missing(values: List[String]): String ->
 render_status(ready: Bool): String ->
     if {
         ready -> "ready";
-        true -> "pending"
+        _ -> "pending"
     }.
 
 /**

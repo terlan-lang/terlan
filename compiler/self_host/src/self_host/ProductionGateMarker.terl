@@ -38,12 +38,12 @@ compare_candidate(request: CandidateComparison): Bool ->
         Ok(size) ->
             if {
                 size <= 0 -> false;
-                true -> case Hash.sha256_file(request.candidate_path) {
+                _ -> case Hash.sha256_file(request.candidate_path) {
                     Err(_reason) -> false;
                     Ok(candidate_digest) ->
                         if {
                             request.reference_digest == candidate_digest -> complete(request.marker);
-                            true -> false
+                            _ -> false
                         }
                 }
             }
@@ -55,7 +55,7 @@ compare_reference(request: FileComparison): Bool ->
         Ok(size) ->
             if {
                 size <= 0 -> false;
-                true -> case Hash.sha256_file(request.reference_path) {
+                _ -> case Hash.sha256_file(request.reference_path) {
                     Err(_reason) -> false;
                     Ok(reference_digest) ->
                         compare_candidate(

@@ -20,7 +20,7 @@ constructor GateState {
 record(state: GateState, gate: AuthorityGate, passed: Bool): GateState ->
     if {
         passed -> GateState(passed = [gate | state.passed], failed = state.failed);
-        true -> GateState(passed = state.passed, failed = [gate | state.failed])
+        _ -> GateState(passed = state.passed, failed = [gate | state.failed])
     }.
 
 @pure
@@ -70,6 +70,6 @@ pub evaluate(evidence: AuthorityEvidence): AuthorityDecision ->
         not transferable,
         if {
             transferable -> "self-hosted compiler may become authoritative";
-            true -> "authority transfer denied: one or more mandatory gates failed"
+            _ -> "authority transfer denied: one or more mandatory gates failed"
         },
     ).

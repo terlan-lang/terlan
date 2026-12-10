@@ -52,7 +52,7 @@ lexical_errors(values: List[CanonicalLexError]): List[ParseError] ->
 boundary_errors(valid: Bool, start_byte: Int, end_byte: Int): List[ParseError] ->
     if {
         valid -> List[ParseError]();
-        true -> [
+        _ -> [
             ParseError(
                 UnterminatedDeclaration,
                 "top-level declaration must end with a dot",

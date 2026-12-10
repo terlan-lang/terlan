@@ -70,7 +70,7 @@ last_inferred(values: List[ProjectedExpressionNode]): InferredProjectedType ->
 clause_result(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "clause" -> last_inferred(value.children);
-        true -> infer(value)
+        _ -> infer(value)
     }.
 
 @pure
@@ -80,7 +80,7 @@ merge_known(
 ): InferredProjectedType ->
     if {
         current.name == branch.name -> current;
-        true -> unknown()
+        _ -> unknown()
     }.
 
 @pure
@@ -90,7 +90,7 @@ merge_branch_known(
 ): InferredProjectedType ->
     if {
         not branch.known -> current;
-        true -> merge_known(current, branch)
+        _ -> merge_known(current, branch)
     }.
 
 @pure
@@ -100,7 +100,7 @@ merge_branch(
 ): InferredProjectedType ->
     if {
         not current.known -> branch;
-        true -> merge_branch_known(current, branch)
+        _ -> merge_branch_known(current, branch)
     }.
 
 @pure
@@ -134,21 +134,21 @@ is_float(text: String): Bool ->
 primitive_float(floating: Bool): InferredProjectedType ->
     if {
         floating -> known("Float");
-        true -> unknown()
+        _ -> unknown()
     }.
 
 @pure
 primitive_integer(integer: Bool, floating: Bool): InferredProjectedType ->
     if {
         integer -> known("Int");
-        true -> primitive_float(floating)
+        _ -> primitive_float(floating)
     }.
 
 @pure
 primitive_string(text: String, integer: Bool, floating: Bool): InferredProjectedType ->
     if {
         String.starts_with(text, "\"") -> known("String");
-        true -> primitive_integer(integer, floating)
+        _ -> primitive_integer(integer, floating)
     }.
 
 @pure
@@ -158,14 +158,14 @@ primitive(text: String): InferredProjectedType ->
     if {
         text == "true" or text == "false" -> known("Bool");
         text == "Unit" -> known("Unit");
-        true -> primitive_string(text, integer, floating)
+        _ -> primitive_string(text, integer, floating)
     }.
 
 @pure
 binary_same(left: InferredProjectedType, right: InferredProjectedType): InferredProjectedType ->
     if {
         left.known and right.known and left.name == right.name -> left;
-        true -> unknown()
+        _ -> unknown()
     }.
 
 @pure
@@ -176,7 +176,7 @@ binary_boolean(
 ): InferredProjectedType ->
     if {
         text == "and" or text == "or" -> known("Bool");
-        true -> binary_same(left, right)
+        _ -> binary_same(left, right)
     }.
 
 @pure
@@ -195,7 +195,7 @@ binary_pair(
             or value.text == "<="
             or value.text == ">="
             or value.text == "in" -> known("Bool");
-        true -> binary_boolean(value.text, left, right)
+        _ -> binary_boolean(value.text, left, right)
     }.
 
 @pure
@@ -230,7 +230,7 @@ infer_list(value: ProjectedExpressionNode): InferredProjectedType ->
             or value.kind == "list-cons"
             or value.kind == "list-comprehension"
             or value.kind == "list-flat-map" -> known("List");
-        true -> unknown()
+        _ -> unknown()
     }.
 
 @pure
@@ -246,9 +246,9 @@ try_clause_result(
                     or pattern.kind == "typed-pattern" -> let result = last_inferred(rest);
                 if {
                     result.known -> result;
-                    true -> source_type
+                    _ -> source_type
                 };
-                true -> last_inferred(rest)
+                _ -> last_inferred(rest)
             };
         [] -> unknown()
     }.
@@ -280,7 +280,7 @@ try_result(
     let handled = try_section_result(catches.children, source_type, succeeded);
     if {
         handled.known -> handled;
-        true -> source_type
+        _ -> source_type
     }.
 
 @pure
@@ -295,63 +295,63 @@ try_children(values: List[ProjectedExpressionNode]): InferredProjectedType ->
 infer_try(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "try" -> try_children(value.children);
-        true -> infer_list(value)
+        _ -> infer_list(value)
     }.
 
 @pure
 infer_case(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "case" -> case_children(value.children);
-        true -> infer_try(value)
+        _ -> infer_try(value)
     }.
 
 @pure
 infer_if(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "if" -> merge_branches(value.children, unknown());
-        true -> infer_case(value)
+        _ -> infer_case(value)
     }.
 
 @pure
 infer_sequence(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "sequence" or value.kind == "let" or value.kind == "let-refutable" -> last_inferred(value.children);
-        true -> infer_if(value)
+        _ -> infer_if(value)
     }.
 
 @pure
 infer_unary(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "unary" -> last_inferred(value.children);
-        true -> infer_sequence(value)
+        _ -> infer_sequence(value)
     }.
 
 @pure
 infer_boolean_unary(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "unary" and (value.text == "not" or value.text == "!") -> known("Bool");
-        true -> infer_unary(value)
+        _ -> infer_unary(value)
     }.
 
 @pure
 infer_cast(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "cast" -> known(value.text);
-        true -> infer_boolean_unary(value)
+        _ -> infer_boolean_unary(value)
     }.
 
 @pure
 infer_binary(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "binary" -> binary(value);
-        true -> infer_cast(value)
+        _ -> infer_cast(value)
     }.
 
 @pure
 infer_html(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "html-raw-block" -> known("Html");
-        true -> infer_binary(value)
+        _ -> infer_binary(value)
     }.
 
 @pure
@@ -361,7 +361,7 @@ infer_typed_literal(value: ProjectedExpressionNode): InferredProjectedType ->
         value.kind == "float" -> known("Float");
         value.kind == "string" -> known("String");
         value.kind == "atom-literal" -> known("Atom");
-        true -> infer_html(value)
+        _ -> infer_html(value)
     }.
 
 /**
@@ -371,7 +371,7 @@ infer_typed_literal(value: ProjectedExpressionNode): InferredProjectedType ->
 pub infer(value: ProjectedExpressionNode): InferredProjectedType ->
     if {
         value.kind == "primary" -> primitive(value.text);
-        true -> infer_typed_literal(value)
+        _ -> infer_typed_literal(value)
     }.
 
 @pure
@@ -406,7 +406,7 @@ preferred_offset_fact(candidate: InferredTypeFact, values: List[InferredTypeFact
                 value.byte_offset != candidate.byte_offset or value.type_name == None -> preferred_offset_fact(candidate, rest);
                 candidate.node_id < 0 and value.node_id >= 0 -> false;
                 value.node_id >= 0 and value.node_id < candidate.node_id -> false;
-                true -> preferred_offset_fact(candidate, rest)
+                _ -> preferred_offset_fact(candidate, rest)
             }
     }.
 
@@ -445,7 +445,7 @@ resolved_clause_result(
 ): InferredProjectedType ->
     if {
         value.kind == "clause" -> resolved_last_inferred(value.children, facts, parameters, bindings);
-        true -> resolved_infer_at(value, facts, parameters, bindings)
+        _ -> resolved_infer_at(value, facts, parameters, bindings)
     }.
 
 @pure
@@ -539,7 +539,7 @@ resolved_try_result(
     let handled = resolved_try_section(catches.children, source_type, facts, parameters, bindings, succeeded);
     if {
         handled.known -> handled;
-        true -> source_type
+        _ -> source_type
     }.
 
 @pure
@@ -578,7 +578,7 @@ pattern_name(value: ProjectedExpressionNode): String ->
             [] -> ""
         };
         value.kind == "binding-pattern" or value.kind == "identifier" or value.kind == "atom" -> value.text;
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -606,7 +606,7 @@ parameter_type(name: String, values: List[ProjectedParameterTree]): Option[Strin
                     Some(annotation) -> Some(ProjectedTypeRender.render(annotation));
                     None -> None
                 };
-                true -> parameter_type(name, rest)
+                _ -> parameter_type(name, rest)
             }
     }.
 
@@ -649,7 +649,7 @@ resolved_binary_children(
                     or value.text == "or" -> known("Bool");
                 value.text == "+"
                     and (left.known and left.name == "String" or right.known and right.name == "String") -> known("String");
-                true -> binary_same(left, right)
+                _ -> binary_same(left, right)
             };
         _ -> unknown()
     }.
@@ -663,7 +663,7 @@ with_binding(
     let name = pattern_name(pattern);
     if {
         name != "" and name != "_" and inferred.known -> [LocalTypeBinding(name, inferred.name) | bindings];
-        true -> bindings
+        _ -> bindings
     }.
 
 @pure
@@ -735,7 +735,7 @@ resolved_without_fact(
             or value.kind == "identifier"
             or value.kind == "atom"
             or value.kind == "constructor" -> named_type(value.text, parameters, bindings);
-        true -> infer(value)
+        _ -> infer(value)
     }.
 
 @pure
@@ -750,7 +750,7 @@ structural_result_node(value: ProjectedExpressionNode): Bool ->
         value.kind == "binary" -> true;
         value.kind == "unary" -> true;
         value.kind == "tuple-or-group" -> value.children.length() == 1;
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -764,12 +764,12 @@ resolved_infer_at(
         structural_result_node(value) -> let inferred = resolved_without_fact(value, facts, parameters, bindings);
         if {
             inferred.known -> inferred;
-            true -> case fact_type_at(facts, value.start_byte) {
+            _ -> case fact_type_at(facts, value.start_byte) {
                 Some(name) -> known(name);
                 None -> inferred
             }
         };
-        true -> case fact_type_at(facts, value.start_byte) {
+        _ -> case fact_type_at(facts, value.start_byte) {
             Some(name) -> known(name);
             None -> resolved_without_fact(value, facts, parameters, bindings)
         }
@@ -819,12 +819,12 @@ resolved_root_node(
                 structural_result_node(node) -> let inferred = resolved_infer(node, facts, parameters);
                 if {
                     inferred.known -> inferred;
-                    true -> case fact_type_at_node(facts, node_id) {
+                    _ -> case fact_type_at_node(facts, node_id) {
                         Some(name) -> known(name);
                         None -> inferred
                     }
                 };
-                true -> case fact_type_at_node(facts, node_id) {
+                _ -> case fact_type_at_node(facts, node_id) {
                     Some(name) -> known(name);
                     None -> resolved_infer(node, facts, parameters)
                 }
@@ -872,7 +872,7 @@ without_public_head(value: String): String ->
     let head = String.trim(value);
     if {
         String.starts_with(head, "pub ") -> String.trim(head.utf8_slice(4, head.byte_size() - 4));
-        true -> head
+        _ -> head
     }.
 
 @pure
@@ -926,7 +926,7 @@ next_diagnostics(
     "unresolved",
     String.concat(["callable result type is unresolved: expected ", expected]),
 ) | output];
-        true -> output
+        _ -> output
     }.
 
 @pure
@@ -953,7 +953,7 @@ guard_diagnostics(
     "unresolved",
     "callable guard type is unresolved",
 ) | output];
-                true -> output
+                _ -> output
             }
     }.
 
@@ -1055,7 +1055,7 @@ declaration_head_at(byte_offset: Int, values: List[ProjectedBody]): String ->
         [value | rest] ->
             if {
                 byte_offset >= value.span.start_byte and byte_offset <= value.span.end_byte -> value.declaration_head;
-                true -> declaration_head_at(byte_offset, rest)
+                _ -> declaration_head_at(byte_offset, rest)
             }
     }.
 

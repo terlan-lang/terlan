@@ -69,7 +69,7 @@ validate_closure(metadata: Json, package: Json, root: Json, closure: Json): Opti
                     or scan.root_matches != 1
                     or not owner_index_matches(owner_index, scan.owners)
                     or not metadata_is_safe(metadata) -> invalid_result();
-                true -> valid_result(root_name, closure, owner_index, normalized)
+                _ -> valid_result(root_name, closure, owner_index, normalized)
             };
         _ -> invalid_result()
     }.
@@ -90,7 +90,7 @@ scan_packages(
             owners = owners,
             root_matches = root_matches,
         );
-        true -> case packages.at(index) {
+        _ -> case packages.at(index) {
             Ok(entry) ->
                 scan_package(
                     packages,
@@ -146,7 +146,7 @@ if {
         or not capability_values.valid
         or not requirement_values.valid
         or not next_owners.valid -> invalid_package_scan(owners, root_matches);
-    true -> let row = normalized_package(entry, descriptor, name, source, targets, capabilities, requirements);
+    _ -> let row = normalized_package(entry, descriptor, name, source, targets, capabilities, requirements);
     let _push = normalized.push(row);
     let next_root_matches = root_matches + root_match(name, root_name, descriptor, root_text);
     scan_packages(
@@ -177,7 +177,7 @@ append_capability_owners(
         [capability | rest] ->
             if {
                 capability == "" or owner_exists(owners, capability) -> OwnerAppendResult(valid = false, owners = owners);
-                true -> append_capability_owners(
+                _ -> append_capability_owners(
                     rest,
                     package,
                     [CapabilityOwner(capability = capability, package = package) | owners],
@@ -217,7 +217,7 @@ requirements_are_owned(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(package) <- packages.at(index);
             Some(requirements) <- array_field(package, "requirements")
         } else {
@@ -235,7 +235,7 @@ requirements_owned(
 ): Bool ->
     if {
         index == count -> true;
-        true -> when {
+        _ -> when {
             Ok(value) <- requirements.at(index);
             Ok(requirement) <- value.as_string()
         } else {
@@ -248,7 +248,7 @@ requirements_owned(
 targets_are_valid(targets: Json, index: Int, count: Int): Bool ->
     if {
         index == count -> true;
-        true -> case targets.at(index) {
+        _ -> case targets.at(index) {
             Ok(target) ->
                 availability_is_valid(string_field(target, "availability"))
                     and targets_are_valid(targets, index + 1, count);
@@ -268,7 +268,7 @@ availability_is_valid(value: Option[String]): Bool ->
 relative_path(source: String): Bool ->
     if {
         source == "" -> false;
-        true -> case Path.from_string(source) {
+        _ -> case Path.from_string(source) {
             Ok(path) -> not path.is_absolute();
             _ -> false
         }
@@ -279,7 +279,7 @@ root_match(name: String, root_name: String, descriptor: Json, root_text: String)
         Ok(text) ->
             if {
                 name == root_name and text == root_text -> 1;
-                true -> 0
+                _ -> 0
             };
         _ -> 0
     }.
@@ -362,7 +362,7 @@ prepend_object_children(value: Json, keys: List[String], pending: List[Json]): J
         [key | rest] ->
             if {
                 unsafe_key(key) -> JsonWork(valid = false, pending = pending);
-                true -> case value.get(key) {
+                _ -> case value.get(key) {
                     Ok(child) -> prepend_object_children(value, rest, [child | pending]);
                     _ -> JsonWork(valid = false, pending = pending)
                 }
@@ -372,7 +372,7 @@ prepend_object_children(value: Json, keys: List[String], pending: List[Json]): J
 prepend_array_children(value: Json, index: Int, count: Int, pending: List[Json]): JsonWork ->
     if {
         index == count -> JsonWork(valid = true, pending = pending);
-        true -> case value.at(index) {
+        _ -> case value.at(index) {
             Ok(child) -> prepend_array_children(value, index + 1, count, [child | pending]);
             _ -> JsonWork(valid = false, pending = pending)
         }
@@ -398,7 +398,7 @@ json_string_list_at(
 ): StringListResult ->
     if {
         index == count -> StringListResult(valid = true, values = reverse_strings(reversed, []));
-        true -> when {
+        _ -> when {
             Ok(item) <- value.at(index);
             Ok(text) <- item.as_string()
         } else {
@@ -507,7 +507,7 @@ pub generate_report(package_dir: String, compiler: String, output: String): Bool
                     let cleaned = remove_succeeds(temporary);
                     if {
                         cleaned -> write_report(report, output);
-                        true -> false
+                        _ -> false
                     };
                 None ->
                     let _cleaned = remove_succeeds(temporary);
@@ -532,7 +532,7 @@ build_and_validate(package_dir: String, compiler: String, temporary: String): Op
         Ok(completed) ->
             if {
                 completed.status != 0 -> invalid_result();
-                true -> when {
+                _ -> when {
                     Ok(text) <- read_text(child(temporary, "terlan-package-build.json"));
                     Ok(metadata) <- Json.parse(text)
                 } else {
@@ -575,7 +575,7 @@ synthetic_metadata(owner: String, unsafe_identity: Bool): String ->
     let unsafe_field =
         if {
             unsafe_identity -> ",\"raw_handle\":7";
-            true -> ""
+            _ -> ""
         };
     String.append(
         "{\"accelerator\":{\"backend\":\"vector-test\",\"capabilities\":[\"vector.execute\"],\"requirements\":[],\"schema\":1,\"targets\":[{\"availability\":\"experimental\",\"triple\":\"x86_64-unknown-linux-gnu\"}]},\"accelerator_closure\":{\"capability_owners\":{\"vector.execute\":\"",
@@ -607,7 +607,7 @@ pub forged_capability_owner_is_rejected(): Bool ->
     let text = synthetic_metadata("impostor", false);
     if {
         metadata_text_is_valid(text) -> false;
-        true -> true
+        _ -> true
     }.
 
 @test
@@ -615,7 +615,7 @@ pub unsafe_native_identity_is_rejected_recursively(): Bool ->
     let text = synthetic_metadata("synthetic", true);
     if {
         metadata_text_is_valid(text) -> false;
-        true -> true
+        _ -> true
     }.
 
 @test

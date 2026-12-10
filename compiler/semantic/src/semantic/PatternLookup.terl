@@ -110,7 +110,7 @@ case current.mode {
                     );
                 if {
                     key == "span" -> search(artifact, snapshot, digest, target, [continuation | rest], work, maximum);
-                    true -> when {
+                    _ -> when {
                         Ok(value) <- current.value.get(key)
                     } else {
                         _ -> Err(invalid())
@@ -118,7 +118,7 @@ case current.mode {
                     (let mode =
     if {
         key == "patterns" -> "patterns";
-        true -> "walk"
+        _ -> "walk"
     };
 let child =
     frame(
@@ -166,7 +166,7 @@ count);
     let arity =
         explicit_arity + if {
     text(payload, "kind") == "method" -> 1;
-    true -> 0
+    _ -> 0
 };
     let record =
         Json.object()
@@ -177,7 +177,7 @@ count);
             .put("owner_arity", Json.int(arity))
             .put("owner_span", span);
     Ok(Found(found = true, entity = entity, record = record, work_used = work));
-    true -> let child_frame =
+    _ -> let child_frame =
         frame(
             children,
             current.origin,
@@ -246,7 +246,7 @@ count);
         };
         if {
             current.index == count -> search(artifact, snapshot, digest, target, rest, work, maximum);
-            true -> when {
+            _ -> when {
                 Ok(value) <- current.value.at(current.index)
             } else {
                 _ -> Err(invalid())
@@ -285,7 +285,7 @@ if {
         Err(reason) ->
             if {
                 reason.code == "semantic.declaration.kind" -> search(artifact, snapshot, digest, target, [continuation | rest], work, maximum);
-                true -> Err(reason)
+                _ -> Err(reason)
             }
     };
     current.mode == "fields" -> when {
@@ -305,10 +305,10 @@ if {
         current.declaration,
     );
 search(artifact, snapshot, digest, target, [child | [continuation | rest]], work, maximum));
-    true -> let mode =
+    _ -> let mode =
         if {
             current.mode == "patterns" -> "pattern";
-            true -> "walk"
+            _ -> "walk"
         };
     let child = frame(value, current.origin, path, mode, 0, [], current.owner, current.declaration);
     search(artifact, snapshot, digest, target, [child | [continuation | rest]], work, maximum)

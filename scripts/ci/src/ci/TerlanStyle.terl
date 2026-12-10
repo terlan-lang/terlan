@@ -18,14 +18,14 @@ pub sources(paths: List[String]): List[String] ->
         [path | rest] ->
             if {
                 is_source(path) -> [path | sources(rest)];
-                true -> sources(rest)
+                _ -> sources(rest)
             }
     }.
 
 pub select(changed: List[String], tracked: List[String], force_all: Bool): List[String] ->
     if {
         force_all -> sources(tracked);
-        true -> sources(changed)
+        _ -> sources(changed)
     }.
 
 pub required(paths: List[String], force_all: Bool): Bool ->
@@ -41,7 +41,7 @@ batch_into(
 ): {List[String], List[String]} ->
     if {
         remaining <= 0 -> {selected, paths};
-        true -> case paths {
+        _ -> case paths {
             [] -> {selected, []};
             [path | rest] ->
                 let _pushed = selected.push(path);

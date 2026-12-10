@@ -15,7 +15,7 @@ import std.io.{Directory, File}.
 path_exists(path: String): Bool ->
     if {
         File.exists(path) -> true;
-        true -> case Directory.entries(path) {
+        _ -> case Directory.entries(path) {
             Err(_) -> false;
             Ok(_) -> true
         }
@@ -68,7 +68,7 @@ pub write(manifest_path: String, output_path: String): Bool ->
     if {
         not SelfHostTrustedBase.minimal(values) -> false;
         not all_paths_exist(values) -> false;
-        true -> when {
+        _ -> when {
             Some(identities) <- content_identities(values);
             Some(evidence) <- SelfHostTrustedBase.render(values, identities);
             Ok(_) <- File.write_text(output_path, evidence)

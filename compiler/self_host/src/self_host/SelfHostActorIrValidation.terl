@@ -53,7 +53,7 @@ duplicate_id_diagnostic(
                 "continuation identifiers must be unique within a module",
             ),
         ];
-        true -> List[ActorIrDiagnostic]()
+        _ -> List[ActorIrDiagnostic]()
     }.
 
 @pure
@@ -156,7 +156,7 @@ continuation_diagnostics(value: ActorContinuation): List[ActorIrDiagnostic] ->
                 "continuation parameter names and types must have equal lengths",
             ),
         ];
-        true -> List[ActorIrDiagnostic]()
+        _ -> List[ActorIrDiagnostic]()
     }.
 
 @pure
@@ -205,7 +205,7 @@ edge_diagnostics(
                 "resume edge references a continuation outside this module",
             ),
         ];
-        true -> List[ActorIrDiagnostic]()
+        _ -> List[ActorIrDiagnostic]()
     }.
 
 @pure
@@ -286,7 +286,7 @@ site_diagnostics(
                     "suspension site references an unknown completion continuation",
                 ),
             ];
-            true -> List[ActorIrDiagnostic]()
+            _ -> List[ActorIrDiagnostic]()
         };
     append(own, edges_diagnostics(value.resumes, value, continuations)).
 

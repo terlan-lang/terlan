@@ -80,7 +80,7 @@ annotation_source(values: List[AnnotationUse], expected: String): Option[String]
         [value | rest] ->
             if {
                 value.path == expected -> Some(value.source);
-                true -> annotation_source(rest, expected)
+                _ -> annotation_source(rest, expected)
             }
     }.
 
@@ -112,7 +112,7 @@ symbol_base_at(value: String, index: Int): String ->
     if {
         index == value.byte_size() -> value;
         value.utf8_byte_at(index) == 91 -> value.utf8_slice(0, index);
-        true -> symbol_base_at(value, index + 1)
+        _ -> symbol_base_at(value, index + 1)
     }.
 
 symbol_base(value: String): String ->
@@ -121,7 +121,7 @@ symbol_base(value: String): String ->
 symbol_type_parameter_tail(value: String): String ->
     if {
         String.ends_with(value, "]") -> value.utf8_slice(0, value.byte_size() - 1);
-        true -> value
+        _ -> value
     }.
 
 symbol_type_parameter_items(values: List[String]): List[String] ->
@@ -154,7 +154,7 @@ escaped_native_symbol_at(value: String, index: Int, output: String): String ->
             index + 1,
             String.append(output, value.utf8_slice(index, 1)),
         );
-        true -> let byte = value.utf8_byte_at(index);
+        _ -> let byte = value.utf8_byte_at(index);
         escaped_native_symbol_at(
             value,
             index + 1,
@@ -188,14 +188,14 @@ native_symbol_for(
         None ->
             if {
                 native -> Some(native_symbol_name(module_name, name, arity));
-                true -> none_string()
+                _ -> none_string()
             }
     }.
 
 native_blocks(native: Bool, blocks: List[SemanticBlockPlan]): List[SemanticBlockPlan] ->
     if {
         native -> List[SemanticBlockPlan]();
-        true -> blocks
+        _ -> blocks
     }.
 
 pub function_plan_for_function(
@@ -230,7 +230,7 @@ pub function_plan_for_function(
     let lowered_blocks =
         if {
             native -> List[SemanticBlockPlan]();
-            true -> blocks
+            _ -> blocks
         };
     let native_symbol = native_symbol_for(declaration, native, module_name, source_name, arity);
     Some(
@@ -281,7 +281,7 @@ function_plan_for_method(
     let lowered_blocks =
         if {
             native -> List[SemanticBlockPlan]();
-            true -> blocks
+            _ -> blocks
         };
     let native_symbol = native_symbol_for(declaration, native, module_name, source_name, arity);
     Some(
@@ -328,7 +328,7 @@ returned_result(blocks: List[SemanticBlockPlan], fallback: String): String ->
                     [result | _] -> result;
                     [] -> returned_result(rest, fallback)
                 };
-                true -> returned_result(rest, fallback)
+                _ -> returned_result(rest, fallback)
             }
     }.
 
@@ -425,7 +425,7 @@ success_region(
                 result_type,
             ),
         );
-        true -> handler_region(
+        _ -> handler_region(
             "success",
             "try_success_case_",
             container,
@@ -458,7 +458,7 @@ failure_region(
 redirected_terminator(value: SemanticTerminatorPlan, target: String): SemanticTerminatorPlan ->
     if {
         value.opcode == "return" -> SemanticTerminatorPlan("jump", List[String](), [target]);
-        true -> value
+        _ -> value
     }.
 
 redirected_block(block: SemanticBlockPlan, target: String): SemanticBlockPlan ->
@@ -489,7 +489,7 @@ last_try_node(
 cleanup_expression(value: ProjectedExpressionNode): ProjectedExpressionNode ->
     if {
         value.kind != "clause" -> value;
-        true -> case value.children {
+        _ -> case value.children {
             [_left, body] -> body;
             [_left, _guard, body] -> body;
             _ -> value
@@ -628,7 +628,7 @@ pub root_try_blocks(
 ): Option[List[SemanticBlockPlan]] ->
     if {
         node.kind != "try" -> None;
-        true -> case node.children {
+        _ -> case node.children {
             [body | [success | [catches | cleanup]]] ->
                 try_blocks_with_handlers(
                     node,
@@ -673,7 +673,7 @@ first_try_instruction(blocks: List[SemanticBlockPlan]): Option[SemanticInstructi
                 [instruction | _] ->
                     if {
                         instruction.opcode == "try-region" -> Some(instruction);
-                        true -> first_try_instruction(rest)
+                        _ -> first_try_instruction(rest)
                     }
             }
     }.
@@ -716,7 +716,7 @@ try_instruction_at(
 ): Option[SemanticInstructionPlan] ->
     if {
         node.kind != "try" -> None;
-        true -> try_instruction_children(node.children, node, node_id, facts, parameters)
+        _ -> try_instruction_children(node.children, node, node_id, facts, parameters)
     }.
 
 top_level_try_lifts(
@@ -736,7 +736,7 @@ top_level_try_lifts(
                             [TryInstructionLift(next_id, next_id + size, instruction)];
                         None -> List[TryInstructionLift]()
                     };
-                    true -> top_level_try_lifts(value.children, next_id + 1, facts, parameters)
+                    _ -> top_level_try_lifts(value.children, next_id + 1, facts, parameters)
                 };
             concat_try_lifts(current, top_level_try_lifts(rest, next_id + size, facts, parameters))
     }.
@@ -750,7 +750,7 @@ lift_for_start(
         [value | rest] ->
             if {
                 result == register(value.start_id) -> Some(value.instruction);
-                true -> lift_for_start(result, rest)
+                _ -> lift_for_start(result, rest)
             }
     }.
 
@@ -758,7 +758,7 @@ register_in_interval(result: String, current: Int, end: Int): Bool ->
     if {
         current >= end -> false;
         result == register(current) -> true;
-        true -> register_in_interval(result, current + 1, end)
+        _ -> register_in_interval(result, current + 1, end)
     }.
 
 covered_by_try_lift(result: String, values: List[TryInstructionLift]): Bool ->
@@ -784,7 +784,7 @@ lift_try_instructions(
                         None ->
                             if {
                                 covered_by_try_lift(result, lifts) -> lift_try_instructions(rest, lifts);
-                                true -> [instruction | lift_try_instructions(rest, lifts)]
+                                _ -> [instruction | lift_try_instructions(rest, lifts)]
                             }
                     }
             }
@@ -940,7 +940,7 @@ root_case_three_at(
 ): Option[List[SemanticBlockPlan]] ->
     if {
         node.kind == "case" -> root_case_three_clauses(node.children, return_name, facts, parameters);
-        true -> None
+        _ -> None
     }.
 
 root_case_three_clauses(
@@ -1098,7 +1098,7 @@ root_case_three_direct(
                 parameters,
             ),
         );
-        true -> None
+        _ -> None
     }.
 
 projected_phi_type(return_name: String): String ->
@@ -1443,7 +1443,7 @@ lambda_plans_at(
             lambda_function_plan(module_name, node, node_id, outer_parameters, facts),
             lambda_nested_plans(module_name, node, node_id, outer_parameters, facts),
         );
-        true -> lambda_child_plans(module_name, node.children, node_id + 1, outer_parameters, facts)
+        _ -> lambda_child_plans(module_name, node.children, node_id + 1, outer_parameters, facts)
     }.
 
 lambda_child_plans(

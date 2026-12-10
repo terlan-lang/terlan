@@ -33,7 +33,7 @@ root(): String ->
 child(parent: String, relative: String): String ->
     if {
         String.ends_with(parent, "/") -> String.append(parent, relative);
-        true -> String.append(parent, String.append("/", relative))
+        _ -> String.append(parent, String.append("/", relative))
     }.
 
 failure(message: String): Bool ->
@@ -58,7 +58,7 @@ first_present(values: List[String], candidates: List[String]): String ->
         [candidate | rest] ->
             if {
                 contains(values, candidate) -> candidate;
-                true -> first_present(values, rest)
+                _ -> first_present(values, rest)
             }
     }.
 
@@ -75,7 +75,7 @@ insert_string(value: String, values: List[String]): List[String] ->
             if {
                 value == head -> values;
                 String.compare(value, head) == Lt -> [value | values];
-                true -> [head | insert_string(value, rest)]
+                _ -> [head | insert_string(value, rest)]
             }
     }.
 
@@ -91,7 +91,7 @@ nonempty(values: List[String], output: List[String]): List[String] ->
         [value | rest] ->
             if {
                 String.trim(value) == "" -> nonempty(rest, output);
-                true -> nonempty(rest, [String.trim(value) | output])
+                _ -> nonempty(rest, [String.trim(value) | output])
             }
     }.
 
@@ -128,7 +128,7 @@ run(arguments: List[String]): Option[Output] ->
         Ok(output) ->
             if {
                 output.status == 0 -> Some(output);
-                true -> let _reported = failure(String.concat([output.stderr, output.stdout]));
+                _ -> let _reported = failure(String.concat([output.stderr, output.stdout]));
                 None
             }
     }.
@@ -202,7 +202,7 @@ all_contract_files_exist(files: List[String]): Bool ->
             if {
                 not File.exists(child(root(), relative)) -> failure(String.append("missing ", relative));
                 not File.exists(child(root(), summary)) -> failure(String.append("missing ", summary));
-                true -> all_contract_files_exist(rest)
+                _ -> all_contract_files_exist(rest)
             }
     }.
 
@@ -219,7 +219,7 @@ check_contract(): Bool ->
         String.contains(field_source, "pub secret") -> failure("Field.terl exposes raw secrets");
         not String.contains(rust_source, "PUBLIC_API_VERSION: &str = \"terlan-service-foundation-v1\"") -> failure("public API version drifted");
         not String.contains(rust_source, "HOST_ABI_VERSION: &str = \"terlan-service-host-abi-v1\"") -> failure("host ABI version drifted");
-        true -> true
+        _ -> true
     }.
 
 check_runtime(): Bool ->
@@ -235,7 +235,7 @@ check_runtime(): Bool ->
         not String.contains(glue, "TraceContext::parse_traceparent") -> failure("traceparent parsing is not wired");
         not String.contains(dispatch, "emit_program_output") -> failure("server lifecycle output is not wired");
         not String.contains(request, "RequestContextScope::enter") -> failure("request context scope is not entered");
-        true -> true
+        _ -> true
     }.
 
 adapter_report(): Option[Json] ->
@@ -273,7 +273,7 @@ if {
     None;
     forbidden != "" -> let _reported = failure(String.append("forbidden adapter dependency: ", forbidden));
     None;
-    true -> Some(
+    _ -> Some(
         Json.object()
             .put("base_features", string_array(["metrics", "testing"]))
             .put("crate", Json.string("foundations"))
@@ -319,7 +319,7 @@ if {
     None;
     compiler_forbidden != "" -> let _reported = failure(String.append("compiler runtime contains adapter dependency ", compiler_forbidden));
     None;
-    true -> Some(
+    _ -> Some(
         Json.object()
             .put("adapter_absent_from_terlan_runtime_tree", Json.bool(true))
             .put("embedded_and_zephyr_adapter_selection", Json.string("excluded"))
@@ -571,5 +571,5 @@ pub run(): Bool ->
                 ),
             );
         true;
-        true -> false
+        _ -> false
     }.
