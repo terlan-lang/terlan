@@ -1,5 +1,72 @@
 use super::*;
 
+/// Verifies unused dependency modules cannot dictate a package target.
+///
+/// Inputs:
+/// - A VM package without `Main`, importing one portable dependency module.
+/// - A separate unreachable dependency module importing `std.js`.
+///
+/// Output:
+/// - VM target inference and the explicit VM build both succeed.
+///
+/// Transformation:
+/// - Locks build roots to the root package's modules and follows their import
+///   closure, rather than treating every transitive dependency module as a
+///   root while retaining target checks for reachable imports.
+#[test]
+fn vm_build_ignores_unreachable_dependency_target_evidence() {
+    let dir = make_temp_dir("vm_unreachable_dependency_target_evidence");
+    let app_dir = dir.join("app");
+    let dependency_dir = dir.join("dependency");
+    let app_source = app_dir.join("src/app");
+    let dependency_source = dependency_dir.join("src/dependency");
+    fs::create_dir_all(&app_source).expect("create app source");
+    fs::create_dir_all(&dependency_source).expect("create dependency source");
+    fs::write(
+        app_dir.join(TERLAN_PROJECT_MANIFEST_FILE),
+        "[package]\nname = \"app\"\nversion = \"0.0.1\"\n\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n\n[dependencies]\ndependency = { path = \"../dependency\" }\n",
+    )
+    .expect("write app manifest");
+    fs::write(
+        dependency_dir.join(TERLAN_PROJECT_MANIFEST_FILE),
+        "[package]\nname = \"dependency\"\nversion = \"0.0.1\"\n\n[build]\nsource_roots = [\"src\"]\nartifact = \"library\"\n",
+    )
+    .expect("write dependency manifest");
+    fs::write(
+        app_source.join("Service.terl"),
+        "module app.Service.\n\nimport dependency.Portable.{answer}.\n\npub value(): Int ->\n    answer().\n",
+    )
+    .expect("write app service");
+    fs::write(
+        dependency_source.join("Portable.terl"),
+        "module dependency.Portable.\n\npub answer(): Int ->\n    42.\n",
+    )
+    .expect("write portable dependency");
+    fs::write(
+        dependency_source.join("BrowserOnly.terl"),
+        "module dependency.BrowserOnly.\n\nimport std.js.Number.\n\npub answer(): Int ->\n    7.\n",
+    )
+    .expect("write unreachable browser dependency");
+
+    let inferred = infer_build_target_profile(&app_dir).expect("infer VM target");
+    assert_eq!(inferred.profile, TargetProfile::Vm);
+    let status = run(
+        CliCommand {
+            verb: Some("build".to_string()),
+            args: vec![
+                app_dir.display().to_string(),
+                "--target".to_string(),
+                "terlan-vm".to_string(),
+            ],
+        },
+        CliState {
+            out_dir: dir.join("build"),
+            ..CliState::default()
+        },
+    );
+    assert_eq!(status, ExitCode::SUCCESS);
+}
+
 /// Verifies direct VM file builds resolve sibling modules from their project.
 ///
 /// Inputs:

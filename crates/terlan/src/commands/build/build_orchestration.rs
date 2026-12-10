@@ -403,12 +403,7 @@ pub(super) fn build_target_inference_sources(path: &Path) -> Result<Vec<PathBuf>
     if let Some(entry_module) = project_main_module(&source_roots) {
         return source_root_entry_closure(&source_roots, &entry_module);
     }
-    let mut files = Vec::new();
-    for root in source_roots {
-        files.extend(crate::formal_pipeline::terlan_sources_in_dir(&root.path)?);
-    }
-    files.sort();
-    Ok(files)
+    source_root_package_closure(&source_roots)
 }
 
 /// Runs the Terlan VM artifact build.

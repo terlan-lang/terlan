@@ -382,6 +382,56 @@ pub(super) fn lower_structural_constructor_call(
         return Ok(None);
     };
     let name = constructor.rsplit('.').next().unwrap_or(constructor);
+    if let CoreType::Tuple(elements) = target {
+        let Some(CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag))) = elements.first() else {
+            return Ok(None);
+        };
+        let fields = &elements[1..];
+        if args.len() != fields.len() {
+            return Err(format!(
+                "error[native_ir.structural_constructor_arity]: `{name}` expects {} fields",
+                fields.len()
+            ));
+        }
+        let mut lowered = vec![NativeExpr::AtomLiteral(Arc::from(tag.as_str()))];
+        let mut descriptor_fields = vec![managed_field_type(NativeType::Atom)?];
+        for (index, (argument, element)) in args.iter().zip(fields).enumerate() {
+            let field_type = match element {
+                CoreTupleTypeElem::Type(ty) | CoreTupleTypeElem::Field { ty, .. } => ty,
+            };
+            let expected =
+                native_type(Some(field_type), &field_type.contract_text()).ok_or_else(|| {
+                    format!(
+                        "error[native_ir.structural_constructor_type]: unsupported `{}`",
+                        field_type.contract_text()
+                    )
+                })?;
+            let (field, actual) = lower_field(argument, field_type)?;
+            if actual != expected {
+                return Err(format!(
+                    "error[native_ir.structural_constructor_field]: `{name}` field {index} requires {expected:?}, found {actual:?}"
+                ));
+            }
+            lowered.push(field);
+            descriptor_fields.push(managed_field_type(expected)?);
+        }
+        let descriptor = Arc::new(
+            ManagedAggregateDescriptor::tuple(
+                &super::expression::managed_semantic_contract(target),
+                descriptor_fields,
+            )
+            .map_err(|error| format!("error[native_ir.structural_constructor_layout]: {error}"))?,
+        );
+        let encoded_layout =
+            Arc::<[u8]>::from(encode_aggregate_layout(&descriptor).map_err(|error| {
+                format!("error[native_ir.structural_constructor_abi]: {error}")
+            })?);
+        return Ok(Some(NativeExpr::Construct {
+            descriptor,
+            encoded_layout,
+            fields: lowered,
+        }));
+    }
     let Some((discriminant, variant_count, fields)) = structural_constructor_fields(name, target)
     else {
         return Ok(None);
@@ -517,12 +567,14 @@ pub(super) fn structural_constructor_fields(
             ))
         }),
         CoreType::Tuple(elements) => {
-            let CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag)) = elements.first()? else {
+            let CoreTupleTypeElem::Type(CoreType::AtomLiteral(_)) = elements.first()? else {
                 return None;
             };
-            if constructor_tag(name) != *tag {
-                return None;
-            }
+            // The checked target owns the explicit tuple tag. Generic aliases
+            // may intentionally expose a constructor name that differs from
+            // that tag (for example `Rule[T] = {Atom["css_rule"], ...}`). The
+            // frontend has already proven the constructor-to-target relation;
+            // deriving a second tag from its source name loses that evidence.
             let fields = elements
                 .iter()
                 .skip(1)

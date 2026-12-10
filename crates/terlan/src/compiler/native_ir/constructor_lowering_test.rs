@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::runtime::native_image::managed::ManagedFieldType;
 use crate::terlan_hir::{
@@ -631,6 +632,62 @@ fn structural_string_option_uses_the_intrinsic_semantic_identity() {
     assert!(inventoried.iter().any(|layout| {
         layout.variant_name() == Some("Some") && layout.fields()[0].name() == Some("value")
     }));
+}
+
+#[test]
+fn checked_tuple_alias_constructor_preserves_its_explicit_tag() {
+    let target = CoreType::Tuple(vec![
+        CoreTupleTypeElem::Type(CoreType::AtomLiteral("css_rule".to_string())),
+        CoreTupleTypeElem::Field {
+            name: "selector".to_string(),
+            ty: CoreType::Int,
+        },
+        CoreTupleTypeElem::Field {
+            name: "style".to_string(),
+            ty: CoreType::Int,
+        },
+    ]);
+    let call = CoreExpr::ConstructorCall {
+        type_args: vec![CoreType::Int],
+        constructor: "Rule".to_string(),
+        constructor_identity: Some("std.css.Stylesheet.Rule".to_string()),
+        args: vec![CoreExpr::Int(1), CoreExpr::Int(7)],
+    };
+
+    let lowered = super::constructors::lower_structural_constructor_call(
+        &call,
+        &target,
+        &HashMap::new(),
+        |field, expected| {
+            let CoreExpr::Int(value) = field else {
+                panic!("unexpected field {field:?}")
+            };
+            let lowered = NativeExpr::Int(*value);
+            let ty = super::native_type(Some(expected), &expected.contract_text())
+                .expect("native field type");
+            Ok((lowered, ty))
+        },
+    )
+    .expect("lower checked tuple alias")
+    .expect("tuple alias constructor");
+
+    let NativeExpr::Construct {
+        descriptor, fields, ..
+    } = lowered
+    else {
+        panic!("expected managed tuple construction")
+    };
+    assert_eq!(descriptor.canonical_type(), target.contract_text());
+    assert_eq!(descriptor.variant_name(), None);
+    assert_eq!(descriptor.discriminant(), None);
+    assert_eq!(
+        fields,
+        vec![
+            NativeExpr::AtomLiteral(Arc::from("css_rule")),
+            NativeExpr::Int(1),
+            NativeExpr::Int(7),
+        ]
+    );
 }
 
 #[test]
