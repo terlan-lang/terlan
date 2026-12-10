@@ -1,7 +1,9 @@
 use super::super::*;
 use crate::terlan_hir::resolve_syntax_module_output;
 use crate::terlan_syntax::parse_module_as_syntax_output;
-use crate::terlan_typeck::core_intrinsic_lowering::core_primitive_intrinsic;
+use crate::terlan_typeck::core_intrinsic_lowering::{
+    core_primitive_intrinsic, core_typed_receiver_intrinsic,
+};
 
 #[test]
 pub(super) fn checked_mul_div_has_widened_option_intrinsic_contract() {
@@ -314,6 +316,19 @@ pub demo(): String ->\n\
         "contract text: {}",
         core.contract_text()
     );
+}
+
+#[test]
+fn late_atom_receivers_lower_to_the_atom_string_intrinsic() {
+    for receiver in [
+        CoreType::Atom,
+        CoreType::AtomLiteral("native_failure".to_string()),
+    ] {
+        assert_eq!(
+            core_typed_receiver_intrinsic(&receiver, "to_string", 1),
+            Some(CorePrimitiveIntrinsic::AtomToString)
+        );
+    }
 }
 
 /// Verifies local `String(value)` lowers to a generic to-string intrinsic.

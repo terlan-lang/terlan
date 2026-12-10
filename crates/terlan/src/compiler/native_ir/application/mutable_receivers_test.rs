@@ -24,6 +24,28 @@ pub check(): Bool ->
 }
 
 #[test]
+fn imported_record_field_receiver_keeps_its_checked_scalar_type() {
+    crate::compiler::native_ir::source_constructor_test::check_sources(&[
+        r#"
+module imported_record_field_receiver.
+import imported_record_field_receiver.Fault.{Fault}.
+import std.core.Atom.
+import type imported_record_field_receiver.Fault.Fault.
+pub check(): Bool ->
+    let fault = Fault(Atom["native_failure"]);
+    fault.code.to_string() == "native_failure".
+"#,
+        r#"
+module imported_record_field_receiver.Fault.
+pub struct Fault { code: Atom }.
+pub constructor Fault {
+    (code: Atom): Fault -> Fault {code: code}
+}.
+"#,
+    ]);
+}
+
+#[test]
 fn trait_receivers_survive_pruning_and_execute_the_typed_implementation() {
     use crate::compiler::native_ir::{self, native_object_test_support::*};
     use crate::terlan_syntax::parse_module_as_syntax_output;

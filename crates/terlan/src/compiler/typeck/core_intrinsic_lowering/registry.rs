@@ -8,6 +8,7 @@ pub(crate) fn core_typed_receiver_intrinsic(
     arity: usize,
 ) -> Option<CorePrimitiveIntrinsic> {
     let module = match receiver {
+        CoreType::Atom | CoreType::AtomLiteral(_) => "std.core.Atom",
         CoreType::String => "std.core.String",
         CoreType::Int => "std.core.Int",
         CoreType::Float => "std.core.Float",
