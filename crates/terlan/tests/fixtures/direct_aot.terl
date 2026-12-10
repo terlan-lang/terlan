@@ -448,8 +448,7 @@ pub branch_yield(flag: Bool): Int ->
 pub branch_yield_local(flag: Bool, value: Int): Int ->
     if {
         flag -> let next = value + 1;
-        Process.yield_now();
-        next + 1;
+        (Process.yield_now(); next + 1);
         _ -> value
     }.
 

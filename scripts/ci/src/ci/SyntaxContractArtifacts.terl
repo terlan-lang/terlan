@@ -147,7 +147,7 @@ let artifact =
         .put("format_version", Json.int(format_version))
         .put("entry_rule", Json.string(entry_rule))
         .put("rule_count", Json.int(rule_count));
-(when {
+when {
     Some(specification_source) <- render(specification);
     Some(artifact_source) <- render(artifact)
 } else {
@@ -159,7 +159,7 @@ Some(
         artifact_summary = artifact_source,
         fingerprint = fingerprint,
     ),
-))).
+)).
 
 normalize_phase_lines(lines: List[String], fingerprint: String): List[String] ->
     case lines {

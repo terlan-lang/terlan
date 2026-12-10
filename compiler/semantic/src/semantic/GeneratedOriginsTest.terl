@@ -120,7 +120,7 @@ pub core_query_preserves_generated_default_adapter_source_origins(): Bool ->
             Json.object().put("max_bytes", Json.int(100_000)).put("max_work", Json.int(10_000)),
         )
         .put("cursor", Json.null());
-(when {
+when {
     Ok(result) <- Query.run(root + "/store", request);
     Ok(facts) <- result.get("facts");
     Ok(first) <- facts.at(0);
@@ -132,4 +132,4 @@ pub core_query_preserves_generated_default_adapter_source_origins(): Bool ->
 } else {
     _ -> false
 };
-(let preserved = check_functions(functions, origin, 0, function_count, 0, 0); let cleaned = Directory.remove_all(root) == Ok(Unit); preserved and cleaned))).
+(let preserved = check_functions(functions, origin, 0, function_count, 0, 0); let cleaned = Directory.remove_all(root) == Ok(Unit); preserved and cleaned)).

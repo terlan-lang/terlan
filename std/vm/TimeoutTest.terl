@@ -3,11 +3,18 @@
  */
 module std.vm.TimeoutTest.
 
+import std.core.Option.{None, Some}.
 import std.vm.Timeout.
+
+required_timeout(milliseconds: Int): Timeout ->
+    case Timeout.milliseconds(milliseconds) {
+        Some(timeout) -> timeout;
+        None -> Timeout.forever()
+    }.
 
 @test
 pub finite_timeout_becomes_due_at_the_deadline(): Bool ->
-    let timeout = Timeout.milliseconds(10);
+    let timeout = required_timeout(10);
     not Timeout.wakes_after(timeout, 0)
         and not Timeout.wakes_after(timeout, 9)
         and Timeout.wakes_after(timeout, 10)
@@ -15,7 +22,7 @@ pub finite_timeout_becomes_due_at_the_deadline(): Bool ->
 
 @test
 pub zero_timeout_is_immediately_due(): Bool ->
-    let timeout = Timeout.milliseconds(0);
+    let timeout = required_timeout(0);
     Timeout.wakes_after(timeout, 0) and Timeout.wakes_after(timeout, 9_223_372_036_854_775_807).
 
 @test
@@ -27,16 +34,28 @@ pub unbounded_timeout_never_becomes_due(): Bool ->
 
 @test
 pub largest_timeout_does_not_overflow(): Bool ->
-    let timeout = Timeout.milliseconds(9_223_372_036_854_775_807);
+    let timeout = required_timeout(9_223_372_036_854_775_807);
     not Timeout.wakes_after(timeout, 9_223_372_036_854_775_806)
         and Timeout.wakes_after(timeout, 9_223_372_036_854_775_807).
 
 @test
 pub values_remain_independent(): Bool ->
-    let first = Timeout.milliseconds(3);
-    let second = Timeout.milliseconds(7);
+    let first = required_timeout(3);
+    let second = required_timeout(7);
     let unbounded = Timeout.forever();
     Timeout.wakes_after(first, 3)
         and not Timeout.wakes_after(second, 3)
         and not Timeout.wakes_after(unbounded, 3)
         and Timeout.wakes_after(second, 7).
+
+@test
+pub negative_milliseconds_are_rejected(): Bool ->
+    case Timeout.milliseconds(-1) {
+        None -> true;
+        Some(_timeout) -> false
+    }.
+
+@test
+pub negative_elapsed_never_wakes(): Bool ->
+    not Timeout.wakes_after(required_timeout(0), -1)
+        and not Timeout.wakes_after(Timeout.forever(), -1).

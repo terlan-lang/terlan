@@ -108,7 +108,7 @@ commands(root: String, context: Context, names: List[String], reused: Bool): Boo
                 _ -> fail(String.append("declare ", name))
             };
             (let result = PreparationOwner.run_locked(root, owner);
-(when {
+when {
     true <-
         if {
             result.valid and result.reused == reused -> true;
@@ -125,7 +125,7 @@ commands(root: String, context: Context, names: List[String], reused: Bool): Boo
 } else {
     _ -> fail(String.append("validate ", name))
 };
-commands(root, context, rest, reused)))
+commands(root, context, rest, reused))
     }.
 
 launches(root: String, expected: String): Bool ->
@@ -149,7 +149,7 @@ exercise(root: String): Bool ->
     };
     (let cold = "self-test\ntsan-self-test\nrelease-self-test\nmulticore-release-self-test\n";
 let expected = String.append(cold, "tsan-self-test\n");
-(when {
+when {
     true <- launches(root, cold);
     Ok(owner) <-
         PrepareContracts.declare(
@@ -169,7 +169,7 @@ let expected = String.append(cold, "tsan-self-test\n");
     _ -> fail("repair contract commands")
 };
 (let failed = PreparationOwner.run_locked(root, owner);
-(when {
+when {
     false <- failed.valid;
     true <- launches(root, String.append(expected, "tsan-self-test\n"));
     Ok(ledger) <- OwnerStorage.read_json(OwnerStorage.child(root, PreparationOwner.ledger_path(owner)));
@@ -181,7 +181,7 @@ let expected = String.append(cold, "tsan-self-test\n");
     _ -> false
 };
 candidate_isolation(root, context)
-    and launches(root, String.append(expected, "tsan-self-test\ntsan-self-test\n")))))).
+    and launches(root, String.append(expected, "tsan-self-test\ntsan-self-test\n")))).
 
 candidate_isolation(root: String, prior: Context): Bool ->
     when {

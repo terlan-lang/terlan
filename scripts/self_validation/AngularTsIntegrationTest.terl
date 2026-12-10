@@ -536,10 +536,10 @@ remove_destination_for_materialization(path: String, force: Bool): Bool ->
 
 materialize_package(source: String, destination: String, force: Bool): Bool ->
     remove_destination_for_materialization(destination, force)
-        and case copy_tree_excluding(source, destination, []) {
+        and (case copy_tree_excluding(source, destination, []) {
     Ok(_unit) -> true;
     Err(_reason) -> false
-}.
+}).
 
 materialize_integration(root: String, angular_root: String, force: Bool): Bool ->
     if {
@@ -803,10 +803,10 @@ pub root_makefile_hooks_are_complete_and_idempotent(): Bool ->
         "test-integrations: ensure-deps\n\t@$(MAKE) -C integrations/wasm/terlan check\n\t@$(MAKE) -C integrations/terlan check",
     ],
 )
-                and case apply_root_makefile_hooks(first) {
+                and (case apply_root_makefile_hooks(first) {
     Some(second) -> second == first;
     None -> false
-};
+});
         None -> false
     }.
 

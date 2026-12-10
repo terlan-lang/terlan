@@ -249,7 +249,13 @@ pub specialized_integration_tests_require_their_owning_environment(): Bool ->
     "scripts/llm_native/src/llm_native/GateTest.terl",
     "scripts/llm_native/src/llm_native/QueryGateTest.terl",
 ]
-        and Plan.prefixed_specialized_terlan_tests(["scripts/self_validation/JsonEvidenceContractTest.terl"]) == ["specialized-test:scripts/self_validation/JsonEvidenceContractTest.terl"].
+        and Plan.prefixed_specialized_terlan_tests(["scripts/self_validation/JsonEvidenceContractTest.terl"]) == ["specialized-test:scripts/self_validation/JsonEvidenceContractTest.terl"]
+        and Plan.prefixed_specialized_rust_tests(
+    [
+        "crates/terlan/src/commands/build/build_test/tests/timeout_source_test.rs",
+        "crates/terlan/src/commands/build/mod.rs",
+    ],
+) == ["specialized-rust-test:crates/terlan/src/commands/build/build_test/tests/timeout_source_test.rs"].
 
 @test
 pub ordinary_docs_avoid_artifact_workloads(): Bool ->
@@ -308,7 +314,13 @@ pub hosted_execution_keeps_tests_early_and_omits_duplicates(): Bool ->
 @test
 pub proof_runtime_uses_one_canonical_workspace_suite(): Bool ->
     Plan.execution_lanes(["crates/terlan/src/runtime/native_boundary/cancellation.rs"]) == ["shell", "clippy", "workspace", "proofs", "rust-reports"]
-        and Plan.execution_lanes(["proofs/lean/artifacts/shape-implication.json"]) == ["shell", "workspace", "proofs"].
+        and Plan.execution_lanes(["proofs/lean/artifacts/shape-implication.json"]) == ["shell", "workspace", "proofs"]
+        and Plan.execution_lanes(
+    [
+        "crates/terlan/src/commands/build/build_test/tests/timeout_source_test.rs",
+        "proofs/lean/artifacts/shape-implication.json",
+    ],
+) == ["shell", "clippy", "workspace", "proofs", "rust-reports"].
 
 @test
 pub workspace_changes_supersede_owned_runtime_tests(): Bool ->

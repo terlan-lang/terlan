@@ -85,7 +85,7 @@ test ! -L "$cache/validation-results"
 test ! -L "$validation_receipt_dir"
 mkdir -p "$validation_receipt_dir"
 validation_key="$({
-  printf '%s\n' "$validation_schema" "$tree" "$base"
+  printf '%s\n' "$validation_schema" "$tree" "$base" "$validated_tree"
   printf '%s\n' \
     "CARGO_HOME=${CARGO_HOME:-<default>}" \
     "CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-<default>}" \
@@ -227,9 +227,11 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
     fast_timeout=${TERLAN_HOOK_FAST_TIMEOUT_SECONDS:-60}
     case "$fast_timeout" in ''|*[!0-9]*) echo 'Invalid fast admission timeout' >&2; exit 2 ;; esac
     timeout --kill-after=5s "${fast_timeout}s" \
-      bash scripts/git_hooks/check.sh "$changes" "$base" "$cumulative_changes"
+      bash scripts/git_hooks/check.sh \
+        "$changes" "$base" "$cumulative_changes" "$validated_tree"
   else
-    bash scripts/git_hooks/check.sh "$changes" "$base" "$cumulative_changes"
+    bash scripts/git_hooks/check.sh \
+      "$changes" "$base" "$cumulative_changes" "$validated_tree"
   fi
   if [[ "$dependency_report_refresh" == true ]] \
     && { ! git diff --quiet -- "$api_inventory_report" \

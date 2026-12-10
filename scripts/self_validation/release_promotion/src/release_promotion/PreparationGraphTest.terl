@@ -262,7 +262,7 @@ scenario(mode: String): Bool ->
     };
     (let valid =
     prepare(root)
-        and case mode {
+        and (case mode {
     "cold-warm" -> cold_warm(root);
     "changed-parent" -> changed_parent(root);
     "summary" -> summary_is_not_authority(root);
@@ -278,7 +278,7 @@ scenario(mode: String): Bool ->
     "native-owner-corrupt" -> failed_native_owner(root, false, true);
     "native-owner-pending" -> pending_native_owner(root);
     _ -> interrupted(root, mode)
-};
+});
 let removed =
     case Directory.remove_all(root) {
         Ok(_removed) -> true;
@@ -343,12 +343,12 @@ native_warm(root: String): Bool ->
         _ -> false
     };
     (let cold = PreparationGraph.run_locked(root, "fixture", native_nodes());
-(when {
+when {
     true <- successful(cold, 2, 0) and native_count(root, 1)
 } else {
     _ -> false
 };
-(let warm = PreparationGraph.run_locked(root, "fixture", native_nodes()); successful(warm, 0, 2) and native_count(root, 0) and calls(root, "a\nb\n")))).
+(let warm = PreparationGraph.run_locked(root, "fixture", native_nodes()); successful(warm, 0, 2) and native_count(root, 0) and calls(root, "a\nb\n"))).
 
 native_duplicate(root: String): Bool ->
     when {
@@ -374,12 +374,12 @@ native_commit_gap(root: String, prepared: Bool): Bool ->
         _ -> false
     };
     (let first = PreparationOwner.run_locked(root, selected);
-(when {
+when {
     true <- first.valid and not first.reused and (not prepared or prepared_residue(root, selected))
 } else {
     _ -> false
 };
-(let resumed = PreparationGraph.run_locked(root, "fixture", native_nodes()); not resumed.valid and resumed.reused == 1 and calls(root, "a\nb\n")))).
+(let resumed = PreparationGraph.run_locked(root, "fixture", native_nodes()); not resumed.valid and resumed.reused == 1 and calls(root, "a\nb\n"))).
 
 prepared_residue(root: String, selected: Owner): Bool ->
     let work = "target/quality/preparation/candidate/a.work";
@@ -422,14 +422,14 @@ native_resume(root: String): Bool ->
         _ -> false
     };
     (let failed = PreparationGraph.run_locked(root, "fixture", native_nodes());
-(when {
+when {
     true <- not failed.valid and native_count(root, 1);
     true <- write(root, "b.input", "repaired");
     true <- write(root, "b.native", NativeActivityTest.object("b"))
 } else {
     _ -> false
 };
-(let resumed = PreparationGraph.run_locked(root, "fixture", native_nodes()); not resumed.valid and resumed.reused == 1 and calls(root, "a\nb\nb\n")))).
+(let resumed = PreparationGraph.run_locked(root, "fixture", native_nodes()); not resumed.valid and resumed.reused == 1 and calls(root, "a\nb\nb\n"))).
 
 native_corrupt(root: String): Bool ->
     let first = PreparationGraph.run_locked(root, "fixture", native_nodes());
@@ -443,12 +443,12 @@ native_corrupt(root: String): Bool ->
     };
     (let _changed = body.put("native_link_launches", Json.int(1));
 let _updated = document.put("body", body);
-(when {
+when {
     true <- OwnerStorage.atomic_json(root, journal, document)
 } else {
     _ -> false
 };
-not PreparationGraph.run_locked(root, "fixture", native_nodes()).valid and calls(root, "a\nb\n"))).
+not PreparationGraph.run_locked(root, "fixture", native_nodes()).valid and calls(root, "a\nb\n")).
 
 failed_native_owner(root: String, gap: Bool, corrupt: Bool): Bool ->
     let selected = owner("a", "candidate", "target/quality/a.json", "a");
@@ -474,7 +474,7 @@ failed_native_owner(root: String, gap: Bool, corrupt: Bool): Bool ->
         gap -> not PreparationOwner.run_locked(root, selected).valid;
         _ -> not PreparationGraph.run_locked(root, "fixture", [node("a", [])]).valid
     };
-(when {
+when {
     true <- failed;
     Ok(retained) <- File.read_text(OwnerStorage.child(root, PreparationOwner.failed_activity_path(selected)));
     true <- NativeActivityTest.owned_log(retained, raw);
@@ -499,7 +499,7 @@ not resumed.valid
 )
     and native_count(root, 1)
     and native_launches(root, 1)
-    and native_scratch_absent(root)))).
+    and native_scratch_absent(root))).
 
 pending_native_owner(root: String): Bool ->
     let selected = owner("a", "candidate", "target/quality/a.json", "a");

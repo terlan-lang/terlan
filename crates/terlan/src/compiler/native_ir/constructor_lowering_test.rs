@@ -691,6 +691,33 @@ fn checked_tuple_alias_constructor_preserves_its_explicit_tag() {
 }
 
 #[test]
+fn imported_generic_tuple_alias_constructor_lowers_after_specialization() {
+    super::source_constructor_test::check_sources(&[
+        r#"
+module fixture.App.
+
+import fixture.Stylesheet.{rule}.
+import type fixture.Stylesheet.{Rule}.
+
+pub struct Style { width: Int }.
+
+pub check(): Bool ->
+    case rule("main", Style { width: 7 }) {
+        {_tag, selector, style} -> selector == "main" and style.width == 7
+    }.
+"#,
+        r#"
+module fixture.Stylesheet.
+
+pub type Rule[T] = {Atom["css_rule"], selector: String, style: T}.
+
+pub rule[T](selector: String, style: T): Rule[T] ->
+    Rule(selector, style).
+"#,
+    ]);
+}
+
+#[test]
 fn constructor_chain_is_eliminated_before_native_admission() {
     let syntax = parse_module_as_syntax_output(
         "module constructor_chain_native.\n\n\

@@ -273,7 +273,7 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
         )
 };
 (let output = Json.array();
-(when {
+when {
     true <-
         project(
             output,
@@ -295,4 +295,4 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
             ),
         )
 };
-Ok(output)))).
+Ok(output))).

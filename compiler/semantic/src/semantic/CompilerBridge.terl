@@ -155,7 +155,7 @@ pub export_file(compiler: String, path: String): Result[Json, Failure] ->
         Process.command(compiler),
         ["emit-core", path, "--diagnostic-format", "json"],
     );
-(when {
+when {
     Ok(output) <- run_bounded(command, 30_000, 8_388_608)
 } else {
     Err(reason) -> Err(reason)
@@ -173,7 +173,7 @@ pub export_file(compiler: String, path: String): Result[Json, Failure] ->
             ),
         )
 };
-admit(output.stdout, source_digest, output.status)))).
+admit(output.stdout, source_digest, output.status))).
 
 source_digest(sources: Json, path: String, index: Int, count: Int): String ->
     if {
@@ -213,7 +213,7 @@ admit_units(
                 )
         };
         (let path = text(row, "path");
-(when {
+when {
     true <- path.compare(previous_path) == Gt
 } else {
     _ ->
@@ -225,7 +225,7 @@ admit_units(
         )
 };
 (let expected = source_digest(sources, path, 0, count);
-(when {
+when {
     true <-
         expected != ""
             and text(exported, "compiler_version") == text(bundle, "compiler_version")
@@ -240,7 +240,7 @@ admit_units(
         )
 };
 (let unit_invalid = text(exported, "status") == "invalid";
-(when {
+when {
     Ok(_) <-
         admit(
             Json.to_string(exported),
@@ -258,7 +258,7 @@ admit_units(
 } else {
     Err(reason) -> Err(reason)
 };
-Ok(not unit_invalid and rest_checked))))))))
+Ok(not unit_invalid and rest_checked)))))
     }.
 
 /**
@@ -351,7 +351,7 @@ pub export_sources(compiler: String, root: String, sources: Json): Result[Json, 
         Process.command(compiler),
         ["emit-core", root, "--diagnostic-format", "json"],
     );
-(when {
+when {
     Ok(output) <- run_bounded(command, 420_000, 16_777_216)
 } else {
     Err(reason) -> Err(reason)
@@ -367,4 +367,4 @@ pub export_sources(compiler: String, root: String, sources: Json): Result[Json, 
             ),
         )
 };
-admit_sources(output.stdout, sources, output.status)))).
+admit_sources(output.stdout, sources, output.status))).

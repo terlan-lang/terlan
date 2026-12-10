@@ -12,8 +12,10 @@ The inference rule is:
 3. `std.js.*` evidence requires the narrowest JavaScript profile:
    `js.shared`, `js.browser`, or `js.worker`.
 4. Mixed runtime families are compile-time conflicts.
-5. Explicit CLI target flags are overrides only when they can satisfy the
-   typed evidence. Otherwise they produce diagnostics.
+5. Without an explicit target, typed evidence selects the backend. An explicit
+   `build` target selects the backend first; that backend then validates only
+   its reachable closure. This permits one project to own separate VM and
+   browser roots without unrelated evidence vetoing either artifact.
 
 Future Wasm, WASI, mobile, embedded, and native targets must extend this model
 with typed evidence. They must not reintroduce source-location heuristics or

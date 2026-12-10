@@ -36,9 +36,7 @@ pub selection_pass(values: Vector[Int], i: Int, n: Int): Vector[Int] ->
         _ -> let min_index = find_min_index(values, i, i + 1, n);
         let min_value = values[min_index];
         let current_value = values[i];
-        values[i] = min_value;
-        values[min_index] = current_value;
-        selection_pass(values, i + 1, n)
+        (values[i] = min_value; values[min_index] = current_value; selection_pass(values, i + 1, n))
     }.
 
 /**

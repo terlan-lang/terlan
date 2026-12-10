@@ -274,7 +274,7 @@ pub stale_selection_and_insufficient_work_never_return_successful_facts(): Bool 
         _ -> false
     };
     (let document = request(context, entity, "references", 16_384, 1_000, Json.null());
-(when {
+when {
     Ok(target) <- document.get("target")
 } else {
     _ -> false
@@ -297,7 +297,7 @@ let work =
         _ -> false
     };
 let cleaned = clean(context);
-stale and work and cleaned))).
+stale and work and cleaned)).
 
 @test
 pub inferred_local_types_are_checked_and_ownership_remains_unavailable(): Bool ->
@@ -381,7 +381,7 @@ pub schema_integer_limits_accept_whole_numbers_and_reject_extra_fields(): Bool -
         _ -> false
     };
     (let document = request(context, entity, "references", 16_384, 1_000, Json.null());
-(when {
+when {
     Ok(limits) <- Json.parse("{\"max_bytes\":16384.0,\"max_work\":1000.0}")
 } else {
     _ -> false
@@ -399,7 +399,7 @@ let extra =
         _ -> false
     };
 let cleaned = clean(context);
-whole and extra and cleaned))).
+whole and extra and cleaned)).
 
 pattern_source(): String ->
     "module sample.\npub head(input: List[Int]): Int -> case input { [value | rest] -> value; _ -> 0 }.\n".

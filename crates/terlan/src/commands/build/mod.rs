@@ -11,8 +11,7 @@ use std::time::Instant;
 use crate::commands::artifacts::fingerprint;
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use crate::validation::target_profile::{
-    explicit_target_profile_override_error, infer_target_profile_from_typed_evidence,
-    TargetInferenceInput, TargetProfile,
+    infer_target_profile_from_typed_evidence, TargetInferenceInput, TargetProfile,
 };
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 use crate::{CliCommand, CliState};

@@ -125,7 +125,7 @@ let receiver_types =
         Json.array().push(ty);
         _ -> Json.array()
     };
-(when {
+when {
     Ok(types) <- parameters(params, 0, count, receiver_types, used, maximum)
 } else {
     Err(reason) -> Err(reason)
@@ -133,22 +133,22 @@ let receiver_types =
 (let matched =
     (kind == "function" or kind == "method")
         and is_receiver == (kind == "method")
-        and case signature.get("receiver_mutable") {
+        and (case signature.get("receiver_mutable") {
     Ok(flag) -> flag.as_bool() == Ok(receiver_mutable);
     _ -> false
-}
+})
         and EntityLookup.text(payload, "name") == EntityLookup.text(signature, "name")
-        and EntityLookup.text(result, "text") == case expected_result.as_string() {
+        and EntityLookup.text(result, "text") == (case expected_result.as_string() {
     Ok(text) -> text;
     _ -> ""
-}
+})
         and Json.to_string(types.rows) == Json.to_string(expected_params)
         and same(payload, signature, "generic_params")
         and same(payload, signature, "generic_bounds")
-        and case {payload.get("is_public"), signature.get("public")} {
+        and (case {payload.get("is_public"), signature.get("public")} {
     {Ok(a), Ok(b)} -> Json.to_string(a) == Json.to_string(b);
     _ -> false
-};
+});
 Ok(
     Rows(
         rows = if {
@@ -157,7 +157,7 @@ Ok(
         },
         used = types.used,
     ),
-)))).
+))).
 
 contracts(
     rows: Json,
@@ -244,11 +244,11 @@ declarations(
             EntityLookup.text(target, "identity_kind") == "checked_source_declaration" -> let precise =
                 DeclarationEntities.kind(payload) == "function"
                     and EntityLookup.text(payload, "name") == EntityLookup.text(target, "name")
-                    and case {span.get("start"), span.get("end"), target.get("span_start"), target.get("span_end")} {
+                    and (case {span.get("start"), span.get("end"), target.get("span_start"), target.get("span_end")} {
     {Ok(a), Ok(b), Ok(c), Ok(d)} ->
         Json.to_string(a) == Json.to_string(c) and Json.to_string(b) == Json.to_string(d);
     _ -> false
-};
+});
             Ok(
                 Rows(
                     rows = if {

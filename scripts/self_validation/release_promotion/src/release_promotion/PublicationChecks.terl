@@ -187,12 +187,12 @@ scenario(mode: String, status: Int, calls: String): Bool ->
         _ -> false
     };
     (let passed = exercise(root, mode, status, calls);
-(when {
+when {
     Ok(_removed) <- Directory.remove_all(root)
 } else {
     _ -> false
 };
-passed)).
+passed).
 
 matching_draft_reuses_uploads_and_verifies_once(): Bool ->
     scenario("matching", 0, "plan\npublish\n").
@@ -248,12 +248,12 @@ retry_scenario(upload: Bool): Bool ->
         upload -> interrupted_upload_retry(root);
         _ -> unknown_publication_retry(root)
     };
-(when {
+when {
     Ok(_removed) <- Directory.remove_all(root)
 } else {
     _ -> false
 };
-passed)).
+passed).
 
 /**
  * Covers retries and failure boundaries in the canonical promotion self-test.
@@ -384,9 +384,9 @@ cache_scenario(corrupt: Bool): Bool ->
         _ -> false
     };
     (let passed = exercise_cache(root, corrupt);
-(when {
+when {
     Ok(_removed) <- Directory.remove_all(root)
 } else {
     _ -> false
 };
-passed)).
+passed).

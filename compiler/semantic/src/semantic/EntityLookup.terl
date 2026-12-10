@@ -194,7 +194,7 @@ in_unit(artifact: Json, request: Request, used: Int): Result[Search, Failure] ->
                     )
             };
             (let digest = Hash.sha256(Json.to_string(artifact));
-(when {
+when {
     Ok(found) <- declarations(artifact, rows, digest, request, 0, count, next_work)
 } else {
     Err(reason) -> Err(reason)
@@ -217,7 +217,7 @@ if {
             )
     };
     bindings(artifact, core, binding_rows, digest, request, 0, binding_count, found.work_used)
-}))
+})
         }
     }.
 
@@ -330,7 +330,7 @@ pub resolve(artifact: Json, request: Request): Result[Selection, Failure] ->
         };
         _ -> Json.array().push(Json.object().put("export", artifact))
     };
-(when {
+when {
     Ok(count) <- units.length()
 } else {
     _ ->
@@ -341,7 +341,7 @@ pub resolve(artifact: Json, request: Request): Result[Selection, Failure] ->
             ),
         )
 };
-in_units(units, artifact, request, 0, count, 0)))).
+in_units(units, artifact, request, 0, count, 0))).
 
 source_function_matches(selection: Selection, row: Json): Bool ->
     when {

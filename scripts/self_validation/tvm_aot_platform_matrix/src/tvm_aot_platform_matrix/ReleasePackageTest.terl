@@ -98,7 +98,7 @@ pub packaged_self_test_retains_continuations_and_executes(): Bool ->
     (let passed = check(root);
 let cleaned = Directory.remove_all(root);
 passed
-    and case cleaned {
+    and (case cleaned {
     Ok(_) -> true;
     Err(_) -> false
-}).
+})).

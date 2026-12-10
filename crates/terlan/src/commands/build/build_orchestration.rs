@@ -301,46 +301,26 @@ pub(super) fn build_target_name(target: BuildTarget) -> &'static str {
 ///
 /// Output:
 /// - Concrete backend target used by the build command.
-/// - Stable target-evidence diagnostic when an explicit override conflicts.
+/// - Inferred backend when no explicit target was requested.
 ///
 /// Transformation:
-/// - Defaults target-neutral code to the VM, infers JS profiles from typed
-///   import/capability evidence, and treats explicit CLI targets as checked
-///   overrides instead of the source of truth.
+/// - Uses an explicit backend as the source of truth and leaves compatibility
+///   enforcement to that backend's reachable-closure validation. Without an
+///   explicit target, infers the backend from typed import/capability evidence.
 pub(super) fn effective_build_target(args: &BuildArgs) -> Result<BuildTarget, String> {
-    let inference = infer_build_target_profile(Path::new(&args.path))?;
     if args.target_explicit {
-        if let Some(explicit) = build_target_profile(args.target) {
-            if let Some(message) = explicit_target_profile_override_error(&inference, explicit) {
-                return Err(format!("terlc build target inference error: {message}"));
-            }
-        }
+        // Multi-target projects may intentionally keep browser and VM source
+        // roots together. The selected backend validates its reachable closure;
+        // unrelated source evidence must not veto an explicit target.
         return Ok(args.target);
     }
 
+    let inference = infer_build_target_profile(Path::new(&args.path))?;
     Ok(match inference.profile {
         TargetProfile::WasmCore => BuildTarget::WasmCore,
         profile if profile.is_js() => BuildTarget::Js(profile),
         _ => BuildTarget::TerlanVm,
     })
-}
-
-/// Returns the target profile represented by a backend build target.
-///
-/// Inputs:
-/// - `target`: parsed backend target.
-///
-/// Output:
-/// - Profile for target families that participate in target inference.
-///
-/// Transformation:
-/// - Maps maintained targets into the shared source-evidence contract.
-pub(super) fn build_target_profile(target: BuildTarget) -> Option<TargetProfile> {
-    match target {
-        BuildTarget::Js(profile) => Some(profile),
-        BuildTarget::TerlanVm => Some(TargetProfile::Vm),
-        BuildTarget::WasmCore => Some(TargetProfile::WasmCore),
-    }
 }
 
 /// Infers the target profile required by a build path.

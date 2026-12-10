@@ -77,7 +77,7 @@ pub normalize_export(exported: Json, physical: String, logical: String): Result[
             )
     };
     (let _name = copy.put("source_name", Json.string(logical));
-(when {
+when {
     Ok(core) <- copy.get("core");
     Ok(diagnostics) <- copy.get("diagnostics");
     Ok(count) <- diagnostics.length()
@@ -100,7 +100,7 @@ pub normalize_export(exported: Json, physical: String, logical: String): Result[
         };
         (let _source_path = source.put("source_path", Json.string(logical)); let _source = core.put("source", source); copy.put("core", core))
     };
-(when {
+when {
     true <- normalize_diagnostics(diagnostics, 0, count, physical, logical)
 } else {
     _ ->
@@ -111,7 +111,7 @@ pub normalize_export(exported: Json, physical: String, logical: String): Result[
             ),
         )
 };
-(let _diagnostics = copy.put("diagnostics", diagnostics); Ok(copy)))))).
+(let _diagnostics = copy.put("diagnostics", diagnostics); Ok(copy)))).
 
 dependencies(exported: Json): Result[Json, Failure] ->
     when {
@@ -127,7 +127,7 @@ dependencies(exported: Json): Result[Json, Failure] ->
             )
     };
     (let result = Json.array();
-(when {
+when {
     true <- copy_dependencies(rows, result, 0, count)
 } else {
     _ ->
@@ -138,7 +138,7 @@ dependencies(exported: Json): Result[Json, Failure] ->
             ),
         )
 };
-Ok(result))).
+Ok(result)).
 
 copy_dependencies(rows: Json, mut output: Json, index: Int, count: Int): Bool ->
     if {

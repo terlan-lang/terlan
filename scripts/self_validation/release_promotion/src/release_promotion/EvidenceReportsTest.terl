@@ -211,7 +211,7 @@ consumers(root: String): Bool ->
                         .put("sha256", Json.string(String.append("sha256:", digest))),
                 ),
         );
-(when {
+when {
     true <- Readiness.attest(root, candidate);
     true <- Preflight.run(root, "0.0.9", seal);
     Ok(previous) <- File.read_text(readiness_path);
@@ -246,7 +246,7 @@ consumers(root: String): Bool ->
 } else {
     _ -> false
 };
-Preflight.run(root, "0.0.9", seal))).
+Preflight.run(root, "0.0.9", seal)).
 
 pub self_test(): Bool ->
     when {

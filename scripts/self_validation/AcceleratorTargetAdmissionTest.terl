@@ -27,19 +27,19 @@ pub validate_text(text: String): Bool ->
 
 validate_report(report: Json): Bool ->
     string_field(report, "schema") == report_schema()
-        and case report.get("plans") {
+        and (case report.get("plans") {
     Ok(plans) ->
         let count = array_length(plans);
         count >= 2
             and plans_are_valid(plans, 0, count)
             and plans_contain_backend(plans, 0, count, "cuda")
             and plans_contain_backend(plans, 0, count, "synthetic-vector")
-            and case report.get("rejection_evidence") {
+            and (case report.get("rejection_evidence") {
     Ok(evidence) -> rejection_evidence_is_complete(evidence);
     _ -> false
-};
+});
     _ -> false
-}.
+}).
 
 plans_are_valid(plans: Json, index: Int, count: Int): Bool ->
     if {
@@ -54,15 +54,15 @@ plan_is_valid(plan: Json): Bool ->
     string_field(plan, "schema") == plan_schema()
         and string_field(plan, "mode") == "check-only"
         and bool_field(plan, "hardware_probe_free")
-        and case plan.get("packages") {
+        and (case plan.get("packages") {
     Ok(packages) ->
         array_length(packages) == 1
-            and case packages.at(0) {
+            and (case packages.at(0) {
     Ok(package) -> backend_is_allowed(string_field(package, "backend"));
     _ -> false
-};
+});
     _ -> false
-}.
+}).
 
 @pure
 backend_is_allowed(backend: String): Bool ->

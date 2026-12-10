@@ -239,6 +239,32 @@ pub specialized_terlan_tests(paths: List[String]): List[String] ->
 pub prefixed_specialized_terlan_tests(paths: List[String]): List[String] ->
     prefix_specialized_terlan_tests(specialized_terlan_tests(paths)).
 
+/**
+ * Returns changed named Rust test modules that must execute before broad
+ * affected lanes. The hook derives the module filter from the file name after
+ * the typed planner has selected the source path.
+ */
+pub specialized_rust_tests(paths: List[String]): List[String] ->
+    case paths {
+        [] -> List[String]();
+        [path | rest] ->
+            if {
+                String.starts_with(path, "crates/terlan/src/")
+                    and String.ends_with(path, "_test.rs") -> [path | specialized_rust_tests(rest)];
+                _ -> specialized_rust_tests(rest)
+            }
+    }.
+
+pub prefixed_specialized_rust_tests(paths: List[String]): List[String] ->
+    prefix_specialized_rust_tests(specialized_rust_tests(paths)).
+
+prefix_specialized_rust_tests(values: List[String]): List[String] ->
+    case values {
+        [] -> List[String]();
+        [value | rest] ->
+            [String.append("specialized-rust-test:", value) | prefix_specialized_rust_tests(rest)]
+    }.
+
 prefix_specialized_terlan_tests(values: List[String]): List[String] ->
     case values {
         [] -> List[String]();
@@ -1072,6 +1098,9 @@ test_lane_is_superseded(values: List[String], lane: String): Bool ->
 workspace_test_subset(lane: String): Bool ->
     lane == "commands-test"
         or lane == "commands-run"
+        or lane == "commands-build-cache"
+        or lane == "commands-build"
+        or lane == "commands-vm-artifact"
         or lane == "commands-clean"
         or lane == "commands-doctor"
         or lane == "commands-init"

@@ -79,7 +79,7 @@ pub load(store: String, context: String, projection: String, cursor: String): Re
         };
         (let digest = cursor.utf8_slice(2, 64);
 let path = store + "/query-cursors/" + digest + "/cursor.json";
-(when {
+when {
     Ok(size) <- File.size(path);
     true <- size <= 1_024;
     Ok(contents) <- File.read_text(path);
@@ -113,5 +113,5 @@ let path = store + "/query-cursors/" + digest + "/cursor.json";
             ),
         )
 };
-Ok(offset))))
+Ok(offset)))
     }.

@@ -1,27 +1,21 @@
-/** Executable producer for self-hosted Phase 2 syntax authority artifacts. */
+/**
+ * Executable producer for self-hosted Phase 2 syntax authority artifacts.
+ */
 module self_host_syntax_evidence.Main.
 
+import self_host.{CanonicalLexer, ConcreteSyntaxEvidence, ConcreteSyntaxParser, ParserErrorEvidence, ProjectedBodyParser, ProjectedDeclarationLowering, ProjectedFragmentEvidence, ProjectedParityEvidence, ProjectedParser, ProjectedParserEvidence, ProjectedSignatureParser, ProjectionAdapter}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, Int, String}.
 import std.io.Console.{eprintln}.
 import std.io.File.{read_text, write_text}.
 import std.system.Arguments.{count, get}.
-import self_host.CanonicalLexer.
-import self_host.ConcreteSyntaxParser.
-import self_host.ConcreteSyntaxEvidence.
-import self_host.ParserErrorEvidence.
-import self_host.ProjectionAdapter.
-import self_host.ProjectedDeclarationLowering.
-import self_host.ProjectedBodyParser.
-import self_host.ProjectedFragmentEvidence.
-import self_host.ProjectedParityEvidence.
-import self_host.ProjectedParser.
-import self_host.ProjectedParserEvidence.
-import self_host.ProjectedSignatureParser.
 
 argument(index: Int): String ->
-    case get(index) { Some(value) -> value; None -> "" }.
+    case get(index) {
+        Some(value) -> value;
+        None -> ""
+    }.
 
 fail(message: String): Bool ->
     let _printed = eprintln(message);
@@ -32,54 +26,52 @@ render(mode: String, source: String): Option[String] ->
     let projected = ProjectionAdapter.rewrite(source, lexed.tokens);
     if {
         mode == "parity" -> let concrete = ConcreteSyntaxParser.parse(projected);
-            let surface = ProjectedParser.parse(source, projected);
-            let signatures = ProjectedSignatureParser.parse(projected, surface.declarations);
-            let bodies = ProjectedBodyParser.parse(projected, surface.declarations);
-            let valid = lexed.valid
-                and concrete.valid
-                and surface.valid
-                and signatures.valid
-                and bodies.valid;
-            case ProjectedParityEvidence.encode_surface_with_validity(
-                ProjectedDeclarationLowering.lower(surface),
-                valid,
-            ) {
+        let surface = ProjectedParser.parse(source, projected);
+        let signatures = ProjectedSignatureParser.parse(projected, surface.declarations);
+        let bodies = ProjectedBodyParser.parse(projected, surface.declarations);
+        let valid = lexed.valid and concrete.valid and surface.valid and signatures.valid and bodies.valid;
+        case ProjectedParityEvidence.encode_surface_with_validity(
+            ProjectedDeclarationLowering.lower(surface),
+            valid,
+        ) {
             Ok(text) -> Some(text);
             Err(_reason) -> None
         };
         mode == "parser" -> Some(ProjectedParserEvidence.document(ProjectedParser.parse(source, projected)));
-        mode == "concrete" -> Some(ConcreteSyntaxEvidence.document(
-            ConcreteSyntaxParser.parse(ProjectionAdapter.concrete_tokens(lexed.tokens)),
-        ));
+        mode == "concrete" -> Some(
+            ConcreteSyntaxEvidence.document(
+                ConcreteSyntaxParser.parse(ProjectionAdapter.concrete_tokens(lexed.tokens)),
+            ),
+        );
         mode == "errors" -> let encoded = ParserErrorEvidence.encode(source, lexed.tokens);
-            case encoded {
+        case encoded {
             Ok(text) -> Some(text);
             Err(_reason) -> None
         };
-        mode == "expression" or mode == "pattern" or mode == "type" ->
-            ProjectedFragmentEvidence.document(mode, source, lexed.valid, lexed.tokens);
+        mode == "expression" or mode == "pattern" or mode == "type" -> ProjectedFragmentEvidence.document(mode, source, lexed.valid, lexed.tokens);
         _ -> None
     }.
 
 render_path(mode: String, source_path: String, output_path: String): Bool ->
     case read_text(source_path) {
         Err(_reason) -> fail("self-host syntax evidence could not read source");
-        Ok(source) -> let rendered = render(mode, source);
+        Ok(source) ->
+            let rendered = render(mode, source);
             case rendered {
-            None -> fail("self-host syntax evidence generation failed");
-            Some(text) -> case write_text(output_path, text) {
-                Err(_reason) -> fail("self-host syntax evidence could not write artifact");
-                Ok(_written) -> true
+                None -> fail("self-host syntax evidence generation failed");
+                Some(text) ->
+                    case write_text(output_path, text) {
+                        Err(_reason) -> fail("self-host syntax evidence could not write artifact");
+                        Ok(_written) -> true
+                    }
             }
-        }
     }.
 
 render_batch(mode: String, index: Int, argument_count: Int): Bool ->
     if {
         index == argument_count -> true;
         index + 1 >= argument_count -> fail("batch mode requires source/output pairs");
-        render_path(mode, argument(index), argument(index + 1)) ->
-            render_batch(mode, index + 2, argument_count);
+        render_path(mode, argument(index), argument(index + 1)) -> render_batch(mode, index + 2, argument_count);
         _ -> false
     }.
 
@@ -87,12 +79,13 @@ render_fragment_batch(index: Int, argument_count: Int): Bool ->
     if {
         index == argument_count -> true;
         index + 2 >= argument_count -> fail("fragments-batch requires mode/source/output triples");
-        render_path(argument(index), argument(index + 1), argument(index + 2)) ->
-            render_fragment_batch(index + 3, argument_count);
+        render_path(argument(index), argument(index + 1), argument(index + 2)) -> render_fragment_batch(index + 3, argument_count);
         _ -> false
     }.
 
-/** Reads one source path and writes its implementation-neutral syntax artifact. */
+/**
+ * Reads one source path and writes its implementation-neutral syntax artifact.
+ */
 pub main(): Bool ->
     let mode = argument(0);
     let source_path = argument(1);
@@ -101,7 +94,6 @@ pub main(): Bool ->
         mode == "errors-batch" -> render_batch("errors", 1, count());
         mode == "parity-batch" -> render_batch("parity", 1, count());
         mode == "fragments-batch" -> render_fragment_batch(1, count());
-        mode == "" or source_path == "" or output_path == "" ->
-            fail("usage: syntax-evidence <mode> <source.terl> <output>");
+        mode == "" or source_path == "" or output_path == "" -> fail("usage: syntax-evidence <mode> <source.terl> <output>");
         _ -> render_path(mode, source_path, output_path)
     }.

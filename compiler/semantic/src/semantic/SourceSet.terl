@@ -268,7 +268,7 @@ capture_staged(
 (let target = text(first_export, "target_profile");
 let policy = text(first_export, "native_policy");
 let dependencies = Json.object();
-(when {
+when {
     true <- normalize_units(units, stage + "/context", target, policy, dependencies, 0, count)
 } else {
     _ ->
@@ -281,7 +281,7 @@ let dependencies = Json.object();
 };
 (let _units = bundle.put("units", units);
 let deps = Json.array();
-(when {
+when {
     Ok(names) <- dependencies.keys()
 } else {
     _ ->
@@ -382,12 +382,12 @@ let document =
                 )
                 .put("limitations", limits),
         );
-(when {
+when {
     Ok(id) <- SnapshotStore.identity(document, bundle)
 } else {
     Err(reason) -> Err(reason)
 };
-(let _id = document.put("snapshot_id", Json.string(id)); SnapshotStore.publish_sources(stage, store, document, bundle, files))))))))))))).
+(let _id = document.put("snapshot_id", Json.string(id)); SnapshotStore.publish_sources(stage, store, document, bundle, files)))))))))).
 
 /**
  * Captures supplied source and editor-overlay bytes without touching a working
@@ -408,7 +408,7 @@ pub capture(compiler: String, inputs: List[Input], store: String): Result[Json, 
             )
     };
     (let values = sort(inputs, []);
-(when {
+when {
     true <- valid(values, "", 8_388_608)
 } else {
     _ ->
@@ -440,4 +440,4 @@ if {
             message = "Cannot release owned source-set staging files.",
         ),
     )
-})))).
+}))).

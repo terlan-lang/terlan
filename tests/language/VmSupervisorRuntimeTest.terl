@@ -215,7 +215,7 @@ pub backoff_defers_replacement_until_the_vm_deadline(): Bool ->
         _ -> false
     };
     (let deferred = child.pending_restart and child.restart_count == 0 and before.restart_history.is_empty();
-(_ <- Process.sleep(Process.timer(2));
+_ <- Process.sleep(Process.timer(2));
 when {
     Ok(observed) <- Supervisor.snapshot(root);
     [restarted, exhausted] <- observed.restart_history
@@ -226,7 +226,7 @@ deferred
     and observed.running == false
     and restarted.backoff == 2
     and restarted.outcome == "Restarted"
-    and exhausted.outcome == "LimitReached")).
+    and exhausted.outcome == "LimitReached").
 
 @test
 pub stopping_during_backoff_prevents_a_replacement(): Bool ->
