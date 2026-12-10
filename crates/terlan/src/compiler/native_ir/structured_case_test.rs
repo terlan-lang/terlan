@@ -11,6 +11,31 @@ use crate::{
 
 use super::{NativeExpr, NativeModule};
 
+#[test]
+fn bare_propagation_native_results_preserve_error_payloads() {
+    super::source_constructor_test::check_sources(&[r#"
+module propagation.NativeLayouts.
+pub type Ok[T] = {Atom["ok"], value: T}.
+pub type Err[E] = {Atom["error"], reason: E}.
+pub type Result[T, E] = Ok[T] | Err[E].
+pub struct Failure { message: String, code: Int }.
+pub map(input: Result[Int, String]): Result[Bool, String] ->
+    Ok(value) <- input;
+    Ok(value > 0).
+pub map_record(input: Result[Int, Failure]): Result[Bool, Failure] ->
+    Ok(value) <- input;
+    Ok(value > 0).
+pub check(): Bool ->
+    let success = case map(Ok(7)) { Ok(value) -> value; Err(_) -> false };
+    let failure = case map(Err("kept")) { Err(error) -> error == "kept"; Ok(_) -> false };
+    let record = case map_record(Err(Failure {message: "record", code: 17})) {
+        Err(error) -> error.message == "record" and error.code == 17;
+        Ok(_) -> false
+    };
+    success and failure and record.
+"#]);
+}
+
 fn lower(source: &str) -> Vec<NativeModule> {
     let syntax = parse_module_as_syntax_output(source).expect("parse structured case source");
     let resolved = resolve_syntax_module_output(&syntax).module;

@@ -23,7 +23,9 @@ use constructors::{
     constructor_pattern_atom_name,
 };
 mod finite_coverage;
-pub(super) use finite_coverage::{has_finite_fields, subtract_finite_pattern};
+pub(super) use finite_coverage::{
+    has_finite_fields, subtract_finite_pattern, subtract_value_pattern,
+};
 mod string_capture;
 use binary_layout::check_binary_layout_pattern;
 use string_capture::check_string_capture_pattern;

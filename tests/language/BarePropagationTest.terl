@@ -1,0 +1,121 @@
+module tests.language.BarePropagationTest.
+
+import std.core.Option.{None, Option, Some}.
+import std.core.Result.{Err, Ok, Result}.
+import std.test.Test.{assert_equal}.
+import std.vm.Process.
+
+pub map_result(input: Result[Int, String]): Result[Bool, String] ->
+    Ok(value) <- input;
+    Ok(value > 0).
+
+pub map_option(input: Option[Int]): Option[Bool] ->
+    Some(value) <- input;
+    Some(value > 0).
+
+pub combine(first: Result[Int, String], second: Result[String, String]): Result[Bool, String] ->
+    Ok(left) <- first;
+    Ok(right) <- second;
+    Ok(left > 0 and right != "").
+
+pub convert[A, B, E](input: Result[A, E], transform: (A) -> B): Result[B, E] ->
+    Ok(value) <- input;
+    Ok(transform(value)).
+
+positive(value: Int): Bool ->
+    value > 0.
+
+pub pair(input: {Int, Int}): Bool ->
+    {left, right} <- input;
+    left > right.
+
+pub unpack(input: Ok[Int]): Bool ->
+    Ok(value) <- input;
+    value > 0.
+
+shape Positive(value) = Ok(value) where value > 0.
+
+pub guarded(input: Result[Int, String]): Result[Int, String] ->
+    Positive(value) <- input;
+    Ok(value + 1).
+
+pub literal(input: Result[Int, String]): Result[Int, String] ->
+    Ok(0) <- input;
+    Ok(1).
+
+pub struct Failure {
+    message: String,
+    code: Int,
+}.
+
+pub map_record_error(input: Result[Int, Failure]): Result[Bool, Failure] ->
+    Ok(value) <- input;
+    Ok(value > 0).
+
+later(): Result[String, String] ->
+    Ok(String(1 div 0)).
+
+pub skip_later(first: Result[Int, String]): Result[Bool, String] ->
+    Ok(value) <- first;
+    Ok(text) <- later();
+    Ok(value > 0 and text != "").
+
+pub suspended(input: Result[Int, String]): Result[Bool, String] ->
+    Ok(value) <- input;
+    let _yielded = Process.yield_now();
+    Ok(value > 0).
+
+@test
+pub result_mapping_changes_only_the_success_payload(): Bool ->
+    assert_equal(Ok(true), map_result(Ok(3)))
+        and assert_equal(Ok(false), map_result(Ok(0)))
+        and assert_equal(Err("failure"), map_result(Err("failure"))).
+
+@test
+pub option_mapping_preserves_absence(): Bool ->
+    assert_equal(Some(true), map_option(Some(3)))
+        and assert_equal(Some(false), map_option(Some(0)))
+        and assert_equal(None, map_option(None)).
+
+@test
+pub heterogeneous_grouped_bindings_propagate_the_first_failure(): Bool ->
+    assert_equal(Ok(true), combine(Ok(3), Ok("ready")))
+        and assert_equal(Err("first"), combine(Err("first"), Err("second")))
+        and assert_equal(Err("second"), combine(Ok(3), Err("second"))).
+
+@test
+pub generic_mapping_preserves_errors_across_specialization(): Bool ->
+    assert_equal(Ok(true), convert[Int, Bool, String](Ok(3), positive))
+        and assert_equal(Err("generic"), convert[Int, Bool, String](Err("generic"), positive)).
+
+@test
+pub irrefutable_patterns_do_not_invent_failure_values(): Bool ->
+    pair({3, 1}) and unpack(Ok(3)).
+
+@test
+pub failed_guards_still_propagate_success_values(): Bool ->
+    assert_equal(Ok(4), guarded(Ok(3)))
+        and assert_equal(Ok(-1), guarded(Ok(-1)))
+        and assert_equal(Err("guard"), guarded(Err("guard"))).
+
+@test
+pub literal_mismatches_still_propagate_success_values(): Bool ->
+    assert_equal(Ok(1), literal(Ok(0)))
+        and assert_equal(Ok(7), literal(Ok(7)))
+        and assert_equal(Err("literal"), literal(Err("literal"))).
+
+@test
+pub record_error_payloads_preserve_their_fields(): Bool ->
+    assert_equal(
+        Err(Failure {message: "record", code: 17}),
+        map_record_error(Err(Failure {message: "record", code: 17})),
+    ).
+
+@test
+pub propagation_skips_subsequent_binding_expressions(): Bool ->
+    assert_equal(Err("stop"), skip_later(Err("stop"))).
+
+@test
+pub mapping_keeps_its_result_layout_across_suspension(): Bool ->
+    assert_equal(Ok(true), suspended(Ok(3)))
+        and assert_equal(Err("suspend"), suspended(Err("suspend"))).
