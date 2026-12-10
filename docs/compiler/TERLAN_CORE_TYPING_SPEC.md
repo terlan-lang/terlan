@@ -143,6 +143,18 @@ must preserve every remaining pattern predicate even when typechecking has
 already established coverage; an unmatched lower-level input must fail rather
 than evaluate an unrelated arm.
 
+### Conditional Expressions
+
+An `if` evaluates Boolean conditions in source order and returns the first
+selected arm. `_ -> fallback` is the canonical spelling of its final
+unconditional arm. Both compiler implementations normalize this clause-head
+wildcard to a true condition; `_` does not become a general value expression.
+
+The formatter also canonicalizes a final `true ->` condition to `_ ->`, while
+preserving earlier Boolean conditions and Boolean patterns in `case` arms.
+Partial conditionals remain supported: if no condition selects an arm, execution
+fails with `if_clause`. Formatting never inserts a missing fallback.
+
 ### Traits And Constraints
 
 Trait and constraint forms are checked as qualified typing obligations.

@@ -188,6 +188,51 @@ pub self_test(): Bool ->
         and structured_guarded_case_clause().
 
 @test
+pub if_wildcards_are_unconditional_in_both_parsers(): Bool ->
+    let values =
+        [
+            token("if", "if", 0, 2),
+            token("{", "{", 3, 4),
+            token("var", "flag", 5, 9),
+            token("->", "->", 10, 12),
+            token("int", "1", 13, 14),
+            token("if-clause-semicolon", ";", 14, 15),
+            token("placeholder", "_", 16, 17),
+            token("->", "->", 18, 20),
+            token("int", "2", 21, 22),
+            token("}", "}", 23, 24),
+        ];
+    let projected = ProjectedExpressionParser.parse(values);
+    let structured = StructuredExpressionParser.parse(values);
+    let ordinary = ProjectedExpressionParser.parse([token("placeholder", "_", 16, 17)]);
+    when {
+        Some(projected_if) <- projected.node;
+        [_, projected_arm] <- projected_if.children;
+        [projected_condition, projected_body] <- projected_arm.children;
+        Some(structured_if) <- structured.node;
+        [_, structured_arm] <- structured_if.children;
+        [structured_condition, structured_body] <- structured_arm.children;
+        Some(ordinary_node) <- ordinary.node
+    } else {
+        _ -> false
+    };
+    projected.valid
+        and structured.valid
+        and projected.rest == []
+        and structured.rest == []
+        and projected_condition.kind == "primary"
+        and projected_condition.text == "true"
+        and structured_condition.kind == "primary"
+        and structured_condition.text == "true"
+        and projected_condition.start_byte == 16
+        and projected_condition.end_byte == 17
+        and structured_condition.start_byte == 16
+        and structured_condition.end_byte == 17
+        and projected_body.text == "2"
+        and structured_body.text == "2"
+        and ordinary_node.text == "_".
+
+@test
 pub array_literals_use_array_kind(): Bool ->
     let parsed =
         ProjectedExpressionParser.parse(
@@ -596,10 +641,10 @@ pub structured_let_accepts_irrefutable_product_pattern(): Bool ->
             parsed.valid
                 and parsed.rest == []
                 and value.kind == "let"
-                and case value.children {
+                and (case value.children {
     [pattern, _bound, _continuation] -> pattern.kind == "tuple-pattern";
     _ -> false
-};
+});
         None -> false
     }.
 
@@ -625,10 +670,10 @@ pub projected_let_accepts_irrefutable_product_pattern(): Bool ->
             parsed.valid
                 and parsed.rest == []
                 and value.kind == "let"
-                and case value.children {
+                and (case value.children {
     [pattern, _bound, _continuation] -> pattern.kind == "tuple-pattern";
     _ -> false
-};
+});
         None -> false
     }.
 

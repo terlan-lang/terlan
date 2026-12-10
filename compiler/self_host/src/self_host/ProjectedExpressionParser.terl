@@ -23,7 +23,7 @@ if_clauses_at(
             reverse(output),
             empty_clause_message(output, "if requires at least one clause"),
         );
-        true -> parse_if_clause(values, output)
+        _ -> parse_if_clause(values, output)
     }.
 
 @pure
@@ -33,12 +33,28 @@ parse_if_clause(
 ): NodeListParse ->
     let separator = partition_terminal(values, "if-clause-semicolon");
     let arrow = partition(separator.left, "->");
-    let condition = parse(arrow.left);
+    let condition = parse_if_condition(arrow.left);
     let body = parse(arrow.right);
     case condition.node {
         Some(condition_node) ->
             finish_if_clause_condition(separator, arrow, condition, condition_node, body, output);
         None -> invalid_if_clause(output)
+    }.
+
+/**
+ * Treats a wildcard as an unconditional arm only in an if clause head.
+ */
+@pure
+pub parse_if_condition(values: List[ProjectedCanonicalToken]): ProjectedExpressionResult ->
+    case values {
+        [value] where value.text == "_" ->
+            ProjectedExpressionResult(
+                true,
+                Some(node("primary", "true", value.start_byte, value.end_byte, [])),
+                [],
+                "",
+            );
+        _ -> parse(values)
     }.
 
 @pure
@@ -68,7 +84,7 @@ validate_if_clause(
 ): NodeListParse ->
     if {
         arrow.found and condition.rest == [] and body.rest == [] -> append_if_clause(separator, condition, condition_node, body, body_node, output);
-        true -> invalid_if_clause(output)
+        _ -> invalid_if_clause(output)
     }.
 
 @pure
@@ -90,7 +106,7 @@ append_if_clause(
         );
     if {
         separator.found -> if_clauses_at(separator.right, [clause_node | output]);
-        true -> NodeListParse(
+        _ -> NodeListParse(
             condition.valid and body.valid,
             reverse([clause_node | output]),
             node_list_message(condition.valid, condition.message, body.message),
@@ -148,7 +164,7 @@ case_clauses_at(
             reverse(output),
             empty_clause_message(output, "case requires at least one clause"),
         );
-        true -> parse_case_clause(values, output)
+        _ -> parse_case_clause(values, output)
     }.
 
 @pure
@@ -161,7 +177,7 @@ parse_case_clause(
     let guard = partition(arrow.left, "where");
     if {
         guard.found -> parse_guarded_case_clause(separator, arrow, guard, output);
-        true -> parse_unguarded_case_clause(separator, arrow, output)
+        _ -> parse_unguarded_case_clause(separator, arrow, output)
     }.
 
 @pure
@@ -281,7 +297,7 @@ validate_guarded_case_clause(
             and condition.rest == []
             and body.valid
             and body.rest == [] -> append_guarded_case_clause(separator, pattern_node, condition_node, body_node, output);
-        true -> invalid_case_clause(output)
+        _ -> invalid_case_clause(output)
     }.
 
 @pure
@@ -302,7 +318,7 @@ append_guarded_case_clause(
         );
     if {
         separator.found -> case_clauses_at(separator.right, [clause_node | output]);
-        true -> NodeListParse(true, reverse([clause_node | output]), "")
+        _ -> NodeListParse(true, reverse([clause_node | output]), "")
     }.
 
 @pure
@@ -332,7 +348,7 @@ validate_case_clause(
 ): NodeListParse ->
     if {
         arrow.found and pattern.rest == [] and body.rest == [] -> append_case_clause(separator, pattern, pattern_node, body, body_node, output);
-        true -> invalid_case_clause(output)
+        _ -> invalid_case_clause(output)
     }.
 
 @pure
@@ -347,7 +363,7 @@ append_case_clause(
     let clause_node = node("clause", "->", pattern_node.start_byte, body_node.end_byte, [pattern_node, body_node]);
     if {
         separator.found -> case_clauses_at(separator.right, [clause_node | output]);
-        true -> NodeListParse(
+        _ -> NodeListParse(
             pattern.valid and body.valid,
             reverse([clause_node | output]),
             node_list_message(pattern.valid, pattern.message, body.message),
@@ -475,7 +491,7 @@ parse_field_item(
             item.right,
             "keyed field is missing its assignment separator",
         );
-        true -> parse_field_pair(item, pair, assignment)
+        _ -> parse_field_pair(item, pair, assignment)
     }.
 
 @pure
@@ -495,7 +511,7 @@ parse_field_pair(
 following_fields(item: TokenPartition, assignment: String): ProjectedExpressionResult ->
     if {
         item.found -> parse_fields(item.right, assignment);
-        true -> ProjectedExpressionResult(
+        _ -> ProjectedExpressionResult(
             true,
             Some(node("keyed-fields", assignment, 0, 0, List[ProjectedExpressionNode]())),
             List[ProjectedCanonicalToken](),
@@ -533,14 +549,14 @@ parse_argument_value(
 ): ProjectedExpressionResult ->
     if {
         named_argument_assignment(assignment) -> parse(assignment.right);
-        true -> parse(item.left)
+        _ -> parse(item.left)
     }.
 
 @pure
 following_arguments(item: TokenPartition): ProjectedExpressionResult ->
     if {
         item.found -> parse_arguments(item.right);
-        true -> ProjectedExpressionResult(
+        _ -> ProjectedExpressionResult(
             true,
             Some(node("call-arguments", "", 0, 0, List[ProjectedExpressionNode]())),
             List[ProjectedCanonicalToken](),
@@ -572,7 +588,7 @@ continue_elements(
 ): ProjectedExpressionResult ->
     if {
         item.found -> continue_found_elements(item, first, first_node);
-        true -> first
+        _ -> first
     }.
 
 @pure
@@ -583,7 +599,7 @@ continue_found_elements(
 ): ProjectedExpressionResult ->
     if {
         item.right == [] -> first;
-        true -> parse_following_element(item, first, first_node)
+        _ -> parse_following_element(item, first, first_node)
     }.
 
 @pure
@@ -642,7 +658,7 @@ continue_sequence_elements(
 ): ProjectedExpressionResult ->
     if {
         item.found -> continue_found_sequence_elements(item, first, first_node);
-        true -> first
+        _ -> first
     }.
 
 @pure
@@ -658,7 +674,7 @@ continue_found_sequence_elements(
             first.rest,
             "semicolon is missing its following expression",
         );
-        true -> parse_following_sequence_element(item, first, first_node)
+        _ -> parse_following_sequence_element(item, first, first_node)
     }.
 
 @pure
@@ -836,7 +852,7 @@ build_let_primary(
         continuation.rest,
         if {
             valid -> "";
-            true -> "let expression is invalid"
+            _ -> "let expression is invalid"
         },
     ).
 
@@ -856,7 +872,7 @@ parse_primary_first(
         first.text == "let" -> parse_let_primary(first, rest);
         first.terminal == "lambda-(" -> parse_lambda_primary(first, rest);
         first.text == "if" -> parse_if_primary(first, rest);
-        true -> parse_primary_case(first, rest)
+        _ -> parse_primary_case(first, rest)
     }.
 
 @pure
@@ -866,7 +882,7 @@ parse_primary_case(
 ): ProjectedExpressionResult ->
     if {
         first.text == "case" -> parse_case_primary(first, rest);
-        true -> parse_primary_group(first, rest)
+        _ -> parse_primary_group(first, rest)
     }.
 
 @pure
@@ -876,7 +892,7 @@ parse_primary_group(
 ): ProjectedExpressionResult ->
     if {
         is_open(first.text) -> parse_group_primary(first, rest);
-        true -> parse_primary_fixed(first, rest)
+        _ -> parse_primary_fixed(first, rest)
     }.
 
 @pure
@@ -886,7 +902,7 @@ parse_primary_fixed(
 ): ProjectedExpressionResult ->
     if {
         first.text == "#" -> parse_array_lookahead(first, rest);
-        true -> ProjectedExpressionResult(true, Some(leaf(first)), rest, "")
+        _ -> ProjectedExpressionResult(true, Some(leaf(first)), rest, "")
     }.
 
 @pure
@@ -897,7 +913,7 @@ parse_group_primary(
     let slice = group(opening, rest);
     if {
         opening.text == "[" and has_top_level(slice.inner, "|") -> parse_list_cons_group(opening, slice);
-        true -> parse_regular_group(opening, slice)
+        _ -> parse_regular_group(opening, slice)
     }.
 
 @pure
@@ -919,7 +935,7 @@ parse_group_inner(
     if {
         opening.text == "{" and has_top_level(values, ":") -> parse_fields(values, ":");
         opening.text == "(" and has_top_level(values, ";") -> parse_round_sequence(values);
-        true -> parse_elements(values)
+        _ -> parse_elements(values)
     }.
 
 @pure
@@ -927,7 +943,7 @@ parse_round_sequence(values: List[ProjectedCanonicalToken]): ProjectedExpression
     let owned = parse(values);
     if {
         owned.valid -> owned;
-        true -> parse_sequence_elements(values)
+        _ -> parse_sequence_elements(values)
     }.
 
 @pure
@@ -949,7 +965,7 @@ parse_array_opening(
 ): ProjectedExpressionResult ->
     if {
         opening.text == "[" -> parse_array(marker, opening, rest);
-        true -> ProjectedExpressionResult(true, Some(leaf(marker)), original_rest, "")
+        _ -> ProjectedExpressionResult(true, Some(leaf(marker)), original_rest, "")
     }.
 
 @pure
@@ -987,7 +1003,7 @@ validate_array(
             slice.rest,
             inner.message,
         );
-        true -> invalid_array(slice)
+        _ -> invalid_array(slice)
     }.
 
 @pure
@@ -1021,7 +1037,7 @@ parse_postfix_first(
 ): ProjectedExpressionResult ->
     if {
         first.text == "{" and base.kind == "constructor" -> parse_nominal_keyed(base, first, rest);
-        true -> parse_postfix_group_kind(result, base, first, rest)
+        _ -> parse_postfix_group_kind(result, base, first, rest)
     }.
 
 @pure
@@ -1033,7 +1049,7 @@ parse_postfix_group_kind(
 ): ProjectedExpressionResult ->
     if {
         first.text == "(" or first.text == "[" -> parse_postfix_group(result, base, first, rest);
-        true -> parse_postfix_dot_kind(result, base, first, rest)
+        _ -> parse_postfix_dot_kind(result, base, first, rest)
     }.
 
 @pure
@@ -1045,7 +1061,7 @@ parse_postfix_dot_kind(
 ): ProjectedExpressionResult ->
     if {
         first.text == "." -> parse_postfix_dot(result, base, rest);
-        true -> parse_postfix_record_kind(result, base, first, rest)
+        _ -> parse_postfix_record_kind(result, base, first, rest)
     }.
 
 @pure
@@ -1057,7 +1073,7 @@ parse_postfix_record_kind(
 ): ProjectedExpressionResult ->
     if {
         first.text == "#" -> parse_postfix_record(result, base, rest);
-        true -> result
+        _ -> result
     }.
 
 @pure
@@ -1097,7 +1113,7 @@ validate_nominal_keyed(
                 fields.message,
             ),
         );
-        true -> invalid_nominal_keyed(base, slice)
+        _ -> invalid_nominal_keyed(base, slice)
     }.
 
 @pure
@@ -1133,7 +1149,7 @@ postfix_arguments(
 ): ProjectedExpressionResult ->
     if {
         opening.text == "(" -> parse_arguments(values);
-        true -> parse_elements(values)
+        _ -> parse_elements(values)
     }.
 
 @pure
@@ -1147,7 +1163,7 @@ validate_postfix_group(
 ): ProjectedExpressionResult ->
     if {
         slice.valid and arguments.valid -> build_postfix_group(base, opening, slice, arguments, close);
-        true -> invalid_postfix_group(original, slice)
+        _ -> invalid_postfix_group(original, slice)
     }.
 
 @pure
@@ -1196,7 +1212,7 @@ parse_postfix_dot_target(
     if {
         next.text == "(" -> parse_dynamic_call(base, next, rest);
         next.text == "#" -> parse_private_postfix_field(base, rest);
-        true -> parse_postfix_at(
+        _ -> parse_postfix_at(
             ProjectedExpressionResult(
                 valid = true,
                 node = Some(node("field", next.text, base.start_byte, next.end_byte, [base])),
@@ -1275,7 +1291,7 @@ validate_dynamic_call(
                 arguments.message,
             ),
         );
-        true -> invalid_dynamic_call(base, slice)
+        _ -> invalid_dynamic_call(base, slice)
     }.
 
 @pure
@@ -1323,7 +1339,7 @@ parse_record_operation(
 ): ProjectedExpressionResult ->
     if {
         next.text == "." -> parse_record_access(original, base, type_name, rest);
-        true -> parse_record_update_kind(original, base, type_name, next, rest)
+        _ -> parse_record_update_kind(original, base, type_name, next, rest)
     }.
 
 @pure
@@ -1364,7 +1380,7 @@ parse_record_update_kind(
 ): ProjectedExpressionResult ->
     if {
         opening.text == "{" -> parse_record_update(base, type_name, opening, rest);
-        true -> original
+        _ -> original
     }.
 
 @pure
@@ -1406,7 +1422,7 @@ validate_record_update(
                 fields.message,
             ),
         );
-        true -> invalid_record_update(base, slice)
+        _ -> invalid_record_update(base, slice)
     }.
 
 @pure
@@ -1436,7 +1452,7 @@ parse_unary_operator(
 ): ProjectedExpressionResult ->
     if {
         operator.text == "quote" -> parse_unary_operand("quote", operator, rest);
-        true -> parse_regular_unary(values, operator, rest)
+        _ -> parse_regular_unary(values, operator, rest)
     }.
 
 @pure
@@ -1447,7 +1463,7 @@ parse_regular_unary(
 ): ProjectedExpressionResult ->
     if {
         operator.text == "-" or operator.text == "!" or operator.text == "not" -> parse_unary_operand("unary", operator, rest);
-        true -> parse_postfix_at(parse_primary(values))
+        _ -> parse_postfix_at(parse_primary(values))
     }.
 
 @pure
@@ -1495,7 +1511,7 @@ parse_cast_operator(
 ): ProjectedExpressionResult ->
     if {
         operator.text == "as" -> parse_cast_target(result, left, rest);
-        true -> result
+        _ -> result
     }.
 
 @pure
@@ -1559,7 +1575,7 @@ parse_binary_operator(
 ): ProjectedExpressionResult ->
     if {
         operator.text == "with" -> parse_constructor_chain(left, rest);
-        true -> parse_precedence_operator(left, values, operator, rest, minimum)
+        _ -> parse_precedence_operator(left, values, operator, rest, minimum)
     }.
 
 @pure
@@ -1603,7 +1619,7 @@ parse_precedence_operator(
 ): ProjectedExpressionResult ->
     if {
         precedence(operator.text) >= minimum -> parse_binary_right(left, operator, rest, minimum);
-        true -> ProjectedExpressionResult(valid = true, node = Some(left), rest = values, message = "")
+        _ -> ProjectedExpressionResult(valid = true, node = Some(left), rest = values, message = "")
     }.
 
 @pure

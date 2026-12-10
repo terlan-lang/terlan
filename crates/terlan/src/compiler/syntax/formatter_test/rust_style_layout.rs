@@ -65,13 +65,41 @@ pub choose(flag: Bool): Int -> if { flag -> 1; true -> 0 }.
         r#"pub choose(flag: Bool): Int ->
     if {
         flag -> 1;
-        true -> 0
+        _ -> 0
     }."#
     ));
     parse_module(&output).expect("indented if clauses should parse");
     assert_eq!(
         format_source_module(&output).expect("reformat indented if clauses"),
         output
+    );
+}
+
+#[test]
+fn formatter_preserves_if_wildcards_without_changing_boolean_patterns_or_partial_ifs() {
+    let source = r#"
+module if_fallback_formatting.
+pub choose(flag: Bool): Int -> if { flag -> if { false -> 1; _ -> 2 }; _ -> 3 }.
+pub ordered(): Int -> if { true -> 1; false -> 2; true -> 3 }.
+pub partial(flag: Bool): Int -> if { flag -> 1 }.
+pub boolean_case(flag: Bool): Int -> case flag { true -> 1; false -> 0 }.
+"#;
+    let output = format_source_module(source).expect("format if fallback fixture");
+    parse_module(&output).expect("parse formatted fixture");
+    assert_eq!(
+        format_source_module(&output).expect("reformat fixture"),
+        output
+    );
+    assert_eq!(output.matches("_ ->").count(), 3, "{output}");
+    assert_eq!(output.matches("true ->").count(), 2, "{output}");
+    assert!(output.contains("pub ordered(): Int ->\n    if {\n        true -> 1;\n        false -> 2;\n        _ -> 3\n    }."), "{output}");
+    assert!(
+        output.contains("case flag {\n        true -> 1;\n        false -> 0\n    }"),
+        "{output}"
+    );
+    assert!(
+        output.contains("pub partial(flag: Bool): Int ->\n    if {\n        flag -> 1\n    }."),
+        "{output}"
     );
 }
 
