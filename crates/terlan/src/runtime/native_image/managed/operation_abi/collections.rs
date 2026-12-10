@@ -53,10 +53,6 @@ const TRIPLE_OPERATION_BYTES: usize = HEADER_BYTES + 48;
 mod codec;
 use codec::{decode, multi_semantic_operation, operation, operation_with_result, option_operation};
 
-pub(super) fn is_collection_operation(encoded: &[u8]) -> bool {
-    encoded.starts_with(MAGIC)
-}
-
 /// Encodes construction of the identified list from ABI element words.
 pub fn encode_list_from_elements_operation(semantic: SemanticTypeId) -> Vec<u8> {
     operation(LIST_FROM_ELEMENTS, semantic)

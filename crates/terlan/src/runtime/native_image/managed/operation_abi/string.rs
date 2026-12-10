@@ -146,10 +146,6 @@ pub fn encode_string_utf8_find_any_byte_operation() -> Vec<u8> {
     header(UTF8_FIND_ANY_BYTE)
 }
 
-pub(super) fn is_string_operation(encoded: &[u8]) -> bool {
-    encoded.starts_with(MAGIC)
-}
-
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(super) fn string_operation_result_is_reference(encoded: &[u8]) -> bool {
     matches!(

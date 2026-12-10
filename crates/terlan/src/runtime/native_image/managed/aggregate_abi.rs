@@ -116,6 +116,16 @@ impl ActorHeap {
         words: &[i64],
     ) -> Result<(u64, Arc<ManagedAggregateDescriptor>), ManagedMemoryError> {
         let descriptor = Arc::new(decode_aggregate_layout(encoded_layout)?);
+        let encoded = self.allocate_aggregate_descriptor_words(&descriptor, words)?;
+        Ok((encoded, descriptor))
+    }
+
+    /// Allocates words through one immutable descriptor admitted with the image.
+    pub(crate) fn allocate_aggregate_descriptor_words(
+        &mut self,
+        descriptor: &ManagedAggregateDescriptor,
+        words: &[i64],
+    ) -> Result<u64, ManagedMemoryError> {
         if words.len() != descriptor.fields().len() {
             return Err(ManagedMemoryError::InvalidAggregateArity);
         }
@@ -125,10 +135,9 @@ impl ActorHeap {
             .zip(words)
             .map(|(field, word)| decode_field_word(field.field_type(), *word))
             .collect::<Result<Vec<_>, _>>()?;
-        let reference = self.allocate_aggregate(descriptor.clone(), &values)?;
-        let encoded = u64::try_from(reference.encoded().get())
-            .map_err(|_| ManagedMemoryError::UnsupportedPointerWidth)?;
-        Ok((encoded, descriptor))
+        let reference = self.allocate_aggregate_ref(descriptor, &values)?;
+        u64::try_from(reference.encoded().get())
+            .map_err(|_| ManagedMemoryError::UnsupportedPointerWidth)
     }
 }
 

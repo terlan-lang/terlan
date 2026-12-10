@@ -107,6 +107,117 @@ fn generated_allocation_context_requests_collection_at_the_soft_threshold() {
     assert!(allocations < 200_000);
 }
 
+#[test]
+fn generated_fallback_aggregate_layout_is_decoded_once() {
+    let descriptor =
+        ManagedAggregateDescriptor::tuple("app.FallbackCell", vec![ManagedFieldType::Int])
+            .expect("fallback descriptor");
+    let layout = encode_aggregate_layout(&descriptor).expect("fallback layout");
+    let mut runtime = ManagedExecutionRuntime::runtime_default().expect("managed runtime");
+
+    runtime.with_dispatch(71, |context, allocator, _resolver| {
+        // SAFETY: `with_dispatch` supplies this exact call-scoped callback ABI.
+        let allocator: TestAllocator = unsafe { std::mem::transmute(allocator) };
+        for value in [7, 11] {
+            let mut result = 0_u64;
+            // SAFETY: every pointer references live bounded local storage.
+            let status = unsafe {
+                allocator(
+                    context,
+                    layout.as_ptr(),
+                    layout.len() as u64,
+                    [value].as_ptr(),
+                    1,
+                    &mut result,
+                )
+            };
+            assert_eq!(status, 0);
+        }
+    });
+
+    assert_eq!(runtime.fallback_aggregate_layout_count(), 1);
+    assert_eq!(
+        runtime
+            .cached_fallback_aggregate_layout(&layout)
+            .expect("cached fallback"),
+        &descriptor,
+    );
+}
+
+#[test]
+fn generated_projection_callback_reads_without_allocating() {
+    let inner =
+        ManagedAggregateDescriptor::tuple("app.ProjectionInner", vec![ManagedFieldType::Int])
+            .expect("inner descriptor");
+    let outer = ManagedAggregateDescriptor::record(
+        "app.ProjectionOuter",
+        vec![
+            (
+                "inner".to_string(),
+                ManagedFieldType::Reference(inner.managed().semantic_id()),
+            ),
+            ("count".to_string(), ManagedFieldType::Int),
+        ],
+    )
+    .expect("outer descriptor");
+    let inner_layout = encode_aggregate_layout(&inner).expect("inner layout");
+    let outer_layout = encode_aggregate_layout(&outer).expect("outer layout");
+    let layouts = [&inner, &outer]
+        .into_iter()
+        .map(|descriptor| TvmManagedLayoutDescriptor {
+            semantic_id: descriptor.managed().semantic_id().bytes(),
+            encoded_layout: encode_aggregate_layout(descriptor).expect("layout"),
+        })
+        .collect::<Vec<_>>();
+    let mut runtime =
+        ManagedExecutionRuntime::with_image_layouts(&layouts).expect("managed runtime");
+
+    let projected = runtime.with_dispatch(73, |context, allocator, _resolver| {
+        // SAFETY: `with_dispatch` supplies this exact call-scoped callback ABI.
+        let allocator: TestAllocator = unsafe { std::mem::transmute(allocator) };
+        let allocate = |layout: &[u8], fields: &[i64]| {
+            let mut result = 0_u64;
+            // SAFETY: every pointer references live bounded local storage.
+            let status = unsafe {
+                allocator(
+                    context,
+                    layout.as_ptr(),
+                    layout.len() as u64,
+                    fields.as_ptr(),
+                    fields.len() as u64,
+                    &mut result,
+                )
+            };
+            assert_eq!(status, 0);
+            result
+        };
+        let inner_reference = allocate(&inner_layout, &[7]);
+        let outer_reference = allocate(
+            &outer_layout,
+            &[i64::from_ne_bytes(inner_reference.to_ne_bytes()), 11],
+        );
+        let reference_projection =
+            encode_aggregate_field_operation(outer.managed().semantic_id(), 0)
+                .expect("reference projection");
+        let scalar_projection =
+            encode_aggregate_scalar_field_operation(outer.managed().semantic_id(), 1)
+                .expect("scalar projection");
+        let projected_reference = allocate(
+            &reference_projection,
+            &[i64::from_ne_bytes(outer_reference.to_ne_bytes())],
+        );
+        let projected_scalar = allocate(
+            &scalar_projection,
+            &[i64::from_ne_bytes(outer_reference.to_ne_bytes())],
+        );
+        (inner_reference, projected_reference, projected_scalar)
+    });
+
+    assert_eq!(projected.0, projected.1);
+    assert_eq!(projected.2, 11);
+    assert_eq!(runtime.heap_usage(73), Some((24, 2)));
+}
+
 /// Pins authenticated callable membership into every empty shard fork.
 #[test]
 fn executable_metadata_installs_generation_scoped_closure_dispatch() {

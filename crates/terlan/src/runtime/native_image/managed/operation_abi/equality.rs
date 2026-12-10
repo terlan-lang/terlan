@@ -1,14 +1,14 @@
 //! Schema-directed structural equality for actor-owned managed values.
 
-use std::collections::HashSet;
-
 use super::super::{
-    ActorHeap, ManagedAggregate, ManagedBinary, ManagedBytes, ManagedCollectionKind,
-    ManagedFieldType, ManagedFieldValue, ManagedLayoutRegistry, ManagedList, ManagedMap,
-    ManagedMemoryError, ManagedSet, ManagedString, SemanticTypeId, TvmRef,
+    managed_binary_semantic_id, managed_bytes_semantic_id, managed_string_semantic_id, ActorHeap,
+    ManagedAggregate, ManagedBinary, ManagedBytes, ManagedCollectionKind, ManagedFieldType,
+    ManagedFieldValue, ManagedLayoutRegistry, ManagedList, ManagedMap, ManagedMemoryError,
+    ManagedSet, ManagedString, SemanticTypeId, TvmRef,
 };
 use super::immediate_union::{immediate_variant, is_immediate_union_word};
 use super::reference_word;
+use std::collections::HashSet;
 
 const MAGIC: &[u8; 4] = b"TVME";
 const VERSION: u16 = 1;
@@ -25,11 +25,6 @@ pub fn encode_managed_value_equal_operation(semantic: SemanticTypeId) -> Vec<u8>
     encoded.push(0);
     encoded.extend_from_slice(&semantic.bytes());
     encoded
-}
-
-/// Reports whether bytes identify the structural managed-equality ABI.
-pub(super) fn is_equality_operation(encoded: &[u8]) -> bool {
-    encoded.starts_with(MAGIC)
 }
 
 /// Executes one checked structural equality operation.
@@ -107,15 +102,15 @@ fn references_equal(
         return Ok(true);
     }
 
-    if semantic == SemanticTypeId::from_canonical("std.core.String")? {
+    if semantic == managed_string_semantic_id() {
         return Ok(heap.read_string(left.cast::<ManagedString>())?
             == heap.read_string(right.cast::<ManagedString>())?);
     }
-    if semantic == SemanticTypeId::from_canonical("std.binary.Bytes")? {
+    if semantic == managed_bytes_semantic_id() {
         return Ok(heap.read_bytes(left.cast::<ManagedBytes>())?
             == heap.read_bytes(right.cast::<ManagedBytes>())?);
     }
-    if semantic == SemanticTypeId::from_canonical("std.binary.Binary")? {
+    if semantic == managed_binary_semantic_id() {
         return Ok(heap.read_binary(left.cast::<ManagedBinary>())?
             == heap.read_binary(right.cast::<ManagedBinary>())?);
     }

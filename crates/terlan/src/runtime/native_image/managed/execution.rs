@@ -16,9 +16,9 @@ use terlan_runtime_abi::NativeServices;
 use super::operation_abi::{immediate_variant, immediate_variant_word, is_immediate_union_word};
 use super::ManagedRoot;
 use super::{
-    ActorHeap, ActorId, AtomIndex, HeapLimits, ManagedBinary, ManagedBytes, ManagedClosure,
-    ManagedClosureDispatchTable, ManagedClosureImageGeneration, ManagedContinuation,
-    ManagedLayoutRegistry, ManagedMailboxFragment, ManagedString, TvmRef,
+    ActorHeap, ActorId, AtomIndex, HeapLimits, ManagedAggregateDescriptor, ManagedBinary,
+    ManagedBytes, ManagedClosure, ManagedClosureDispatchTable, ManagedClosureImageGeneration,
+    ManagedContinuation, ManagedLayoutRegistry, ManagedMailboxFragment, ManagedString, TvmRef,
     MANAGED_ALLOCATION_FAILED_STATUS, MAX_MANAGED_AGGREGATE_ABI_BYTES,
 };
 
@@ -72,6 +72,8 @@ pub(crate) struct ManagedExecutionRuntime {
     limits: HeapLimits,
     /// Immutable managed layouts and collection schemas admitted with the image.
     layouts: Arc<ManagedLayoutRegistry>,
+    /// Validated generated layouts absent from the image inventory, decoded once.
+    fallback_aggregate_layouts: HashMap<Vec<u8>, Arc<ManagedAggregateDescriptor>>,
     /// Authenticated closure-call membership for the admitted image generation.
     closure_dispatch: Option<Arc<ManagedClosureDispatchTable>>,
     /// Actor heaps exclusively owned by this execution-runtime instance.
@@ -162,6 +164,7 @@ impl ManagedExecutionRuntime {
         Ok(Self {
             limits,
             layouts: Arc::new(ManagedLayoutRegistry::default()),
+            fallback_aggregate_layouts: HashMap::new(),
             closure_dispatch: None,
             heaps: ManagedOwnerHeaps::default(),
             recycled_heaps: Vec::new(),
@@ -225,6 +228,21 @@ impl ManagedExecutionRuntime {
         })
     }
 
+    #[cfg(test)]
+    pub(super) fn cached_fallback_aggregate_layout(
+        &self,
+        encoded: &[u8],
+    ) -> Option<&ManagedAggregateDescriptor> {
+        self.fallback_aggregate_layouts
+            .get(encoded)
+            .map(Arc::as_ref)
+    }
+
+    #[cfg(test)]
+    pub(super) fn fallback_aggregate_layout_count(&self) -> usize {
+        self.fallback_aggregate_layouts.len()
+    }
+
     /// Encodes compiler-known public atom text as one image-local native word.
     pub(crate) fn encode_atom_value(&self, value: &str) -> Result<i64, String> {
         self.layouts
@@ -249,6 +267,7 @@ impl ManagedExecutionRuntime {
         Self {
             limits: self.limits,
             layouts: Arc::clone(&self.layouts),
+            fallback_aggregate_layouts: self.fallback_aggregate_layouts.clone(),
             closure_dispatch: self.closure_dispatch.as_ref().map(Arc::clone),
             heaps: ManagedOwnerHeaps::default(),
             recycled_heaps: Vec::new(),
@@ -635,21 +654,33 @@ impl ManagedExecutionRuntime {
 
     /// Returns or creates the heap exclusively owned by one protocol actor.
     fn heap(&mut self, owner_id: u64) -> Result<&mut ActorHeap, String> {
-        if !self.heaps.contains_key(&owner_id) {
+        Self::heap_for_owner(
+            &mut self.heaps,
+            &mut self.recycled_heaps,
+            self.limits,
+            owner_id,
+        )
+    }
+
+    /// Resolves one owner heap while allowing callers to borrow other runtime fields.
+    fn heap_for_owner<'a>(
+        heaps: &'a mut ManagedOwnerHeaps,
+        recycled_heaps: &mut Vec<ActorHeap>,
+        limits: HeapLimits,
+        owner_id: u64,
+    ) -> Result<&'a mut ActorHeap, String> {
+        heaps.get_or_try_insert_with(owner_id, || {
             let owner = ActorId::new(owner_id)
                 .map_err(|error| format!("error[managed_execution.owner]: {error}"))?;
-            let heap = match self.recycled_heaps.pop() {
+            let heap = match recycled_heaps.pop() {
                 Some(mut heap) => {
                     heap.assign_recycled_owner(owner);
                     heap
                 }
-                None => ActorHeap::new(owner, self.limits)
+                None => ActorHeap::new(owner, limits)
                     .map_err(|error| format!("error[managed_execution.heap]: {error}"))?,
             };
-            self.heaps.insert(owner_id, heap);
-        }
-        self.heaps.get_mut(&owner_id).ok_or_else(|| {
-            "error[managed_execution.heap]: actor heap insertion was lost".to_string()
+            Ok(heap)
         })
     }
 

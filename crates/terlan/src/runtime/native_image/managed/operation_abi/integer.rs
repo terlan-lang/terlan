@@ -48,10 +48,6 @@ pub fn encode_int_checked_mul_div_round_operation(option_semantic: SemanticTypeI
     option_operation(CHECKED_MUL_DIV_ROUND, option_semantic)
 }
 
-pub(super) fn is_integer_operation(encoded: &[u8]) -> bool {
-    encoded.starts_with(MAGIC)
-}
-
 pub(super) fn execute_integer_operation(
     heap: &mut ActorHeap,
     layouts: &ManagedLayoutRegistry,

@@ -25,10 +25,6 @@ const CONTAINS: u8 = 11;
 const FIRST_NON_ASCII_WHITESPACE: u8 = 12;
 const FROM_UTF8: u8 = 13;
 
-pub(super) fn is_bytes_operation(encoded: &[u8]) -> bool {
-    encoded.starts_with(MAGIC)
-}
-
 /// Encodes conversion from the identified managed byte list into immutable bytes.
 pub fn encode_bytes_from_list_operation(list_semantic: SemanticTypeId) -> Vec<u8> {
     operation(FROM_LIST, list_semantic, true)

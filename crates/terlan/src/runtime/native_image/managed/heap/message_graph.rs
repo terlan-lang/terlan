@@ -1,6 +1,7 @@
 //! Atomic transfer and retention of actor-owned immutable graphs.
 
 use super::*;
+use std::collections::BTreeSet;
 
 impl ActorHeap {
     /// Copies one immutable graph atomically into a receiver-owned mailbox fragment.

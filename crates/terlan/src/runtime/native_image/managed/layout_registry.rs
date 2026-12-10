@@ -1,6 +1,6 @@
 //! Immutable aggregate layouts admitted with one native executable image.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use crate::runtime::native_image::{TvmManagedCollectionDescriptor, TvmManagedLayoutDescriptor};
@@ -16,6 +16,8 @@ use super::{
 pub(crate) struct ManagedLayoutRegistry {
     /// Ordered active layouts for every aggregate semantic identity.
     layouts: BTreeMap<SemanticTypeId, Box<[Arc<ManagedAggregateDescriptor>]>>,
+    /// Exact compiler-emitted ABI layouts decoded once when the image is admitted.
+    aggregate_abi: HashMap<Vec<u8>, Arc<ManagedAggregateDescriptor>>,
     /// Unique collection schema for every admitted collection semantic identity.
     collections: BTreeMap<SemanticTypeId, Arc<ManagedCollectionDescriptor>>,
     /// Finite image-local atom identities shared by every actor heap.
@@ -30,6 +32,7 @@ impl ManagedLayoutRegistry {
         atoms: &[String],
     ) -> Result<Self, String> {
         let mut grouped = BTreeMap::<SemanticTypeId, Vec<Arc<ManagedAggregateDescriptor>>>::new();
+        let mut aggregate_abi = HashMap::new();
         for layout in layouts {
             let semantic = SemanticTypeId::from_bytes(layout.semantic_id);
             let descriptor = Arc::new(
@@ -47,8 +50,11 @@ impl ManagedLayoutRegistry {
                 .iter()
                 .any(|existing| existing.as_ref() == descriptor.as_ref())
             {
-                descriptors.push(descriptor);
+                descriptors.push(Arc::clone(&descriptor));
             }
+            aggregate_abi
+                .entry(layout.encoded_layout.clone())
+                .or_insert(descriptor);
         }
         let mut decoded_collections = BTreeMap::new();
         for collection in collections {
@@ -80,10 +86,19 @@ impl ManagedLayoutRegistry {
                 .into_iter()
                 .map(|(semantic, descriptors)| (semantic, descriptors.into_boxed_slice()))
                 .collect(),
+            aggregate_abi,
             collections: decoded_collections,
             atoms: AtomTable::new(atoms.iter().cloned())
                 .map_err(|error| format!("error[managed_layout_registry.atoms]: {error}"))?,
         })
+    }
+
+    /// Returns the descriptor decoded when this exact ABI layout was admitted.
+    pub(crate) fn aggregate_for_abi(
+        &self,
+        encoded: &[u8],
+    ) -> Option<&Arc<ManagedAggregateDescriptor>> {
+        self.aggregate_abi.get(encoded)
     }
 
     /// Borrows the finite compiler-declared atom vocabulary of this image.

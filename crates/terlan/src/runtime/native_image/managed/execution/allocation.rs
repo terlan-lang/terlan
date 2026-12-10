@@ -45,14 +45,57 @@ pub(super) fn managed_allocate_inner(
     // SAFETY: `with_dispatch` created this runtime pointer from an exclusive
     // borrow and does not expose it beyond the synchronous invocation.
     let runtime = unsafe { &mut *context.runtime };
-    let allocation = (|| {
-        runtime.heap(context.owner_id)?;
+    if super::super::operation_abi::is_projection_operation(layout) {
+        let projection = runtime.heap_ref(context.owner_id).and_then(|heap| {
+            super::super::operation_abi::execute_projection_operation(
+                heap,
+                &runtime.layouts,
+                layout,
+                fields,
+            )
+            .map_err(|error| format!("error[managed_execution.allocate]: {error}"))
+        });
+        return match projection {
+            Ok(projected) => {
+                // SAFETY: non-null caller-owned storage remains live for this
+                // synchronous callback and receives one native word.
+                unsafe { result.write(projected) };
+                0
+            }
+            Err(error) => {
+                runtime.retain_allocation_error(error);
+                MANAGED_ALLOCATION_FAILED_STATUS
+            }
+        };
+    }
+    let allocation = (|| -> Result<(u64, bool), String> {
+        let aggregate_descriptor = if layout.starts_with(b"TVMA") {
+            if let Some(descriptor) = runtime.layouts.aggregate_for_abi(layout) {
+                Some(Arc::clone(descriptor))
+            } else if let Some(descriptor) = runtime.fallback_aggregate_layouts.get(layout) {
+                Some(Arc::clone(descriptor))
+            } else {
+                let descriptor = Arc::new(
+                    super::super::decode_aggregate_layout(layout)
+                        .map_err(|error| error.to_string())?,
+                );
+                runtime
+                    .fallback_aggregate_layouts
+                    .insert(layout.to_vec(), Arc::clone(&descriptor));
+                Some(descriptor)
+            }
+        } else {
+            None
+        };
         let layouts = runtime.layouts.as_ref();
         let closure_dispatch = runtime.closure_dispatch.as_deref();
-        let heap = runtime.heaps.get_mut(&context.owner_id).ok_or_else(|| {
-            "error[managed_execution.heap]: actor heap insertion was lost".to_string()
-        })?;
-        heap.with_allocation_transaction(|heap| {
+        let heap = ManagedExecutionRuntime::heap_for_owner(
+            &mut runtime.heaps,
+            &mut runtime.recycled_heaps,
+            runtime.limits,
+            context.owner_id,
+        )?;
+        let reference = heap.with_allocation_transaction(|heap| {
             if super::super::is_closure_allocation(layout) {
                 let dispatch = closure_dispatch
                     .ok_or("managed closure allocation has no admitted image dispatch")?;
@@ -158,9 +201,7 @@ pub(super) fn managed_allocate_inner(
                 })
             } else {
                 let mut localized_fields = None;
-                if layout.starts_with(b"TVMA") {
-                    let descriptor = super::super::decode_aggregate_layout(layout)
-                        .map_err(|error| error.to_string())?;
+                if let Some(descriptor) = aggregate_descriptor.as_deref() {
                     let mut values = fields.to_vec();
                     for (field, value) in descriptor.fields().iter().zip(&mut values) {
                         let super::super::ManagedFieldType::Reference(semantic) = field.field_type()
@@ -181,10 +222,13 @@ pub(super) fn managed_allocate_inner(
                     }
                     localized_fields = Some(values);
                 }
-                heap.allocate_managed_words_abi(
-                    layout,
-                    localized_fields.as_deref().unwrap_or(fields),
-                )
+                match aggregate_descriptor.as_deref() {
+                    Some(descriptor) => heap.allocate_aggregate_descriptor_words(
+                        descriptor,
+                        localized_fields.as_deref().unwrap_or(fields),
+                    ),
+                    None => heap.allocate_managed_words_abi(layout, fields),
+                }
                     .map_err(|error| {
                         let (heap_owner, heap_token, latest_retired_token) =
                             heap.diagnostic_identity();
@@ -245,15 +289,13 @@ pub(super) fn managed_allocate_inner(
                         )
                     })
             }
-        })
+        })?;
+        Ok((reference, heap.should_collect()))
     })()
     .map_err(|error| format!("error[managed_execution.allocate]: {error}"));
     match allocation {
-        Ok(reference) => {
-            if runtime
-                .heap_ref(context.owner_id)
-                .is_ok_and(ActorHeap::should_collect)
-            {
+        Ok((reference, should_collect)) => {
+            if should_collect {
                 context.collection_requested = 1;
             }
             // SAFETY: Non-null caller-owned result storage remains live for the
