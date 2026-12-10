@@ -854,8 +854,8 @@ TERLAN_RELEASE_CONTROL_SOURCE := $(TERLAN_BOOTSTRAP_COMPILER) run scripts/releas
 # stale workflow semantics. The immutable image remains the offline fallback.
 # Status observation must never bootstrap the Rust compiler.
 release-status:
-	@vm="$(TERLAN_BOOTSTRAP_VM)"; \
-	if test ! -x "$$vm" && test -x "$(TERLAN_VALIDATION_VM)"; then vm="$(TERLAN_VALIDATION_VM)"; fi; \
+	@vm="$(abspath $(TERLAN_BOOTSTRAP_VM))"; \
+	if test ! -x "$$vm" && test -x "$(abspath $(TERLAN_VALIDATION_VM))"; then vm="$(abspath $(TERLAN_VALIDATION_VM))"; fi; \
 	if test -x "$$vm" && test -x "$(TERLAN_BOOTSTRAP_COMPILER)"; then \
 		TERLAN_VM_RUNNER="$$vm" $(TERLAN_RELEASE_CONTROL_SOURCE) status "$(VERSION)"; \
 	elif test -x "$$vm" && test -s "$(TERLAN_RELEASE_CONTROL_IMAGE)"; then \
