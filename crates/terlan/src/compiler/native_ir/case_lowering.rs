@@ -603,9 +603,8 @@ impl ScalarCaseLowerer {
         let temporary = format!("$native_case_{ordinal}_scrutinee");
         let scrutinee = self.rewrite(scrutinee, case_depth + 1)?;
         let mut lowered_clauses = Vec::with_capacity(clauses.len());
-        for (clause_index, clause) in clauses.iter().enumerate() {
+        for clause in clauses {
             let plan = scalar_pattern_plan(&clause.pattern, &temporary)?;
-            let exhaustive_terminal = clause_index + 1 == clauses.len() && clause.guard.is_none();
             let guard = clause
                 .guard
                 .as_ref()
@@ -613,14 +612,15 @@ impl ScalarCaseLowerer {
                 .transpose()?
                 .unwrap_or_else(|| CoreExpr::Atom("true".to_string()));
             let guarded = bind_pattern_names(&plan.bindings, &temporary, guard);
-            let condition = match (exhaustive_terminal, plan.predicate) {
-                (true, _) => CoreExpr::Atom("true".to_string()),
-                (false, Some(predicate)) => CoreExpr::BinaryOp {
+            // Clause order is not coverage evidence. A final literal still
+            // needs its predicate; only an irrefutable pattern has none.
+            let condition = match plan.predicate {
+                Some(predicate) => CoreExpr::BinaryOp {
                     operator: "and".to_string(),
                     left: Box::new(predicate),
                     right: Box::new(guarded),
                 },
-                (false, None) => guarded,
+                None => guarded,
             };
             let body = self.rewrite(&clause.body, case_depth + 1)?;
             lowered_clauses.push(CoreIfClause {

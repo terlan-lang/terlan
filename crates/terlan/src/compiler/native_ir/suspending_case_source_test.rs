@@ -569,6 +569,61 @@ pub select(mode: Mode): Int ->
 }
 
 #[test]
+fn unmatched_open_case_keeps_the_failure_path_across_suspending_arms() {
+    let syntax = parse_module_as_syntax_output(
+        r#"
+module scalar_case_suspension_failure.
+import std.vm.Process.
+pub type Mode: Int = FIRST = 1 | THIRD = 3.
+pub select(mode: Mode): Int ->
+    case mode {
+        Mode.FIRST -> let _yielded = Process.yield_now(); 100;
+        Mode.THIRD -> let _yielded = Process.yield_now(); 300
+    }.
+"#,
+    )
+    .expect("parse suspending scalar-case regression");
+    let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&syntax);
+    let resolved =
+        crate::terlan_hir::resolve_syntax_module_output_with_interfaces(&syntax, &interfaces)
+            .module;
+    let diagnostics = type_check_syntax_module_output(&syntax, &resolved);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let core = lower_syntax_module_output_to_core(&syntax, &resolved);
+    let modules =
+        NativeModule::lower_application(&[&core]).expect("lower suspending scalar-case regression");
+    let export_id = modules
+        .iter()
+        .flat_map(|module| &module.functions)
+        .find(|function| function.name == "select")
+        .expect("select export")
+        .export_id;
+    let object = emit_native_application_object("scalar-case-suspension-failure", &modules)
+        .expect("emit suspending scalar-case regression");
+    // The raw native harness intentionally supplies an out-of-domain word to
+    // check defensive lowering independently of the frontend's finite proof.
+    let cases = [
+        (1, status::OK, Some(100)),
+        (3, status::OK, Some(300)),
+        (2, status::NO_MATCHING_BRANCH, None),
+    ]
+    .map(
+        |(value, expected_status, expected_result)| NativeObjectInvocation {
+            export_id,
+            arguments: vec![value],
+            expected_status,
+            expected_result,
+        },
+    );
+    assert_managed_native_object_invocations(
+        "scalar-case-suspension-failure",
+        &modules,
+        &object,
+        &cases,
+    );
+}
+
+#[test]
 fn suspension_aware_case_continuations_keep_their_hidden_abi_arguments() {
     let syntax = parse_module_as_syntax_output(
         r#"

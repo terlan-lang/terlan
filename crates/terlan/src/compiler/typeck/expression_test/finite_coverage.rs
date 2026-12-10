@@ -2,6 +2,59 @@
 
 use super::*;
 
+#[test]
+fn unmatched_open_case_requires_an_unguarded_covering_arm() {
+    for (ty, branches) in [
+        ("Int", "1 -> 100; 3 -> 300"),
+        ("String", "\"a\" -> 100; \"c\" -> 300"),
+        ("Float", "1.0 -> 100; 3.0 -> 300"),
+        ("Int", "1 -> 100; _ where false -> 300"),
+        ("Int", "1 -> 100; other where other > 1 -> 300"),
+        ("Atom", "Atom[\"a\"] -> 100; Atom[\"c\"] -> 300"),
+    ] {
+        let diagnostics = check_syntax_output(&format!(
+            "module fixture.OpenCoverage.\npub value(input: {ty}): Int -> case input {{ {branches} }}.\n"
+        ));
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                matches!(diagnostic.severity, DiagSeverity::Error)
+                    && diagnostic
+                        .message
+                        .contains("non-exhaustive case expression")
+                    && diagnostic.message.contains("catch-all")
+            }),
+            "{ty}: {branches}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
+fn unmatched_open_case_accepts_explicit_defaults_and_aliases() {
+    for source in [
+        "pub value(input: Int): Int -> case input { 1 -> 100; _ -> 300 }.",
+        "pub value(input: Int): Int -> case input { 1 -> 100; other -> other }.",
+        "pub value(input: String): Int -> case input { \"a\" -> 100; _ -> 300 }.",
+        "pub type Code = Int. pub value(input: Code): Int -> case input { 1 -> 100; _ -> 300 }.",
+    ] {
+        let diagnostics = check_syntax_output(&format!("module fixture.OpenDefault.\n{source}\n"));
+        assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+    }
+}
+
+#[test]
+fn unmatched_open_case_keeps_alias_domains_open() {
+    let diagnostics = check_syntax_output(
+        "module fixture.OpenAlias.\npub type Code = Int.\npub value(input: Code): Int -> case input { 1 -> 100; 3 -> 300 }.\n",
+    );
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            matches!(diagnostic.severity, DiagSeverity::Error)
+                && diagnostic.message.contains("catch-all")
+        }),
+        "a type alias cannot make the scalar domain finite: {diagnostics:?}"
+    );
+}
+
 fn option_case(branches: &str) -> Vec<Diagnostic> {
     check_syntax_output_with_std_interfaces(
         &format!("module fixture.Coverage.\nimport std.core.Option.{{None, Some}}.\nimport type std.core.Option.\npub value(flag: Option[Bool]): Bool -> case flag {{ {branches} }}.\n"),

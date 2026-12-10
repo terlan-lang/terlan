@@ -457,7 +457,16 @@ pub(super) fn lower_owned_expr_with_yields(
 
     if let CoreExpr::If { clauses } = expr {
         let Some((first, remaining)) = clauses.split_first() else {
-            return Err("error[native_ir.if]: native conditional has no clauses".to_string());
+            // The tail after the final conditional case arm is a failing
+            // path, even when checked source values make it unreachable.
+            // Keep it as the native no-match node instead of requiring an
+            // unconditional last arm or inventing a successful result.
+            return Ok((
+                NativeExpr::If {
+                    clauses: Vec::new(),
+                },
+                Vec::new(),
+            ));
         };
         if let Some(condition_region) = condition_yield_region(&first.condition)
             .filter(|region| yield_region_inputs_are_eager(region, suspending_functions))
