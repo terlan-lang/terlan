@@ -164,6 +164,35 @@ pub check(): Bool ->
 }
 
 #[test]
+fn generic_entry_list_conversion_preserves_key_and_value_arguments() {
+    let (modules, exports) = lower_source(
+        r#"
+module generic_map_entries.
+import std.collections.{List, Map}. import std.collections.Map.{ToMap}.
+import std.core.Option.{None, Some}.
+convert[K, V](values: List[{K, V}]): Map[K, V] -> values.to_map().
+pub check(): Bool ->
+    case convert([{"key", 7}]).get("key") {
+        Some(value) -> value == 7;
+        None -> false
+    }.
+"#,
+    );
+    let object = emit_native_application_object("generic-map-entries", &modules).expect("object");
+    assert_managed_native_object_invocations(
+        "generic-map-entries",
+        &modules,
+        &object,
+        &[NativeObjectInvocation {
+            export_id: exports["check"],
+            arguments: vec![],
+            expected_status: status::OK,
+            expected_result: Some(1),
+        }],
+    );
+}
+
+#[test]
 fn map_portable_contracts_execute_through_linked_native_object() {
     let (modules, exports) = native_map_module();
     let object = emit_native_application_object("map_suite_native", &modules).expect("object");

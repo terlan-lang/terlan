@@ -855,6 +855,7 @@ run_affected_rust_lane() {
         run_terlan_rust_tests compiler::native_ir::
       fi
       run_template_contract_lane
+      run_collection_contract_lane
       ;;
     native-construction)
       run_terlan_rust_tests compiler::native_ir::source_constructor_test::
@@ -981,6 +982,21 @@ run_release_contract_lane() {
 run_template_contract_lane() {
   "$terlc" test std/template/TemplateTest.terl \
     --coverage --coverage-source std/template/Template.terl \
+    --coverage-threshold 100
+}
+
+run_collection_contract_lane() {
+  "$terlc" test \
+    std/collections/EnumerableTest.terl \
+    std/collections/IterableTest.terl \
+    std/collections/ListTest.terl \
+    std/collections/MapTest.terl \
+    std/collections/SetTest.terl \
+    --coverage \
+    --coverage-source std/collections/Enumerable.terl \
+    --coverage-source std/collections/Iterable.terl \
+    --coverage-source std/collections/Map.terl \
+    --coverage-source std/collections/Set.terl \
     --coverage-threshold 100
 }
 

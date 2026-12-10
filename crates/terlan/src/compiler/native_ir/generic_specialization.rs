@@ -232,6 +232,11 @@ fn rewrite_expr(
             function,
             args,
         } => {
+            // Generic receiver bodies bypass early overload rewriting until
+            // their type parameters are instantiated. Preserve the checked
+            // receiver type for argument inference, but never interpret its
+            // private evidence marker as an explicit function type argument.
+            let receiver_type_evidence = super::application::take_receiver_type_evidence(type_args);
             if let Some(resolved) = inference::qualified_trait_callable(
                 function, args, type_args, variables, templates, module,
             ) {
@@ -265,13 +270,20 @@ fn rewrite_expr(
                 }
             }
             let template = generic_template(templates, module, function, args.len());
-            let argument_types = template
+            let mut argument_types = template
                 .map(|template| {
                     infer_generic_argument_types(
                         template, args, type_args, variables, templates, module,
                     )
                 })
                 .transpose()?;
+            if let (Some(receiver), Some(argument_types)) =
+                (receiver_type_evidence, argument_types.as_mut())
+            {
+                if let Some(receiver_type) = argument_types.first_mut() {
+                    *receiver_type = receiver;
+                }
+            }
             if let (Some(template), Some(argument_types)) = (template, &argument_types) {
                 for ((argument, expected), parameter) in
                     args.iter_mut().zip(argument_types).zip(&template.params)
