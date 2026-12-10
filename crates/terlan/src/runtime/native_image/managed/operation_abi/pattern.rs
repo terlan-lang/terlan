@@ -10,10 +10,6 @@ const HEADER_BYTES: usize = 8;
 const TYPE_IS: u8 = 1;
 const VARIANT_IS: u8 = 2;
 
-pub(super) fn is_pattern_operation(encoded: &[u8]) -> bool {
-    encoded.starts_with(MAGIC)
-}
-
 /// Encodes a managed-reference semantic-type predicate.
 pub fn encode_managed_type_is_operation(semantic: SemanticTypeId) -> Vec<u8> {
     operation(TYPE_IS, semantic, None)

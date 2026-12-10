@@ -1,6 +1,6 @@
 //! Actor-local bump allocation and precise semispace collection.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::sync::atomic::AtomicU32;
@@ -310,7 +310,7 @@ impl ActorHeap {
         &self,
         value: TvmRef<T>,
     ) -> Result<Range<usize>, ManagedMemoryError> {
-        let offset = self.resolve_offset(value.erase())?;
+        let offset = self.decode_reference_offset(value.erase().encoded().get())?;
         let size = self
             .objects
             .get(&offset)
@@ -436,14 +436,8 @@ impl ActorHeap {
 
     /// Reads one immutable object payload after validating owner and generation.
     pub fn read<T>(&self, reference: TvmRef<T>) -> Result<&[u8], ManagedMemoryError> {
-        let offset = self.resolve_offset(reference.erase())?;
-        let metadata = self
-            .objects
-            .get(&offset)
-            .ok_or(ManagedMemoryError::UnknownReference)?;
-        self.space
-            .get(offset..offset + metadata.descriptor.size())
-            .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)
+        self.descriptor_and_payload(reference)
+            .map(|(_, payload)| payload)
     }
 
     /// Returns the canonical descriptor attached to one live object.
@@ -451,11 +445,25 @@ impl ActorHeap {
         &self,
         reference: TvmRef<T>,
     ) -> Result<&ManagedTypeDescriptor, ManagedMemoryError> {
-        let offset = self.resolve_offset(reference.erase())?;
-        self.objects
+        self.descriptor_and_payload(reference)
+            .map(|(descriptor, _)| descriptor)
+    }
+
+    /// Resolves one object once and borrows both its descriptor and payload.
+    pub(super) fn descriptor_and_payload<T>(
+        &self,
+        reference: TvmRef<T>,
+    ) -> Result<(&ManagedTypeDescriptor, &[u8]), ManagedMemoryError> {
+        let offset = self.decode_reference_offset(reference.erase().encoded().get())?;
+        let metadata = self
+            .objects
             .get(&offset)
-            .map(|metadata| metadata.descriptor.as_ref())
-            .ok_or(ManagedMemoryError::UnknownReference)
+            .ok_or(ManagedMemoryError::UnknownReference)?;
+        let payload = self
+            .space
+            .get(offset..offset + metadata.descriptor.size())
+            .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
+        Ok((metadata.descriptor.as_ref(), payload))
     }
 
     /// Decodes and validates one actor-local reference received from native code.
@@ -491,7 +499,7 @@ impl ActorHeap {
         object: TvmRef<T>,
         reference_offset: usize,
     ) -> Result<TvmRef<()>, ManagedMemoryError> {
-        let object_offset = self.resolve_offset(object)?;
+        let object_offset = self.decode_reference_offset(object.erase().encoded().get())?;
         let metadata = self
             .objects
             .get(&object_offset)
@@ -511,6 +519,19 @@ impl ActorHeap {
             .ok_or(ManagedMemoryError::UnknownReference)
     }
 
+    /// Reads one field from an already authenticated aggregate payload.
+    pub(super) fn validated_payload_reference(
+        &self,
+        payload: &[u8],
+        reference_offset: usize,
+    ) -> Result<(TvmRef<()>, SemanticTypeId), ManagedMemoryError> {
+        let encoded = read_reference(payload, reference_offset)?;
+        let encoded = NonZeroUsize::new(encoded).ok_or(ManagedMemoryError::UnknownReference)?;
+        let reference = TvmRef::from_encoded(encoded);
+        let semantic = self.descriptor(reference)?.semantic_id();
+        Ok((reference, semantic))
+    }
+
     /// Performs one bounded precise copying collection and relocates every root.
     pub fn collect(
         &mut self,
@@ -524,13 +545,14 @@ impl ActorHeap {
         let mut new_space = Vec::with_capacity(bytes_before.min(self.limits.hard_bytes));
         let mut new_objects = ObjectTable::default();
         let mut new_external_strings = BTreeMap::new();
-        let mut relocation = BTreeMap::new();
+        let mut relocation = HashMap::with_capacity(live_offsets.len());
 
-        for old_offset in &live_offsets {
-            let metadata = self
-                .objects
-                .get(old_offset)
-                .ok_or(ManagedMemoryError::CorruptedRelocationMetadata)?;
+        for (old_offset, metadata) in self
+            .objects
+            .entries
+            .iter()
+            .filter(|(offset, _)| live_offsets.contains(offset))
+        {
             let new_offset = align_up(new_space.len(), metadata.descriptor.alignment())?;
             new_space.resize(new_offset, 0);
             let source = self
@@ -646,7 +668,7 @@ impl ActorHeap {
         &self,
         roots: &[ManagedRoot],
         work_budget_bytes: usize,
-    ) -> Result<BTreeSet<usize>, ManagedMemoryError> {
+    ) -> Result<HashSet<usize>, ManagedMemoryError> {
         let mut queue = VecDeque::new();
         for root in roots {
             if root.owner() != self.owner {
@@ -654,7 +676,7 @@ impl ActorHeap {
             }
             queue.push_back(self.resolve_offset(root.reference())?);
         }
-        let mut live = BTreeSet::new();
+        let mut live = HashSet::new();
         let mut work = 0_usize;
         while let Some(offset) = queue.pop_front() {
             if !live.insert(offset) {
@@ -689,6 +711,15 @@ impl ActorHeap {
 
     /// Resolves an encoded reference while distinguishing foreign and stale tokens.
     fn resolve_encoded(&self, encoded: usize) -> Result<usize, ManagedMemoryError> {
+        let offset = self.decode_reference_offset(encoded)?;
+        if !self.objects.contains_key(&offset) {
+            return Err(ManagedMemoryError::UnknownReference);
+        }
+        Ok(offset)
+    }
+
+    /// Validates actor/generation identity and decodes the object offset.
+    fn decode_reference_offset(&self, encoded: usize) -> Result<usize, ManagedMemoryError> {
         let token = (encoded >> TOKEN_SHIFT) as u32;
         if token != self.token {
             return if self.latest_retired_token == Some(token)
@@ -699,13 +730,9 @@ impl ActorHeap {
                 Err(ManagedMemoryError::CrossActorReference)
             };
         }
-        let offset = (encoded & OFFSET_MASK)
+        (encoded & OFFSET_MASK)
             .checked_sub(1)
-            .ok_or(ManagedMemoryError::UnknownReference)?;
-        if !self.objects.contains_key(&offset) {
-            return Err(ManagedMemoryError::UnknownReference);
-        }
-        Ok(offset)
+            .ok_or(ManagedMemoryError::UnknownReference)
     }
 
     /// Creates a typed reference to an existing active-space object.

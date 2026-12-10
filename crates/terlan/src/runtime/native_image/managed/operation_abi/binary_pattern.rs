@@ -32,10 +32,6 @@ pub enum ManagedBinaryPatternField {
     Rest,
 }
 
-pub(super) fn is_binary_pattern_operation(encoded: &[u8]) -> bool {
-    encoded.starts_with(MAGIC)
-}
-
 /// Encodes a whole-binary match against the bounded field layout.
 pub fn encode_binary_pattern_matches_operation(
     endian: ManagedBinaryPatternEndian,

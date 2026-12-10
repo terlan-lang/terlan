@@ -4,7 +4,7 @@ use super::{
     ActorHeap, ManagedMemoryError, ManagedTypeDescriptor, ObjectMetadata, ObjectTable, TvmRef,
     INITIAL_HEAP_BYTES, NEXT_HEAP_TOKEN, OFFSET_MASK, TOKEN_RESERVATION_SIZE, TOKEN_SHIFT,
 };
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -223,7 +223,7 @@ pub(super) fn relocate_object_fields(
     objects: &ObjectTable,
     old_token: u32,
     new_token: u32,
-    relocation: &BTreeMap<usize, usize>,
+    relocation: &HashMap<usize, usize>,
 ) -> Result<(), ManagedMemoryError> {
     for (object_offset, metadata) in &objects.entries {
         for reference_offset in metadata.descriptor.reference_offsets() {

@@ -117,11 +117,6 @@ pub fn encode_template_render_operation(
     Ok(encoded)
 }
 
-/// Reports whether bytes identify the typed template operation family.
-pub(super) fn is_template_operation(encoded: &[u8]) -> bool {
-    encoded.starts_with(MAGIC)
-}
-
 /// Executes one typed rendering operation against the current actor heap.
 pub(super) fn execute_template_operation(
     heap: &mut ActorHeap,

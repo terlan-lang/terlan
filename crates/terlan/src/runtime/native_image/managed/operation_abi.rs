@@ -156,72 +156,85 @@ const REPLACE_FIELD_BYTES: usize = HEADER_BYTES + SEMANTIC_BYTES + 4;
 const APPEND_PAIR_BYTES: usize = HEADER_BYTES + SEMANTIC_BYTES * 3 + 4;
 const APPEND_VALUE_BYTES: usize = HEADER_BYTES + SEMANTIC_BYTES * 2 + 4;
 
+/// Authenticated managed-operation family selected from the four-byte ABI magic.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ManagedOperationFamily {
+    Generic,
+    BinaryPattern,
+    StringPattern,
+    BitString,
+    Bytes,
+    Collections,
+    Equality,
+    Erased,
+    Float,
+    Integer,
+    Pattern,
+    String,
+    Template,
+}
+
+/// Selects one managed-operation family without repeatedly scanning the payload.
+fn managed_operation_family(encoded: &[u8]) -> Option<ManagedOperationFamily> {
+    match encoded.get(..4)? {
+        [b'T', b'V', b'M', b'O'] => Some(ManagedOperationFamily::Generic),
+        [b'T', b'V', b'P', b'B'] => Some(ManagedOperationFamily::BinaryPattern),
+        [b'T', b'V', b'P', b'S'] => Some(ManagedOperationFamily::StringPattern),
+        [b'T', b'V', b'B', b'S'] => Some(ManagedOperationFamily::BitString),
+        [b'T', b'V', b'M', b'B'] => Some(ManagedOperationFamily::Bytes),
+        [b'T', b'V', b'M', b'C'] => Some(ManagedOperationFamily::Collections),
+        [b'T', b'V', b'M', b'E'] => Some(ManagedOperationFamily::Equality),
+        [b'T', b'V', b'M', b'X'] => Some(ManagedOperationFamily::Erased),
+        [b'T', b'V', b'M', b'F'] => Some(ManagedOperationFamily::Float),
+        [b'T', b'V', b'M', b'I'] => Some(ManagedOperationFamily::Integer),
+        [b'T', b'V', b'M', b'P'] => Some(ManagedOperationFamily::Pattern),
+        [b'T', b'V', b'M', b'U'] => Some(ManagedOperationFamily::String),
+        [b'T', b'V', b'M', b'T'] => Some(ManagedOperationFamily::Template),
+        _ => None,
+    }
+}
+
 /// Reports whether bytes identify the managed-operation ABI family.
 pub fn is_managed_operation(encoded: &[u8]) -> bool {
-    encoded.starts_with(MAGIC)
-        || binary_pattern::is_binary_pattern_operation(encoded)
-        || string_pattern::is_string_pattern_operation(encoded)
-        || bitstring::is_bitstring_operation(encoded)
-        || bytes::is_bytes_operation(encoded)
-        || collections::is_collection_operation(encoded)
-        || equality::is_equality_operation(encoded)
-        || erased::is_erased_operation(encoded)
-        || float::is_float_operation(encoded)
-        || integer::is_integer_operation(encoded)
-        || pattern::is_pattern_operation(encoded)
-        || string::is_string_operation(encoded)
-        || template::is_template_operation(encoded)
+    managed_operation_family(encoded).is_some()
 }
 
 /// Reports whether one admitted managed ABI payload returns an opaque reference.
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(crate) fn managed_abi_result_is_reference(encoded: &[u8]) -> bool {
-    if erased::is_erased_operation(encoded) {
-        return erased::result_is_reference(encoded);
-    }
     if super::is_closure_allocation(encoded) {
         return true;
     }
-    if !is_managed_operation(encoded) {
-        return true;
+    match managed_operation_family(encoded) {
+        Some(ManagedOperationFamily::Generic) => !matches!(
+            decode_operation(encoded),
+            Ok(ManagedOperation::ProjectScalar { .. }
+                | ManagedOperation::StringEqual
+                | ManagedOperation::MemoryShallowSize
+                | ManagedOperation::MemoryRetainedSize)
+        ),
+        Some(ManagedOperationFamily::BinaryPattern) => {
+            binary_pattern::binary_pattern_result_is_reference(encoded)
+        }
+        Some(ManagedOperationFamily::StringPattern) => {
+            string_pattern::string_pattern_result_is_reference(encoded)
+        }
+        Some(ManagedOperationFamily::BitString) => {
+            bitstring::bitstring_result_is_reference(encoded)
+        }
+        Some(ManagedOperationFamily::Bytes) => bytes::bytes_operation_result_is_reference(encoded),
+        Some(ManagedOperationFamily::Collections) => {
+            collections::collection_operation_result_is_reference(encoded)
+        }
+        Some(ManagedOperationFamily::Equality | ManagedOperationFamily::Pattern) => false,
+        Some(ManagedOperationFamily::Erased) => erased::result_is_reference(encoded),
+        Some(ManagedOperationFamily::Float) => float::float_operation_result_is_reference(encoded),
+        Some(ManagedOperationFamily::Integer) => true,
+        Some(ManagedOperationFamily::String) => {
+            string::string_operation_result_is_reference(encoded)
+        }
+        Some(ManagedOperationFamily::Template) | None => true,
     }
-    if binary_pattern::is_binary_pattern_operation(encoded) {
-        return binary_pattern::binary_pattern_result_is_reference(encoded);
-    }
-    if string_pattern::is_string_pattern_operation(encoded) {
-        return string_pattern::string_pattern_result_is_reference(encoded);
-    }
-    if bitstring::is_bitstring_operation(encoded) {
-        return bitstring::bitstring_result_is_reference(encoded);
-    }
-    if bytes::is_bytes_operation(encoded) {
-        return bytes::bytes_operation_result_is_reference(encoded);
-    }
-    if pattern::is_pattern_operation(encoded) {
-        return false;
-    }
-    if collections::is_collection_operation(encoded) {
-        return collections::collection_operation_result_is_reference(encoded);
-    }
-    if equality::is_equality_operation(encoded) {
-        return false;
-    }
-    if float::is_float_operation(encoded) {
-        return float::float_operation_result_is_reference(encoded);
-    }
-    if integer::is_integer_operation(encoded) {
-        return true;
-    }
-    if string::is_string_operation(encoded) {
-        return string::string_operation_result_is_reference(encoded);
-    }
-    !matches!(
-        decode_operation(encoded),
-        Ok(ManagedOperation::ProjectScalar { .. }
-            | ManagedOperation::StringEqual
-            | ManagedOperation::MemoryShallowSize
-            | ManagedOperation::MemoryRetainedSize)
-    )
 }
 
 /// Encodes one checked aggregate field projection operation.
@@ -374,46 +387,45 @@ pub(crate) fn execute_managed_operation(
     encoded: &[u8],
     words: &[i64],
 ) -> Result<u64, ManagedMemoryError> {
-    // The generic family is the most common generated scalar/aggregate ABI.
-    // Select it from its authenticated magic once instead of probing every
-    // specialized family before decoding the operation.
-    if !encoded.starts_with(MAGIC) {
-        if erased::is_erased_operation(encoded) {
-            return erased::execute(heap, layouts, encoded, words);
-        }
-        if binary_pattern::is_binary_pattern_operation(encoded) {
+    match managed_operation_family(encoded) {
+        Some(ManagedOperationFamily::Generic) => {}
+        Some(ManagedOperationFamily::BinaryPattern) => {
             return binary_pattern::execute_binary_pattern_operation(heap, encoded, words);
         }
-        if string_pattern::is_string_pattern_operation(encoded) {
+        Some(ManagedOperationFamily::StringPattern) => {
             return string_pattern::execute_string_pattern_operation(heap, encoded, words);
         }
-        if bitstring::is_bitstring_operation(encoded) {
+        Some(ManagedOperationFamily::BitString) => {
             return bitstring::execute_bitstring_operation(heap, encoded, words);
         }
-        if bytes::is_bytes_operation(encoded) {
+        Some(ManagedOperationFamily::Bytes) => {
             return bytes::execute_bytes_operation(heap, layouts, encoded, words);
         }
-        if collections::is_collection_operation(encoded) {
+        Some(ManagedOperationFamily::Collections) => {
             return collections::execute_collection_operation(heap, layouts, encoded, words);
         }
-        if equality::is_equality_operation(encoded) {
+        Some(ManagedOperationFamily::Equality) => {
             return equality::execute_equality_operation(heap, layouts, encoded, words);
         }
-        if float::is_float_operation(encoded) {
+        Some(ManagedOperationFamily::Erased) => {
+            return erased::execute(heap, layouts, encoded, words);
+        }
+        Some(ManagedOperationFamily::Float) => {
             return float::execute_float_operation(heap, layouts, encoded, words);
         }
-        if integer::is_integer_operation(encoded) {
+        Some(ManagedOperationFamily::Integer) => {
             return integer::execute_integer_operation(heap, layouts, encoded, words);
         }
-        if pattern::is_pattern_operation(encoded) {
+        Some(ManagedOperationFamily::Pattern) => {
             return pattern::execute_pattern_operation(heap, layouts, encoded, words);
         }
-        if string::is_string_operation(encoded) {
+        Some(ManagedOperationFamily::String) => {
             return string::execute_string_operation(heap, layouts, encoded, words);
         }
-        if template::is_template_operation(encoded) {
+        Some(ManagedOperationFamily::Template) => {
             return template::execute_template_operation(heap, layouts, encoded, words);
         }
+        None => return Err(ManagedMemoryError::InvalidAggregateAbi),
     }
     let operation = decode_operation(encoded)?;
     let reference = match operation {
@@ -610,13 +622,45 @@ fn project_field(
     aggregate: i64,
 ) -> Result<u64, ManagedMemoryError> {
     let reference = reference_word(aggregate)?;
-    let descriptor = layouts
-        .layout_for_reference(heap, semantic, reference)
-        .map_err(|_| ManagedMemoryError::ManagedTypeMismatch)?;
+    let descriptor = match layouts.layouts(semantic) {
+        [descriptor] => descriptor.as_ref(),
+        _ => layouts
+            .layout_for_reference(heap, semantic, reference)
+            .map_err(|_| ManagedMemoryError::ManagedTypeMismatch)?,
+    };
     let value = heap
         .read_aggregate(reference.cast::<ManagedAggregate>(), descriptor)?
         .field(field)?;
     Ok(field_word(value))
+}
+
+/// Reports whether one exact immutable operation is a field projection.
+pub(super) fn is_projection_operation(encoded: &[u8]) -> bool {
+    encoded.len() == PROJECT_BYTES
+        && encoded.get(..4) == Some(MAGIC)
+        && encoded.get(4..6) == Some(&VERSION.to_le_bytes())
+        && encoded
+            .get(6)
+            .is_some_and(|operation| matches!(*operation, PROJECT | PROJECT_SCALAR))
+        && encoded.get(7) == Some(&0)
+}
+
+/// Executes one read-only projection without entering the allocation path.
+pub(super) fn execute_projection_operation(
+    heap: &ActorHeap,
+    layouts: &ManagedLayoutRegistry,
+    encoded: &[u8],
+    words: &[i64],
+) -> Result<u64, ManagedMemoryError> {
+    let (semantic, field) = match decode_operation(encoded)? {
+        ManagedOperation::Project { semantic, field }
+        | ManagedOperation::ProjectScalar { semantic, field } => (semantic, field),
+        _ => return Err(ManagedMemoryError::InvalidManagedOperation),
+    };
+    let [aggregate] = words else {
+        return Err(ManagedMemoryError::InvalidAggregateArity);
+    };
+    project_field(heap, layouts, semantic, field, *aggregate)
 }
 
 /// Looks up one string map and wraps the result in its managed option union.

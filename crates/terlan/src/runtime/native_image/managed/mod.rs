@@ -145,6 +145,9 @@ pub use sets::{ManagedSet, ManagedSetDescriptor};
 #[cfg(test)]
 mod gc_suite_parity_test;
 #[cfg(test)]
+#[path = "layout_registry_test.rs"]
+mod layout_registry_test;
+#[cfg(test)]
 #[path = "mailbox_test.rs"]
 #[cfg(test)]
 mod mailbox_test;

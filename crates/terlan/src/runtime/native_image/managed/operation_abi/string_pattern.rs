@@ -48,10 +48,6 @@ pub(crate) fn encode_string_pattern_extract_operation(
     encode(EXTRACT, segments, selected)
 }
 
-pub(super) fn is_string_pattern_operation(encoded: &[u8]) -> bool {
-    encoded.starts_with(MAGIC)
-}
-
 #[cfg(any(test, not(feature = "serve-runtime-bin"), feature = "native-codegen"))]
 pub(super) fn string_pattern_result_is_reference(encoded: &[u8]) -> bool {
     decode(encoded).is_ok_and(|operation| {

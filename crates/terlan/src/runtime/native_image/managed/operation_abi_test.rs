@@ -31,8 +31,9 @@ use super::{
     encode_string_prepend_projected_literal_operation, encode_string_trim_end_operation,
     encode_string_trim_operation, encode_string_trim_start_operation,
     encode_string_utf8_find_any_byte_operation, encode_template_render_operation,
-    execute_managed_operation, managed_abi_result_is_reference, ManagedBinaryPatternEndian,
-    ManagedBinaryPatternField, ManagedBitStringOperation, ManagedTemplateValueKind,
+    execute_managed_operation, is_managed_operation, managed_abi_result_is_reference,
+    managed_operation_family, ManagedBinaryPatternEndian, ManagedBinaryPatternField,
+    ManagedBitStringOperation, ManagedOperationFamily, ManagedTemplateValueKind,
 };
 use crate::runtime::vm::ReplValue;
 
@@ -48,6 +49,33 @@ const INT_SET: &str = "Set(Int)";
 
 /// Independent public-boundary string semantics used to construct fixture maps.
 struct PublicStringSemantics;
+
+#[test]
+fn operation_family_selection_is_exact_and_total() {
+    let families = [
+        (b"TVMO".as_slice(), ManagedOperationFamily::Generic),
+        (b"TVPB".as_slice(), ManagedOperationFamily::BinaryPattern),
+        (b"TVPS".as_slice(), ManagedOperationFamily::StringPattern),
+        (b"TVBS".as_slice(), ManagedOperationFamily::BitString),
+        (b"TVMB".as_slice(), ManagedOperationFamily::Bytes),
+        (b"TVMC".as_slice(), ManagedOperationFamily::Collections),
+        (b"TVME".as_slice(), ManagedOperationFamily::Equality),
+        (b"TVMX".as_slice(), ManagedOperationFamily::Erased),
+        (b"TVMF".as_slice(), ManagedOperationFamily::Float),
+        (b"TVMI".as_slice(), ManagedOperationFamily::Integer),
+        (b"TVMP".as_slice(), ManagedOperationFamily::Pattern),
+        (b"TVMU".as_slice(), ManagedOperationFamily::String),
+        (b"TVMT".as_slice(), ManagedOperationFamily::Template),
+    ];
+    for (magic, family) in families {
+        assert_eq!(managed_operation_family(magic), Some(family));
+        assert!(is_managed_operation(magic));
+    }
+    assert_eq!(managed_operation_family(b"TVM"), None);
+    assert_eq!(managed_operation_family(b"TVMZ"), None);
+    assert!(!is_managed_operation(b"TVM"));
+    assert!(!is_managed_operation(b"TVMZ"));
+}
 
 impl ManagedKeySemantics for PublicStringSemantics {
     fn equivalent(

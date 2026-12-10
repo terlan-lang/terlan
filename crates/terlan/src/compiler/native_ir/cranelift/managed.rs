@@ -7,21 +7,22 @@ use cranelift_codegen::ir::{
     types, AbiParam, Block, BlockArg, InstBuilder, Signature, StackSlotData, StackSlotKind, Value,
 };
 use cranelift_frontend::FunctionBuilder;
-use cranelift_module::Module;
+use cranelift_module::{DataDescription, DataId, Linkage, Module};
 use cranelift_object::ObjectModule;
 
 use super::super::{status, NativeModule};
+use super::setup::declare_image_data_in_func;
 
 /// Aggregate descriptors admitted for one native object.
 pub(super) struct ManagedLayouts {
-    encoded: HashSet<Arc<[u8]>>,
+    encoded: HashMap<Arc<[u8]>, DataId>,
     atom_words: HashMap<String, i64>,
 }
 
 impl ManagedLayouts {
     /// Inventories every constructor descriptor admitted to generated functions.
     pub(super) fn declare(
-        _module: &mut ObjectModule,
+        module: &mut ObjectModule,
         natives: &[NativeModule],
     ) -> Result<Self, String> {
         let mut layouts = Vec::<Arc<[u8]>>::new();
@@ -71,15 +72,36 @@ impl ManagedLayouts {
                     })
             })
             .collect::<Result<HashMap<_, _>, _>>()?;
+        let mut encoded = HashMap::new();
+        for (index, layout) in layouts.into_iter().enumerate() {
+            if encoded.contains_key(&layout) {
+                continue;
+            }
+            let mut description = DataDescription::new();
+            description.define(layout.to_vec().into_boxed_slice());
+            description.set_align(1);
+            let data = module
+                .declare_data(
+                    &format!("terlan_managed_encoding_{index}"),
+                    Linkage::Local,
+                    false,
+                    false,
+                )
+                .map_err(|error| format!("error[cranelift.managed_data_declare]: {error}"))?;
+            module
+                .define_data(data, &description)
+                .map_err(|error| format!("error[cranelift.managed_data_define]: {error}"))?;
+            encoded.insert(layout, data);
+        }
         Ok(Self {
-            encoded: layouts.into_iter().collect(),
+            encoded,
             atom_words,
         })
     }
 
     /// Confirms that one encoded aggregate layout belongs to the admitted object.
-    fn admit(&self, layout: &Arc<[u8]>) -> Result<(), String> {
-        self.encoded.contains(layout).then_some(()).ok_or_else(|| {
+    fn admit(&self, layout: &Arc<[u8]>) -> Result<DataId, String> {
+        self.encoded.get(layout).copied().ok_or_else(|| {
             "error[cranelift.managed_layout]: constructor layout was not inventoried".to_string()
         })
     }
@@ -157,25 +179,9 @@ pub(super) fn emit_managed_allocation(
     let zero = builder.ins().iconst(types::I64, 0);
     builder.ins().stack_store(pointer, zero, result_slot, 0);
 
-    layouts.admit(encoded_layout)?;
-    let layout_bytes = u32::try_from(encoded_layout.len().max(1)).map_err(|_| {
-        "error[cranelift.managed_layout]: descriptor storage exceeds u32".to_string()
-    })?;
-    let layout_slot = builder.create_sized_stack_slot(StackSlotData::new(
-        StackSlotKind::ExplicitSlot,
-        layout_bytes,
-        0,
-    ));
-    for (index, byte) in encoded_layout.iter().copied().enumerate() {
-        let offset = i32::try_from(index).map_err(|_| {
-            "error[cranelift.managed_layout]: descriptor offset exceeds i32".to_string()
-        })?;
-        let value = builder.ins().iconst(types::I8, i64::from(byte));
-        builder
-            .ins()
-            .stack_store(pointer, value, layout_slot, offset);
-    }
-    let layout_pointer = builder.ins().stack_addr(pointer, layout_slot, 0);
+    let layout_data = layouts.admit(encoded_layout)?;
+    let layout_global = declare_image_data_in_func(module, layout_data, builder.func);
+    let layout_pointer = builder.ins().symbol_value(pointer, layout_global);
     let layout_length = i64::try_from(encoded_layout.len()).map_err(|_| {
         "error[cranelift.managed_layout]: descriptor length exceeds i64".to_string()
     })?;

@@ -342,6 +342,14 @@ impl ManagedAggregateView<'_> {
             .fields
             .get(index)
             .ok_or(ManagedMemoryError::InvalidAggregateField)?;
+        if let ManagedFieldType::Reference(expected) = field.field_type {
+            let (value, actual) = self
+                .heap
+                .validated_payload_reference(self.payload, field.offset)?;
+            return (actual == expected)
+                .then_some(ManagedFieldValue::Reference(value))
+                .ok_or(ManagedMemoryError::InvalidAggregateField);
+        }
         decode_typed_slot(
             self.heap,
             self.value.erase(),
@@ -398,10 +406,10 @@ impl ActorHeap {
         value: TvmRef<ManagedAggregate>,
         descriptor: &'a ManagedAggregateDescriptor,
     ) -> Result<ManagedAggregateView<'a>, ManagedMemoryError> {
-        if self.descriptor(value)?.fingerprint() != descriptor.managed.fingerprint() {
+        let (actual, payload) = self.descriptor_and_payload(value)?;
+        if actual.fingerprint() != descriptor.managed.fingerprint() {
             return Err(ManagedMemoryError::ManagedTypeMismatch);
         }
-        let payload = self.read(value)?;
         if let Some(discriminant) = descriptor.discriminant {
             if read_u32(payload, 0)? != discriminant {
                 return Err(ManagedMemoryError::InvalidVariantDiscriminant);
