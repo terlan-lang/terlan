@@ -169,7 +169,8 @@ impl DeclarationCoverage {
 }
 
 fn is_compiler_generated_callable(function: &str) -> bool {
-    function.starts_with("$aot_") && !function.starts_with("$aot_generic_")
+    function.starts_with("$aot_")
+        && (!function.starts_with("$aot_generic_") || function.contains(".$constructor_call_"))
 }
 
 fn canonical_path(path: &Path) -> Result<PathBuf, String> {

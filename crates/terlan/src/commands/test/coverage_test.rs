@@ -11,6 +11,9 @@ fn declaration_coverage_excludes_generated_aot_callables() {
     assert!(!is_compiler_generated_callable(
         "$aot_generic_std.sync.Resource.inserted_0"
     ));
+    assert!(is_compiler_generated_callable(
+        "$aot_generic_std.binary.Binary.$constructor_call_BinaryCodec_2_35"
+    ));
     assert!(!is_compiler_generated_callable("without_cache_default"));
     assert!(!is_compiler_generated_callable("$closure_user_named"));
 }
