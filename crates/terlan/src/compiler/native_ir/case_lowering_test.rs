@@ -51,6 +51,86 @@ fn core(source: &str) -> CoreModule {
 }
 
 #[test]
+fn unmatched_open_case_never_executes_the_last_literal_arm() {
+    let module = core(
+        r#"
+module unmatched_open_case_native.
+pub integer(value: Int): Int -> case value { 1 -> 100; 3 -> 300 }.
+pub single(value: Int): Int -> case value { 1 -> 100 }.
+pub guarded(value: Int, enabled: Bool): Int ->
+    case value { 1 where enabled -> 100; 3 -> 300 }.
+pub unsafe_body(value: Int): Int -> case value { 1 -> 100; 3 -> 1 div 0 }.
+pub fallback(value: Int): Int -> case value { 1 -> 100; other -> other + 10 }.
+pub string_missing(): Int -> case "b" { "a" -> 100; "c" -> 300 }.
+pub float_missing(): Int -> case 2.0 { 1.0 -> 100; 3.0 -> 300 }.
+"#,
+    );
+    let modules =
+        NativeModule::lower_application(&[&module]).expect("lower scalar case regression");
+    let object = emit_native_application_object("unmatched-open-case", &modules)
+        .expect("emit scalar case regression");
+    let mut invocations = Vec::new();
+    for (name, arguments, expected_status, expected_result) in [
+        ("integer", vec![1], super::status::OK, Some(100)),
+        ("integer", vec![3], super::status::OK, Some(300)),
+        ("integer", vec![2], super::status::NO_MATCHING_BRANCH, None),
+        ("single", vec![2], super::status::NO_MATCHING_BRANCH, None),
+        (
+            "guarded",
+            vec![1, 0],
+            super::status::NO_MATCHING_BRANCH,
+            None,
+        ),
+        ("guarded", vec![1, 1], super::status::OK, Some(100)),
+        ("guarded", vec![3, 0], super::status::OK, Some(300)),
+        (
+            "unsafe_body",
+            vec![2],
+            super::status::NO_MATCHING_BRANCH,
+            None,
+        ),
+        (
+            "unsafe_body",
+            vec![3],
+            super::status::DIVISION_BY_ZERO,
+            None,
+        ),
+        ("fallback", vec![2], super::status::OK, Some(12)),
+        (
+            "string_missing",
+            vec![],
+            super::status::NO_MATCHING_BRANCH,
+            None,
+        ),
+        (
+            "float_missing",
+            vec![],
+            super::status::NO_MATCHING_BRANCH,
+            None,
+        ),
+    ] {
+        let export_id = modules
+            .iter()
+            .flat_map(|module| &module.functions)
+            .find(|function| function.name == name)
+            .expect("regression export")
+            .export_id;
+        invocations.push(super::native_object_test_support::NativeObjectInvocation {
+            export_id,
+            arguments,
+            expected_status,
+            expected_result,
+        });
+    }
+    super::native_object_test_support::assert_managed_native_object_invocations(
+        "unmatched-open-case",
+        &modules,
+        &object,
+        &invocations,
+    );
+}
+
+#[test]
 fn structured_lambda_arguments_retain_aggregate_types() {
     let module = core(
         r#"

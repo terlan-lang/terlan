@@ -258,7 +258,7 @@ fn check_clauses_exhaustiveness(
             })
         })
         .collect::<Vec<_>>();
-    let analysis = coverage_observations::analyze(match_type, &patterns, ctx.aliases);
+    let analysis = coverage_observations::analyze_case(match_type, &patterns, ctx.aliases);
     coverage_observations::record(
         if binding_index.is_some() {
             "let_else"
@@ -276,6 +276,12 @@ fn check_clauses_exhaustiveness(
         return;
     }
     if analysis.exhaustive == Some(false) {
+        if analysis.reason == Some("open_scalar_requires_catch_all") {
+            errors.push(
+                "non-exhaustive case expression: an open scalar type requires an unguarded catch-all arm (`_ -> ...` or `other -> ...`)".to_string(),
+            );
+            return;
+        }
         errors.push(format!(
             "non-exhaustive case expression\nmissing:\n  {}",
             analysis

@@ -1,4 +1,4 @@
-//! Read-only observations of the existing finite-pattern checker.
+//! Pattern coverage checks and their read-only semantic observations.
 //!
 //! Capture is explicitly scoped to semantic export. Ordinary compilation does
 //! not allocate observations; diagnostics and exported verdicts use one result.
@@ -14,6 +14,45 @@ pub(super) struct Analysis {
     pub guarded_clauses: Vec<usize>,
     pub reason: Option<&'static str>,
     pub error: Option<(usize, String)>,
+}
+
+/// Checks case coverage for open scalars as well as finite domains.
+/// Literal tests cannot cover every Int, Float, String, or open Atom value.
+/// Function-head coverage retains its separate existing warning policy.
+pub(super) fn analyze_case(
+    expected: &Type,
+    patterns: &[(SyntaxPatternOutput, bool)],
+    aliases: &HashMap<String, TypeAlias>,
+) -> Analysis {
+    let mut result = analyze(expected, patterns, aliases);
+    let expanded = expand_interface_global_aliases(expected, aliases);
+    if matches!(
+        expanded,
+        Type::Int | Type::Float | Type::Binary | Type::Atom
+    ) {
+        let covered = patterns
+            .iter()
+            .any(|(pattern, guarded)| !guarded && open_scalar_covering_pattern(pattern));
+        result.exhaustive = Some(covered);
+        result.remaining = if covered { Vec::new() } else { vec![expanded] };
+        result.reason = (!covered).then_some("open_scalar_requires_catch_all");
+    }
+    result
+}
+
+/// An alias preserves the restrictions of the pattern it wraps.
+fn open_scalar_covering_pattern(pattern: &SyntaxPatternOutput) -> bool {
+    match pattern.kind {
+        SyntaxPatternKind::Wildcard
+        | SyntaxPatternKind::Ignore
+        | SyntaxPatternKind::Placeholder
+        | SyntaxPatternKind::Var => true,
+        SyntaxPatternKind::Alias => pattern
+            .children
+            .first()
+            .is_some_and(open_scalar_covering_pattern),
+        _ => false,
+    }
 }
 
 pub(super) fn analyze(

@@ -130,6 +130,19 @@ Gamma |- case scrutinee { Pattern_i -> branch_i } : R
 Constructor patterns require a resolved constructor identity and arity-compatible
 field types.
 
+Cases over open scalar types (`Int`, `Float`, `String`, and `Atom`) require an
+unguarded covering arm, such as `_ -> fallback` or `other -> fallback(other)`.
+A literal pattern covers only its matching value; its position as the final arm
+does not make it a default. A guarded wildcard or binding does not establish
+exhaustiveness. Type aliases retain the coverage requirements of their underlying
+type. Missing open-scalar coverage is a compile error with a catch-all diagnostic.
+
+Finite types, including `Bool` and closed unions, retain their existing coverage
+checks and need no catch-all when all alternatives are covered. Native lowering
+must preserve every remaining pattern predicate even when typechecking has
+already established coverage; an unmatched lower-level input must fail rather
+than evaluate an unrelated arm.
+
 ### Traits And Constraints
 
 Trait and constraint forms are checked as qualified typing obligations.
