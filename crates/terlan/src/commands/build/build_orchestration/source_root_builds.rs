@@ -66,7 +66,12 @@ pub(in crate::commands::build) fn run_terlan_vm_source_roots_build(
     let entry_module = project_main_module(source_roots);
     let prepared = match entry_module.as_deref() {
         Some(entry) => prepare_source_roots_build_for_entry(source_roots, state, entry),
-        None => prepare_source_roots_build(source_roots, state),
+        None => source_root_package_closure(source_roots)
+            .map_err(|message| {
+                eprintln!("{message}");
+                ExitCode::from(1)
+            })
+            .and_then(|files| prepare_selected_source_roots_build(source_roots, state, files)),
     };
     let (files, directory_state) = match prepared {
         Ok(prepared) => prepared,
@@ -147,6 +152,48 @@ pub(in crate::commands::build) fn source_root_import_closure(
         Ok(crate::commands::source_layout::syntax_module_source_provider_identities(&syntax))
     })?;
     Ok(selected.into_iter().map(|module| module.path).collect())
+}
+
+/// Selects the implementation closure owned by the root package.
+///
+/// Inputs:
+/// - `source_roots`: dependency roots followed by the root package's roots.
+///
+/// Output:
+/// - Every root-package module plus only its transitively imported providers.
+///
+/// Transformation:
+/// - Uses the final root's package namespace to distinguish project modules
+///   from dependency modules. Projects without package metadata retain the
+///   plain-directory behavior of selecting every discovered source.
+pub(in crate::commands::build) fn source_root_package_closure(
+    source_roots: &[source_roots::SourceRootBuildUnit],
+) -> Result<Vec<PathBuf>, String> {
+    let Some(root_package) = source_roots
+        .last()
+        .and_then(|root| root.package_path.as_ref())
+    else {
+        let mut files = Vec::new();
+        for root in source_roots {
+            files.extend(crate::formal_pipeline::terlan_sources_in_dir(&root.path)?);
+        }
+        files.sort();
+        return Ok(files);
+    };
+    let mut initial_modules = Vec::new();
+    for root in source_roots
+        .iter()
+        .filter(|root| root.package_path.as_ref() == Some(root_package))
+    {
+        for path in crate::formal_pipeline::terlan_sources_in_dir(&root.path)? {
+            initial_modules.push(
+                crate::commands::source_layout::expected_module_name_for_source_path(
+                    &root.path, &path,
+                )?,
+            );
+        }
+    }
+    source_root_import_closure(source_roots, initial_modules)
 }
 
 /// Prepares only the project sources reachable from an executable entry.
