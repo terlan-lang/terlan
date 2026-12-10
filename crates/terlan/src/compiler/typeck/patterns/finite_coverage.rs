@@ -67,6 +67,72 @@ pub(in crate::compiler::typeck) fn subtract_finite_pattern(
     Ok(output)
 }
 
+/// Retains variants whose values can fail a refutable binding. Open payloads
+/// remain whole: success literals must never consume their entire scalar or
+/// collection type. Boolean payloads also retain their source representation.
+pub(in crate::compiler::typeck) fn subtract_value_pattern(
+    remaining: Vec<Type>,
+    pattern: &SyntaxPatternOutput,
+    aliases: &HashMap<String, TypeAlias>,
+) -> Result<Vec<Type>, FiniteCoverageError> {
+    if remaining.len() > MAX_REGIONS {
+        return Err(FiniteCoverageError::AnalysisBudget);
+    }
+    Ok(remaining
+        .into_iter()
+        .filter(|region| !covers_values(pattern, region, aliases, 0))
+        .collect())
+}
+
+fn covers_values(
+    pattern: &SyntaxPatternOutput,
+    ty: &Type,
+    aliases: &HashMap<String, TypeAlias>,
+    depth: usize,
+) -> bool {
+    if depth > MAX_DEPTH {
+        return false;
+    }
+    if let Some(child) = nested_pattern(pattern) {
+        return covers_values(child, ty, aliases, depth + 1);
+    }
+    if matches!(
+        pattern.kind,
+        SyntaxPatternKind::Var
+            | SyntaxPatternKind::Wildcard
+            | SyntaxPatternKind::Ignore
+            | SyntaxPatternKind::Placeholder
+    ) {
+        return true;
+    }
+    let expanded = expand_type_aliases(ty, aliases);
+    if expanded != *ty {
+        return covers_values(pattern, &expanded, aliases, depth + 1);
+    }
+    match ty {
+        Type::Union(items) => items
+            .iter()
+            .all(|item| covers_values(pattern, item, aliases, depth + 1)),
+        Type::Tuple(items) => tuple_children(pattern, items).is_some_and(|(offset, children)| {
+            children
+                .iter()
+                .zip(&items[offset..])
+                .all(|(child, ty)| covers_values(child, ty, aliases, depth + 1))
+        }),
+        Type::LiteralAtom(_) => syntax_pattern_subsumes_variant(pattern, ty, aliases),
+        Type::Map(fields) if pattern.kind == SyntaxPatternKind::Map => {
+            pattern.fields.iter().all(|field| {
+                fields.iter().any(|entry| {
+                    entry.key == field.key
+                        && entry.required
+                        && covers_values(&field.value, &entry.value, aliases, depth + 1)
+                })
+            })
+        }
+        _ => false,
+    }
+}
+
 fn nested_pattern(pattern: &SyntaxPatternOutput) -> Option<&SyntaxPatternOutput> {
     (pattern.kind == SyntaxPatternKind::Alias
         || (pattern.kind == SyntaxPatternKind::Constructor

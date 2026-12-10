@@ -11,8 +11,37 @@ pub(super) fn infer_syntax_let_else(
     reject_success_binding_references(expr, locals, errors);
     check_binding_exhaustiveness(expr, &binding_types, ctx, errors);
 
-    let fallback_match_type = normalize_union(binding_types);
+    let fallback_match_type = normalize_union(
+        expr.patterns
+            .iter()
+            .zip(binding_types)
+            .enumerate()
+            .map(|(index, (pattern, binding_type))| {
+                let binding_type = apply_subst(&binding_type, subst);
+                if expr.let_guards.get(index).is_some_and(Option::is_some) {
+                    return binding_type;
+                }
+                let mut pattern = pattern.clone();
+                resolve_coverage_pattern(&mut pattern, ctx);
+                let expanded = expand_type_aliases(&binding_type, ctx.aliases);
+                match subtract_value_pattern(
+                    as_exhaustive_union_variants(&expanded),
+                    &pattern,
+                    ctx.aliases,
+                ) {
+                    Ok(remaining) => normalize_union(remaining),
+                    Err(error) => {
+                        errors.push(error.to_string());
+                        binding_type
+                    }
+                }
+            })
+            .collect(),
+    );
     let mut branches = vec![apply_subst(&success_type, subst)];
+    if fallback_match_type == Type::Never {
+        return normalize_union(branches);
+    }
     branches.extend(expr.clauses.iter().map(|clause| {
         infer_fallback_clause(clause, &fallback_match_type, locals, ctx, subst, errors)
     }));

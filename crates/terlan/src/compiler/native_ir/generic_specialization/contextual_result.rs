@@ -131,6 +131,11 @@ pub(super) fn seed(
         }
         CoreExpr::Case { scrutinee, clauses } => {
             let scrutinee_type = infer_type(scrutinee, variables, templates, module);
+            if let Some(source) = &scrutinee_type {
+                super::propagation::specialize_fallback(
+                    clauses, source, expected, templates, module,
+                );
+            }
             for clause in clauses {
                 let mut locals = variables.clone();
                 clear_bindings(&clause.pattern, &mut locals);

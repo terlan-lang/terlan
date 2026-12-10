@@ -17,6 +17,107 @@ fn result_source(body: &str) -> String {
 }
 
 #[test]
+fn bare_propagation_maps_distinct_success_types() {
+    for function in [
+        "pub map(input: Result[Int, String]): Result[Bool, String] -> Ok(value) <- input; Ok(value > 0).",
+        "pub map[A, B, E](input: Result[A, E], convert: (A) -> B): Result[B, E] -> Ok(value) <- input; Ok(convert(value)).",
+        "pub map(input: Result[Bool, String]): Result[Bool, String] -> Ok(true) <- input; Ok(false).",
+    ] {
+        let diagnostics = check_syntax_output(&format!(
+            "module propagation.Mapping.\n{RESULT_DECL}\n{function}\n"
+        ));
+        assert!(diagnostics.is_empty(), "{function}: {diagnostics:?}");
+    }
+}
+
+#[test]
+fn bare_propagation_maps_option_payload_types() {
+    let diagnostics = check_syntax_output(
+        "module propagation.OptionMapping.\n\
+         pub type Some[T] = {Atom[\"some\"], value: T}.\n\
+         pub type None = Atom[\"none\"].\n\
+         pub type Option[T] = Some[T] | None.\n\
+         pub map(input: Option[Int]): Option[Bool] -> Some(value) <- input; Some(value > 0).\n",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn bare_propagation_narrows_grouped_bindings_independently() {
+    for body in [
+        "Ok(left) <- first; Ok(right) <- second; Ok(left > 0 and right != \"\")",
+        "when { Ok(left) <- first; Ok(right) <- second } else { failure -> failure }; Ok(left > 0 and right != \"\")",
+    ] {
+        let diagnostics = check_syntax_output(&format!(
+            "module propagation.Group.\n{RESULT_DECL}\n\
+             pub map(first: Result[Int, String], second: Result[String, String]): Result[Bool, String] -> {body}.\n"
+        ));
+        assert!(diagnostics.is_empty(), "{body}: {diagnostics:?}");
+    }
+}
+
+#[test]
+fn bare_propagation_preserves_restricted_success_payloads() {
+    for (input, pattern) in [
+        ("Int", "Ok(0)"),
+        ("String", "Ok(\"keep\")"),
+        ("{Int, Int}", "Ok({0, _})"),
+        ("List[Int]", "Ok([])"),
+        ("List[Int]", "Ok([head | tail])"),
+    ] {
+        let diagnostics = check_syntax_output(&format!(
+            "module propagation.Restricted.\n{RESULT_DECL}\n\
+             pub map(input: Result[{input}, String]): Result[Bool, String] -> {pattern} <- input; Ok(true).\n"
+        ));
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| matches!(d.severity, DiagSeverity::Error)),
+            "unmatched {input} success values must not disappear: {pattern}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
+fn bare_propagation_preserves_guarded_success_values() {
+    let diagnostics = check_syntax_output(&format!(
+        "module propagation.Guarded.\n{RESULT_DECL}\n\
+         shape Positive(value) = Ok(value) where value > 0.\n\
+         pub map(input: Result[Int, String]): Result[Bool, String] -> Positive(value) <- input; Ok(value > 0).\n"
+    ));
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| matches!(d.severity, DiagSeverity::Error)),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn bare_propagation_omits_unreachable_failure_types() {
+    let diagnostics = check_syntax_output(
+        "module propagation.Irrefutable.\n\
+         pub map(input: Int): Bool -> value <- input; value > 0.\n\
+         pub pair(input: {Int, Int}): Bool -> {left, right} <- input; left > right.\n",
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn bare_propagation_rejects_incompatible_error_types() {
+    let diagnostics = check_syntax_output(&format!(
+        "module propagation.ErrorMismatch.\n{RESULT_DECL}\n\
+         pub map(input: Result[Int, String]): Result[Bool, Int] -> Ok(value) <- input; Ok(value > 0).\n"
+    ));
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| matches!(d.severity, DiagSeverity::Error)),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
 fn irrefutable_product_let_destructuring_typechecks() {
     let source = "module product_let_typecheck.\n\
                   pub add(pair: {Int, Int}): Int ->\n\

@@ -155,6 +155,20 @@ preserving earlier Boolean conditions and Boolean patterns in `case` arms.
 Partial conditionals remain supported: if no condition selects an arm, execution
 fails with `if_clause`. Formatting never inserts a missing fallback.
 
+### Refutable Bindings
+
+A bare `Pattern <- value; continuation` returns the unmatched value on failure.
+Its result type joins the continuation type with the possible failure types,
+excluding variants fully covered by the success pattern. Thus unguarded
+`Ok(value) <- input` can map `Result[A, E]` to `Result[B, E]`: only `Err[E]`
+propagates. The same rule applies to `Some(value)` and to consecutive bindings.
+
+Guards and restricted payload patterns can reject success values too, so those
+values remain possible failures. An irrefutable binding has no failure result.
+When a propagated tagged value crosses a different enclosing result layout,
+native lowering preserves its tag and payload fields in the destination layout
+without re-running user constructor code.
+
 ### Traits And Constraints
 
 Trait and constraint forms are checked as qualified typing obligations.

@@ -33,6 +33,7 @@ mod nominal_parameters;
 mod pattern_types;
 #[path = "generic_specialization/primitive_receivers.rs"]
 mod primitive_receivers;
+mod propagation;
 mod templates;
 mod type_relation;
 #[path = "generic_specialization/type_substitution.rs"]

@@ -248,7 +248,10 @@ pub(super) fn constructor_payload_type<'a>(ty: &'a CoreType, name: &str) -> Opti
 }
 
 /// Resolves all payload fields carried by one tagged constructor pattern.
-fn constructor_argument_types<'a>(ty: &'a CoreType, name: &str) -> Option<Vec<&'a CoreType>> {
+pub(super) fn constructor_argument_types<'a>(
+    ty: &'a CoreType,
+    name: &str,
+) -> Option<Vec<&'a CoreType>> {
     if let Some(payload) = constructor_payload_type(ty, name) {
         return Some(vec![payload]);
     }
