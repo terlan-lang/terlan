@@ -17,7 +17,10 @@ candidate_plan_transport_valid(compiler: String, release: String): Bool ->
         and candidate_plan_precedes_compiler_suite(compiler)
         and compiler.contains("candidate-plan:")
         and compiler.contains("name: Exact release candidate plan")
-        and compiler.contains("needs: [changes, candidate-plan, validation-support, rust-lint, clippy]")
+        and compiler
+    .contains(
+        "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]",
+    )
         and compiler.contains("name: Require the exact candidate plan")
         and compiler.contains("make --no-print-directory release-plan")
         and compiler.contains("release-candidate-plan-\${{ github.run_id }}-\${{ github.run_attempt }}")
