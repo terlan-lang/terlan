@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Reject pushed commits whose exact tree did not pass the repository hook.
+set -euo pipefail
+driver=$(mktemp "$(git rev-parse --git-path pre-push).XXXXXX")
+trap 'rm -f "$driver"' EXIT
+git show HEAD:scripts/git_hooks/pre_push.sh > "$driver"
+bash "$driver" "$@"

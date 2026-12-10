@@ -16,9 +16,10 @@ case "${1:-check}" in
       exit 1
     fi
     test -x .githooks/pre-commit
+    test -x .githooks/pre-push
     test -x .githooks/commit-msg
     git config --local core.hooksPath .githooks
-    echo 'Installed staged-source and short-message commit checks for this checkout.'
+    echo 'Installed staged-source, push, and short-message checks for this checkout.'
     exit 0
     ;;
   check) ;;
