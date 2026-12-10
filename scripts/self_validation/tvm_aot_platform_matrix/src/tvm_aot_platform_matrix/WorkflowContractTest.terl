@@ -466,6 +466,7 @@ pub source_contracts_gate_compiler_validation(): Bool ->
         and workflow.contains("TERLAN_HOSTED_SOURCE_PREFLIGHT: \"1\"")
         and workflow.contains("TERLAN_HOSTED_DEPENDENCY_AUDIT: \"1\"")
         and workflow.contains("name: Compiler Rust lint")
+        and workflow.contains("name: Exact release component features")
         and workflow.contains("name: Prepare compiler Rust suite")
         and workflow.contains("name: Compiler Rust owner (\${{ matrix.scope }})")
         and workflow.contains("name: Compiler Rust suite")
@@ -504,8 +505,8 @@ pub source_contracts_gate_compiler_validation(): Bool ->
         and not compiler_before_platform_text_valid(
     workflow
         .replace(
-            "needs: [changes, candidate-plan, validation-support, rust-lint, clippy]\n    if:",
-            "needs: [changes, candidate-plan, validation-support, clippy]\n    if:",
+            "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]\n    if:",
+            "needs: [changes, candidate-plan, validation-support, release-component-features, clippy]\n    if:",
         ),
 ).
 
@@ -522,8 +523,8 @@ compiler_before_platform_text_valid(workflow)
     and not compiler_before_platform_text_valid(
     windows
         .replace(
-            "needs: [changes, candidate-plan, validation-support, rust-lint, clippy]\r\n    if:",
-            "needs: [changes, candidate-plan, validation-support, clippy]\r\n    if:",
+            "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]\r\n    if:",
+            "needs: [changes, candidate-plan, validation-support, release-component-features, clippy]\r\n    if:",
         ),
 )).
 
@@ -582,14 +583,19 @@ pub release_reuse_requires_exact_compiler_evidence(): Bool ->
         and compiler.contains("scope: [checks, tests]")
         and compiler.contains("TERLAN_HOSTED_TERLAN_SCOPE: \${{ matrix.scope }}")
         and compiler.contains("name: Compiler Rust lint")
+        and compiler.contains("name: Exact release component features")
         and compiler.contains("name: Prepare compiler Rust suite")
         and compiler.contains("name: Compiler Rust owner (\${{ matrix.scope }})")
         and compiler.contains("name: Compiler Rust suite")
         and compiler.contains("name: Validate the disjoint compiler owner")
         and compiler.contains("name: Require every compiler suite owner")
-        and compiler.contains("needs: [changes, candidate-plan, validation-support, rust-lint, clippy]")
+        and compiler
+    .contains(
+        "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]",
+    )
         and compiler.contains("SUPPORT_RESULT: \${{ needs['validation-support'].result }}")
         and compiler.contains("LINT_RESULT: \${{ needs['rust-lint'].result }}")
+        and compiler.contains("FEATURE_RESULT: \${{ needs['release-component-features'].result }}")
         and compiler.contains("SUITE_RESULT: \${{ needs.clippy.result }}")
         and not compiler.contains("SHARDS_RESULT:")
         and not compiler.contains("WORKSPACE_RESULT:")

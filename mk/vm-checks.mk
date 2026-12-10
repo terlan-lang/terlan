@@ -202,6 +202,17 @@ AOT_RELEASE_LOCAL_GATES := \
 # actual Cargo launch/reap evidence is retained instead of inferred from Make.
 AOT_RELEASE_CARGO_CHECK := $(TERLAN_RUST_ORCHESTRATOR) --run-owned --timeout-seconds $(TERLAN_COMPILER_BUILD_TIMEOUT_SECONDS) -- env -u RUSTFLAGS $(CARGO) check -p terlan
 
+.PHONY: release-component-feature-check
+# Checks the exact disjoint feature sets used to build release components.
+# The validation-union test build is deliberately a superset and cannot prove
+# that modules remain available when core and editor artifacts compile alone.
+release-component-feature-check:
+	$(CARGO) check --no-default-features -p terlan \
+		--features native-codegen \
+		--bin terlc --bin terlan-vm --bin terlan-native-worker
+	$(CARGO) check --no-default-features -p terlan \
+		--features editor-lsp,serve-runtime-bin --bin terlan-lsp
+
 # Local gates are always admitted by the current Make graph. Target-level
 # deduplication handles overlap within one invocation; no caller-provided
 # "already run" flag may suppress correctness work across invocations.

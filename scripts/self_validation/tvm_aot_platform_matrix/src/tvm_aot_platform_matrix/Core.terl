@@ -839,19 +839,20 @@ pub compiler_before_platform_text_valid(workflow: String): Bool ->
 ) == 1
         and occurrences(normalized, "scope: [checks, tests]") == 1
         and occurrences(normalized, "TERLAN_HOSTED_TERLAN_SCOPE: \${{ matrix.scope }}") == 1
-        and occurrences(normalized, "needs: [changes, source-preflight]\n    if:") == 1
+        and occurrences(normalized, "needs: [changes, source-preflight]\n    if:") == 2
         and normalized
     .contains(
         "name: Prepare compiler Rust suite\n    runs-on: ubuntu-24.04\n    needs: [changes]\n",
     )
         and occurrences(normalized, "name: Compiler Rust lint") == 1
+        and occurrences(normalized, "name: Exact release component features") == 1
         and occurrences(normalized, "name: Prepare compiler Rust suite") == 1
         and occurrences(normalized, "name: Compiler Rust owner (\${{ matrix.scope }})") == 1
         and occurrences(normalized, "name: Compiler Rust suite") == 1
         and occurrences(normalized, "needs: [changes, source-preflight, rust-suite-prepare, rust-suite-owners]") == 1
         and occurrences(
     normalized,
-    "needs: [changes, candidate-plan, validation-support, rust-lint, clippy]\n    if:",
+    "needs: [changes, candidate-plan, validation-support, rust-lint, release-component-features, clippy]\n    if:",
 ) == 1
         and not normalized.contains("library-shards:")
         and not normalized.contains("library-suite:")

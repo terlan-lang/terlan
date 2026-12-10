@@ -871,6 +871,25 @@ grep -Fq 'TERLAN_HOOK_MODE="${TERLAN_HOOK_MODE:-full}" bash "$driver" check' \
   "$(dirname "$driver")/../.githooks/pre-commit"
 grep -Fq 'candidate compiler produced an empty validation plan' \
   "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq 'pre-commit: exact release component feature sets' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+release_component_hook_block=$(sed -n \
+  '/^if lane_has clippy; then$/,/^fi$/p' \
+  "$(dirname "$driver")/git_hooks/check.sh" | head -5)
+grep -Fq 'make --no-print-directory release-component-feature-check' \
+  <<< "$release_component_hook_block"
+grep -Fq 'make --no-print-directory release-component-feature-check' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+release_component_feature_block=$(sed -n \
+  '/^release-component-feature-check:/,/^[^[:space:]#][^=]*:/p' \
+  "$(dirname "$driver")/../mk/vm-checks.mk")
+grep -Fq -- '--features native-codegen' <<< "$release_component_feature_block"
+grep -Fq -- '--features editor-lsp,serve-runtime-bin --bin terlan-lsp' \
+  <<< "$release_component_feature_block"
+grep -Fq 'name: Exact release component features' \
+  "$(dirname "$driver")/../.github/workflows/ci.yml"
+grep -Fq 'run: make release-component-feature-check' \
+  "$(dirname "$driver")/../.github/workflows/ci.yml"
 grep -Fq 'early affected Rust lane passed' \
   "$(dirname "$driver")/git_hooks/check.sh"
 focused_rust_crate=$(sed -n '/^run_focused_rust_crate()/,/^}/p' \

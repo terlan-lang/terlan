@@ -465,6 +465,11 @@ if preflight_has rust-format; then
   "$terlc" run scripts/ci/scripts/CheckRustFormatting.terls -- --paths-file "$changes"
 fi
 
+if lane_has clippy; then
+  echo 'pre-commit: exact release component feature sets'
+  make --no-print-directory release-component-feature-check
+fi
+
 if preflight_has grammar; then
   echo 'pre-commit: early canonical grammar and summary'
   TERLAN_EBNF_ROOT="$PWD" TERLAN_EBNF_COMPILER="$terlc" \
