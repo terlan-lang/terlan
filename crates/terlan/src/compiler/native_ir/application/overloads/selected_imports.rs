@@ -66,6 +66,7 @@ pub(crate) fn resolve(cores: &mut [CoreModule]) -> NativeIrResult<()> {
                         module: provider.module.clone(),
                         selected_import: true,
                         private_trait_impl: false,
+                        trait_method: false,
                         generic_trait_method: false,
                         arity: function.arity,
                         internal_name: function.name.clone(),

@@ -29,6 +29,7 @@ pub(super) fn collect(
                 selected_import: false,
                 module: core.module.clone(),
                 private_trait_impl: !function.public,
+                trait_method: true,
                 generic_trait_method:
                     !crate::compiler::native_ir::generic_specialization::generic_parameters(
                         function,
@@ -172,6 +173,7 @@ fn collect_declaration_site_methods(
                 selected_import: false,
                 module: core.module.clone(),
                 private_trait_impl: !(conformance.public && function.public),
+                trait_method: true,
                 generic_trait_method:
                     !crate::compiler::native_ir::generic_specialization::generic_parameters(
                         function,

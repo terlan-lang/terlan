@@ -25,6 +25,38 @@ pub impl Measure[Int] for Int { (value: Int) measure(): Int -> value. }.
     ]);
 }
 
+/// A checked trait target remains authoritative when an empty collection still
+/// carries its declaration binder instead of the concrete element type.
+#[test]
+fn concrete_trait_receiver_uses_checked_empty_collection_type() {
+    let candidate = OverloadCandidate {
+        module: "app.Template".to_string(),
+        selected_import: false,
+        private_trait_impl: false,
+        trait_method: true,
+        generic_trait_method: false,
+        arity: 1,
+        internal_name: "join".to_string(),
+        parameters: vec![CoreType::List(Box::new(CoreType::Named(
+            "app.Html".to_string(),
+        )))],
+        result: CoreType::Named("app.Html".to_string()),
+        generic_params: Vec::new(),
+    };
+    let erased = Some(CoreType::List(Box::new(CoreType::Named("T".to_string()))));
+
+    let selected = select_candidate(
+        std::slice::from_ref(&candidate),
+        &[erased],
+        "app.JoinHtml[List[app.Html]].join",
+        "app.Consumer",
+        &HashMap::new(),
+    )
+    .expect("checked trait target remains authoritative");
+
+    assert_eq!(selected.internal_name, "join");
+}
+
 /// Rooting preserves an implementation whose nominal type owns its module path.
 #[test]
 fn same_named_nominal_trait_implementation_survives_rooting() {

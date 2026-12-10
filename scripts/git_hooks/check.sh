@@ -854,6 +854,7 @@ run_affected_rust_lane() {
       else
         run_terlan_rust_tests compiler::native_ir::
       fi
+      run_template_contract_lane
       ;;
     native-construction)
       run_terlan_rust_tests compiler::native_ir::source_constructor_test::
@@ -975,6 +976,12 @@ run_release_contract_lane() {
     TERLAN_VALIDATION_BOOTSTRAPPED=1 \
     "TERLAN_QUALITY=$quality_path"
   "$terlc" test scripts/self_validation/tvm_aot_platform_matrix/src/tvm_aot_platform_matrix/ReleaseCleanupTest.terl
+}
+
+run_template_contract_lane() {
+  "$terlc" test std/template/TemplateTest.terl \
+    --coverage --coverage-source std/template/Template.terl \
+    --coverage-threshold 100
 }
 
 rust_lane_receipt_schema=terlan-affected-rust-lane-v1
