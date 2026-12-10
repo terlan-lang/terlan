@@ -55,9 +55,8 @@
  */
 module std.css.properties.AlignItems.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Baseline, Center, End, FlexEnd, FlexStart, Normal, SelfEnd, SelfStart, Start, Stretch}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     align_items: Normal | Stretch | Baseline | Center | Start | End | SelfStart | SelfEnd | FlexStart | FlexEnd | Inherit | Initial | Unset | Revert | RevertLayer,

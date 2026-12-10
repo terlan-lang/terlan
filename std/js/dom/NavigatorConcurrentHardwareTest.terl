@@ -12,7 +12,7 @@
  */
 module std.js.Dom.NavigatorConcurrentHardwareTest.
 
-import type std.js.Dom.NavigatorConcurrentHardware.
+import std.js.Dom.NavigatorConcurrentHardware.
 
 pub hardware_concurrency_typechecks(receiver: NavigatorConcurrentHardware): std.js.Number.JsNumber ->
     receiver.hardware_concurrency().

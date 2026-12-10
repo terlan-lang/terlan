@@ -23,9 +23,8 @@
  */
 module std.css.properties.CaretAnimation.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Manual}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     caret_animation: Auto | Manual | Inherit | Initial | Unset | Revert | RevertLayer,

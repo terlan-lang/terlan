@@ -7,11 +7,9 @@
  */
 module std.core.ResultPropertyTest.
 
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.test.Gen.{elements, for_all, result_of}.
 import std.test.Test.{each}.
-
-import type std.core.Result.
 
 /**
  * Increments an integer payload.

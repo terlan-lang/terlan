@@ -3,13 +3,11 @@ module self_host.ProjectedStructuralImplicationTest.
 
 import self_host.ProjectedStructuralImplication.{ClosedStructShape, GenericTypeBinding}.
 import self_host.StructuralImplication.{StructuralField}.
-
+import self_host.{ProjectedStructuralImplication, StructuralImplication}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.String.
 import std.test.Test.{assert, assert_equal}.
-import self_host.ProjectedStructuralImplication.
-import self_host.StructuralImplication.
 
 
 @test

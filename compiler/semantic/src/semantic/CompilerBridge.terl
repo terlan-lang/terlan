@@ -5,14 +5,11 @@
 module semantic.CompilerBridge.
 
 import std.core.Ordering.{Gt}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.system.Process.
 import std.system.Process.{Cancelled, InvalidFrame, InvalidRequest, OutputLimitExceeded, SpawnFailed, TimedOut}.
-
-import type std.core.Result.
-import type std.data.Json.
 
 /**
  * Failure to obtain a trustworthy compiler artifact for the selected inputs.

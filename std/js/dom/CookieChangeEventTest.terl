@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CookieChangeEventTest.
 
-import type std.js.Dom.{CookieChangeEvent, CookieListItem}.
-import type std.js.{Array}.
+import std.js.Dom.{CookieChangeEvent, CookieListItem}.
+import std.js.{Array}.
 
 pub changed_typechecks(receiver: CookieChangeEvent): Array[CookieListItem] ->
     receiver.changed().

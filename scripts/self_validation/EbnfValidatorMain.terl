@@ -5,16 +5,13 @@ module scripts.self_validation.EbnfValidatorMain.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_temporary, remove_all}.
 import std.io.File.{read_text, write_text}.
+import std.system.Process.Output.
 import std.system.{Arguments, Environment, Process}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.system.Process.Output.
 
 struct Options {
     valid: Bool,

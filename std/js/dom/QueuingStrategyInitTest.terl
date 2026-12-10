@@ -12,7 +12,7 @@
  */
 module std.js.Dom.QueuingStrategyInitTest.
 
-import type std.js.Dom.QueuingStrategyInit.
+import std.js.Dom.QueuingStrategyInit.
 
 pub high_water_mark_typechecks(receiver: QueuingStrategyInit): std.js.Number.JsNumber ->
     receiver.high_water_mark().

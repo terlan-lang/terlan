@@ -1,14 +1,13 @@
 /** Positive and negative target compatibility contracts. */
 module self_host.SelfHostLintTargetsTest.
 
-import std.core.String.
-
 import self_host.SelfHostLintTargets.
+import std.core.String.
 
 @test
 pub parses_plain_type_selected_and_aliased_import_modules(): Bool ->
     SelfHostLintTargets.import_module("import std.js.Promise.") == "std.js.Promise"
-        and SelfHostLintTargets.import_module("import type std.vm.Task.") == "std.vm.Task"
+        and SelfHostLintTargets.import_module("import std.vm.Task.") == "std.vm.Task"
         and SelfHostLintTargets.import_module("import std.wasm.Memory.{load}.") == "std.wasm.Memory"
         and SelfHostLintTargets.import_module("import std.native.Api as Api.") == "std.native.Api".
 

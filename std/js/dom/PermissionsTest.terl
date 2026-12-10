@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PermissionsTest.
 
-import type std.js.Dom.Permissions.
+import std.js.Dom.Permissions.
 
 pub query_typechecks(
     receiver: Permissions,

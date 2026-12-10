@@ -1,13 +1,11 @@
 module tests.js.Interop.
 
 import std.core.Option.{Some}.
+import std.core.{Option, Unit}.
 import std.js.Array.{ToArray}.
+import std.js.Dom.{DOMTokenList, Document, Element, Event, EventTarget}.
+import std.js.String.JsString.
 import std.js.{Array, Number}.
-
-import type std.core.{Option, Unit}.
-import type std.js.Array.
-import type std.js.Dom.{DOMTokenList, Document, Element, Event, EventTarget}.
-import type std.js.String.JsString.
 
 pub string_round_trip(value: String): String ->
     value.

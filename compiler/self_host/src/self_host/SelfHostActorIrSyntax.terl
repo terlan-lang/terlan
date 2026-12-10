@@ -2,8 +2,7 @@
 module self_host.SelfHostActorIrSyntax.
 
 import std.collections.List.
-import std.core.Option.{Option}.
-import std.core.{Bool, Int, String}.
+import std.core.{Bool, Int, Option, String}.
 
 
 pub struct ActorContinuation {

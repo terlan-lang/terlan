@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFEDistantLightElement.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber}.
+import std.js.String.{JsString}.
 
 /**
  * The **`SVGFEDistantLightElement`** interface corresponds to the feDistantLight element.

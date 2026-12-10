@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSMatrixComponentTest.
 
-import type std.js.Dom.CSSMatrixComponent.
+import std.js.Dom.CSSMatrixComponent.
 
 pub matrix_typechecks(receiver: CSSMatrixComponent): std.js.Dom.DOMMatrix ->
     receiver.matrix().

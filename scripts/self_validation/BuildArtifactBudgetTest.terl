@@ -5,20 +5,16 @@ module scripts.self_validation.BuildArtifactBudgetTest.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.{sha256, sha256_framed}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{copy_tree_excluding, create_all, create_temporary, entries, find_named_recursive_excluding, remove_all, tree_usage}.
-import std.io.File.{exists, read_text, read_text_tree_matching, set_timestamps, size, timestamps, write_text}.
+import std.io.File.{FileTimestamps, TextFile, exists, read_text, read_text_tree_matching, set_timestamps, size, timestamps, write_text}.
+import std.system.Process.{EnvironmentEntry, Output}.
 import std.system.{Arguments, Environment, Process}.
 import std.time.Clock.{monotonic_time_ns, unix_time_ns}.
 import std.vm.Process.{exit_reason}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.io.File.{FileTimestamps, TextFile}.
-import type std.system.Process.{EnvironmentEntry, Output}.
 
 struct Lane {
     name: String,

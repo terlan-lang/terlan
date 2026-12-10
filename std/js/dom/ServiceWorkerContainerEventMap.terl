@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ServiceWorkerContainerEventMap.
 
-import type std.js.Dom.{MessageEvent}.
+import std.js.Dom.{MessageEvent}.
 
 pub opaque type ServiceWorkerContainerEventMap.
 

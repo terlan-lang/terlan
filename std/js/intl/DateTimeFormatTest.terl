@@ -12,7 +12,7 @@
  */
 module std.js.Intl.DateTimeFormatTest.
 
-import type std.js.Intl.DateTimeFormat.
+import std.js.Intl.DateTimeFormat.
 
 pub format_typechecks(
     receiver: DateTimeFormat,

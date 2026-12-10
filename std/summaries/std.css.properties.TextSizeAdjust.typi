@@ -36,4 +36,4 @@ pub struct Property {
 /// Checks the text-size-adjust percentage range. Returns Some when amount >= 0; otherwise returns
 /// None.
 
-pub percentage(value: std.css.Values.Percentage): Option[Checked].
+pub percentage(value: std.css.Values.Percentage): std.core.Option[Checked].

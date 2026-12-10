@@ -8,8 +8,6 @@ import std.core.Result.{Err, Ok}.
 import std.crypto.Hash.
 import std.data.Json.
 
-import type std.data.Json.
-
 @test
 pub malformed_and_unversioned_artifacts_are_rejected(): Bool ->
     let malformed =

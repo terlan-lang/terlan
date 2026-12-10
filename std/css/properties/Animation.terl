@@ -79,13 +79,10 @@
  */
 module std.css.properties.Animation.
 
-import std.core.Float.
 import std.core.Option.{None as Absent, Some}.
-import std.css.Values.{serialize}.
+import std.core.{Float, Option}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Time, Unset, serialize}.
 import std.css.keywords.{Alternate, AlternateReverse, Auto, Backwards, Both, Ease, EaseIn, EaseInOut, EaseOut, Forwards, Infinite, Linear, None, Normal, Paused, Reverse, Running, StepEnd, StepStart}.
-
-import type std.core.Option.
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Time, Unset}.
 
 pub opaque type Checked = SerializedValue.
 

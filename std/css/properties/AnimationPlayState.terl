@@ -22,9 +22,8 @@
  */
 module std.css.properties.AnimationPlayState.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Paused, Running}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     animation_play_state: Running | Paused | Inherit | Initial | Unset | Revert | RevertLayer,

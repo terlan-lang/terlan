@@ -6,12 +6,10 @@
  */
 module std.random.RandomPropertyTest.
 
-import std.core.Result.{Ok}.
+import std.core.Result.{Ok, Result}.
 import std.random.Random.
 import std.test.Gen.{for_all, int_range}.
 import std.test.Test.{assert}.
-
-import type std.core.Result.
 
 /**
  * Verifies generated bounds constrain bounded integer draws.

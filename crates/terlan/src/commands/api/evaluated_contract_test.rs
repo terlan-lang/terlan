@@ -11,9 +11,9 @@ fn fixture(source: &str) -> (tempfile::TempDir, std::path::PathBuf) {
 
 const SOURCE: &str = r#"module app.Http.
 import std.http.{Router, Response}.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
-import type std.http.Router.Router.
+import std.http.Request.Request.
+import std.http.Response.Response.
+import std.http.Router.Router.
 
 pub home(_request: Request): Response -> Response.text("home").
 
@@ -76,8 +76,8 @@ fn api_discovery_resolves_imports_with_relative_source_and_independent_output() 
         path.with_file_name("Pages.terl"),
         r#"module app.Pages.
 import std.http.Response.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
+import std.http.Request.Request.
+import std.http.Response.Response.
 pub home(_request: Request): Response -> Response.text("imported").
 "#,
     )
@@ -139,7 +139,7 @@ fn api_discovery_rejects_nonrouters_duplicates_and_channel_schemas() {
 
 #[test]
 fn api_discovery_does_not_grant_session_services() {
-    let source = SOURCE.replace("import std.http.{Router, Response}.", "import std.http.{Router, Response}.\nimport type std.core.Option.")
+    let source = SOURCE.replace("import std.http.{Router, Response}.", "import std.http.{Router, Response}.\nimport std.core.Option.")
         .replace("let prefix = \"/api\";", "let prefix = std.core.Option.with_default(lookup(\"identity\"), \"/api\");")
         + "\n@compiler.native {std.http.session.lookup}\nlookup(identity: String): Option[String].\n";
     let (root, path) = fixture(&source);

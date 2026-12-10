@@ -29,9 +29,8 @@
  */
 module std.css.properties.WillChange.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Contents, ScrollPosition}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     will_change: Auto | ScrollPosition | Contents | Inherit | Initial | Unset | Revert | RevertLayer,

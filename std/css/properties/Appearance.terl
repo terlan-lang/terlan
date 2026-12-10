@@ -27,9 +27,8 @@
  */
 module std.css.properties.Appearance.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, BaseSelect, Button, Checkbox, Listbox, Menulist, MenulistButton, Meter, None, ProgressBar, Radio, Searchfield, Textarea, Textfield}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     appearance: None | Auto | BaseSelect | Searchfield | Textarea | Checkbox | Radio | Menulist | Listbox | Meter | ProgressBar | Button | Textfield | MenulistButton | Inherit | Initial | Unset | Revert | RevertLayer,

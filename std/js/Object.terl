@@ -12,8 +12,8 @@
  */
 module std.js.Object.
 
-import type std.js.String.{JsString}.
-import type std.js.{PropertyKey}.
+import std.js.String.{JsString}.
+import std.js.{PropertyKey}.
 
 pub opaque type Object.
 

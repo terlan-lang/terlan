@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSVariableReferenceValueTest.
 
-import type std.js.Dom.CSSVariableReferenceValue.
+import std.js.Dom.CSSVariableReferenceValue.
 
 pub fallback_typechecks(
     receiver: CSSVariableReferenceValue,

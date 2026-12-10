@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ContentVisibilityAutoStateChangeEventTest.
 
-import type std.js.Dom.ContentVisibilityAutoStateChangeEvent.
+import std.js.Dom.ContentVisibilityAutoStateChangeEvent.
 
 pub skipped_typechecks(receiver: ContentVisibilityAutoStateChangeEvent): Bool ->
     receiver.skipped().

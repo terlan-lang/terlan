@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PaymentRequestUpdateEventTest.
 
-import type std.js.Dom.{PaymentDetailsUpdate, PaymentRequestUpdateEvent}.
+import std.js.Dom.{PaymentDetailsUpdate, PaymentRequestUpdateEvent}.
 
 pub update_with_typechecks(
     receiver: PaymentRequestUpdateEvent,

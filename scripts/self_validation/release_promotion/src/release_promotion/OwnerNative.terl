@@ -6,14 +6,11 @@ module release_promotion.OwnerNative.
 
 import release_promotion.{NativeActivity, OwnerStorage}.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.String.{append}.
 import std.data.Json.
 import std.io.File.
 import std.system.Environment.{get}.
-
-import type std.core.Result.
-import type std.data.Json.
 
 /**
  * One bounded byte snapshot and the inspection of precisely those bytes.

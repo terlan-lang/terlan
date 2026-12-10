@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGCircleElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength, SVGCircleElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength, SVGCircleElement}.
+import std.js.String.{JsString}.
 
 pub cx_typechecks(receiver: SVGCircleElement): SVGAnimatedLength ->
     receiver.cx().

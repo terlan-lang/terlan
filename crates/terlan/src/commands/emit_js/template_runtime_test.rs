@@ -128,7 +128,7 @@ fn generated_js_template_runtime_matches_vm_shared_fixture_corpus() {
     let source = r#"module std.template.BackendJsFixture.
 
 import std.template.Template.
-import type std.core.Option.Option.
+import std.core.Option.Option.
 
 struct User {
     id: Int,

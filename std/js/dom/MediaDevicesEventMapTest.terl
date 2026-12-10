@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaDevicesEventMapTest.
 
-import type std.js.Dom.MediaDevicesEventMap.
+import std.js.Dom.MediaDevicesEventMap.
 
 pub devicechange_typechecks(receiver: MediaDevicesEventMap): std.js.Dom.Event ->
     receiver.devicechange().

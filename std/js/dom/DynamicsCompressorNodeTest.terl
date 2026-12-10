@@ -12,7 +12,7 @@
  */
 module std.js.Dom.DynamicsCompressorNodeTest.
 
-import type std.js.Dom.{AudioParam, DynamicsCompressorNode}.
+import std.js.Dom.{AudioParam, DynamicsCompressorNode}.
 
 pub attack_typechecks(receiver: DynamicsCompressorNode): AudioParam ->
     receiver.attack().

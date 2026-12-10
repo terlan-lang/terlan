@@ -107,7 +107,7 @@ module resolved_shipped_effects.\n\
 import std.db.Postgres.\n\
 import std.vm.Process.\n\
 import std.vm.Tcp.\n\
-import type std.db.Postgres.{Config}.\n\
+import std.db.Postgres.{Config}.\n\
 \n\
 @pure\n\
 pub open_database(config: Config): Dynamic ->\n\

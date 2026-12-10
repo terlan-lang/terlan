@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLModElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLModElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLModElement}.
+import std.js.String.{JsString}.
 
 pub cite_typechecks(receiver: HTMLModElement): JsString ->
     receiver.cite().

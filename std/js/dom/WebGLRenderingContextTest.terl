@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLRenderingContextTest.
 
-import type std.js.Dom.WebGLRenderingContext.
+import std.js.Dom.WebGLRenderingContext.

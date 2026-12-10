@@ -12,4 +12,4 @@
  */
 module std.js.Dom.VibratePatternTest.
 
-import type std.js.Dom.VibratePattern.
+import std.js.Dom.VibratePattern.

@@ -2,10 +2,8 @@ module std.core.IntTest.
 
 import std.core.Int.{abs, checked_abs, checked_add, checked_div, checked_mul, checked_mul_div, checked_mul_div_round, checked_sub, compare, equal, from_string, from_string_base, max, min, to_string, to_string_base}.
 import std.core.Option.{None, Some}.
-import std.core.Ordering.{Eq, Gt, Lt, Ordering}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering}.
 import std.test.Test.{assert, assert_equal, assert_false, each_result, row}.
-
-import type std.core.Ordering.Comparison.
 
 minimum_value(): Int ->
     -9_223_372_036_854_775_807 - 1.

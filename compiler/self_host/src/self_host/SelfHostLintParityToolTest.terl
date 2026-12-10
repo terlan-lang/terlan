@@ -1,8 +1,8 @@
 /** Artifact-derived lint parity contracts. */
 module self_host.SelfHostLintParityToolTest.
 
-import std.core.String.
 import self_host.SelfHostLintParityTool.
+import std.core.String.
 
 @test
 pub separates_diagnostic_content_from_order_parity(): Bool ->

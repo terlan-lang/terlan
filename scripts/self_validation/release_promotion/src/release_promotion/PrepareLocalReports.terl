@@ -4,12 +4,11 @@
  */
 module release_promotion.PrepareLocalReports.
 
+import release_promotion.PreparationGraph.Summary.
 import release_promotion.{PreparationContext, PreparationGraph, PrepareManagedList, PrepareMulticoreRelease}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.io.Console.
-
-import type release_promotion.PreparationGraph.Summary.
 
 /**
  * Runs the owned local reports after Make has completed their prerequisite gates.

@@ -12,10 +12,10 @@
  */
 module std.js.Dom.FileSystemDirectoryHandleTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.FileSystemDirectoryHandle.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option}.
+import std.js.Dom.FileSystemDirectoryHandle.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 pub get_directory_handle_typechecks(
     receiver: FileSystemDirectoryHandle,

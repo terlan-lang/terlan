@@ -67,7 +67,7 @@ pub unimported_interface_does_not_expose_type(): Bool ->
 
 @test
 pub selected_import_arity_ignores_same_named_unimported_type(): Bool ->
-    let source = "module test.EntryImport.\nimport type library.Process.{Entry}.\nidentity(value: Entry[Int]): Entry[Int] -> value.";
+    let source = "module test.EntryImport.\nimport library.Process.{Entry}.\nidentity(value: Entry[Int]): Entry[Int] -> value.";
     let lexed = CanonicalLexer.lex(source);
     ProjectedSemanticAnalysis.analyze_with_interfaces(
     ProjectedFrontend.compile(source, lexed.tokens),

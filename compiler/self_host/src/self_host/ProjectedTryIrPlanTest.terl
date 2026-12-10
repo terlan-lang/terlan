@@ -4,8 +4,8 @@ module self_host.ProjectedTryIrPlanTest.
 import self_host.ProjectedExpressionSyntax.{ProjectedExpressionNode}.
 import self_host.ProjectedSemanticIrPlan.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
-import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan}.
 import self_host.SelfHostIrSyntax.{IrParameter}.
+import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.{Bool, Int, String}.

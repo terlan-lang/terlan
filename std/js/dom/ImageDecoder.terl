@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ImageDecoder.
 
-import type std.core.{Unit}.
-import type std.js.{Promise}.
+import std.core.{Unit}.
+import std.js.{Promise}.
 
 /**
  * The **`ImageDecoder`** interface of the WebCodecs API provides a way to unpack and decode encoded image data.

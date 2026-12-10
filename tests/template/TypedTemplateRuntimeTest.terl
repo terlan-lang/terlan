@@ -1,11 +1,8 @@
 module tests.TypedTemplateRuntimeTest.
 
-import std.core.Option.{Some}.
+import std.core.Option.{Option, Some}.
 import std.http.Response.
 import std.template.Template.
-
-import type std.core.Option.
-import type std.http.Response.
 
 struct User {
     id: Int,

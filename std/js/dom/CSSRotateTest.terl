@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSRotateTest.
 
-import type std.js.Dom.{CSSNumberish, CSSRotate}.
+import std.js.Dom.{CSSNumberish, CSSRotate}.
 
 pub angle_typechecks(receiver: CSSRotate): std.js.Dom.CSSNumericValue ->
     receiver.angle().

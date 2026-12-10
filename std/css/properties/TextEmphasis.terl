@@ -36,9 +36,8 @@
  */
 module std.css.properties.TextEmphasis.
 
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 import std.css.keywords.{Circle, Dot, DoubleCircle, Filled, None, Open, Sesame, Triangle}.
-
-import type std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub type TextEmphasisStylePart =
       None

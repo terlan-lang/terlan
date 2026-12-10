@@ -12,7 +12,7 @@
  */
 module std.js.RangeErrorConstructorTest.
 
-import type std.js.RangeErrorConstructor.
+import std.js.RangeErrorConstructor.
 
 pub prototype_typechecks(receiver: RangeErrorConstructor): std.js.RangeError ->
     receiver.prototype().

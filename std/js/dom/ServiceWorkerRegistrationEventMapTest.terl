@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ServiceWorkerRegistrationEventMapTest.
 
-import type std.js.Dom.ServiceWorkerRegistrationEventMap.
+import std.js.Dom.ServiceWorkerRegistrationEventMap.
 
 pub updatefound_typechecks(receiver: ServiceWorkerRegistrationEventMap): std.js.Dom.Event ->
     receiver.updatefound().

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CanvasImageSmoothingTest.
 
-import type std.js.Dom.CanvasImageSmoothing.
+import std.js.Dom.CanvasImageSmoothing.
 
 pub image_smoothing_enabled_typechecks(receiver: CanvasImageSmoothing): Bool ->
     receiver.image_smoothing_enabled().

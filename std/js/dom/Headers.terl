@@ -12,9 +12,9 @@
  */
 module std.js.Dom.Headers.
 
-import type std.core.{Option, Unit}.
-import type std.js.String.{JsString}.
-import type std.js.{Array}.
+import std.core.{Option, Unit}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
 
 /**
  * The **`Headers`** interface of the Fetch API allows you to perform various actions on HTTP request and response headers.

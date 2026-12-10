@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLHtmlElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLHtmlElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLHtmlElement}.
+import std.js.String.{JsString}.
 
 pub version_typechecks(receiver: HTMLHtmlElement): JsString ->
     receiver.version().

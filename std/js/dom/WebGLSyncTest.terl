@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLSyncTest.
 
-import type std.js.Dom.WebGLSync.
+import std.js.Dom.WebGLSync.

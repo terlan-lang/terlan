@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFEImageElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGFEImageElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGFEImageElement}.
+import std.js.String.{JsString}.
 
 pub preserve_aspect_ratio_typechecks(
     receiver: SVGFEImageElement,

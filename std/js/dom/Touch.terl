@@ -12,7 +12,7 @@
  */
 module std.js.Dom.Touch.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`Touch`** interface represents a single contact point on a touch-sensitive device.

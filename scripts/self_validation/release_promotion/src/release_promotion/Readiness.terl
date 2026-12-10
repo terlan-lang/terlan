@@ -10,12 +10,10 @@ import std.core.Result.{Err, Ok}.
 import std.core.{String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
+import std.data.Json.RequiredFieldRow.
 import std.io.Console.{eprintln}.
 import std.io.{Directory, File}.
 import std.system.Environment.
-
-import type std.data.Json.
-import type std.data.Json.RequiredFieldRow.
 
 required_reports(): List[{String, String}] ->
     EvidenceReports.readiness_reports().

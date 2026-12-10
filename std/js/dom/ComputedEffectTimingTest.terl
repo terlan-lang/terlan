@@ -12,9 +12,9 @@
  */
 module std.js.Dom.ComputedEffectTimingTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.{CSSNumberish, ComputedEffectTiming}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.{CSSNumberish, ComputedEffectTiming}.
+import std.js.Number.{JsNumber}.
 
 pub active_duration_typechecks(receiver: ComputedEffectTiming): Option[CSSNumberish] ->
     receiver.active_duration().

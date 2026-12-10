@@ -33,9 +33,8 @@
  */
 module std.css.properties.PrintColorAdjust.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Economy, Exact}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     print_color_adjust: Economy | Exact | Inherit | Initial | Unset | Revert | RevertLayer,

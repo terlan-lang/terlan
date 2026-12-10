@@ -10,6 +10,7 @@ import self_host.SelfHostLintNamingDiagnostics.
 import self_host.SelfHostLintNamingDiagnostics.NamingSubject.
 import self_host.SelfHostToolingDocument.{ToolingDocument, ToolingToken}.
 import self_host.Syntax.{ConstructorDeclaration, OpaqueTypeDeclaration, StructDeclaration, TraitDeclaration, TypeDeclaration}.
+import std.core.Option.
 import std.core.Option.{None, Some}.
 
 append[T](left: List[T], right: List[T]): List[T] ->

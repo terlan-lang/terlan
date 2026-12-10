@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CryptoKeyTest.
 
-import type std.js.Dom.CryptoKey.
+import std.js.Dom.CryptoKey.
 
 pub algorithm_typechecks(receiver: CryptoKey): std.js.Dom.KeyAlgorithm ->
     receiver.algorithm().

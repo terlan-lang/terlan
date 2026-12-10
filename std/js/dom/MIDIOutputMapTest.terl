@@ -12,4 +12,4 @@
  */
 module std.js.Dom.MIDIOutputMapTest.
 
-import type std.js.Dom.MIDIOutputMap.
+import std.js.Dom.MIDIOutputMap.

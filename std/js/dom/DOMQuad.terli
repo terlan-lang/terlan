@@ -12,7 +12,7 @@
  */
 module std.js.Dom.DOMQuad.
 
-import type std.js.Dom.{DOMPoint}.
+import std.js.Dom.{DOMPoint}.
 
 /**
  * A `DOMQuad` is a collection of four `DOMPoint`s defining the corners of an arbitrary quadrilateral.

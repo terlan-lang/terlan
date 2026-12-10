@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AesDerivedKeyParamsTest.
 
-import type std.js.Dom.AesDerivedKeyParams.
+import std.js.Dom.AesDerivedKeyParams.
 
 pub length_typechecks(receiver: AesDerivedKeyParams): std.js.Number.JsNumber ->
     receiver.length().

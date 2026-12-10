@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaStreamAudioDestinationNodeTest.
 
-import type std.js.Dom.MediaStreamAudioDestinationNode.
+import std.js.Dom.MediaStreamAudioDestinationNode.
 
 pub stream_typechecks(receiver: MediaStreamAudioDestinationNode): std.js.Dom.MediaStream ->
     receiver.stream().

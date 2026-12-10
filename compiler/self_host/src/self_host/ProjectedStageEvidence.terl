@@ -1,22 +1,12 @@
 /** Framed multi-module token, syntax, and semantic bootstrap evidence. */
 module self_host.ProjectedStageEvidence.
 
-import std.core.String.
-
-
-import std.core.Result.{Err, Ok, Result}.
-import self_host.CanonicalLexer.
 import self_host.CanonicalToken.{CanonicalLexOutput}.
-import self_host.ProjectedFrontend.
-import self_host.ProjectedParserEvidence.
-import self_host.ProjectedParser.
-import self_host.ProjectedSemanticEvidence.
-import self_host.ProjectedTokenEvidence.
-import self_host.ProjectionAdapter.
+import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedParser, ProjectedParserEvidence, ProjectedSemanticEvidence, ProjectedTokenEvidence, ProjectionAdapter}.
 import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.{Int, String, Unit}.
-import std.io.Directory.
-import std.io.File.
+import std.io.{Directory, File}.
 
 struct StageEvidence {
     count: Int,

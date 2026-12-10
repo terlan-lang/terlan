@@ -12,9 +12,9 @@
  */
 module std.js.Dom.DataTransferItemTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.DataTransferItem.
-import type std.js.String.{JsString}.
+import std.core.{Option}.
+import std.js.Dom.DataTransferItem.
+import std.js.String.{JsString}.
 
 pub kind_typechecks(receiver: DataTransferItem): JsString ->
     receiver.kind().

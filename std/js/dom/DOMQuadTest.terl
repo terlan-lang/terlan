@@ -12,7 +12,7 @@
  */
 module std.js.Dom.DOMQuadTest.
 
-import type std.js.Dom.{DOMPoint, DOMQuad}.
+import std.js.Dom.{DOMPoint, DOMQuad}.
 
 pub p1_typechecks(receiver: DOMQuad): DOMPoint ->
     receiver.p1().

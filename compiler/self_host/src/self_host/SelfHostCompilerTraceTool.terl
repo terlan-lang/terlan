@@ -1,11 +1,10 @@
 /** Stale-safe file adapter for deterministic self-hosted compiler traces. */
 module self_host.SelfHostCompilerTraceTool.
 
+import self_host.SelfHostCompilerTrace.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, String}.
 import std.io.File.
-
-import self_host.SelfHostCompilerTrace.
 
 
 write_failure(trace_path: String, marker_path: String, message: String): Bool ->

@@ -12,9 +12,9 @@
  */
 module std.js.Dom.RTCIceCandidateInitTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.RTCIceCandidateInit.
-import type std.js.String.{JsString}.
+import std.core.{Option}.
+import std.js.Dom.RTCIceCandidateInit.
+import std.js.String.{JsString}.
 
 pub candidate_typechecks(receiver: RTCIceCandidateInit): Option[JsString] ->
     receiver.candidate().

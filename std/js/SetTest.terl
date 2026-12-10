@@ -12,7 +12,7 @@
  */
 module std.js.SetTest.
 
-import type std.js.Set.
+import std.js.Set.
 
 pub add_typechecks[T](receiver: Set[T], value: T): Set[T] ->
     receiver.add(value).

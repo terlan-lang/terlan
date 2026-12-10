@@ -290,11 +290,14 @@ fn generate_js_dom_bindings_writes_fixture_outputs() {
     assert!(document_test.contains("module std.js.Dom.DocumentTest."));
     let document_syntax = crate::terlan_syntax::parse_module_as_syntax_output(&document_test)
         .expect("parse generated DOM test");
-    assert!(document_syntax.declarations.iter().any(|declaration| matches!(
-        &declaration.payload,
-        crate::terlan_syntax::SyntaxDeclarationPayload::Import { module_name, items, is_type: true, .. }
-            if module_name == "std.js.Dom" && items.iter().any(|item| item.name == "Document")
-    )));
+    assert!(document_syntax
+        .declarations
+        .iter()
+        .any(|declaration| matches!(
+            &declaration.payload,
+            crate::terlan_syntax::SyntaxDeclarationPayload::Import { module_name, items, .. }
+                if module_name == "std.js.Dom" && items.iter().any(|item| item.name == "Document")
+        )));
     assert!(!document_test.contains("generated_binding_surface_contract"));
     assert!(document_test.contains("_typechecks("));
     assert!(document_test.contains(

@@ -132,23 +132,23 @@ export add/1.
     assert!(formatted.contains("export add/1."));
 }
 
-/// Explicit type imports retain their provider identity through the CLI.
+/// Default declarations use the ordinary module shorthand.
 #[test]
-fn fmt_preserves_explicit_default_type_import() {
+fn fmt_normalizes_default_declaration_import() {
     let formatted = parse_source(
         "sample.terl",
         r#"
 module sample.
 
-import type std.core.Error.Error.
+import std.core.Error.Error.
 
 pub value(error: Error): Error -> error.
 "#,
     )
     .expect("explicit default type import should format");
 
-    assert!(formatted.contains("import type std.core.Error.Error."));
-    assert!(!formatted.contains("import type std.core.Error.\n"));
+    assert!(formatted.contains("import std.core.Error.\n"));
+    assert!(!formatted.contains("import std.core.Error.Error."));
 }
 
 /// Verifies `terlc fmt` normalizes TypeDoc block marker spacing.
@@ -248,14 +248,14 @@ fn fmt_preserves_aliased_default_type_import() {
         r#"
 module sample.
 
-import type std.core.Error.Error as CoreError.
+import std.core.Error.Error as CoreError.
 
 pub value(error: CoreError): CoreError -> error.
 "#,
     )
     .expect("aliased default type import should format");
 
-    assert!(formatted.contains("import type std.core.Error.Error as CoreError."));
+    assert!(formatted.contains("import std.core.Error.Error as CoreError."));
 }
 
 /// Verifies the command wrapper rejects malformed argument counts.

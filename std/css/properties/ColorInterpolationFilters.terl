@@ -29,9 +29,8 @@
  */
 module std.css.properties.ColorInterpolationFilters.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, LinearRGB, SRGB}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     color_interpolation_filters: Auto | SRGB | LinearRGB | Inherit | Initial | Unset | Revert | RevertLayer,

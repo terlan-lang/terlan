@@ -20,7 +20,7 @@
  */
 module std.css.properties.AnimationDelay.
 
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
 
 pub struct Property {
     animation_delay: Time | Inherit | Initial | Unset | Revert | RevertLayer,

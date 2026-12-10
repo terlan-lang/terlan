@@ -12,9 +12,9 @@
  */
 module std.js.Dom.AudioWorkletNodeTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{AudioWorkletNode, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{AudioWorkletNode, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 pub parameters_typechecks(receiver: AudioWorkletNode): std.js.Dom.AudioParamMap ->
     receiver.parameters().

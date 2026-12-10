@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AuthenticationExtensionsPRFInputsJSONTest.
 
-import type std.js.Dom.AuthenticationExtensionsPRFInputsJSON.
+import std.js.Dom.AuthenticationExtensionsPRFInputsJSON.
 
 pub eval_typechecks(
     receiver: AuthenticationExtensionsPRFInputsJSON,

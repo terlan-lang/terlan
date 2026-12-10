@@ -13,8 +13,7 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.
 import std.core.String.{byte_size}.
 import std.data.Json.
-
-import type std.data.Json.{Json, JsonError}.
+import std.data.Json.{Json, JsonError}.
 
 struct NormalizedError {
     class_name: String,

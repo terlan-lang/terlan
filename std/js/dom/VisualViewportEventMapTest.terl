@@ -12,7 +12,7 @@
  */
 module std.js.Dom.VisualViewportEventMapTest.
 
-import type std.js.Dom.{Event, VisualViewportEventMap}.
+import std.js.Dom.{Event, VisualViewportEventMap}.
 
 pub resize_typechecks(receiver: VisualViewportEventMap): Event ->
     receiver.resize().

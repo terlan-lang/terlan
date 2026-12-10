@@ -1,19 +1,16 @@
 module self_host.InterfaceTest.
 
 
-import std.core.Result.{Err, Ok, Result}.
-import self_host.Canonical.
-import self_host.Corpus.
-import self_host.Interface.
-import self_host.Lexer.
+import self_host.{Canonical, Corpus, Interface, Lexer}.
 import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
 
 @test
 pub interface_extracts_module_imports_and_public_declarations(): Bool ->
     let lexical =
         Lexer.lex(
-            "module sample.App.\nimport std.core.{String, Unit}.\nimport type std.core.Option.\npub type Name = String.\npub struct App { name: Name }.\npub run(): Int -> 1.\n",
+            "module sample.App.\nimport std.core.{String, Unit}.\nimport std.core.Option.\npub type Name = String.\npub struct App { name: Name }.\npub run(): Int -> 1.\n",
         );
     let parsed = Interface.extract(lexical.tokens);
     List.is_empty(lexical.errors)

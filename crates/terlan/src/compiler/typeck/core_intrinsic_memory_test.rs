@@ -17,7 +17,7 @@ fn explicit_memory_type_arguments_survive_core_lowering() {
     let module = parse_module_as_syntax_output(
         "module core_memory_intrinsics.\n\n\
          import std.core.Memory.\n\
-         import type std.core.Memory.{Layout}.\n\n\
+         import std.core.Memory.{Layout}.\n\n\
          pub int_layout(): Layout -> Memory.layout_of[Int]().\n\
          pub string_shallow(value: String): Int -> Memory.shallow_size[String](value).\n\
          pub string_retained(value: String): Int -> Memory.retained_size[String](value).\n",

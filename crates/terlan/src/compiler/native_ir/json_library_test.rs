@@ -5,7 +5,7 @@ use super::source_constructor_test::check_sources;
 #[test]
 fn json_string_fields_follows_source_in_std_and_application_namespaces() {
     let provider = r#"module std.data.Json.
-import type std.core.{Option, Result}.
+import std.core.{Option, Result}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
 pub struct Json { #text: String }.

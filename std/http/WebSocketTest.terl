@@ -1,9 +1,7 @@
 module std.http.WebSocketTest.
 
 import std.http.WebSocket.
-import std.http.WebSocket.{CloseFrame, PingFrame, PongFrame, TextFrame}.
-
-import type std.http.WebSocket.{Endpoint, Frame}.
+import std.http.WebSocket.{CloseFrame, Endpoint, Frame, PingFrame, PongFrame, TextFrame}.
 
 pub accepts_frame(value: Frame): Frame ->
     value.

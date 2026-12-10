@@ -243,7 +243,7 @@ fn builtin_array_coexists_with_aliased_javascript_array() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         r#"
 module mixed_arrays.
-import type std.js.Array.{Array as JsArray}.
+import std.js.Array.{Array as JsArray}.
 pub fixed(): Array[2, Int] -> #[1, 2].
 pub javascript(values: JsArray[Int]): std.js.Array.Array[Int] -> values.
 "#,
@@ -258,7 +258,7 @@ fn qualified_javascript_array_checks_arity() {
     let diagnostics = check_syntax_output_with_std_interfaces(
         r#"
 module invalid_qualified_array.
-import type std.js.Array.{Array as JsArray}.
+import std.js.Array.{Array as JsArray}.
 pub invalid(values: List[std.js.Array.Array[Int, Int]]): Int -> 0.
 "#,
         "std/js/Array.terl",
@@ -1363,8 +1363,8 @@ fn syntax_output_types_boolean_literals_in_generic_case_reports() {
         "\
 module generic_case_report_ok.\n\
 import std.collections.Iterator.{next}.\n\
-import std.core.Option.{None, Some}.\n\
-import type std.collections.{Iterator}.\n\
+import std.core.Option.{None, Option, Some}.\n\
+import std.collections.{Iterator}.\n\
 \n\
 pub type Row[T, E] = {Binary, T, E}.\n\
 pub type Failure[E] = {Int, Binary, E, E}.\n\

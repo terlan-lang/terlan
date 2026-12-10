@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLFrameSetElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLFrameSetElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLFrameSetElement}.
+import std.js.String.{JsString}.
 
 pub cols_typechecks(receiver: HTMLFrameSetElement): JsString ->
     receiver.cols().

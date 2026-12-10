@@ -1,5 +1,6 @@
 module release_promotion.PreparationOwnerTest.
 
+import release_promotion.PreparationOwner.Owner.
 import release_promotion.{NativeActivityTest, OwnerArtifactsTest, OwnerCommitTest, OwnerDirectoryOwnerTest, OwnerDirectoryTest, OwnerNativeTest, OwnerStorage, OwnerTools, PreparationOwner}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -7,8 +8,6 @@ import std.core.String.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.system.Process.
-
-import type release_promotion.PreparationOwner.Owner.
 
 owner(mode: String, timeout: Int): Owner ->
     PreparationOwner.owner(

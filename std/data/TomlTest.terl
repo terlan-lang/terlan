@@ -4,11 +4,9 @@
 module std.data.TomlTest.
 
 import std.core.Result.{Err, Ok}.
+import std.data.Toml.TomlError.
 import std.data.{Json, Toml}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.data.Json.
-import type std.data.Toml.TomlError.
 
 pub accepts_json(value: Json): Json ->
     value.

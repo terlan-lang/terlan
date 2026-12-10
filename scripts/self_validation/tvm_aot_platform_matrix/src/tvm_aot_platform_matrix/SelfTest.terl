@@ -5,16 +5,12 @@ module tvm_aot_platform_matrix.SelfTest.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.File.{read_text}.
 import std.system.Environment.
-import tvm_aot_platform_matrix.Core.{build_matrix, compiled_cache_preservation_text_valid, compiled_cache_text_valid, compiler_before_platform_text_valid, hosted_matrix_valid, json_string, matrix_schema, native_setup_text_valid, official_repository, platform_runner_text_valid, provenance, provenance_input, put_execution_fields, put_target_artifact, put_target_identity, release_trigger_valid, report, source_preflight_text_valid, string_array, targets, workflow_contract, workflow_text_valid}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type tvm_aot_platform_matrix.Core.{ProvenanceInput, Report, Target}.
+import tvm_aot_platform_matrix.Core.{ProvenanceInput, Report, Target, build_matrix, compiled_cache_preservation_text_valid, compiled_cache_text_valid, compiler_before_platform_text_valid, hosted_matrix_valid, json_string, matrix_schema, native_setup_text_valid, official_repository, platform_runner_text_valid, provenance, provenance_input, put_execution_fields, put_target_artifact, put_target_identity, release_trigger_valid, report, source_preflight_text_valid, string_array, targets, workflow_contract, workflow_text_valid}.
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[tvm_aot_platform_matrix.self_test]: ", message));

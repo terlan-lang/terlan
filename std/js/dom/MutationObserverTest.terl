@@ -12,8 +12,8 @@
  */
 module std.js.Dom.MutationObserverTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.MutationObserver.
+import std.core.{Unit}.
+import std.js.Dom.MutationObserver.
 
 pub disconnect_typechecks(receiver: MutationObserver): Unit ->
     receiver.disconnect().

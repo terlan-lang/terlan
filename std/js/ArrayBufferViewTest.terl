@@ -12,8 +12,8 @@
  */
 module std.js.ArrayBufferViewTest.
 
-import type std.js.ArrayBufferView.
-import type std.js.Number.{JsNumber}.
+import std.js.ArrayBufferView.
+import std.js.Number.{JsNumber}.
 
 pub buffer_typechecks[TArrayBuffer](receiver: ArrayBufferView[TArrayBuffer]): TArrayBuffer ->
     receiver.buffer().

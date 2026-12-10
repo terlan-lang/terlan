@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCRtpCapabilities.
 
-import type std.js.{Array}.
+import std.js.{Array}.
 
 pub opaque type RTCRtpCapabilities.
 

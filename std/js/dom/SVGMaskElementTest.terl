@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGMaskElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedLength, SVGMaskElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedLength, SVGMaskElement}.
+import std.js.String.{JsString}.
 
 pub height_typechecks(receiver: SVGMaskElement): SVGAnimatedLength ->
     receiver.height().

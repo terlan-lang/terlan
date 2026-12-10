@@ -12,8 +12,8 @@
  */
 module std.js.Dom.StartViewTransitionOptionsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.StartViewTransitionOptions.
+import std.core.{Option}.
+import std.js.Dom.StartViewTransitionOptions.
 
 pub types_typechecks(
     receiver: StartViewTransitionOptions,

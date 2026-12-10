@@ -12,9 +12,9 @@
  */
 module std.js.Dom.TransformerTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.Transformer.
-import type std.js.{Undefined}.
+import std.core.{Option}.
+import std.js.Dom.Transformer.
+import std.js.{Undefined}.
 
 pub flush_typechecks[I, O](
     receiver: Transformer[I, O],

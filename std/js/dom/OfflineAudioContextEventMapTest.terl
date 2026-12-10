@@ -12,7 +12,7 @@
  */
 module std.js.Dom.OfflineAudioContextEventMapTest.
 
-import type std.js.Dom.OfflineAudioContextEventMap.
+import std.js.Dom.OfflineAudioContextEventMap.
 
 pub complete_typechecks(
     receiver: OfflineAudioContextEventMap,

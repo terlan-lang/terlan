@@ -22,7 +22,7 @@
  */
 module std.css.properties.GridColumn.
 
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     grid_column: Inherit | Initial | Unset | Revert | RevertLayer,

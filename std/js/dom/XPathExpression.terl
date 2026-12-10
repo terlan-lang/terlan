@@ -12,8 +12,8 @@
  */
 module std.js.Dom.XPathExpression.
 
-import type std.core.{Option}.
-import type std.js.Dom.{XPathResult}.
+import std.core.{Option}.
+import std.js.Dom.{XPathResult}.
 
 /**
  * This interface is a compiled XPath expression that can be evaluated on a document or specific node to return information from its DOM tree.

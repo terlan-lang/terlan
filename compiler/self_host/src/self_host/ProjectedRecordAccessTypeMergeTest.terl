@@ -3,6 +3,7 @@
  */
 module self_host.ProjectedRecordAccessTypeMergeTest.
 
+import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.ProjectedRecordAccessTypeMerge.{RecordFieldType, RecordLayoutType}.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
@@ -10,8 +11,6 @@ import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedLocalSemantic, Pro
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.String.
-
-import type self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 
 record_access_for(type_name: String, field: String): ProjectedExpressionNode ->
     ProjectedExpressionNode(

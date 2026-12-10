@@ -12,7 +12,7 @@
  */
 module std.js.Dom.EncodedAudioChunk.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`EncodedAudioChunk`** interface of the WebCodecs API represents a chunk of encoded audio data.

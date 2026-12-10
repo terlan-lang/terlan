@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSNestedDeclarationsTest.
 
-import type std.js.Dom.CSSNestedDeclarations.
+import std.js.Dom.CSSNestedDeclarations.
 
 pub style_typechecks(receiver: CSSNestedDeclarations): std.js.Dom.CSSStyleDeclaration ->
     receiver.style().

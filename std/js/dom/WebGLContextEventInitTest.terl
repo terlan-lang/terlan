@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WebGLContextEventInitTest.
 
-import type std.js.Dom.WebGLContextEventInit.
+import std.js.Dom.WebGLContextEventInit.
 
 pub status_message_typechecks(
     receiver: WebGLContextEventInit,

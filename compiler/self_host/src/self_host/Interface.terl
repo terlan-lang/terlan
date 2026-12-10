@@ -2,9 +2,8 @@
 module self_host.Interface.
 
 
-import std.core.Option.{None, Option, Some}.
 import self_host.Token.{Identifier, Keyword, Token}.
-
+import std.core.Option.{None, Option, Some}.
 import std.core.String.
 
 pub struct Import {

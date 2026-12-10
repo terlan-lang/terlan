@@ -12,7 +12,7 @@
  */
 module std.js.ImportCallOptions.
 
-import type std.core.{Option}.
+import std.core.{Option}.
 
 /**
  * The type for the optional second argument to `import()`.

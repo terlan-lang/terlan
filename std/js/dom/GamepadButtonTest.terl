@@ -12,7 +12,7 @@
  */
 module std.js.Dom.GamepadButtonTest.
 
-import type std.js.Dom.GamepadButton.
+import std.js.Dom.GamepadButton.
 
 pub pressed_typechecks(receiver: GamepadButton): Bool ->
     receiver.pressed().

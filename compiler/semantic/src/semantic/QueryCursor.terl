@@ -6,11 +6,9 @@ module semantic.QueryCursor.
 import semantic.CompilerBridge.{Failure}.
 import semantic.QueryRequest.{Request}.
 import semantic.{CursorStore, QueryRequest}.
+import std.core.Result.
 import std.crypto.Hash.
 import std.data.Json.
-
-import type std.core.Result.
-import type std.data.Json.
 
 pub scope(request: Request): String ->
     Hash.sha256_domain_framed(

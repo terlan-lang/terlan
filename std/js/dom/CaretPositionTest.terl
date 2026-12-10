@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CaretPositionTest.
 
-import type std.js.Dom.CaretPosition.
+import std.js.Dom.CaretPosition.
 
 pub offset_typechecks(receiver: CaretPosition): std.js.Number.JsNumber ->
     receiver.offset().

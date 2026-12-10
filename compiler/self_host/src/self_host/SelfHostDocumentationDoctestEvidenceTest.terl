@@ -1,8 +1,7 @@
 /** Canonical documentation doctest evidence contracts. */
 module self_host.SelfHostDocumentationDoctestEvidenceTest.
 
-import self_host.SelfHostDocumentationDoctest.
-import self_host.SelfHostDocumentationDoctestEvidence.
+import self_host.{SelfHostDocumentationDoctest, SelfHostDocumentationDoctestEvidence}.
 import std.core.String.
 
 @test

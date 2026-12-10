@@ -34,7 +34,7 @@ pub check(): Bool ->
         r#"
 module std.core.Bool.
 import std.core.Option.{Some}.
-import type std.core.Option.
+import std.core.Option.
 pub (left: Bool) equal(right: Bool): Bool -> left != right.
 pub (left: Bool) compare(right: Bool): Int -> 42.
 pub (value: Bool) to_string(): String -> "provider".

@@ -3,16 +3,12 @@
  */
 module self_host.ProjectedLocalSemanticSyntax.
 
-import std.collections.List.
-import self_host.ProjectedBindingSyntax.
 import self_host.ProjectedBindingSyntax.{BindingEvent, BindingResolution}.
-import self_host.ProjectedCallableSyntax.
 import self_host.ProjectedCallableSyntax.{CallableDeclaration, CallableResolution, CallableUse}.
-import self_host.ProjectedTypeConstraintSyntax.
-import self_host.ProjectedTypeConstraintSyntax.{TypeConstraintEvent, TypeConstraintResolution}.
-import self_host.ProjectedSemanticEventSyntax.
-
 import self_host.ProjectedSemanticEventSyntax.{BindingTypeLink}.
+import self_host.ProjectedTypeConstraintSyntax.{TypeConstraintEvent, TypeConstraintResolution}.
+import self_host.{ProjectedBindingSyntax, ProjectedCallableSyntax, ProjectedSemanticEventSyntax, ProjectedTypeConstraintSyntax}.
+import std.collections.List.
 pub struct LocalSemanticInput {
     binding_events: List[BindingEvent],
     callable_declarations: List[CallableDeclaration],

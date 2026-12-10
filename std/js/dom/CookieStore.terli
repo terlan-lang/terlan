@@ -12,10 +12,10 @@
  */
 module std.js.Dom.CookieStore.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{CookieList, CookieListItem, CookieStoreGetOptions, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{CookieList, CookieListItem, CookieStoreGetOptions, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 /**
  * The **`CookieStore`** interface of the Cookie Store API provides methods for getting and setting cookies asynchronously from either a page or a service worker.

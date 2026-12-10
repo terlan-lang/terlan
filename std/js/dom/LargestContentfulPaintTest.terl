@@ -12,8 +12,8 @@
  */
 module std.js.Dom.LargestContentfulPaintTest.
 
-import type std.js.Dom.{DOMHighResTimeStamp, LargestContentfulPaint}.
-import type std.js.String.{JsString}.
+import std.js.Dom.{DOMHighResTimeStamp, LargestContentfulPaint}.
+import std.js.String.{JsString}.
 
 pub element_typechecks(receiver: LargestContentfulPaint): std.core.Option[std.js.Dom.Element] ->
     receiver.element().

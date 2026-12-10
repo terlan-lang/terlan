@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AudioEncoderEventMapTest.
 
-import type std.js.Dom.AudioEncoderEventMap.
+import std.js.Dom.AudioEncoderEventMap.
 
 pub dequeue_typechecks(receiver: AudioEncoderEventMap): std.js.Dom.Event ->
     receiver.dequeue().

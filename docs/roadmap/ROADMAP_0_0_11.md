@@ -124,7 +124,7 @@ application-level workarounds do not satisfy them.
 - [x] Make a type import admit its provider's receiver and static operation
   namespace while keeping unqualified calls behind explicit function imports
   and constructors behind explicit value imports.
-- [x] Include type-only imports and transitively imported non-test support
+- [x] Include type providers and transitively imported non-test support
   modules in focused test compilation without adding test roots to package
   coverage ownership.
 - [x] Preserve declared generic parameter order across source and package

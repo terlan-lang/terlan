@@ -12,10 +12,10 @@
  */
 module std.js.Dom.SVGGeometryElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{DOMPointInit, EventListenerOrEventListenerObject, SVGGeometryElement}.
-import type std.js.Number.{JsNumber}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMPointInit, EventListenerOrEventListenerObject, SVGGeometryElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
 
 pub path_length_typechecks(receiver: SVGGeometryElement): std.js.Dom.SVGAnimatedNumber ->
     receiver.path_length().

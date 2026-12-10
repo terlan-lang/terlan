@@ -232,7 +232,7 @@ fn cookie_header_selection_executes_in_a_renamed_source_request_module() {
         directory.join("app/Main.terl"),
         r#"module app.Main.
 import app.RequestPolicy.
-import type app.RequestPolicy.Request.
+import app.RequestPolicy.Request.
 import std.core.Option.{with_default}.
 pub handle(request: Request): String -> with_default(request.cookie("key"), "missing").
 pub unread(request: Request): String -> request.path().

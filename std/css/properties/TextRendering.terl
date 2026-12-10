@@ -30,9 +30,8 @@
  */
 module std.css.properties.TextRendering.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, GeometricPrecision, OptimizeLegibility, OptimizeSpeed}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_rendering: Auto | OptimizeSpeed | OptimizeLegibility | GeometricPrecision | Inherit | Initial | Unset | Revert | RevertLayer,

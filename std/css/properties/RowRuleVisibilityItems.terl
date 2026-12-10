@@ -24,9 +24,8 @@
  */
 module std.css.properties.RowRuleVisibilityItems.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{All, Around, Between, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     row_rule_visibility_items: All | Around | Between | Normal | Inherit | Initial | Unset | Revert | RevertLayer,

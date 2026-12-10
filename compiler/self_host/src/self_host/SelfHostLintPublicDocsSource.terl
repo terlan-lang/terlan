@@ -1,9 +1,9 @@
 /** Terlan source projection for TL0006 public API documentation. */
 module self_host.SelfHostLintPublicDocsSource.
 
-import std.core.String.
-import self_host.SelfHostLintReadability.PublicApiSubject.
 import self_host.SelfHostLintReadability.
+import self_host.SelfHostLintReadability.PublicApiSubject.
+import std.core.String.
 
 leading_bytes(line: String): Int ->
     String.byte_size(line) - String.byte_size(String.trim_start(line)).

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebCodecsErrorCallbackTest.
 
-import type std.js.Dom.WebCodecsErrorCallback.
+import std.js.Dom.WebCodecsErrorCallback.

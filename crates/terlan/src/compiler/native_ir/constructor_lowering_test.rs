@@ -30,7 +30,7 @@ fn struct_collection_field_survives_a_later_yielding_constructor_argument() -> R
 module fixture.CollectionState.
 import std.collections.Map.
 import std.vm.Process.
-import type std.collections.Map.
+import std.collections.Map.
 
 struct Event { value: Int }.
 struct State { entries: Map[String, Event], marker: Int }.
@@ -66,7 +66,7 @@ fn transparent_generic_variant_return_keeps_the_declared_union_layout() {
 module native_constructor_return.
 
 import std.core.Option.{None, Some}.
-import type std.core.Option.Option.
+import std.core.Option.Option.
 
 pub classify(value: String): Option[String] ->
     if {
@@ -697,7 +697,7 @@ fn imported_generic_tuple_alias_constructor_lowers_after_specialization() {
 module fixture.App.
 
 import fixture.Stylesheet.{rule}.
-import type fixture.Stylesheet.{Rule}.
+import fixture.Stylesheet.{Rule}.
 
 pub struct Style { width: Int }.
 

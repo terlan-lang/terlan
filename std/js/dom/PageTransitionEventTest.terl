@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PageTransitionEventTest.
 
-import type std.js.Dom.PageTransitionEvent.
+import std.js.Dom.PageTransitionEvent.
 
 pub persisted_typechecks(receiver: PageTransitionEvent): Bool ->
     receiver.persisted().

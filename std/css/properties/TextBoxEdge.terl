@@ -24,9 +24,8 @@
  */
 module std.css.properties.TextBoxEdge.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Ideographic, IdeographicInk, TextKeyword}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_box_edge: Auto | TextKeyword | Ideographic | IdeographicInk | Inherit | Initial | Unset | Revert | RevertLayer,

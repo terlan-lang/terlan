@@ -6,14 +6,10 @@ import semantic.{CallReferences, Catalog, EntityLookup, Query, SourceSet}.
 import std.collections.Set.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.Unit.
+import std.core.{Result, Unit}.
 import std.data.Json.
 import std.io.Directory.
 import std.system.Environment.
-
-import type std.collections.Set.
-import type std.core.Result.
-import type std.data.Json.
 
 struct Fixture {
     root: String,

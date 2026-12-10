@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AbstractWorkerEventMapTest.
 
-import type std.js.Dom.AbstractWorkerEventMap.
+import std.js.Dom.AbstractWorkerEventMap.
 
 pub error_typechecks(receiver: AbstractWorkerEventMap): std.js.Dom.ErrorEvent ->
     receiver.error().

@@ -5,7 +5,7 @@ fn exact_receiver_keeps_the_narrower_result_type() {
     let diagnostics = check_syntax_output_with_interface(
         r#"module overload.Consumer.
 import overload.Provider.
-import type overload.Provider.{Context}.
+import overload.Provider.{Context}.
 pub required(context: Context[Bool]): Bool -> context.payload().
 "#,
         r#"module overload.Provider.
@@ -364,7 +364,7 @@ pub(super) fn syntax_output_typechecks_imported_mutable_receiver_method_call() {
         "\
 module imported_mutable_receiver_method_ok.\n\
 \n\
-import type std.js.Dom.{Element}.\n\
+import std.js.Dom.{Element}.\n\
 import std.js.Dom.\n\
 \n\
 pub set_once(element: Element): Unit ->\n\
@@ -411,7 +411,7 @@ module imported_receiver_dependency_identity.\n\
 import deps.Request.\n\
 import deps.Cookies.\n\
 import deps.Json.\n\
-import type deps.Request.{Request}.\n\
+import deps.Request.{Request}.\n\
 \n\
 pub read(request: Request): String ->\n\
     let jar = request.cookies();\n\
@@ -428,7 +428,7 @@ pub (jar: Jar) get(name: String): String.\n\
             "\
 module deps.Request.\n\
 \n\
-import type deps.Cookies.Jar.\n\
+import deps.Cookies.Jar.\n\
 \n\
 pub opaque type Request.\n\
 \n\

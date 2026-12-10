@@ -12,7 +12,7 @@
  */
 module std.js.BooleanTest.
 
-import type std.js.Boolean.
+import std.js.Boolean.
 
 pub value_of_typechecks(receiver: Boolean): Bool ->
     receiver.value_of().

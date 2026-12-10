@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SVGAnimatedBooleanTest.
 
-import type std.js.Dom.SVGAnimatedBoolean.
+import std.js.Dom.SVGAnimatedBoolean.
 
 pub anim_val_typechecks(receiver: SVGAnimatedBoolean): Bool ->
     receiver.anim_val().

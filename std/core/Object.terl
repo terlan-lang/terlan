@@ -7,11 +7,9 @@
  */
 module std.core.Object.
 
-import std.collections.Map.
 import std.collections.Map.{ToMap}.
+import std.collections.{List, Map}.
 import std.core.Option.
-
-import type std.collections.List.
 
 /**
  * Object represents a dynamic string-keyed value map.

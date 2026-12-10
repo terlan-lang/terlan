@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaTrackConstraintsTest.
 
-import type std.js.Dom.MediaTrackConstraints.
+import std.js.Dom.MediaTrackConstraints.
 
 pub advanced_typechecks(
     receiver: MediaTrackConstraints,

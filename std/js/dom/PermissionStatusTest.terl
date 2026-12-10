@@ -12,9 +12,9 @@
  */
 module std.js.Dom.PermissionStatusTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, PermissionStatus}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, PermissionStatus}.
+import std.js.String.{JsString}.
 
 pub name_typechecks(receiver: PermissionStatus): JsString ->
     receiver.name().

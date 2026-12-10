@@ -47,9 +47,8 @@
  */
 module std.css.properties.Position.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Absolute, Fixed, Relative, Static, Sticky}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     position: Static | Relative | Absolute | Sticky | Fixed | Inherit | Initial | Unset | Revert | RevertLayer,

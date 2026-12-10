@@ -45,7 +45,7 @@ fn duplicate_public_atoms_within_a_module_are_errors() {
 #[test]
 fn importing_conflicting_atom_providers_is_an_error() {
     let diagnostics = check_syntax_output_with_interfaces(
-        "module app.Consumer. import type app.First.{Ready}. import type app.Second.{Available}.",
+        "module app.Consumer. import app.First.{Ready}. import app.Second.{Available}.",
         &[
             r#"module app.First. pub type Ready = Atom["ready"]."#,
             r#"module app.Second. pub type Available = Atom["ready"]."#,

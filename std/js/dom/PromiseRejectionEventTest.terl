@@ -12,4 +12,4 @@
  */
 module std.js.Dom.PromiseRejectionEventTest.
 
-import type std.js.Dom.PromiseRejectionEvent.
+import std.js.Dom.PromiseRejectionEvent.

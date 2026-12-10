@@ -12,4 +12,4 @@
  */
 module std.js.Dom.OES_texture_half_float_linearTest.
 
-import type std.js.Dom.OES_texture_half_float_linear.
+import std.js.Dom.OES_texture_half_float_linear.

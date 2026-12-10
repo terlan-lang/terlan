@@ -1,10 +1,9 @@
 module fixture.Provider.
 
 import fixture.Adapter.
+import fixture.Adapter.{Adapter, AggregateTransition, Processor, Transition}.
+import std.core.Result.
 import std.core.Result.{Err, Ok}.
-
-import type fixture.Adapter.{Adapter, AggregateTransition, Processor, Transition}.
-import type std.core.Result.{Result}.
 
 pub type ImportedFailure: Int = REJECTED = 1.
 

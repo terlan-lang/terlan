@@ -12,7 +12,7 @@
  */
 module std.js.Dom.HighlightTest.
 
-import type std.js.Dom.Highlight.
+import std.js.Dom.Highlight.
 
 pub priority_typechecks(receiver: Highlight): std.js.Number.JsNumber ->
     receiver.priority().

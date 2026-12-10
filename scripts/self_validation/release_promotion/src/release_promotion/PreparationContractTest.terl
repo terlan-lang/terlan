@@ -4,13 +4,12 @@
  */
 module release_promotion.PreparationContractTest.
 
+import release_promotion.PreparationContext.Context.
 import release_promotion.{OwnerStorage, PreparationContext, PreparationFixture, PreparationOwner, PrepareContracts}.
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.{Console, Directory, File}.
-
-import type release_promotion.PreparationContext.Context.
 
 fail(message: String): Bool ->
     let _printed = Console.eprintln(String.append("[contract owner diagnostic] ", message));

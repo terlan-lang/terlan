@@ -12,8 +12,8 @@
  */
 module std.js.Dom.AbstractRangeTest.
 
-import type std.js.Dom.{AbstractRange, Node}.
-import type std.js.Number.{JsNumber}.
+import std.js.Dom.{AbstractRange, Node}.
+import std.js.Number.{JsNumber}.
 
 pub collapsed_typechecks(receiver: AbstractRange): Bool ->
     receiver.collapsed().

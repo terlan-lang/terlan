@@ -1,12 +1,11 @@
 /** Atomic typed Core IR module ownership, including finite-sum layouts. */
 module self_host.SelfHostTypedCoreModule.
 
+import self_host.ProjectedVariantIr.
 import self_host.ProjectedVariantLayout.{VariantLayoutPlan}.
 import self_host.SelfHostIrSyntax.{IrModule, IrVariantLayout}.
-
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
-import self_host.ProjectedVariantIr.
 
 
 pub struct TypedCoreModule {

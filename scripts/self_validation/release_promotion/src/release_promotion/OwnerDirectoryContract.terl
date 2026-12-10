@@ -9,8 +9,6 @@ import std.core.Result.{Ok}.
 import std.core.String.
 import std.data.Json.
 
-import type std.data.Json.
-
 /**
  * One required basename and exact JSON schema in the generation.
  */

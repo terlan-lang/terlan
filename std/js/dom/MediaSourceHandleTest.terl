@@ -12,4 +12,4 @@
  */
 module std.js.Dom.MediaSourceHandleTest.
 
-import type std.js.Dom.MediaSourceHandle.
+import std.js.Dom.MediaSourceHandle.

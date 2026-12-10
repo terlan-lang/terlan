@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CanvasUserInterface.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{Element}.
+import std.core.{Unit}.
+import std.js.Dom.{Element}.
 
 pub opaque type CanvasUserInterface.
 

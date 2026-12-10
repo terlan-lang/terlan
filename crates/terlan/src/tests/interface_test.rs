@@ -25,7 +25,7 @@ fn run_interface_success_and_error_paths() {
     let interface_path = success_dir.join("fixture.terli");
     fs::write(
         &interface_path,
-        "//! Cache contract interface.\nmodule cache_contract.\nimport type std.core.Result.{Result}.\n\n/// User ID alias.\npub type UserId = Int.\n\n/// User ID box alias.\npub type UserBox[T] = {box, T}.\n\n/// Cache handle.\npub opaque type Cache.\n\n/// Reads a value from the cache.\npub get(Cache: Cache, Key: Binary): Result[Binary, not_found].\n\n/// Trait for logging values.\npub trait Logger[A] {\n    log(V: A): Dynamic.\n}.\n",
+        "//! Cache contract interface.\nmodule cache_contract.\nimport std.core.Result.{Result}.\n\n/// User ID alias.\npub type UserId = Int.\n\n/// User ID box alias.\npub type UserBox[T] = {box, T}.\n\n/// Cache handle.\npub opaque type Cache.\n\n/// Reads a value from the cache.\npub get(Cache: Cache, Key: Binary): Result[Binary, not_found].\n\n/// Trait for logging values.\npub trait Logger[A] {\n    log(V: A): Dynamic.\n}.\n",
     )
     .expect("write interface fixture");
     let path = interface_path.to_string_lossy().to_string();
@@ -155,7 +155,7 @@ fn run_interface_batch_hashes_generated_dependencies() {
     );
     let consumer = fixture(
         &consumer_dir,
-        "module batch.Consumer.\n\nimport batch.Provider.{value}.\nimport type batch.Provider.{Value}.\n\npub consume(): Value -> value().\n",
+        "module batch.Consumer.\n\nimport batch.Provider.{value}.\nimport batch.Provider.{Value}.\n\npub consume(): Value -> value().\n",
     );
     let out_dir = dir.join("out");
 

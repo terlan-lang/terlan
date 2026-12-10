@@ -7,7 +7,7 @@
  */
 module std.system.Arguments.
 
-import type std.core.Option.
+import std.core.Option.
 
 /**
  * Returns the number of application arguments.

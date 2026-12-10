@@ -32,9 +32,8 @@
  */
 module std.css.properties.AnimationDirection.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Alternate, AlternateReverse, Normal, Reverse}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     animation_direction: Normal | Reverse | Alternate | AlternateReverse | Inherit | Initial | Unset | Revert | RevertLayer,

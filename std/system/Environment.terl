@@ -3,7 +3,7 @@
  */
 module std.system.Environment.
 
-import type std.core.Option.
+import std.core.Option.
 
 /**
  * Returns whether one environment key is present and Unicode representable.

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.HTMLElementDeprecatedTagNameMap.
 
-import type std.js.Dom.{HTMLElement, HTMLPreElement, HTMLUnknownElement}.
+import std.js.Dom.{HTMLElement, HTMLPreElement, HTMLUnknownElement}.
 
 pub opaque type HTMLElementDeprecatedTagNameMap.
 

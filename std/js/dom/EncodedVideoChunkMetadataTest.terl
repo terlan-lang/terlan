@@ -12,7 +12,7 @@
  */
 module std.js.Dom.EncodedVideoChunkMetadataTest.
 
-import type std.js.Dom.EncodedVideoChunkMetadata.
+import std.js.Dom.EncodedVideoChunkMetadata.
 
 pub decoder_config_typechecks(
     receiver: EncodedVideoChunkMetadata,

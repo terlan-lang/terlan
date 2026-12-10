@@ -12,9 +12,9 @@
  */
 module std.js.Dom.AudioListenerTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{AudioListener, AudioParam}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Unit}.
+import std.js.Dom.{AudioListener, AudioParam}.
+import std.js.Number.{JsNumber}.
 
 pub forward_x_typechecks(receiver: AudioListener): AudioParam ->
     receiver.forward_x().

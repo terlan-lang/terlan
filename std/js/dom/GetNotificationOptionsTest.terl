@@ -12,7 +12,7 @@
  */
 module std.js.Dom.GetNotificationOptionsTest.
 
-import type std.js.Dom.GetNotificationOptions.
+import std.js.Dom.GetNotificationOptions.
 
 pub tag_typechecks(receiver: GetNotificationOptions): std.core.Option[std.js.String.JsString] ->
     receiver.tag().

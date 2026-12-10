@@ -7,7 +7,7 @@ use terlan_http_native::websocket::connection::Callbacks;
 const SOURCE: &str = r#"module app.SocketCallbacks.
 import std.http.{Router, Sse, WebSocket}.
 import std.vm.Process.
-import type std.http.Router.
+import std.http.Router.
 pub opened(): Unit -> Unit.
 pub inbound(_frame: String): Unit -> Unit.
 pub writable(): Unit -> Unit.

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaKeysTest.
 
-import type std.js.Dom.MediaKeys.
+import std.js.Dom.MediaKeys.
 
 pub create_session_typechecks(receiver: MediaKeys): std.js.Dom.MediaKeySession ->
     receiver.create_session().

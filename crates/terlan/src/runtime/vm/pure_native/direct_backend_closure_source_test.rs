@@ -17,7 +17,7 @@ fn source_closures_and_http_descriptors_cross_independent_execution_shards() {
 module callbacks.
 import std.http.Router.
 import std.http.Response.
-import type std.http.Request.
+import std.http.Request.
 
 type Callback = (String) -> String.
 

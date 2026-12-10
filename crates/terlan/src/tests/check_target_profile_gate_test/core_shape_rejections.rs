@@ -251,7 +251,7 @@ pub(super) fn run_check_single_file_rejects_beam_process_contract_for_core_v0_ta
         "\
 module beam_process_contract.\n\
 \n\
-import type std.vm.Process.Process.\n\
+import std.vm.Process.Process.\n\
 import std.core.Unit.{Unit}.\n\
 \n\
 pub observe(process: Process[String]): Unit ->\n\
@@ -307,7 +307,7 @@ pub(super) fn run_check_single_file_rejects_vm_native_bridge_contract_for_core_v
         "\
 module vm_native_bridge_contract.\n\
 \n\
-import type std.vm.NativeBridge.NativeBridge.\n\
+import std.vm.NativeBridge.NativeBridge.\n\
 import std.core.Unit.{Unit}.\n\
 \n\
 pub observe(bridge: NativeBridge[String]): Unit ->\n\

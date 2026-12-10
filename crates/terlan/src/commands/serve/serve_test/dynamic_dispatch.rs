@@ -127,7 +127,7 @@ pub(super) fn hyper_request_handler_executes_dynamic_handler_with_vm_runtime() {
         .expect("write js asset");
         fs::write(
             source_dir.join("Api.terl"),
-            "module app.Api.\n\nimport std.http.Response.\nimport std.core.Option.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub handle(request: Request): Response ->\n    Response.text(request.method() + \":\" + Option.with_default(request.query(\"page\"), \"missing\") + \":\" + Option.with_default(request.header(\"accept\"), \"missing\") + \":\" + Option.with_default(request.cookie(\"session\"), \"missing\") + \":\" + request.body_text()).with_status(203).\n",
+            "module app.Api.\n\nimport std.http.Response.\nimport std.core.Option.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub handle(request: Request): Response ->\n    Response.text(request.method() + \":\" + Option.with_default(request.query(\"page\"), \"missing\") + \":\" + Option.with_default(request.header(\"accept\"), \"missing\") + \":\" + Option.with_default(request.cookie(\"session\"), \"missing\") + \":\" + request.body_text()).with_status(203).\n",
         )
         .expect("write handler source");
         fs::write(
@@ -205,7 +205,7 @@ pub(super) fn hyper_request_handler_executes_dynamic_handler_with_vm_runtime() {
 
         fs::write(
             source_dir.join("Api.terl"),
-            "module app.Api.\n\nimport std.http.Response.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub handle(_request: Request): Response ->\n    Response.text(\"changed handler\").with_status(202).\n",
+            "module app.Api.\n\nimport std.http.Response.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub handle(_request: Request): Response ->\n    Response.text(\"changed handler\").with_status(202).\n",
         )
         .expect("rewrite handler source");
         // The direct request harness does not spawn the production file
@@ -258,7 +258,7 @@ pub(super) fn vm_stream_request_executes_dynamic_handler_without_hyper() {
     .expect("write js asset");
     fs::write(
         source_dir.join("Api.terl"),
-        "module app.Api.\n\nimport std.http.Response.\nimport std.core.Option.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub handle(request: Request): Response ->\n    Response.text(request.method() + \":\" + Option.with_default(request.query(\"page\"), \"missing\") + \":\" + Option.with_default(request.header(\"accept\"), \"missing\") + \":\" + Option.with_default(request.cookie(\"session\"), \"missing\") + \":\" + request.body_text()).with_status(203).\n",
+        "module app.Api.\n\nimport std.http.Response.\nimport std.core.Option.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub handle(request: Request): Response ->\n    Response.text(request.method() + \":\" + Option.with_default(request.query(\"page\"), \"missing\") + \":\" + Option.with_default(request.header(\"accept\"), \"missing\") + \":\" + Option.with_default(request.cookie(\"session\"), \"missing\") + \":\" + request.body_text()).with_status(203).\n",
     )
     .expect("write handler source");
     fs::write(
@@ -352,9 +352,9 @@ pub(super) fn vm_stream_request_activates_materialized_router_middleware_without
 
 import std.http.{Response, Router}.
 import std.http.Router.{Continue, Respond}.
-import type std.http.{Request, Response, Router}.
-import type std.http.Error.HttpError.
-import type std.http.Router.MiddlewareResult.
+import std.http.{Request, Response, Router}.
+import std.http.Error.HttpError.
+import std.http.Router.MiddlewareResult.
 
 pub gate(request: Request): MiddlewareResult ->
     case request.path() {
@@ -825,7 +825,7 @@ pub(super) fn vm_stream_request_passes_route_params_to_dynamic_handler_without_h
     .expect("write js asset");
     fs::write(
         source_dir.join("Api.terl"),
-        "module app.Api.\n\nimport std.http.Response.\nimport std.core.Option.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub show(request: Request): Response ->\n    Response.text(Option.with_default(request.param(\"id\"), \"missing\") + \":\" + Option.with_default(request.param(\"name\"), \"missing\")).with_status(218).\n",
+        "module app.Api.\n\nimport std.http.Response.\nimport std.core.Option.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub show(request: Request): Response ->\n    Response.text(Option.with_default(request.param(\"id\"), \"missing\") + \":\" + Option.with_default(request.param(\"name\"), \"missing\")).with_status(218).\n",
     )
     .expect("write handler source");
     fs::write(

@@ -9,8 +9,8 @@ import std.http.{Request, Response, Router, Sse, WebSocket}.
 import std.http.Router.{Continue, Respond, MiddlewareResult}.
 import std.vm.Process.
 import std.io.File.
-import type std.http.{Request, Response}.
-import type std.http.Router.Router.
+import std.http.{Request, Response}.
+import std.http.Router.Router.
 pub cancelled(_reason: String): Unit -> Unit.
 pub opened(): Unit -> Process.sleep(Process.timer(1)).
 pub failed_open(): Unit ->

@@ -25,7 +25,7 @@ pub opaque type Promise[T].
 /// Transformation: asks the JavaScript target backend to expose the portable
 /// task as a promise at the target boundary.
 
-pub from_task(task: std.core.Task[T]): Promise[T].
+pub from_task[T](task: std.core.Task[T]): Promise[T].
 
 /// Registers callbacks for the result or rejection of a JavaScript promise.
 

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ReportBodyTest.
 
-import type std.js.Dom.ReportBody.
+import std.js.Dom.ReportBody.

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.HashAlgorithmIdentifierTest.
 
-import type std.js.Dom.HashAlgorithmIdentifier.
+import std.js.Dom.HashAlgorithmIdentifier.

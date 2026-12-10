@@ -12,4 +12,4 @@
  */
 module std.js.Dom.UnderlyingSourcePullCallbackTest.
 
-import type std.js.Dom.UnderlyingSourcePullCallback.
+import std.js.Dom.UnderlyingSourcePullCallback.

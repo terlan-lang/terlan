@@ -12,8 +12,6 @@ import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.Environment.
 
-import type std.data.Json.
-
 compiler(): String ->
     case Environment.get("TERLAN_LLM_NATIVE_TEST_COMPILER") {
         Some(path) -> path;

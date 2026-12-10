@@ -19,14 +19,11 @@
  */
 module std.css.properties.HyphenateLimitChars.
 
-import std.core.Int.
 import std.core.Int.{to_string}.
 import std.core.Option.{None as Absent, Some}.
-import std.css.Values.{serialize}.
+import std.core.{Int, Option}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
 import std.css.keywords.Auto.
-
-import type std.core.Option.
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset}.
 
 pub opaque type CheckedComponent = SerializedValue.
 

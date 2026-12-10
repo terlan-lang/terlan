@@ -149,27 +149,26 @@ pub main(): Int -> 1.
     );
 }
 
-/// Verifies formatter groups regular imports before type imports.
+/// Verifies formatter sorts and deduplicates all imports.
 ///
 /// Inputs:
-/// - A source module with regular and type imports in mixed order.
+/// - A source module with repeated imports in mixed order.
 ///
 /// Output:
-/// - Formatted source with alphabetized regular imports, a blank line, then
-///   alphabetized type imports.
+/// - Formatted source with a single alphabetized import group.
 ///
 /// Transformation:
 /// - Parses and formats the module, then checks both import group ordering and
-///   the visual separation between value/module imports and type imports.
+///   deduplication and a single alphabetized import group.
 #[test]
-pub(super) fn formatter_sorts_type_imports_after_regular_imports() {
+pub(super) fn formatter_sorts_and_deduplicates_all_imports() {
     let output = format_source_module(
         r#"
 module sorted_type_import_fmt.
 
-import type app.zeta.Zeta.
+import app.zeta.Zeta.
 import app.beta.Beta.
-import type app.alpha.Alpha.
+import app.alpha.Alpha.
 import app.alpha.Alpha.
 
 pub main(): Int -> 1.
@@ -186,38 +185,36 @@ pub main(): Int -> 1.
         vec![
             "import app.alpha.Alpha.",
             "import app.beta.Beta.",
-            "import type app.alpha.Alpha.",
-            "import type app.zeta.Zeta.",
+            "import app.zeta.Zeta.",
         ]
     );
     assert!(output.contains("import app.alpha.Alpha.\nimport app.beta.Beta."));
-    assert!(output.contains("import app.beta.Beta.\n\nimport type app.alpha.Alpha."));
+    assert!(output.contains("import app.beta.Beta.\nimport app.zeta.Zeta."));
 }
 
 /// Verifies formatter keeps import groups dense and alphabetized.
 ///
 /// Inputs:
-/// - A source module with selected regular imports and type imports in mixed
+/// - A source module with selected imports and module imports in mixed
 ///   order.
 ///
 /// Output:
-/// - Formatted source with regular imports adjacent, one blank line, then type
-///   imports adjacent.
+/// - Formatted source with one dense, alphabetized group of imports.
 ///
 /// Transformation:
 /// - Parses and formats the module, asserting canonical import spelling and
 ///   group spacing so fmt enforces std import layout instead of relying on
 ///   manual cleanup.
 #[test]
-pub(super) fn formatter_groups_regular_and_type_imports_without_extra_blank_lines() {
+pub(super) fn formatter_groups_imports_without_extra_blank_lines() {
     let output = format_source_module(
         r#"
 module grouped_import_fmt.
 
-import type std.collections.Map.
+import std.collections.Map.
 import std.collections.Set.
 import std.collections.Enumerable.{Enumerable}.
-import type std.collections.List.
+import std.collections.List.
 import std.collections.List.
 
 pub main(): Int -> 1.
@@ -225,17 +222,14 @@ pub main(): Int -> 1.
     )
     .expect("format grouped imports");
 
-    assert!(output.contains(
-        "import std.collections.{Enumerable, List, Set}.\n\nimport type std.collections.{List, Map}."
-    ));
+    assert!(output.contains("import std.collections.{Enumerable, List, Map, Set}."));
     assert!(!output.contains("std.collections. List"));
     assert!(!output.contains("std.collections. Set"));
     assert!(!output.contains("import std.collections.List."));
     assert!(!output.contains("import std.collections.Set."));
-    assert!(!output.contains("import type std.collections.List."));
-    assert!(!output.contains("import type std.collections.Map."));
+    assert!(!output.contains("import std.collections.List."));
+    assert!(!output.contains("import std.collections.Map."));
     assert!(!output.contains("List}\n\nimport std.collections"));
-    assert!(!output.contains("List}.\nimport type"));
 }
 
 /// Verifies case formatting keeps simple branch bodies compact and expands
@@ -279,19 +273,18 @@ pub filter_iterator(iterator: Iterator[T], predicate: (T) -> Bool): List[T] ->
 /// Verifies formatter collapses imports sharing a module prefix.
 ///
 /// Inputs:
-/// - A std.collections-shaped import block with regular and type imports that
+/// - A std.collections-shaped import block with imports that
 ///   share the same module prefix.
 ///
 /// Output:
-/// - One selected regular import and one selected type import, separated by a
-///   single blank line.
+/// - One selected import per module prefix.
 ///
 /// Transformation:
 /// - Merges compatible module imports after promotion and before final import
 ///   ordering so std source and generated tests cannot drift into repeated
 ///   single-symbol import lines.
 #[test]
-pub(super) fn formatter_collapses_regular_and_type_imports_by_module_prefix() {
+pub(super) fn formatter_collapses_imports_by_module_prefix() {
     let output = format_source_module(
         r#"
 module collapsed_import_fmt.
@@ -302,9 +295,9 @@ import std.collections.Map.
 import std.collections.Set.
 import std.core.Option.{None, Some}.
 import std.core.Unit.{Unit}.
-import type std.collections.List.
-import type std.collections.Map.
-import type std.collections.Set.
+import std.collections.List.
+import std.collections.Map.
+import std.collections.Set.
 
 pub main(): Int -> 1.
 "#,
@@ -312,11 +305,11 @@ pub main(): Int -> 1.
     .expect("format collapsed imports");
 
     assert!(output.contains(
-        "import std.collections.{Iterator, List, Map, Set}.\nimport std.core.Option.{None, Some}.\nimport std.core.Unit.\n\nimport type std.collections.{List, Map, Set}."
+        "import std.collections.{Iterator, List, Map, Set}.\nimport std.core.Option.{None, Some}.\nimport std.core.Unit."
     ));
     assert!(!output.contains("import std.collections.Iterator."));
     assert!(!output.contains("import std.collections.List."));
-    assert!(!output.contains("import type std.collections.List."));
+    assert!(!output.contains("import std.collections.List."));
 }
 
 /// Verifies default selected imports from sibling modules collapse together.
@@ -360,8 +353,8 @@ pub main(): Int -> 1.
 pub(super) fn formatter_preserves_selected_type_interface_identity() {
     let source = r#"
 module callback_types.
-import type std.http.Request.{Request}.
-import type std.http.Response.{Response}.
+import std.http.Request.{Request}.
+import std.http.Response.{Response}.
 pub type Handler = (Request) -> Response.
 pub type Respond = {Atom["respond"], response: Response}.
 pub handle(request: Request, callback: Handler): Response -> callback(request).
@@ -439,7 +432,7 @@ pub slice_typechecks(receiver: ArrayBuffer, begin: std.js.Number.JsNumber, end: 
     )
     .expect("format repeated direct type mappings");
 
-    assert!(output.contains("import std.js.ArrayBuffer.\n\nimport type std.js.Number.{JsNumber}."));
+    assert!(output.contains("import std.js.ArrayBuffer.\nimport std.js.Number.{JsNumber}."));
     assert!(output.contains("pub byte_length_typechecks(receiver: ArrayBuffer): JsNumber ->"));
     assert!(output.contains(
         "pub slice_typechecks(receiver: ArrayBuffer, begin: JsNumber, end: JsNumber): ArrayBuffer ->"
@@ -455,9 +448,9 @@ pub(super) fn formatter_preserves_qualified_types_with_the_same_leaf_name() {
          pub second(value: host.second.Scope): host.second.Scope.",
     )
     .expect("format both scope types");
-    assert!(output.contains("import type host.first.{Scope}."));
+    assert!(output.contains("import host.first.{Scope}."));
     assert!(output.contains("pub second(value: host.second.Scope): host.second.Scope."));
-    assert!(!output.contains("import type host.second.{Scope}."));
+    assert!(!output.contains("import host.second.{Scope}."));
 }
 
 /// Verifies repeated fully-qualified value calls are promoted to imports.
@@ -844,4 +837,30 @@ pub struct Page[T=>{title:String}] {
 
     assert!(output.contains("pub struct Page[T => {title: String}] {"));
     assert!(output.contains("    model: T"));
+}
+
+#[test]
+pub(super) fn formatter_merges_type_and_constructor_selections() {
+    let output = format_source_module(
+        "module imports.\nimport std.core.Result.{Result}.\nimport std.core.Result.{Err, Ok}.\nimport std.core.Result.{Ok}.\npub main(): Int -> 1.\n",
+    ).expect("format unified imports");
+    let imports = output
+        .lines()
+        .filter(|line| line.starts_with("import "))
+        .collect::<Vec<_>>();
+    assert_eq!(imports, ["import std.core.Result.{Err, Ok, Result}."]);
+    assert_eq!(format_source_module(&output).unwrap(), output);
+}
+
+#[test]
+pub(super) fn formatter_deduplicates_shared_request_response_imports() {
+    let output = format_source_module(
+        "module imports.\nimport std.http.{Request, Response}.\nimport std.http.{Request, Response}.\npub main(): Int -> 1.\n",
+    ).expect("format unified imports");
+    assert_eq!(
+        output
+            .matches("import std.http.{Request, Response}.")
+            .count(),
+        1
+    );
 }

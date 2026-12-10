@@ -104,9 +104,8 @@
  */
 module std.css.properties.Display.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Block, Contents, Flex, Flow, FlowRoot, Grid, GridLanes, Inline, InlineBlock, InlineFlex, InlineGrid, InlineGridLanes, InlineTable, ListItem, Math, None, Ruby, RubyBase, RubyBaseContainer, RubyText, RubyTextContainer, RunIn, Table, TableCaption, TableCell, TableColumn, TableColumnGroup, TableFooterGroup, TableHeaderGroup, TableRow, TableRowGroup}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     display: Block | Inline | RunIn | Flow | FlowRoot | Table | Flex | Grid | Ruby | ListItem | TableRowGroup | TableHeaderGroup | TableFooterGroup | TableRow | TableCell | TableColumnGroup | TableColumn | TableCaption | RubyBase | RubyText | RubyBaseContainer | RubyTextContainer | Contents | None | InlineBlock | InlineTable | InlineFlex | InlineGrid | GridLanes | InlineGridLanes | Math | Inherit | Initial | Unset | Revert | RevertLayer,

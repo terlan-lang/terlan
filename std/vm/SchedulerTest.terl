@@ -3,9 +3,7 @@ module std.vm.SchedulerTest.
 import std.collections.List.
 import std.test.Test.{assert_equal}.
 import std.vm.Scheduler.
-
-import type std.collections.List.
-import type std.vm.Scheduler.{Node}.
+import std.vm.Scheduler.{Node}.
 
 pub active_nodes(): List[Node] ->
     [Scheduler.node("node-a", "active"), Scheduler.node("node-b", "active")].

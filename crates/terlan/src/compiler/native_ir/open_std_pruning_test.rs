@@ -412,9 +412,9 @@ module app.Web.
 
 import std.http.Router.
 import std.http.Response.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
-import type std.http.Router.Router.
+import std.http.Request.Request.
+import std.http.Response.Response.
+import std.http.Router.Router.
 
 pub home(_request: Request): Response -> Response.text("home").
 pub users(router: Router): Router -> Router.get(router, "/users", home).

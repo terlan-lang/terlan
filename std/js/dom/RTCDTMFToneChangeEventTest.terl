@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCDTMFToneChangeEventTest.
 
-import type std.js.Dom.RTCDTMFToneChangeEvent.
+import std.js.Dom.RTCDTMFToneChangeEvent.
 
 pub tone_typechecks(receiver: RTCDTMFToneChangeEvent): std.js.String.JsString ->
     receiver.tone().

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RegistrationOptionsTest.
 
-import type std.js.Dom.RegistrationOptions.
+import std.js.Dom.RegistrationOptions.
 
 pub scope_typechecks(receiver: RegistrationOptions): std.core.Option[std.js.String.JsString] ->
     receiver.scope().

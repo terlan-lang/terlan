@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ReportingObserverTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.ReportingObserver.
+import std.core.{Unit}.
+import std.js.Dom.ReportingObserver.
 
 pub disconnect_typechecks(receiver: ReportingObserver): Unit ->
     receiver.disconnect().

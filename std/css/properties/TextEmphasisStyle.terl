@@ -36,9 +36,8 @@
  */
 module std.css.properties.TextEmphasisStyle.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Circle, Dot, DoubleCircle, Filled, None, Open, Sesame, Triangle}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_emphasis_style: None | Filled | Open | Dot | Circle | DoubleCircle | Triangle | Sesame | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,13 +1,10 @@
 module std.http.SessionTest.
 
 import std.core.Option.{None, Some}.
-import std.core.{String, Unit}.
-import std.http.Response.
+import std.core.{Option, String, Unit}.
 import std.http.Session.{current, with_response}.
+import std.http.{Request, Response, Session}.
 import std.test.Test.{assert}.
-
-import type std.core.Option.
-import type std.http.{Request, Response, Session}.
 
 pub accepts_session(value: Session): Session ->
     value.

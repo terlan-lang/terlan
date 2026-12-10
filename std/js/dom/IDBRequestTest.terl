@@ -12,9 +12,9 @@
  */
 module std.js.Dom.IDBRequestTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, IDBRequest}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, IDBRequest}.
+import std.js.String.{JsString}.
 
 pub error_typechecks[T](receiver: IDBRequest[T]): Option[std.js.Dom.DOMException] ->
     receiver.error().

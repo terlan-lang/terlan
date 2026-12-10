@@ -72,9 +72,8 @@
  */
 module std.css.properties.Cursor.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Alias, AllScroll, Auto, Cell, ColResize, ContextMenu, Copy, Crosshair, Default, EResize, EwResize, Grab, Grabbing, Help, Move, NResize, NeResize, NeswResize, NoDrop, None, NotAllowed, NsResize, NwResize, NwseResize, Pointer, Progress, RowResize, SResize, SeResize, SwResize, TextKeyword, VerticalText, WResize, Wait, ZoomIn, ZoomOut}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     cursor: Auto | Default | None | ContextMenu | Help | Pointer | Progress | Wait | Cell | Crosshair | TextKeyword | VerticalText | Alias | Copy | Move | NoDrop | NotAllowed | Grab | Grabbing | EResize | NResize | NeResize | NwResize | SResize | SeResize | SwResize | WResize | EwResize | NsResize | NeswResize | NwseResize | ColResize | RowResize | AllScroll | ZoomIn | ZoomOut | Inherit | Initial | Unset | Revert | RevertLayer,

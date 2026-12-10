@@ -1015,7 +1015,7 @@ fn queried_generic_function_keeps_provider_types_and_the_record_return() {
     let source =
         std::fs::read_to_string(options.output.join(service["source"].as_str().unwrap())).unwrap();
     assert!(
-        source.contains("import type std.js.Record.{PropertyKeyed, RawValue}."),
+        source.contains("import std.js.Record.{PropertyKeyed, RawValue}."),
         "{source}"
     );
     assert!(
@@ -3982,7 +3982,7 @@ fn generic_method_retains_the_string_keyed_record_bound() {
         let source =
             std::fs::read_to_string(options.output.join(registry["source"].as_str().unwrap()))
                 .unwrap();
-        assert!(source.contains("import type std.js.Record.{StringKeyed}."));
+        assert!(source.contains("import std.js.Record.{StringKeyed}."));
         assert!(source.contains("[StringKeyed[T]]"));
         assert!(!registry["members"]
             .as_array()

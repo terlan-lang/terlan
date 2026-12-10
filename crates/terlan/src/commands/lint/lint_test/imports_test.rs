@@ -146,7 +146,7 @@ fn lint_reports_duplicate_selected_type_import_name() {
         r#"
 module sample.
 
-import type std.collections.{List, List}.
+import std.collections.{List, List}.
 
 pub value(): Int ->
     1.
@@ -295,7 +295,7 @@ fn lint_accepts_sorted_type_selected_import_names() {
         r#"
 module sample.
 
-import type std.collections.{List, Map}.
+import std.collections.{List, Map}.
 
 pub value(): Int ->
     1.
@@ -359,16 +359,16 @@ pub main(): Unit ->
     );
 }
 
-/// Verifies value and type selected imports remain separate groups.
+/// Selections from one provider share a single import group.
 #[test]
-fn lint_accepts_separate_value_and_type_selected_imports() {
+fn lint_groups_type_and_value_selected_imports() {
     let diagnostics = lint_source(
         Path::new("Sample.terl"),
         r#"
 module sample.
 
 import std.collections.Iterator.{next}.
-import type std.collections.Iterator.{Iterator}.
+import std.collections.Iterator.{Iterator}.
 
 pub value(): Int ->
     1.
@@ -378,7 +378,7 @@ pub value(): Int ->
     assert!(
         diagnostics
             .iter()
-            .all(|diagnostic| diagnostic.rule_id != "TL0605"),
-        "value and type selected imports are distinct groups: {diagnostics:?}"
+            .any(|diagnostic| diagnostic.rule_id == "TL0605"),
+        "all selections from one provider must be grouped: {diagnostics:?}"
     );
 }

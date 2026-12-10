@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLDListElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLDListElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLDListElement}.
+import std.js.String.{JsString}.
 
 pub compact_typechecks(receiver: HTMLDListElement): Bool ->
     receiver.compact().

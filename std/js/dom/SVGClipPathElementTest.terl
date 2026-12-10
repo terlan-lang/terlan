@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGClipPathElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGClipPathElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGClipPathElement}.
+import std.js.String.{JsString}.
 
 pub clip_path_units_typechecks(receiver: SVGClipPathElement): std.js.Dom.SVGAnimatedEnumeration ->
     receiver.clip_path_units().

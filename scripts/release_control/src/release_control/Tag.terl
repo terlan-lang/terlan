@@ -5,10 +5,8 @@ module release_control.Tag.
 
 import release_control.{Support, Version}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.io.File.
-
-import type std.core.Result.
 
 /**
  * Reads the version only from the workspace package table.

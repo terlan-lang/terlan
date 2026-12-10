@@ -12,8 +12,8 @@
  */
 module std.js.Dom.UnderlyingDefaultSourceTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.UnderlyingDefaultSource.
+import std.core.{Option, Unit}.
+import std.js.Dom.UnderlyingDefaultSource.
 
 pub cancel_typechecks[R](
     receiver: UnderlyingDefaultSource[R],

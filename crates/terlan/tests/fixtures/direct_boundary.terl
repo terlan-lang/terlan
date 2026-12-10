@@ -3,8 +3,7 @@ module direct_boundary.
 import std.collections.{Map, Set}.
 import std.core.Option.{None, Option, Some}.
 import std.vm.Process.
-
-import type std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.
+import std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.
 
 pub yield_capture(value: Int): Int ->
     Process.yield_now();

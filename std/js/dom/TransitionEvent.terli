@@ -12,7 +12,7 @@
  */
 module std.js.Dom.TransitionEvent.
 
-import type std.js.String.{JsString}.
+import std.js.String.{JsString}.
 
 /**
  * The **`TransitionEvent`** interface represents events providing information related to transitions.

@@ -5,7 +5,6 @@ import self_host.BackendAbiSyntax.{BackendAbiModule}.
 import self_host.ConcreteSyntaxTree.{ConcreteSyntaxDocument}.
 import self_host.ProjectedBodySyntax.{ProjectedBodies}.
 import self_host.ProjectedSignatureSyntax.{ProjectedSignatureDocument}.
-
 import std.collections.List.
 import std.core.String.
 

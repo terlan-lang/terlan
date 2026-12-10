@@ -12,9 +12,9 @@
  */
 module std.js.Dom.CSSAnimationTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{CSSAnimation, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{CSSAnimation, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 pub animation_name_typechecks(receiver: CSSAnimation): JsString ->
     receiver.animation_name().

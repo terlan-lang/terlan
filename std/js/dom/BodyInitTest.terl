@@ -12,4 +12,4 @@
  */
 module std.js.Dom.BodyInitTest.
 
-import type std.js.Dom.BodyInit.
+import std.js.Dom.BodyInit.

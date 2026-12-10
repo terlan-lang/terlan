@@ -4,7 +4,6 @@ module self_host.ShapeSyntax.
 import self_host.ExpressionSyntax.{ExpressionParse}.
 import self_host.PatternSyntax.{PatternParse}.
 import self_host.Syntax.{SyntaxSpan}.
-
 import std.collections.List.
 import std.core.String.
 

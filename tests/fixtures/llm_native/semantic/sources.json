@@ -6,7 +6,7 @@
   },
   {
     "path": "main.terl",
-    "contents": "module main.\nimport type library.{Item}.\npub echo(input: Item): Item -> let local = input; case true { true -> local; false -> input }.\n",
+    "contents": "module main.\nimport library.{Item}.\npub echo(input: Item): Item -> let local = input; case true { true -> local; false -> input }.\n",
     "document_version": 7
   }
 ]

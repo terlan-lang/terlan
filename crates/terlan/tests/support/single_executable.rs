@@ -21,7 +21,7 @@ pub main(): Unit -> Console.println(case Arguments.get(0) {
 
 const SERVICE: &str = r#"module app.Web.
 import std.http.{Request, Response, Router}.
-import type std.http.{Request, Response, Router}.
+import std.http.{Request, Response, Router}.
 pub health(_request: Request): Response -> Response.text("single executable service", 200).
 pub router(): Router -> Router().get("/health", health).
 "#;

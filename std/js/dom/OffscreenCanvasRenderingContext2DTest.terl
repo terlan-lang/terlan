@@ -12,7 +12,7 @@
  */
 module std.js.Dom.OffscreenCanvasRenderingContext2DTest.
 
-import type std.js.Dom.OffscreenCanvasRenderingContext2D.
+import std.js.Dom.OffscreenCanvasRenderingContext2D.
 
 pub canvas_typechecks(receiver: OffscreenCanvasRenderingContext2D): std.js.Dom.OffscreenCanvas ->
     receiver.canvas().

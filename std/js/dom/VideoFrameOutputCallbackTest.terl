@@ -12,4 +12,4 @@
  */
 module std.js.Dom.VideoFrameOutputCallbackTest.
 
-import type std.js.Dom.VideoFrameOutputCallback.
+import std.js.Dom.VideoFrameOutputCallback.

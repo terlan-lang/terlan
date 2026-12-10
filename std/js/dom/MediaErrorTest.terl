@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaErrorTest.
 
-import type std.js.Dom.MediaError.
+import std.js.Dom.MediaError.
 
 pub code_typechecks(receiver: MediaError): std.js.Number.JsNumber ->
     receiver.code().

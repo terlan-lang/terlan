@@ -12,9 +12,9 @@
  */
 module std.js.Dom.WEBGL_draw_buffers.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{GLenum}.
-import type std.js.{Array}.
+import std.core.{Unit}.
+import std.js.Dom.{GLenum}.
+import std.js.{Array}.
 
 /**
  * The **`WEBGL_draw_buffers`** extension is part of the WebGL API and enables a fragment shader to write to several textures, which is useful for deferred shading, for example.

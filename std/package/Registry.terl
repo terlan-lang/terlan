@@ -8,7 +8,7 @@
  */
 module std.package.Registry.
 
-import type std.core.{Error, Result}.
+import std.core.{Error, Result}.
 
 /**
  * Registry-owned fields needed to begin one durable publication attempt.

@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFETurbulenceElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedNumber, SVGFETurbulenceElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedNumber, SVGFETurbulenceElement}.
+import std.js.String.{JsString}.
 
 pub base_frequency_x_typechecks(receiver: SVGFETurbulenceElement): SVGAnimatedNumber ->
     receiver.base_frequency_x().

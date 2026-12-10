@@ -12,8 +12,8 @@
  */
 module std.js.ImportCallOptionsTest.
 
-import type std.core.{Option}.
-import type std.js.ImportCallOptions.
+import std.core.{Option}.
+import std.js.ImportCallOptions.
 
 pub assert_typechecks(receiver: ImportCallOptions): Option[std.js.ImportAssertions] ->
     receiver.assert().

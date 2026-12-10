@@ -29,9 +29,8 @@
  */
 module std.css.properties.OverflowWrap.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Anywhere, BreakWord, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     overflow_wrap: Normal | BreakWord | Anywhere | Inherit | Initial | Unset | Revert | RevertLayer,

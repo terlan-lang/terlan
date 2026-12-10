@@ -12,7 +12,7 @@
  */
 module std.js.Dom.XMLHttpRequestEventTargetEventMap.
 
-import type std.js.Dom.{ProgressEvent, XMLHttpRequestEventTarget}.
+import std.js.Dom.{ProgressEvent, XMLHttpRequestEventTarget}.
 
 pub opaque type XMLHttpRequestEventTargetEventMap.
 

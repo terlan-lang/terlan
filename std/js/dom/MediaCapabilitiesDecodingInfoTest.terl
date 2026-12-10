@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaCapabilitiesDecodingInfoTest.
 
-import type std.js.Dom.MediaCapabilitiesDecodingInfo.
+import std.js.Dom.MediaCapabilitiesDecodingInfo.
 
 pub key_system_access_typechecks(
     receiver: MediaCapabilitiesDecodingInfo,

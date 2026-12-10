@@ -611,7 +611,7 @@ pub(crate) fn type_check_syntax_module_output_with_database_schema(
         database_schema,
     ));
     diagnostics.extend(interface_contract::check_interface_annotations(
-        module, resolved,
+        &prepared, resolved,
     ));
     timings.mark("prepared-module");
     diagnostics

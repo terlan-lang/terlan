@@ -12,8 +12,8 @@
  */
 module std.js.Dom.AudioDecoderSupportTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.AudioDecoderSupport.
+import std.core.{Option}.
+import std.js.Dom.AudioDecoderSupport.
 
 pub config_typechecks(receiver: AudioDecoderSupport): Option[std.js.Dom.AudioDecoderConfig] ->
     receiver.config().

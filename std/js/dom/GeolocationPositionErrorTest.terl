@@ -12,7 +12,7 @@
  */
 module std.js.Dom.GeolocationPositionErrorTest.
 
-import type std.js.Dom.GeolocationPositionError.
+import std.js.Dom.GeolocationPositionError.
 
 pub code_typechecks(receiver: GeolocationPositionError): std.js.Number.JsNumber ->
     receiver.code().

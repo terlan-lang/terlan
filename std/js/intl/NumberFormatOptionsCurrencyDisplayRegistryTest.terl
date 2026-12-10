@@ -12,4 +12,4 @@
  */
 module std.js.Intl.NumberFormatOptionsCurrencyDisplayRegistryTest.
 
-import type std.js.Intl.NumberFormatOptionsCurrencyDisplayRegistry.
+import std.js.Intl.NumberFormatOptionsCurrencyDisplayRegistry.

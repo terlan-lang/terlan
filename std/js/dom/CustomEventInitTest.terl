@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CustomEventInitTest.
 
-import type std.js.Dom.CustomEventInit.
+import std.js.Dom.CustomEventInit.
 
 pub detail_typechecks[T](receiver: CustomEventInit[T]): std.core.Option[T] ->
     receiver.detail().

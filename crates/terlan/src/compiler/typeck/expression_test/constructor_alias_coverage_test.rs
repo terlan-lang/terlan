@@ -32,8 +32,8 @@ fn check(body: &str) -> Vec<Diagnostic> {
         "module fixture.Consumer.\n\
          import fixture.First.{{Accepted, Rejected as FirstFailure}}.\n\
          import fixture.Second.{{Completed, Rejected as SecondFailure}}.\n\
-         import type fixture.First.{{Outcome as FirstOutcome}}.\n\
-         import type fixture.Second.{{Outcome as SecondOutcome}}.\n{body}\n"
+         import fixture.First.{{Outcome as FirstOutcome}}.\n\
+         import fixture.Second.{{Outcome as SecondOutcome}}.\n{body}\n"
     );
     let syntax = crate::terlan_syntax::parse_module_as_syntax_output(&source).expect("consumer");
     let resolved = resolve_syntax_module_output_with_interfaces(&syntax, &interfaces()).module;
@@ -131,7 +131,7 @@ pub constructor SessionClosed {
     let consumer = crate::terlan_syntax::parse_module_as_syntax_output(
         r#"module fixture.SessionConsumer.
 import fixture.SessionEvents.{PriceObserved, SessionClosed}.
-import type fixture.SessionEvents.{Event}.
+import fixture.SessionEvents.{Event}.
 pub inspect(event: Event): Int -> case event {
     PriceObserved(price) -> price;
     SessionClosed() -> 0

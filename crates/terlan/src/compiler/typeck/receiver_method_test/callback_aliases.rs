@@ -36,7 +36,7 @@ fn imported_factory_preserves_renamed_callback_types() {
     let modules = [
         "module app.Values. pub struct Payload { value: Int }.",
         r#"module app.Factory.
-import type app.Values.{Payload as Value}.
+import app.Values.{Payload as Value}.
 pub make(): (Value) -> Value -> (value: Value) -> value.
 "#,
     ];
@@ -55,7 +55,7 @@ pub make(): (Value) -> Value -> (value: Value) -> value.
     let syntax = parse_module_as_syntax_output(
         r#"module app.Consumer.
 import app.Factory.{make}.
-import type app.Values.Payload.
+import app.Values.Payload.
 pub struct Receiver { value: Int }.
 pub (receiver: Receiver) select(callback: (Payload) -> Payload): Receiver -> receiver.
 pub check(): Receiver -> let callback = make(); Receiver(value = 0).select(callback).
@@ -86,7 +86,7 @@ fn receiver_callback_aliases_qualify_imported_types_before_matching() {
             let source = format!(
                 r#"
 module app.Receiver.
-import type app.Values.Payload.
+import app.Values.Payload.
 pub struct Receiver {{ value: Int }}.
 {alias}
 pub (receiver: Receiver) select(callback: Callback): Callback -> callback.

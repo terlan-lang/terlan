@@ -3,7 +3,7 @@
  */
 module self_host.SelfHostBackendCompile.
 
-import self_host.SelfHostIrSyntax.{IrDiagnostic}.
+import self_host.SelfHostIrSyntax.{BackendEnvelope, IrDiagnostic, IrModule}.
 import self_host.SelfHostSemanticIrSyntax.{BackendCompilation, IrLoweringDiagnostic, SemanticModulePlan}.
 import self_host.{ProjectedMutableReceiverIr, SelfHostBackendEnvelope, SelfHostContinuationOrdinals, SelfHostCoreOptimize, SelfHostIrJson, SelfHostIrSyntax, SelfHostIrValidation, SelfHostSemanticIrLowering, SelfHostSemanticIrSyntax, SelfHostSsaValidation}.
 import std.collections.List.

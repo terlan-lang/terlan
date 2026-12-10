@@ -35,9 +35,8 @@
  */
 module std.css.properties.FlexFlow.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Balance, Column, ColumnReverse, Nowrap, Row, RowReverse, Wrap, WrapReverse}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub type FlexDirectionPart = Row | RowReverse | Column | ColumnReverse.
 

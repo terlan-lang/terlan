@@ -12,9 +12,9 @@
  */
 module std.js.Dom.CSSTransitionTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{CSSTransition, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{CSSTransition, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 pub transition_property_typechecks(receiver: CSSTransition): JsString ->
     receiver.transition_property().

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AuthenticatorAssertionResponse.
 
-import type std.js.{ArrayBuffer}.
+import std.js.{ArrayBuffer}.
 
 /**
  * The **`AuthenticatorAssertionResponse`** interface of the Web Authentication API contains a digital signature from the private key of a particular WebAuthn credential.

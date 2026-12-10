@@ -47,7 +47,7 @@ pub(super) fn format_const_function_decl(function: &ConstFunctionDecl) -> String
 
 pub(super) fn declarations_need_blank_line(previous: &Decl, current: &Decl) -> bool {
     match (previous, current) {
-        (Decl::Import(left), Decl::Import(right)) => left.is_type != right.is_type,
+        (Decl::Import(_), Decl::Import(_)) => false,
         _ => true,
     }
 }

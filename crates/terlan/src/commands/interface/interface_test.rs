@@ -304,7 +304,7 @@ fn interface_retains_included_public_fields_and_private_visibility() {
         syntax_module_output_to_interface(&parent),
     )]);
     let child = parse_module_as_syntax_output(
-        "module package.Parser. import type base.Errors.Error. pub struct ParseError includes Error { offset: Int, #source: String }.",
+        "module package.Parser. import base.Errors.Error. pub struct ParseError includes Error { offset: Int, #source: String }.",
     ).unwrap();
     let interface = expanded_interface(&child, &interfaces).unwrap();
     let fields = &interface.struct_fields["ParseError"];

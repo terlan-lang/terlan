@@ -12,8 +12,6 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 
-import type std.data.Json.
-
 render(value: Json): String ->
     case Json.stringify_pretty(value) {
         Ok(text) -> text;

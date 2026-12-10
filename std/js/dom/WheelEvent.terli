@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WheelEvent.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`WheelEvent`** interface represents events that occur due to the user moving a mouse wheel or similar input device.

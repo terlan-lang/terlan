@@ -5,14 +5,11 @@ module semantic.McpService.
 
 import semantic.CompilerBridge.{Failure}.
 import semantic.{Catalog, CursorStore, JsonRules, Query, QueryRequest, SnapshotStore}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.File.
 import std.mcp.Protocol.
-
-import type std.core.Result.
-import type std.data.Json.
 
 pub struct Context {
     store: String,

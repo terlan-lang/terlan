@@ -12,7 +12,7 @@
  */
 module std.js.Dom.NavigationHistoryEntryEventMapTest.
 
-import type std.js.Dom.NavigationHistoryEntryEventMap.
+import std.js.Dom.NavigationHistoryEntryEventMap.
 
 pub dispose_typechecks(receiver: NavigationHistoryEntryEventMap): std.js.Dom.Event ->
     receiver.dispose().

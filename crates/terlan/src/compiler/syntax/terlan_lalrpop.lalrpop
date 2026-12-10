@@ -390,7 +390,6 @@ GeneratedImportDeclaration: LalrpopSyntaxNode = {
 };
 
 GeneratedImportBody: () = {
-    "type" GeneratedModuleSelector <("as" NameToken)?>,
     GeneratedModuleSelector <("as" NameToken)?>,
     <GeneratedAssetKind> "string" "as" NameToken,
 };

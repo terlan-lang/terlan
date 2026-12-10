@@ -26,9 +26,8 @@
  */
 module std.css.properties.BreakInside.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Avoid, AvoidColumn, AvoidPage, AvoidRegion}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     break_inside: Auto | Avoid | AvoidPage | AvoidColumn | AvoidRegion | Inherit | Initial | Unset | Revert | RevertLayer,

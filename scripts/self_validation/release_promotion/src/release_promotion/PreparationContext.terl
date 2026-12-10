@@ -4,12 +4,10 @@
 module release_promotion.PreparationContext.
 
 import release_promotion.{OwnerTools, PreparationEnvironment}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.String.{contains, split, starts_with}.
 import std.system.Platform.{current}.
-
-import type std.core.Result.
-import type std.system.Process.EnvironmentEntry.
+import std.system.Process.EnvironmentEntry.
 
 /**
  * Immutable source and runtime-tool evidence shared within one graph invocation.

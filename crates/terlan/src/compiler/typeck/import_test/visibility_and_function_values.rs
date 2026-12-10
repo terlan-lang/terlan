@@ -44,7 +44,7 @@ pub struct Point {\n\
         "\
 module raw_imported_struct_construction_boundary.\n\
 \n\
-import type provider.Point.\n\
+import provider.Point.\n\
 \n\
 pub make(): Dynamic ->\n\
     Point { x: 1 }.\n",
@@ -96,7 +96,7 @@ pub struct User {\n\
         "\
 module private_import_boundary.\n\
 \n\
-import type provider.User.\n\
+import provider.User.\n\
 \n\
 pub email(user: User): String ->\n\
     user.#email.\n",
@@ -146,7 +146,7 @@ pub struct User {\n\
         "\
 module private_import_update_boundary.\n\
 \n\
-import type provider.User.\n\
+import provider.User.\n\
 \n\
 pub update(user: User): User ->\n\
     user#User { #email: \"next@example.com\" }.\n",
@@ -196,7 +196,7 @@ pub struct User {\n\
         "\
 module private_import_pattern_boundary.\n\
 \n\
-import type provider.User.\n\
+import provider.User.\n\
 \n\
 pub read(user: User): String ->\n\
     case user {\n\
@@ -250,7 +250,7 @@ pub struct User {\n\
         "\
 module public_import_boundary.\n\
 \n\
-import type provider.User.\n\
+import provider.User.\n\
 \n\
 pub name(user: User): String ->\n\
     user.name.\n",

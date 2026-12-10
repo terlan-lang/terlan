@@ -12,8 +12,8 @@
  */
 module std.js.Dom.SpeechSynthesisVoiceTest.
 
-import type std.js.Dom.SpeechSynthesisVoice.
-import type std.js.String.{JsString}.
+import std.js.Dom.SpeechSynthesisVoice.
+import std.js.String.{JsString}.
 
 pub default_typechecks(receiver: SpeechSynthesisVoice): Bool ->
     receiver.default().

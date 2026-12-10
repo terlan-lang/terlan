@@ -12,7 +12,7 @@
  */
 module std.js.Dom.GetComposedRangesOptionsTest.
 
-import type std.js.Dom.GetComposedRangesOptions.
+import std.js.Dom.GetComposedRangesOptions.
 
 pub shadow_roots_typechecks(
     receiver: GetComposedRangesOptions,

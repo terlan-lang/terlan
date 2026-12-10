@@ -12,4 +12,4 @@
  */
 module std.js.Dom.UnderlyingSinkStartCallbackTest.
 
-import type std.js.Dom.UnderlyingSinkStartCallback.
+import std.js.Dom.UnderlyingSinkStartCallback.

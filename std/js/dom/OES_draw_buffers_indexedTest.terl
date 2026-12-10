@@ -12,8 +12,8 @@
  */
 module std.js.Dom.OES_draw_buffers_indexedTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{GLboolean, GLenum, GLuint, OES_draw_buffers_indexed}.
+import std.core.{Unit}.
+import std.js.Dom.{GLboolean, GLenum, GLuint, OES_draw_buffers_indexed}.
 
 pub blend_equation_separatei_oes_typechecks(
     receiver: OES_draw_buffers_indexed,

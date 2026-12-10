@@ -46,9 +46,8 @@
  */
 module std.css.properties.AlignmentBaseline.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Alphabetic, Baseline, Central, Hanging, Ideographic, Mathematical, Middle, TextBottom, TextTop}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     alignment_baseline: Baseline | TextBottom | Alphabetic | Ideographic | Middle | Central | Mathematical | Hanging | TextTop | Inherit | Initial | Unset | Revert | RevertLayer,

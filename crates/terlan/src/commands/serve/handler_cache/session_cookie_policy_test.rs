@@ -19,7 +19,7 @@ fn session_cookie_policy_omits_empty_replays_pending_and_serializes_expiration()
         r#"module app.SessionCookies.
 import std.http.Session.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub handle(session: Session): Response ->
     Session.with_response(
         Response.text("session", 209).with_header("X-Before", "kept")

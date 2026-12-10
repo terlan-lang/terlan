@@ -48,7 +48,7 @@ route order:
 import std.collections.Map.
 import std.core.Option.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 
 pub show(
     {:request, _method, _path, params, _body, _query, _query_pairs, _headers, _cookies}: {Atom["request"], String, String, Map[String, String], String, String, Map[String, String], Map[String, String], Map[String, String]},

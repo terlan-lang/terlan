@@ -20,7 +20,6 @@ pub(super) struct ImportResolutionTables<'a> {
 pub(crate) fn resolve_syntax_import(
     module_name: &str,
     items: &[SyntaxImportItem],
-    is_type: bool,
     interfaces: &HashMap<String, ModuleInterface>,
     tables: &mut ImportResolutionTables<'_>,
 ) {
@@ -28,11 +27,7 @@ pub(crate) fn resolve_syntax_import(
     for item in items {
         if item.name == "*" {
             match iface {
-                Some(iface) => resolve_wildcard_import(module_name, item, is_type, iface, tables),
-                None if is_type => tables.diagnostics.push(Diagnostic {
-                    span: item.span.into(),
-                    message: format!("cannot find interface for module {module_name}"),
-                }),
+                Some(iface) => resolve_wildcard_import(module_name, item, iface, tables),
                 None => {}
             }
             continue;
@@ -79,18 +74,7 @@ pub(crate) fn resolve_syntax_import(
                     continue;
                 }
 
-                if is_type {
-                    if !has_public_type && !has_public_trait {
-                        tables.diagnostics.push(Diagnostic {
-                            span: item.span.into(),
-                            message: format!(
-                                "cannot find type {module_name}.{} in interface",
-                                item.name
-                            ),
-                        });
-                        continue;
-                    }
-                } else if !has_public_type
+                if !has_public_type
                     && !has_public_constructor
                     && !has_public_trait
                     && !has_public_constant
@@ -98,7 +82,7 @@ pub(crate) fn resolve_syntax_import(
                     continue;
                 }
 
-                if !is_type && has_public_constant {
+                if has_public_constant {
                     if !is_screaming_snake_case(&local_name) {
                         tables.diagnostics.push(Diagnostic {
                             span: item.span.into(),
@@ -159,7 +143,7 @@ pub(crate) fn resolve_syntax_import(
                     }
                 }
 
-                if !is_type && has_public_constructor && !has_public_type && !has_public_trait {
+                if has_public_constructor && !has_public_type && !has_public_trait {
                     let imported = ImportedItem {
                         local_name,
                         source_module: module_name.to_string(),
@@ -175,14 +159,7 @@ pub(crate) fn resolve_syntax_import(
                     }
                 }
             }
-            None => {
-                if is_type {
-                    tables.diagnostics.push(Diagnostic {
-                        span: item.span.into(),
-                        message: format!("cannot find interface for module {module_name}"),
-                    });
-                }
-            }
+            None => {}
         }
     }
 }
@@ -203,7 +180,6 @@ fn is_screaming_snake_case(name: &str) -> bool {
 /// Inputs:
 /// - `module_name`: provider module named by the import declaration.
 /// - `item`: wildcard import item used only for source span diagnostics.
-/// - `is_type`: whether the import was written as a type-only import.
 /// - `iface`: provider interface to expand.
 /// - Mutable import tables and diagnostics sink.
 ///
@@ -217,7 +193,6 @@ fn is_screaming_snake_case(name: &str) -> bool {
 fn resolve_wildcard_import(
     module_name: &str,
     item: &SyntaxImportItem,
-    is_type: bool,
     iface: &ModuleInterface,
     tables: &mut ImportResolutionTables<'_>,
 ) {
@@ -250,10 +225,6 @@ fn resolve_wildcard_import(
         if let Err(diagnostic) = insert_imported_trait(imported, item.span.into(), tables.traits) {
             tables.diagnostics.push(diagnostic);
         }
-    }
-
-    if is_type {
-        return;
     }
 
     for name in iface.constants.keys() {
@@ -313,7 +284,7 @@ fn type_names_contains(iface: &ModuleInterface, name: &str) -> bool {
 /// - `None` when the import should use the ordinary selected-import path.
 ///
 /// Transformation:
-/// - Reinterprets `import std.core.Task.` and `import type std.core.Task.` as
+/// - Reinterprets `import std.core.Task.` and `import std.core.Task.` as
 ///   the default type export `std.core.Task.Task` only when the module and type
 ///   names exactly match. Aliases such as
 ///   `import std.core.Task as AsyncTask.` preserve the requested local alias

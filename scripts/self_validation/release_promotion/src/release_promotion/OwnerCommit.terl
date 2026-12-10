@@ -4,18 +4,14 @@
  */
 module release_promotion.OwnerCommit.
 
+import release_promotion.OwnerNative.Snapshot.
 import release_promotion.{CandidateFiles, OwnerDirectory, OwnerNative, OwnerStorage}.
-import std.collections.List.{concat}.
+import std.collections.List.{List, concat}.
 import std.core.Option.{Some}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
 import std.io.File.{NotFound}.
 import std.io.{Directory, File, Path}.
-
-import type release_promotion.OwnerNative.Snapshot.
-import type std.collections.List.
-import type std.core.Result.
-import type std.data.Json.
 
 /**
  * Paths come from the validated producer declaration, never from its ledger.

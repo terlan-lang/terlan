@@ -21,9 +21,8 @@
  */
 module std.css.properties.MathStyle.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Compact, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     math_style: Normal | Compact | Inherit | Initial | Unset | Revert | RevertLayer,

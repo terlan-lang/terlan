@@ -502,7 +502,7 @@ impl not Compare[SecretKey].
         text: "\
 module consumer.
 
-import type provider.{SecretKey}.
+import provider.{SecretKey}.
 
 pub expose(value: SecretKey): SecretKey -> value.
 "

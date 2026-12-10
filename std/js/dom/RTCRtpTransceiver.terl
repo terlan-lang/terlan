@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCRtpTransceiver.
 
-import type std.core.{Unit}.
+import std.core.{Unit}.
 
 /**
  * The WebRTC interface **`RTCRtpTransceiver`** describes a permanent pairing of an RTCRtpSender and an RTCRtpReceiver, along with some shared state.

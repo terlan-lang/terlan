@@ -30,9 +30,8 @@
  */
 module std.css.properties.Hyphens.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Manual, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     hyphens: None | Manual | Auto | Inherit | Initial | Unset | Revert | RevertLayer,

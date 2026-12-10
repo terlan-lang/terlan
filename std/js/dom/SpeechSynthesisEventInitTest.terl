@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SpeechSynthesisEventInitTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.SpeechSynthesisEventInit.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.SpeechSynthesisEventInit.
+import std.js.Number.{JsNumber}.
 
 pub char_index_typechecks(receiver: SpeechSynthesisEventInit): Option[JsNumber] ->
     receiver.char_index().

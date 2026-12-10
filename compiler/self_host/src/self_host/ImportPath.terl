@@ -1,0 +1,26 @@
+/**
+ * Module paths are dot-separated identifiers.
+ */
+module self_host.ImportPath.
+
+import std.core.{Bool, Int, String}.
+
+@pure
+identifier_start(byte: Int): Bool ->
+    byte >= 65 and byte <= 90 or byte >= 97 and byte <= 122 or byte == 95.
+
+@pure
+path_at(source: String, index: Int, segment_start: Bool): Bool ->
+    if {
+        index == source.byte_size() -> not segment_start;
+        _ -> let byte = source.utf8_byte_at(index);
+        if {
+            byte == 46 -> not segment_start and path_at(source, index + 1, true);
+            identifier_start(byte) or not segment_start and byte >= 48 and byte <= 57 -> path_at(source, index + 1, false);
+            _ -> false
+        }
+    }.
+
+@pure
+pub valid(source: String): Bool ->
+    path_at(source, 0, true).

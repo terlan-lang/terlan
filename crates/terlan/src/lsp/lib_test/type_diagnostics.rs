@@ -200,7 +200,7 @@ pub struct ExternalUser {
     .await?;
 
     let open_payload = format!(
-        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{}","languageId":"terlan","version":1,"text":"module imported_field_definitions.\n\nimport type provider.{{ExternalUser}}.\n\npub user_name(user: ExternalUser): String ->\n  user.name.\n"}}}}}}"#,
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{}","languageId":"terlan","version":1,"text":"module imported_field_definitions.\n\nimport provider.{{ExternalUser}}.\n\npub user_name(user: ExternalUser): String ->\n  user.name.\n"}}}}}}"#,
         uri.as_str()
     );
     write_lsp_message(&mut client_to_server, &open_payload).await?;

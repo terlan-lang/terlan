@@ -12,4 +12,4 @@
  */
 module std.js.Dom.CSSUnparsedSegmentTest.
 
-import type std.js.Dom.CSSUnparsedSegment.
+import std.js.Dom.CSSUnparsedSegment.

@@ -102,8 +102,8 @@ pub (outline_width: OutlineWidthPart) compose(outline_style: OutlineStylePart, o
 
 /// Checks the outline length range. Returns Some when amount >= 0; otherwise returns None.
 
-pub length(value: std.css.Values.Length): Option[Checked].
+pub length(value: std.css.Values.Length): std.core.Option[Checked].
 
 /// Checks the outline length range. Returns Some when amount >= 0; otherwise returns None.
 
-pub outline_width_length(value: std.css.Values.Length): Option[CheckedOutlineWidth].
+pub outline_width_length(value: std.css.Values.Length): std.core.Option[CheckedOutlineWidth].

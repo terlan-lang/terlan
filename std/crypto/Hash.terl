@@ -8,8 +8,8 @@
  */
 module std.crypto.Hash.
 
-import type std.core.Result.
-import type std.io.File.FileError.
+import std.core.Result.
+import std.io.File.FileError.
 
 /**
  * One regular file and the portable label incorporated into an artifact digest.

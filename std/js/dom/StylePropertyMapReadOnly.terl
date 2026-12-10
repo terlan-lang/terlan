@@ -12,8 +12,8 @@
  */
 module std.js.Dom.StylePropertyMapReadOnly.
 
-import type std.js.Dom.{CSSStyleValue}.
-import type std.js.String.{JsString}.
+import std.js.Dom.{CSSStyleValue}.
+import std.js.String.{JsString}.
 
 /**
  * The **`StylePropertyMapReadOnly`** interface of the CSS Typed Object Model API provides a read-only representation of a CSS declaration block that is an alternative to CSSStyleDeclaration.

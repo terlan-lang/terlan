@@ -19,8 +19,6 @@ import std.core.String.
 import std.core.String.{append, byte_size, starts_with, utf8_byte_at, utf8_slice}.
 import std.io.Console.println.
 
-import type std.collections.Map.
-
 struct IndexedCallableOutput {
     values: List[CallableDeclaration],
     by_name: Map[String, List[CallableDeclaration]],
@@ -1104,7 +1102,6 @@ interface_imports_at(
         [imported | rest] ->
             let included =
                 if {
-                    imported.is_type -> output;
                     imported.module_name == module_name -> imported_interface_symbols_at(
                         imported,
                         module_name,

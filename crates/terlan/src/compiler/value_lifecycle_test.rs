@@ -193,10 +193,10 @@ fn const_generic_import_bindings_preserve_provider_arity_and_aliases() {
             ),
         ]);
         for (imports, result, call, valid) in [
-            ("import type std.vm.Process.{Entry}.\nimport std.vm.Process.{entry}.", "Entry[Int]", "entry[Int](7)", true),
-            ("import type std.vm.Process.{Entry as WorkerEntry}.\nimport std.vm.Process.{entry as worker_entry}.", "WorkerEntry[Int]", "worker_entry[Int](7)", true),
-            ("import type std.vm.Process.{Entry}.\nimport std.vm.Process.{entry}.", "Entry[Int, Bool]", "entry[Int](7)", false),
-            ("import type fixture.Other.{Entry as PlainEntry}.\nimport fixture.Other.{entry}.", "PlainEntry[Int]", "entry(7)", false),
+            ("import std.vm.Process.{Entry}.\nimport std.vm.Process.{entry}.", "Entry[Int]", "entry[Int](7)", true),
+            ("import std.vm.Process.{Entry as WorkerEntry}.\nimport std.vm.Process.{entry as worker_entry}.", "WorkerEntry[Int]", "worker_entry[Int](7)", true),
+            ("import std.vm.Process.{Entry}.\nimport std.vm.Process.{entry}.", "Entry[Int, Bool]", "entry[Int](7)", false),
+            ("import fixture.Other.{Entry as PlainEntry}.\nimport fixture.Other.{entry}.", "PlainEntry[Int]", "entry(7)", false),
         ] {
             let mut module = parse_module_as_syntax_output(&format!(
                 "module fixture.Client.\n{imports}\npub value(): {result} -> {call}.\n"

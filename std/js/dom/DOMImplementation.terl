@@ -12,9 +12,9 @@
  */
 module std.js.Dom.DOMImplementation.
 
-import type std.core.{Option}.
-import type std.js.Dom.{DocumentType}.
-import type std.js.String.{JsString}.
+import std.core.{Option}.
+import std.js.Dom.{DocumentType}.
+import std.js.String.{JsString}.
 
 /**
  * The **`DOMImplementation`** interface represents an object providing methods which are not dependent on any particular document.

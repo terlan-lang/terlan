@@ -12,4 +12,4 @@
  */
 module std.js.Dom.RTCAnswerOptionsTest.
 
-import type std.js.Dom.RTCAnswerOptions.
+import std.js.Dom.RTCAnswerOptions.

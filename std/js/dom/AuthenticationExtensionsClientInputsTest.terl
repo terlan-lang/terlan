@@ -12,9 +12,9 @@
  */
 module std.js.Dom.AuthenticationExtensionsClientInputsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.AuthenticationExtensionsClientInputs.
-import type std.js.String.{JsString}.
+import std.core.{Option}.
+import std.js.Dom.AuthenticationExtensionsClientInputs.
+import std.js.String.{JsString}.
 
 pub appid_typechecks(receiver: AuthenticationExtensionsClientInputs): Option[JsString] ->
     receiver.appid().

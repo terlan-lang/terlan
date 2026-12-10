@@ -241,8 +241,8 @@ import std.core.Option.{Some}.
 import std.http.{Response, Router}.
 import std.http.WebSocket.{endpoint}.
 import std.http.Router.{Continue, Respond}.
-import type std.http.{Request, Response, Router}.
-import type std.http.Router.MiddlewareResult.
+import std.http.{Request, Response, Router}.
+import std.http.Router.MiddlewareResult.
 
 pub route(): String -> "/ws".
 
@@ -328,7 +328,7 @@ pub router(): Router ->
         r#"module app.WebSocket.
 
 import std.http.{Response, Router}.
-import type std.http.{Request, Response, Router}.
+import std.http.{Request, Response, Router}.
 
 pub route(): String -> "/ws".
 

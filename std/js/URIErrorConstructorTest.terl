@@ -12,7 +12,7 @@
  */
 module std.js.URIErrorConstructorTest.
 
-import type std.js.URIErrorConstructor.
+import std.js.URIErrorConstructor.
 
 pub prototype_typechecks(receiver: URIErrorConstructor): std.js.URIError ->
     receiver.prototype().

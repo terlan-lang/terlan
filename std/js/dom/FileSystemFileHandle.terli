@@ -12,7 +12,7 @@
  */
 module std.js.Dom.FileSystemFileHandle.
 
-import type std.js.{Promise}.
+import std.js.{Promise}.
 
 /**
  * The **`FileSystemFileHandle`** interface of the File System API represents a handle to a file system entry.

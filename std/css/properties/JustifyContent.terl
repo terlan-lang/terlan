@@ -65,9 +65,8 @@
  */
 module std.css.properties.JustifyContent.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Center, End, FlexEnd, FlexStart, Left, Normal, Right, SpaceAround, SpaceBetween, SpaceEvenly, Start, Stretch}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     justify_content: Normal | SpaceBetween | SpaceAround | SpaceEvenly | Stretch | Center | Start | End | FlexStart | FlexEnd | Left | Right | Inherit | Initial | Unset | Revert | RevertLayer,

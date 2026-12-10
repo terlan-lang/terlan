@@ -12,7 +12,7 @@
  */
 module std.js.Dom.HTMLMediaElementEventMapTest.
 
-import type std.js.Dom.HTMLMediaElementEventMap.
+import std.js.Dom.HTMLMediaElementEventMap.
 
 pub encrypted_typechecks(receiver: HTMLMediaElementEventMap): std.js.Dom.MediaEncryptedEvent ->
     receiver.encrypted().

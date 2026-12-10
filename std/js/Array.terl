@@ -8,9 +8,9 @@
  */
 module std.js.Array.
 
-import type std.collections.Index.{IndexGet}.
-import type std.collections.{Iterable, Iterator, List}.
-import type std.js.ReadonlyArray.{ReadonlyArray}.
+import std.collections.Index.{IndexGet}.
+import std.collections.{Iterable, Iterator, List}.
+import std.js.ReadonlyArray.
 
 /**
  * Represents a JavaScript-native array value.
@@ -49,7 +49,7 @@ pub impl ToArray[List[T], T] for List[T] {
 /**
  * Implements JavaScript array allocation for construction and list conversion.
  */
-from_list(values: List[T]): Array[T] ->
+from_list[T](values: List[T]): Array[T] ->
     native.
 
 /**

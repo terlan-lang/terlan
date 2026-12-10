@@ -6,14 +6,12 @@
  */
 module std.net.UriTest.
 
-import std.core.Atom.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.{Atom, Option, Result}.
 import std.net.Uri.
+import std.net.Uri.{Uri, UriError}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.core.{Option, Result}.
-import type std.net.Uri.{Uri, UriError}.
 
 /**
  * Accepts one URI value and returns it unchanged.

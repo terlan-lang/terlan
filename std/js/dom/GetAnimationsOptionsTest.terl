@@ -12,7 +12,7 @@
  */
 module std.js.Dom.GetAnimationsOptionsTest.
 
-import type std.js.Dom.GetAnimationsOptions.
+import std.js.Dom.GetAnimationsOptions.
 
 pub subtree_typechecks(receiver: GetAnimationsOptions): std.core.Option[Bool] ->
     receiver.subtree().

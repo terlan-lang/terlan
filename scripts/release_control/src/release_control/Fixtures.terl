@@ -12,8 +12,6 @@ import std.io.Console.{println}.
 import std.io.File.
 import std.system.{Arguments, Environment}.
 
-import type std.data.Json.
-
 /**
  * Uses the same exact candidate in every mocked external observation.
  */

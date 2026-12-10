@@ -12,9 +12,9 @@
  */
 module std.js.Dom.LockManagerSnapshotTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.{LockInfo, LockManagerSnapshot}.
-import type std.js.{Array}.
+import std.core.{Option}.
+import std.js.Dom.{LockInfo, LockManagerSnapshot}.
+import std.js.{Array}.
 
 pub held_typechecks(receiver: LockManagerSnapshot): Option[Array[LockInfo]] ->
     receiver.held().

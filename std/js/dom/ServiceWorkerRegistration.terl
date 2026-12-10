@@ -12,10 +12,10 @@
  */
 module std.js.Dom.ServiceWorkerRegistration.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker}.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 /**
  * The **`ServiceWorkerRegistration`** interface of the Service Worker API represents the service worker registration.

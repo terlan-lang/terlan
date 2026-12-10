@@ -30,9 +30,8 @@
  */
 module std.css.properties.ScrollSnapType.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Block, Both, Inline, None, Pair, X, Y}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     scroll_snap_type: None | X | Y | Block | Inline | Both | Pair | Inherit | Initial | Unset | Revert | RevertLayer,

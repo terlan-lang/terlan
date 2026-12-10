@@ -12,4 +12,4 @@
  */
 module std.js.Dom.BlobCallbackTest.
 
-import type std.js.Dom.BlobCallback.
+import std.js.Dom.BlobCallback.

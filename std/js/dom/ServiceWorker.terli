@@ -12,9 +12,9 @@
  */
 module std.js.Dom.ServiceWorker.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 /**
  * The **`ServiceWorker`** interface of the Service Worker API provides a reference to a service worker.

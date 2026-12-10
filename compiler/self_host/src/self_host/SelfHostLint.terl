@@ -3,12 +3,11 @@
  */
 module self_host.SelfHostLint.
 
+import self_host.SelfHostLintReadability.{ReadabilityDiagnostic}.
 import self_host.SelfHostLintSyntax.{LintDiagnostic, LintReport}.
 import self_host.{SelfHostLintActorVmProjection, SelfHostLintComplexity, SelfHostLintComplexityProjection, SelfHostLintConsistency, SelfHostLintDestructureProjection, SelfHostLintGenerated, SelfHostLintGroupedBindingProjection, SelfHostLintImportRecommendations, SelfHostLintImportUsage, SelfHostLintImports, SelfHostLintLambdaProjection, SelfHostLintMaintainability, SelfHostLintNamedAtomProjection, SelfHostLintNamingProjection, SelfHostLintPublicDocsSource, SelfHostLintReadabilityDocument, SelfHostLintReadabilitySource, SelfHostLintSemicolon, SelfHostLintTargets, SelfHostLintTestsProjection, SelfHostToolingDocument}.
 import std.collections.List.
 import std.core.String.
-
-import type self_host.SelfHostLintReadability.{ReadabilityDiagnostic}.
 
 @pure
 append[T](left: List[T], right: List[T]): List[T] ->

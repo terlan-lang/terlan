@@ -7,12 +7,11 @@
 module std.data.JsonPropertyTest.
 
 import std.core.Result.{Err, Ok}.
+import std.core.{Option, Result}.
 import std.data.Json.
+import std.data.Json.{Json, JsonError}.
 import std.test.Gen.{elements, for_all}.
 import std.test.Test.{assert_equal}.
-
-import type std.core.{Option, Result}.
-import type std.data.Json.{Json, JsonError}.
 
 /**
  * Verifies generated strings survive JSON stringify/parse roundtrips.

@@ -4,7 +4,7 @@ use super::*;
 use crate::commands::build::project_manifest::read_project_manifest;
 use serde_json::Value;
 
-const IMPORTS: &str = "import std.http.{Router, Response}.\nimport type std.http.Router.Router.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\n";
+const IMPORTS: &str = "import std.http.{Router, Response}.\nimport std.http.Router.Router.\nimport std.http.Request.Request.\nimport std.http.Response.Response.\n";
 
 fn project() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();

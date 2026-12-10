@@ -4,7 +4,6 @@
 module self_host.SelfHostBackendEnvelope.
 
 import self_host.SelfHostIrSyntax.
-
 import self_host.SelfHostIrSyntax.{BackendEnvelope, IrModule}.
 @pure
 pub current(ir_module: IrModule, target: String): BackendEnvelope ->

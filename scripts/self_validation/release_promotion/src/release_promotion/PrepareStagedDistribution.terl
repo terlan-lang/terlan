@@ -4,17 +4,15 @@
  */
 module release_promotion.PrepareStagedDistribution.
 
+import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{EvidenceReports, OwnerStorage, OwnerTools, PreparationContext, PreparationOwner}.
 import std.core.Option.Some.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.data.Json.
 import std.io.{Console, File}.
 import std.system.Process.
-
-import type release_promotion.PreparationOwner.{Decision, Owner}.
-import type std.core.Result.
-import type std.system.Process.EnvironmentEntry.
+import std.system.Process.EnvironmentEntry.
 
 pub output(): String -> "target/quality/release-staged-distribution-verification-report.json".
 

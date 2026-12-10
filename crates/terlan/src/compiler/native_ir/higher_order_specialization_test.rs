@@ -42,7 +42,7 @@ fn private_helper_calls_in_collection_payloads_are_rewritten_before_removal() {
     super::source_constructor_test::check_sources(&[r#"
 module higher_order_collections.
 import std.collections.List.
-import type std.collections.List.
+import std.collections.List.
 apply(value: Int, callback: (Int) -> Int): Int -> callback(value).
 pub check(): Bool ->
     let offset = 10;

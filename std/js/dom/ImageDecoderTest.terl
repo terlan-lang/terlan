@@ -12,9 +12,9 @@
  */
 module std.js.Dom.ImageDecoderTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.ImageDecoder.
-import type std.js.{Promise}.
+import std.core.{Unit}.
+import std.js.Dom.ImageDecoder.
+import std.js.{Promise}.
 
 pub complete_typechecks(receiver: ImageDecoder): Bool ->
     receiver.complete().

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.DeviceMotionEventInitTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.{DeviceMotionEventAccelerationInit, DeviceMotionEventInit}.
+import std.core.{Option}.
+import std.js.Dom.{DeviceMotionEventAccelerationInit, DeviceMotionEventInit}.
 
 pub acceleration_typechecks(
     receiver: DeviceMotionEventInit,

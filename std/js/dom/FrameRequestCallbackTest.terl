@@ -12,4 +12,4 @@
  */
 module std.js.Dom.FrameRequestCallbackTest.
 
-import type std.js.Dom.FrameRequestCallback.
+import std.js.Dom.FrameRequestCallback.

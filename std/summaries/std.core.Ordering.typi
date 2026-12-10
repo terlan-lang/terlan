@@ -105,7 +105,7 @@ pub (left: Comparison) compare(right: Comparison): Comparison.
 ///    std.core.Ordering.from_string("lt").
 /// ```
 
-pub from_string(value: String): Option[Comparison].
+pub from_string(value: String): std.core.Option[Comparison].
 
 /// Renders `Comparison` as its canonical UTF-8 `String`.
 ///

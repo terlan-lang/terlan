@@ -5,11 +5,8 @@ module release_control.Status.
 
 import release_control.{Publication, Support}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Result, String}.
 import std.data.Json.
-
-import type std.core.Result.
-import type std.data.Json.
 
 /**
  * Classifies the latest workflow attempt without accepting missing or foreign evidence.

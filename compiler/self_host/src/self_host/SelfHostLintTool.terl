@@ -1,15 +1,11 @@
 /** Filesystem adapter for the self-hosted lint pipeline. */
 module self_host.SelfHostLintTool.
 
-import std.core.String.
-
+import self_host.{SelfHostLint, SelfHostLintSyntax}.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, String}.
 import std.io.File.
-
-import self_host.SelfHostLint.
-import self_host.SelfHostLintSyntax.
 
 
 write_failure(diagnostics_path: String, marker_path: String, message: String): Bool ->

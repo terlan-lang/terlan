@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLTransformFeedbackTest.
 
-import type std.js.Dom.WebGLTransformFeedback.
+import std.js.Dom.WebGLTransformFeedback.

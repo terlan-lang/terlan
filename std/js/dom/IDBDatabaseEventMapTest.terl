@@ -12,7 +12,7 @@
  */
 module std.js.Dom.IDBDatabaseEventMapTest.
 
-import type std.js.Dom.{Event, IDBDatabaseEventMap}.
+import std.js.Dom.{Event, IDBDatabaseEventMap}.
 
 pub abort_typechecks(receiver: IDBDatabaseEventMap): Event ->
     receiver.abort().

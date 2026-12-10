@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PageSwapEvent.
 
-import type std.core.{Option}.
+import std.core.{Option}.
 
 /**
  * The **`PageSwapEvent`** event object is made available inside handler functions for the Window.pageswap_event event.

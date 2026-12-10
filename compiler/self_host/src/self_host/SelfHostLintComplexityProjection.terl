@@ -2,8 +2,8 @@
 module self_host.SelfHostLintComplexityProjection.
 
 import self_host.ProjectedParserSyntax.ProjectedSurfaceDeclaration.
-import self_host.SelfHostLintComplexity.ClauseSpan.
 import self_host.SelfHostLintComplexity.
+import self_host.SelfHostLintComplexity.ClauseSpan.
 import self_host.SelfHostToolingDocument.ToolingDocument.
 import self_host.Syntax.{FunctionDeclaration, MethodDeclaration}.
 

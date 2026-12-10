@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ImportNodeOptions.
 
-import type std.core.{Option}.
+import std.core.{Option}.
 
 pub opaque type ImportNodeOptions.
 

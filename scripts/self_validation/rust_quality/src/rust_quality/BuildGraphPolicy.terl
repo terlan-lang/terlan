@@ -3,18 +3,15 @@
  */
 module rust_quality.BuildGraphPolicy.
 
+import rust_quality.CargoMetadata.GraphNode.
 import rust_quality.{CargoMetadata, SourceInventory}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.data.Json.
+import std.data.Json.RequiredFieldRow.
 import std.io.File.
-
-import type rust_quality.CargoMetadata.GraphNode.
-import type std.core.Option.
-import type std.data.Json.
-import type std.data.Json.RequiredFieldRow.
 
 pub struct PolicyResult {
     valid: Bool,

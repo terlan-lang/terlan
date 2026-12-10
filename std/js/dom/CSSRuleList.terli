@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSRuleList.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * A `CSSRuleList` represents an ordered collection of read-only CSSRule objects.

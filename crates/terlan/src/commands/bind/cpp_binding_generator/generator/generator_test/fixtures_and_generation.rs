@@ -453,7 +453,7 @@ pub(super) fn generated_module_imports_sibling_owned_types() {
     let source = fs::read_to_string(out_dir.join("src/cpp_fixture/NativeGauge.terl"))
         .expect("generated NativeGauge module");
     assert!(source.contains(
-        "module cpp_fixture.NativeGauge.\n\nimport type cpp_fixture.NativeBoundary.NativeBoundary.\n\n"
+        "module cpp_fixture.NativeGauge.\n\nimport cpp_fixture.NativeBoundary.NativeBoundary.\n\n"
     ));
 
     fs::remove_dir_all(manifest.parent().expect("variant root")).expect("remove variant");

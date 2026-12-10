@@ -6,9 +6,7 @@
  */
 module std.core.Ordering.
 
-import std.core.Option.{None, Some}.
-
-import type std.core.Option.
+import std.core.Option.{None, Option, Some}.
 
 /**
  * Comparison represents less-than, equal, or greater-than comparison results.

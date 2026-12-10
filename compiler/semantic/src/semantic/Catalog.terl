@@ -5,12 +5,9 @@ module semantic.Catalog.
 
 import semantic.CompilerBridge.{Failure}.
 import semantic.{DeclarationEntities, Entities, PatternEntities, SnapshotStore}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
-
-import type std.core.Result.
-import type std.data.Json.
 
 text(value: Json, key: String): String ->
     when {

@@ -19,9 +19,8 @@
  */
 module std.css.properties.WindowDrag.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Move, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     window_drag: None | Move | Inherit | Initial | Unset | Revert | RevertLayer,

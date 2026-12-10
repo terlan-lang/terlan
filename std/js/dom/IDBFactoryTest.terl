@@ -12,8 +12,8 @@
  */
 module std.js.Dom.IDBFactoryTest.
 
-import type std.js.Dom.{IDBFactory, IDBOpenDBRequest}.
-import type std.js.String.{JsString}.
+import std.js.Dom.{IDBFactory, IDBOpenDBRequest}.
+import std.js.String.{JsString}.
 
 pub databases_typechecks(
     receiver: IDBFactory,

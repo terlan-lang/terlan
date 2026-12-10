@@ -11,9 +11,8 @@ import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.Process.
+import std.system.Process.Command.
 import std.time.Clock.
-
-import type std.system.Process.Command.
 
 struct Scenario {
     name: String,

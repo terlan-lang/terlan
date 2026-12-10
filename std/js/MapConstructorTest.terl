@@ -12,4 +12,4 @@
  */
 module std.js.MapConstructorTest.
 
-import type std.js.MapConstructor.
+import std.js.MapConstructor.

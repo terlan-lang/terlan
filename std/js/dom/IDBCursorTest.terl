@@ -12,8 +12,8 @@
  */
 module std.js.Dom.IDBCursorTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{IDBCursor, IDBRequest, IDBValidKey}.
+import std.core.{Unit}.
+import std.js.Dom.{IDBCursor, IDBRequest, IDBValidKey}.
 
 pub key_typechecks(receiver: IDBCursor): IDBValidKey ->
     receiver.key().

@@ -19,7 +19,7 @@
  */
 module std.css.properties.TransitionDuration.
 
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
 
 pub struct Property {
     transition_duration: Time | Inherit | Initial | Unset | Revert | RevertLayer,

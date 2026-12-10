@@ -12,8 +12,8 @@
  */
 module std.js.Dom.RTCRtpReceiver.
 
-import type std.core.{Option}.
-import type std.js.{Array}.
+import std.core.{Option}.
+import std.js.{Array}.
 
 /**
  * The **`RTCRtpReceiver`** interface of the WebRTC API manages the reception and decoding of data for a MediaStreamTrack on an RTCPeerConnection.

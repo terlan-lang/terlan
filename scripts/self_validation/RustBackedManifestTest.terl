@@ -7,12 +7,10 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
 import std.data.Json.
+import std.data.Json.{Json, StringFieldRow}.
 import std.io.Console.{println}.
-import std.io.File.{read_text, read_text_many}.
+import std.io.File.{TextFile, read_text, read_text_many}.
 import std.system.Environment.
-
-import type std.data.Json.{Json, StringFieldRow}.
-import type std.io.File.TextFile.
 
 struct ManifestRow {
     module_name: String,

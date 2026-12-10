@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CanvasFiltersTest.
 
-import type std.js.Dom.CanvasFilters.
+import std.js.Dom.CanvasFilters.
 
 pub filter_typechecks(receiver: CanvasFilters): std.js.String.JsString ->
     receiver.filter().

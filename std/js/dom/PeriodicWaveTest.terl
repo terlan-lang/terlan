@@ -12,4 +12,4 @@
  */
 module std.js.Dom.PeriodicWaveTest.
 
-import type std.js.Dom.PeriodicWave.
+import std.js.Dom.PeriodicWave.

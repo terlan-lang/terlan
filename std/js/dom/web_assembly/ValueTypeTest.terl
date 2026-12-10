@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebAssembly.ValueTypeTest.
 
-import type std.js.Dom.WebAssembly.ValueType.
+import std.js.Dom.WebAssembly.ValueType.

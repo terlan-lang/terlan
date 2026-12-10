@@ -9,8 +9,6 @@ import std.core.String.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 
-import type std.data.Json.
-
 staged(): String -> "target/quality/preparation/candidate/directory.work/output-1.json".
 
 destination(): String -> "target/quality/proof-artifacts/native_boundaries".

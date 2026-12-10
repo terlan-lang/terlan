@@ -2,11 +2,8 @@
 module self_host.ValuedUnionLoweringTest.
 
 import self_host.TypeSyntax.{NamedType}.
-
+import self_host.{DeclarationLowering, Parser, ValuedUnionLowering}.
 import std.collections.List.
-import self_host.DeclarationLowering.
-import self_host.Parser.
-import self_host.ValuedUnionLowering.
 
 @pure
 positive_valued_union(): Bool ->

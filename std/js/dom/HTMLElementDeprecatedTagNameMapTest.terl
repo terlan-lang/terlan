@@ -12,7 +12,7 @@
  */
 module std.js.Dom.HTMLElementDeprecatedTagNameMapTest.
 
-import type std.js.Dom.{HTMLElement, HTMLElementDeprecatedTagNameMap, HTMLPreElement, HTMLUnknownElement}.
+import std.js.Dom.{HTMLElement, HTMLElementDeprecatedTagNameMap, HTMLPreElement, HTMLUnknownElement}.
 
 pub acronym_typechecks(receiver: HTMLElementDeprecatedTagNameMap): HTMLElement ->
     receiver.acronym().

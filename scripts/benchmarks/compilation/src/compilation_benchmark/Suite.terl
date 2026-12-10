@@ -6,13 +6,10 @@ module compilation_benchmark.Suite.
 import compilation_benchmark.Runner.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.data.Json.
 import std.io.Directory.{create_all}.
 import std.io.File.{exists, read_text, write_text}.
-
-import type std.core.Option.
-import type std.data.Json.
 
 pub median(values: List[Int]): Option[Int] ->
     let sorted = sort(values, []);

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ConstantSourceOptionsTest.
 
-import type std.js.Dom.ConstantSourceOptions.
+import std.js.Dom.ConstantSourceOptions.
 
 pub offset_typechecks(receiver: ConstantSourceOptions): std.core.Option[std.js.Number.JsNumber] ->
     receiver.offset().

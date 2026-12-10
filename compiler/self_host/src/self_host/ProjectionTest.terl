@@ -2,13 +2,11 @@
 module self_host.ProjectionTest.
 
 
-import std.core.Option.{None, Option, Some}.
-import self_host.ProjectionSyntax.{ArrowProjection, AtomProjection, IfProjection, LBraceProjection, ProjectionMark, ProjectionToken, RBraceProjection, SemicolonProjection}.
-
-
-import std.collections.List.
-import std.core.{Int, String}.
 import self_host.Projection.
+import self_host.ProjectionSyntax.{ArrowProjection, AtomProjection, IfProjection, LBraceProjection, ProjectionMark, ProjectionToken, RBraceProjection, SemicolonProjection}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Int, String}.
 
 
 @pure

@@ -4,21 +4,18 @@
 module release_promotion.Main.
 
 import release_promotion.CandidateFiles.{basename}.
+import release_promotion.CandidateInputs.Inputs.
 import release_promotion.{CandidateEvidenceTest, CandidateFixture, CandidateInputs, Preflight, PreparationCommands, PreparationGraphTest, PreparationOwnerTest, ProcessActivityTest, PublicationBundle, PublicationCacheTest, PublicationChecks, PublicationPlan, Readiness}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.crypto.Hash.
 import std.data.Json.
+import std.data.Json.RequiredFieldRow.
 import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.{Arguments, Environment}.
-
-import type release_promotion.CandidateInputs.Inputs.
-import type std.core.Option.
-import type std.data.Json.
-import type std.data.Json.RequiredFieldRow.
 
 struct DocumentResult {
     valid: Bool,

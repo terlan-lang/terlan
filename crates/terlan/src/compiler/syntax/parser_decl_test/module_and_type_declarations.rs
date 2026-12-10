@@ -25,7 +25,7 @@ pub(super) fn formal_declaration_inventory_covers_parser_decl_classes() {
         module declaration.inventory.
 
         import std.core.String.
-        import type std.core.Option.
+        import std.core.Option.
         import std.core.Option.{map as map_option, Option as MaybeOption}.
         import markdown "./readme.md" as readme.
 
@@ -776,4 +776,19 @@ pub(super) fn formal_declaration_annotation_before_function_still_parses() {
     assert_eq!(module.declarations.len(), 1);
     assert_eq!(module.declaration_annotations.len(), 1);
     assert_eq!(module.declaration_annotations[0][0].path, vec!["test"]);
+}
+
+#[test]
+fn rejects_removed_type_import_spelling() {
+    for import in [
+        "import type std.core.Result.",
+        "import type std.core.Result.{Err, Ok, Result}.",
+        "import type std.core.Result.{*}.",
+    ] {
+        let source = format!("module rejected.TypedImport.\n{import}\n");
+        assert!(
+            parse_module(&source).is_err(),
+            "removed import syntax accepted: {source}"
+        );
+    }
 }

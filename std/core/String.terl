@@ -31,9 +31,7 @@ module std.core.String.
 
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
-import std.core.{Bool, Float, Int, Unit}.
-
-import type std.core.Option.
+import std.core.{Bool, Float, Int, Option, Unit}.
 
 /**
  * Describes values that can be rendered as a `String`.

@@ -3,11 +3,8 @@ module std.native.collections.VectorTest.
 import std.collections.Index.{IndexGet, IndexSet}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.native.collections.Vector.
-import std.native.collections.Vector.{ToVector}.
+import std.native.collections.Vector.{ToVector, Vector}.
 import std.test.Test.{assert_equal}.
-
-import type std.native.collections.Vector.
 
 empty_vector(): Vector[Int] ->
     Vector().

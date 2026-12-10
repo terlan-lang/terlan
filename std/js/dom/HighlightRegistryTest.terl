@@ -12,4 +12,4 @@
  */
 module std.js.Dom.HighlightRegistryTest.
 
-import type std.js.Dom.HighlightRegistry.
+import std.js.Dom.HighlightRegistry.

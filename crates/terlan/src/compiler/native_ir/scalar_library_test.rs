@@ -84,7 +84,7 @@ pub check(): Bool ->
         r#"
 module std.core.String.
 import std.core.Option.{Some}.
-import type std.core.Option.
+import std.core.Option.
 pub (left: String) equal(right: String): Bool -> left != right.
 pub (left: String) compare(right: String): Int -> 42.
 pub (value: String) to_string(): String -> "provider".
@@ -101,7 +101,7 @@ fn string_library_executes_unicode_and_empty_value_contracts() {
     check_sources(&[
         r#"
 module string_library_contracts.
-import type std.collections.List.
+import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Ordering.{Lt, Eq, Gt}.
 apply[T, R](value: T, transform: (T) -> R): R -> transform(value).

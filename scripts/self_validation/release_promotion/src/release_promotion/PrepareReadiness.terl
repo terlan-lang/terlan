@@ -4,16 +4,14 @@
  */
 module release_promotion.PrepareReadiness.
 
+import release_promotion.CandidateInputs.Inputs.
+import release_promotion.PreparationContext.Context.
+import release_promotion.PreparationGraph.{Node, Summary}.
+import release_promotion.PreparationOwner.Owner.
 import release_promotion.{CandidateFiles, CandidateInputs, OwnerStorage, OwnerTools, PreparationContext, PreparationGraph, PreparationOwner}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Result, String}.
 import std.io.Console.
-
-import type release_promotion.CandidateInputs.Inputs.
-import type release_promotion.PreparationContext.Context.
-import type release_promotion.PreparationGraph.{Node, Summary}.
-import type release_promotion.PreparationOwner.Owner.
-import type std.core.Result.
 
 struct Binding {
     root: String,

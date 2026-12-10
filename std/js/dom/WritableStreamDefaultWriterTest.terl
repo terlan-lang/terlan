@@ -12,9 +12,9 @@
  */
 module std.js.Dom.WritableStreamDefaultWriterTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.WritableStreamDefaultWriter.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.WritableStreamDefaultWriter.
+import std.js.{Promise}.
 
 pub closed_typechecks[W](receiver: WritableStreamDefaultWriter[W]): Promise[Unit] ->
     receiver.closed().

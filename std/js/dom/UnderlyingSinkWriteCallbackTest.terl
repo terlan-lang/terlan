@@ -12,4 +12,4 @@
  */
 module std.js.Dom.UnderlyingSinkWriteCallbackTest.
 
-import type std.js.Dom.UnderlyingSinkWriteCallback.
+import std.js.Dom.UnderlyingSinkWriteCallback.

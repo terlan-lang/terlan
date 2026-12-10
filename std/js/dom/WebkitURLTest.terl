@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebkitURLTest.
 
-import type std.js.Dom.WebkitURL.
+import std.js.Dom.WebkitURL.

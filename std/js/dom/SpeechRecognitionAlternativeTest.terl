@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SpeechRecognitionAlternativeTest.
 
-import type std.js.Dom.SpeechRecognitionAlternative.
+import std.js.Dom.SpeechRecognitionAlternative.
 
 pub confidence_typechecks(receiver: SpeechRecognitionAlternative): std.js.Number.JsNumber ->
     receiver.confidence().

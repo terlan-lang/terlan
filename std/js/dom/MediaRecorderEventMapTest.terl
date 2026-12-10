@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaRecorderEventMapTest.
 
-import type std.js.Dom.{Event, MediaRecorderEventMap}.
+import std.js.Dom.{Event, MediaRecorderEventMap}.
 
 pub dataavailable_typechecks(receiver: MediaRecorderEventMap): std.js.Dom.BlobEvent ->
     receiver.dataavailable().

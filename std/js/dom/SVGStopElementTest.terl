@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGStopElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGStopElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGStopElement}.
+import std.js.String.{JsString}.
 
 pub offset_typechecks(receiver: SVGStopElement): std.js.Dom.SVGAnimatedNumber ->
     receiver.offset().

@@ -35,7 +35,7 @@ import std.vm.Process.
 import std.io.File.
 import std.core.Result.{Err, Ok}.
 import std.core.Option.{None, Some}.
-import type std.core.{Option, Result}.
+import std.core.{Option, Result}.
 type Idle = () -> Unit.
 type Event = (String) -> Unit.
 type TextCallback = () -> String.

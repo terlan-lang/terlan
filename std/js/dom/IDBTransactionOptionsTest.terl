@@ -12,4 +12,4 @@
  */
 module std.js.Dom.IDBTransactionOptionsTest.
 
-import type std.js.Dom.IDBTransactionOptions.
+import std.js.Dom.IDBTransactionOptions.

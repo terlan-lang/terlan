@@ -439,7 +439,7 @@ impl Family {
                 json!([value, value + 1]),
                 format!("[{value}, {}]", value + 1),
             )
-            .with_prelude("import type std.collections.List."),
+            .with_prelude("import std.collections.List."),
             Self::IfProductJoin => generated_with_expected(
                 product_type(),
                 json!([value, true]),
@@ -554,11 +554,11 @@ fn generated_with_expected(
 }
 
 fn option_prelude() -> &'static str {
-    "import std.core.Option.{None, Some}.\n\nimport type std.core.Option.{Option}."
+    "import std.core.Option.{None, Some}.\n\nimport std.core.Option.{Option}."
 }
 
 fn result_prelude() -> &'static str {
-    "import std.core.Result.{Err, Ok}.\n\nimport type std.core.Result.{Result}."
+    "import std.core.Result.{Err, Ok}.\n\nimport std.core.Result.{Result}."
 }
 
 fn choice_declarations() -> &'static str {

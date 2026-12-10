@@ -11,8 +11,7 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.
 import std.data.Json.
-
-import type std.data.Json.{Json, JsonError}.
+import std.data.Json.{Json, JsonError}.
 
 strings(values: List[String], output: Json): Json ->
     case values {

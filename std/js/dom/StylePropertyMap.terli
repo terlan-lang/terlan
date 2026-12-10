@@ -12,10 +12,10 @@
  */
 module std.js.Dom.StylePropertyMap.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{CSSStyleValue}.
-import type std.js.String.{JsString}.
-import type std.js.{Array}.
+import std.core.{Unit}.
+import std.js.Dom.{CSSStyleValue}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
 
 /**
  * The **`StylePropertyMap`** interface of the CSS Typed Object Model API provides a representation of a CSS declaration block that is an alternative to CSSStyleDeclaration.

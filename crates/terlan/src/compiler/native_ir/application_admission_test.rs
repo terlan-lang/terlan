@@ -562,7 +562,7 @@ fn suspending_argument_option_binding_recovers_boolean_type() {
         "module app.ScriptArguments.\n\n\
          import std.core.Option.{None, Some}.\n\
          import std.system.Arguments.\n\n\
-         import type std.core.Option.\n\n\
+         import std.core.Option.\n\n\
          pub main(): Bool ->\n\
              let allowed = Arguments.count() == 1 and Arguments.get(0) == Some(\"--allow\");\n\
              if {\n\

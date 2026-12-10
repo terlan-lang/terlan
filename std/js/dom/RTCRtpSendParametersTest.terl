@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCRtpSendParametersTest.
 
-import type std.js.Dom.RTCRtpSendParameters.
+import std.js.Dom.RTCRtpSendParameters.
 
 pub encodings_typechecks(
     receiver: RTCRtpSendParameters,

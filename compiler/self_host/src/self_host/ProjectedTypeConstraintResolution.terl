@@ -9,8 +9,6 @@ import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
 
-import type std.collections.Map.
-
 struct ConstraintState {
     facts: List[InferredTypeFact],
     diagnostics: List[TypeConstraintDiagnostic],

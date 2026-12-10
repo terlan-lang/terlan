@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGTextPositioningElement.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLengthList}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLengthList}.
+import std.js.String.{JsString}.
 
 /**
  * The **`SVGTextPositioningElement`** interface is implemented by elements that support attributes that position individual text glyphs.

@@ -6,16 +6,13 @@ module release_promotion.OwnerStorage.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, Result, String}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Directory.{NotFound}.
 import std.io.File.{NotFound as FileNotFound}.
 import std.io.{Directory, File}.
 import std.system.Process.
-
-import type std.core.{Option, Result}.
-import type std.data.Json.
 
 pub child(root: String, path: String): String ->
     String.concat([root, "/", path]).

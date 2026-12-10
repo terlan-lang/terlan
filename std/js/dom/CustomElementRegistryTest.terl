@@ -12,9 +12,9 @@
  */
 module std.js.Dom.CustomElementRegistryTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{CustomElementConstructor, CustomElementRegistry}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{CustomElementConstructor, CustomElementRegistry}.
+import std.js.String.{JsString}.
 
 pub define_typechecks(
     receiver: CustomElementRegistry,

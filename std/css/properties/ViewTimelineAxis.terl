@@ -19,9 +19,8 @@
  */
 module std.css.properties.ViewTimelineAxis.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Block, Inline, X, Y}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     view_timeline_axis: Block | Inline | X | Y | Inherit | Initial | Unset | Revert | RevertLayer,

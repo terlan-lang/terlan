@@ -12,7 +12,7 @@
  */
 module std.js.FunctionConstructorTest.
 
-import type std.js.FunctionConstructor.
+import std.js.FunctionConstructor.
 
 pub prototype_typechecks(receiver: FunctionConstructor): std.js.Function ->
     receiver.prototype().

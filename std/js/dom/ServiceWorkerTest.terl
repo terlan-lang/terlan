@@ -12,9 +12,9 @@
  */
 module std.js.Dom.ServiceWorkerTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker}.
+import std.js.String.{JsString}.
 
 pub script_url_typechecks(receiver: ServiceWorker): JsString ->
     receiver.script_url().

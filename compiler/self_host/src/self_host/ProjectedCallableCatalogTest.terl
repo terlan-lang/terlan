@@ -224,7 +224,7 @@ pub selected_trait_exposes_owned_receiver_methods(): Bool ->
                 "module demo.Convert.\n",
                 "import std.collections.{Map}.\n",
                 "import std.collections.Map.{ToMap}.\n",
-                "import type std.collections.Map.\n",
+                "import std.collections.Map.\n",
             ],
         );
     let lexed = CanonicalLexer.lex(source);

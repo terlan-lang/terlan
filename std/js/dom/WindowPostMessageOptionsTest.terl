@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WindowPostMessageOptionsTest.
 
-import type std.js.Dom.WindowPostMessageOptions.
+import std.js.Dom.WindowPostMessageOptions.
 
 pub target_origin_typechecks(
     receiver: WindowPostMessageOptions,

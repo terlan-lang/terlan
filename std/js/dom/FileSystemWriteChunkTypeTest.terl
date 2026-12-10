@@ -12,4 +12,4 @@
  */
 module std.js.Dom.FileSystemWriteChunkTypeTest.
 
-import type std.js.Dom.FileSystemWriteChunkType.
+import std.js.Dom.FileSystemWriteChunkType.

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SVGAnimatedLengthTest.
 
-import type std.js.Dom.{SVGAnimatedLength, SVGLength}.
+import std.js.Dom.{SVGAnimatedLength, SVGLength}.
 
 pub anim_val_typechecks(receiver: SVGAnimatedLength): SVGLength ->
     receiver.anim_val().

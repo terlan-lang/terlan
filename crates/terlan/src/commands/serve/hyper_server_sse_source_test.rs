@@ -6,10 +6,10 @@ import std.core.Option.{Some, None}.
 import std.http.{Request, Response, Router, Sse}.
 import std.http.Router.{Continue, Respond, MiddlewareResult}.
 import std.vm.Process.
-import type std.core.Option.
-import type std.http.Router.Router.
-import type std.http.Sse.Event.
-import type std.http.{Request, Response}.
+import std.core.Option.
+import std.http.Router.Router.
+import std.http.Sse.Event.
+import std.http.{Request, Response}.
 pub next(): Option[Event] ->
     Process.sleep(Process.timer(1));
     Some(Sse.data("first\r\nsecond\rthird").with_id("7").with_name("update")).

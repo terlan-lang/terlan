@@ -15,7 +15,7 @@ fn compiled_source_stream_reaches_package_codec_with_metadata_and_bounds() {
         "app_Stream",
         r#"module app.Stream.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub handle(body: String, size: Int): Response ->
     Response.stream(["ab", "", body], 201, "text/plain", size, 1)
         .with_status(202)

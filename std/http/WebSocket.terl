@@ -8,13 +8,10 @@
 module std.http.WebSocket.
 
 import std.collections.List.
-import std.core.Int.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.{Int, Option, Result}.
 import std.http.WebSocketIdentity.
-
-import type std.collections.List.
-import type std.core.{Option, Result}.
 
 /**
  * TextFrame carries one outbound WebSocket text payload.

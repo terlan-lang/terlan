@@ -40,9 +40,8 @@
  */
 module std.css.properties.ReadingFlow.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{FlexFlow, FlexVisual, GridColumns, GridOrder, GridRows, Normal, SourceOrder}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     reading_flow: Normal | SourceOrder | FlexVisual | FlexFlow | GridRows | GridColumns | GridOrder | Inherit | Initial | Unset | Revert | RevertLayer,

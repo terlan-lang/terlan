@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ReadableStreamIteratorOptionsTest.
 
-import type std.js.Dom.ReadableStreamIteratorOptions.
+import std.js.Dom.ReadableStreamIteratorOptions.
 
 pub prevent_cancel_typechecks(receiver: ReadableStreamIteratorOptions): std.core.Option[Bool] ->
     receiver.prevent_cancel().

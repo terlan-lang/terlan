@@ -12,8 +12,8 @@
  */
 module std.js.Dom.MediaTrackConstraintSet.
 
-import type std.core.{Option}.
-import type std.js.Dom.{ConstrainBoolean, ConstrainDOMString, ConstrainDouble, ConstrainULong}.
+import std.core.{Option}.
+import std.js.Dom.{ConstrainBoolean, ConstrainDOMString, ConstrainDouble, ConstrainULong}.
 
 pub opaque type MediaTrackConstraintSet.
 

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLRenderbufferTest.
 
-import type std.js.Dom.WebGLRenderbuffer.
+import std.js.Dom.WebGLRenderbuffer.

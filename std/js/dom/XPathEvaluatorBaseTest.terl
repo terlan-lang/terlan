@@ -12,8 +12,8 @@
  */
 module std.js.Dom.XPathEvaluatorBaseTest.
 
-import type std.js.Dom.{Node, XPathEvaluatorBase}.
-import type std.js.String.{JsString}.
+import std.js.Dom.{Node, XPathEvaluatorBase}.
+import std.js.String.{JsString}.
 
 pub create_expression_typechecks(
     receiver: XPathEvaluatorBase,

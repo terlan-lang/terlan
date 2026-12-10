@@ -12,4 +12,4 @@
  */
 module std.js.Dom.NavigatorLoginTest.
 
-import type std.js.Dom.NavigatorLogin.
+import std.js.Dom.NavigatorLogin.

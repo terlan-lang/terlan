@@ -8,10 +8,8 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
 import std.io.Console.{println}.
-import std.io.File.{exists, read_text, read_text_tree_matching}.
+import std.io.File.{TextFile, exists, read_text, read_text_tree_matching}.
 import std.system.Environment.
-
-import type std.io.File.TextFile.
 
 struct FamilyInventory {
     rows: List[List[String]],

@@ -2,7 +2,6 @@
 module self_host.ConfigSyntax.
 
 import self_host.Syntax.{SyntaxSpan}.
-
 import std.core.String.
 
 

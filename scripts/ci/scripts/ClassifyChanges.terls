@@ -8,8 +8,8 @@ import std.io.Console.{println}.
 import std.io.File.
 import std.system.{Arguments, Process}.
 
-import type std.collections.List.
-import type std.core.Option.
+import std.collections.List.
+import std.core.Option.{Option}.
 
 changed_paths(base: String, head: String): Option[List[String]] ->
     when {

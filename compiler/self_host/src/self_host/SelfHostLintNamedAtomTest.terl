@@ -1,8 +1,8 @@
 /** Positive and negative named-atom consistency contracts. */
 module self_host.SelfHostLintNamedAtomTest.
 
-import self_host.SelfHostLintNamedAtom.{AtomLiteralUse, NamedAtomType}.
 import self_host.SelfHostLintNamedAtom.
+import self_host.SelfHostLintNamedAtom.{AtomLiteralUse, NamedAtomType}.
 import std.core.Option.{None, Some}.
 
 @test

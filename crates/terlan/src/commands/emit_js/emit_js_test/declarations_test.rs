@@ -123,7 +123,7 @@ use super::*;
 
 #[test]
 fn javascript_scalar_wrappers_emit_native_types_without_runtime_imports() {
-    let source = "module js_scalar_declarations.\nimport type std.js.Number.{JsNumber}.\nimport type std.js.String.{JsString}.\npub identity(text: JsString, count: JsNumber): JsString -> text.\n";
+    let source = "module js_scalar_declarations.\nimport std.js.Number.{JsNumber}.\nimport std.js.String.{JsString}.\npub identity(text: JsString, count: JsNumber): JsString -> text.\n";
     let artifacts = crate::formal_pipeline::compile_syntax_module_through_phases_with_profile(
         "js_scalar_declarations.terl",
         source,

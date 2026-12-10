@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CanvasSettings.
 
-import type std.js.Dom.{CanvasRenderingContext2DSettings}.
+import std.js.Dom.{CanvasRenderingContext2DSettings}.
 
 pub opaque type CanvasSettings.
 

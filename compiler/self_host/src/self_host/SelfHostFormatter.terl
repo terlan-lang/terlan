@@ -1,12 +1,11 @@
 /** Deterministic source formatter over the lossless self-hosted tooling document. */
 module self_host.SelfHostFormatter.
 
+import self_host.CanonicalToken.{CommentToken, DocCommentToken, EndToken, ModuleDocCommentToken, TokenCategory}.
+import self_host.SelfHostToolingDocument.
+import self_host.SelfHostToolingDocument.{ToolingDocument, ToolingToken}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-
-import self_host.CanonicalToken.{CommentToken, DocCommentToken, EndToken, ModuleDocCommentToken, TokenCategory}.
-import self_host.SelfHostToolingDocument.{ToolingDocument, ToolingToken}.
-import self_host.SelfHostToolingDocument.
 
 
 pub struct FormatResult {

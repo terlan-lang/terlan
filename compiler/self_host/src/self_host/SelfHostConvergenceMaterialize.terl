@@ -1,13 +1,13 @@
 /** Materializes canonical ten-layer convergence evidence from digest artifacts. */
 module self_host.SelfHostConvergenceMaterialize.
 
+import self_host.SelfHostConvergenceEvidence.StageEvidence.
+import self_host.SelfHostConvergenceTool.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.io.File.
-import self_host.SelfHostConvergenceEvidence.StageEvidence.
-import self_host.SelfHostConvergenceTool.
 
 const HEADER: String = "schema\tterlan.self-host.convergence-input/v1".
 

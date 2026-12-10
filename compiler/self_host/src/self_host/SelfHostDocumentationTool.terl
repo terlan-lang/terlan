@@ -1,13 +1,10 @@
 /** Filesystem publication adapter for self-hosted module documentation. */
 module self_host.SelfHostDocumentationTool.
 
-import std.core.String.
-
+import self_host.SelfHostDocumentation.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, String}.
 import std.io.File.
-
-import self_host.SelfHostDocumentation.
 
 
 write_failure(diagnostics_path: String, marker_path: String, message: String): Bool ->

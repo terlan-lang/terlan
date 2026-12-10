@@ -12,4 +12,4 @@
  */
 module std.js.Dom.DOMStringMapTest.
 
-import type std.js.Dom.DOMStringMap.
+import std.js.Dom.DOMStringMap.

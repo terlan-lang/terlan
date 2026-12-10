@@ -24,9 +24,8 @@
  */
 module std.css.properties.PositionVisibility.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Always, AnchorValid, AnchorVisible, NoOverflow}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     position_visibility: Always | AnchorValid | AnchorVisible | NoOverflow | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -12,9 +12,9 @@
  */
 module std.js.Dom.RTCEncodedVideoFrameMetadataTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.RTCEncodedVideoFrameMetadata.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.RTCEncodedVideoFrameMetadata.
+import std.js.Number.{JsNumber}.
 
 pub dependencies_typechecks(receiver: RTCEncodedVideoFrameMetadata): Option[std.js.Array[JsNumber]] ->
     receiver.dependencies().

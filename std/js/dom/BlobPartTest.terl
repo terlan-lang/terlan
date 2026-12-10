@@ -12,4 +12,4 @@
  */
 module std.js.Dom.BlobPartTest.
 
-import type std.js.Dom.BlobPart.
+import std.js.Dom.BlobPart.

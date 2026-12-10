@@ -1,12 +1,9 @@
 /** Positive and negative end-to-end frontend handoff contracts. */
 module self_host.BackendHandoffTest.
 
-import std.core.String.
+import self_host.{CanonicalLexer, Compiler, ProjectedBackendEvidence, ProjectedFrontend}.
 import std.core.Option.{None, Some}.
-import self_host.CanonicalLexer.
-import self_host.Compiler.
-import self_host.ProjectedBackendEvidence.
-import self_host.ProjectedFrontend.
+import std.core.String.
 
 @pure
 positive_handoff(): Bool ->

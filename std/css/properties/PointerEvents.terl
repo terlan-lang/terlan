@@ -64,9 +64,8 @@
  */
 module std.css.properties.PointerEvents.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{All, Auto, BoundingBox, Fill, None, Painted, Stroke, Visible, VisibleFill, VisiblePainted, VisibleStroke}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     pointer_events: Auto | BoundingBox | VisiblePainted | VisibleFill | VisibleStroke | Visible | Painted | Fill | Stroke | All | None | Inherit | Initial | Unset | Revert | RevertLayer,

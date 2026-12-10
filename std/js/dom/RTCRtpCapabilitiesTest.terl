@@ -12,8 +12,8 @@
  */
 module std.js.Dom.RTCRtpCapabilitiesTest.
 
-import type std.js.Dom.RTCRtpCapabilities.
-import type std.js.{Array}.
+import std.js.Dom.RTCRtpCapabilities.
+import std.js.{Array}.
 
 pub codecs_typechecks(receiver: RTCRtpCapabilities): Array[std.js.Dom.RTCRtpCodec] ->
     receiver.codecs().

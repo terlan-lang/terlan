@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WritableStreamTest.
 
-import type std.js.Dom.WritableStream.
+import std.js.Dom.WritableStream.
 
 pub locked_typechecks[W](receiver: WritableStream[W]): Bool ->
     receiver.locked().

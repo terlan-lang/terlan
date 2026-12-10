@@ -2,15 +2,9 @@
 module self_host.DeclarationPayloadTest.
 
 import self_host.ExpressionSyntax.{IntegerExpression}.
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
 import self_host.TypeSyntax.{NamedType, UnionType}.
-
+import self_host.{ConstantLowering, DeclarationLowering, DeclarationSyntax, Parser, StructLowering, TypeDeclarationLowering}.
 import std.collections.List.
-import self_host.ConstantLowering.
-import self_host.DeclarationLowering.
-import self_host.Parser.
-import self_host.StructLowering.
-import self_host.TypeDeclarationLowering.
 
 @pure
 positive_payload_end(constant_decl: DeclarationSyntax, type_decl: DeclarationSyntax, struct_decl: DeclarationSyntax, values: List[DeclarationSyntax]): Bool ->

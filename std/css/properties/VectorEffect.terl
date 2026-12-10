@@ -30,9 +30,8 @@
  */
 module std.css.properties.VectorEffect.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{FixedPosition, NonRotation, NonScalingSize, NonScalingStroke, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     vector_effect: None | NonScalingStroke | NonScalingSize | NonRotation | FixedPosition | Inherit | Initial | Unset | Revert | RevertLayer,

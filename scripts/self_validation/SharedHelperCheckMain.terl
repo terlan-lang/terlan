@@ -9,16 +9,12 @@ import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.{byte_size, characters}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{files_recursive}.
-import std.io.File.{read_text, read_text_many, write_text}.
+import std.io.File.{TextFile, read_text, read_text_many, write_text}.
 import std.system.{Arguments, Environment}.
-
-import type std.collections.Map.
-import type std.core.Option.
-import type std.io.File.TextFile.
 
 struct FunctionBody {
     path: String,

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AlgorithmTest.
 
-import type std.js.Dom.Algorithm.
+import std.js.Dom.Algorithm.
 
 pub name_typechecks(receiver: Algorithm): std.js.String.JsString ->
     receiver.name().

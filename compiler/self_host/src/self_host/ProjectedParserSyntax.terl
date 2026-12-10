@@ -2,7 +2,6 @@
 module self_host.ProjectedParserSyntax.
 
 import self_host.Syntax.{DeclarationClass, SyntaxSpan}.
-
 import std.collections.List.
 import std.core.String.
 

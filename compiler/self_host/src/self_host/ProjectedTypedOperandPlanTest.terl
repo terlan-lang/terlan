@@ -1,12 +1,10 @@
 module self_host.ProjectedTypedOperandPlanTest.
 
 import self_host.ProjectedTypedOperandPlan.{annotate}.
-import self_host.SelfHostIrSyntax.{IrParameter}.
+import self_host.SelfHostIrSyntax.{IrParameter, IrStructLayout}.
 import self_host.SelfHostSemanticIrSyntax.{SemanticBlockPlan, SemanticFunctionPlan, SemanticInstructionPlan, SemanticModulePlan, SemanticRegionPlan, SemanticTerminatorPlan, SemanticTryRegionPlan}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
-
-import type self_host.SelfHostIrSyntax.{IrStructLayout}.
 
 @test
 pub operand_types_are_derived_from_parameters_ssa_results_and_literals(): Bool ->

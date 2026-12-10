@@ -1,7 +1,6 @@
 use super::*;
 use crate::terlan_hir::{
-    resolve_syntax_module_output, resolve_syntax_module_output_with_interfaces,
-    syntax_module_output_to_interface,
+    resolve_syntax_module_output_with_interfaces, syntax_module_output_to_interface,
 };
 use crate::terlan_syntax::{
     parse_interface_module_as_syntax_output, parse_module_as_syntax_output,
@@ -16,12 +15,13 @@ use crate::terlan_syntax::{
 /// - Diagnostics produced by formal syntax-output typechecking.
 ///
 /// Transformation:
-/// - Parses the source into syntax output, resolves the module without
-///   external interfaces, and invokes the typechecker entrypoint.
+/// - Parses source, loads its checked-in standard dependencies, resolves the
+///   module, and invokes the typechecker entrypoint.
 pub(super) fn check_syntax_output(source: &str) -> Vec<Diagnostic> {
     let module = parse_module_as_syntax_output(source)
         .unwrap_or_else(|err| panic!("failed to parse syntax output fixture: {:?}", err));
-    let resolved = resolve_syntax_module_output(&module).module;
+    let interfaces = crate::terlan_hir::checked_in_std_interfaces_for_module(&module);
+    let resolved = resolve_syntax_module_output_with_interfaces(&module, &interfaces).module;
     type_check_syntax_module_output(&module, &resolved)
 }
 

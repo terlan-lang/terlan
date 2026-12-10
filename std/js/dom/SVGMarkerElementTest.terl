@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGMarkerElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedLength, SVGMarkerElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedLength, SVGMarkerElement}.
+import std.js.String.{JsString}.
 
 pub marker_height_typechecks(receiver: SVGMarkerElement): SVGAnimatedLength ->
     receiver.marker_height().

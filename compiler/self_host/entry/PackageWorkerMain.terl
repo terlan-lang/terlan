@@ -3,6 +3,7 @@
  */
 module self_host.Main.
 
+import self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
 import self_host.{CanonicalLexer, ProjectedBackendCatalog, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedLocalSemantic, SelfHostInterfaceUnit, SelfHostPackageCache, SelfHostPath}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -10,8 +11,6 @@ import std.core.{Bool, Int, String, Unit}.
 import std.io.Console.eprintln.
 import std.io.{Directory, File}.
 import std.system.Arguments.
-
-import type self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
 
 report_false(message: String): Bool ->
     let _reported = eprintln(message);

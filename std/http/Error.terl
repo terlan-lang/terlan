@@ -7,7 +7,7 @@
  */
 module std.http.Error.
 
-import type std.core.Error.
+import std.core.Error.
 
 /**
  * HttpError is the portable error returned by HTTP helpers.

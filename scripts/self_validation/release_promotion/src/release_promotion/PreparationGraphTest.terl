@@ -3,6 +3,8 @@
  */
 module release_promotion.PreparationGraphTest.
 
+import release_promotion.PreparationGraph.{Node, Summary}.
+import release_promotion.PreparationOwner.Owner.
 import release_promotion.{NativeActivityTest, NativeCycle, OwnerCommit, OwnerNative, OwnerStorage, PreparationGraph, PreparationOwner}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
@@ -12,9 +14,6 @@ import std.data.Json.{length}.
 import std.io.File.{NotFound as FileNotFound}.
 import std.io.{Console, Directory, File}.
 import std.system.Process.{environment_entry}.
-
-import type release_promotion.PreparationGraph.{Node, Summary}.
-import type release_promotion.PreparationOwner.Owner.
 
 owner(name: String, candidate: String, output: String, argument: String): Owner ->
     PreparationOwner.with_optional_dependencies(

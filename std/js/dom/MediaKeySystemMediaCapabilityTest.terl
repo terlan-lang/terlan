@@ -12,9 +12,9 @@
  */
 module std.js.Dom.MediaKeySystemMediaCapabilityTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.MediaKeySystemMediaCapability.
-import type std.js.String.{JsString}.
+import std.core.{Option}.
+import std.js.Dom.MediaKeySystemMediaCapability.
+import std.js.String.{JsString}.
 
 pub content_type_typechecks(receiver: MediaKeySystemMediaCapability): Option[JsString] ->
     receiver.content_type().

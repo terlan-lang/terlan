@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ShadowRootInitTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.ShadowRootInit.
+import std.core.{Option}.
+import std.js.Dom.ShadowRootInit.
 
 pub clonable_typechecks(receiver: ShadowRootInit): Option[Bool] ->
     receiver.clonable().

@@ -10,10 +10,8 @@ import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.range.Range.
-import std.test.Gen.{atoms, booleans, constant, elements, filter, floats, frequency, int_range, list_of, map, map_of, object_of, one_of, option_of, pair_of, range_of, recursive, result_of, sample, sized, strings}.
+import std.test.Gen.{Gen, atoms, booleans, constant, elements, filter, floats, frequency, int_range, list_of, map, map_of, object_of, one_of, option_of, pair_of, range_of, recursive, result_of, sample, sized, strings}.
 import std.test.Test.{assert_equal}.
-
-import type std.test.Gen.
 
 pub type GeneratedUser = {name: String, age: Int}.
 

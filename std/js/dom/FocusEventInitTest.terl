@@ -12,7 +12,7 @@
  */
 module std.js.Dom.FocusEventInitTest.
 
-import type std.js.Dom.FocusEventInit.
+import std.js.Dom.FocusEventInit.
 
 pub related_target_typechecks(receiver: FocusEventInit): std.core.Option[std.js.Dom.EventTarget] ->
     receiver.related_target().

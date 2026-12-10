@@ -12,9 +12,9 @@
  */
 module std.js.Dom.AudioListener.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{AudioParam}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Unit}.
+import std.js.Dom.{AudioParam}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The `AudioListener` interface represents the position and orientation of the unique person listening to the audio scene, and is used in audio spatialization.

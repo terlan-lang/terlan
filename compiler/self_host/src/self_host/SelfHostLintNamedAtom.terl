@@ -3,7 +3,7 @@ module self_host.SelfHostLintNamedAtom.
 
 import self_host.SelfHostLintConsistency.{ConsistencyDiagnostic}.
 import std.core.Option.{None, Some}.
-import std.core.String.
+import std.core.{Option, String}.
 
 pub struct NamedAtomType {
     type_name: String,

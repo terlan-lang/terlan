@@ -12,7 +12,7 @@
  */
 module std.js.Dom.BarPropTest.
 
-import type std.js.Dom.BarProp.
+import std.js.Dom.BarProp.
 
 pub visible_typechecks(receiver: BarProp): Bool ->
     receiver.visible().

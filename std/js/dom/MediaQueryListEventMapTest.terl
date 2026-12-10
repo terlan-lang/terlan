@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaQueryListEventMapTest.
 
-import type std.js.Dom.MediaQueryListEventMap.
+import std.js.Dom.MediaQueryListEventMap.
 
 pub change_typechecks(receiver: MediaQueryListEventMap): std.js.Dom.MediaQueryListEvent ->
     receiver.change().

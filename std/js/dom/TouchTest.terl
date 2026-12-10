@@ -12,8 +12,8 @@
  */
 module std.js.Dom.TouchTest.
 
-import type std.js.Dom.Touch.
-import type std.js.Number.{JsNumber}.
+import std.js.Dom.Touch.
+import std.js.Number.{JsNumber}.
 
 pub client_x_typechecks(receiver: Touch): JsNumber ->
     receiver.client_x().

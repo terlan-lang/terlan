@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MathMLElementTagNameMap.
 
-import type std.js.Dom.{MathMLElement}.
+import std.js.Dom.{MathMLElement}.
 
 pub opaque type MathMLElementTagNameMap.
 

@@ -132,9 +132,9 @@ ImportItem
    | AssetImport
    .
 
-ModuleItemImport ::= [ "type" ] ModulePath "." ImportSym .
-SelectiveImport ::= [ "type" ] ModulePath ".{" ImportSym { "," ImportSym } "}" .
-WildcardImport ::= [ "type" ] ModulePath ".{" "*" "}" .
+ModuleItemImport ::= ModulePath "." ImportSym .
+SelectiveImport ::= ModulePath ".{" ImportSym { "," ImportSym } "}" .
+WildcardImport ::= ModulePath ".{" "*" "}" .
 
 ImportSym
   ::= LowerImportSym

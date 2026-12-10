@@ -21,7 +21,7 @@ impl Fixture {
             &source,
             r#"module context.
 import std.vm.{Process, Message}.
-import type std.vm.Process.{Process}.
+import std.vm.Process.{Process}.
 @compiler.native {fixture.context.bump}
 invoke(value: Int): Int.
 pub handle(value: Int): Int -> invoke(value) + 1.

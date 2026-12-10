@@ -12,10 +12,10 @@
  */
 module std.js.Dom.SVGSVGElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{DOMRectReadOnly, EventListenerOrEventListenerObject, NodeListOf, SVGAnimatedLength, SVGCircleElement, SVGElement, SVGEllipseElement, SVGImageElement, SVGLineElement, SVGPathElement, SVGPolygonElement, SVGPolylineElement, SVGRectElement, SVGSVGElement, SVGTextElement, SVGTransform, SVGUseElement}.
-import type std.js.Number.{JsNumber}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMRectReadOnly, EventListenerOrEventListenerObject, NodeListOf, SVGAnimatedLength, SVGCircleElement, SVGElement, SVGEllipseElement, SVGImageElement, SVGLineElement, SVGPathElement, SVGPolygonElement, SVGPolylineElement, SVGRectElement, SVGSVGElement, SVGTextElement, SVGTransform, SVGUseElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
 
 pub current_scale_typechecks(receiver: SVGSVGElement): JsNumber ->
     receiver.current_scale().

@@ -4,7 +4,6 @@ module self_host.ValuedUnionSyntax.
 import self_host.ExpressionSyntax.{ExpressionParse}.
 import self_host.Syntax.{SyntaxSpan}.
 import self_host.TypeSyntax.{TypeParse}.
-
 import std.collections.List.
 import std.core.String.
 

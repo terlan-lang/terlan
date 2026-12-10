@@ -1,9 +1,7 @@
 module app.Main.
 
 import fixture.Codec.{convert}.
-import fixture.Store.
-
-import type fixture.State.{State}.
+import fixture.{State, Store}.
 
 pub restore(): State ->
     convert(Store.restore()).

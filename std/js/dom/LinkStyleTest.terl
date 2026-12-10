@@ -12,7 +12,7 @@
  */
 module std.js.Dom.LinkStyleTest.
 
-import type std.js.Dom.LinkStyle.
+import std.js.Dom.LinkStyle.
 
 pub sheet_typechecks(receiver: LinkStyle): std.core.Option[std.js.Dom.CSSStyleSheet] ->
     receiver.sheet().

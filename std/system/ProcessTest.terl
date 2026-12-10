@@ -8,9 +8,7 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.system.Process.
-import std.system.Process.{Cancelled, InvalidFrame, InvalidRequest, OutputLimitExceeded, SpawnFailed, TimedOut}.
-
-import type std.system.Process.Command.
+import std.system.Process.{Cancelled, Command, InvalidFrame, InvalidRequest, OutputLimitExceeded, SpawnFailed, TimedOut}.
 
 @test
 pub runtime_resource_limits_are_typed_and_positive(): Bool ->

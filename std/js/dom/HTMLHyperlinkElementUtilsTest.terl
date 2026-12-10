@@ -12,8 +12,8 @@
  */
 module std.js.Dom.HTMLHyperlinkElementUtilsTest.
 
-import type std.js.Dom.HTMLHyperlinkElementUtils.
-import type std.js.String.{JsString}.
+import std.js.Dom.HTMLHyperlinkElementUtils.
+import std.js.String.{JsString}.
 
 pub hash_typechecks(receiver: HTMLHyperlinkElementUtils): JsString ->
     receiver.hash().

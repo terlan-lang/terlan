@@ -35,7 +35,7 @@ fn imported_struct_constructor_and_function_return_share_provider_identity() {
             "module identity_consumer.\n\
              import fixture.Provider.\n\
              import fixture.Provider.{{Summary}}.\n\
-             import type fixture.Provider.Summary.\n\
+             import fixture.Provider.Summary.\n\
              pub inspect(flag: Bool): {result} -> case flag {{\n\
                  true -> Provider.load(); false -> Summary(valid = false)\n\
              }}.\n"
@@ -162,7 +162,7 @@ pub struct OutOfOrder {\n\
         "\
 module consumer.\n\
 \n\
-import type provider.{Outcome, Result}.\n\
+import provider.{Outcome, Result}.\n\
 \n\
 pub accepts(outcome: Outcome): Bool ->\n\
     outcome == outcome.\n\

@@ -383,8 +383,8 @@ fn streaming_source_fixture() -> (PathBuf, PathBuf) {
         r#"module app.Api.
 import std.http.Response.
 import std.http.Cookies.
-import type std.http.Request.{Request}.
-import type std.http.Response.{Response}.
+import std.http.Request.{Request}.
+import std.http.Response.{Response}.
 pub handle(request: Request): Response ->
     case request.query_string() {
         "plain" -> Response.text("buffered");

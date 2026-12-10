@@ -12,12 +12,9 @@
  */
 module std.js.Dom.ImageDecoderInitTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.ImageDecoderInit.
-import type std.js.Number.{JsNumber}.
-
-pub data_typechecks(receiver: ImageDecoderInit): std.js.Dom.ImageBufferSource ->
-    receiver.data().
+import std.core.{Option}.
+import std.js.Dom.ImageDecoderInit.
+import std.js.Number.{JsNumber}.
 
 pub desired_height_typechecks(receiver: ImageDecoderInit): Option[JsNumber] ->
     receiver.desired_height().

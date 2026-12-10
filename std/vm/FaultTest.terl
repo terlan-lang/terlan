@@ -1,13 +1,10 @@
 module std.vm.FaultTest.
 
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.test.Test.{assert_equal}.
+import std.vm.Fault.{Monitor, Transition}.
 import std.vm.{Fault, Scheduler}.
-
-import type std.core.Option.
-import type std.vm.Fault.{Monitor, Transition}.
-import type std.vm.Scheduler.
 
 pub complete_recovery_scenario(monitor: Monitor, suspected: Transition, isolated: Transition): Bool ->
     let recovering = monitor.begin_recovery("node-a", 8, "peer rejoined");

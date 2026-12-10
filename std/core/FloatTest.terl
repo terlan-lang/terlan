@@ -1,12 +1,9 @@
 module std.core.FloatTest.
 
 import std.core.Float.{abs, acos, acosh, asin, asinh, atan, atan2, atanh, cbrt, ceil, clamp, compare, cos, cosh, degrees, e, equal, exp, exp2, expm1, floor, fract, from_string, hypot, ln10, ln2, log, log10, log1p, log2, log_base, max, min, pi, pow, radians, reciprocal, remainder, root, round, signum, sin, sinh, sqrt, sqrt2, sqrt_half, square, tan, tanh, tau, to_string, trunc}.
-import std.core.Option.{None, Some}.
-import std.core.Ordering.{Eq, Gt, Lt}.
+import std.core.Option.{None, Option, Some}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
 import std.test.Test.{assert, assert_equal, assert_false}.
-
-import type std.core.Option.
-import type std.core.Ordering.Comparison.
 
 pub ordering_compare(left: Float, right: Float): Comparison ->
     compare(left, right).

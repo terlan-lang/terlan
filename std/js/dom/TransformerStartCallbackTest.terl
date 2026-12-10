@@ -12,4 +12,4 @@
  */
 module std.js.Dom.TransformerStartCallbackTest.
 
-import type std.js.Dom.TransformerStartCallback.
+import std.js.Dom.TransformerStartCallback.

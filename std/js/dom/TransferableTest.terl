@@ -12,4 +12,4 @@
  */
 module std.js.Dom.TransferableTest.
 
-import type std.js.Dom.Transferable.
+import std.js.Dom.Transferable.

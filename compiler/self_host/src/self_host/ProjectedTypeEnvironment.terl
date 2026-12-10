@@ -106,7 +106,11 @@ import_after_owner(
     owner: String,
 ): List[String] ->
     if {
-        value.local_name != "" and value.is_type -> [value.local_name | import_types(rest, interfaces, owner)];
+        value.local_name != ""
+            and contains(
+    imported_interface_types(value, interfaces),
+    String.concat([value.source_module, ".", value.local_name]),
+) -> [value.local_name | import_types(rest, interfaces, owner)];
         _ -> import_after_selected(value, rest, interfaces, owner)
     }.
 

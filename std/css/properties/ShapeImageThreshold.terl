@@ -19,7 +19,7 @@
  */
 module std.css.properties.ShapeImageThreshold.
 
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     shape_image_threshold: Inherit | Initial | Unset | Revert | RevertLayer,

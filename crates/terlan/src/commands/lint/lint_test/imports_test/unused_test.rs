@@ -59,7 +59,7 @@ fn lint_accepts_used_selected_type_import() {
         r#"
 module sample.
 
-import type std.collections.{List}.
+import std.collections.{List}.
 
 pub value(items: List[Int]): Int ->
     items.length().
@@ -237,9 +237,9 @@ pub main(): Unit ->
     );
 }
 
-/// Verifies type and asset imports remain outside the module-unused rule.
+/// Type annotations count as uses of an ordinary module import.
 #[test]
-fn lint_accepts_type_and_asset_imports_for_module_unused_rule() {
+fn lint_counts_type_uses_and_excludes_assets_from_module_unused_rule() {
     let diagnostics = lint_source(
         Path::new("Sample.terl"),
         r#"
@@ -247,10 +247,10 @@ module sample.
 
 import css "./app.css" as AppCss.
 import file "./logo.txt" as Logo.
-import type std.collections.List.
+import std.collections.List.
 
-pub value(): Int ->
-    1.
+pub value(items: List[Int]): List[Int] ->
+    items.
 "#,
     );
 
@@ -258,6 +258,6 @@ pub value(): Int ->
         diagnostics
             .iter()
             .all(|diagnostic| diagnostic.rule_id != "TL0607"),
-        "type and asset imports must not be reported by module rule: {diagnostics:?}"
+        "type use must keep the module import live; assets use their own rule: {diagnostics:?}"
     );
 }

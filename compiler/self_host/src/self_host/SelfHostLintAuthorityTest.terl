@@ -1,10 +1,9 @@
 /** Fail-closed lint authority admission contracts. */
 module self_host.SelfHostLintAuthorityTest.
 
-import std.core.String.
 import self_host.SelfHostLintAuthority.LintAuthorityEvidence.
-import self_host.SelfHostLintAuthority.
-import self_host.SelfHostLintRegistry.
+import self_host.{SelfHostLintAuthority, SelfHostLintRegistry}.
+import std.core.String.
 
 complete_evidence(): LintAuthorityEvidence ->
     LintAuthorityEvidence(

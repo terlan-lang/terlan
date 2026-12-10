@@ -6,9 +6,7 @@ module self_host.SelfHostLintAuthorityEvidence.
 import self_host.SelfHostLintAuthority.LintAuthorityEvidence.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
-
-import type std.core.Result.
+import std.core.{Result, String}.
 
 parse_flag(value: String): Result[Bool, String] ->
     if {

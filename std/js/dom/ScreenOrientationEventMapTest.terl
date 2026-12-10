@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ScreenOrientationEventMapTest.
 
-import type std.js.Dom.ScreenOrientationEventMap.
+import std.js.Dom.ScreenOrientationEventMap.
 
 pub change_typechecks(receiver: ScreenOrientationEventMap): std.js.Dom.Event ->
     receiver.change().

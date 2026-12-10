@@ -1,13 +1,10 @@
 /** Deterministic stage trace produced from one shared self-hosted frontend pass. */
 module self_host.SelfHostCompilerTrace.
 
-import std.core.String.
-
+import self_host.SelfHostToolingDocument.
+import self_host.SelfHostToolingDocument.{ToolingDocument}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
-
-import self_host.SelfHostToolingDocument.{ToolingDocument}.
-import self_host.SelfHostToolingDocument.
 
 
 pub struct CompilerTraceEvent {

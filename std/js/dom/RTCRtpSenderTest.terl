@@ -12,9 +12,9 @@
  */
 module std.js.Dom.RTCRtpSenderTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{MediaStreamTrack, RTCRtpSendParameters, RTCRtpSender}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{MediaStreamTrack, RTCRtpSendParameters, RTCRtpSender}.
+import std.js.{Promise}.
 
 pub dtmf_typechecks(receiver: RTCRtpSender): Option[std.js.Dom.RTCDTMFSender] ->
     receiver.dtmf().

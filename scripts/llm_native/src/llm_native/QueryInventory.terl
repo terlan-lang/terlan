@@ -7,11 +7,9 @@ import llm_native.Evidence.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.{Option, Result}.
 import std.data.Json.
 import std.io.File.
-
-import type std.core.{Option, Result}.
-import type std.data.Json.
 
 pub suites(): List[String] ->
     [

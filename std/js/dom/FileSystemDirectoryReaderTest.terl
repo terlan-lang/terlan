@@ -12,7 +12,7 @@
  */
 module std.js.Dom.FileSystemDirectoryReaderTest.
 
-import type std.js.Dom.FileSystemDirectoryReader.
+import std.js.Dom.FileSystemDirectoryReader.
 
 pub read_entries_typechecks(
     receiver: FileSystemDirectoryReader,

@@ -44,9 +44,8 @@
  */
 module std.css.properties.ContainerType.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{InlineSize, Normal, ScrollState, Size}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     container_type: Normal | Size | InlineSize | ScrollState | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -12,4 +12,4 @@
  */
 module std.js.Intl.NumberFormatOptionsUseGroupingRegistryTest.
 
-import type std.js.Intl.NumberFormatOptionsUseGroupingRegistry.
+import std.js.Intl.NumberFormatOptionsUseGroupingRegistry.

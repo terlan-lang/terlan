@@ -28,9 +28,8 @@
  */
 module std.css.properties.ViewTransitionScope.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{All, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     view_transition_scope: None | All | Inherit | Initial | Unset | Revert | RevertLayer,

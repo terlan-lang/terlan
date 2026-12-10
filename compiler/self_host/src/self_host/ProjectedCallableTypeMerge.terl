@@ -11,8 +11,6 @@ import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
 
-import type std.collections.Map.{Map}.
-
 struct GenericBinding {
     name: String,
     actual: String,

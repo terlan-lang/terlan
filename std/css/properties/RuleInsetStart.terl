@@ -18,9 +18,8 @@
  */
 module std.css.properties.RuleInsetStart.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.OverlapJoin.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     rule_inset_start: OverlapJoin | Inherit | Initial | Unset | Revert | RevertLayer,

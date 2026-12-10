@@ -12,10 +12,10 @@
  */
 module std.js.Dom.AnalyserNodeTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.AnalyserNode.
-import type std.js.Number.{JsNumber}.
-import type std.js.{ArrayBuffer, Float32Array, Uint8Array}.
+import std.core.{Unit}.
+import std.js.Dom.AnalyserNode.
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer, Float32Array, Uint8Array}.
 
 pub fft_size_typechecks(receiver: AnalyserNode): JsNumber ->
     receiver.fft_size().

@@ -5,9 +5,7 @@ import std.core.Option.{None, Some}.
 import std.test.Test.{assert_equal}.
 import std.vm.BitString.{from_uint_be}.
 import std.vm.Cluster.
-import std.vm.Cluster.{Accepted, Active, AlreadyConnected, AtMostOnce, Connected, Degraded, Disconnected, Duplicate, Fenced, Healthy, HeartbeatTimeout, Left, LocalClose, Missing, NeedsAck, Node, OutOfOrder, Reconnected, RemoteClose, SendAcrossNode, SessionFenced, TransportFailure, Unreachable}.
-
-import type std.vm.Cluster.{AcceptResult, AcknowledgeResult, Delivery, DisconnectEvent, DisconnectReason, DisconnectResult, Frame, InboundOutcome, Membership, OutOfOrder, Profile, ReconnectOutcome, ReconnectResult, Reconnected, SendResult, Session, SessionState}.
+import std.vm.Cluster.{AcceptResult, Accepted, AcknowledgeResult, Active, AlreadyConnected, AtMostOnce, Connected, Degraded, Delivery, DisconnectEvent, DisconnectReason, DisconnectResult, Disconnected, Duplicate, Fenced, Frame, Healthy, HeartbeatTimeout, InboundOutcome, Left, LocalClose, Membership, Missing, NeedsAck, Node, OutOfOrder, Profile, ReconnectOutcome, ReconnectResult, Reconnected, RemoteClose, SendAcrossNode, SendResult, Session, SessionFenced, SessionState, TransportFailure, Unreachable}.
 
 pub local_profile(): Profile ->
     Cluster.profile("demo", "vm-a", "node-a", "cluster-a", "0.0.7", "message").

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WaveShaperNodeTest.
 
-import type std.js.Dom.WaveShaperNode.
+import std.js.Dom.WaveShaperNode.
 
 pub curve_typechecks(
     receiver: WaveShaperNode,

@@ -7,17 +7,13 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Bool, Int, String, Unit}.
+import std.core.{Bool, Int, Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
+import std.system.Process.{Command, Output}.
 import std.system.{Arguments, Environment, Process}.
-
-import type std.collections.List.
-import type std.core.Option.
-import type std.data.Json.
-import type std.system.Process.{Command, Output}.
 
 /**
  * A normalized Cargo dependency tree used by contract and pruning checks.

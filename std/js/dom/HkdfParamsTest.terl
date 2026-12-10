@@ -12,7 +12,7 @@
  */
 module std.js.Dom.HkdfParamsTest.
 
-import type std.js.Dom.{BufferSource, HkdfParams}.
+import std.js.Dom.{BufferSource, HkdfParams}.
 
 pub hash_typechecks(receiver: HkdfParams): std.js.Dom.HashAlgorithmIdentifier ->
     receiver.hash().

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLBufferTest.
 
-import type std.js.Dom.WebGLBuffer.
+import std.js.Dom.WebGLBuffer.

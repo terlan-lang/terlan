@@ -5,12 +5,9 @@
 module release_promotion.EvidenceReports.
 
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Ok}.
 import std.data.Json.
-
-import type std.core.Option.
-import type std.data.Json.
 
 @pure
 pub readiness_reports(): List[{String, String}] ->

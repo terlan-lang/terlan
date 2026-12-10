@@ -12,7 +12,7 @@
  */
 module std.js.Dom.OverconstrainedErrorTest.
 
-import type std.js.Dom.OverconstrainedError.
+import std.js.Dom.OverconstrainedError.
 
 pub constraint_typechecks(receiver: OverconstrainedError): std.js.String.JsString ->
     receiver.constraint().

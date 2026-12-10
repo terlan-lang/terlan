@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ElementCreationOptionsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.ElementCreationOptions.
+import std.core.{Option}.
+import std.js.Dom.ElementCreationOptions.
 
 pub custom_element_registry_typechecks(
     receiver: ElementCreationOptions,

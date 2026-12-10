@@ -7,7 +7,7 @@ use crate::runtime::vm::package_native_helper::source_test_support::assert_sourc
 fn body_json_uses_source_policy_and_ordinary_guarded_result_matching() {
     let provider = r#"
 module std.http.Request.
-import type std.core.Result.
+import std.core.Result.
 import std.core.Result.{Ok, Err}.
 pub struct Request { #payload: Int }.
 pub from_value(value: Int): Request -> Request { #payload: value }.

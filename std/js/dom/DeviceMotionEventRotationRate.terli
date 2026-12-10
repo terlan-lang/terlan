@@ -12,8 +12,8 @@
  */
 module std.js.Dom.DeviceMotionEventRotationRate.
 
-import type std.core.{Option}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Number.{JsNumber}.
 
 /**
  * A **`DeviceMotionEventRotationRate`** interface of the Device Orientation Events provides information about the rate at which the device is rotating around all three axes.

@@ -10,8 +10,7 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Ok, Result}.
 import std.core.{Int, String}.
 import std.data.Json.
-
-import type std.data.Json.{Json, JsonError}.
+import std.data.Json.{Json, JsonError}.
 
 string_array_at(values: List[String], output: Json): Json ->
     case values {

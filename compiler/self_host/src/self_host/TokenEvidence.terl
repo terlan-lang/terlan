@@ -1,15 +1,11 @@
 /** Deterministic evidence documents for canonical token differential checks. */
 module self_host.TokenEvidence.
 
-import std.core.String.
-
 import self_host.CanonicalToken.{CanonicalToken, EndToken}.
-
+import self_host.{CanonicalLexer, TokenContext}.
 import std.collections.List.
 import std.core.{Int, String}.
 import std.crypto.Hash.
-import self_host.CanonicalLexer.
-import self_host.TokenContext.
 
 
 pub struct TokenEvidenceDocument {

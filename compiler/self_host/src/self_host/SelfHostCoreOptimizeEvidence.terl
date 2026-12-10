@@ -1,8 +1,6 @@
 /** Strict artifact-derived authority evidence for target-independent Core optimization. */
 module self_host.SelfHostCoreOptimizeEvidence.
 
-import std.core.String.
-
 import std.core.{Bool, String}.
 
 

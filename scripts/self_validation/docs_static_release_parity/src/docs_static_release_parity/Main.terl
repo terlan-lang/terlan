@@ -3,12 +3,14 @@
  */
 module docs_static_release_parity.Main.
 
+import docs_static_release_parity.Artifact.ReleasePlatform.
+import docs_static_release_parity.Support.{Coverage, SiteSummary}.
 import docs_static_release_parity.editor_release_parity.Main as EditorReleaseParity.
 import docs_static_release_parity.{Artifact, Support}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{println}.
@@ -16,11 +18,6 @@ import std.io.Directory.
 import std.io.File.{read_text, size, write_text}.
 import std.system.Environment.
 import std.vm.Process.
-
-import type docs_static_release_parity.Artifact.ReleasePlatform.
-import type docs_static_release_parity.Support.{Coverage, SiteSummary}.
-import type std.core.Option.
-import type std.data.Json.
 
 /**
  * Exposes editor closeout stages through the package's single sealed VM image.

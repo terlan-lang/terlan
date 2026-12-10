@@ -6,15 +6,12 @@ module stdlib_interfaces.Build.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.io.Console.{println}.
 import std.io.Directory.{create_all, entries, files_recursive_excluding}.
-import std.io.File.{delete, exists, read_text_many}.
+import std.io.File.{TextFile, delete, exists, read_text_many}.
+import std.system.Process.{BatchCompletion, Command}.
 import std.system.{Arguments, Environment, Process}.
-
-import type std.core.Option.
-import type std.io.File.TextFile.
-import type std.system.Process.{BatchCompletion, Command}.
 
 struct HeaderMarkers {
     generated: Bool,

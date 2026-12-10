@@ -12,8 +12,8 @@
  */
 module std.js.Dom.XMLSerializer.
 
-import type std.js.Dom.{Node}.
-import type std.js.String.{JsString}.
+import std.js.Dom.{Node}.
+import std.js.String.{JsString}.
 
 /**
  * The `XMLSerializer` interface provides the XMLSerializer.serializeToString method to construct an XML string representing a DOM tree.

@@ -1,7 +1,6 @@
 module typed_css.WrongUnit.
 
+import std.core.Option.
 import std.css.Values.{ms}.
-import std.css.properties.Width.{length}.
-import type std.core.Option.
-import type std.css.properties.Width.{Checked}.
+import std.css.properties.Width.{Checked, length}.
 pub invalid(): Option[Checked] -> length(ms(100.0)).

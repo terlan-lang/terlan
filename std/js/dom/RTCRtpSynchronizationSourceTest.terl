@@ -12,4 +12,4 @@
  */
 module std.js.Dom.RTCRtpSynchronizationSourceTest.
 
-import type std.js.Dom.RTCRtpSynchronizationSource.
+import std.js.Dom.RTCRtpSynchronizationSource.

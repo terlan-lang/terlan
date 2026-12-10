@@ -12,7 +12,7 @@
  */
 module std.js.Dom.VideoEncoderInitTest.
 
-import type std.js.Dom.VideoEncoderInit.
+import std.js.Dom.VideoEncoderInit.
 
 pub error_typechecks(receiver: VideoEncoderInit): std.js.Dom.WebCodecsErrorCallback ->
     receiver.error().

@@ -21,8 +21,8 @@ const SOURCE: &str = r#"module app.AsyncHandler.
 import std.http.Response.
 import std.io.File.
 import std.vm.Process.
-import type std.http.Request.{Request}.
-import type std.http.Response.{Response}.
+import std.http.Request.{Request}.
+import std.http.Response.{Response}.
 
 pub delayed(_request: Request): String ->
     Process.receive_string().

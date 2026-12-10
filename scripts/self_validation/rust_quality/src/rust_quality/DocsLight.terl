@@ -8,9 +8,8 @@ import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.io.Console.{eprintln, println}.
+import std.io.File.TextFile.
 import std.io.{Directory, File}.
-
-import type std.io.File.TextFile.
 
 @pure
 markdown_paths(root: String, paths: List[String], output: List[String]): List[String] ->

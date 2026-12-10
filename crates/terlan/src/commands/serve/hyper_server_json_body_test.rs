@@ -37,8 +37,8 @@ fn package_upload_lease_survives_source_projection_and_releases_after_dispatch()
         r#"module app.Api.
 import std.http.Response.
 import std.vm.Process.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
+import std.http.Request.Request.
+import std.http.Response.Response.
 pub handle(request: Request): Response -> Response.text(request.body_file_path()).with_status(202).
 pub suspended(request: Request): Response ->
     let path = request.body_file_path();
@@ -103,8 +103,8 @@ fn package_body_admission_preserves_source_handlers_over_socket() {
     with_source_handler(
         r#"module app.Api.
 import std.http.Response.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
+import std.http.Request.Request.
+import std.http.Response.Response.
 pub handle(request: Request): Response -> Response.text("source:" + request.body_text()).with_status(202).
 "#,
         |send_body| {
@@ -128,8 +128,8 @@ fn package_body_admission_counts_chunked_frames_before_source_execution() {
     with_source_requests(
         r#"module app.Api.
 import std.http.Response.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
+import std.http.Request.Request.
+import std.http.Response.Response.
 pub handle(request: Request): Response -> Response.text("source:" + request.body_text()).with_status(202).
 "#,
         &["/json"],
@@ -168,9 +168,9 @@ fn vm_stream_source_router_matches_typed_captures_and_group_fallbacks_over_socke
 import std.core.Option.{Some, None}.
 import std.http.{Router, Response}.
 import std.http.Router.{Continue, Respond, MiddlewareResult}.
-import type std.http.Router.Router.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
+import std.http.Router.Router.
+import std.http.Request.Request.
+import std.http.Response.Response.
 pub handle(_request: Request): Response -> Response.text("manifest handler must not run").
 pub inner_gate(request: Request): MiddlewareResult ->
     if {
@@ -286,9 +286,9 @@ fn vm_stream_source_router_executes_captured_handler_over_socket() {
         r#"module app.Api.
 import std.http.{Router, Response}.
 import std.http.Router.{Continue}.
-import type std.http.Router.Router.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
+import std.http.Router.Router.
+import std.http.Request.Request.
+import std.http.Response.Response.
 pub handle(_request: Request): Response -> Response.text("manifest fallback must not run").
 route_name(): String -> "json".
 pub router(): Router ->
@@ -319,10 +319,10 @@ import std.core.Result.{Ok, Err}.
 import std.net.Uri.
 import std.http.{Router, Response, Error}.
 import std.http.Router.{Continue, Respond, MiddlewareResult}.
-import type std.http.Error.HttpError.
-import type std.http.Router.Router.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
+import std.http.Error.HttpError.
+import std.http.Router.Router.
+import std.http.Request.Request.
+import std.http.Response.Response.
 pub handle(_request: Request): Response -> Response.text("manifest fallback must not run").
 pub gate(request: Request): MiddlewareResult ->
     case Uri.parse(request.body_text()) {
@@ -385,9 +385,9 @@ fn source_router_suspended_rejection_precedes_stale_manifest_binding() {
 import std.http.{Router, Request, Response}.
 import std.http.Router.{Continue, Respond, MiddlewareResult}.
 import std.vm.Process.
-import type std.http.Router.Router.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
+import std.http.Router.Router.
+import std.http.Request.Request.
+import std.http.Response.Response.
 pub handle(_request: Request): Response -> Response.text("handler must not run").
 pub gate(request: Request): MiddlewareResult ->
     Process.sleep(Process.timer(1));
@@ -431,8 +431,8 @@ import std.core.Atom.
 import std.core.Result.{Ok, Err}.
 import std.net.Uri.
 import std.http.Response.
-import type std.http.Request.{Request}.
-import type std.http.Response.{Response}.
+import std.http.Request.{Request}.
+import std.http.Response.{Response}.
 pub handle(request: Request): Response ->
     case Uri.parse(request.body_text()) {
         Ok(uri) -> Response.text(uri.scheme() + "|" + uri.path());
@@ -468,8 +468,8 @@ import std.core.{Atom, Int}.
 import std.core.Result.{Ok, Err}.
 import std.data.Json.
 import std.http.Response.
-import type std.http.Request.{Request}.
-import type std.http.Response.{Response}.
+import std.http.Request.{Request}.
+import std.http.Response.{Response}.
 pub handle(request: Request): Response ->
     case request.body_json() {
         Ok(json) -> case json.get("count") {
@@ -532,8 +532,8 @@ fn vm_stream_resource_mutations_keep_alias_identity_in_default_worker() {
         r#"module app.Api.
 import std.data.Json.
 import std.http.Response.
-import type std.http.Request.{Request}.
-import type std.http.Response.{Response}.
+import std.http.Request.{Request}.
+import std.http.Response.{Response}.
 pub handle(request: Request): Response ->
     let values = Json.array();
     let alias = values;

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.FileCallbackTest.
 
-import type std.js.Dom.FileCallback.
+import std.js.Dom.FileCallback.

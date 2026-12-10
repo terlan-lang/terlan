@@ -12,4 +12,4 @@
  */
 module std.js.Dom.TimerHandlerTest.
 
-import type std.js.Dom.TimerHandler.
+import std.js.Dom.TimerHandler.

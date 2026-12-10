@@ -12,4 +12,4 @@
  */
 module std.js.Dom.GLintTest.
 
-import type std.js.Dom.GLint.
+import std.js.Dom.GLint.

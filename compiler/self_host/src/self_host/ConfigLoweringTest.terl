@@ -2,10 +2,7 @@
 module self_host.ConfigLoweringTest.
 
 import self_host.ConfigSyntax.{MachineConfig, TargetConfig}.
-
-import self_host.CanonicalSurface.
-import self_host.ConfigLowering.
-import self_host.DeclarationLowering.
+import self_host.{CanonicalSurface, ConfigLowering, DeclarationLowering}.
 
 @pure
 positive_configs(): Bool ->

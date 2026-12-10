@@ -12,9 +12,9 @@
  */
 module std.js.Dom.ImageBitmapOptionsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.ImageBitmapOptions.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.ImageBitmapOptions.
+import std.js.Number.{JsNumber}.
 
 pub resize_height_typechecks(receiver: ImageBitmapOptions): Option[JsNumber] ->
     receiver.resize_height().

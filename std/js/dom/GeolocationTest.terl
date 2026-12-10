@@ -12,9 +12,9 @@
  */
 module std.js.Dom.GeolocationTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{Geolocation, PositionCallback, PositionErrorCallback, PositionOptions}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{Geolocation, PositionCallback, PositionErrorCallback, PositionOptions}.
+import std.js.Number.{JsNumber}.
 
 pub clear_watch_typechecks(receiver: Geolocation, watch_id: JsNumber): Unit ->
     receiver.clear_watch(watch_id).

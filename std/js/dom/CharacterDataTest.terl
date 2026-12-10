@@ -12,10 +12,10 @@
  */
 module std.js.Dom.CharacterDataTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.CharacterData.
-import type std.js.Number.{JsNumber}.
-import type std.js.String.{JsString}.
+import std.core.{Unit}.
+import std.js.Dom.CharacterData.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
 
 pub data_typechecks(receiver: CharacterData): JsString ->
     receiver.data().

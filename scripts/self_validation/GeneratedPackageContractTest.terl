@@ -9,9 +9,6 @@ import std.data.Json.
 import std.io.File.{read_text}.
 import std.regex.Regex.
 
-import type std.data.Json.
-import type std.regex.Regex.
-
 @pure
 schema(): String -> "terlan.cpp.generated-package-report.v1".
 

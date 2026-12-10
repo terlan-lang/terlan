@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLLinkElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{DOMTokenList, EventListenerOrEventListenerObject, HTMLLinkElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMTokenList, EventListenerOrEventListenerObject, HTMLLinkElement}.
+import std.js.String.{JsString}.
 
 pub as__typechecks(receiver: HTMLLinkElement): JsString ->
     receiver.as_().

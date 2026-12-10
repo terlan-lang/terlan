@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ImageTrackTest.
 
-import type std.js.Dom.ImageTrack.
-import type std.js.Number.{JsNumber}.
+import std.js.Dom.ImageTrack.
+import std.js.Number.{JsNumber}.
 
 pub animated_typechecks(receiver: ImageTrack): Bool ->
     receiver.animated().

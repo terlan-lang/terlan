@@ -12,7 +12,7 @@
  */
 module std.js.Dom.Body.
 
-import type std.js.{ArrayBuffer, Promise, Uint8Array}.
+import std.js.{ArrayBuffer, Promise, Uint8Array}.
 
 pub opaque type Body.
 

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.BlobEventTest.
 
-import type std.js.Dom.BlobEvent.
+import std.js.Dom.BlobEvent.
 
 pub data_typechecks(receiver: BlobEvent): std.js.Dom.Blob ->
     receiver.data().

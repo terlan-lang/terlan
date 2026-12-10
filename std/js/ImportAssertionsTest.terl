@@ -12,4 +12,4 @@
  */
 module std.js.ImportAssertionsTest.
 
-import type std.js.ImportAssertions.
+import std.js.ImportAssertions.

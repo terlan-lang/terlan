@@ -5,11 +5,10 @@
 module rust_quality.RustAllowances.
 
 import rust_quality.SourceInventory.
+import rust_quality.SourceInventory.RustSource.
 import std.collections.List.
 import std.core.Ordering.{Lt}.
 import std.core.String.
-
-import type rust_quality.SourceInventory.RustSource.
 
 pub struct Allowance {
     path: String,

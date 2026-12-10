@@ -12,10 +12,10 @@
  */
 module std.js.Dom.CanvasTextTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.CanvasText.
-import type std.js.Number.{JsNumber}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.CanvasText.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
 
 pub fill_text_typechecks(
     receiver: CanvasText,

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.NavigatorAutomationInformationTest.
 
-import type std.js.Dom.NavigatorAutomationInformation.
+import std.js.Dom.NavigatorAutomationInformation.
 
 pub webdriver_typechecks(receiver: NavigatorAutomationInformation): Bool ->
     receiver.webdriver().

@@ -50,9 +50,8 @@
  */
 module std.css.properties.BreakBefore.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{All, Always, Auto, Avoid, AvoidColumn, AvoidPage, AvoidRegion, Column, Left, Page, Recto, Region, Right, Verso}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     break_before: Auto | Avoid | Always | All | AvoidPage | Page | Left | Right | Recto | Verso | AvoidColumn | Column | AvoidRegion | Region | Inherit | Initial | Unset | Revert | RevertLayer,

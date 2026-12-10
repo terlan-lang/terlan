@@ -4,9 +4,7 @@ module self_host.ProjectedProgramSemantic.
 import self_host.ImportResolutionSyntax.{ResolvedCompilationBundle}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
 import self_host.ProjectedSemanticSyntax.{ProjectedSemanticModule}.
-
-import self_host.ProjectedSemanticAnalysis.
-import self_host.ProjectedTypeEnvironment.
+import self_host.{ProjectedSemanticAnalysis, ProjectedTypeEnvironment}.
 
 
 pub analyze(

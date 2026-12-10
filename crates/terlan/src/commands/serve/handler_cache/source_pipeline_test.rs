@@ -13,10 +13,10 @@ fn source_middleware_stages_suspend_resume_cancel_and_short_circuit() {
         r#"module app.SourcePipeline.
 import std.http.{Router, Response, Cookies}.
 import std.http.Router.{Continue, Respond}.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
-import type std.http.Router.Router.
-import type std.http.Router.MiddlewareResult.
+import std.http.Request.Request.
+import std.http.Response.Response.
+import std.http.Router.Router.
+import std.http.Router.MiddlewareResult.
 first(label: String): MiddlewareResult -> Cookies.set_header("first", label); Continue.
 stop(label: String): MiddlewareResult -> Respond(Response.text(Cookies.set_header("second", label))).
 unreachable(label: String): MiddlewareResult -> Respond(Response.text(Cookies.set_header("unreachable", label))).

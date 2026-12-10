@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CanvasGradientTest.
 
-import type std.js.Dom.CanvasGradient.
+import std.js.Dom.CanvasGradient.
 
 pub add_color_stop_typechecks(
     receiver: CanvasGradient,

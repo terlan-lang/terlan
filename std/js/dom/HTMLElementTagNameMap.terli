@@ -12,7 +12,7 @@
  */
 module std.js.Dom.HTMLElementTagNameMap.
 
-import type std.js.Dom.{HTMLElement, HTMLHeadingElement, HTMLModElement, HTMLQuoteElement, HTMLTableCellElement, HTMLTableColElement, HTMLTableSectionElement}.
+import std.js.Dom.{HTMLElement, HTMLHeadingElement, HTMLModElement, HTMLQuoteElement, HTMLTableCellElement, HTMLTableColElement, HTMLTableSectionElement}.
 
 pub opaque type HTMLElementTagNameMap.
 

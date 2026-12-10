@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CanvasTextDrawingStylesTest.
 
-import type std.js.Dom.CanvasTextDrawingStyles.
-import type std.js.String.{JsString}.
+import std.js.Dom.CanvasTextDrawingStyles.
+import std.js.String.{JsString}.
 
 pub font_typechecks(receiver: CanvasTextDrawingStyles): JsString ->
     receiver.font().

@@ -5,12 +5,10 @@ module release_control.Submit.
 
 import release_control.{Publication, Status, Support, Tag}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Result, String}.
 import std.io.Console.{println}.
 import std.io.File.
 import std.time.Clock.
-
-import type std.core.Result.
 
 local_guard(revision: String, version: String): Result[Unit, String] ->
     when {

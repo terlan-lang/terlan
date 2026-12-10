@@ -12,4 +12,4 @@
  */
 module std.js.Dom.RTCSessionDescriptionCallbackTest.
 
-import type std.js.Dom.RTCSessionDescriptionCallback.
+import std.js.Dom.RTCSessionDescriptionCallback.

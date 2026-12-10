@@ -257,7 +257,7 @@ fn run_command_rejects_js_target_evidence_before_build() {
         "\
 module app.Main.
 
-import type std.js.Promise.
+import std.js.Promise.
 
 pub accepts(value: Promise[Int]): Promise[Int] ->
     value.

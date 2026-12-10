@@ -28,9 +28,8 @@
  */
 module std.css.properties.OverscrollBehaviorBlock.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Chain, Contain, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     overscroll_behavior_block: Contain | None | Auto | Chain | Inherit | Initial | Unset | Revert | RevertLayer,

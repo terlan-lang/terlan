@@ -12,10 +12,10 @@
  */
 module std.js.Dom.ParentNode.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{Element, Node}.
-import type std.js.String.{JsString}.
-import type std.js.{Array}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{Element, Node}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
 
 pub opaque type ParentNode.
 

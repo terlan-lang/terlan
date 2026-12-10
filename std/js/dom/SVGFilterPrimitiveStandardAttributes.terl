@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SVGFilterPrimitiveStandardAttributes.
 
-import type std.js.Dom.{SVGAnimatedLength}.
+import std.js.Dom.{SVGAnimatedLength}.
 
 pub opaque type SVGFilterPrimitiveStandardAttributes.
 

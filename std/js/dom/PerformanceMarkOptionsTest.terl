@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PerformanceMarkOptionsTest.
 
-import type std.js.Dom.PerformanceMarkOptions.
+import std.js.Dom.PerformanceMarkOptions.
 
 pub start_time_typechecks(
     receiver: PerformanceMarkOptions,

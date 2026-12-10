@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaMetadata.
 
-import type std.js.String.{JsString}.
+import std.js.String.{JsString}.
 
 /**
  * The **`MediaMetadata`** interface of the Media Session API allows a web page to provide rich media metadata for display in a platform UI.

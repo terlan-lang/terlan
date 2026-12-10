@@ -8,7 +8,7 @@ import self_host.SelfHostTrustedBase.{TrustedBaseEntry}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Bool, String}.
+import std.core.{Bool, Option, String}.
 import std.crypto.Hash.
 import std.io.{Directory, File}.
 

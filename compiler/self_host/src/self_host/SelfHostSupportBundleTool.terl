@@ -1,12 +1,11 @@
 /** Stale-safe filesystem publication for deterministic support bundles. */
 module self_host.SelfHostSupportBundleTool.
 
+import self_host.SelfHostSupportBundle.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, String}.
 import std.io.File.
-
-import self_host.SelfHostSupportBundle.
 
 
 read(path: String): Option[String] ->

@@ -4,6 +4,7 @@
 module release_closeout.Examples.
 
 import release_closeout.Support.
+import release_closeout.Support.{Candidate, CommandResult}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
@@ -11,8 +12,6 @@ import std.core.{String, Unit}.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.{Directory, File}.
-
-import type release_closeout.Support.{Candidate, CommandResult}.
 
 source(module_name: String, body: String): String ->
     String.concat(["module ", module_name, ".\n\n", body, "\n"]).
@@ -47,7 +46,7 @@ run_template_test(candidate: Candidate): CommandResult ->
             name,
             source(
                 "examples.Template",
-                "import type std.template.Template.Html.\n\ntemplate Card from \"card.terl.html\" { name: String }.\n\nrender(name: String): Html ->\n    Card(name = name).\n\n@test\npub installed_example_works(): Bool ->\n    render(\"Terlan\") == render(\"Terlan\").",
+                "import std.template.Template.Html.\n\ntemplate Card from \"card.terl.html\" { name: String }.\n\nrender(name: String): Html ->\n    Card(name = name).\n\n@test\npub installed_example_works(): Bool ->\n    render(\"Terlan\") == render(\"Terlan\").",
             ),
         );
     let _template = File.write_text(Support.child(directory, "card.terl.html"), "<main>Hello {name}</main>\n");
@@ -79,7 +78,7 @@ positive_examples(candidate: Candidate): List[CommandResult] ->
             "table-property",
             source(
                 "examples.Property",
-                "import type std.collections.List.\n\nrows(): List[{String, Int, Int}] ->\n    [{\"one\", 1, 2}, {\"two\", 2, 3}].\n\n@test\npub installed_example_works(): Bool ->\n    case rows() {\n        [{_name, input, expected} | _rest] -> input + 1 == expected;\n        [] -> false\n    }.",
+                "import std.collections.List.\n\nrows(): List[{String, Int, Int}] ->\n    [{\"one\", 1, 2}, {\"two\", 2, 3}].\n\n@test\npub installed_example_works(): Bool ->\n    case rows() {\n        [{_name, input, expected} | _rest] -> input + 1 == expected;\n        [] -> false\n    }.",
             ),
         );
     let template_result = run_template_test(candidate);

@@ -8,15 +8,12 @@ module rust_quality.CargoMetadata.
 
 import rust_quality.CargoMetadataReceipt.
 import std.collections.List.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.{compare}.
 import std.data.Json.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.data.Json.RequiredFieldRow.
+import std.data.Json.RequiredFieldRow.
 
 pub struct Metadata {
     valid: Bool,

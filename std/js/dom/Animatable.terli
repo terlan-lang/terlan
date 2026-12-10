@@ -12,9 +12,9 @@
  */
 module std.js.Dom.Animatable.
 
-import type std.core.{Option}.
-import type std.js.Dom.{Animation}.
-import type std.js.{Array}.
+import std.core.{Option}.
+import std.js.Dom.{Animation}.
+import std.js.{Array}.
 
 pub opaque type Animatable.
 

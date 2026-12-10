@@ -1,6 +1,6 @@
 module typed_css.InvalidColorEnum.
 
-import type std.css.properties.BackgroundColor.{Property as BaseProperty}.
+import std.css.properties.BackgroundColor.{Property as BaseProperty}.
 
 pub struct Style includes BaseProperty {
 }.

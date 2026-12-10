@@ -12,7 +12,7 @@
  */
 module std.js.ErrorConstructorTest.
 
-import type std.js.ErrorConstructor.
+import std.js.ErrorConstructor.
 
 pub prototype_typechecks(receiver: ErrorConstructor): std.js.Error ->
     receiver.prototype().

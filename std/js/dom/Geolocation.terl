@@ -12,9 +12,9 @@
  */
 module std.js.Dom.Geolocation.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{PositionCallback, PositionErrorCallback, PositionOptions}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{PositionCallback, PositionErrorCallback, PositionOptions}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`Geolocation`** interface represents an object able to obtain the position of the device programmatically.

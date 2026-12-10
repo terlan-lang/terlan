@@ -4,15 +4,13 @@
  */
 module release_promotion.PrepareAotRelease.
 
+import release_promotion.OwnerTools.BuildIdentity.
+import release_promotion.PreparationContext.Context.
+import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{OwnerStorage, OwnerTools, PreparationContext, PreparationOwner}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.io.Console.
-
-import type release_promotion.OwnerTools.BuildIdentity.
-import type release_promotion.PreparationContext.Context.
-import type release_promotion.PreparationOwner.{Decision, Owner}.
-import type std.core.Result.
 
 pub declare(root: String, vm: String, image: String, context: Context): Result[Owner, String] ->
     when {

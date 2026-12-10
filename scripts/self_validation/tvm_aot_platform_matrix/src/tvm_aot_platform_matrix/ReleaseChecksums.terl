@@ -2,11 +2,9 @@ module tvm_aot_platform_matrix.ReleaseChecksums.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.crypto.Hash.
-
-import type std.core.Option.
-import type std.crypto.Hash.LabeledFile.
+import std.crypto.Hash.LabeledFile.
 
 reverse(values: List[String], reversed: List[String]): List[String] ->
     case values {

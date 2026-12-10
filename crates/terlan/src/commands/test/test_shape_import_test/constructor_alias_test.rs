@@ -28,8 +28,8 @@ pub constructor Rejected { (detail: String): Outcome -> {Atom["rejected"], detai
         r#"module app.AliasTest.
 import app.First.{Accepted, Rejected as FirstFailure}.
 import app.Second.{Completed, Rejected as SecondFailure}.
-import type app.First.{Outcome as FirstOutcome}.
-import type app.Second.{Outcome as SecondOutcome}.
+import app.First.{Outcome as FirstOutcome}.
+import app.Second.{Outcome as SecondOutcome}.
 pub first(value: FirstOutcome): Bool -> case value {
     Accepted(n) -> n == 7;
     FirstFailure(flag) -> flag
@@ -71,7 +71,7 @@ pub constructor Disabled { (): Signal -> Atom["disabled"] }.
         "tests/app/AliasTest.terl",
         r#"module app.AliasTest.
 import app.State.{PauseWork as Paused, ResumeWork as Resumed, Enabled as Active, Disabled as Inactive}.
-import type app.State.{Action, Signal}.
+import app.State.{Action, Signal}.
 pub classify(value: Action): Int -> case value {
     Paused() -> 0;
     Resumed(n) -> n

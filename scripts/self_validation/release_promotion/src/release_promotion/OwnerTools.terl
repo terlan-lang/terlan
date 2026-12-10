@@ -7,16 +7,13 @@ import release_promotion.{OwnerStorage, PreparationOwner}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, Result, String}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.File.{NotFound}.
 import std.io.{Directory, File, Path}.
 import std.system.Process.
-
-import type std.core.{Option, Result}.
-import type std.data.Json.
-import type std.system.Process.EnvironmentEntry.
+import std.system.Process.EnvironmentEntry.
 
 /**
  * Build-tool observations shared by declarations in one preparation graph.

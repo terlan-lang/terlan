@@ -11,12 +11,8 @@ module std.http.Router.
 
 import std.collections.List.
 import std.core.String.
-import std.http.Error.
-
-import type std.collections.List.
-import type std.http.Error.{HttpError}.
-import type std.http.Request.{Request}.
-import type std.http.Response.{Response}.
+import std.http.Error.{HttpError}.
+import std.http.{Error, Request, Response}.
 
 /**
  * Router represents an HTTP route table.

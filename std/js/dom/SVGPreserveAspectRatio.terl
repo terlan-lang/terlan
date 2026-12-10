@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SVGPreserveAspectRatio.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`SVGPreserveAspectRatio`** interface corresponds to the preserveAspectRatio attribute.

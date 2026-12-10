@@ -577,7 +577,7 @@ mod tests {
         .expect("type provider source");
         let source = concat!(
             "module app.FocusedTest.\n",
-            "import type app.Contract.{Contract}.\n",
+            "import app.Contract.{Contract}.\n",
             "@test\npub works(): Bool -> true.\n",
         );
 

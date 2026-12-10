@@ -8,10 +8,10 @@ fn heterogeneous_array_conversion_keeps_host_values() {
         r#"module tests.js.HeterogeneousArray.
 import std.js.Array.{ToArray}.
 import std.js.{Null, Undefined}.
-import type std.js.Object.{Object as JsObject}.
-import type std.js.Null.{Null}.
-import type std.js.Undefined.{Undefined}.
-import type std.js.ReadonlyArray.{ReadonlyArray}.
+import std.js.Object.{Object as JsObject}.
+import std.js.Null.{Null}.
+import std.js.Undefined.{Undefined}.
+import std.js.ReadonlyArray.{ReadonlyArray}.
 pub mixed(value: JsObject): ReadonlyArray[String | JsObject | Null | Undefined] ->
     ["ready", value, Null.value(), Undefined.value()].to_array().as_readonly().
 "#,
@@ -46,7 +46,7 @@ import std.js.Record.
 import std.js.Record.{as_object}.
 import std.js.Unknown.
 import std.js.Unknown.{as_bool, as_string}.
-import type std.js.Unknown.{Unknown}.
+import std.js.Unknown.{Unknown}.
 pub read(value: Unknown): std.core.Option[Bool] -> value.as_bool().
 pub read_text(value: Unknown): std.core.Option[std.js.String.JsString] -> value.as_string().
 pub box(value: Bool): Unknown -> Unknown.from_bool(value).
@@ -63,8 +63,8 @@ fn typed_callbacks_can_return_raw_javascript_nullish_values() {
     let javascript = compiled(
         r#"module tests.js.UndefinedCallback.
 import std.js.{Null, Undefined}.
-import type std.js.Null.{Null}.
-import type std.js.Callable.{AnyArguments, UndefinedOr, VariadicFunction}.
+import std.js.Null.{Null}.
+import std.js.Callable.{AnyArguments, UndefinedOr, VariadicFunction}.
 pub choose(found: Bool): UndefinedOr[Int] ->
     if { found -> 7; true -> Undefined.value() }.
 pub callback(): VariadicFunction[AnyArguments, UndefinedOr[Int]] -> choose.
@@ -398,7 +398,7 @@ pub check(): Bool ->
 #[test]
 fn exact_float_to_int_conversion_executes_in_javascript() {
     let source = r#"module tests.js.FloatToIntExact.
-import type std.core.Option.
+import std.core.Option.
 pub exact(value: Float): Option[Int] -> value.to_int_exact().
 "#;
     execute(
@@ -410,7 +410,7 @@ pub exact(value: Float): Option[Int] -> value.to_int_exact().
 #[test]
 fn checked_rounded_multiply_divide_executes_in_javascript() {
     let source = r#"module tests.js.CheckedMulDivRound.
-import type std.core.Option.
+import std.core.Option.
 pub scaled(left: Int, multiplier: Int, divisor: Int): Option[Int] ->
     left.checked_mul_div_round(multiplier, divisor).
 "#;
@@ -500,13 +500,13 @@ fn declaration_callback_adapters_preserve_object_identity_and_javascript_names()
 #[test]
 fn primitive_unit_values_cross_callbacks_in_javascript() {
     let source = r#"module tests.js.UnitValues.
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 pub completed(): Unit -> Unit.
 pub check(effect: () -> Unit): Bool ->
     let value = effect();
     value == Unit.
 pub select(first: () -> Unit, second: () -> Unit, use_first: Bool): Bool ->
-    let effect = if { use_first -> first; true -> second };
+    let effect = if { use_first -> first; _ -> second };
     effect() == Unit.
 pub via_option(value: Option[() -> Unit]): Bool ->
     case value {

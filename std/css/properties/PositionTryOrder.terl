@@ -24,9 +24,8 @@
  */
 module std.css.properties.PositionTryOrder.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{MostBlockSize, MostHeight, MostInlineSize, MostWidth, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     position_try_order: Normal | MostWidth | MostHeight | MostBlockSize | MostInlineSize | Inherit | Initial | Unset | Revert | RevertLayer,

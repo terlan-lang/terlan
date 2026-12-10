@@ -57,7 +57,7 @@ pub(super) fn syntax_output_generic_comparator_callback_preserves_declared_retur
 module comparator_callback_return.\n\
 pub type Comparison = Atom[\"lt\"] | Atom[\"eq\"] | Atom[\"gt\"].\n\
 pub type Option[T] = Atom[\"none\"] | {Atom[\"some\"], T}.\n\
-pub compare_option(compare: (T, T) -> Comparison, left: Option[T], right: Option[T]): Comparison ->\n\
+pub compare_option[T](compare: (T, T) -> Comparison, left: Option[T], right: Option[T]): Comparison ->\n\
     case left {\n\
         Atom[\"none\"] ->\n\
             case right {\n\
@@ -517,7 +517,7 @@ module result_pattern_payload_helper.\n\
 \n\
 import std.core.Result.{Result, Ok, Err}.\n\
 \n\
-pub with_default(value: Result[A, E], default: A): A ->\n\
+pub with_default[A, E](value: Result[A, E], default: A): A ->\n\
     case value {\n\
         Ok(x) -> x;\n\
         Err(_reason) -> default\n\
@@ -556,7 +556,7 @@ pub type Ok[T] = {Atom[\"ok\"], value: T}.\n\
 pub type Err[E] = {Atom[\"error\"], reason: E}.\n\
 pub type Result[T, E] = Ok[T] | Err[E].\n\
 \n\
-pub with_default(value: Result[A, E], default: A): A ->\n\
+pub with_default[A, E](value: Result[A, E], default: A): A ->\n\
     case value {\n\
         Ok(x) -> x;\n\
         Err(_reason) -> default\n\
@@ -685,7 +685,7 @@ module generic_lower_bound_typecheck.\n\
 import std.native.collections.Vector.\n\
 import std.core.Ordering.{Comparison, Lt, Eq, Gt}.\n\
 \n\
-pub lower_bound(items: Vector[T], target: T, compare: (T, T) -> Comparison, low: Int, high: Int): Int ->\n\
+pub lower_bound[T](items: Vector[T], target: T, compare: (T, T) -> Comparison, low: Int, high: Int): Int ->\n\
     if {\n\
         low > high -> low;\n\
         _ ->\n\
@@ -730,7 +730,7 @@ module generic_is_sorted_typecheck.\n\
 import std.native.collections.Vector.\n\
 import std.core.Ordering.{Comparison, Lt, Eq, Gt}.\n\
 \n\
-pub is_sorted(items: Vector[T], compare: (T, T) -> Comparison, index: Int, last: Int): Bool ->\n\
+pub is_sorted[T](items: Vector[T], compare: (T, T) -> Comparison, index: Int, last: Int): Bool ->\n\
     if {\n\
         index >= last -> true;\n\
         _ ->\n\
@@ -777,7 +777,7 @@ module generic_selection_min_index_typecheck.\n\
 import std.native.collections.Vector.\n\
 import std.core.Ordering.{Comparison, Lt, Eq, Gt}.\n\
 \n\
-pub min_index(items: Vector[T], compare: (T, T) -> Comparison, index: Int, best: Int, high: Int): Int ->\n\
+pub min_index[T](items: Vector[T], compare: (T, T) -> Comparison, index: Int, best: Int, high: Int): Int ->\n\
     if {\n\
         index > high -> best;\n\
         _ ->\n\
@@ -824,7 +824,7 @@ module generic_compare_and_swap_typecheck.\n\
 import std.native.collections.Vector.\n\
 import std.core.Ordering.{Comparison, Lt, Eq, Gt}.\n\
 \n\
-pub compare_and_swap(items: Vector[T], left_index: Int, right_index: Int, compare: (T, T) -> Comparison): Unit ->\n\
+pub compare_and_swap[T](items: Vector[T], left_index: Int, right_index: Int, compare: (T, T) -> Comparison): Unit ->\n\
     let left = items[left_index];\n\
     let right = items[right_index];\n\
     case compare(left, right) {\n\

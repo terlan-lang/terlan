@@ -1,8 +1,7 @@
 module fixture.Entries.
 
+import std.vm.Process.{Entry}.
 import std.vm.{DistributedState, Process}.
-
-import type std.vm.Process.{Entry}.
 
 pub initial_entry(): Entry[Int] ->
     Process.entry[Int](9_011).

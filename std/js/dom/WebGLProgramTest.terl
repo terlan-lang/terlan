@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLProgramTest.
 
-import type std.js.Dom.WebGLProgram.
+import std.js.Dom.WebGLProgram.

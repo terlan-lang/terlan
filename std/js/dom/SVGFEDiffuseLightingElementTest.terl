@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFEDiffuseLightingElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGFEDiffuseLightingElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGFEDiffuseLightingElement}.
+import std.js.String.{JsString}.
 
 pub diffuse_constant_typechecks(receiver: SVGFEDiffuseLightingElement): SVGAnimatedNumber ->
     receiver.diffuse_constant().

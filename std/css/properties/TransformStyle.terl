@@ -23,9 +23,8 @@
  */
 module std.css.properties.TransformStyle.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Flat, Preserve3d}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     transform_style: Flat | Preserve3d | Inherit | Initial | Unset | Revert | RevertLayer,

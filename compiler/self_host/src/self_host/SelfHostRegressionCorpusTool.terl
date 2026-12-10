@@ -1,14 +1,13 @@
 /** Fail-closed corpus inventory and file-presence evidence producer. */
 module self_host.SelfHostRegressionCorpusTool.
 
+import self_host.SelfHostRegressionCorpus.
+import self_host.SelfHostRegressionCorpus.{RegressionCorpusEntry}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, String}.
 import std.io.File.
-
-import self_host.SelfHostRegressionCorpus.{RegressionCorpusEntry}.
-import self_host.SelfHostRegressionCorpus.
 
 
 files_exist(values: List[RegressionCorpusEntry], root: String): Bool ->

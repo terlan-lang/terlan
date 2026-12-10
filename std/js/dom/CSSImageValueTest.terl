@@ -12,4 +12,4 @@
  */
 module std.js.Dom.CSSImageValueTest.
 
-import type std.js.Dom.CSSImageValue.
+import std.js.Dom.CSSImageValue.

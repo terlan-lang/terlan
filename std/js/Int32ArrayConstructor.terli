@@ -12,8 +12,8 @@
  */
 module std.js.Int32ArrayConstructor.
 
-import type std.js.Number.{JsNumber}.
-import type std.js.{ArrayBuffer, Int32Array}.
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer, Int32Array}.
 
 pub opaque type Int32ArrayConstructor.
 

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.CanvasImageSourceTest.
 
-import type std.js.Dom.CanvasImageSource.
+import std.js.Dom.CanvasImageSource.

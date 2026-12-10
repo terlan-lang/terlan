@@ -12,8 +12,8 @@
  */
 module std.js.Dom.PerformanceNavigationTest.
 
-import type std.js.Dom.PerformanceNavigation.
-import type std.js.Number.{JsNumber}.
+import std.js.Dom.PerformanceNavigation.
+import std.js.Number.{JsNumber}.
 
 pub redirect_count_typechecks(receiver: PerformanceNavigation): JsNumber ->
     receiver.redirect_count().

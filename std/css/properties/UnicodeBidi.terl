@@ -44,9 +44,8 @@
  */
 module std.css.properties.UnicodeBidi.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{BidiOverride, Embed, Isolate, IsolateOverride, Normal, Plaintext}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     unicode_bidi: Normal | Embed | Isolate | BidiOverride | IsolateOverride | Plaintext | Inherit | Initial | Unset | Revert | RevertLayer,

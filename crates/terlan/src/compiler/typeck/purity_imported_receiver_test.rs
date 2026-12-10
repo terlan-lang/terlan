@@ -27,7 +27,7 @@ fn rejects_unproven_imported_receiver_guard_with_primitive_method_name() {
         "\
 module purity.receiver_guard_collision.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 pub contains_one(box: Box): Bool ->\n\
@@ -56,7 +56,7 @@ fn accepts_pure_function_calling_proven_pure_imported_receiver_method() {
         "\
 module purity.receiver_pure.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 @pure\n\
@@ -82,7 +82,7 @@ fn rejects_qualified_call_to_impure_imported_receiver_method() {
         "\
 module purity.qualified_receiver_impure.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 @pure\n\
@@ -140,7 +140,7 @@ fn accepts_pure_receiver_combinator_with_pure_callback() {
         "\
 module purity.receiver_callback_pure.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 @pure\n\
@@ -169,7 +169,7 @@ fn rejects_pure_receiver_combinator_with_effectful_callback() {
         "\
 module purity.receiver_callback_effectful.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 effectful(value: Int): Int -> Box.observe(value).\n\
@@ -203,7 +203,7 @@ fn accepts_pure_receiver_combinator_forwarding_conditional_callback() {
         "\
 module purity.receiver_callback_forwarded.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 @pure\n\
@@ -229,7 +229,7 @@ fn accepts_qualified_receiver_combinator_with_pure_callback() {
         "\
 module purity.qualified_receiver_callback_pure.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 @pure\n\
@@ -258,7 +258,7 @@ fn rejects_qualified_receiver_combinator_with_effectful_callback() {
         "\
 module purity.qualified_receiver_callback_effectful.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 effectful(value: Int): Int -> Box.observe(value).\n\
@@ -343,7 +343,7 @@ fn accepts_type_resolved_pure_receiver_despite_impure_name_collision() {
         "\
 module purity.receiver_resolved_collision.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 @pure\n\
@@ -405,7 +405,7 @@ fn rejects_pure_function_calling_unproven_imported_receiver_method() {
         "\
 module purity.receiver_impure.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 @pure\n\
@@ -432,7 +432,7 @@ fn imported_receiver_effect_propagates_through_local_helper() {
         "\
 module purity.receiver_transitive.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 read_step(box: Box): Int ->\n\
@@ -462,7 +462,7 @@ fn imported_receiver_name_does_not_shadow_pure_module_function() {
         "\
 module purity.receiver_module_collision.\n\
 \n\
-import type provider.Box.{Box}.\n\
+import provider.Box.{Box}.\n\
 import provider.Box.\n\
 \n\
 @pure\n\

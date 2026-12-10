@@ -12,7 +12,7 @@
  */
 module std.js.Dom.XMLHttpRequestEventTargetEventMapTest.
 
-import type std.js.Dom.{ProgressEvent, XMLHttpRequestEventTarget, XMLHttpRequestEventTargetEventMap}.
+import std.js.Dom.{ProgressEvent, XMLHttpRequestEventTarget, XMLHttpRequestEventTargetEventMap}.
 
 pub abort_typechecks(
     receiver: XMLHttpRequestEventTargetEventMap,

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SpeechSynthesisUtteranceEventMapTest.
 
-import type std.js.Dom.{SpeechSynthesisEvent, SpeechSynthesisUtteranceEventMap}.
+import std.js.Dom.{SpeechSynthesisEvent, SpeechSynthesisUtteranceEventMap}.
 
 pub boundary_typechecks(receiver: SpeechSynthesisUtteranceEventMap): SpeechSynthesisEvent ->
     receiver.boundary().

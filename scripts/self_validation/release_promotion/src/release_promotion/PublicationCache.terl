@@ -9,13 +9,10 @@ import release_promotion.{CacheRetention, OwnerStorage}.
 import std.core.Int.{to_string}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.crypto.Hash.{sha256_file}.
 import std.io.{Console, Directory, File}.
 import std.time.Clock.{unix_time_ns}.
-
-import type release_promotion.CacheRetention.{Budget, Generation}.
-import type std.core.Result.
 
 /**
  * Defaults: at most 8 GiB / three generations, seven days, five-minute grace.

@@ -68,7 +68,7 @@ fn syntax_output_local_struct_fields_preserve_imported_opaque_identity() {
     let diagnostics = check_syntax_output_with_interface(
         "\
 module imported_opaque_struct_field.\n\
-import type provider.{Value as ImportedValue}.\n\
+import provider.{Value as ImportedValue}.\n\
 pub struct Envelope {\n\
     value: ImportedValue\n\
 }.\n\

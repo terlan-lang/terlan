@@ -12,9 +12,9 @@
  */
 module std.js.Dom.ConstantSourceNodeTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{ConstantSourceNode, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{ConstantSourceNode, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 pub offset_typechecks(receiver: ConstantSourceNode): std.js.Dom.AudioParam ->
     receiver.offset().

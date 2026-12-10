@@ -32,9 +32,8 @@
  */
 module std.css.properties.RubyPosition.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Alternate, InterCharacter, Over, Under}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     ruby_position: Alternate | Over | Under | InterCharacter | Inherit | Initial | Unset | Revert | RevertLayer,

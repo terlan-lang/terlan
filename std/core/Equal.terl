@@ -6,8 +6,8 @@
  */
 module std.core.Equal.
 
-import type std.core.Ordering.Comparison.
-import type std.core.Unit.
+import std.core.Ordering.Comparison.
+import std.core.Unit.
 
 /**
  * Describes values that can be compared for equality.

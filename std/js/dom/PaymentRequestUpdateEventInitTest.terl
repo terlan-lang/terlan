@@ -12,4 +12,4 @@
  */
 module std.js.Dom.PaymentRequestUpdateEventInitTest.
 
-import type std.js.Dom.PaymentRequestUpdateEventInit.
+import std.js.Dom.PaymentRequestUpdateEventInit.

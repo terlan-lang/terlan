@@ -12,4 +12,4 @@
  */
 module std.js.Dom.MathMLElementEventMapTest.
 
-import type std.js.Dom.MathMLElementEventMap.
+import std.js.Dom.MathMLElementEventMap.

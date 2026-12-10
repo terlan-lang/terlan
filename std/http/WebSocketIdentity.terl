@@ -5,10 +5,8 @@ module std.http.WebSocketIdentity.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, Result, String}.
 import std.net.Uri.
-
-import type std.core.{Option, Result}.
 
 /**
  * Resolves a fresh connection or an explicit room and role, preserving last-query-value wins.

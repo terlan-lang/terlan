@@ -5,7 +5,7 @@ module tvm_aot_platform_matrix.ReleaseCloseout.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.crypto.Hash.{sha256_file}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
@@ -14,12 +14,8 @@ import std.io.File.{exists, read_text}.
 import std.system.{Environment, Platform, Process}.
 import std.vcs.Git.{source_tree_identity}.
 import tvm_aot_platform_matrix.AotThreadSanitizer.{target as sanitizer_target, validate_report as validate_sanitizer_report}.
-import tvm_aot_platform_matrix.Core.{child, host_target, json_bool, json_equals, json_string, load_json, report_valid, string_array, targets, write_json}.
+import tvm_aot_platform_matrix.Core.{Target, child, host_target, json_bool, json_equals, json_string, load_json, report_valid, string_array, targets, write_json}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type tvm_aot_platform_matrix.Core.Target.
 
 struct InventoryCounts {
     compiler_internal_ir: Int,

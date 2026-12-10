@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFEMergeNodeElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGFEMergeNodeElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGFEMergeNodeElement}.
+import std.js.String.{JsString}.
 
 pub in1_typechecks(receiver: SVGFEMergeNodeElement): std.js.Dom.SVGAnimatedString ->
     receiver.in1().

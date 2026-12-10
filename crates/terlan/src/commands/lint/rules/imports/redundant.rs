@@ -53,12 +53,9 @@ fn selected_value_imports(source: &str) -> Vec<SelectedValueImport> {
     let mut imports = Vec::new();
     for import_line in import_lines(source) {
         let trimmed = import_line.line.trim();
-        let Some((is_type, module_name)) = selected_import_module(trimmed) else {
+        let Some(module_name) = selected_import_module(trimmed) else {
             continue;
         };
-        if is_type {
-            continue;
-        }
         let Some(selected_names) = selected_import_names(trimmed) else {
             continue;
         };

@@ -1,9 +1,8 @@
 /** Positive and fail-closed optimizer authority evidence contracts. */
 module self_host.SelfHostCoreOptimizeEvidenceTest.
 
-import std.core.String.
-
 import self_host.SelfHostCoreOptimizeEvidence.
+import std.core.String.
 
 
 ready_evidence(): self_host.SelfHostCoreOptimizeEvidence.CoreOptimizeEvidence ->

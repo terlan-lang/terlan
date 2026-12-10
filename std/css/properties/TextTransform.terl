@@ -40,9 +40,8 @@
  */
 module std.css.properties.TextTransform.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Capitalize, FullSizeKana, FullWidth, Lowercase, MathAuto, None, Uppercase}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_transform: None | Capitalize | Uppercase | Lowercase | FullWidth | FullSizeKana | MathAuto | Inherit | Initial | Unset | Revert | RevertLayer,

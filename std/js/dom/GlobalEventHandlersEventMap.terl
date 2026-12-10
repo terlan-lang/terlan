@@ -12,7 +12,7 @@
  */
 module std.js.Dom.GlobalEventHandlersEventMap.
 
-import type std.js.Dom.{AnimationEvent, ClipboardEvent, CompositionEvent, DragEvent, Event, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ToggleEvent, TouchEvent, TransitionEvent, UIEvent}.
+import std.js.Dom.{AnimationEvent, ClipboardEvent, CompositionEvent, DragEvent, Event, FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ToggleEvent, TouchEvent, TransitionEvent, UIEvent}.
 
 pub opaque type GlobalEventHandlersEventMap.
 

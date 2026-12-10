@@ -2,9 +2,7 @@ module tests.binary.BinaryDynamicSizeTest.
 
 import std.test.Test.{assert_equal}.
 import std.vm.BitString.{from_bytes}.
-import std.vm.Bytes.{from_list}.
-
-import type std.vm.Bytes.
+import std.vm.Bytes.{Bytes, from_list}.
 
 pub word_counted_payload_length(frame: Bytes): Int ->
     let word_count = frame.read_uint_be(0, 32);

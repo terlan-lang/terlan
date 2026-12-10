@@ -35,9 +35,8 @@
  */
 module std.css.properties.ShapeRendering.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, CrispEdges, GeometricPrecision, OptimizeSpeed}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     shape_rendering: Auto | OptimizeSpeed | CrispEdges | GeometricPrecision | Inherit | Initial | Unset | Revert | RevertLayer,

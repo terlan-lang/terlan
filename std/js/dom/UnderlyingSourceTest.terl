@@ -12,8 +12,8 @@
  */
 module std.js.Dom.UnderlyingSourceTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.UnderlyingSource.
+import std.core.{Option}.
+import std.js.Dom.UnderlyingSource.
 
 pub auto_allocate_chunk_size_typechecks[R](
     receiver: UnderlyingSource[R],

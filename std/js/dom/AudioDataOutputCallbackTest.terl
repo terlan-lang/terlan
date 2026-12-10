@@ -12,4 +12,4 @@
  */
 module std.js.Dom.AudioDataOutputCallbackTest.
 
-import type std.js.Dom.AudioDataOutputCallback.
+import std.js.Dom.AudioDataOutputCallback.

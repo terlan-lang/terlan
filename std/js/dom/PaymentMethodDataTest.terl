@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PaymentMethodDataTest.
 
-import type std.js.Dom.PaymentMethodData.
+import std.js.Dom.PaymentMethodData.
 
 pub supported_methods_typechecks(receiver: PaymentMethodData): std.js.String.JsString ->
     receiver.supported_methods().

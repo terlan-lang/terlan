@@ -9,8 +9,8 @@ module projected_option.Application.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.vm.Process.
-import type std.core.Option.{Option}.
-import type std.core.Result.{Result}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
 
 pub struct Quantity { units: Int }.
 pub struct Fill { quantity: Quantity }.
@@ -71,7 +71,7 @@ fn nested_case_option_local_retains_checked_union_identity() {
 module nested_case_option_local.
 
 import std.core.Option.{None, Some}.
-import type std.core.Option.{Option}.
+import std.core.Option.{Option}.
 
 collect(values: List[Option[String]]): Option[List[String]] ->
     case values {

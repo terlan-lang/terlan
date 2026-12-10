@@ -63,7 +63,7 @@ pub(super) fn generic_field_receiver(
             format!(
                 concat!(
                     "module {module}.State.\n\n",
-                    "import type {module}.Execution.{{Execution}}.\n\n",
+                    "import {module}.Execution.{{Execution}}.\n\n",
                     "pub struct State[StrategyState] {{\n",
                     "    strategy_state: StrategyState,\n",
                     "    execution: Execution,\n",
@@ -84,7 +84,7 @@ pub(super) fn generic_field_receiver(
             format!(
                 concat!(
                     "module {module}.Batch.\n\n",
-                    "import type {module}.State.{{State}}.\n\n",
+                    "import {module}.State.{{State}}.\n\n",
                     "pub struct Batch[StrategyState] {{\n",
                     "    state: State[StrategyState],\n",
                     "}}.\n\n",
@@ -129,8 +129,8 @@ pub(super) fn generic_trait_package(
             "import {module}.Contract.{{score_with}}.\n",
             "import {module}.Left.{{Ready as LeftReady, Stopped as LeftStopped, Value as LeftValue}}.\n",
             "import {module}.Right.{{Ready as RightReady, Stopped as RightStopped, Value as RightValue}}.\n\n",
-            "import type {module}.Left.{{Event as LeftEvent}}.\n",
-            "import type {module}.Right.{{Event as RightEvent}}.\n\n",
+            "import {module}.Left.{{Event as LeftEvent}}.\n",
+            "import {module}.Right.{{Event as RightEvent}}.\n\n",
             "inspect_left(event: LeftEvent): Int ->\n",
             "    case event {{\n",
             "        LeftReady(value) -> score_with(value);\n",
@@ -179,7 +179,7 @@ fn scored_provider(
         format!(
             concat!(
                 "module {module}.{provider}.\n\n",
-                "import type {module}.Contract.{{Score}}.\n\n",
+                "import {module}.Contract.{{Score}}.\n\n",
                 "pub type ReadyTag = Atom[\"{tag_prefix}_ready\"].\n\n",
                 "pub type StoppedTag = Atom[\"{tag_prefix}_stopped\"].\n\n",
                 "pub struct Value implements Score[Value] {{\n",

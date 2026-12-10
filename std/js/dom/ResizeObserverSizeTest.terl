@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ResizeObserverSizeTest.
 
-import type std.js.Dom.ResizeObserverSize.
-import type std.js.Number.{JsNumber}.
+import std.js.Dom.ResizeObserverSize.
+import std.js.Number.{JsNumber}.
 
 pub block_size_typechecks(receiver: ResizeObserverSize): JsNumber ->
     receiver.block_size().

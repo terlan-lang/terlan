@@ -10,7 +10,7 @@
  */
 module std.vm.Scheduler.
 
-import type std.collections.List.
+import std.collections.List.
 
 /**
  * Node represents one schedulable VM cluster node.

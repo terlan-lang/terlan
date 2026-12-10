@@ -198,7 +198,7 @@ fn database_schema_rejects_catalog_types_without_typed_vm_codecs() {
 #[test]
 fn database_schema_accepts_only_the_canonical_json_codec_type() {
     let canonical = "module sql_database_json.\n\n\
-import type std.data.Json.\n\n\
+import std.data.Json.\n\n\
 pub struct UserRow {\n\
     profile: Json\n\
 }.\n\n\

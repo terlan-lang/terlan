@@ -47,11 +47,11 @@ pub struct Property {
 
 /// Checks the border-width length range. Returns Some when amount >= 0; otherwise returns None.
 
-pub component_length(value: std.css.Values.Length): Option[CheckedComponent].
+pub component_length(value: std.css.Values.Length): std.core.Option[CheckedComponent].
 
 /// Checks the border-width length range. Returns Some when amount >= 0; otherwise returns None.
 
-pub length(value: std.css.Values.Length): Option[Checked].
+pub length(value: std.css.Values.Length): std.core.Option[Checked].
 
 /// First sets top/bottom; second sets left/right.
 

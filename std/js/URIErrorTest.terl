@@ -12,4 +12,4 @@
  */
 module std.js.URIErrorTest.
 
-import type std.js.URIError.
+import std.js.URIError.

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PerformanceServerTiming.
 
-import type std.js.String.{JsString}.
+import std.js.String.{JsString}.
 
 /**
  * The **`PerformanceServerTiming`** interface surfaces server metrics that are sent with the response in the Server-Timing HTTP header.

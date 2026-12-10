@@ -12,9 +12,9 @@
  */
 module std.js.Dom.DynamicsCompressorOptionsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.DynamicsCompressorOptions.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.DynamicsCompressorOptions.
+import std.js.Number.{JsNumber}.
 
 pub attack_typechecks(receiver: DynamicsCompressorOptions): Option[JsNumber] ->
     receiver.attack().

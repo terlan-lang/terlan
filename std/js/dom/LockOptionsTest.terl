@@ -12,8 +12,8 @@
  */
 module std.js.Dom.LockOptionsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.LockOptions.
+import std.core.{Option}.
+import std.js.Dom.LockOptions.
 
 pub if_available_typechecks(receiver: LockOptions): Option[Bool] ->
     receiver.if_available().

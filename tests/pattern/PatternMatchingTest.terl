@@ -8,8 +8,6 @@ import std.core.Unit.
 import std.test.Test.{assert_equal}.
 import std.vm.Bytes.
 
-import type std.core.Option.{Some}.
-
 pub type Ready.
 
 pub type Done.

@@ -6,14 +6,11 @@ module scripts.self_validation.AngularTsIntegrationTest.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{copy_tree_excluding, create_all, create_symbolic_link, create_temporary, entries, files_recursive, remove_all}.
-import std.io.File.{exists, read_text, read_text_many, write_text}.
+import std.io.File.{TextFile, exists, read_text, read_text_many, write_text}.
 import std.system.{Arguments, Environment, Process}.
-
-import type std.core.Option.
-import type std.io.File.TextFile.
 
 struct Patch {
     valid: Bool,

@@ -3,7 +3,7 @@
  */
 module std.vcs.Git.
 
-import type std.core.{Error, Result}.
+import std.core.{Error, Result}.
 
 /**
  * One full revision and the exact tracked/untracked source-tree digest.

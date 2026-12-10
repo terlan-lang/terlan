@@ -14,7 +14,7 @@ import std.core.Option.{*}.
 /// field. Constructing and inspecting a timeout does not access the runtime.
 
 pub struct Timeout {
-    #milliseconds: Option[Int]
+    #milliseconds: std.core.Option[Int]
 }.
 
 /// Builds an infinite timeout.
@@ -33,7 +33,7 @@ pub forever(): Timeout.
 /// Transformation: validates the non-negative count before storing it. Negative
 /// counts are rejected explicitly; they are not clamped or made infinite.
 
-pub milliseconds(value: Int): Option[Timeout].
+pub milliseconds(value: Int): std.core.Option[Timeout].
 
 /// Checks whether a timeout would wake after elapsed milliseconds.
 ///

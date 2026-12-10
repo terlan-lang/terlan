@@ -8,14 +8,11 @@ import semantic.SourceSet.{Input}.
 import semantic.{Catalog, JsonRules, Query, Snapshot, SourceSet}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.Unit.
+import std.core.{Result, Unit}.
 import std.data.Json.
 import std.io.Console.{eprintln}.
 import std.io.{Directory, File}.
 import std.system.Environment.
-
-import type std.core.Result.
-import type std.data.Json.
 
 struct Fixture {
     root: String,

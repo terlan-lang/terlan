@@ -7,16 +7,13 @@ import docs_static_release_parity.editor_release_parity.Support.
 import std.core.Int.{to_string}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.data.Json.
 import std.io.Console.{eprintln}.
 import std.io.Directory.
 import std.io.File.{read_text, write_text}.
 import std.system.Process.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.system.Process.{EnvironmentEntry, FramedExchange}.
+import std.system.Process.{EnvironmentEntry, FramedExchange}.
 
 pub struct LspSummary {
     /**

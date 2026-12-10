@@ -1,11 +1,11 @@
 /** Post-binding dynamic-call type merge contracts. */
 module self_host.ProjectedDynamicCallTypeMergeTest.
 
-import std.core.Option.{None, Some}.
-import std.collections.List.
 import self_host.ProjectedDynamicCallTypeMerge.
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintResolution}.
+import std.collections.List.
+import std.core.Option.{None, Some}.
 
 dynamic_call(): ProjectedExpressionNode -> ProjectedExpressionNode(
     "dynamic-call",

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaKeySystemAccessTest.
 
-import type std.js.Dom.MediaKeySystemAccess.
+import std.js.Dom.MediaKeySystemAccess.
 
 pub key_system_typechecks(receiver: MediaKeySystemAccess): std.js.String.JsString ->
     receiver.key_system().

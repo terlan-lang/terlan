@@ -12,4 +12,4 @@
  */
 module std.js.Dom.PerformanceObserverCallbackTest.
 
-import type std.js.Dom.PerformanceObserverCallback.
+import std.js.Dom.PerformanceObserverCallback.

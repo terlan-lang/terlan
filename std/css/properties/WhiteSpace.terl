@@ -56,9 +56,8 @@
  */
 module std.css.properties.WhiteSpace.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{BreakSpaces, Collapse, Normal, Nowrap, Pre, PreLine, PreWrap, Preserve, PreserveBreaks, PreserveSpaces, Wrap}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     white_space: Normal | Pre | PreWrap | PreLine | Collapse | Preserve | PreserveBreaks | PreserveSpaces | BreakSpaces | Wrap | Nowrap | Inherit | Initial | Unset | Revert | RevertLayer,

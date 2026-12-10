@@ -18090,6 +18090,11 @@
       "source": "std.js.Dom.Uint32List"
     },
     {
+      "detail": "alias references unavailable types std.js.Dom.AllowSharedBufferSource",
+      "reason": "ts_bindgen.unresolved_type_reference",
+      "source": "std.js.Dom.ImageBufferSource"
+    },
+    {
       "detail": "member freeze references unavailable type Readonly",
       "reason": "ts_bindgen.unresolved_type_reference",
       "source": "ObjectConstructor.freeze#3"
@@ -18393,6 +18398,11 @@
       "detail": "member colorSpaceConversion references unavailable type ColorSpaceConversion",
       "reason": "ts_bindgen.unresolved_type_reference",
       "source": "ImageDecoderInit.colorSpaceConversion"
+    },
+    {
+      "detail": "member data references unavailable type ImageBufferSource",
+      "reason": "ts_bindgen.unresolved_type_reference",
+      "source": "ImageDecoderInit.data"
     },
     {
       "detail": "member composite references unavailable type CompositeOperationOrAuto",

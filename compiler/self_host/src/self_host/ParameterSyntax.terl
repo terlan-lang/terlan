@@ -4,7 +4,6 @@ module self_host.ParameterSyntax.
 import self_host.ExpressionSyntax.{ExpressionParse}.
 import self_host.PatternSyntax.{PatternParse}.
 import self_host.TypeSyntax.{TypeParse}.
-
 import std.core.String.
 
 

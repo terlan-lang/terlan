@@ -12,4 +12,4 @@
  */
 module std.js.Dom.COSEAlgorithmIdentifierTest.
 
-import type std.js.Dom.COSEAlgorithmIdentifier.
+import std.js.Dom.COSEAlgorithmIdentifier.

@@ -10,8 +10,6 @@ import std.core.Result.{Err, Ok}.
 import std.core.String.
 import std.data.Json.
 
-import type std.data.Json.
-
 row(attempt: String, phase: String, child: Int, elapsed: Int): Json ->
     observed_row(row_header(attempt), phase, child, elapsed).
 

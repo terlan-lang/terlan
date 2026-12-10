@@ -99,8 +99,8 @@ fn exhaustive_receiver_option_case_composes_after_suspension() {
 module suspending_receiver_option_case.
 import app.Model.{count, current, current_state, make, value}.
 import std.core.Option.{None, Some}.
-import type std.core.Option.{Option}.
-import type app.Model.{Transition}.
+import std.core.Option.{Option}.
+import app.Model.{Transition}.
 import std.vm.Process.
 load(): Option[Transition] ->
     let _parked = Process.yield_now();
@@ -124,7 +124,7 @@ pub check(): Bool ->
         r#"
 module app.Model.
 import std.core.Option.{Some}.
-import type std.core.Option.{Option}.
+import std.core.Option.{Option}.
 pub struct Payload { value: Int }.
 pub struct State { count: Int, current: Option[Payload] }.
 pub struct Transition { state: State }.
@@ -185,7 +185,7 @@ fn imported_integer_union_arm_is_constant_after_suspension() {
         r#"
 module imported_integer_union_consumer.
 import app.Direction.{FORWARD}.
-import type app.Direction.{Direction}.
+import app.Direction.{Direction}.
 import std.vm.Process.
 pub struct Completed { direction: Direction }.
 pub (completed: Completed) direction(): Direction -> completed.direction.
@@ -446,9 +446,9 @@ module checked_result_failure.
 import checked_result_failure.Failure.
 import checked_result_failure.Model.{Parsed}.
 import std.core.Result.{Err, Ok}.
-import type checked_result_failure.Failure.{Failure}.
-import type checked_result_failure.Model.{Parsed}.
-import type std.core.Result.{Result}.
+import checked_result_failure.Failure.{Failure}.
+import checked_result_failure.Model.{Parsed}.
+import std.core.Result.{Result}.
 parse_one(value: Int): Result[Int, Failure] ->
     if { value < 0 -> Err(Failure.Missing); true -> Ok(value) }.
 map_failure(reason: Int): Result[Int, Failure] ->
@@ -500,10 +500,10 @@ import nested_result_binding.Item.{Item}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import type nested_result_binding.Change.{Change, ChangeFailure}.
-import type nested_result_binding.Item.{Item, ItemFailure}.
-import type std.core.Option.{Option}.
-import type std.core.Result.{Result}.
+import nested_result_binding.Change.{Change, ChangeFailure}.
+import nested_result_binding.Item.{Item, ItemFailure}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
 pub struct Book { items: List[Item], total: Int }.
 pub type BookFailure: Int = ITEM_REJECTED = 3
     | CHANGE_REJECTED = 4
@@ -583,7 +583,7 @@ book.total_value() == 84 and item.value() == 42.
         r#"
 module nested_result_binding.Item.
 import std.core.Result.{Ok}.
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 pub type ItemFailure: Int = INVALID_ITEM = 1.
 pub struct Item { value: Int }.
 pub constructor Item {
@@ -595,9 +595,9 @@ pub (item: Item) value(): Int -> item.value.
 module nested_result_binding.Change.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
-import type nested_result_binding.Item.{Item}.
-import type std.core.Option.{Option}.
-import type std.core.Result.{Result}.
+import nested_result_binding.Item.{Item}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
 pub type ChangeFailure: Int = INVALID_CHANGE = 2.
 pub struct Change { remaining_item: Option[Item], realized_value: Int }.
 pub constructor Change {
@@ -630,9 +630,9 @@ module mapped_result_identity.
 import mapped_result_identity.Failure.
 import mapped_result_identity.Provider.{make}.
 import std.core.Result.{Err, Ok}.
-import type mapped_result_identity.ConfigViolation.{ConfigViolation}.
-import type mapped_result_identity.Failure.{Failure}.
-import type std.core.Result.{Result}.
+import mapped_result_identity.ConfigViolation.{ConfigViolation}.
+import mapped_result_identity.Failure.{Failure}.
+import std.core.Result.{Result}.
 make_config(): Result[Int, ConfigViolation] -> Ok(6).
 run(): Result[Int, Failure] ->
     when {
@@ -659,9 +659,9 @@ pub type Failure: Int = CONFIG = 2 | PATTERN = 3.
 "#,
         r#"
 module mapped_result_identity.Provider.
-import type mapped_result_identity.Failure.{Failure}.
+import mapped_result_identity.Failure.{Failure}.
 import std.core.Result.Ok.
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 pub make(value: Int): Result[Int, Failure] -> Ok(value + 1).
 "#,
         include_str!("../../../../../../std/core/Result.terl"),
@@ -675,7 +675,7 @@ fn suspending_condition_result_survives_refutable_let_binding() {
 module suspending_condition_result.
 import std.core.Result.{Err, Ok}.
 import std.vm.Process.
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 state(): String ->
     let _yielded = Process.yield_now();
     "ready".
@@ -703,8 +703,8 @@ fn contextual_option_identity_survives_case_if_and_record_storage() {
 module contextual_option_identity_if.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import type std.core.Option.{Option}.
-import type std.core.Result.{Result}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
 pub struct Evidence { value: Int }.
 pub struct Holder { latest: Option[Evidence] }.
 make_evidence(accepted: Bool): Result[Evidence, Int] ->
@@ -737,9 +737,9 @@ module contextual_option_constructor.
 import contextual_option_constructor.Quantity.Quantity.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
-import type contextual_option_constructor.Quantity.{Quantity}.
-import type std.core.Option.{Option}.
-import type std.core.Result.{Result}.
+import contextual_option_constructor.Quantity.{Quantity}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
 pub type Failure = Atom["failure"].
 pub struct Projection { required: Option[Quantity] }.
 pub constructor ProjectionAtPosition {

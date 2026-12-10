@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ChannelMergerOptionsTest.
 
-import type std.js.Dom.ChannelMergerOptions.
+import std.js.Dom.ChannelMergerOptions.
 
 pub number_of_inputs_typechecks(
     receiver: ChannelMergerOptions,

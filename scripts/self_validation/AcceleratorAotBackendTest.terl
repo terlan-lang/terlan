@@ -8,8 +8,6 @@ import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
 
-import type std.data.Json.
-
 /**
  * Parses and validates one accelerator AOT backend report.
  */

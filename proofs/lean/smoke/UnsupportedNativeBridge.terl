@@ -4,8 +4,7 @@
 module proofs.lean.smoke.UnsupportedNativeBridge.
 
 import std.core.Unit.
-
-import type std.vm.NativeBridge.
+import std.vm.NativeBridge.
 
 pub observe(_bridge: NativeBridge[String]): Unit ->
     Unit.

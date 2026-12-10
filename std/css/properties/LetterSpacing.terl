@@ -24,9 +24,8 @@
  */
 module std.css.properties.LetterSpacing.
 
+import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 import std.css.keywords.Normal.
-
-import type std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     letter_spacing: Normal | Length | Inherit | Initial | Unset | Revert | RevertLayer,

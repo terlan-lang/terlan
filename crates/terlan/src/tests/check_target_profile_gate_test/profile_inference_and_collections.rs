@@ -19,7 +19,7 @@ pub(super) fn run_check_single_file_infers_js_shared_profile_from_js_import() {
     let path = fixture(
         &dir,
         "\
-module check_infers_js_shared.\n\nimport type std.js.Promise.\n\npub accepts(value: Promise[Int]): Promise[Int] ->\n    value.\n",
+module check_infers_js_shared.\n\nimport std.js.Promise.\n\npub accepts(value: Promise[Int]): Promise[Int] ->\n    value.\n",
     );
 
     let exit = commands::check::run(
@@ -52,7 +52,7 @@ pub(super) fn run_check_single_file_rejects_explicit_core_v0_profile_for_js_impo
     let path = fixture(
         &dir,
         "\
-module check_rejects_core_v0_js_override.\n\nimport type std.js.Promise.\n\npub accepts(value: Promise[Int]): Promise[Int] ->\n    value.\n",
+module check_rejects_core_v0_js_override.\n\nimport std.js.Promise.\n\npub accepts(value: Promise[Int]): Promise[Int] ->\n    value.\n",
     );
 
     let exit = commands::check::run(
@@ -88,7 +88,7 @@ pub(super) fn run_check_dir_infers_js_shared_profile_from_js_import() {
     fs::write(
         dir.join("check_dir_infers_js_shared.terl"),
         "\
-module check_dir_infers_js_shared.\n\nimport type std.js.Promise.\n\npub accepts(value: Promise[Int]): Promise[Int] ->\n    value.\n",
+module check_dir_infers_js_shared.\n\nimport std.js.Promise.\n\npub accepts(value: Promise[Int]): Promise[Int] ->\n    value.\n",
     )
     .expect("write js directory source");
 
@@ -122,7 +122,7 @@ pub(super) fn run_check_dir_rejects_explicit_core_v0_profile_for_js_import() {
     fs::write(
         dir.join("check_dir_rejects_core_v0_js_override.terl"),
         "\
-module check_dir_rejects_core_v0_js_override.\n\nimport type std.js.Promise.\n\npub accepts(value: Promise[Int]): Promise[Int] ->\n    value.\n",
+module check_dir_rejects_core_v0_js_override.\n\nimport std.js.Promise.\n\npub accepts(value: Promise[Int]): Promise[Int] ->\n    value.\n",
     )
     .expect("write js directory source");
 

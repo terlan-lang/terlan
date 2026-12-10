@@ -4,8 +4,7 @@ import std.collections.{Map, Set}.
 import std.test.Test.{assert_equal}.
 import std.vm.BitString.{from_uint_be}.
 import std.vm.DistributedState.
-
-import type std.vm.DistributedState.{Conflict, Entry, Outcome, Policy, Scope, Snapshot, Store, Version}.
+import std.vm.DistributedState.{Conflict, Entry, Outcome, Policy, Scope, Snapshot, Store, Version}.
 
 pub cart_scope(): Scope ->
     DistributedState.scope("cart", "alice").

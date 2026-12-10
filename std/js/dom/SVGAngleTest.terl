@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGAngleTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.SVGAngle.
-import type std.js.Number.{JsNumber}.
+import std.core.{Unit}.
+import std.js.Dom.SVGAngle.
+import std.js.Number.{JsNumber}.
 
 pub unit_type_typechecks(receiver: SVGAngle): JsNumber ->
     receiver.unit_type().

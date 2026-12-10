@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WaveShaperOptionsTest.
 
-import type std.js.Dom.WaveShaperOptions.
+import std.js.Dom.WaveShaperOptions.
 
 pub curve_typechecks(
     receiver: WaveShaperOptions,

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.OffscreenRenderingContextTest.
 
-import type std.js.Dom.OffscreenRenderingContext.
+import std.js.Dom.OffscreenRenderingContext.

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.MutationObserverInitTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.MutationObserverInit.
+import std.core.{Option}.
+import std.js.Dom.MutationObserverInit.
 
 pub attribute_filter_typechecks(
     receiver: MutationObserverInit,

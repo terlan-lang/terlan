@@ -9,11 +9,10 @@ module std.io.PathTest.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.{Option, Result}.
 import std.io.Path.
+import std.io.Path.{Path, PathError}.
 import std.test.Test.{assert_equal}.
-
-import type std.core.{Option, Result}.
-import type std.io.Path.{Path, PathError}.
 
 /**
  * Accepts one Path value and returns it unchanged.

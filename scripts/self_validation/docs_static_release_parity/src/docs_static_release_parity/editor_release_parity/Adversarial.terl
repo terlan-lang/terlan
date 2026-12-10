@@ -6,13 +6,11 @@ module docs_static_release_parity.editor_release_parity.Adversarial.
 import docs_static_release_parity.editor_release_parity.{Editor, Support}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.io.Directory.
 import std.io.File.{delete, read_text, write_text}.
 import std.system.Process.
-
-import type std.core.Option.
-import type std.system.Process.EnvironmentEntry.
+import std.system.Process.EnvironmentEntry.
 
 copy_surfaces(source: String, destination: String): Bool ->
     let editor_parent = Support.child(destination, "share/terlan/editors");

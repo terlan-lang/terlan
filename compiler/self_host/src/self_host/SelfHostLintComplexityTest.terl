@@ -1,8 +1,8 @@
 /** Positive and negative complexity threshold contracts. */
 module self_host.SelfHostLintComplexityTest.
 
-import self_host.SelfHostLintComplexity.{ClauseSpan}.
 import self_host.SelfHostLintComplexity.
+import self_host.SelfHostLintComplexity.{ClauseSpan}.
 import std.core.String.
 
 repeat(line: String, count: Int, output: String): String ->

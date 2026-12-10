@@ -12,9 +12,9 @@
  */
 module std.js.Dom.VTTCueTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, VTTCue}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, VTTCue}.
+import std.js.String.{JsString}.
 
 pub region_typechecks(receiver: VTTCue): Option[std.js.Dom.VTTRegion] ->
     receiver.region().

@@ -4,21 +4,18 @@
  */
 module release_promotion.PreparationOwner.
 
+import release_promotion.OwnerArtifacts.Artifact.
+import release_promotion.OwnerNative.Snapshot.
 import release_promotion.{OwnerArtifacts, OwnerCommit, OwnerNative, OwnerOutputs, OwnerStorage}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, Result, String}.
 import std.data.Json.
 import std.io.File.{NotFound}.
 import std.io.{Console, Directory, File}.
 import std.system.Process.
-
-import type release_promotion.OwnerArtifacts.Artifact.
-import type release_promotion.OwnerNative.Snapshot.
-import type std.core.{Option, Result}.
-import type std.data.Json.
-import type std.system.Process.{EnvironmentEntry, Output, ProcessError}.
+import std.system.Process.{EnvironmentEntry, Output, ProcessError}.
 
 pub struct Owner {
     name: String,

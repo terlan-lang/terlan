@@ -12,4 +12,4 @@
  */
 module std.js.Dom.MessageEventSourceTest.
 
-import type std.js.Dom.MessageEventSource.
+import std.js.Dom.MessageEventSource.

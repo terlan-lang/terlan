@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { consumerSource } from './consumer.mjs';
 
 const entry = { module: 'std.js.Boolean', members: [{ name: 'with_members', kind: 'mixin', return_type: 'BindingTarget', parameters: [{ type: '() -> Bool' }] }] };
-const source = 'module std.js.BooleanTest.\n\nimport type std.js.Boolean.\n';
+const source = 'module std.js.BooleanTest.\n\nimport std.js.Boolean.\n';
 
 test('consumer adds a typed application call for each unrepresented mixin', () => {
   const consumer = consumerSource(source, entry);

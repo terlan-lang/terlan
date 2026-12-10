@@ -2,12 +2,10 @@
 module self_host.PatternParserTest.
 
 
-import std.core.Result.{Ok, Result}.
-import self_host.PatternSyntax.{ConstructorPattern, ListConsPattern, MapPattern, NominalKeyedPattern, TuplePattern}.
-
-
-import std.collections.List.
 import self_host.PatternParser.
+import self_host.PatternSyntax.{ConstructorPattern, ListConsPattern, MapPattern, NominalKeyedPattern, TuplePattern}.
+import std.collections.List.
+import std.core.Result.{Ok, Result}.
 
 @pure
 positive_patterns(): Bool ->

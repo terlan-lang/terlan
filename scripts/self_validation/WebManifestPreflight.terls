@@ -11,8 +11,8 @@ import std.io.Console.{eprintln}.
 import std.io.File.
 import std.system.Arguments.
 
-import type std.core.Option.
-import type std.data.Json.{RequiredFieldRow}.
+import std.core.Option.{Option}.
+import std.data.Json.{RequiredFieldRow}.
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[web.manifest.preflight]: ", message));

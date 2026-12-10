@@ -12,4 +12,4 @@
  */
 module std.js.Dom.EXT_blend_minmaxTest.
 
-import type std.js.Dom.EXT_blend_minmax.
+import std.js.Dom.EXT_blend_minmax.

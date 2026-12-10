@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PerformanceNavigation.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The legacy **`PerformanceNavigation`** interface represents information about how the navigation to the current document was done.

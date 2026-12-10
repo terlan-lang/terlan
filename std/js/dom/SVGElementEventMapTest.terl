@@ -12,4 +12,4 @@
  */
 module std.js.Dom.SVGElementEventMapTest.
 
-import type std.js.Dom.SVGElementEventMap.
+import std.js.Dom.SVGElementEventMap.

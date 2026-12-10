@@ -7,10 +7,9 @@
  */
 module std.vm.Port.
 
+import std.collections.List.
 import std.core.{Error, Result, Unit}.
 import std.vm.{Bytes, Timeout}.
-
-import type std.collections.List.
 
 /**
  * EnvVar represents one environment variable assignment.

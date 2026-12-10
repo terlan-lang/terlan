@@ -12,4 +12,4 @@
  */
 module std.js.Dom.HTMLElementEventMapTest.
 
-import type std.js.Dom.HTMLElementEventMap.
+import std.js.Dom.HTMLElementEventMap.

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.GamepadHapticActuatorTest.
 
-import type std.js.Dom.GamepadHapticActuator.
+import std.js.Dom.GamepadHapticActuator.

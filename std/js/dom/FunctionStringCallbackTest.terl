@@ -12,4 +12,4 @@
  */
 module std.js.Dom.FunctionStringCallbackTest.
 
-import type std.js.Dom.FunctionStringCallback.
+import std.js.Dom.FunctionStringCallback.

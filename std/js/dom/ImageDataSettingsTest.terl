@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ImageDataSettingsTest.
 
-import type std.js.Dom.ImageDataSettings.
+import std.js.Dom.ImageDataSettings.

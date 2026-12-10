@@ -12,7 +12,7 @@
  */
 module std.js.Dom.NavigationActivationTest.
 
-import type std.js.Dom.{NavigationActivation, NavigationHistoryEntry}.
+import std.js.Dom.{NavigationActivation, NavigationHistoryEntry}.
 
 pub entry_typechecks(receiver: NavigationActivation): NavigationHistoryEntry ->
     receiver.entry().

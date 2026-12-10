@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PaymentRequestEventMap.
 
-import type std.js.Dom.{PaymentRequestUpdateEvent}.
+import std.js.Dom.{PaymentRequestUpdateEvent}.
 
 pub opaque type PaymentRequestEventMap.
 

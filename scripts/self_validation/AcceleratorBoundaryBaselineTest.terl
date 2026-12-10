@@ -5,17 +5,12 @@ module scripts.self_validation.AcceleratorBoundaryBaseline.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
-import std.core.{String, Unit}.
+import std.core.{Option, String, Unit}.
 import std.data.Json.
 import std.io.Directory.create_all.
-import std.io.File.{read_text, read_text_tree_matching, write_text}.
+import std.io.File.{TextFile, read_text, read_text_tree_matching, write_text}.
 import std.regex.Regex.
 import std.system.Environment.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.io.File.TextFile.
-import type std.regex.Regex.
 
 struct Reference {
     category: String,

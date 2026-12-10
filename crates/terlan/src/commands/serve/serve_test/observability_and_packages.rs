@@ -286,7 +286,7 @@ pub(super) fn vm_stream_request_executes_managed_template_html_handler() {
     .expect("write js asset");
     fs::write(
         source_dir.join("View.terl"),
-        "module app.View.\n\nimport std.collections.List.\nimport std.http.Response.\nimport std.template.Template.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub handle(_request: Request): Response ->\n    Response.html(Template.join(List(\n        Template.trusted(\"<main>\"),\n        Template.trusted(\"managed\"),\n        Template.trusted(\"</main>\")\n    ))).with_status(218).\n",
+        "module app.View.\n\nimport std.collections.List.\nimport std.http.Response.\nimport std.template.Template.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub handle(_request: Request): Response ->\n    Response.html(Template.join(List(\n        Template.trusted(\"<main>\"),\n        Template.trusted(\"managed\"),\n        Template.trusted(\"</main>\")\n    ))).with_status(218).\n",
     )
     .expect("write template handler source");
 
@@ -383,7 +383,7 @@ pub(super) fn vm_stream_request_executes_external_template_render_plan() {
     .expect("write js asset");
     fs::write(
         source_dir.join("View.terl"),
-        "module app.View.\n\nimport std.http.Response.\nimport std.template.Template.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\ntemplate Page from \"../../templates/page.terl.html\" {\n    title: String,\n    label: String\n}.\n\npub page(): Template.Html ->\n    Page(title = \"<Admin & Ops>\", label = \"a\\\"b&c\").\n\npub handle(_request: Request): Response ->\n    Response.html(page()).with_status(219).\n",
+        "module app.View.\n\nimport std.http.Response.\nimport std.template.Template.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\ntemplate Page from \"../../templates/page.terl.html\" {\n    title: String,\n    label: String\n}.\n\npub page(): Template.Html ->\n    Page(title = \"<Admin & Ops>\", label = \"a\\\"b&c\").\n\npub handle(_request: Request): Response ->\n    Response.html(page()).with_status(219).\n",
     )
     .expect("write external template handler");
 
@@ -487,10 +487,10 @@ pub(super) fn vm_stream_request_executes_complete_typed_template_matrix() {
 import std.core.Option.{Some}.
 import std.http.Response.
 import std.template.Template.
-import type std.core.Option.Option.
-import type std.http.Request.{Request}.
-import type std.http.Response.{Response}.
-import type std.http.Session.{Session}.
+import std.core.Option.Option.
+import std.http.Request.{Request}.
+import std.http.Response.{Response}.
+import std.http.Session.{Session}.
 
 pub struct User {
     id: Int,
@@ -620,8 +620,8 @@ pub(super) fn vm_stream_session_state_and_lifecycle_are_vm_owned() {
 import std.core.Option.{None, Some}.
 import std.http.Response.
 import std.http.Session.{current, expire, get, rotate, set, with_response}.
-import type std.http.Request.{Request}.
-import type std.http.Response.{Response}.
+import std.http.Request.{Request}.
+import std.http.Response.{Response}.
 
 pub handle(request: Request): Response ->
     let session = current(request);

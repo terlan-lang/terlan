@@ -2,27 +2,22 @@ module typed_css.Styles.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.css.Stylesheet.{rule}.
+import std.core.{Option, Result}.
+import std.css.Stylesheet.{Rule, rule}.
 import std.css.Values.{percent, px, rgb, root_em}.
-import std.css.keywords.Alternate.
 import std.css.keywords.Auto.{Auto as MarginAuto}.
 import std.css.keywords.None.{None as DisplayNone, None as ListNone}.
 import std.css.keywords.Solid.{Solid as BorderSolid}.
-import std.css.properties.Height.{length as height_length}.
-import std.css.properties.Width.{length as width_length}.
+import std.css.keywords.{Alternate, Running}.
+import std.css.properties.AnimationDirection.{Property as DirectionProperty}.
+import std.css.properties.Border.{Property as BorderProperty}.
+import std.css.properties.BorderRadius.{Property as RadiusProperty}.
+import std.css.properties.Height.{Property as HeightProperty, length as height_length}.
+import std.css.properties.ListStyleType.{Property as ListProperty}.
+import std.css.properties.Margin.{Property as MarginProperty}.
+import std.css.properties.Padding.{Property as PaddingProperty}.
+import std.css.properties.Width.{Property as WidthProperty, length as width_length}.
 import std.css.properties.{Border, BorderRadius, Margin, Padding}.
-
-import type std.core.{Option, Result}.
-import type std.css.Stylesheet.{Rule}.
-import type std.css.keywords.Running.
-import type std.css.properties.AnimationDirection.{Property as DirectionProperty}.
-import type std.css.properties.Border.{Property as BorderProperty}.
-import type std.css.properties.BorderRadius.{Property as RadiusProperty}.
-import type std.css.properties.Height.{Property as HeightProperty}.
-import type std.css.properties.ListStyleType.{Property as ListProperty}.
-import type std.css.properties.Margin.{Property as MarginProperty}.
-import type std.css.properties.Padding.{Property as PaddingProperty}.
-import type std.css.properties.Width.{Property as WidthProperty}.
 
 pub struct Dimensions includes WidthProperty, HeightProperty {
 }.

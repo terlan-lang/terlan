@@ -2,11 +2,8 @@ module semantic.BindingTypesTest.
 
 import semantic.BindingTypes.
 import semantic.EntityLookup.{Selection}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
-
-import type std.core.Result.
-import type std.data.Json.
 
 binding(id: String): Result[Json, Bool] ->
     case Json.parse(

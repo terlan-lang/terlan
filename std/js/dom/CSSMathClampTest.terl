@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSMathClampTest.
 
-import type std.js.Dom.{CSSMathClamp, CSSNumericValue}.
+import std.js.Dom.{CSSMathClamp, CSSNumericValue}.
 
 pub lower_typechecks(receiver: CSSMathClamp): CSSNumericValue ->
     receiver.lower().

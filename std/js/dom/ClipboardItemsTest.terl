@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ClipboardItemsTest.
 
-import type std.js.Dom.ClipboardItems.
+import std.js.Dom.ClipboardItems.

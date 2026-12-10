@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ImageDataArrayTest.
 
-import type std.js.Dom.ImageDataArray.
+import std.js.Dom.ImageDataArray.

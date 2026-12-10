@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WebTransportErrorTest.
 
-import type std.js.Dom.WebTransportError.
+import std.js.Dom.WebTransportError.
 
 pub stream_error_code_typechecks(
     receiver: WebTransportError,

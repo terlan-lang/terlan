@@ -18,7 +18,7 @@
  */
 module std.css.properties.Opacity.
 
-import type std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     opacity: Float | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

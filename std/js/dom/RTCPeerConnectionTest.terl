@@ -12,10 +12,10 @@
  */
 module std.js.Dom.RTCPeerConnectionTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, MediaStreamTrack, RTCConfiguration, RTCIceCandidateInit, RTCLocalSessionDescriptionInit, RTCOfferOptions, RTCPeerConnection, RTCPeerConnectionErrorCallback, RTCRtpSender, RTCRtpTransceiver, RTCSessionDescription, RTCSessionDescriptionCallback, RTCSessionDescriptionInit, VoidFunction}.
-import type std.js.String.{JsString}.
-import type std.js.{Array, Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MediaStreamTrack, RTCConfiguration, RTCIceCandidateInit, RTCLocalSessionDescriptionInit, RTCOfferOptions, RTCPeerConnection, RTCPeerConnectionErrorCallback, RTCRtpSender, RTCRtpTransceiver, RTCSessionDescription, RTCSessionDescriptionCallback, RTCSessionDescriptionInit, VoidFunction}.
+import std.js.String.{JsString}.
+import std.js.{Array, Promise}.
 
 pub can_trickle_ice_candidates_typechecks(receiver: RTCPeerConnection): Option[Bool] ->
     receiver.can_trickle_ice_candidates().

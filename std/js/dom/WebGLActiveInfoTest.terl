@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WebGLActiveInfoTest.
 
-import type std.js.Dom.WebGLActiveInfo.
+import std.js.Dom.WebGLActiveInfo.
 
 pub name_typechecks(receiver: WebGLActiveInfo): std.js.String.JsString ->
     receiver.name().

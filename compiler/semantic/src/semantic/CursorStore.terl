@@ -6,13 +6,10 @@ module semantic.CursorStore.
 import semantic.CompilerBridge.{Failure}.
 import semantic.JsonRules.
 import std.core.Result.{Err, Ok}.
-import std.core.Unit.
+import std.core.{Result, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
-
-import type std.core.Result.
-import type std.data.Json.
 
 pub save(store: String, context: String, projection: String, offset: Int): Result[String, Failure] ->
     when {

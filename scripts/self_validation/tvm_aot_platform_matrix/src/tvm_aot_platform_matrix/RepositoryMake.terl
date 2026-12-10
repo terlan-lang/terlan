@@ -6,11 +6,8 @@ module tvm_aot_platform_matrix.RepositoryMake.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
-import std.core.String.
-import std.io.File.{read_text, read_text_tree_matching}.
-
-import type std.core.Option.
-import type std.io.File.TextFile.
+import std.core.{Option, String}.
+import std.io.File.{TextFile, read_text, read_text_tree_matching}.
 
 child(root: String, relative: String): String ->
     if {

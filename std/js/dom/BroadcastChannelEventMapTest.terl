@@ -12,7 +12,7 @@
  */
 module std.js.Dom.BroadcastChannelEventMapTest.
 
-import type std.js.Dom.{BroadcastChannelEventMap, MessageEvent}.
+import std.js.Dom.{BroadcastChannelEventMap, MessageEvent}.
 
 pub message_typechecks(receiver: BroadcastChannelEventMap): MessageEvent ->
     receiver.message().

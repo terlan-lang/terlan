@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFEConvolveMatrixElement.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedInteger, SVGAnimatedNumber}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedInteger, SVGAnimatedNumber}.
+import std.js.String.{JsString}.
 
 /**
  * The **`SVGFEConvolveMatrixElement`** interface corresponds to the feConvolveMatrix element.

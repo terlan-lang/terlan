@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ClipboardEventInitTest.
 
-import type std.js.Dom.ClipboardEventInit.
+import std.js.Dom.ClipboardEventInit.
 
 pub clipboard_data_typechecks(
     receiver: ClipboardEventInit,

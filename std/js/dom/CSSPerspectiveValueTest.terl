@@ -12,4 +12,4 @@
  */
 module std.js.Dom.CSSPerspectiveValueTest.
 
-import type std.js.Dom.CSSPerspectiveValue.
+import std.js.Dom.CSSPerspectiveValue.

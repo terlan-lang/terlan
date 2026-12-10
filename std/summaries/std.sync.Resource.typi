@@ -71,7 +71,7 @@ pub type Updated =
 /// Output: `Change[T]` tagged as `Deleted`.
 /// Transformation: wraps the value in the portable change tuple shape.
 
-pub deleted(value: T): Change[T].
+pub deleted[T](value: T): Change[T].
 
 /// Builds an inserted change event.
 ///
@@ -79,7 +79,7 @@ pub deleted(value: T): Change[T].
 /// Output: `Change[T]` tagged as `Inserted`.
 /// Transformation: wraps the value in the portable change tuple shape.
 
-pub inserted(value: T): Change[T].
+pub inserted[T](value: T): Change[T].
 
 /// Returns whether the event is a deletion.
 ///
@@ -124,7 +124,7 @@ pub (change: Change[T]) kind(): ChangeKind.
 /// Output: `Change[T]` tagged as `Updated`.
 /// Transformation: wraps the value in the portable change tuple shape.
 
-pub updated(value: T): Change[T].
+pub updated[T](value: T): Change[T].
 
 /// Returns the changed value.
 ///

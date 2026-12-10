@@ -52,13 +52,10 @@
  */
 module std.css.properties.TextDecoration.
 
-import std.core.Option.{None as Absent, Some}.
+import std.core.Option.{None as Absent, Option, Some}.
 import std.css.Values.
-import std.css.Values.{length_amount, length_css, serialize}.
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Transparent, Unset, length_amount, length_css, serialize}.
 import std.css.keywords.{Auto, Blink, Dashed, Dotted, Double, FromFont, GrammarError, LineThrough, None, Overline, Solid, SpellingError, Underline, Wavy}.
-
-import type std.core.Option.
-import type std.css.Values.{Color, CurrentColor, Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Transparent, Unset}.
 
 pub type TextDecorationLinePart =
       None

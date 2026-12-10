@@ -1,10 +1,9 @@
 /** Stale-marker and artifact-order contracts for lint authority tooling. */
 module self_host.SelfHostLintAuthorityToolTest.
 
-import std.core.String.
 import self_host.SelfHostLintAuthority.LintAuthorityEvidence.
-import self_host.SelfHostLintAuthorityTool.
-import self_host.SelfHostLintRegistry.
+import self_host.{SelfHostLintAuthorityTool, SelfHostLintRegistry}.
+import std.core.String.
 
 evidence(registry: String): LintAuthorityEvidence ->
     LintAuthorityEvidence(registry, true, true, true, true, true).

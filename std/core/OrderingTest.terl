@@ -1,10 +1,8 @@
 module std.core.OrderingTest.
 
 import std.core.Option.{None, Some}.
-import std.core.Ordering.{Eq, Gt, Lt, compare, from_string, to_string}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering, compare, from_string, to_string}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.core.Ordering.{Comparison, Ordering}.
 
 pub less(): Comparison ->
     Lt.

@@ -22,9 +22,8 @@
  */
 module std.css.properties.ScrollTargetGroup.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     scroll_target_group: None | Auto | Inherit | Initial | Unset | Revert | RevertLayer,

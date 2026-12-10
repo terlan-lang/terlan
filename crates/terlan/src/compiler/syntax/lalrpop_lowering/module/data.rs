@@ -45,15 +45,12 @@ pub(super) fn lower_import(
                 as_alias: None,
                 span: node.span,
             }],
-            is_type: false,
+
             is_selected: false,
             source_path: unquote(path.trim()).or_else(|| Some(path.trim().to_string())),
             span: node.span,
         }));
     }
-    let (is_type, body) = body
-        .strip_prefix("type ")
-        .map_or((false, body), |body| (true, body));
     let (module_name, selector) = body
         .split_once(".{")
         .map_or((body.trim_end_matches('.'), None), |(module, selector)| {
@@ -110,7 +107,7 @@ pub(super) fn lower_import(
         kind,
         module_name,
         items,
-        is_type,
+
         is_selected: selector.is_some(),
         source_path: None,
         span: node.span,

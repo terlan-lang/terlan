@@ -1,9 +1,7 @@
 module std.template.TemplateInterpolationBackendTest.
 
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.template.Template.
-
-import type std.core.Option.
 
 struct User {
     id: Int,

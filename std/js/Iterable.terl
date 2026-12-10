@@ -1,6 +1,6 @@
 module std.js.Iterable.
 
-import type std.js.{Array, ReadonlyArray, Unknown}.
+import std.js.{Array, ReadonlyArray, Unknown}.
 
 /**
  * A JavaScript value that supplies an iterator through Symbol.iterator.

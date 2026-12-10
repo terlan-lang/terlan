@@ -10,12 +10,8 @@ module std.http.Sse.
 
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.http.Response.
-
-import type std.collections.List.
-import type std.core.Option.
-import type std.http.Response.
 
 /**
  * Event represents one server-sent event payload.

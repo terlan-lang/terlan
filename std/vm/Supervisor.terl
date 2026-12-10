@@ -4,9 +4,8 @@
 module std.vm.Supervisor.
 
 import std.core.{Error, Result, Unit}.
-
-import type std.vm.Bytes.
-import type std.vm.Process.{Entry, Process}.
+import std.vm.Bytes.
+import std.vm.Process.{Entry, Process}.
 
 pub type OneForOne.
 

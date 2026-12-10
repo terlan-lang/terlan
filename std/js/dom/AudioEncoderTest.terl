@@ -12,9 +12,9 @@
  */
 module std.js.Dom.AudioEncoderTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{AudioEncoder, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{AudioEncoder, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 pub encode_queue_size_typechecks(receiver: AudioEncoder): std.js.Number.JsNumber ->
     receiver.encode_queue_size().

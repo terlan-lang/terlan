@@ -12,7 +12,7 @@
  */
 module std.js.Dom.FileSystemFileEntryTest.
 
-import type std.js.Dom.FileSystemFileEntry.
+import std.js.Dom.FileSystemFileEntry.
 
 pub file__typechecks(
     receiver: FileSystemFileEntry,

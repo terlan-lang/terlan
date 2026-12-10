@@ -12,9 +12,9 @@
  */
 module std.js.Dom.MouseEventInitTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.MouseEventInit.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.MouseEventInit.
+import std.js.Number.{JsNumber}.
 
 pub button_typechecks(receiver: MouseEventInit): Option[JsNumber] ->
     receiver.button().

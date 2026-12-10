@@ -1,8 +1,8 @@
 module self_host.EvidenceTest.
 
 
-import std.core.Result.{Err, Ok, Result}.
 import self_host.Evidence.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.String.
 
 @test

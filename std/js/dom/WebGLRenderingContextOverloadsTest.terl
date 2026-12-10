@@ -12,8 +12,8 @@
  */
 module std.js.Dom.WebGLRenderingContextOverloadsTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{GLenum, GLint, TexImageSource, WebGLRenderingContextOverloads}.
+import std.core.{Unit}.
+import std.js.Dom.{GLenum, GLint, TexImageSource, WebGLRenderingContextOverloads}.
 
 pub buffer_data_typechecks(
     receiver: WebGLRenderingContextOverloads,

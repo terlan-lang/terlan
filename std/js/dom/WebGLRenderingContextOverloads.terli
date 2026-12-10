@@ -12,8 +12,8 @@
  */
 module std.js.Dom.WebGLRenderingContextOverloads.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{GLenum, GLint, GLsizeiptr, TexImageSource}.
+import std.core.{Unit}.
+import std.js.Dom.{GLenum, GLint, GLsizeiptr, TexImageSource}.
 
 pub opaque type WebGLRenderingContextOverloads.
 

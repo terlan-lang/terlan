@@ -5,18 +5,15 @@ module tvm_aot_platform_matrix.ReleaseSmoke.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{String, Unit}.
+import std.core.{Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
+import std.data.Json.StringFieldRow.
 import std.io.Console.{eprintln}.
 import std.io.{Archive, Directory, File}.
 import std.system.Process.
+import std.system.Process.Output.
 import tvm_aot_platform_matrix.{ReleasePayload, ReleasePlatform}.
-
-import type std.core.Option.
-import type std.data.Json.StringFieldRow.
-import type std.system.Process.Output.
-import type tvm_aot_platform_matrix.ReleasePlatform.
 
 struct MetadataProjection {
     schema: String,

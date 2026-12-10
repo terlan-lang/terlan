@@ -49,7 +49,7 @@ fn directory_check_reads_generated_package_bindings() {
         "bindings/manifest.json",
         r#"{"outputs":[{"module":"example.Host","summary":"Host.typi","members":[{"name":"value","js_name":"value","kind":"property","arity":1,"return_type":"Int"}]}]}"#,
     );
-    write(dir.path(), "source/client/Main.terl", "module client.Main.\nimport example.Host.\nimport type example.Host.{Host}.\npub read(host: Host): Int -> Host.value(host).\n");
+    write(dir.path(), "source/client/Main.terl", "module client.Main.\nimport example.Host.\nimport example.Host.{Host}.\npub read(host: Host): Int -> Host.value(host).\n");
     // The host registry is process-local, so load this package in a fresh process.
     let thread = std::thread::current();
     let output = std::process::Command::new(std::env::current_exe().unwrap())
@@ -85,14 +85,13 @@ fn directory_check_loads_current_path_dependency_interfaces() {
         );
         let provider = "module dep.Models. pub struct Row { id: Int }.";
         write(dir.path(), "dep/src/dep/Models.terl", provider);
-        let client =
-            "module client.Main. import type dep.Models.Row. pub id(row: Row): Int -> row.id.";
+        let client = "module client.Main. import dep.Models.Row. pub id(row: Row): Int -> row.id.";
         write(dir.path(), "app/src/client/Main.terl", client);
         if with_contract {
             write(
                 dir.path(),
                 "app/src/client/Main.terli",
-                "module client.Main. import type dep.Models.Row. pub id(row: Row): Int.",
+                "module client.Main. import dep.Models.Row. pub id(row: Row): Int.",
             );
         }
         let root = dir.path().join("app/src");

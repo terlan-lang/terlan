@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFEConvolveMatrixElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedInteger, SVGAnimatedNumber, SVGFEConvolveMatrixElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedInteger, SVGAnimatedNumber, SVGFEConvolveMatrixElement}.
+import std.js.String.{JsString}.
 
 pub bias_typechecks(receiver: SVGFEConvolveMatrixElement): SVGAnimatedNumber ->
     receiver.bias().

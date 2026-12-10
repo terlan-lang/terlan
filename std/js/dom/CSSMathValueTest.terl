@@ -12,4 +12,4 @@
  */
 module std.js.Dom.CSSMathValueTest.
 
-import type std.js.Dom.CSSMathValue.
+import std.js.Dom.CSSMathValue.

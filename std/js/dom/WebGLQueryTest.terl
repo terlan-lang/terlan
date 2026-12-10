@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLQueryTest.
 
-import type std.js.Dom.WebGLQuery.
+import std.js.Dom.WebGLQuery.

@@ -40,7 +40,7 @@ pub (value: Wrapper[A]) map[A, B](transform: (A) -> B): Wrapper[B].
 module callback_consumer.
 import fixture.callbacks as Callbacks.
 import fixture.callbacks.{{map}}.
-import type fixture.callbacks.{{Wrapper}}.
+import fixture.callbacks.{{Wrapper}}.
 
 local_map[A, B](value: Wrapper[A], transform: (A) -> B): Wrapper[B] ->
     Callbacks.map(value, transform).
@@ -127,7 +127,7 @@ pub compare(\n\
 module option_consumer.\n\
 import fixture.option.\n\
 import fixture.option.{None, Some}.\n\
-import type ordering.Comparison.\n\
+import ordering.Comparison.\n\
 pub compare_int(left: Int, right: Int): Comparison -> Atom[\"lt\"].\n\
 pub demo(): Bool ->\n\
     option.compare(None, Some(1), compare_int) == Atom[\"lt\"].\n\
@@ -559,7 +559,7 @@ fn syntax_output_std_option_compare_summary_preserves_comparison_return_type() {
 module option_summary_consumer.\n\
 import std.core.Option.{None, Some}.\n\
 import std.core.Ordering.{Lt}.\n\
-import type std.core.Ordering.Comparison.\n\
+import std.core.Ordering.Comparison.\n\
 pub compare_int(left: Int, right: Int): Comparison ->\n\
     std.core.Int.compare(left, right).\n\
 pub direct(): Comparison ->\n\
@@ -772,7 +772,7 @@ pub answer(): Contract.\n\
     let qualified = check_syntax_output_with_interface(
         "\
 module type_import_static_operation.\n\
-import type fixture.Contract.\n\
+import fixture.Contract.\n\
 pub demo(): Int -> Contract.answer().\n\
 ",
         interface_source,
@@ -784,7 +784,7 @@ pub demo(): Int -> Contract.answer().\n\
     let unqualified = parse_module_as_syntax_output(
         "\
 module type_import_unqualified_operation.\n\
-import type fixture.Contract.\n\
+import fixture.Contract.\n\
 pub demo(): Int -> answer().\n\
 ",
     )
@@ -809,7 +809,7 @@ fn imported_member_type_does_not_shadow_same_provider_trait() {
     let consumer = parse_module_as_syntax_output(
         "module fixture.Consumer.\n\
          import fixture.Ordering.{Ordering}.\n\
-         import type fixture.Ordering.Comparison.\n\
+         import fixture.Ordering.Comparison.\n\
          pub compare[T](left: T, right: T)[Ordering[T]]: Comparison ->\n\
              Ordering.compare(left, right).\n",
     )
@@ -847,7 +847,7 @@ fn imported_member_type_does_not_shadow_explicit_module() {
     let consumer = parse_module_as_syntax_output(
         "module fixture.Consumer.\n\
          import fixture.Response.\n\
-         import type alternate.Response.{Response}.\n\
+         import alternate.Response.{Response}.\n\
          pub demo(): Response -> Response.text(\"body\").\n",
     )
     .expect("response consumer");
@@ -880,7 +880,7 @@ fn nested_imported_union_qualifies_valued_union_payloads() {
     .expect("inner failure interface");
     let middle = parse_interface_module_as_syntax_output(
         "module fixture.MiddleFailure.\n\
-         import type fixture.InnerFailure.{Failure}.\n\
+         import fixture.InnerFailure.{Failure}.\n\
          pub type MiddleTag.\n\
          pub type MiddleFailure = {MiddleTag, Failure}.\n\
          pub (failure: MiddleFailure) stage(): String.\n",
@@ -889,7 +889,7 @@ fn nested_imported_union_qualifies_valued_union_payloads() {
     let consumer = parse_module_as_syntax_output(
         "module fixture.NestedFailureConsumer.\n\
          import fixture.MiddleFailure.{stage}.\n\
-         import type fixture.MiddleFailure.{MiddleFailure}.\n\
+         import fixture.MiddleFailure.{MiddleFailure}.\n\
          pub render(failure: MiddleFailure): String -> failure.stage().\n",
     )
     .expect("nested failure consumer");

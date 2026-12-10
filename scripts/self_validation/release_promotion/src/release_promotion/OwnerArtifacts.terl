@@ -3,19 +3,15 @@
  */
 module release_promotion.OwnerArtifacts.
 
+import release_promotion.OwnerCommit.Publication.
+import release_promotion.OwnerDirectoryContract.Member.
 import release_promotion.{OwnerCommit, OwnerDirectoryContract, OwnerStorage}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.data.Json.
 import std.io.File.
-import std.system.Process.{environment_entry}.
-
-import type release_promotion.OwnerCommit.Publication.
-import type release_promotion.OwnerDirectoryContract.Member.
-import type std.core.Option.
-import type std.data.Json.
-import type std.system.Process.EnvironmentEntry.
+import std.system.Process.{EnvironmentEntry, environment_entry}.
 
 /**
  * A producer receives only its private staging path through this variable.

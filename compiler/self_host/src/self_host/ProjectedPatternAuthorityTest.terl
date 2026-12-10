@@ -14,6 +14,7 @@ import self_host.TypeSyntax.{NamedType, TypeParse, TypeSyntax}.
 import self_host.TypedModuleSyntax.{StructPayload, TypePayload, TypedDeclaration, TypedDeclarationPayload, TypedModule, ValuedUnionPayload}.
 import self_host.ValuedUnionSyntax.{ValuedUnionArmSyntax, ValuedUnionSyntax}.
 import std.collections.List.
+import std.core.Option.
 import std.core.Option.{None, Some}.
 import std.test.Test.{assert}.
 

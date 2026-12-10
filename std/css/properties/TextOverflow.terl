@@ -30,9 +30,8 @@
  */
 module std.css.properties.TextOverflow.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Clip, Ellipsis}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub type Component = Clip | Ellipsis.
 

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CSSContainerRuleTest.
 
-import type std.js.Dom.CSSContainerRule.
-import type std.js.String.{JsString}.
+import std.js.Dom.CSSContainerRule.
+import std.js.String.{JsString}.
 
 pub container_name_typechecks(receiver: CSSContainerRule): JsString ->
     receiver.container_name().

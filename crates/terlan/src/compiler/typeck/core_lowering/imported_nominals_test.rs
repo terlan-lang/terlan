@@ -40,7 +40,7 @@ fn selected_transparent_alias_uses_provider_identity_in_core_signatures() {
         crate::terlan_hir::syntax_module_output_to_interface(&provider),
     )]);
     let consumer = crate::terlan_syntax::parse_module_as_syntax_output(
-        "module fixture.Consumer.\nimport type fixture.Policy.{Decision as Result}.\npub choose(value: Result): Result -> value.\n",
+        "module fixture.Consumer.\nimport fixture.Policy.{Decision as Result}.\npub choose(value: Result): Result -> value.\n",
     )
     .expect("consumer syntax");
     let resolved =
@@ -69,7 +69,7 @@ fn unrenamed_standard_alias_keeps_structural_core_identity() {
         crate::terlan_hir::syntax_module_output_to_interface(&provider),
     )]);
     let consumer = crate::terlan_syntax::parse_module_as_syntax_output(
-        "module fixture.Consumer.\nimport type std.core.Option.\npub keep(value: Option[String]): Option[String] -> value.\n",
+        "module fixture.Consumer.\nimport std.core.Option.\npub keep(value: Option[String]): Option[String] -> value.\n",
     )
     .expect("consumer syntax");
     let resolved =

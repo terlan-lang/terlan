@@ -8,8 +8,6 @@ import std.core.String.
 import std.data.Json.
 import std.io.File.{read_text}.
 
-import type std.data.Json.
-
 string_field(value: Json, field: String): String ->
     case value.get(field) {
         Ok(found) -> with_default(found.as_string(), "");

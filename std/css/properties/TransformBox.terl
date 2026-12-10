@@ -35,9 +35,8 @@
  */
 module std.css.properties.TransformBox.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{BorderBox, ContentBox, FillBox, StrokeBox, ViewBox}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     transform_box: ContentBox | BorderBox | FillBox | StrokeBox | ViewBox | Inherit | Initial | Unset | Revert | RevertLayer,

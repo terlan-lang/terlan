@@ -29,9 +29,8 @@
  */
 module std.css.properties.TextDecorationSkipInk.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{All, Auto, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_decoration_skip_ink: Auto | None | All | Inherit | Initial | Unset | Revert | RevertLayer,

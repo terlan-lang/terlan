@@ -6,7 +6,7 @@ module self_host.SelfHostLintParityTool.
 import self_host.SelfHostLintAuthorityEvidence.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.io.File.
 
 non_empty_lines(values: List[String]): List[String] ->

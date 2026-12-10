@@ -12,7 +12,7 @@
  */
 module std.js.SyntaxErrorConstructorTest.
 
-import type std.js.SyntaxErrorConstructor.
+import std.js.SyntaxErrorConstructor.
 
 pub prototype_typechecks(receiver: SyntaxErrorConstructor): std.js.SyntaxError ->
     receiver.prototype().

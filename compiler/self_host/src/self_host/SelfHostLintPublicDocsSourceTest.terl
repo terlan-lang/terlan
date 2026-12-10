@@ -1,9 +1,8 @@
 /** Contracts for Terlan-owned public documentation projection. */
 module self_host.SelfHostLintPublicDocsSourceTest.
 
-import std.core.String.
-
 import self_host.SelfHostLintPublicDocsSource.
+import std.core.String.
 
 @test
 pub accepts_attached_line_and_block_documentation(): Bool ->

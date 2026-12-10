@@ -19,7 +19,7 @@
  */
 module std.css.properties.ScrollMarginInline.
 
-import type std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 
 pub type Component = Length.
 

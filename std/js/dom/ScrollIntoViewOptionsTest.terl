@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ScrollIntoViewOptionsTest.
 
-import type std.js.Dom.ScrollIntoViewOptions.
+import std.js.Dom.ScrollIntoViewOptions.

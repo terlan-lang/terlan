@@ -12,9 +12,9 @@
  */
 module std.js.Dom.Event.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventTarget}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventTarget}.
+import std.js.String.{JsString}.
 
 /**
  * The **`Event`** interface represents an event which takes place on an `EventTarget`.

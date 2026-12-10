@@ -28,9 +28,8 @@
  */
 module std.css.properties.CaretShape.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Bar, Block, Underscore}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     caret_shape: Auto | Bar | Block | Underscore | Inherit | Initial | Unset | Revert | RevertLayer,

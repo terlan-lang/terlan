@@ -5,10 +5,8 @@
  */
 module std.collections.Set.
 
-import std.collections.Iterator.
+import std.collections.{Iterator, List}.
 import std.core.Unit.
-
-import type std.collections.List.
 
 /**
  * Set represents a collection of unique values.

@@ -5,18 +5,13 @@ module scripts.self_validation.CudaPackageContractTest.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{String, Unit}.
+import std.core.{Option, String, Unit}.
 import std.data.Json.
 import std.io.Console.{println}.
-import std.io.Directory.{copy_tree_excluding, create_all, create_temporary, entries, remove_all}.
-import std.io.File.{exists, read_text, write_text}.
+import std.io.Directory.{DirectoryError, copy_tree_excluding, create_all, create_temporary, entries, remove_all}.
+import std.io.File.{FileError, exists, read_text, write_text}.
 import std.io.Path.
 import std.system.{Environment, Process}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.io.Directory.DirectoryError.
-import type std.io.File.FileError.
 
 pub struct EcosystemRoots {
     ndarray: String,

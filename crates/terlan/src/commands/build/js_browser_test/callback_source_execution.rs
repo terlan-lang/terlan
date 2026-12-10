@@ -25,10 +25,10 @@ fn generated_router_executes_imported_and_captured_policy_over_http1() {
     fs::write(&policy, r#"module app.Policy.
 import std.http.{Request, Response, Error}.
 import std.http.Router.{Continue, Respond}.
-import type std.http.Request.{Request as Incoming}.
-import type std.http.Response.{Response as Outgoing}.
-import type std.http.Router.{MiddlewareResult as Decision}.
-import type std.http.Error.{HttpError as Failure}.
+import std.http.Request.{Request as Incoming}.
+import std.http.Response.{Response as Outgoing}.
+import std.http.Router.{MiddlewareResult as Decision}.
+import std.http.Error.{HttpError as Failure}.
 pub gate(request: Incoming): Decision ->
     if { request.path() == "/blocked" -> Respond(Response.text("source-blocked", 403)); true -> Continue }.
 pub decorate(_request: Incoming, response: Outgoing): Outgoing ->
@@ -47,9 +47,9 @@ import app.Policy.{gate, decorate, recovery}.
 import std.http.Router as Routing.
 import std.http.{Request, Response}.
 import std.core.Option.{Some, None}.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
-import type std.http.Router.Router.
+import std.http.Request.Request.
+import std.http.Response.Response.
+import std.http.Router.Router.
 pub router(): Router ->
     let recover = recovery("captured");
     let prefix = "/";
@@ -181,10 +181,10 @@ fn router_callback_types_are_checked_by_the_ordinary_compiler() {
             r#"module app.CallbackCheck.
 import std.http.{{Router, Response}}.
 import std.http.Router.{{Continue}}.
-import type std.http.Router.{{Router, MiddlewareResult}}.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
-import type std.http.Error.HttpError.
+import std.http.Router.{{Router, MiddlewareResult}}.
+import std.http.Request.Request.
+import std.http.Response.Response.
+import std.http.Error.HttpError.
 pub router(): Router -> Router().{method}(callback).get("/", home).
 pub home(_request: Request): Response -> Response.text("home").
 {declaration}

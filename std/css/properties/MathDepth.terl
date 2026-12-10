@@ -25,9 +25,8 @@
  */
 module std.css.properties.MathDepth.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.AutoAdd.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     math_depth: AutoAdd | Int | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCPeerConnectionEventMapTest.
 
-import type std.js.Dom.{Event, RTCPeerConnectionEventMap}.
+import std.js.Dom.{Event, RTCPeerConnectionEventMap}.
 
 pub connectionstatechange_typechecks(receiver: RTCPeerConnectionEventMap): Event ->
     receiver.connectionstatechange().

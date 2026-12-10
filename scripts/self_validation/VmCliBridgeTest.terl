@@ -5,13 +5,11 @@ module scripts.self_validation.VmCliBridgeTest.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.io.Console.{eprintln}.
 import std.io.Directory.
 import std.io.File.{write_text}.
 import std.system.{Environment, Process}.
-
-import type std.core.Option.
 
 child(parent: String, name: String): String ->
     if {

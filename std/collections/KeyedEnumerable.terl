@@ -11,8 +11,6 @@ import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Some}.
 import std.core.Unit.
 
-import type std.collections.{List, Map}.
-
 /**
  * KeyedEnumerable connects a binary key-value collection constructor `C[_, _]`
  * to collection-preserving transformations.

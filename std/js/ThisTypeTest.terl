@@ -12,4 +12,4 @@
  */
 module std.js.ThisTypeTest.
 
-import type std.js.ThisType.
+import std.js.ThisType.

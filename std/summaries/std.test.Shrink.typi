@@ -17,7 +17,7 @@ import std.core.Result.{*}.
 /// that currently load public std functions only.
 
 @pure
-pub append(left: List[T], right: List[T]): List[T].
+pub append[T](left: List[T], right: List[T]): List[T].
 
 /// Wraps one error shrink candidate as `Err`.
 ///
@@ -25,7 +25,7 @@ pub append(left: List[T], right: List[T]): List[T].
 /// Output: `Err(value)` as `Result[T, E]`.
 /// Transformation: gives generic list construction an explicit result type.
 
-pub err_result_value(value: E): std.core.Result[T, E].
+pub err_result_value[E, T](value: E): std.core.Result[T, E].
 
 /// Wraps error shrink candidates as `Err` result values.
 ///
@@ -34,7 +34,7 @@ pub err_result_value(value: E): std.core.Result[T, E].
 /// Transformation: public implementation helper for VM std execution paths
 /// that currently load public std functions only.
 
-pub err_result_values(values: List[E]): List[std.core.Result[T, E]].
+pub err_result_values[E, T](values: List[E]): List[std.core.Result[T, E]].
 
 /// Removes shrink candidates equal to the original value.
 ///
@@ -44,7 +44,7 @@ pub err_result_values(values: List[E]): List[std.core.Result[T, E]].
 /// richer runner diagnostics reject invalid shrink paths directly.
 
 @pure
-pub guard_self(original: T, candidates: List[T]): List[T].
+pub guard_self[T](original: T, candidates: List[T]): List[T].
 
 /// Limits shrink candidates to a deterministic maximum count.
 ///
@@ -53,7 +53,7 @@ pub guard_self(original: T, candidates: List[T]): List[T].
 /// Transformation: bounds shrink work without changing candidate ordering.
 
 @pure
-pub limit(max: Int, candidates: List[T]): List[T].
+pub limit[T](max: Int, candidates: List[T]): List[T].
 
 /// Wraps one success shrink candidate as `Ok`.
 ///
@@ -61,7 +61,7 @@ pub limit(max: Int, candidates: List[T]): List[T].
 /// Output: `Ok(value)` as `Result[T, E]`.
 /// Transformation: gives generic list construction an explicit result type.
 
-pub ok_result_value(value: T): std.core.Result[T, E].
+pub ok_result_value[E, T](value: T): std.core.Result[T, E].
 
 /// Wraps success shrink candidates as `Ok` result values.
 ///
@@ -70,7 +70,7 @@ pub ok_result_value(value: T): std.core.Result[T, E].
 /// Transformation: public implementation helper for VM std execution paths
 /// that currently load public std functions only.
 
-pub ok_result_values(values: List[T]): List[std.core.Result[T, E]].
+pub ok_result_values[E, T](values: List[T]): List[std.core.Result[T, E]].
 
 /// Returns simpler boolean candidates.
 ///
@@ -109,7 +109,7 @@ pub shrink_int(value: Int): List[Int].
 /// that currently load public std functions only.
 
 @pure
-pub shrink_left_pairs(values: List[A], right: B): List[{A, B}].
+pub shrink_left_pairs[A, B](values: List[A], right: B): List[{A, B}].
 
 /// Returns simpler list candidates.
 ///
@@ -118,7 +118,7 @@ pub shrink_left_pairs(values: List[A], right: B): List[{A, B}].
 /// Transformation: establishes the first deterministic list shrink rule:
 /// remove all elements before later slices add prefix/tail/payload shrinking.
 
-pub shrink_list(value: List[T]): List[List[T]].
+pub shrink_list[T](value: List[T]): List[List[T]].
 
 /// Returns simpler map candidates.
 ///
@@ -128,7 +128,7 @@ pub shrink_list(value: List[T]): List[List[T]].
 /// coupling the generic shrinker interface to a specific map representation.
 
 @pure
-pub shrink_map(value: T, empty_value: T): List[T].
+pub shrink_map[T](value: T, empty_value: T): List[T].
 
 /// Returns simpler object candidates.
 ///
@@ -138,7 +138,7 @@ pub shrink_map(value: T, empty_value: T): List[T].
 /// type safety through caller-supplied object values.
 
 @pure
-pub shrink_object(value: T, empty_value: T): List[T].
+pub shrink_object[T](value: T, empty_value: T): List[T].
 
 /// Returns simpler optional-value candidates.
 ///
@@ -148,7 +148,7 @@ pub shrink_object(value: T, empty_value: T): List[T].
 /// leaving payload-specific shrinking to later recursive shrinker work.
 
 @pure
-pub shrink_option(value: std.core.Option[T]): List[std.core.Option[T]].
+pub shrink_option[T](value: std.core.Option[T]): List[std.core.Option[T]].
 
 /// Returns simpler pair candidates.
 ///
@@ -159,7 +159,7 @@ pub shrink_option(value: std.core.Option[T]): List[std.core.Option[T]].
 /// source order and leaving tuple-specific payload rules to caller-provided
 /// shrinkers.
 
-pub shrink_pair(value: {A, B}, shrink_left: (A) -> List[A], shrink_right: (B) -> List[B]): List[{A, B}].
+pub shrink_pair[A, B](value: {A, B}, shrink_left: (A) -> List[A], shrink_right: (B) -> List[B]): List[{A, B}].
 
 /// Returns simpler result-value candidates.
 ///
@@ -170,7 +170,7 @@ pub shrink_pair(value: {A, B}, shrink_left: (A) -> List[A], shrink_right: (B) ->
 /// Transformation: keeps success and error channels explicit while delegating
 /// payload-specific shrinking to caller-provided deterministic shrinkers.
 
-pub shrink_result(value: std.core.Result[T, E], shrink_ok: (T) -> List[T], shrink_err: (E) -> List[E]): List[std.core.Result[T, E]].
+pub shrink_result[E, T](value: std.core.Result[T, E], shrink_ok: (T) -> List[T], shrink_err: (E) -> List[E]): List[std.core.Result[T, E]].
 
 /// Wraps right-side shrink candidates as pair candidates.
 ///
@@ -180,7 +180,7 @@ pub shrink_result(value: std.core.Result[T, E], shrink_ok: (T) -> List[T], shrin
 /// that currently load public std functions only.
 
 @pure
-pub shrink_right_pairs(left: A, values: List[B]): List[{A, B}].
+pub shrink_right_pairs[A, B](left: A, values: List[B]): List[{A, B}].
 
 /// Returns simpler string candidates.
 ///

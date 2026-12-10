@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCRtpHeaderExtensionCapabilityTest.
 
-import type std.js.Dom.RTCRtpHeaderExtensionCapability.
+import std.js.Dom.RTCRtpHeaderExtensionCapability.
 
 pub uri_typechecks(receiver: RTCRtpHeaderExtensionCapability): std.js.String.JsString ->
     receiver.uri().

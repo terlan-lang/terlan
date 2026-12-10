@@ -1,14 +1,13 @@
 /** Tooling-document projection for TL0506 named atom consistency. */
 module self_host.SelfHostLintNamedAtomProjection.
 
-import std.core.Option.{None, Some}.
-import std.core.String.
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.ProjectedSignatureSyntax.ProjectedTypeDeclarationTree.
-import self_host.SelfHostLintConsistency.
 import self_host.SelfHostLintNamedAtom.{AtomLiteralUse, NamedAtomType}.
-import self_host.SelfHostLintNamedAtom.
 import self_host.SelfHostToolingDocument.ToolingDocument.
+import self_host.{SelfHostLintConsistency, SelfHostLintNamedAtom}.
+import std.core.Option.{None, Some}.
+import std.core.{Option, String}.
 
 append[T](left: List[T], right: List[T]): List[T] ->
     case left { [] -> right; [value | rest] -> [value | append(rest, right)] }.

@@ -43,9 +43,8 @@
  */
 module std.css.properties.AnimationTimingFunction.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Ease, EaseIn, EaseInOut, EaseOut, Linear, StepEnd, StepStart}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     animation_timing_function: Linear | Ease | EaseIn | EaseOut | EaseInOut | StepStart | StepEnd | Inherit | Initial | Unset | Revert | RevertLayer,

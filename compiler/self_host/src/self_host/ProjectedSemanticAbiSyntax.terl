@@ -4,7 +4,6 @@ module self_host.ProjectedSemanticAbiSyntax.
 import self_host.ProjectedBackendAbiSyntax.{ProjectedBackendAbiModule}.
 import self_host.ProjectedExpressionTypecheckSyntax.{ProjectedExpressionTypeDiagnostic}.
 import self_host.ProjectedTypeResolutionSyntax.{ProjectedTypeDiagnostic}.
-
 import std.collections.List.
 import std.core.String.
 

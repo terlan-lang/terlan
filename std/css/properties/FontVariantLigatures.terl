@@ -37,9 +37,8 @@
  */
 module std.css.properties.FontVariantLigatures.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{CommonLigatures, Contextual, DiscretionaryLigatures, HistoricalLigatures, NoCommonLigatures, NoContextual, NoDiscretionaryLigatures, NoHistoricalLigatures, None, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_variant_ligatures: Normal | None | CommonLigatures | NoCommonLigatures | DiscretionaryLigatures | NoDiscretionaryLigatures | HistoricalLigatures | NoHistoricalLigatures | Contextual | NoContextual | Inherit | Initial | Unset | Revert | RevertLayer,

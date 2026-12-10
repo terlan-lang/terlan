@@ -8,9 +8,7 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
 import std.io.Console.{println}.
-import std.io.File.{read_text, read_text_directory, read_text_tree_excluding}.
-
-import type std.io.File.{TextFile}.
+import std.io.File.{TextFile, read_text, read_text_directory, read_text_tree_excluding}.
 
 pub repository_safe_rust_holds(root: String): Bool ->
     let cargo = read_text(root_path(root, "crates/terlan/Cargo.toml"));

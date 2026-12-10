@@ -12,9 +12,9 @@
  */
 module std.js.Dom.CSSNumericValue.
 
-import type std.js.Dom.{CSSNumberish}.
-import type std.js.String.{JsString}.
-import type std.js.{Array}.
+import std.js.Dom.{CSSNumberish}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
 
 /**
  * The **`CSSNumericValue`** interface of the CSS Typed Object Model API represents operations that all numeric values can perform.

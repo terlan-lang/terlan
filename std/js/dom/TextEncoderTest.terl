@@ -12,7 +12,7 @@
  */
 module std.js.Dom.TextEncoderTest.
 
-import type std.js.Dom.TextEncoder.
+import std.js.Dom.TextEncoder.
 
 pub encode_typechecks(
     receiver: TextEncoder,

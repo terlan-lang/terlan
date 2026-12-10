@@ -36,14 +36,11 @@
  */
 module std.css.properties.MaskBorder.
 
-import std.core.Float.
 import std.core.Option.{None as Absent, Some}.
+import std.core.{Float, Option}.
 import std.css.Values.
-import std.css.Values.{percentage_amount, percentage_css, serialize}.
+import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, SerializedValue, Unset, percentage_amount, percentage_css, serialize}.
 import std.css.keywords.{Alpha, Luminance, None, Repeat, Round, Space, Stretch}.
-
-import type std.core.Option.
-import type std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, SerializedValue, Unset}.
 
 pub opaque type Checked = SerializedValue.
 

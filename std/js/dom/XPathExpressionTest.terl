@@ -12,8 +12,8 @@
  */
 module std.js.Dom.XPathExpressionTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.{XPathExpression, XPathResult}.
+import std.core.{Option}.
+import std.js.Dom.{XPathExpression, XPathResult}.
 
 pub evaluate_typechecks(
     receiver: XPathExpression,

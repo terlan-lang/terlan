@@ -12,4 +12,4 @@
  */
 module std.js.Dom.PerformanceMeasureTest.
 
-import type std.js.Dom.PerformanceMeasure.
+import std.js.Dom.PerformanceMeasure.

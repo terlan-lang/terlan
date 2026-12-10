@@ -12,4 +12,4 @@
  */
 module std.js.TemplateStringsArrayTest.
 
-import type std.js.TemplateStringsArray.
+import std.js.TemplateStringsArray.

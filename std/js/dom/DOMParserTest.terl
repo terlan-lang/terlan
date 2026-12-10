@@ -12,4 +12,4 @@
  */
 module std.js.Dom.DOMParserTest.
 
-import type std.js.Dom.DOMParser.
+import std.js.Dom.DOMParser.

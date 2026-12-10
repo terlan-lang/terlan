@@ -1,6 +1,7 @@
 //! Resolves generated signatures against the actual generated type inventory.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 use super::super::ts_dom_module_mapping::DomSkippedDeclaration;
 use super::super::ts_dom_module_mapping::MethodApplicationPlan;
@@ -9,9 +10,14 @@ use crate::support::js_binding_registry::MethodApplicationArgument;
 
 /// Qualifies foreign types and refuses members that refer to unavailable types.
 pub(super) fn qualify(mapping: &mut DomModuleMapping) {
+    let owned = mapping
+        .modules
+        .iter()
+        .map(|module| crate::terlan_hir::public_type_path(&module.module_path, &module.type_name))
+        .collect::<BTreeSet<_>>();
     // Removing an unresolved alias can invalidate aliases that refer to it.
     loop {
-        let types = inventory(mapping);
+        let types = inventory(mapping, &owned);
         let before = mapping.modules.len();
         mapping.modules.retain_mut(|module| {
             let Some(alias) = &module.alias_target else {
@@ -44,7 +50,7 @@ pub(super) fn qualify(mapping: &mut DomModuleMapping) {
             break;
         }
     }
-    let types = inventory(mapping);
+    let types = inventory(mapping, &owned);
     for module in &mut mapping.modules {
         module.host_parents = std::mem::take(&mut module.host_parents)
             .into_iter()
@@ -292,7 +298,10 @@ fn qualify_method(
     retained
 }
 
-fn inventory(mapping: &DomModuleMapping) -> BTreeMap<String, Vec<String>> {
+fn inventory(
+    mapping: &DomModuleMapping,
+    owned: &BTreeSet<String>,
+) -> BTreeMap<String, Vec<String>> {
     let mut types = BTreeMap::<String, Vec<String>>::new();
     for module in mapping
         .modules
@@ -313,7 +322,55 @@ fn inventory(mapping: &DomModuleMapping) -> BTreeMap<String, Vec<String>> {
     ] {
         types.insert(name.into(), vec![provider.into()]);
     }
+    // Qualified ownership markers survive alias pruning. A removed declaration
+    // must not be reintroduced through a bundled contract with the same name.
+    for name in owned {
+        types.entry(name.clone()).or_default();
+    }
     types
+}
+
+/// External platform declarations come from the compiler's reviewed contracts.
+/// They remain available when a binding fixture generates only its own modules.
+fn platform_types() -> &'static BTreeSet<String> {
+    static TYPES: OnceLock<BTreeSet<String>> = OnceLock::new();
+    TYPES.get_or_init(|| {
+        let mut interfaces = std::collections::HashMap::new();
+        crate::formal_pipeline::load_embedded_std_interfaces(&mut interfaces);
+        for summary in [
+            include_str!("../../../../../../std/summaries/std.js.Record.typi"),
+            include_str!("../../../../../../std/summaries/std.js.Unknown.typi"),
+            include_str!("../../../../../../std/summaries/std.js.Null.typi"),
+            include_str!("../../../../../../std/summaries/std.js.Undefined.typi"),
+            include_str!("../../../../../../std/summaries/std.js.BigInt.typi"),
+            include_str!("../../../../../../std/summaries/std.js.Symbol.typi"),
+            include_str!("../../../../../../std/summaries/std.js.Intersection.typi"),
+            include_str!("../../../../../../std/summaries/std.js.Iterable.typi"),
+            include_str!("../../../../../../std/summaries/std.js.ReadonlyRecord.typi"),
+            include_str!("../../../../../../std/summaries/std.js.StringKeys.typi"),
+            include_str!("../../../../../../std/summaries/std.js.PropertyKey.typi"),
+            include_str!("../../../../../../std/summaries/std.js.TypeScript.typi"),
+        ] {
+            let (name, interface) =
+                crate::terlan_hir::parse_interface_text(summary).expect("valid platform interface");
+            interfaces.insert(name, interface);
+        }
+        interfaces
+            .values()
+            .flat_map(|interface| {
+                interface
+                    .public_types
+                    .iter()
+                    .chain(interface.traits.keys())
+                    .flat_map(|name| {
+                        [
+                            crate::terlan_hir::public_type_path(&interface.module, name),
+                            format!("{}.{name}", interface.module),
+                        ]
+                    })
+            })
+            .collect()
+    })
 }
 
 fn qualify_type(
@@ -335,7 +392,10 @@ fn qualify_type(
         {
             result.push_str(name);
         } else if name.contains('.') {
-            if !name.starts_with("std.") && !types.values().flatten().any(|value| value == name) {
+            let external = !types.contains_key(name)
+                && (platform_types().contains(name)
+                    || crate::support::js_binding_registry::bundled_type(name));
+            if !external && !types.values().flatten().any(|value| value == name) {
                 unknown.push(name.into());
             }
             result.push_str(name);

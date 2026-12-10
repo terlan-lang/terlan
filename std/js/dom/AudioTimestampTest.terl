@@ -12,8 +12,8 @@
  */
 module std.js.Dom.AudioTimestampTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.AudioTimestamp.
+import std.core.{Option}.
+import std.js.Dom.AudioTimestamp.
 
 pub context_time_typechecks(receiver: AudioTimestamp): Option[std.js.Number.JsNumber] ->
     receiver.context_time().

@@ -26,9 +26,8 @@
  */
 module std.css.properties.TextCombineUpright.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{All, Digits, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_combine_upright: None | All | Digits | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -24,9 +24,8 @@
  */
 module std.css.properties.TextWrapMode.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Nowrap, Wrap}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_wrap_mode: Wrap | Nowrap | Inherit | Initial | Unset | Revert | RevertLayer,

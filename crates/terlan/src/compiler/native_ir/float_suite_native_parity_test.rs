@@ -18,7 +18,7 @@ fn native_float_module() -> (Vec<NativeModule>, HashMap<String, u64>) {
 module float_suite_native.\n\
 \n\
 import std.core.Float.{ceil, floor, from_string, log, pi, tau, to_string}.\n\
-import type std.core.Option.\n\
+import std.core.Option.\n\
 \n\
 pub add(left: Float, right: Float): Float -> left + right.\n\
 pub subtract(left: Float, right: Float): Float -> left - right.\n\

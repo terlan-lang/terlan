@@ -2,12 +2,8 @@
 module self_host.CompilerPipeline.
 
 import self_host.SemanticSyntax.{SemanticModule}.
-
+import self_host.{CanonicalParser, DeclarationLowering, SemanticAnalysis, TypedModuleLowering}.
 import std.core.String.
-import self_host.CanonicalParser.
-import self_host.DeclarationLowering.
-import self_host.SemanticAnalysis.
-import self_host.TypedModuleLowering.
 
 
 /** Lexes, parses, lowers, and semantically analyzes one Terlan module. */

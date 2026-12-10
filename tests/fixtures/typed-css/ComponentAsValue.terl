@@ -1,6 +1,6 @@
 module typed_css.ComponentAsValue.
 
-import type std.css.properties.Padding.{CheckedComponent, Property as BaseProperty}.
+import std.css.properties.Padding.{CheckedComponent, Property as BaseProperty}.
 
 pub struct Style includes BaseProperty {
 }.

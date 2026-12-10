@@ -18,8 +18,8 @@ import std.core.Unit.
 import std.http.{Router, Sse, Response}.
 import std.http.Router.{Respond, MiddlewareResult}.
 import std.vm.Process.
-import type std.http.Router.
-import type std.http.Request.
+import std.http.Router.
+import std.http.Request.
 
 pub opened(): Unit -> Unit.
 pub event_ready(_data: String): Unit ->

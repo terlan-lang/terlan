@@ -12,8 +12,8 @@
  */
 module std.js.Dom.BodyTest.
 
-import type std.js.Dom.Body.
-import type std.js.{ArrayBuffer, Promise, Uint8Array}.
+import std.js.Dom.Body.
+import std.js.{ArrayBuffer, Promise, Uint8Array}.
 
 pub body_typechecks(
     receiver: Body,

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ReadableStreamReadValueResultTest.
 
-import type std.js.Dom.ReadableStreamReadValueResult.
+import std.js.Dom.ReadableStreamReadValueResult.
 
 pub value_typechecks[T](receiver: ReadableStreamReadValueResult[T]): T ->
     receiver.value().

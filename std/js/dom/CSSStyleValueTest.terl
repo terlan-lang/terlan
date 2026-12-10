@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSStyleValueTest.
 
-import type std.js.Dom.CSSStyleValue.
+import std.js.Dom.CSSStyleValue.
 
 pub to_string_typechecks(receiver: CSSStyleValue): std.js.String.JsString ->
     receiver.to_string().

@@ -7,8 +7,6 @@ import release_control.{Status, Support, Tag, Version}.
 import std.core.Result.{Err, Ok}.
 import std.data.Json.
 
-import type std.data.Json.
-
 job(name: String, status: String, conclusion: String): Json ->
     Json.object()
         .put("name", Json.string(name))

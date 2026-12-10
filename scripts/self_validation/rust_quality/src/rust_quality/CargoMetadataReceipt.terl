@@ -6,13 +6,10 @@ module rust_quality.CargoMetadataReceipt.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, Result, String}.
 import std.crypto.Hash.{sha256}.
 import std.data.Json.
 import std.io.{Directory, File}.
-
-import type std.core.{Option, Result}.
-import type std.data.Json.
 
 text(document: Json, key: String): Option[String] ->
     when {

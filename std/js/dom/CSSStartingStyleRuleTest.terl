@@ -12,4 +12,4 @@
  */
 module std.js.Dom.CSSStartingStyleRuleTest.
 
-import type std.js.Dom.CSSStartingStyleRule.
+import std.js.Dom.CSSStartingStyleRule.

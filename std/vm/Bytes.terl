@@ -7,7 +7,7 @@
  */
 module std.vm.Bytes.
 
-import type std.collections.List.
+import std.collections.List.
 
 /**
  * Byte is an integer interpreted as one unsigned octet.

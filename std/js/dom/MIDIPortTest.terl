@@ -12,10 +12,10 @@
  */
 module std.js.Dom.MIDIPortTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, MIDIPort}.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MIDIPort}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 pub id_typechecks(receiver: MIDIPort): JsString ->
     receiver.id().

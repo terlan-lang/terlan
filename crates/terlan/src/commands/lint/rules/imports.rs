@@ -143,10 +143,10 @@ pub(super) fn grouped_selected_import_diagnostics(
 
     for ImportLine { line_index, line } in import_lines(source) {
         let trimmed = line.trim();
-        let Some((is_type, module_name)) = selected_import_module(trimmed) else {
+        let Some(module_name) = selected_import_module(trimmed) else {
             continue;
         };
-        let key = (is_type, module_name.to_string());
+        let key = module_name.to_string();
         if seen_modules.insert(key, line_index + 1).is_some() {
             diagnostics.push(LintDiagnostic {
                 path: path.to_path_buf(),
@@ -280,18 +280,15 @@ pub(super) fn ordinary_module_import(import_line: &str) -> Option<OrdinaryModule
     })
 }
 
-/// Returns selected import module identity as `(is_type, module_name)`.
-fn selected_import_module(import_line: &str) -> Option<(bool, &str)> {
+/// Returns the provider module named by a selected import.
+fn selected_import_module(import_line: &str) -> Option<&str> {
     let rest = import_line.strip_prefix("import ")?;
-    let (is_type, rest) = rest
-        .strip_prefix("type ")
-        .map_or((false, rest), |typed| (true, typed));
     let selected_start = rest.find('{')?;
     let module_name = rest[..selected_start].trim_end_matches('.');
     if module_name.is_empty() {
         return None;
     }
-    Some((is_type, module_name))
+    Some(module_name)
 }
 
 /// Returns the source-visible name for a selected import item.

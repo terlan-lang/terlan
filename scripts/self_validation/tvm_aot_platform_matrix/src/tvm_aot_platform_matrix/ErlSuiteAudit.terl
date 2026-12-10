@@ -12,14 +12,12 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
+import std.io.File.TextFile.
 import tvm_aot_platform_matrix.MakeContract.
 import tvm_aot_platform_matrix.ReleasePayload.{child}.
-
-import type std.core.Option.
-import type std.io.File.TextFile.
 
 struct InventoryRow {
     pattern: String,

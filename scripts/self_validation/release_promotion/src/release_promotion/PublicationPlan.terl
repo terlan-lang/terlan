@@ -4,13 +4,10 @@
 module release_promotion.PublicationPlan.
 
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Console, File}.
-
-import type std.core.Result.
-import type std.data.Json.
 
 /**
  * Includes the candidate file itself without changing the verified document.

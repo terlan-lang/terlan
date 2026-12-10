@@ -12,9 +12,9 @@
  */
 module std.js.Dom.MediaCapabilitiesKeySystemConfiguration.
 
-import type std.core.{Option}.
-import type std.js.Dom.{KeySystemTrackConfiguration}.
-import type std.js.String.{JsString}.
+import std.core.{Option}.
+import std.js.Dom.{KeySystemTrackConfiguration}.
+import std.js.String.{JsString}.
 
 pub opaque type MediaCapabilitiesKeySystemConfiguration.
 

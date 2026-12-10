@@ -5,17 +5,15 @@ module self_host.SemanticAnalysis.
 
 import self_host.ImportSyntax.{ImportItemSyntax, ImportSyntax}.
 import self_host.SemanticSyntax.{DuplicateCallable, DuplicateDeclaration, InterfaceSource, InvalidDeclaration, InvalidSourceExport, MissingExportDefinition, ModuleSource, SemanticDiagnostic, SemanticModule, SemanticSourceKind, SemanticSymbol, TraitConformanceDiagnostic}.
-import self_host.Syntax.{ExportDeclaration, FunctionDeclaration, MethodDeclaration, OpaqueTypeDeclaration, StructDeclaration, TypeDeclaration}.
+import self_host.Syntax.{DeclarationClass, ExportDeclaration, FunctionDeclaration, MethodDeclaration, OpaqueTypeDeclaration, StructDeclaration, TypeDeclaration}.
 import self_host.TraitImplSyntax.{ImplConstantSyntax, TraitImplSyntax}.
 import self_host.TraitSyntax.{TraitConstantSyntax, TraitMethodSyntax, TraitSyntax}.
+import self_host.TypeSyntax.{TypeParse}.
 import self_host.TypedModuleSyntax.{ImportPayload, TraitImplPayload, TraitPayload, TypedDeclaration, TypedModule}.
 import self_host.{CallableArity, Delimited, ExportReferenceLowering, FunctionSyntax, ParameterSyntax}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
-
-import type self_host.Syntax.{DeclarationClass}.
-import type self_host.TypeSyntax.{TypeParse}.
 
 @pure
 arity_matches(actual: Option[Int], expected: Int): Bool ->

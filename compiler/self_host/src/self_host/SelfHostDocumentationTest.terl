@@ -1,10 +1,9 @@
 /** Positive and negative self-hosted documentation contracts. */
 module self_host.SelfHostDocumentationTest.
 
-import std.core.String.
-
-import std.core.Result.{Err, Ok}.
 import self_host.SelfHostDocumentation.
+import std.core.Result.{Err, Ok}.
+import std.core.String.
 
 
 @test

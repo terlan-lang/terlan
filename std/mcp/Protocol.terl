@@ -9,9 +9,6 @@ import std.core.Result.{Err, Ok}.
 import std.crypto.Hash.
 import std.data.Json.
 
-import type std.collections.Set.
-import type std.data.Json.
-
 pub struct Session {
     phase: String,
     server_name: String,

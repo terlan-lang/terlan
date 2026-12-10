@@ -12,7 +12,7 @@
  */
 module std.js.Dom.IdleRequestOptionsTest.
 
-import type std.js.Dom.IdleRequestOptions.
+import std.js.Dom.IdleRequestOptions.
 
 pub timeout_typechecks(receiver: IdleRequestOptions): std.core.Option[std.js.Number.JsNumber] ->
     receiver.timeout().

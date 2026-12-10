@@ -12,7 +12,7 @@
  */
 module std.js.Intl.NumberFormatTest.
 
-import type std.js.Intl.NumberFormat.
+import std.js.Intl.NumberFormat.
 
 pub format_typechecks(receiver: NumberFormat, value: std.js.Number.JsNumber): std.js.String.JsString ->
     receiver.format(value).

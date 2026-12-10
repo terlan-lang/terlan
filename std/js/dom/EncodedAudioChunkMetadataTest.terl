@@ -12,7 +12,7 @@
  */
 module std.js.Dom.EncodedAudioChunkMetadataTest.
 
-import type std.js.Dom.EncodedAudioChunkMetadata.
+import std.js.Dom.EncodedAudioChunkMetadata.
 
 pub decoder_config_typechecks(
     receiver: EncodedAudioChunkMetadata,

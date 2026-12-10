@@ -87,9 +87,9 @@ import std.core.Option.{Some}.
 import app.Pair.{Pair}.
 import app.Builder.{Builder}.
 import app.Model.{Model}.
-import type app.Builder.{Builder}.
-import type app.Pair.{Pair}.
-import type std.core.Option.{Option}.
+import app.Builder.{Builder}.
+import app.Pair.{Pair}.
+import std.core.Option.{Option}.
 build_with[M, First, Second](model: M)[Builder[M, First, Second]]: Option[Pair[First, Second]] ->
     model.build().
 same[T](left: T, right: T): Bool -> left == right.
@@ -108,8 +108,8 @@ pub (pair: Pair[First, Second]) second(): Second -> pair.second.
 "#,
         r#"
 module app.Builder.
-import type app.Pair.{Pair}.
-import type std.core.Option.{Option}.
+import app.Pair.{Pair}.
+import std.core.Option.{Option}.
 pub trait Builder[Model, First, Second] {
     (model: Model) build(): Option[Pair[First, Second]].
 }.
@@ -118,9 +118,9 @@ pub trait Builder[Model, First, Second] {
 module app.Model.
 import std.core.Option.{Some}.
 import app.Pair.{Pair}.
-import type app.Builder.{Builder}.
-import type app.Pair.{Pair}.
-import type std.core.Option.{Option}.
+import app.Builder.{Builder}.
+import app.Pair.{Pair}.
+import std.core.Option.{Option}.
 pub struct Model implements Builder[Model, Int, Bool] {}.
 pub constructor Model { (): Model -> Model {} }.
 pub (model: Model) build(): Option[Pair[Int, Bool]] -> Some(Pair(42, true)).

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebAssembly.ModuleTest.
 
-import type std.js.Dom.WebAssembly.Module.
+import std.js.Dom.WebAssembly.Module.

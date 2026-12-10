@@ -1,12 +1,11 @@
 /** Stale-safe artifact adapter for Core optimizer authority evidence. */
 module self_host.SelfHostCoreOptimizeEvidenceTool.
 
+import self_host.SelfHostCoreOptimizeEvidence.
 import std.collections.List.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.{Bool, String}.
 import std.io.File.
-
-import self_host.SelfHostCoreOptimizeEvidence.
 
 
 path(root: String, name: String): String -> root + "/" + name.

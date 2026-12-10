@@ -32,9 +32,8 @@
  */
 module std.css.properties.Font.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Caption, Icon, Menu, MessageBox, SmallCaption, StatusBar}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font: Caption | Icon | Menu | MessageBox | SmallCaption | StatusBar | Inherit | Initial | Unset | Revert | RevertLayer,

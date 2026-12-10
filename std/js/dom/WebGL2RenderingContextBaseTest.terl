@@ -12,10 +12,10 @@
  */
 module std.js.Dom.WebGL2RenderingContextBaseTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{GLbitfield, GLboolean, GLenum, GLfloat, GLint, GLintptr, GLsizei, GLsizeiptr, GLuint, TexImageSource, WebGL2RenderingContextBase, WebGLBuffer, WebGLProgram, WebGLQuery, WebGLSampler, WebGLSync, WebGLTransformFeedback, WebGLUniformLocation, WebGLVertexArrayObject}.
-import type std.js.String.{JsString}.
-import type std.js.{Array}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{GLbitfield, GLboolean, GLenum, GLfloat, GLint, GLintptr, GLsizei, GLsizeiptr, GLuint, TexImageSource, WebGL2RenderingContextBase, WebGLBuffer, WebGLProgram, WebGLQuery, WebGLSampler, WebGLSync, WebGLTransformFeedback, WebGLUniformLocation, WebGLVertexArrayObject}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
 
 pub begin_query_typechecks(
     receiver: WebGL2RenderingContextBase,

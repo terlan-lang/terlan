@@ -1,9 +1,8 @@
 /** Strict lint parity evidence decoder contracts. */
 module self_host.SelfHostLintAuthorityEvidenceTest.
 
+import self_host.{SelfHostLintAuthorityEvidence, SelfHostLintRegistry}.
 import std.core.Result.{Err, Ok}.
-import self_host.SelfHostLintAuthorityEvidence.
-import self_host.SelfHostLintRegistry.
 
 @test
 pub decodes_canonical_pass_and_fail_values(): Bool ->

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ByteLengthQueuingStrategyTest.
 
-import type std.js.Dom.ByteLengthQueuingStrategy.
+import std.js.Dom.ByteLengthQueuingStrategy.
 
 pub high_water_mark_typechecks(receiver: ByteLengthQueuingStrategy): std.js.Number.JsNumber ->
     receiver.high_water_mark().

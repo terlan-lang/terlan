@@ -18,7 +18,7 @@ fn source_json_response_serializes_live_resources_before_building_response() {
 import std.data.Json.
 import std.core.Result.{Ok, Err}.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub handle(text: String, status: Int): Response ->
     case Json.parse(text) {
         Ok(value) -> Response.json(value, status).with_header("X-Source", "kept");
@@ -114,7 +114,7 @@ import std.core.Result.
 import std.core.Result.{Ok, Err}.
 import std.http.Request.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub handle(request: Request): Response ->
     let parsed = request.body_json();
     case parsed {

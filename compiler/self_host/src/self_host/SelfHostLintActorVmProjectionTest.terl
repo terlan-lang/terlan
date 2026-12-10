@@ -1,8 +1,7 @@
 /** Actor/VM tooling-document projection contracts. */
 module self_host.SelfHostLintActorVmProjectionTest.
 
-import self_host.SelfHostLintActorVmProjection.
-import self_host.SelfHostToolingDocument.
+import self_host.{SelfHostLintActorVmProjection, SelfHostToolingDocument}.
 
 @test
 pub projects_manual_tag_equality_and_state_parameter_rules(): Bool ->

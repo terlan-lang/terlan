@@ -51,7 +51,7 @@ import std.core.Result.{Ok, Err}.
 import std.core.Option.{Some}.
 import std.core.Error.{Error}.
 import std.data.Json.
-import type std.db.Postgres.{Connection}.
+import std.db.Postgres.{Connection}.
 pub type Failed = Atom["fixture.failed"].
 pub check(url: String): Bool ->
     let captured = "server callback";

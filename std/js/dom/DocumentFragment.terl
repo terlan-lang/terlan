@@ -12,7 +12,7 @@
  */
 module std.js.Dom.DocumentFragment.
 
-import type std.js.String.{JsString}.
+import std.js.String.{JsString}.
 
 /**
  * The **`DocumentFragment`** interface represents a minimal document object that has no parent.

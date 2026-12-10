@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PictureInPictureEventTest.
 
-import type std.js.Dom.PictureInPictureEvent.
+import std.js.Dom.PictureInPictureEvent.
 
 pub picture_in_picture_window_typechecks(
     receiver: PictureInPictureEvent,

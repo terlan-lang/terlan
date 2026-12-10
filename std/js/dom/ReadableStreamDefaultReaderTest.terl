@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ReadableStreamDefaultReaderTest.
 
-import type std.js.Dom.ReadableStreamDefaultReader.
+import std.js.Dom.ReadableStreamDefaultReader.
 
 pub read_typechecks[R](
     receiver: ReadableStreamDefaultReader[R],

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.Report.
 
-import type std.js.String.{JsString}.
+import std.js.String.{JsString}.
 
 /**
  * The `Report` interface of the Reporting API represents a single report.

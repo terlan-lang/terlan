@@ -12,8 +12,8 @@
  */
 module std.js.Dom.AuthenticationExtensionsPRFOutputsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.AuthenticationExtensionsPRFOutputs.
+import std.core.{Option}.
+import std.js.Dom.AuthenticationExtensionsPRFOutputs.
 
 pub enabled_typechecks(receiver: AuthenticationExtensionsPRFOutputs): Option[Bool] ->
     receiver.enabled().

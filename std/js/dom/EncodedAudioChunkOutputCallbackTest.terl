@@ -12,4 +12,4 @@
  */
 module std.js.Dom.EncodedAudioChunkOutputCallbackTest.
 
-import type std.js.Dom.EncodedAudioChunkOutputCallback.
+import std.js.Dom.EncodedAudioChunkOutputCallback.

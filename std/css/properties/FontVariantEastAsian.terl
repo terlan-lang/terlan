@@ -34,9 +34,8 @@
  */
 module std.css.properties.FontVariantEastAsian.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{FullWidth, Jis04, Jis78, Jis83, Jis90, Normal, ProportionalWidth, Ruby, Simplified, Traditional}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_variant_east_asian: Normal | Jis78 | Jis83 | Jis90 | Jis04 | Simplified | Traditional | FullWidth | ProportionalWidth | Ruby | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -66,9 +66,8 @@
  */
 module std.css.properties.Transition.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
 import std.css.keywords.{All, AllowDiscrete, Ease, EaseIn, EaseInOut, EaseOut, Linear, None, Normal, StepEnd, StepStart}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
 
 pub struct Property {
     transition: None | All | Linear | Ease | EaseIn | EaseOut | EaseInOut | StepStart | StepEnd | Normal | AllowDiscrete | Time | Inherit | Initial | Unset | Revert | RevertLayer,

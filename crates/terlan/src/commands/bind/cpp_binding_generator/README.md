@@ -69,7 +69,7 @@ supports stable public selector APIs without generating or hand-writing a C++
 switch wrapper.
 Sibling modules may explicitly import one another's declared types. Validation
 rejects unresolved, duplicate, and self-owned type imports; generated source
-renders them as type-only imports while the helper keeps one package-wide typed
+renders them as ordinary selected imports while the helper keeps one package-wide typed
 resource identity. Public primitive defaults are validated as safe trailing
 Terlan literals and rendered on the original declaration.
 Sibling `enum_adapter.rs` generates symbolic C++ enum conversions that keep

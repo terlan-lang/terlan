@@ -5,13 +5,11 @@ module std.mcp.Stdio.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.{Error, Option, Result}.
 import std.data.Json.
 import std.io.Console.
 import std.mcp.Protocol.
 import std.mcp.Protocol.{Event, Session}.
-
-import type std.core.{Error, Option, Result}.
-import type std.data.Json.
 
 /**
  * EOF ends the transport; encoding and size failures require stream closure.

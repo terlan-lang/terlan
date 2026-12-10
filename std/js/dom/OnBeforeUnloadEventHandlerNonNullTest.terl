@@ -12,4 +12,4 @@
  */
 module std.js.Dom.OnBeforeUnloadEventHandlerNonNullTest.
 
-import type std.js.Dom.OnBeforeUnloadEventHandlerNonNull.
+import std.js.Dom.OnBeforeUnloadEventHandlerNonNull.

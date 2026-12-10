@@ -9,10 +9,8 @@ import rust_quality.CargoMetadataReceipt.{read}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.{replace}.
-import std.data.Json.{parse, stringify}.
-
-import type std.core.{Option, Result}.
-import type std.data.Json.
+import std.core.{Option, Result}.
+import std.data.Json.{Json, parse, stringify}.
 
 /**
  * One admitted Make-owned document supplies the SBOM bytes and license count.

@@ -12,4 +12,4 @@
  */
 module std.js.JSONTest.
 
-import type std.js.JSON.
+import std.js.JSON.

@@ -12,10 +12,10 @@
  */
 module std.js.Dom.DocumentOrShadowRootTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.{DocumentOrShadowRoot, Element}.
-import type std.js.Number.{JsNumber}.
-import type std.js.{Array}.
+import std.core.{Option}.
+import std.js.Dom.{DocumentOrShadowRoot, Element}.
+import std.js.Number.{JsNumber}.
+import std.js.{Array}.
 
 pub active_element_typechecks(receiver: DocumentOrShadowRoot): Option[Element] ->
     receiver.active_element().

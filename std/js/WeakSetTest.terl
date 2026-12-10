@@ -12,7 +12,7 @@
  */
 module std.js.WeakSetTest.
 
-import type std.js.WeakSet.
+import std.js.WeakSet.
 
 pub add_typechecks[T](receiver: WeakSet[T], value: T): WeakSet[T] ->
     receiver.add(value).

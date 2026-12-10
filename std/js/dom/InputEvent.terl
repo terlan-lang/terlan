@@ -12,8 +12,8 @@
  */
 module std.js.Dom.InputEvent.
 
-import type std.core.{Option}.
-import type std.js.String.{JsString}.
+import std.core.{Option}.
+import std.js.String.{JsString}.
 
 /**
  * The **`InputEvent`** interface represents an event notifying the user of editable content changes.

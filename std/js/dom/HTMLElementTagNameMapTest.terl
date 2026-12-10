@@ -12,7 +12,7 @@
  */
 module std.js.Dom.HTMLElementTagNameMapTest.
 
-import type std.js.Dom.{HTMLElement, HTMLElementTagNameMap, HTMLHeadingElement, HTMLModElement, HTMLQuoteElement, HTMLTableCellElement, HTMLTableColElement, HTMLTableSectionElement}.
+import std.js.Dom.{HTMLElement, HTMLElementTagNameMap, HTMLHeadingElement, HTMLModElement, HTMLQuoteElement, HTMLTableCellElement, HTMLTableColElement, HTMLTableSectionElement}.
 
 pub a_typechecks(receiver: HTMLElementTagNameMap): std.js.Dom.HTMLAnchorElement ->
     receiver.a().

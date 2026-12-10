@@ -12,9 +12,9 @@
  */
 module std.js.Dom.NavigatorContentUtils.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{URL}.
-import type std.js.String.{JsString}.
+import std.core.{Unit}.
+import std.js.Dom.{URL}.
+import std.js.String.{JsString}.
 
 pub opaque type NavigatorContentUtils.
 

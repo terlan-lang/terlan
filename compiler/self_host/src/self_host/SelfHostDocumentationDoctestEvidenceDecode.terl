@@ -1,9 +1,8 @@
 /** Strict decoder for canonical documentation doctest handoff evidence. */
 module self_host.SelfHostDocumentationDoctestEvidenceDecode.
 
-import std.core.Int.
 import std.core.Option.{None, Some}.
-import std.core.String.
+import std.core.{Int, String}.
 import std.crypto.Hash.
 
 pub struct DecodedDoctests {

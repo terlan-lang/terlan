@@ -12,7 +12,7 @@
  */
 module std.js.Dom.IdleDeadlineTest.
 
-import type std.js.Dom.IdleDeadline.
+import std.js.Dom.IdleDeadline.
 
 pub did_timeout_typechecks(receiver: IdleDeadline): Bool ->
     receiver.did_timeout().

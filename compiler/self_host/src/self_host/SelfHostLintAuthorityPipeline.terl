@@ -1,12 +1,10 @@
 /** Evidence-to-artifact pipeline for self-hosted lint authority. */
 module self_host.SelfHostLintAuthorityPipeline.
 
-import std.core.Result.{Err, Ok}.
-import type std.core.Result.
-import std.io.File.
-import self_host.SelfHostLintAuthorityEvidence.
 import self_host.SelfHostLintAuthorityTool.{LintAuthorityArtifact, LintAuthorityWritePlan}.
-import self_host.SelfHostLintAuthorityTool.
+import self_host.{SelfHostLintAuthorityEvidence, SelfHostLintAuthorityTool}.
+import std.core.Result.{Err, Ok, Result}.
+import std.io.File.
 
 /** Rejects malformed evidence before constructing any filesystem plan. */
 pub prepare(

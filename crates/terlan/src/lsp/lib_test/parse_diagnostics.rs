@@ -269,7 +269,7 @@ async fn type_definition_request_returns_provider_location_for_imported_type_ann
     .await?;
 
     let open_payload = format!(
-        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{}","languageId":"terlan","version":1,"text":"module imported_type_definitions.\n\nimport type provider.{{ExternalUser}}.\n\npub id(value: ExternalUser): ExternalUser ->\n  value.\n"}}}}}}"#,
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{}","languageId":"terlan","version":1,"text":"module imported_type_definitions.\n\nimport provider.{{ExternalUser}}.\n\npub id(value: ExternalUser): ExternalUser ->\n  value.\n"}}}}}}"#,
         uri.as_str()
     );
     write_lsp_message(&mut client_to_server, &open_payload).await?;

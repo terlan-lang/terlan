@@ -12,4 +12,4 @@
  */
 module std.js.Dom.CookieListTest.
 
-import type std.js.Dom.CookieList.
+import std.js.Dom.CookieList.

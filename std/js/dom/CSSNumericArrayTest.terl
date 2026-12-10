@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSNumericArrayTest.
 
-import type std.js.Dom.CSSNumericArray.
+import std.js.Dom.CSSNumericArray.
 
 pub length_typechecks(receiver: CSSNumericArray): std.js.Number.JsNumber ->
     receiver.length().

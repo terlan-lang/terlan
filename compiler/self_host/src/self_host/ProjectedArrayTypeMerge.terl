@@ -7,9 +7,8 @@ import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.ProjectedLocalSemanticSyntax.LocalSemanticResult.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
 import std.collections.List.
-import std.core.Int.
 import std.core.Option.{None, Option, Some}.
-import std.core.String.
+import std.core.{Int, String}.
 
 struct ElementRef {
     node_id: Int,

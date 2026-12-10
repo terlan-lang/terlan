@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLMenuElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLMenuElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLMenuElement}.
+import std.js.String.{JsString}.
 
 pub compact_typechecks(receiver: HTMLMenuElement): Bool ->
     receiver.compact().

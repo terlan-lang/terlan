@@ -4,6 +4,7 @@
 module release_closeout.Upgrade.
 
 import release_closeout.Support.
+import release_closeout.Support.{Candidate, CommandResult}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -11,8 +12,6 @@ import std.core.{String, Unit}.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.{Directory, File}.
-
-import type release_closeout.Support.{Candidate, CommandResult}.
 
 fixture(candidate: Candidate, name: String, manifest: String, source: String): String ->
     let root = Support.child(candidate.workspace, name);

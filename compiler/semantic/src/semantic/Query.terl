@@ -8,12 +8,9 @@ import semantic.EntityLookup.{Selection}.
 import semantic.QueryProjection.{Stream}.
 import semantic.QueryRequest.{Request}.
 import semantic.{EntityLookup, QueryCursor, QueryProjection, QueryRequest, SnapshotStore}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
-
-import type std.core.Result.
-import type std.data.Json.
 
 struct Page {
     facts: Json,

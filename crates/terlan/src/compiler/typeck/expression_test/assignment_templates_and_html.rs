@@ -139,7 +139,7 @@ fn syntax_output_infers_imported_index_get_and_set_for_generated_wrapper_on_form
         "\
 module index_generated.Consumer.\n\
 \n\
-import type std.js.Dom.{ElementList}.\n\
+import std.js.Dom.{ElementList}.\n\
 import std.js.Dom.{IndexGet, IndexSet}.\n\
 \n\
 pub read(values: ElementList): String ->\n\

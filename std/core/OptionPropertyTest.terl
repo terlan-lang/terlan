@@ -7,11 +7,9 @@
  */
 module std.core.OptionPropertyTest.
 
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.test.Gen.{elements, for_all, option_of}.
 import std.test.Test.{each}.
-
-import type std.core.Option.
 
 /**
  * Verifies generated options are classified as exactly one shape.

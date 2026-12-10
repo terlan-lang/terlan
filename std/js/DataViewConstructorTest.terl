@@ -12,4 +12,4 @@
  */
 module std.js.DataViewConstructorTest.
 
-import type std.js.DataViewConstructor.
+import std.js.DataViewConstructor.

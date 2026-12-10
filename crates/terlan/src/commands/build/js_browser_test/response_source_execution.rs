@@ -18,7 +18,7 @@ fn generated_response_routes_execute_shadowed_providers_over_http1() {
     .unwrap();
     fs::write(source_dir.join("Response.terl"), r#"module app.Response.
 import std.http.Response.{text as make_text, html as make_html, redirect as make_redirect, file as make_file}.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub text(body: String, status: Int = 218): Response ->
     make_text("provider:" + body, status).with_header("X-Provider", "source").
 pub html(body: String, status: Int = 219): Response -> make_html("<main>" + body + "</main>", status).
@@ -32,9 +32,9 @@ pub file(_path: String, status: Int = 206): Response ->
         r#"module app.Http.
 import app.Response.
 import std.http.Router.
-import type std.http.Request.{Request}.
-import type std.http.Response.{Response}.
-import type std.http.Router.{Router}.
+import std.http.Request.{Request}.
+import std.http.Response.{Response}.
+import std.http.Router.{Router}.
 pub router(): Router ->
     Router().get("/text", text).get("/html", html)
         .get("/redirect", redirect).get("/file", file).

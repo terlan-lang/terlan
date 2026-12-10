@@ -336,7 +336,7 @@ fn syntax_output_rejects_entropy_call_in_pure_function_body() {
 module pure_function_body_entropy.\n\
 \n\
 import std.random.Random.\n\
-import type std.random.Random.{Generator}.\n\
+import std.random.Random.{Generator}.\n\
 \n\
 @pure\n\
 pub generator(): Generator ->\n\
@@ -411,8 +411,8 @@ fn syntax_output_rejects_file_read_call_in_pure_function_body() {
 module pure_function_body_file_read.\n\
 \n\
 import std.io.File.\n\
-import type std.core.Result.\n\
-import type std.io.File.{FileError}.\n\
+import std.core.Result.\n\
+import std.io.File.{FileError}.\n\
 \n\
 @pure\n\
 pub read(): Result[String, FileError] ->\n\

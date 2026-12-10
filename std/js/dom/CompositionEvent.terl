@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CompositionEvent.
 
-import type std.core.{Option}.
-import type std.js.String.{JsString}.
+import std.core.{Option}.
+import std.js.String.{JsString}.
 
 /**
  * The DOM **`CompositionEvent`** represents events that occur due to the user indirectly entering text.

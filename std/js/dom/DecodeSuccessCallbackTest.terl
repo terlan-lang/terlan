@@ -12,4 +12,4 @@
  */
 module std.js.Dom.DecodeSuccessCallbackTest.
 
-import type std.js.Dom.DecodeSuccessCallback.
+import std.js.Dom.DecodeSuccessCallback.

@@ -12,9 +12,9 @@
  */
 module std.js.Dom.ScriptProcessorNodeTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, ScriptProcessorNode}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ScriptProcessorNode}.
+import std.js.String.{JsString}.
 
 pub buffer_size_typechecks(receiver: ScriptProcessorNode): std.js.Number.JsNumber ->
     receiver.buffer_size().

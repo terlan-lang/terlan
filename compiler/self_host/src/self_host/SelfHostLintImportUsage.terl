@@ -204,7 +204,7 @@ module_binding_at(
                 is_trivia(value) -> module_binding_at(rest, last_identifier, alias, saw_alias);
                 value.terminal == "as" -> module_binding_at(rest, last_identifier, alias, true);
                 is_identifier(value) and saw_alias -> module_binding_at(rest, last_identifier, value.text, saw_alias);
-                is_identifier(value) and value.terminal != "import" and value.terminal != "type" -> module_binding_at(rest, value.text, alias, saw_alias);
+                is_identifier(value) and value.terminal != "import" -> module_binding_at(rest, value.text, alias, saw_alias);
                 _ -> module_binding_at(rest, last_identifier, alias, saw_alias)
             }
     }.

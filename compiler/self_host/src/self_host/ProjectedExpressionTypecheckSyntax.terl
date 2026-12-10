@@ -1,9 +1,9 @@
 /** Conservative expression typecheck result over projected body trees. */
 module self_host.ProjectedExpressionTypecheckSyntax.
 
+import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
 import std.collections.List.
 import std.core.String.
-import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact}.
 
 pub struct InferredProjectedType {
     known: Bool,

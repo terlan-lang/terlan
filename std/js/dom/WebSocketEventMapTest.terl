@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WebSocketEventMapTest.
 
-import type std.js.Dom.{Event, WebSocketEventMap}.
+import std.js.Dom.{Event, WebSocketEventMap}.
 
 pub close_typechecks(receiver: WebSocketEventMap): std.js.Dom.CloseEvent ->
     receiver.close().

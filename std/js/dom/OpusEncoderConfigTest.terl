@@ -12,9 +12,9 @@
  */
 module std.js.Dom.OpusEncoderConfigTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.OpusEncoderConfig.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.OpusEncoderConfig.
+import std.js.Number.{JsNumber}.
 
 pub complexity_typechecks(receiver: OpusEncoderConfig): Option[JsNumber] ->
     receiver.complexity().

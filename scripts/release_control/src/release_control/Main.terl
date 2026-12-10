@@ -7,15 +7,12 @@ import release_control.{Acceptance, CandidatePlan, Fixtures, Status, Submit, Sup
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Result, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.{Arguments, Environment}.
 import std.time.Clock.
-
-import type std.core.Result.
-import type std.data.Json.
 
 struct DispatchState {
     compiler: Bool,

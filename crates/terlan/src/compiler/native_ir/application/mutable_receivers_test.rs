@@ -30,7 +30,7 @@ fn imported_record_field_receiver_keeps_its_checked_scalar_type() {
 module imported_record_field_receiver.
 import imported_record_field_receiver.Fault.{Fault}.
 import std.core.Atom.
-import type imported_record_field_receiver.Fault.Fault.
+import imported_record_field_receiver.Fault.Fault.
 pub check(): Bool ->
     let fault = Fault(Atom["native_failure"]);
     fault.code.to_string() == "native_failure".
@@ -223,7 +223,7 @@ fn duplicate_core_modules_do_not_create_receiver_ambiguity() {
 }
 
 #[test]
-fn receiver_targets_share_precomputed_type_import_preferences() {
+fn receiver_targets_share_precomputed_import_preferences() {
     use crate::terlan_hir::resolve_syntax_module_output;
     use crate::terlan_syntax::parse_module_as_syntax_output;
     use crate::terlan_typeck::lower_syntax_module_output_to_core;
@@ -232,7 +232,7 @@ fn receiver_targets_share_precomputed_type_import_preferences() {
         "module app.Provider. pub struct Value { count: Int }. \
          pub (value: Value) score(): Int -> value.count. \
          pub (value: Value) size(): Int -> value.count.",
-        "module app.Consumer. import type app.Provider.Value. \
+        "module app.Consumer. import app.Provider.Value. \
          pub read(value: Value): Int -> value.count.",
     ]
     .map(|source| {

@@ -4,9 +4,9 @@
 module self_host.ImportReferenceLowering.
 
 import self_host.BackendSyntax.{BackendDeclaration}.
-import self_host.DeclarationSyntax.
 import self_host.ImportReferenceSyntax.{ImportReference}.
 import self_host.Syntax.{ImportDeclaration}.
+import self_host.{DeclarationSyntax, ImportPath}.
 import std.collections.List.
 import std.core.{Bool, String}.
 
@@ -37,13 +37,6 @@ imported_text(text: String, supported: Bool): String ->
     if {
         supported -> String.trim(String.utf8_slice(text, 7, String.byte_size(text) - 7));
         _ -> ""
-    }.
-
-@pure
-import_payload(imported: String, is_type: Bool): String ->
-    if {
-        is_type -> String.trim(String.utf8_slice(imported, 5, String.byte_size(imported) - 5));
-        _ -> imported
     }.
 
 @pure
@@ -105,7 +98,7 @@ import_message_after_module(valid_items: Bool): String ->
 @pure
 import_message_after_supported(module_name: String, valid_items: Bool): String ->
     if {
-        module_name == "" -> "import module name is empty";
+        not ImportPath.valid(module_name) -> "import module name is invalid";
         _ -> import_message_after_module(valid_items)
     }.
 
@@ -121,19 +114,17 @@ pub lower(source: DeclarationSyntax): ImportReference ->
     let text = strip_terminal_dot(source.body);
     let supported = source.class == ImportDeclaration and String.starts_with(text, "import ");
     let imported = imported_text(text, supported);
-    let is_type = String.starts_with(imported, "type ");
-    let payload = import_payload(imported, is_type);
+    let payload = imported;
     let parts = String.split(payload, ".{");
     let selective = has_two(parts);
     let module_name = import_module_name(parts, payload);
     let items = selective_items(parts);
     let valid_items = not selective or items != [] and all_named(items);
     ImportReference(
-        supported and module_name != "" and valid_items,
+        supported and ImportPath.valid(module_name) and valid_items,
         module_name,
         items,
         selective,
-        is_type,
         source.span,
         import_message(supported, module_name, valid_items),
     ).

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.GLint64Test.
 
-import type std.js.Dom.GLint64.
+import std.js.Dom.GLint64.

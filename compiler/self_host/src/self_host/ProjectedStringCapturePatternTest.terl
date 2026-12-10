@@ -1,10 +1,9 @@
 /** Segmented string captures remain explicit through projected Core planning. */
 module self_host.ProjectedStringCapturePatternTest.
 
-import std.core.Option.{None, Some}.
-import self_host.ProjectedExpressionSupportIrPlan.
-import self_host.ProjectedPatternParser.
 import self_host.ProjectionSyntax.ProjectedCanonicalToken.
+import self_host.{ProjectedExpressionSupportIrPlan, ProjectedPatternParser}.
+import std.core.Option.{None, Some}.
 
 @test
 pub parser_preserves_ordered_literal_and_capture_segments(): Bool ->

@@ -6,7 +6,7 @@ import std.core.Result.{Err, Ok, Result}.
 import std.core.{Bool, Int, String}.
 import std.io.File.
 import std.system.Process.
-import type std.system.Process.{Command, Output}.
+import std.system.Process.{Command, Output}.
 
 
 path(root: String, name: String): String -> root + "/" + name.

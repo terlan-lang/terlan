@@ -1,8 +1,6 @@
 module std.js.Callable.
 
-import type std.js.Array.{Array}.
-import type std.js.Undefined.{Undefined}.
-import type std.js.Unknown.{Unknown}.
+import std.js.{Array, Undefined, Unknown}.
 
 /**
  * Compiler-provided evidence that a value has a checked function type.

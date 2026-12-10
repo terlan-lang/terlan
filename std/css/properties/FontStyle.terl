@@ -30,9 +30,8 @@
  */
 module std.css.properties.FontStyle.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Italic, Normal, Oblique}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_style: Normal | Italic | Oblique | Inherit | Initial | Unset | Revert | RevertLayer,

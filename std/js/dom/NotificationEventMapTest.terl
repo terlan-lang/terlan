@@ -12,7 +12,7 @@
  */
 module std.js.Dom.NotificationEventMapTest.
 
-import type std.js.Dom.{Event, NotificationEventMap}.
+import std.js.Dom.{Event, NotificationEventMap}.
 
 pub click_typechecks(receiver: NotificationEventMap): Event ->
     receiver.click().

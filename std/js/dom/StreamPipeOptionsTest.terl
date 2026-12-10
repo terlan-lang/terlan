@@ -12,8 +12,8 @@
  */
 module std.js.Dom.StreamPipeOptionsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.StreamPipeOptions.
+import std.core.{Option}.
+import std.js.Dom.StreamPipeOptions.
 
 pub prevent_abort_typechecks(receiver: StreamPipeOptions): Option[Bool] ->
     receiver.prevent_abort().

@@ -1,6 +1,6 @@
 module fixture.Adapter.
 
-import type std.core.Result.{Result}.
+import std.core.Result.
 
 pub struct Transition[State] {
     current: State,

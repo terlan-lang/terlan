@@ -1,10 +1,7 @@
 module std.core.ResultTest.
 
-import std.core.Result.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.core.Result.
 
 type Problem.
 

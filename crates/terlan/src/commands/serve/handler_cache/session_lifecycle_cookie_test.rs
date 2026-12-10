@@ -20,7 +20,7 @@ import std.http.Request.
 import std.http.Response.
 import std.http.Session.
 import std.core.Option.{with_default}.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub handle(request: Request, rotate: Bool): Response ->
     let session = Session.current(request);
     let previous = with_default(session.get("value"), "new");

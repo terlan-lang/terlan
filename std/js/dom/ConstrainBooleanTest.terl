@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ConstrainBooleanTest.
 
-import type std.js.Dom.ConstrainBoolean.
+import std.js.Dom.ConstrainBoolean.

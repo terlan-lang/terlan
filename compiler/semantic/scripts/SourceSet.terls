@@ -7,8 +7,8 @@ import std.data.Json.
 import std.io.{Console, File}.
 import std.system.Arguments.{count, get}.
 
-import type std.core.Result.
-import type std.data.Json.
+import std.core.Result.{Result}.
+import std.data.Json.
 
 inputs(rows: Json, index: Int, count: Int): Result[List[Input], Bool] ->
     if {

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WorkletOptionsTest.
 
-import type std.js.Dom.WorkletOptions.
+import std.js.Dom.WorkletOptions.

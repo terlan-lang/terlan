@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ReportingObserverCallbackTest.
 
-import type std.js.Dom.ReportingObserverCallback.
+import std.js.Dom.ReportingObserverCallback.

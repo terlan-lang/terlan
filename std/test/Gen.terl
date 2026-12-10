@@ -16,8 +16,6 @@ import std.core.Result.{Err, Ok, Result}.
 import std.range.Range.
 import std.test.Test.{Assertion, each}.
 
-import type std.collections.List.
-
 /**
  * Gen represents a deterministic finite generator.
  *
@@ -94,7 +92,7 @@ pub type StepReport = {Bool, Int, String}.
  * Output: generator containing exactly that value.
  * Transformation: stores the value as the only sample.
  */
-pub constant(value: T): Gen[T] ->
+pub constant[T](value: T): Gen[T] ->
     {Atom["gen"], [value]}.
 
 /**
@@ -104,7 +102,7 @@ pub constant(value: T): Gen[T] ->
  * Output: generator containing the supplied values in source order.
  * Transformation: keeps caller-provided examples unchanged.
  */
-pub elements(values: List[T]): Gen[T] ->
+pub elements[T](values: List[T]): Gen[T] ->
     {Atom["gen"], values}.
 
 /**
@@ -195,7 +193,7 @@ pub (left: Gen[T]) one_of(right: Gen[T]): Gen[T] ->
  * Transformation: expands weights deterministically in source order. Zero and
  * negative weights contribute no samples.
  */
-pub frequency(weighted: List[{Int, Gen[T]}]): Gen[T] ->
+pub frequency[T](weighted: List[{Int, Gen[T]}]): Gen[T] ->
     {Atom["gen"], frequency_values(weighted)}.
 
 /**
@@ -263,7 +261,7 @@ pub (generator: Gen[A]) map[B](mapper: (A) -> B): Gen[B] ->
  * Transformation: threads deterministic size control through source-level
  * callbacks without hidden randomness.
  */
-pub sized(size: Int, builder: (Int) -> Gen[T]): Gen[T] ->
+pub sized[T](size: Int, builder: (Int) -> Gen[T]): Gen[T] ->
     builder(size).
 
 /**
@@ -275,7 +273,7 @@ pub sized(size: Int, builder: (Int) -> Gen[T]): Gen[T] ->
  * Transformation: makes recursive generation explicit and finite so property
  * tests cannot accidentally create unbounded sample spaces.
  */
-pub recursive(depth: Int, base: Gen[T], step: (Gen[T]) -> Gen[T]): Gen[T] ->
+pub recursive[T](depth: Int, base: Gen[T], step: (Gen[T]) -> Gen[T]): Gen[T] ->
     if {
         depth <= 0 -> base;
         _ -> recursive(depth - 1, step(base), step)
@@ -289,7 +287,7 @@ pub recursive(depth: Int, base: Gen[T], step: (Gen[T]) -> Gen[T]): Gen[T] ->
  * Transformation: makes seed replay observable while keeping generator values
  * finite and deterministic.
  */
-pub replay(seed: Int, generator: Gen[T]): Gen[T] ->
+pub replay[T](seed: Int, generator: Gen[T]): Gen[T] ->
     {Atom["gen"], replay_values(seed, sample(generator))}.
 
 /**
@@ -481,7 +479,7 @@ pub (generator: Gen[T]) shrink_report(property: (T) -> Assertion, shrinker: (T) 
  * Output: report containing pass/fail, seed, and reproduction command.
  * Transformation: applies deterministic replay before evaluating the property.
  */
-pub report(seed: Int, generator: Gen[T], property: (T) -> Assertion): PropertyReport ->
+pub report[T](seed: Int, generator: Gen[T], property: (T) -> Assertion): PropertyReport ->
     {for_all(replay(seed, generator), property), seed, reproduction_command(seed)}.
 
 /**
@@ -493,7 +491,7 @@ pub report(seed: Int, generator: Gen[T], property: (T) -> Assertion): PropertyRe
  * Transformation: applies deterministic replay once, evaluates the property,
  * and records the replayed sample count used by the run.
  */
-pub run_report(seed: Int, generator: Gen[T], property: (T) -> Assertion): PropertyRunReport ->
+pub run_report[T](seed: Int, generator: Gen[T], property: (T) -> Assertion): PropertyRunReport ->
     let replayed = replay(seed, generator);
     {for_all(replayed, property), seed, case_count(replayed), reproduction_command(seed)}.
 
@@ -607,7 +605,7 @@ pub int_range_values(current: Int, max: Int): List[Int] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub frequency_values(weighted: List[{Int, Gen[T]}]): List[T] ->
+pub frequency_values[T](weighted: List[{Int, Gen[T]}]): List[T] ->
     case weighted {
         [] -> [];
         [{weight, generator} | rest] ->
@@ -622,7 +620,7 @@ pub frequency_values(weighted: List[{Int, Gen[T]}]): List[T] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub repeat_samples(count: Int, values: List[T]): List[T] ->
+pub repeat_samples[T](count: Int, values: List[T]): List[T] ->
     if {
         count <= 0 -> [];
         _ -> append(values, repeat_samples(count - 1, values))
@@ -636,7 +634,7 @@ pub repeat_samples(count: Int, values: List[T]): List[T] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub replay_values(seed: Int, values: List[T]): List[T] ->
+pub replay_values[T](seed: Int, values: List[T]): List[T] ->
     if {
         seed <= 0 -> values;
         _ -> case values {
@@ -653,7 +651,7 @@ pub replay_values(seed: Int, values: List[T]): List[T] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub filter_values(values: List[T], predicate: (T) -> Assertion): List[T] ->
+pub filter_values[T](values: List[T], predicate: (T) -> Assertion): List[T] ->
     case values {
         [] -> [];
         [head | tail] ->
@@ -670,7 +668,7 @@ pub filter_values(values: List[T], predicate: (T) -> Assertion): List[T] ->
  * Output: number of values where the predicate returns `false`.
  * Transformation: supports stable discard-limit diagnostics.
  */
-pub discard_count(values: List[T], predicate: (T) -> Assertion): Int ->
+pub discard_count[T](values: List[T], predicate: (T) -> Assertion): Int ->
     case values {
         [] -> 0;
         [head | tail] ->
@@ -688,7 +686,7 @@ pub discard_count(values: List[T], predicate: (T) -> Assertion): Int ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub count_values(values: List[T]): Int ->
+pub count_values[T](values: List[T]): Int ->
     case values {
         [] -> 0;
         [_head | tail] -> 1 + count_values(tail)
@@ -702,7 +700,7 @@ pub count_values(values: List[T]): Int ->
  * Transformation: supports bounded property execution without introducing
  * test-runner-specific selection semantics.
  */
-pub take_values(max: Int, values: List[T]): List[T] ->
+pub take_values[T](max: Int, values: List[T]): List[T] ->
     if {
         max <= 0 -> [];
         _ -> case values {
@@ -719,7 +717,7 @@ pub take_values(max: Int, values: List[T]): List[T] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub map_values(values: List[A], mapper: (A) -> B): List[B] ->
+pub map_values[A, B](values: List[A], mapper: (A) -> B): List[B] ->
     case values {
         [] -> [];
         [head | tail] -> [mapper(head) | map_values(tail, mapper)]
@@ -733,7 +731,7 @@ pub map_values(values: List[A], mapper: (A) -> B): List[B] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub shrink_failure_values(
+pub shrink_failure_values[T](
     values: List[T],
     property: (T) -> Assertion,
     shrinker: (T) -> List[T],
@@ -755,7 +753,7 @@ pub shrink_failure_values(
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub shrink_report_values(
+pub shrink_report_values[T](
     values: List[T],
     property: (T) -> Assertion,
     shrinker: (T) -> List[T],
@@ -779,7 +777,7 @@ pub shrink_report_values(
  * Transformation: supports deterministic minimal-failure reporting for finite
  * shrink paths.
  */
-pub last_or_default(default: T, values: List[T]): T ->
+pub last_or_default[T](default: T, values: List[T]): T ->
     case values {
         [] -> default;
         [head | tail] -> last_or_default(head, tail)
@@ -793,7 +791,7 @@ pub last_or_default(default: T, values: List[T]): T ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub some_values(values: List[T]): List[Option[T]] ->
+pub some_values[T](values: List[T]): List[Option[T]] ->
     case values {
         [] -> [];
         [head | tail] -> [some_value(head) | some_values(tail)]
@@ -806,7 +804,7 @@ pub some_values(values: List[T]): List[Option[T]] ->
  * Output: `None` as `Option[T]`.
  * Transformation: gives generic list construction an explicit option type.
  */
-pub none_value(): Option[T] ->
+pub none_value[T](): Option[T] ->
     None.
 
 /**
@@ -816,7 +814,7 @@ pub none_value(): Option[T] ->
  * Output: `Some(value)` as `Option[T]`.
  * Transformation: gives generic list construction an explicit option type.
  */
-pub some_value(value: T): Option[T] ->
+pub some_value[T](value: T): Option[T] ->
     Some(value).
 
 /**
@@ -827,7 +825,7 @@ pub some_value(value: T): Option[T] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub ok_values(values: List[T]): List[Result[T, E]] ->
+pub ok_values[E, T](values: List[T]): List[Result[T, E]] ->
     case values {
         [] -> [];
         [head | tail] -> [ok_value(head) | ok_values(tail)]
@@ -841,7 +839,7 @@ pub ok_values(values: List[T]): List[Result[T, E]] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub err_values(values: List[E]): List[Result[T, E]] ->
+pub err_values[E, T](values: List[E]): List[Result[T, E]] ->
     case values {
         [] -> [];
         [head | tail] -> [err_value(head) | err_values(tail)]
@@ -875,7 +873,7 @@ pub err_value[T, E](value: E): Result[T, E] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub pair_values(left_values: List[A], right_values: List[B]): List[{A, B}] ->
+pub pair_values[A, B](left_values: List[A], right_values: List[B]): List[{A, B}] ->
     case left_values {
         [] -> [];
         [head | tail] -> append(pair_left(head, right_values), pair_values(tail, right_values))
@@ -889,7 +887,7 @@ pub pair_values(left_values: List[A], right_values: List[B]): List[{A, B}] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub pair_left(left: A, right_values: List[B]): List[{A, B}] ->
+pub pair_left[A, B](left: A, right_values: List[B]): List[{A, B}] ->
     case right_values {
         [] -> [];
         [head | tail] -> [{left, head} | pair_left(left, tail)]
@@ -903,7 +901,7 @@ pub pair_left(left: A, right_values: List[B]): List[{A, B}] ->
  * Transformation: public implementation helper for VM std execution paths
  * that currently load public std functions only.
  */
-pub append(left: List[T], right: List[T]): List[T] ->
+pub append[T](left: List[T], right: List[T]): List[T] ->
     case left {
         [] -> right;
         [head | tail] -> [head | append(tail, right)]

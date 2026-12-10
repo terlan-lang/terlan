@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SVGFitToViewBoxTest.
 
-import type std.js.Dom.SVGFitToViewBox.
+import std.js.Dom.SVGFitToViewBox.
 
 pub preserve_aspect_ratio_typechecks(
     receiver: SVGFitToViewBox,

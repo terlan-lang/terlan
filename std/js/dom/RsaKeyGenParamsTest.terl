@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RsaKeyGenParamsTest.
 
-import type std.js.Dom.RsaKeyGenParams.
+import std.js.Dom.RsaKeyGenParams.
 
 pub modulus_length_typechecks(receiver: RsaKeyGenParams): std.js.Number.JsNumber ->
     receiver.modulus_length().

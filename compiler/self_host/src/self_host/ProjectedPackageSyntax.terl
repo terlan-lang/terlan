@@ -2,8 +2,8 @@
 module self_host.ProjectedPackageSyntax.
 
 
-import std.core.Option.{Option}.
 import std.collections.List.
+import std.core.Option.
 pub struct ProjectedPackageArtifact {
     module_name: String,
     json: Option[String],

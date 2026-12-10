@@ -12,8 +12,8 @@
  */
 module std.js.Dom.WebAssembly.ModuleImportDescriptorTest.
 
-import type std.js.Dom.WebAssembly.ModuleImportDescriptor.
-import type std.js.String.{JsString}.
+import std.js.Dom.WebAssembly.ModuleImportDescriptor.
+import std.js.String.{JsString}.
 
 pub module__typechecks(receiver: ModuleImportDescriptor): JsString ->
     receiver.module_().

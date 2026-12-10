@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PushSubscriptionOptionsTest.
 
-import type std.js.Dom.PushSubscriptionOptions.
+import std.js.Dom.PushSubscriptionOptions.
 
 pub application_server_key_typechecks(
     receiver: PushSubscriptionOptions,
