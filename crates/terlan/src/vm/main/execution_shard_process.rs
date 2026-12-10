@@ -1,7 +1,7 @@
 //! OS-process ownership and bounded ingress for native execution shards.
 
 use std::ffi::OsStr;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -695,7 +695,11 @@ fn exchange(request: Request) -> Result<Vec<String>, String> {
         .take_stderr()
         .ok_or_else(|| "error[execution_shard.launch]: missing child stderr".to_string())?;
     let stdout_reader = thread::spawn(move || read_bounded(stdout, MAX_FRAME_BYTES + 14));
-    let stderr_reader = thread::spawn(move || read_bounded(stderr, MAX_FRAME_BYTES));
+    let forward_stderr =
+        allows_application_output && std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some();
+    let stderr_reader = thread::spawn(move || {
+        read_bounded_with_forwarding(stderr, MAX_FRAME_BYTES, forward_stderr)
+    });
     let write_result = write_frame(&mut input, REQUEST_MAGIC, &request);
     drop(input);
     let status = loop {
@@ -721,7 +725,7 @@ fn exchange(request: Request) -> Result<Vec<String>, String> {
             bounded_diagnostic(&stderr)
         )));
     }
-    if allows_application_output && !stderr.is_empty() {
+    if allows_application_output && !forward_stderr && !stderr.is_empty() {
         let application_stderr = std::str::from_utf8(&stderr).map_err(|error| {
             lifecycle.crash(format!(
                 "error[execution_shard.protocol]: shard {child_id} wrote non-UTF-8 application stderr: {error}"
@@ -814,6 +818,44 @@ fn read_bounded(mut input: impl Read, maximum: usize) -> Result<Vec<u8>, String>
     if overflow {
         return Err(format!(
             "error[execution_shard.capture]: child output exceeded {maximum} bytes"
+        ));
+    }
+    Ok(output)
+}
+
+fn read_bounded_with_forwarding(
+    mut input: impl Read,
+    maximum: usize,
+    forward: bool,
+) -> Result<Vec<u8>, String> {
+    let mut output = Vec::new();
+    let mut buffer = [0_u8; 8 * 1024];
+    let mut total = 0usize;
+    let mut overflow = false;
+    loop {
+        let count = input
+            .read(&mut buffer)
+            .map_err(|error| format!("error[execution_shard.capture]: {error}"))?;
+        if count == 0 {
+            break;
+        }
+        if forward {
+            let mut stderr = std::io::stderr().lock();
+            stderr
+                .write_all(&buffer[..count])
+                .and_then(|()| stderr.flush())
+                .map_err(|error| format!("error[execution_shard.capture]: {error}"))?;
+        }
+        total = total.saturating_add(count);
+        let remaining = maximum.saturating_sub(output.len());
+        if remaining > 0 {
+            output.extend_from_slice(&buffer[..count.min(remaining)]);
+        }
+        overflow |= total > maximum;
+    }
+    if overflow {
+        return Err(format!(
+            "error[execution_shard.capture]: output exceeded {maximum} bytes"
         ));
     }
     Ok(output)

@@ -272,6 +272,13 @@ fn service_resident_capability(
     let Some((owner, suspension, wait)) = shard.take_resident_capability_call()? else {
         return Ok(false);
     };
+    if std::env::var_os("TERLAN_NATIVE_ACTOR_TRACE").is_some() {
+        eprintln!(
+            "native-actor: capability process {} operation {}",
+            owner.as_u64(),
+            wait.request().operation
+        );
+    }
     if shard.has_native_service(&wait) {
         if shard
             .resume_resident_native_service_call(owner, suspension, wait)
