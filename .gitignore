@@ -43,3 +43,7 @@ __pycache__/
 *.pyo
 *.log
 *.tmp
+
+# Local IDE state and nested worktrees
+/.idea/
+/.codex-worktrees/
