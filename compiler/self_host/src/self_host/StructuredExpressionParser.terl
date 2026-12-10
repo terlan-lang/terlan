@@ -16,7 +16,7 @@ clause(values: List[ProjectedCanonicalToken], pattern: Bool): ProjectedExpressio
     let arrow = split(values, "->");
     if {
         not arrow.found -> invalid(values, "structured clause is missing ->");
-        true -> parse_clause_arrow(values, pattern, arrow)
+        _ -> parse_clause_arrow(values, pattern, arrow)
     }.
 
 @pure
@@ -28,7 +28,7 @@ parse_clause_arrow(
     let guard = split(arrow.left, "where");
     if {
         pattern and guard.found -> parse_guarded_clause(values, guard, arrow);
-        true -> let body = parse(arrow.right);
+        _ -> let body = parse(arrow.right);
         finish_clause(values, clause_left(pattern, arrow.left), body)
     }.
 
@@ -121,7 +121,7 @@ build_guarded_clause(
             body.rest,
             "",
         );
-        true -> invalid(values, "structured guarded clause is invalid")
+        _ -> invalid(values, "structured guarded clause is invalid")
     }.
 
 @pure
@@ -131,7 +131,7 @@ clause_left(
 ): Option[ProjectedExpressionNode] ->
     if {
         pattern -> ProjectedPatternParser.parse(values).node;
-        true -> parse(values).node
+        _ -> ProjectedExpressionParser.parse_if_condition(values).node
     }.
 
 @pure
@@ -179,14 +179,14 @@ clauses_at(
 ): ClauseParse ->
     if {
         values == [] -> ClauseParse(valid = true, nodes = reverse(output), message = "");
-        true -> parse_next_clause(values, pattern, contextual, output)
+        _ -> parse_next_clause(values, pattern, contextual, output)
     }.
 
 @pure
 clause_separator(values: List[ProjectedCanonicalToken], contextual: Bool): TokenSplit ->
     if {
         contextual -> split_terminal(values, "if-clause-semicolon");
-        true -> split(values, ";")
+        _ -> split(values, ";")
     }.
 
 @pure
@@ -223,7 +223,7 @@ continue_clauses(request: ContinueClausesRequest): ClauseParse ->
             request.contextual,
             [request.value | request.output],
         );
-        true -> ClauseParse(
+        _ -> ClauseParse(
             valid = request.current.valid,
             nodes = reverse([request.value | request.output]),
             message = request.current.message,
@@ -402,7 +402,7 @@ try_after_source(
 ): List[ProjectedCanonicalToken] ->
     if {
         catch_split.found -> catch_split.right;
-        true -> inner
+        _ -> inner
     }.
 
 @pure
@@ -412,7 +412,7 @@ try_success_tokens(
 ): List[ProjectedCanonicalToken] ->
     if {
         catch_split.found -> catch_split.left;
-        true -> after_split.left
+        _ -> after_split.left
     }.
 
 @pure
@@ -422,14 +422,14 @@ try_catch_tokens(
 ): List[ProjectedCanonicalToken] ->
     if {
         catch_split.found -> after_split.left;
-        true -> List[ProjectedCanonicalToken]()
+        _ -> List[ProjectedCanonicalToken]()
     }.
 
 @pure
 try_after_clause(after_split: TokenSplit): ProjectedExpressionResult ->
     if {
         after_split.found -> clause(after_split.right, false);
-        true -> ProjectedExpressionResult(true, None, List[ProjectedCanonicalToken](), "")
+        _ -> ProjectedExpressionResult(true, None, List[ProjectedCanonicalToken](), "")
     }.
 
 @pure
@@ -494,7 +494,7 @@ try_message(
 ): String ->
     if {
         not body.valid -> body.message;
-        true -> try_handler_message(success, catches, after_clause)
+        _ -> try_handler_message(success, catches, after_clause)
     }.
 
 @pure
@@ -505,14 +505,14 @@ try_handler_message(
 ): String ->
     if {
         not success.valid -> success.message;
-        true -> try_catch_message(catches, after_clause)
+        _ -> try_catch_message(catches, after_clause)
     }.
 
 @pure
 try_catch_message(catches: ClauseParse, after_clause: ProjectedExpressionResult): String ->
     if {
         not catches.valid -> catches.message;
-        true -> after_clause.message
+        _ -> after_clause.message
     }.
 
 @pure
@@ -548,7 +548,7 @@ parse_lambda_arrow(
 ): ProjectedExpressionResult ->
     if {
         arrow.text == "->" -> parse_lambda_body(opening, values, parameters, arrow, body_tokens);
-        true -> invalid(values, "lambda is missing -> body")
+        _ -> invalid(values, "lambda is missing -> body")
     }.
 
 @pure
@@ -590,7 +590,7 @@ bindings_at(
 ): ClauseParse ->
     if {
         values == [] -> finish_bindings(output);
-        true -> parse_binding(values, output)
+        _ -> parse_binding(values, output)
     }.
 
 @pure
@@ -605,7 +605,7 @@ finish_bindings(output: List[ProjectedExpressionNode]): ClauseParse ->
 binding_message(empty: Bool): String ->
     if {
         empty -> "refutable when requires at least one binding";
-        true -> ""
+        _ -> ""
     }.
 
 @pure
@@ -631,7 +631,7 @@ continue_binding(
 ): ClauseParse ->
     if {
         not is_refutable -> invalid_binding(output);
-        true -> append_binding(separator, binding, value, output)
+        _ -> append_binding(separator, binding, value, output)
     }.
 
 @pure
@@ -644,7 +644,7 @@ append_binding(
     let binding_node = node("binding", "<-", value.start_byte, value.end_byte, value.children);
     if {
         separator.found -> bindings_at(separator.right, [binding_node | output]);
-        true -> ClauseParse(
+        _ -> ClauseParse(
             valid = binding.valid,
             nodes = reverse([binding_node | output]),
             message = binding.message,
@@ -674,7 +674,7 @@ parse_fallback_else(
 ): ProjectedExpressionResult ->
     if {
         else_token.text == "else" -> parse_fallback_opening(values, else_token, rest);
-        true -> invalid(values, "refutable when requires an else fallback")
+        _ -> invalid(values, "refutable when requires an else fallback")
     }.
 
 @pure
@@ -697,7 +697,7 @@ parse_fallback_group(
 ): ProjectedExpressionResult ->
     if {
         opening.text == "{" -> parse_fallback_clauses(values, else_token, opening, rest);
-        true -> invalid(values, "refutable when requires an else fallback")
+        _ -> invalid(values, "refutable when requires an else fallback")
     }.
 
 @pure
@@ -729,7 +729,7 @@ finish_fallback(
             slice.rest,
             parsed.message,
         );
-        true -> invalid(values, "refutable when requires at least one fallback clause")
+        _ -> invalid(values, "refutable when requires at least one fallback clause")
     }.
 
 @pure
@@ -792,7 +792,7 @@ parse_refutable_separator(
             fallback_node,
             continuation_tokens,
         );
-        true -> invalid(fallback_source, "refutable when is missing continuation separator")
+        _ -> invalid(fallback_source, "refutable when is missing continuation separator")
     }.
 
 @pure
@@ -847,7 +847,7 @@ parse_refutable_group(
     if {
         not group_slice.valid -> invalid(values, "refutable when binding group is missing }");
         not bindings.valid -> invalid(values, bindings.message);
-        true -> parse_refutable_tail(keyword, bindings.nodes, group_slice.rest)
+        _ -> parse_refutable_tail(keyword, bindings.nodes, group_slice.rest)
     }.
 
 @pure
@@ -954,7 +954,7 @@ parse_let_assignment(
     if {
         not assignment.found -> invalid(values, "let expression is missing =");
         not binding.valid or binding.rest != [] -> invalid(values, "let requires an irrefutable binding pattern");
-        true -> case binding.node {
+        _ -> case binding.node {
             Some(binding_node) where irrefutable_let_pattern(binding_node) ->
                 parse_ordinary_let(keyword, assignment);
             _ -> invalid(values, "let requires an irrefutable binding pattern")
@@ -973,7 +973,7 @@ irrefutable_let_pattern(value: ProjectedExpressionNode): Bool ->
     if {
         value.kind == "binding-pattern" or value.kind == "wildcard-pattern" -> true;
         value.kind == "tuple-pattern" -> irrefutable_let_pattern_children(value.children);
-        true -> false
+        _ -> false
     }.
 
 @pure
@@ -994,7 +994,7 @@ parse_ordinary_let(
 parse_let_continuation(separator: TokenSplit): ProjectedExpressionResult ->
     if {
         separator.found -> parse(separator.right);
-        true -> invalid(separator.right, "let expression is missing its continuation")
+        _ -> invalid(separator.right, "let expression is missing its continuation")
     }.
 
 @pure
@@ -1048,7 +1048,7 @@ parse_sequence(values: List[ProjectedCanonicalToken]): ProjectedExpressionResult
     let separator = split(values, ";");
     if {
         not separator.found -> ProjectedExpressionParser.parse(values);
-        true -> parse_sequence_parts(values, separator)
+        _ -> parse_sequence_parts(values, separator)
     }.
 
 @pure
@@ -1095,7 +1095,7 @@ qualifier(values: List[ProjectedCanonicalToken]): ProjectedExpressionResult ->
     let generator = split(values, "<-");
     if {
         generator.found -> parse_generator(values, generator);
-        true -> parse_filter(values)
+        _ -> parse_filter(values)
     }.
 
 @pure
@@ -1150,7 +1150,7 @@ qualifiers_at(
 ): QualifierParse ->
     if {
         values == [] -> finish_qualifiers(output, has_generator);
-        true -> parse_qualifier(values, output, has_generator)
+        _ -> parse_qualifier(values, output, has_generator)
     }.
 
 @pure
@@ -1193,7 +1193,7 @@ continue_qualifiers(
 ): QualifierParse ->
     if {
         comma.found -> qualifiers_at(comma.right, [value | output], has_generator or current_generator);
-        true -> finish_current_qualifier(current, value, output, has_generator or current_generator)
+        _ -> finish_current_qualifier(current, value, output, has_generator or current_generator)
     }.
 
 @pure
@@ -1219,7 +1219,7 @@ parse_list_form(
     let slice = group(opening, values);
     if {
         not slice.valid -> invalid(values, "list expression is missing ]");
-        true -> parse_valid_list_form(opening, values, slice)
+        _ -> parse_valid_list_form(opening, values, slice)
     }.
 
 @pure
@@ -1231,7 +1231,7 @@ parse_valid_list_form(
     let pipe = split(slice.inner, "|");
     if {
         not pipe.found -> ProjectedExpressionParser.parse([opening | values]);
-        true -> parse_list_pipe(opening, values, slice, pipe)
+        _ -> parse_list_pipe(opening, values, slice, pipe)
     }.
 
 @pure
@@ -1278,7 +1278,7 @@ finish_list_kind(
 ): ProjectedExpressionResult ->
     if {
         qualifiers.has_generator -> build_list_comprehension(opening, slice, result, result_node, qualifiers, close);
-        true -> parse_list_tail(opening, values, slice, pipe, result, result_node, close)
+        _ -> parse_list_tail(opening, values, slice, pipe, result, result_node, close)
     }.
 
 @pure
@@ -1406,7 +1406,7 @@ finish_macro_arguments(
 macro_message(valid: Bool): String ->
     if {
         valid -> "";
-        true -> "macro argument list is invalid"
+        _ -> "macro argument list is invalid"
     }.
 
 @pure
@@ -1439,7 +1439,7 @@ parse_let_initial(
 ): ProjectedExpressionResult ->
     if {
         first.text == "let" -> parse_let(first, rest);
-        true -> parse_refutable_initial(first, rest, original)
+        _ -> parse_refutable_initial(first, rest, original)
     }.
 
 @pure
@@ -1452,7 +1452,7 @@ parse_refutable_initial(
     let binding_source = split(separator.left, "<-");
     if {
         separator.found and binding_source.found -> parse_bare_refutable(original, binding_source, separator);
-        true -> parse_when_initial(first, rest, original)
+        _ -> parse_when_initial(first, rest, original)
     }.
 
 @pure
@@ -1463,7 +1463,7 @@ parse_when_initial(
 ): ProjectedExpressionResult ->
     if {
         first.text == "when" -> parse_when(first, rest);
-        true -> parse_if_initial(first, rest, original)
+        _ -> parse_if_initial(first, rest, original)
     }.
 
 @pure
@@ -1474,7 +1474,7 @@ parse_if_initial(
 ): ProjectedExpressionResult ->
     if {
         first.text == "if" -> parse_if(first, rest);
-        true -> parse_case_initial(first, rest, original)
+        _ -> parse_case_initial(first, rest, original)
     }.
 
 @pure
@@ -1485,7 +1485,7 @@ parse_case_initial(
 ): ProjectedExpressionResult ->
     if {
         first.text == "case" -> parse_case(first, rest);
-        true -> parse_try_initial(first, rest, original)
+        _ -> parse_try_initial(first, rest, original)
     }.
 
 @pure
@@ -1496,7 +1496,7 @@ parse_try_initial(
 ): ProjectedExpressionResult ->
     if {
         first.text == "try" -> parse_try(first, rest);
-        true -> parse_lambda_initial(first, rest, original)
+        _ -> parse_lambda_initial(first, rest, original)
     }.
 
 @pure
@@ -1507,7 +1507,7 @@ parse_lambda_initial(
 ): ProjectedExpressionResult ->
     if {
         first.terminal == "lambda-(" -> parse_lambda(first, rest);
-        true -> parse_list_initial(first, rest, original)
+        _ -> parse_list_initial(first, rest, original)
     }.
 
 @pure
@@ -1518,7 +1518,7 @@ parse_list_initial(
 ): ProjectedExpressionResult ->
     if {
         first.text == "[" -> parse_list_form(first, rest);
-        true -> parse_macro_initial(first, rest, original)
+        _ -> parse_macro_initial(first, rest, original)
     }.
 
 @pure
@@ -1529,5 +1529,5 @@ parse_macro_initial(
 ): ProjectedExpressionResult ->
     if {
         first.text == "?" -> parse_macro_call(first, rest);
-        true -> parse_sequence(original)
+        _ -> parse_sequence(original)
     }.

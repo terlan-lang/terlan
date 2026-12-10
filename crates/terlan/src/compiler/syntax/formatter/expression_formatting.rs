@@ -564,9 +564,16 @@ pub(super) fn format_expr(expr: &Expr, indent: usize) -> String {
             let clause_spacing = "    ".repeat(indent + 1);
             for (i, clause) in clauses.iter().enumerate() {
                 out.push_str(&clause_spacing);
+                let condition = if i + 1 == clauses.len()
+                    && matches!(&clause.condition, Expr::Var(name) if name == "true")
+                {
+                    "_".to_string()
+                } else {
+                    format_assignment_child(&clause.condition, indent + 1)
+                };
                 out.push_str(&format!(
                     "{} -> {}",
-                    format_assignment_child(&clause.condition, indent + 1),
+                    condition,
                     format_clause_body(&clause.body, indent + 1)
                 ));
                 if i + 1 < clauses.len() {
