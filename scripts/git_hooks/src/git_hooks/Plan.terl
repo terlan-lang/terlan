@@ -253,10 +253,20 @@ specialized_terlan_test(path: String): Bool ->
         or String.starts_with(path, "scripts/llm_native/") and String.ends_with(path, "Test.terl")
         or String.ends_with(path, "BenchmarkTest.terl").
 
+pub package_native_helper(paths: List[String]): Bool ->
+    affected(paths, "crates/terlan/src/runtime/vm/package_native_helper", ".rs").
+
 pub runtime(paths: List[String]): Bool ->
-    affected(paths, "crates/terlan/src/runtime/", ".rs")
-        or affected(paths, "crates/terlan/src/runtime.rs", "")
-        or affected(paths, "crates/terlan/src/vm/", ".rs").
+    case paths {
+        [] -> false;
+        [path | rest] ->
+            String.starts_with(path, "crates/terlan/src/runtime/")
+    and String.ends_with(path, ".rs")
+    and not String.starts_with(path, "crates/terlan/src/runtime/vm/package_native_helper")
+                or path == "crates/terlan/src/runtime.rs"
+                or String.starts_with(path, "crates/terlan/src/vm/") and String.ends_with(path, ".rs")
+                or runtime(rest)
+    }.
 
 pub quality(paths: List[String]): Bool ->
     affected(paths, "crates/terlan/src/quality/", ".rs").
@@ -533,7 +543,8 @@ formatter(paths: List[String]): Bool ->
 pub native_bindings(paths: List[String]): Bool ->
     syntax_authority(paths)
         or affected(paths, "crates/terlan/src/commands/bind/", "")
-        or affected(paths, "crates/terlan/src/runtime/vm/package_native_helper", "")
+        or affected(paths, "crates/terlan/src/runtime/vm/package_native_helper/transport.rs", "")
+        or affected(paths, "crates/terlan/src/runtime/vm/package_native_helper/legacy_reply.rs", "")
         or affected(paths, "crates/terlan/src/runtime/native_boundary/adapter_abi", "")
         or affected(paths, "crates/terlan/tests/fixtures/c_abi_native_boundary/", "")
         or affected(paths, "crates/terlan/tests/fixtures/cpp_native_boundary/", "")
@@ -902,6 +913,11 @@ pub lanes(paths: List[String]): List[String] ->
             runtime(paths) -> ["runtime"];
             true -> List[String]()
         };
+    let package_helper_rust =
+        if {
+            package_native_helper(paths) -> ["package-native-helper"];
+            true -> List[String]()
+        };
     let quality_rust =
         if {
             quality(paths) -> ["quality"];
@@ -925,7 +941,10 @@ pub lanes(paths: List[String]): List[String] ->
                             cli_rust,
                             append(
                                 compiler_rust,
-                                append(runtime_rust, append(quality_rust, workspace_rust)),
+                                append(
+                                    package_helper_rust,
+                                    append(runtime_rust, append(quality_rust, workspace_rust)),
+                                ),
                             ),
                         ),
                     ),
@@ -1047,6 +1066,7 @@ test_lane_is_superseded(values: List[String], lane: String): Bool ->
     contains_lane(values, "workspace") and workspace_test_subset(lane)
         or contains_lane(values, "commands") and command_test_subset(lane)
         or contains_lane(values, "compiler") and compiler_test_subset(lane)
+        or contains_lane(values, "runtime") and lane == "package-native-helper"
         or contains_lane(values, "native-ir") and lane == "native-reachability".
 
 workspace_test_subset(lane: String): Bool ->
@@ -1062,6 +1082,7 @@ workspace_test_subset(lane: String): Bool ->
         or lane == "compiler"
         or lane == "syntax"
         or lane == "phase"
+        or lane == "package-native-helper"
         or lane == "runtime"
         or lane == "quality"
         or lane == "cli-integration"
@@ -1115,6 +1136,7 @@ test_lane_priority(): List[String] ->
         "compiler",
         "syntax",
         "phase",
+        "package-native-helper",
         "runtime",
         "quality",
         "workspace",

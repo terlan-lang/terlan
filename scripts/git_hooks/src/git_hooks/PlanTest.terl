@@ -157,6 +157,30 @@ pub runtime_changes_use_owned_tests(): Bool ->
         and Plan.execution_lanes(["crates/terlan/src/runtime/vm.rs"]) == ["shell", "clippy", "runtime", "rust-reports"].
 
 @test
+pub package_helper_changes_use_their_protocol_suite(): Bool ->
+    Plan.lanes(
+    [
+        "crates/terlan/src/runtime/vm/package_native_helper.rs",
+        "crates/terlan/src/runtime/vm/package_native_helper/support.rs",
+        "crates/terlan/src/runtime/vm/package_native_helper_test.rs",
+    ],
+) == ["shell", "vm-contracts", "clippy", "rust-reports", "package-native-helper"]
+        and Plan.execution_lanes(
+    [
+        "crates/terlan/src/runtime/vm/package_native_helper.rs",
+        "crates/terlan/src/runtime/vm/package_native_helper/support.rs",
+        "crates/terlan/src/runtime/vm/package_native_helper_test.rs",
+    ],
+) == ["shell", "clippy", "vm-contracts", "package-native-helper", "rust-reports"]
+        and not Plan.native_bindings(
+    [
+        "crates/terlan/src/runtime/vm/package_native_helper.rs",
+        "crates/terlan/src/runtime/vm/package_native_helper/support.rs",
+    ],
+)
+        and Plan.native_bindings(["crates/terlan/src/runtime/vm/package_native_helper/transport.rs"]).
+
+@test
 pub dependency_changes_compile_without_unrelated_suites(): Bool ->
     Plan.lanes(["Cargo.lock"]) == ["shell", "rust-reports", "dependencies"]
         and Plan.lanes(["Cargo.toml"]) == ["shell", "rust-reports", "dependencies"]
