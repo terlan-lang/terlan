@@ -39,7 +39,7 @@ struct AliasBody {
 
 type AliasBodies = HashMap<String, AliasBody>;
 
-pub(super) const RECEIVER_TYPE_EVIDENCE: &str = "$terlan.receiver.evidence";
+pub(in crate::compiler::native_ir) const RECEIVER_TYPE_EVIDENCE: &str = "$terlan.receiver.evidence";
 
 mod deferred;
 pub(super) use deferred::resolve_typed_overloads;
@@ -950,7 +950,9 @@ fn common_type(types: &[Option<CoreType>]) -> CoreType {
     }
 }
 
-fn take_receiver_type_evidence(type_args: &mut Vec<CoreType>) -> Option<CoreType> {
+pub(in crate::compiler::native_ir) fn take_receiver_type_evidence(
+    type_args: &mut Vec<CoreType>,
+) -> Option<CoreType> {
     let CoreType::Apply { constructor, args } = type_args.first()? else {
         return None;
     };
