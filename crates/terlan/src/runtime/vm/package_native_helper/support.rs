@@ -190,6 +190,29 @@ pub(super) fn decode_string_rows(value: &str) -> VmRuntimeResult<Vec<ReplValue>>
         .collect()
 }
 
+pub(super) fn decode_int_rows(value: &str) -> VmRuntimeResult<Vec<ReplValue>> {
+    if value.is_empty() {
+        return Ok(Vec::new());
+    }
+    value
+        .split(';')
+        .map(|row| {
+            if row.is_empty() {
+                return Ok(ReplValue::List(Vec::new()));
+            }
+            row.split(',')
+                .map(|value| {
+                    value
+                        .parse::<i64>()
+                        .map(ReplValue::Int)
+                        .map_err(|error| format!("error[native_helper_protocol]: {error}").into())
+                })
+                .collect::<VmRuntimeResult<Vec<_>>>()
+                .map(ReplValue::List)
+        })
+        .collect()
+}
+
 pub(super) fn parse_list<T>(
     values: &str,
     mut parse: impl FnMut(&str) -> Result<ReplValue, T>,

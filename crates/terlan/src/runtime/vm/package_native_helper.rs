@@ -771,6 +771,8 @@ fn decode_payload(fields: &[&str]) -> VmRuntimeResult<ReplValue> {
         ["result_ok_string_rows", rows] => {
             decode_string_rows(rows).map(ReplValue::List).map(result_ok)
         }
+        ["result_ok_int_rows"] => Ok(result_ok(ReplValue::List(Vec::new()))),
+        ["result_ok_int_rows", rows] => decode_int_rows(rows).map(ReplValue::List).map(result_ok),
         ["result_ok_ints"] => Ok(result_ok(ReplValue::List(Vec::new()))),
         ["result_ok_ints", values] => {
             parse_list(values, |value| value.parse::<i64>().map(ReplValue::Int)).map(result_ok)
