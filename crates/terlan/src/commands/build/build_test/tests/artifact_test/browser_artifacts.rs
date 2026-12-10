@@ -253,19 +253,19 @@ pub value(): Int ->
     );
 }
 
-/// Verifies explicit VM target overrides cannot hide JavaScript evidence.
+/// Verifies VM validation rejects reachable JavaScript modules.
 ///
 /// Inputs:
 /// - A source file importing `std.js.Promise`.
 /// - Explicit `--target terlan-vm`.
 ///
 /// Output:
-/// - Test passes when build exits with a target-evidence diagnostic before
+/// - Test passes when build exits with a VM target diagnostic before
 ///   emitting artifacts.
 ///
 /// Transformation:
-/// - Keeps CLI target flags as checked overrides while preserving source
-///   evidence as the compatibility authority.
+/// - Keeps explicit target selection separate from validation of the selected
+///   backend's reachable source closure.
 #[test]
 pub(super) fn build_command_rejects_explicit_vm_target_for_js_evidence() {
     let dir = make_temp_dir("single_file_js_inference_conflict");
@@ -296,6 +296,40 @@ pub(super) fn build_command_rejects_explicit_vm_target_for_js_evidence() {
     assert!(
         !out_dir.exists(),
         "conflicting target build must not emit output"
+    );
+}
+
+/// Verifies explicit build targets are selected before source inference.
+///
+/// Inputs:
+/// - A source file carrying JavaScript target evidence.
+/// - Explicit `--target terlan-vm` arguments.
+///
+/// Output:
+/// - Test passes when target selection returns the requested VM backend.
+///
+/// Transformation:
+/// - Leaves compatibility rejection to backend validation so unrelated source
+///   roots cannot veto a target in a multi-target project.
+#[test]
+pub(super) fn explicit_build_target_precedes_project_target_inference() {
+    let dir = make_temp_dir("explicit_target_precedes_inference");
+    let source_path = dir.join("browser.terl");
+    fs::write(
+        &source_path,
+        "module browser.\n\nimport std.js.Promise.\n\npub value(): Int -> 1.\n",
+    )
+    .expect("write JavaScript evidence fixture");
+    let parsed = parse_build_args(&[
+        source_path.display().to_string(),
+        "--target".to_string(),
+        "terlan-vm".to_string(),
+    ])
+    .expect("parse explicit VM target");
+
+    assert_eq!(
+        effective_build_target(&parsed).expect("select explicit target"),
+        BuildTarget::TerlanVm,
     );
 }
 

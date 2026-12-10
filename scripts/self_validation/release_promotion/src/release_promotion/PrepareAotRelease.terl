@@ -21,13 +21,13 @@ pub declare(root: String, vm: String, image: String, context: Context): Result[O
         _ -> Err("preparation tools must be inside target/")
     };
     (let env = context.environment;
-(when {
+when {
     Ok(version) <- OwnerTools.run(root, OwnerStorage.child(root, vm), ["--version"], env);
     Ok(tools) <- OwnerTools.build_identity(root, env, context.runtime_tools)
 } else {
     Err(reason) -> Err(reason)
 };
-declare_with_tools(root, vm, image, context, version, tools))).
+declare_with_tools(root, vm, image, context, version, tools)).
 
 /**
  * Uses VM/build identities already inspected by the enclosing graph.

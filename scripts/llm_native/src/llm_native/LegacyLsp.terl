@@ -133,7 +133,7 @@ case execution {
                 and _stderr == Ok(Unit)
                 and _saved == Ok(Unit)
                 and Hash.sha256_file(binary) == Ok(binary_digest)
-                and case response(output.frames, 2) {
+                and (case response(output.frames, 2) {
     Some(message) ->
         when {
             Ok(edit) <- message.get("result");
@@ -144,7 +144,7 @@ case execution {
         };
         edits_hold(edits);
     None -> false
-};
+});
         result
             .put(
                 "status",

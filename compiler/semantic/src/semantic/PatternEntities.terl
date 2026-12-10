@@ -122,7 +122,7 @@ pattern(mut output: Json, context: Context, origin: Json, path: String, value: J
         _ -> false
     };
     (let kind = text(value, "kind");
-(when {
+when {
     true <- kind != ""
 } else {
     _ -> false
@@ -133,7 +133,7 @@ pattern(mut output: Json, context: Context, origin: Json, path: String, value: J
             Json.object().put("origin", origin).put("path", Json.string(path)).put("value", value),
         );
 patterns(output, context, origin, path + "/children", children, 0, child_count)
-    and pattern_fields(output, context, origin, path, fields, 0, field_count)))).
+    and pattern_fields(output, context, origin, path, fields, 0, field_count))).
 
 walk_array(
     mut output: Json,
@@ -338,7 +338,7 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
         )
 };
 (let output = Json.array();
-(when {
+when {
     true <-
         declarations(
             output,
@@ -359,4 +359,4 @@ pub from_artifact(artifact: Json, snapshot: String): Result[Json, Failure] ->
             ),
         )
 };
-Ok(output)))).
+Ok(output))).

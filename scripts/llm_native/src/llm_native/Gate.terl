@@ -173,11 +173,11 @@ harness_case(compiler: String, root: String, output: String): Bool ->
             2_097_152,
         );
     Evidence.text(completion, "status") == "passed"
-        and case load(path) {
+        and (case load(path) {
     Some(report) ->
         Evidence.test_report(report, test_names()) and Evidence.compiled_sources(report, source);
     _ -> false
-}.
+}).
 
 row(id: String, status: String, reason: String): Json ->
     Json.object()

@@ -44,10 +44,10 @@ let result =
     };
 let cleaned = Directory.remove_all(root);
 result
-    and case cleaned {
+    and (case cleaned {
     Ok(_) -> true;
     Err(_) -> false
-}).
+})).
 
 @test
 pub release_sized_checksum_inventory_fits_the_normal_heap(): Bool ->
@@ -70,7 +70,7 @@ output.starts_with(digest() + "  share/terlan/std/generated/Item1.terl\n")
     and assert_equal(8_001, std.collections.List.length(output.split("\n"))));
 let cleaned = Directory.remove_all(root);
 result
-    and case cleaned {
+    and (case cleaned {
     Ok(_) -> true;
     Err(_) -> false
-}).
+})).

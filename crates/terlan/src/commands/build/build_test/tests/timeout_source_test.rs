@@ -42,10 +42,12 @@ fn timeout_source_executes_boundaries_without_runtime_services() {
             "unbounded_timeout_never_becomes_due",
             "largest_timeout_does_not_overflow",
             "values_remain_independent",
+            "negative_milliseconds_are_rejected",
+            "negative_elapsed_never_wakes",
         ],
     )
     .unwrap();
-    assert_eq!(values, vec![ReplValue::Bool(true); 5]);
+    assert_eq!(values, vec![ReplValue::Bool(true); 7]);
 }
 
 #[test]
@@ -56,7 +58,7 @@ fn timeout_deadline_behavior_is_owned_by_editable_terlan_source() {
         evaluate(&path, &functions).unwrap(),
         [ReplValue::Bool(true)]
     );
-    let changed = TIMEOUT.replace("elapsed >= deadline", "elapsed > deadline");
+    let changed = TIMEOUT.replace("elapsed_ms >= deadline", "elapsed_ms > deadline");
     assert_ne!(changed, TIMEOUT);
     fs::write(path.parent().unwrap().join("Timeout.terl"), changed).unwrap();
     assert_eq!(
@@ -66,21 +68,15 @@ fn timeout_deadline_behavior_is_owned_by_editable_terlan_source() {
 }
 
 #[test]
-fn timeout_source_rejects_negative_constructor_and_elapsed_values() {
-    for expression in [
-        "Timeout.wakes_after(Timeout.milliseconds(-1), 0)",
-        "Timeout.wakes_after(Timeout.milliseconds(-9223372036854775807), 0)",
-        "Timeout.wakes_after(Timeout.milliseconds(0), -1)",
-        "Timeout.wakes_after(Timeout.forever(), -1)",
-    ] {
-        let (_root, path) = fixture(&format!(
-            "module std.vm.TimeoutTest.\nimport std.vm.Timeout.\npub probe(): Bool -> {expression}.\n"
-        ));
-        let error = evaluate(&path, &["probe"]).unwrap_err();
-        assert!(error.contains("match"), "{expression}: {error}");
-        assert!(
-            !error.contains("compilation failed"),
-            "{expression}: {error}"
-        );
-    }
+fn timeout_source_represents_invalid_inputs_explicitly() {
+    let (_root, path) = fixture(TESTS);
+    let values = evaluate(
+        &path,
+        &[
+            "negative_milliseconds_are_rejected",
+            "negative_elapsed_never_wakes",
+        ],
+    )
+    .unwrap();
+    assert_eq!(values, vec![ReplValue::Bool(true); 2]);
 }

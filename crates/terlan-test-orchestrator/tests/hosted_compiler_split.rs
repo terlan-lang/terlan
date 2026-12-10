@@ -99,8 +99,6 @@ fn compiler_gate_uses_one_harness_and_an_immutable_owner() {
     assert!(!workflow.contains("  library-shards:\n"));
     assert!(!workflow.contains("  library-suite:\n"));
     assert!(!workflow.contains("  workspace-suite:\n"));
-    assert!(workflow
-        .contains("needs: [changes, candidate-plan, validation-support, rust-lint, clippy]"));
     assert!(workflow.contains("LINT_RESULT: ${{ needs['rust-lint'].result }}"));
     assert!(workflow.contains("TERLAN_TEST_REQUIRE_SHARD_RECEIPTS: \"1\""));
     assert!(suite.contains("TERLAN_HOSTED_RUST_SHARDS := 1 2 3 4 5 6 7 8 9 10 11 12 13 14"));

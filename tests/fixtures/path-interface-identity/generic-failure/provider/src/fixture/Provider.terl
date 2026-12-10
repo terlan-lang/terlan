@@ -9,11 +9,17 @@ import type std.core.Result.{Result}.
 pub type ImportedFailure: Int = REJECTED = 1.
 
 pub type InvalidModelTag = Atom["invalid_model"].
+
 pub type InvalidStateTag = Atom["invalid_state"].
+
 pub type InvalidInputTag = Atom["invalid_input"].
+
 pub type ConfigMismatchTag = Atom["config_mismatch"].
+
 pub type ObservationRejectedTag = Atom["observation_rejected"].
+
 pub type TransitionRejectedTag = Atom["transition_rejected"].
+
 pub type DetailedFailureTag = Atom["detailed_failure"].
 
 pub type MixedFailure =
@@ -25,40 +31,57 @@ pub type MixedFailure =
     | TransitionRejectedTag
     | {DetailedFailureTag, Int}.
 
-pub struct ImportedState { config: Int, value: Int }.
-pub struct ImportedInput { value: Int, outcome: Int }.
-pub struct ImportedObservation { value: Int }.
-pub struct ImportedModel implements Processor[ImportedModel, ImportedState, ImportedInput, ImportedObservation, MixedFailure] {}.
+pub struct ImportedState {
+    config: Int,
+    value: Int,
+}.
+
+pub struct ImportedInput {
+    value: Int,
+    outcome: Int,
+}.
+
+pub struct ImportedObservation {
+    value: Int,
+}.
+
+pub struct ImportedModel implements Processor[ImportedModel, ImportedState, ImportedInput, ImportedObservation, MixedFailure] {
+}.
 
 pub constructor ImportedModel {
-    (): ImportedModel -> ImportedModel {}
+    (): ImportedModel ->
+        ImportedModel {}
 }.
 
 pub constructor ImportedState {
-    (config: Int, value: Int): ImportedState -> ImportedState {config: config, value: value}
+    (config: Int, value: Int): ImportedState ->
+        ImportedState {config: config, value: value}
 }.
 
 pub constructor ImportedInput {
-    (value: Int, outcome: Int): ImportedInput -> ImportedInput {value: value, outcome: outcome}
+    (value: Int, outcome: Int): ImportedInput ->
+        ImportedInput {value: value, outcome: outcome}
 }.
 
 pub constructor ConfigMismatch {
-    (): MixedFailure -> ConfigMismatchTag
+    (): MixedFailure ->
+        ConfigMismatchTag
 }.
 
 pub constructor DetailedFailure {
-    (code: Int): MixedFailure -> {DetailedFailureTag, code}
+    (code: Int): MixedFailure ->
+        {DetailedFailureTag, code}
 }.
 
-pub struct ImportedAdapter implements Adapter[ImportedAdapter, Int, ImportedFailure] {}.
+pub struct ImportedAdapter implements Adapter[ImportedAdapter, Int, ImportedFailure] {
+}.
 
 pub constructor ImportedAdapter {
-    (): ImportedAdapter -> ImportedAdapter {}
+    (): ImportedAdapter ->
+        ImportedAdapter {}
 }.
 
-pub (implementation: ImportedAdapter) execute(
-    _state: Int,
-): Result[Transition[Int], ImportedFailure] ->
+pub (implementation: ImportedAdapter) execute(_state: Int): Result[Transition[Int], ImportedFailure] ->
     Err(ImportedFailure.REJECTED).
 
 pub (model: ImportedModel) observe(
@@ -68,9 +91,11 @@ pub (model: ImportedModel) observe(
     if {
         input.outcome == 0 -> Err(ConfigMismatch());
         input.outcome == 1 -> Err(DetailedFailure(42));
-        _ -> Ok(AggregateTransition {
-            previous: state,
-            current: ImportedState {config: state.config, value: state.value + 1},
-            observation: ImportedObservation {value: input.value},
-        })
+        _ -> Ok(
+            AggregateTransition {
+                previous: state,
+                current: ImportedState {config: state.config, value: state.value + 1},
+                observation: ImportedObservation {value: input.value},
+            },
+        )
     }.

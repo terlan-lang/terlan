@@ -351,7 +351,7 @@ let passed =
         and Evidence.text(reference, "status") == "passed"
         and Evidence.text(reference, "public_contract_digest") == expected
         and source_digest != "";
-(when {
+when {
     Ok(source_files) <- File.read_text_tree_excluding(String.append(directory, "/project/src"), [])
 } else {
     _ -> report.put("status", Json.string("failed"))
@@ -372,7 +372,7 @@ report
     .put("source_digest", Json.string(source_digest))
     .put("source_bytes", Json.int(source_bytes(source_files)))
     .put("samples", rows)
-    .put("diagnostics", diagnostics)))).
+    .put("diagnostics", diagnostics))).
 
 diagnostic_cycle(compiler: String, root: String, directory: String, expected: String): Json ->
     let project = String.append(directory, "/project");

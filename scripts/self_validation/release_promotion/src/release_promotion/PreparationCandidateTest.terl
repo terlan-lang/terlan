@@ -103,7 +103,7 @@ checkpoint(root: String, outcome: String): Bool ->
             },
         ],
     );
-(when {
+when {
     Ok(expected) <-
         ledger
             .get(
@@ -134,7 +134,7 @@ expected_hash == actual_hash
     and if {
     outcome == "pass" -> successful_launch(ledger);
     _ -> true
-})).
+}).
 
 successful_launch(ledger: Json): Bool ->
     when {
@@ -165,7 +165,7 @@ tampered_evidence_is_rejected(root: String): Bool ->
             ["target/quality/preparation/", identity.revision, "/managed-list-profile.native.jsonl"],
         ),
     );
-(when {
+when {
     Ok(original_native) <- File.read_text(native);
     Ok(_changed_native) <- File.write_text(native, "corrupt native inventory\n");
     false <- checkpoint(root, "pass");
@@ -173,7 +173,7 @@ tampered_evidence_is_rejected(root: String): Bool ->
 } else {
     _ -> false
 };
-checkpoint(root, "pass") and count(root, "run\nrun\nrun\nrun\n"))).
+checkpoint(root, "pass") and count(root, "run\nrun\nrun\nrun\n")).
 
 exercise(root: String): Bool ->
     when {

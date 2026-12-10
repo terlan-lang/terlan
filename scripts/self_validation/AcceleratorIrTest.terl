@@ -39,10 +39,10 @@ kernel_inventory_is_valid(ir: Json): Bool ->
     case ir.get("kernels") {
         Ok(kernels) ->
             array_length(kernels) == 1
-                and case kernels.at(0) {
+                and (case kernels.at(0) {
     Ok(kernel) -> kernel_has_provenance(kernel);
     _ -> false
-};
+});
         _ -> false
     }.
 
@@ -54,10 +54,10 @@ rejection_inventory_is_valid(report: Json): Bool ->
 
 kernel_has_provenance(kernel: Json): Bool ->
     string_field(kernel, "core_identity") == "accelerator_report.choose/2"
-        and case kernel.get("source") {
+        and (case kernel.get("source") {
     Ok(source) -> int_field(source, "line") == 2;
     _ -> false
-}.
+}).
 
 rejection_evidence_is_complete(evidence: Json): Bool ->
     let count = array_length(evidence);

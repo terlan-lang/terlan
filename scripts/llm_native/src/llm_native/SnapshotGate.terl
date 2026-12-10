@@ -192,11 +192,11 @@ run_suites(
                                 and File.write_text(output + "/snapshot-" + name + ".stderr", completion.stderr) == Ok(Unit);
                         completion.status == 0
                             and logs
-                            and case load(manifest) {
+                            and (case load(manifest) {
     Ok(report) ->
         Evidence.test_report(report, expected_names(name)) and current_sources(report, root);
     _ -> false
-};
+});
                     _ -> false
                 };
             let _case =
@@ -318,7 +318,7 @@ live_case(host: String, bootstrap: String, root: String, output: String): Bool -
 (let logs =
     File.write_text(output + "/live-peer.stdout", completion.stdout) == Ok(Unit)
         and File.write_text(output + "/live-peer.stderr", completion.stderr) == Ok(Unit);
-(when {
+when {
     Ok(peer) <- load(output + "/live-schema-evidence.json");
     Ok(snapshot_digest) <- Hash.sha256_file(snapshot_path);
     Ok(catalog_digest) <- Hash.sha256_file(catalog_path);
@@ -328,7 +328,7 @@ live_case(host: String, bootstrap: String, root: String, output: String): Bool -
 };
 completion.status == 0
     and logs
-    and admit_peer(peer, snapshot_digest, catalog_digest, fixture_digest)))).
+    and admit_peer(peer, snapshot_digest, catalog_digest, fixture_digest))).
 
 artifact_rows(paths: List[String], prefix: String, mut output: Json): Bool ->
     case paths {

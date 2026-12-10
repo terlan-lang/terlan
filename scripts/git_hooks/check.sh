@@ -5,6 +5,7 @@ hook_directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 changes=$1
 base=$2
 cumulative_changes=${3:-$changes}
+validated_tree=${4:-$base}
 hook_mode=${TERLAN_HOOK_MODE:-fast}
 case "$hook_mode" in fast|full) ;; *) echo "unsupported hook mode: $hook_mode" >&2; exit 2 ;; esac
 hosted_source_preflight=${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0}
@@ -32,6 +33,7 @@ raw_plan="${changes%.txt}.raw-plan"
 preflight_plan="${changes%.txt}.preflight-plan"
 plan="${changes%.txt}.plan"
 specialized_tests="${changes%.txt}.specialized-tests.txt"
+specialized_rust_tests="${changes%.txt}.specialized-rust-tests.txt"
 prechecked_terlan="${changes%.txt}.prechecked-terlan.txt"
 compiler_input_key=$(bash "$hook_directory/compiler_input_key.sh" "$PWD")
 compiler_input_receipt="$CARGO_TARGET_DIR/.terlan-compiler-input"
@@ -166,14 +168,14 @@ run_changed_rust_headroom() {
       "$cache_root/build" \
       "$cache_root/compiler" \
       "$source_identity" \
-      -- file-headroom-changed-check "$base" "$candidate_commit"
+      -- file-headroom-changed-check "$validated_tree" "$candidate_commit"
 }
 
 # CI applies this changed-file contract before any compiler lane. Mirror that
 # ordering locally so a deterministic source-size failure never invalidates a
 # successfully built and tested candidate.
 changed_rust=false
-if awk '/\.rs$/ { found = 1 } END { exit found ? 0 : 1 }' "$changes"; then
+if awk '/\.rs$/ { found = 1 } END { exit found ? 0 : 1 }' "$cumulative_changes"; then
   changed_rust=true
 fi
 headroom_pending=false
@@ -249,7 +251,8 @@ if [[ "$terlc" != "$target_terlc" ]]; then
 fi
 sed -n 's/^preflight://p' "$raw_plan" > "$preflight_plan"
 sed -n 's/^specialized-test://p' "$raw_plan" > "$specialized_tests"
-grep -Ev '^(preflight:|specialized-test:)' "$raw_plan" > "$plan"
+sed -n 's/^specialized-rust-test://p' "$raw_plan" > "$specialized_rust_tests"
+grep -Ev '^(preflight:|specialized-test:|specialized-rust-test:)' "$raw_plan" > "$plan"
 : > "$prechecked_terlan"
 preflight_has() { grep -Fxq "$1" "$preflight_plan"; }
 lane_has() { grep -Fxq "$1" "$plan"; }
@@ -716,6 +719,25 @@ run_compiler_heavy_rust_tests() {
   RUST_TEST_THREADS=$test_threads TERLAN_BUILD_JOBS=$build_threads \
     run_terlan_rust_tests "$@"
 }
+run_specialized_rust_test_owners() {
+  local path name filter previous
+  local filters=()
+  [[ -f "$specialized_rust_tests" ]] || return 0
+  while IFS= read -r path; do
+    [[ -n "$path" ]] || continue
+    name=${path##*/}
+    name=${name%.rs}
+    filter="${name}::"
+    for previous in "${filters[@]}"; do
+      [[ "$previous" == "$filter" ]] && continue 2
+    done
+    filters+=("$filter")
+  done < "$specialized_rust_tests"
+  for filter in "${filters[@]}"; do
+    echo "pre-commit: early changed Rust test owner: $filter"
+    run_compiler_heavy_rust_tests "$filter"
+  done
+}
 run_commands_test_lane() {
   run_compiler_heavy_rust_tests commands::test:: \
     && run_compiler_heavy_rust_tests \
@@ -1173,6 +1195,11 @@ if preflight_has artifact-bootstrap; then
   echo 'pre-commit: early artifact bootstrap ownership'
   bash scripts/build_artifact_bootstrap_test.sh
 fi
+
+# A changed test fixture must fail before its broad owning lane. The shared
+# Cargo harness is content-addressed, so the subsequent workspace superset
+# reuses the executable rather than compiling another copy.
+run_specialized_rust_test_owners
 
 # Focused Terlan and generated-contract checks above are cheaper and produce
 # more actionable diagnostics than broad Cargo suites. The plan's Clippy marker

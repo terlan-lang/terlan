@@ -41,10 +41,10 @@ unique_controls(keys: List[String], entries: List[EnvironmentEntry]): Bool ->
     case keys {
         [] -> true;
         [key | rest] ->
-            count_key(entries, key) == case Environment.get(key) {
+            count_key(entries, key) == (case Environment.get(key) {
     None -> 0;
     Some(_) -> 1
-}
+})
                 and unique_controls(rest, entries)
     }.
 

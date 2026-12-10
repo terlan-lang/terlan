@@ -144,7 +144,7 @@ exercise(root: String): Bool ->
         _ -> false
     };
     (let failed = PreparationOwner.run_locked(root, selected("wrong"));
-(when {
+when {
     false <- failed.valid;
     Ok(retained) <- OwnerStorage.files(root, PreparationOwner.output_paths(selected("pass")));
     true <- OwnerStorage.digest(prior) == OwnerStorage.digest(retained)
@@ -152,14 +152,14 @@ exercise(root: String): Bool ->
     _ -> false
 };
 (let resumed = PreparationOwner.run_locked(root, selected("pass"));
-(when {
+when {
     true <- resumed.valid and not resumed.reused;
     true <- write(root, "target/quality/baseline.tsv", "name\tstatus\ncorrupt\n")
 } else {
     _ -> false
 };
 (let repaired = PreparationOwner.run_locked(root, selected("pass"));
-(when {
+when {
     Ok(final_outputs) <- OwnerStorage.files(root, PreparationOwner.output_paths(selected("pass")));
     Ok("run\nrun\nrun\nrun\n") <- File.read_text(OwnerStorage.child(root, "calls"))
 } else {
@@ -167,7 +167,7 @@ exercise(root: String): Bool ->
 };
 repaired.valid
     and not repaired.reused
-    and OwnerStorage.digest(prior) == OwnerStorage.digest(final_outputs))))))).
+    and OwnerStorage.digest(prior) == OwnerStorage.digest(final_outputs)))).
 
 run(root: String): Bool ->
     when {
@@ -205,7 +205,7 @@ let _printed =
         ),
     );
 valid
-    and case cleaned {
+    and (case cleaned {
     Ok(_removed) -> true;
     _ -> false
-}).
+})).

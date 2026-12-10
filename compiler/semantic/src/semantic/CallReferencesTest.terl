@@ -349,12 +349,12 @@ collect(rows: Json, index: Int, count: Int, mut paths: Set[String]): Result[Set[
             _ -> Err(false)
         };
         (let path = text(site, "path");
-(when {
+when {
     false <- Set.contains(paths, path)
 } else {
     _ -> Err(false)
 };
-(let _added = paths.add(path); collect(rows, index + 1, count, paths))))
+(let _added = paths.add(path); collect(rows, index + 1, count, paths)))
     }.
 
 pages(

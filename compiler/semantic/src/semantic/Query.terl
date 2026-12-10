@@ -92,7 +92,7 @@ payload_budget(request: Request, limits: Json): Result[Int, Failure] ->
             )
     };
     (let _limit = copy.push(page_limit());
-(when {
+when {
     Ok(envelope) <-
         result(
             request,
@@ -114,7 +114,7 @@ if {
             message = "Byte budget is smaller than the required result metadata and continuation envelope.",
         ),
     )
-}))).
+})).
 
 scan(
     selection: Selection,
@@ -258,7 +258,7 @@ pub execute(store: String, request: Request): Result[Json, Failure] ->
             Json.to_string(prepared.limitations),
         ],
     );
-(when {
+when {
     Ok(offset) <- QueryCursor.load(store, request, projection)
 } else {
     Err(reason) -> Err(reason)
@@ -312,7 +312,7 @@ let _invalid =
             );
         _ -> limits
     };
-(when {
+when {
     Ok(maximum_payload) <- payload_budget(request, limits)
 } else {
     Err(reason) -> Err(reason)
@@ -355,7 +355,7 @@ let _invalid =
         page.truncated or invalid_context -> "partial";
         _ -> prepared.status
     };
-(when {
+when {
     Ok(document) <- result(request, page.facts, status, limits, cursor, page.work_used)
 } else {
     Err(reason) -> Err(reason)
@@ -371,7 +371,7 @@ let _invalid =
             ),
         )
 };
-Ok(document))))))))))))))))).
+Ok(document)))))))))))))).
 
 pub run(store: String, value: Json): Result[Json, Failure] ->
     when {

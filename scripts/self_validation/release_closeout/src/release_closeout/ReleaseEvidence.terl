@@ -96,7 +96,7 @@ let malformed_result =
         malformed,
         Support.child(candidate.workspace, "support-malformed.json"),
     );
-(when {
+when {
     Ok(first_source) <- File.read_text(first);
     Ok(second_source) <- File.read_text(second)
 } else {
@@ -193,7 +193,7 @@ if {
     passed and written -> let _printed = println("release support bundle passed");
     true;
     _ -> false
-}))).
+})).
 
 min3(first: Int, second: Int, third: Int): Int ->
     if {

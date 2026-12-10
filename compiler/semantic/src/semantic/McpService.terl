@@ -290,7 +290,7 @@ call(context: Context, id: Json, params: Json): Json ->
         Ok(value) -> value;
         _ -> Json.object()
     };
-(when {
+when {
     Ok(_) <- arguments.keys()
 } else {
     _ -> Protocol.error(id, -32_602, "Tool arguments must be an object.")
@@ -315,7 +315,7 @@ if {
                 }
         };
     Protocol.reply(id, result)
-})).
+}).
 
 cursor(params: Json): Result[String, Failure] ->
     case params.get("cursor") {
@@ -366,7 +366,7 @@ list_resources(context: Context, id: Json, params: Json): Json ->
         offset + 16 < count -> offset + 16;
         _ -> count
     };
-(when {
+when {
     Ok(rows) <- descriptors(context.resources, offset, end, Json.array())
 } else {
     _ -> Protocol.error(id, -32_603, "Cannot read admitted resources.")
@@ -378,7 +378,7 @@ if {
         _ -> Protocol.error(id, -32_603, "Cannot retain resource continuation.")
     };
     _ -> Protocol.reply(id, result)
-}))).
+})).
 
 find_resource(resources: Json, uri: String, index: Int, count: Int): Result[Json, Failure] ->
     when {

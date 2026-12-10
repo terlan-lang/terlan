@@ -79,7 +79,7 @@ prepare(root: String): Bool ->
     };
     (let owner = selected();
 let first = PreparationOwner.run_locked(root, owner);
-(when {
+when {
     true <- first.valid;
     Ok(state) <- OwnerStorage.read_json(OwnerStorage.child(root, PreparationOwner.ledger_path(owner)));
     Ok(snapshot) <- OwnerNative.read_snapshot(OwnerStorage.child(root, PreparationOwner.activity_path(owner)));
@@ -111,7 +111,7 @@ OwnerCommit.prepare_many(
     PreparationOwner.activity_path(owner),
     state,
     snapshot,
-))).
+)).
 
 advance(root: String, phase: String): Bool ->
     let owner = selected();

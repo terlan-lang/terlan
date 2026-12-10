@@ -200,7 +200,7 @@ admitted_execution(root: String): Bool ->
         _ -> false
     };
     (let executed = PreparationOwner.run_admitted(admission);
-(when {
+when {
     true <- executed.valid and not executed.reused;
     true <- calls(root, "run\nrun\n");
     Ok(prior) <- File.read_text(OwnerStorage.child(root, selected.output));
@@ -211,7 +211,7 @@ admitted_execution(root: String): Bool ->
     _ -> false
 };
 (let rejected = PreparationOwner.run_admitted(mutating);
-(when {
+when {
     Ok(retained) <- File.read_text(OwnerStorage.child(root, selected.output))
 } else {
     _ -> false
@@ -219,7 +219,7 @@ admitted_execution(root: String): Bool ->
 not rejected.valid
     and prior == retained
     and calls(root, "run\nrun\nrun\n")
-    and outcome(root, "failed"))))).
+    and outcome(root, "failed"))).
 
 changed(root: String): Bool ->
     let first = PreparationOwner.run_locked(root, owner("pass", 30_000));
@@ -229,7 +229,7 @@ changed(root: String): Bool ->
         _ -> false
     };
     (let second = PreparationOwner.run_locked(root, owner("pass", 30_000));
-(when {
+when {
     Ok(_dependency) <- File.write_text(OwnerStorage.child(root, "dependency.txt"), "new dependency")
 } else {
     _ -> false
@@ -240,7 +240,7 @@ first.valid
     and not second.reused
     and third.valid
     and not third.reused
-    and calls(root, "run\nrun\nrun\n")))).
+    and calls(root, "run\nrun\nrun\n"))).
 
 failure_preserves_output(root: String, mode: String, timeout: Int): Bool ->
     when {
@@ -254,7 +254,7 @@ failure_preserves_output(root: String, mode: String, timeout: Int): Bool ->
     };
     (let failed = PreparationOwner.run_locked(root, owner(mode, timeout));
 let failed_recorded = outcome(root, "failed");
-(when {
+when {
     Ok(prior) <- File.read_text(OwnerStorage.child(root, "target/quality/fixture.json"))
 } else {
     _ -> false
@@ -265,7 +265,7 @@ not failed.valid
     and prior == "prior evidence"
     and resumed.valid
     and not resumed.reused
-    and calls(root, "run\nrun\n")))).
+    and calls(root, "run\nrun\n"))).
 
 interrupted(root: String): Bool ->
     let selected = owner("pass", 30_000);
@@ -390,7 +390,7 @@ optional_mutation(root: String, mode: String): Bool ->
         _ -> false
     };
     (let first = PreparationOwner.run_locked(root, selected);
-(when {
+when {
     true <- first.valid;
     Ok(prior) <- File.read_text(OwnerStorage.child(root, selected.output))
 } else {
@@ -401,7 +401,7 @@ optional_mutation(root: String, mode: String): Bool ->
         root,
         PreparationOwner.with_optional_dependencies(owner(mode, 30_000), ["optional.txt"]),
     );
-(when {
+when {
     false <- changed.valid;
     Ok(preserved) <- File.read_text(OwnerStorage.child(root, selected.output));
     true <- preserved == prior
@@ -415,7 +415,7 @@ resumed.valid
     and warm.valid
     and warm.reused
     and calls(root, "run\nrun\nrun\n")
-    and outcome(root, "pass")))))).
+    and outcome(root, "pass")))).
 
 scenario(mode: String): Bool ->
     when {
@@ -425,7 +425,7 @@ scenario(mode: String): Bool ->
     };
     (let valid =
     prepare(root)
-        and case mode {
+        and (case mode {
     "warm" -> warm(root);
     "checked-reuse" -> checked_reuse(root);
     "admitted-execution" -> admitted_execution(root);
@@ -440,13 +440,13 @@ scenario(mode: String): Bool ->
     "optional-remove" -> optional_mutation(root, mode);
     "timeout" -> failure_preserves_output(root, "timeout", 50);
     other -> failure_preserves_output(root, other, 30_000)
-};
-(when {
+});
+when {
     Ok(_removed) <- Directory.remove_all(root)
 } else {
     _ -> false
 };
-reported(mode, valid))).
+reported(mode, valid)).
 
 native_scenario(mode: String): Bool ->
     when {
@@ -455,12 +455,12 @@ native_scenario(mode: String): Bool ->
         _ -> false
     };
     (let valid = prepare(root) and native_owner_check(root, mode);
-(when {
+when {
     Ok(_removed) <- Directory.remove_all(root)
 } else {
     _ -> false
 };
-reported(String.append("native-", mode), valid))).
+reported(String.append("native-", mode), valid)).
 
 reported(mode: String, valid: Bool): Bool ->
     let _printed =
@@ -536,7 +536,7 @@ native_warm(root: String, selected: Owner, source: String): Bool ->
         _ -> false
     };
     (let warm = PreparationOwner.run_locked(root, selected);
-(when {
+when {
     true <- warm.valid and warm.reused and calls(root, "run\n");
     Ok(retained) <- File.read_text(path);
     true <- retained == before and NativeActivityTest.owned_log(retained, source);
@@ -550,13 +550,13 @@ native_warm(root: String, selected: Owner, source: String): Bool ->
     _ -> false
 };
 (let repaired = PreparationOwner.run_locked(root, selected);
-(when {
+when {
     true <- repaired.valid and not repaired.reused and calls(root, "run\nrun\n");
     Ok(_removed) <- File.delete(path)
 } else {
     _ -> false
 };
-(let missing = PreparationOwner.run_locked(root, selected); missing.valid and not missing.reused and calls(root, "run\nrun\nrun\n")))))).
+(let missing = PreparationOwner.run_locked(root, selected); missing.valid and not missing.reused and calls(root, "run\nrun\nrun\n")))).
 
 @test
 pub native_inventory_is_owned_retained_and_validated_on_reuse(): Bool ->

@@ -64,7 +64,7 @@ create(root: String, path: String, candidate: String, owner: String, source_path
         .put("owner", Json.string(owner))
         .put("source_path", Json.string(source_path))
         .put("prior", Json.string(source));
-(when {
+when {
     Ok(digest) <- OwnerStorage.digest(body)
 } else {
     _ -> false
@@ -76,7 +76,7 @@ OwnerStorage.atomic_json(
         .put("schema", Json.string("terlan.preparation-output-history.v1"))
         .put("body", body)
         .put("body_sha256", Json.string(digest)),
-))).
+)).
 
 /**
  * Existing corrupt history is an error, never authorization to select a new
@@ -100,7 +100,7 @@ pub capture(
     };
     (let directory = String.concat(["target/quality/preparation/", candidate, "/history"]);
 let path = String.concat([directory, "/", owner, ".json"]);
-(when {
+when {
     Ok(_created) <- Directory.create_all(OwnerStorage.child(root, directory))
 } else {
     _ -> Err("cannot reserve prior-output history")
@@ -114,4 +114,4 @@ let path = String.concat([directory, "/", owner, ".json"]);
 if {
     ready and OwnerStorage.discard_pending(root, path) -> Ok(path);
     _ -> Err("prior-output history is invalid or unavailable; evidence preserved")
-}))).
+})).

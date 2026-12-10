@@ -211,7 +211,7 @@ bundle_catalog(artifact: Json, snapshot: String): Result[Json, Failure] ->
             )
     };
     (let rows = Json.array();
-(when {
+when {
     true <- count > 0 and bundle_rows(rows, units, snapshot, 0, count)
 } else {
     _ ->
@@ -276,7 +276,7 @@ Ok(
         .put("span_precision", Json.string("enclosing_syntax_or_file_anchor"))
         .put("entities", rows)
         .put("limitations", limits),
-))))).
+)))).
 
 /**
  * Projects admitted unit or source-set artifacts into one snapshot catalog.

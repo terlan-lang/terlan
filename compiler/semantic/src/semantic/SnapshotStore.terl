@@ -154,7 +154,7 @@ pub load(store: String, id: String): Result[Json, Failure] ->
         _ -> Err(Failure(code = "semantic.snapshot.id", message = "Malformed snapshot identity."))
     };
     (let folder = directory(store, id);
-(when {
+when {
     Ok(marker) <- load_json(String.append(folder, "/published.json"));
     Ok(document) <- load_json(String.append(folder, "/snapshot.json"));
     Ok(exported) <- load_json(String.append(folder, "/compiler.json"));
@@ -183,7 +183,7 @@ if {
             message = "Snapshot files do not match their content identities.",
         ),
     )
-}))).
+})).
 
 /**
  * Returns the compiler artifact only after the complete snapshot validates.

@@ -4,6 +4,7 @@ set -euo pipefail
 trap 'status=$?; line=$LINENO; trap - ERR; echo "Git hook regression failed at line $line (status $status)" >&2; exit "$status"' ERR
 unset TERLAN_HOOK_SHARED_TARGET TERLAN_HOOK_TERLAN_CACHE_DIR
 unset TERLAN_HOOK_VALIDATION_RECEIPT_DIR TERLAN_TEST_FORCE_RERUN
+unset CARGO_TARGET_DIR
 export TERLAN_HOOK_TIMINGS=0
 export TERLAN_HOOK_MODE=full
 driver="$(cd "$(dirname "$0")" && pwd)/git_hooks.sh"
@@ -83,6 +84,8 @@ if grep -Fxq trigger.txt "$1"; then
   ! grep -Fxq bypassed.terl "$1"
   grep -Fxq bypassed.terl "$3"
   grep -Fxq trigger.txt "$3"
+  test -n "$4"
+  test "$(git cat-file -t "$4")" = tree
 fi
 CHECK
   printf 'initial\n' > seed.txt
@@ -751,7 +754,11 @@ grep -Fq 'CheckRustFormatting.terls -- --paths-file "$changes"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq "echo 'pre-commit: early changed Rust file headroom'" \
   "$(dirname "$driver")/git_hooks/check.sh"
-grep -Fq -- '-- file-headroom-changed-check "$base" "$candidate_commit"' \
+grep -Fq -- '-- file-headroom-changed-check "$validated_tree" "$candidate_commit"' \
+  "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq '"$changes" "$base" "$cumulative_changes" "$validated_tree"' \
+  "$driver"
+grep -Fq 'awk '\''/\.rs$/ { found = 1 } END { exit found ? 0 : 1 }'\'' "$cumulative_changes"' \
   "$(dirname "$driver")/git_hooks/check.sh"
 grep -Fq 'run_cached_terlan_script.sh' \
   "$(dirname "$driver")/git_hooks/check.sh"
@@ -892,6 +899,10 @@ grep -Fq 'run: make release-component-feature-check' \
   "$(dirname "$driver")/../.github/workflows/ci.yml"
 grep -Fq 'early affected Rust lane passed' \
   "$(dirname "$driver")/git_hooks/check.sh"
+grep -Fq 'Plan.prefixed_specialized_rust_tests(paths)' \
+  "$(dirname "$driver")/git_hooks/scripts/Plan.terls"
+grep -Fq 'run_specialized_rust_test_owners' \
+  "$(dirname "$driver")/git_hooks/check.sh"
 focused_rust_crate=$(sed -n '/^run_focused_rust_crate()/,/^}/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq 'cargo clippy --locked -p "$package" --all-targets -- -D warnings' \
@@ -941,6 +952,8 @@ deferred_rust_reports_line=$(grep -n -F 'defer full Rust inventories to release 
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 early_affected_rust_line=$(grep -n -F 'early affected Rust lane passed' \
   "$(dirname "$driver")/git_hooks/check.sh" | head -1 | cut -d: -f1)
+specialized_rust_owner_line=$(grep -n -F 'run_specialized_rust_test_owners' \
+  "$(dirname "$driver")/git_hooks/check.sh" | tail -1 | cut -d: -f1)
 early_terlan_format_line=$(grep -n -F 'cumulative Terlan formatting' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 early_grammar_line=$(grep -n -F 'early canonical grammar and summary' \
@@ -949,6 +962,7 @@ compiler_check_line=$(grep -n -F 'prepare exact candidate toolchain' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 test -n "$deferred_rust_reports_line"
 test -n "$early_affected_rust_line"
+test -n "$specialized_rust_owner_line"
 test -n "$early_terlan_format_line"
 test -n "$early_grammar_line"
 test -n "$compiler_check_line"
@@ -956,6 +970,7 @@ test "$early_grammar_line" -lt "$early_terlan_format_line"
 test "$early_terlan_format_line" -lt "$deferred_rust_reports_line"
 test "$deferred_rust_reports_line" -lt "$early_terlan_line"
 test "$early_terlan_line" -lt "$early_affected_rust_line"
+test "$specialized_rust_owner_line" -lt "$early_affected_rust_line"
 
 # Proof semantics depend on the exact staged compiler inputs, not Cargo's
 # optimization profile. Reuse the already validated candidate compiler so the

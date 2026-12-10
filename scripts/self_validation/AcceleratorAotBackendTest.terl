@@ -33,10 +33,10 @@ selection_is_valid(report: Json): Bool ->
             string_field(selection, "implementation") == "llvm-nvptx"
                 and string_field(selection, "license") == "Apache-2.0 WITH LLVM-exception"
                 and is_lowercase_sha256(string_field(selection, "executable_sha256"))
-                and case selection.get("evaluated_alternatives") {
+                and (case selection.get("evaluated_alternatives") {
     Ok(alternatives) -> array_length(alternatives) >= 3;
     _ -> false
-};
+});
         _ -> false
     }.
 
@@ -48,15 +48,15 @@ artifact_is_valid(report: Json): Bool ->
                 and string_field(artifact, "artifact_format") == "ptx"
                 and is_lowercase_sha256(string_field(artifact, "ir_sha256"))
                 and is_lowercase_sha256(string_field(artifact, "artifact_sha256"))
-                and case artifact.get("kernels") {
+                and (case artifact.get("kernels") {
     Ok(kernels) ->
         array_length(kernels) == 1
-            and case kernels.at(0) {
+            and (case kernels.at(0) {
     Ok(kernel) -> kernel_is_valid(kernel);
     _ -> false
-};
+});
     _ -> false
-};
+});
         _ -> false
     }.
 

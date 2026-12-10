@@ -70,17 +70,19 @@ or `native` implementations for behavior that can be written in Terlan.
 
 `Timeout.milliseconds`, `Timeout.forever`, and `Timeout.wakes_after` are
 ordinary Terlan implementations with no native dispatch or compiler intrinsic.
-The private value stores an optional non-negative millisecond count; source
-guards reject negative durations and elapsed times. Deadline checks compare
-counts directly, including at the largest `Int`, without clock reads or sleeps.
+The private value stores an optional non-negative millisecond count. Finite
+construction returns `None` for a negative duration, and a negative elapsed
+count never wakes a timeout. Deadline checks compare counts directly, including
+at the largest `Int`, without clock reads or sleeps.
 This value model does not schedule timers or make the still-unlowered `Tcp`
 and `Port` operations executable. Those operations need separate resource and
 cancellation integration; production HTTP currently uses package-owned native
 transport adapters instead.
 
 Run `terlc test std/vm/TimeoutTest.terl` for the source deadline checks.
-The Rust `timeout_source_test` integration tests additionally reject negative
-inputs and compile an edited local timeout module to verify source authority.
+The Rust `timeout_source_test` integration tests additionally verify explicit
+negative-input behavior and compile an edited local module to prove source
+authority.
 
 Magic lowering is acceptable only for thin wrappers around real VM primitives.
 For example, `Process.receive`, timer creation, link/monitor operations, or

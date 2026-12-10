@@ -85,11 +85,11 @@ suite_cases(
                 );
             let passed =
                 Evidence.text(completion, "status") == "passed"
-                    and case {load(manifest), QueryInventory.tests(inventory, name)} {
+                    and (case {load(manifest), QueryInventory.tests(inventory, name)} {
     {Ok(report), Some(expected)} ->
         Evidence.test_report(report, expected) and Evidence.compiled_sources(report, source);
     _ -> false
-};
+});
             let _suite =
                 completion
                     .put("suite", Json.string(name))
@@ -267,7 +267,7 @@ let configured =
 let completion = capture(host, python, configured, output, label + "-mcp", 300_000);
 let passed =
     Evidence.text(completion, "status") == "passed"
-        and case load(output + "/" + label + "-mcp.json") {
+        and (case load(output + "/" + label + "-mcp.json") {
     Ok(peer) ->
         admit_peer(
             peer,
@@ -279,7 +279,7 @@ let passed =
             large,
         );
     _ -> false
-};
+});
 let _status =
     completion
         .put(
@@ -315,10 +315,10 @@ prerequisite(host: String, root: String, output: String, mut cases: Json): Bool 
         );
     let passed =
         Evidence.text(completion, "status") == "passed"
-            and case load(output + "/prerequisite-snapshots/report.json") {
+            and (case load(output + "/prerequisite-snapshots/report.json") {
     Ok(report) -> Evidence.text(report, "status") == "passed";
     _ -> false
-};
+});
     let _status =
         completion
             .put(

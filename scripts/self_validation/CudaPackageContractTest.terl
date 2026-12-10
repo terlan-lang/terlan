@@ -220,11 +220,11 @@ pub report_holds(report: Json): Bool ->
     } {
         {Some("terlan.cuda-package-execution.v2"), Some(execution), Some(resources)} ->
             json_false_field(resources, "device_pointer_exposed")
-                and case json_string_field(execution, "status") {
+                and (case json_string_field(execution, "status") {
     Some("skip") -> true;
     Some("passed") -> passed_execution_holds(execution);
     _ -> false
-};
+});
         _ -> false
     }.
 
