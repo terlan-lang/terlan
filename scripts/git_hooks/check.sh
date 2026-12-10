@@ -4,6 +4,7 @@ set -euo pipefail
 hook_directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 changes=$1
 base=$2
+cumulative_changes=${3:-$changes}
 hook_mode=${TERLAN_HOOK_MODE:-fast}
 case "$hook_mode" in fast|full) ;; *) echo "unsupported hook mode: $hook_mode" >&2; exit 2 ;; esac
 hosted_source_preflight=${TERLAN_HOSTED_SOURCE_PREFLIGHT:-0}
@@ -279,7 +280,7 @@ if [[ "$hook_mode" == fast ]]; then
       compiler/self_host/*|scripts/git_hooks/scripts/Plan.terls) ;;
       *.terl|*.terli|*.terls) [[ -f "$path" ]] && fast_terlan_paths+=("$path") ;;
     esac
-  done < "$changes"
+  done < "$cumulative_changes"
   fast_rust_format() {
     "$terlc" run scripts/ci/scripts/CheckRustFormatting.terls \
       --out-dir "$fast_cache_dir/rust-format-build" \
@@ -356,7 +357,7 @@ if [[ "$hook_mode" == fast ]]; then
                 git ls-files -s -- "$path"
                 ;;
             esac
-          done < "$changes"
+          done < "$cumulative_changes"
           ;;
         shell)
           while IFS= read -r path; do
@@ -403,8 +404,8 @@ if [[ "$hook_mode" == fast ]]; then
   if preflight_has grammar; then
     start_fast_gate grammar fast_grammar
   fi
-  if preflight_has terlan-format && (( ${#fast_terlan_paths[@]} > 0 )); then
-    echo "pre-commit: changed Terlan syntax (${#fast_terlan_paths[@]} paths, $fast_jobs workers)"
+  if (( ${#fast_terlan_paths[@]} > 0 )); then
+    echo "pre-commit: cumulative Terlan syntax (${#fast_terlan_paths[@]} paths, $fast_jobs workers)"
     start_fast_gate terlan-format fast_terlan_format
   fi
   start_fast_gate shell fast_shell
@@ -472,29 +473,27 @@ if preflight_has grammar; then
     "$terlc" run scripts/ci/scripts/SyncSyntaxContractArtifacts.terls -- --check
 fi
 
-if preflight_has terlan-format; then
-  terlan_paths=()
-  while IFS= read -r path; do
-    case "$path" in
-      compiler/self_host/*)
-        # Self-host development is validated by its explicit parallel targets,
-        # never by production commit or release admission.
-        ;;
-      scripts/git_hooks/scripts/Plan.terls)
-        # This bootstrap planner is executed before this point and deliberately
-        # stays parseable by both the previous and candidate compiler syntax.
-        ;;
-      *.terl|*.terli|*.terls)
-        if [[ -f "$path" ]]; then terlan_paths+=("$path"); fi
-        ;;
-    esac
-  done < "$changes"
-  if (( ${#terlan_paths[@]} > 0 )); then
-    echo 'pre-commit: early Terlan readability canonicalization'
-    "$terlc" lint --only TL0009 --only TL0010 "${terlan_paths[@]}"
-    echo 'pre-commit: early Terlan formatting'
-    "$terlc" fmt --check "${terlan_paths[@]}"
-  fi
+terlan_paths=()
+while IFS= read -r path; do
+  case "$path" in
+    compiler/self_host/*)
+      # Self-host development is validated by its explicit parallel targets,
+      # never by production commit or release admission.
+      ;;
+    scripts/git_hooks/scripts/Plan.terls)
+      # This bootstrap planner is executed before this point and deliberately
+      # stays parseable by both the previous and candidate compiler syntax.
+      ;;
+    *.terl|*.terli|*.terls)
+      if [[ -f "$path" ]]; then terlan_paths+=("$path"); fi
+      ;;
+  esac
+done < "$cumulative_changes"
+if (( ${#terlan_paths[@]} > 0 )); then
+  echo 'pre-commit: cumulative Terlan readability canonicalization'
+  "$terlc" lint --only TL0009 --only TL0010 "${terlan_paths[@]}"
+  echo 'pre-commit: cumulative Terlan formatting'
+  "$terlc" fmt --check "${terlan_paths[@]}"
 fi
 
 if preflight_has rust-lint-allowances; then

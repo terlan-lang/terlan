@@ -66,6 +66,39 @@ printf 'original\n' > marker.txt
 git add .
 git commit --quiet -m Initial
 
+# A bypassed commit cannot advance the validated-tree ref. The next ordinary
+# hook therefore includes its Terlan paths in the cumulative style input.
+git init --quiet --initial-branch=main "$temporary/cumulative"
+(
+  cd "$temporary/cumulative"
+  git config user.name 'Hook regression test'
+  git config user.email 'hooks@example.invalid'
+  git config core.hooksPath /dev/null
+  mkdir -p scripts/git_hooks
+  cp "$version_filter" scripts/git_hooks/
+  cat > scripts/git_hooks/check.sh <<'CHECK'
+set -eu
+if grep -Fxq trigger.txt "$1"; then
+  ! grep -Fxq bypassed.terl "$1"
+  grep -Fxq bypassed.terl "$3"
+  grep -Fxq trigger.txt "$3"
+fi
+CHECK
+  printf 'initial\n' > seed.txt
+  git add .
+  git commit --quiet -m Initial
+  printf 'validated\n' > seed.txt
+  git add seed.txt
+  bash "$driver" check > "$temporary/cumulative-first.log" 2>&1
+  git commit --quiet -m Validated
+  printf 'module bypassed.\n' > bypassed.terl
+  git add bypassed.terl
+  git commit --quiet -m Bypassed
+  printf 'trigger\n' > trigger.txt
+  git add trigger.txt
+  bash "$driver" check > "$temporary/cumulative-second.log" 2>&1
+)
+
 # Partially staged files: validate the good index, preserve the bad working copy.
 printf 'good\n' > tracked.txt
 git add tracked.txt
@@ -878,7 +911,7 @@ deferred_rust_reports_line=$(grep -n -F 'defer full Rust inventories to release 
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 early_affected_rust_line=$(grep -n -F 'early affected Rust lane passed' \
   "$(dirname "$driver")/git_hooks/check.sh" | head -1 | cut -d: -f1)
-early_terlan_format_line=$(grep -n -F 'early Terlan formatting' \
+early_terlan_format_line=$(grep -n -F 'cumulative Terlan formatting' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
 early_grammar_line=$(grep -n -F 'early canonical grammar and summary' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
