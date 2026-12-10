@@ -227,6 +227,22 @@ fn package_helper_decodes_typed_result_envelopes() {
                         if field == "value" && values.len() == 2
                 )
     ));
+
+    assert!(matches!(
+        decode_payload(&["result_ok_int_rows", "1,-2;3,4"])
+            .expect("typed Int rows"),
+        ReplValue::Record { ref name, ref fields }
+            if name == "Ok"
+                && matches!(
+                    fields.as_slice(),
+                    [(field, ReplValue::List(rows))]
+                        if field == "value"
+                            && rows == &vec![
+                                ReplValue::List(vec![ReplValue::Int(1), ReplValue::Int(-2)]),
+                                ReplValue::List(vec![ReplValue::Int(3), ReplValue::Int(4)]),
+                            ]
+                )
+    ));
 }
 
 #[test]
@@ -288,6 +304,7 @@ fn package_helper_rejects_malformed_generated_primitive_replies() {
         ["result_ok_ints", "not-an-int"],
         ["result_ok_floats", "not-a-float"],
         ["result_ok_bools", "not-a-bool"],
+        ["result_ok_int_rows", "1,not-an-int"],
     ] {
         let error = decode_payload(&payload).expect_err("malformed helper payload must fail");
         assert!(error.contains("error[native_helper_protocol]"), "{error}");
@@ -308,6 +325,7 @@ fn package_helper_preserves_empty_generated_lists() {
         "result_ok_floats",
         "result_ok_bools",
         "result_ok_strings",
+        "result_ok_int_rows",
     ] {
         assert!(matches!(
             decode_payload(&[kind]).expect("empty typed result list"),
