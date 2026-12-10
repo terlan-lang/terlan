@@ -12,8 +12,8 @@
  */
 module std.js.Dom.BiquadFilterNodeTest.
 
-import type std.js.Dom.{AudioParam, BiquadFilterNode}.
-import type std.js.{ArrayBuffer, Float32Array}.
+import std.js.Dom.{AudioParam, BiquadFilterNode}.
+import std.js.{ArrayBuffer, Float32Array}.
 
 pub q_typechecks(receiver: BiquadFilterNode): AudioParam ->
     receiver.q().

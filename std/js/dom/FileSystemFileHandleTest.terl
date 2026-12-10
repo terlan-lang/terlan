@@ -12,8 +12,8 @@
  */
 module std.js.Dom.FileSystemFileHandleTest.
 
-import type std.js.Dom.FileSystemFileHandle.
-import type std.js.{Promise}.
+import std.js.Dom.FileSystemFileHandle.
+import std.js.{Promise}.
 
 pub create_writable_typechecks(
     receiver: FileSystemFileHandle,

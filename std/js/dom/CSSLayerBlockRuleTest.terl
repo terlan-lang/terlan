@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSLayerBlockRuleTest.
 
-import type std.js.Dom.CSSLayerBlockRule.
+import std.js.Dom.CSSLayerBlockRule.
 
 pub name_typechecks(receiver: CSSLayerBlockRule): std.js.String.JsString ->
     receiver.name().

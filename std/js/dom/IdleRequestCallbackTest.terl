@@ -12,4 +12,4 @@
  */
 module std.js.Dom.IdleRequestCallbackTest.
 
-import type std.js.Dom.IdleRequestCallback.
+import std.js.Dom.IdleRequestCallback.

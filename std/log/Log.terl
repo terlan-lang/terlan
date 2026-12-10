@@ -9,8 +9,7 @@
 module std.log.Log.
 
 import std.io.Console.
-
-import type std.log.Field.
+import std.log.Field.
 
 /**
  * Writes a debug-level log message.

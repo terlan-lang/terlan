@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WebAssembly.ModuleExportDescriptorTest.
 
-import type std.js.Dom.WebAssembly.ModuleExportDescriptor.
+import std.js.Dom.WebAssembly.ModuleExportDescriptor.
 
 pub name_typechecks(receiver: ModuleExportDescriptor): std.js.String.JsString ->
     receiver.name().

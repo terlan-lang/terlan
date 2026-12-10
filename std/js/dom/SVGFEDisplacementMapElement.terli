@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFEDisplacementMapElement.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedString}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedString}.
+import std.js.String.{JsString}.
 
 /**
  * The **`SVGFEDisplacementMapElement`** interface corresponds to the feDisplacementMap element.

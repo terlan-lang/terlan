@@ -7,9 +7,8 @@
  */
 module std.range.Range.
 
+import std.collections.{Iterator, List}.
 import std.core.Result.{Err, Ok, Result}.
-
-import type std.collections.{Iterator, List}.
 
 /**
  * Range represents a finite integer range.

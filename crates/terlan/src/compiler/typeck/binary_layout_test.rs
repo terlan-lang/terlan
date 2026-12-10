@@ -44,7 +44,7 @@ pub invalid(): Dynamic -> decode_exact(make_uint(8), BitString.from_uint_be(1, 8
 #[test]
 fn integer_separators_preserve_binary_layout_widths() {
     for width in ["1_024", "0x4_00", "0b100_0000_0000", "0o2_000"] {
-        let source = format!("module grouped_width.Main.\nimport type std.vm.Bytes.Bytes.\npub packet(prefix: Bytes): Dynamic -> Binary[big] {{prefix: Bytes[{width}]}}.\n");
+        let source = format!("module grouped_width.Main.\nimport std.vm.Bytes.Bytes.\npub packet(prefix: Bytes): Dynamic -> Binary[big] {{prefix: Bytes[{width}]}}.\n");
         let diagnostics = check_syntax_output_with_std_interfaces(&source, "std/vm/Bytes.terl");
         assert!(diagnostics.is_empty(), "{width}: {diagnostics:?}");
         assert_eq!(
@@ -76,7 +76,7 @@ fn syntax_output_accepts_exact_bytes_binary_layout_constructor() {
         "\
 module binary_layout_bytes_constructor_typecheck.\n\
 \n\
-import type std.vm.Bytes.Bytes.\n\
+import std.vm.Bytes.Bytes.\n\
 \n\
 pub packet(prefix: Bytes): Dynamic ->\n\
     Binary[big] { prefix: Bytes[2] }.\n\
@@ -109,7 +109,7 @@ fn syntax_output_accepts_terminal_rest_binary_layout_constructor() {
         "\
 module binary_layout_rest_constructor_typecheck.\n\
 \n\
-import type std.vm.Bytes.Bytes.\n\
+import std.vm.Bytes.Bytes.\n\
 \n\
 pub packet(body: Bytes): Dynamic ->\n\
     Binary[big] { body: Rest }.\n\
@@ -204,7 +204,7 @@ fn syntax_output_rejects_oversized_binary_layout_byte_width() {
         "\
 module binary_layout_constructor_byte_width.\n\
 \n\
-import type std.vm.Bytes.Bytes.\n\
+import std.vm.Bytes.Bytes.\n\
 \n\
 pub packet(value: Bytes): Dynamic ->\n\
     Binary[big] { value: Bytes[1152921504606846976] }.\n\
@@ -346,7 +346,7 @@ fn syntax_output_lowering_to_core_builds_exact_bytes_binary_layout() {
         "\
 module core_binary_bytes_layout.\n\
 \n\
-import type std.vm.Bytes.Bytes.\n\
+import std.vm.Bytes.Bytes.\n\
 \n\
 pub packet(prefix: Bytes, marker: Int): Dynamic ->\n\
     Binary[big] { prefix: Bytes[2], marker: UInt[8] }.\n",
@@ -436,7 +436,7 @@ fn syntax_output_lowering_to_core_builds_terminal_rest_binary_layout() {
         "\
 module core_binary_rest_layout.\n\
 \n\
-import type std.vm.Bytes.Bytes.\n\
+import std.vm.Bytes.Bytes.\n\
 \n\
 pub packet(marker: Int, body: Bytes): Dynamic ->\n\
     Binary[big] { marker: UInt[8], body: Rest }.\n",

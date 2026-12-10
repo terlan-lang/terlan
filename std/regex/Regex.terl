@@ -8,8 +8,8 @@
  */
 module std.regex.Regex.
 
-import type std.collections.List.
-import type std.core.{Error, Option, Result}.
+import std.collections.List.
+import std.core.{Error, Option, Result}.
 
 /**
  * Regex represents a compiled regular expression.

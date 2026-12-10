@@ -27,9 +27,8 @@
  */
 module std.css.properties.FlexWrap.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Balance, Nowrap, Wrap, WrapReverse}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     flex_wrap: Nowrap | Wrap | WrapReverse | Balance | Inherit | Initial | Unset | Revert | RevertLayer,

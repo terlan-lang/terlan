@@ -12,7 +12,7 @@
  */
 module std.js.Dom.NavigatorPluginsTest.
 
-import type std.js.Dom.NavigatorPlugins.
+import std.js.Dom.NavigatorPlugins.
 
 pub mime_types_typechecks(receiver: NavigatorPlugins): std.js.Dom.MimeTypeArray ->
     receiver.mime_types().

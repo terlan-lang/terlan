@@ -1,9 +1,7 @@
 module std.http.LiveChannelTest.
 
-import std.http.{Response, Router, Sse, WebSocket}.
-
-import type std.http.Router.MiddlewareResult.
-import type std.http.{Request, Response, Router}.
+import std.http.Router.MiddlewareResult.
+import std.http.{Request, Response, Router, Sse, WebSocket}.
 
 pub home(_request: Request): Response ->
     Response.html("<main>live</main>").

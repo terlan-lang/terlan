@@ -27,9 +27,8 @@
  */
 module std.css.properties.GridAutoFlow.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Column, Dense, Row}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     grid_auto_flow: Row | Column | Dense | Inherit | Initial | Unset | Revert | RevertLayer,

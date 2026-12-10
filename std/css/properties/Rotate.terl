@@ -22,9 +22,8 @@
  */
 module std.css.properties.Rotate.
 
+import std.css.Values.{Angle, Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.None.
-
-import type std.css.Values.{Angle, Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     rotate: None | Angle | Inherit | Initial | Unset | Revert | RevertLayer,

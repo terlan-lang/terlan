@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SubtleCrypto.
 
-import type std.core.{Option}.
-import type std.js.Dom.{AesCbcParams, AesCtrParams, AesGcmParams, AlgorithmIdentifier, BufferSource, CryptoKey, EcdsaParams, RsaOaepParams, RsaPssParams}.
-import type std.js.{ArrayBuffer, Promise}.
+import std.core.{Option}.
+import std.js.Dom.{AesCbcParams, AesCtrParams, AesGcmParams, AlgorithmIdentifier, BufferSource, CryptoKey, EcdsaParams, RsaOaepParams, RsaPssParams}.
+import std.js.{ArrayBuffer, Promise}.
 
 /**
  * The **`SubtleCrypto`** interface of the Web Crypto API provides a number of low-level cryptographic functions.

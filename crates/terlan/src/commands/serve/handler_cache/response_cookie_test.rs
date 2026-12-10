@@ -126,7 +126,7 @@ import std.http.Response.
 import std.http.Cookies.
 import std.core.Option.{with_default}.
 import std.core.Unit.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub handle(request: Request): Response ->
     let jar = request.cookies();
     let snapshot = jar;
@@ -270,7 +270,7 @@ fn source_cookie_composition_suspends_for_package_codecs_and_resumes_in_order() 
         "app_Cookie",
         r#"module app.Cookie.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub handle(name: String): Response ->
     let response = Response.text("cookies", 210);
     response.cookie(name, "one");

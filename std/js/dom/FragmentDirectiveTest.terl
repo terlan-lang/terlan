@@ -12,4 +12,4 @@
  */
 module std.js.Dom.FragmentDirectiveTest.
 
-import type std.js.Dom.FragmentDirective.
+import std.js.Dom.FragmentDirective.

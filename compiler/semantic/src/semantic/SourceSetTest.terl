@@ -8,14 +8,11 @@ import semantic.SourceSet.{Input}.
 import semantic.{Catalog, SnapshotStore, SourceSet}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.Unit.
+import std.core.{Result, Unit}.
 import std.data.Json.
 import std.io.Console.{eprintln}.
 import std.io.{Directory, File}.
 import std.system.Environment.
-
-import type std.core.Result.
-import type std.data.Json.
 
 compiler(): String ->
     case Environment.get("TERLAN_SEMANTIC_TEST_COMPILER") {
@@ -46,7 +43,7 @@ library(scalar: String): Input ->
 client(version: Int): Input ->
     Input(
         path = "main.terl",
-        contents = "module main.\nimport type library.{Item}.\npub echo(input: Item): Item -> input.\n",
+        contents = "module main.\nimport library.{Item}.\npub echo(input: Item): Item -> input.\n",
         document_version = version,
     ).
 

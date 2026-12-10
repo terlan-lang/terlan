@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MimeType.
 
-import type std.js.String.{JsString}.
+import std.js.String.{JsString}.
 
 /**
  * The **`MimeType`** interface provides contains information about a MIME type associated with a particular plugin.

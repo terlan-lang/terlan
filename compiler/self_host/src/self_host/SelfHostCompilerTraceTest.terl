@@ -1,9 +1,8 @@
 /** Positive, negative, and determinism contracts for compiler tracing. */
 module self_host.SelfHostCompilerTraceTest.
 
-import std.core.String.
-
 import self_host.SelfHostCompilerTrace.
+import std.core.String.
 
 
 @test

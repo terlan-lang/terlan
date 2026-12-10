@@ -7,9 +7,9 @@ import self_host.BackendSyntax.{BackendDeclaration, BackendModule}.
 import self_host.CompilationBundleSyntax.{CompilationBundle}.
 import self_host.ImportReferenceLowering.
 import self_host.ImportReferenceSyntax.{ImportReference}.
-import self_host.ImportResolutionSyntax.{DuplicateImportedSymbol, ImportDiagnostic, ImportedSymbolKindMismatch, InvalidImportReference, MissingImportedModule, MissingImportedSymbol, ResolvedCompilationBundle, ResolvedImport}.
+import self_host.ImportResolutionSyntax.{DuplicateImportedSymbol, ImportDiagnostic, InvalidImportReference, MissingImportedModule, MissingImportedSymbol, ResolvedCompilationBundle, ResolvedImport}.
 import self_host.ModuleInterfaceSyntax.{ExportedSymbol, ModuleInterface}.
-import self_host.Syntax.{ImportDeclaration, OpaqueTypeDeclaration, StructDeclaration, TraitDeclaration, TypeDeclaration}.
+import self_host.Syntax.{ImportDeclaration}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.String.
@@ -73,20 +73,6 @@ contains(values: List[String], name: String): Bool ->
     }.
 
 @pure
-is_type_export(symbol: ExportedSymbol): Bool ->
-    symbol.class == TypeDeclaration
-        or symbol.class == OpaqueTypeDeclaration
-        or symbol.class == StructDeclaration
-        or symbol.class == TraitDeclaration.
-
-@pure
-exports_type(interface: ModuleInterface, name: String): Bool ->
-    case find_symbol(interface#ModuleInterface.symbols, name) {
-        Some(symbol) -> is_type_export(symbol);
-        None -> false
-    }.
-
-@pure
 diagnostic(
     class: self_host.ImportResolutionSyntax.ImportDiagnosticClass,
     owner: String,
@@ -137,21 +123,6 @@ missing_item(
     ).
 
 @pure
-kind_mismatch(
-    owner: String,
-    name: String,
-    message: String,
-    reference: ImportReference,
-    state: ResolutionState,
-): ResolutionState ->
-    ResolutionState(
-        valid = false,
-        imported_names = state.imported_names,
-        imports = state.imports,
-        diagnostics = [diagnostic(ImportedSymbolKindMismatch, owner, name, message, reference) | state.diagnostics],
-    ).
-
-@pure
 resolved_item(
     owner: String,
     module_name: String,
@@ -162,7 +133,7 @@ resolved_item(
     ResolutionState(
         valid = state.valid,
         imported_names = [name | state.imported_names],
-        imports = [ResolvedImport(owner, module_name, name, reference.is_type, reference.span) | state.imports],
+        imports = [ResolvedImport(owner, module_name, name, reference.span) | state.imports],
         diagnostics = state.diagnostics,
     ).
 
@@ -174,16 +145,7 @@ resolve_exported_symbol(
     reference: ImportReference,
     state: ResolutionState,
 ): ResolutionState ->
-    if {
-        reference.is_type and not is_type_export(symbol) -> kind_mismatch(
-            owner,
-            name,
-            String.append("imported symbol is not a type: ", name),
-            reference,
-            state,
-        );
-        _ -> resolved_item(owner, reference.module_name, name, reference, state)
-    }.
+    resolved_item(owner, reference.module_name, name, reference, state).
 
 @pure
 resolve_export(
@@ -266,16 +228,7 @@ resolve_namespace_interface(
     reference: ImportReference,
     state: ResolutionState,
 ): ResolutionState ->
-    if {
-        reference.is_type and not exports_type(interface, name) -> kind_mismatch(
-            owner,
-            name,
-            String.append("imported child module does not export type: ", name),
-            reference,
-            state,
-        );
-        _ -> resolved_item(owner, module_name, name, reference, state)
-    }.
+    resolved_item(owner, module_name, name, reference, state).
 
 @pure
 resolve_namespace_export(
@@ -368,7 +321,7 @@ found_module(
         _ -> ResolutionState(
             valid = state.valid,
             imported_names = state.imported_names,
-            imports = [ResolvedImport(owner, reference.module_name, "", reference.is_type, reference.span) | state.imports],
+            imports = [ResolvedImport(owner, reference.module_name, "", reference.span) | state.imports],
             diagnostics = state.diagnostics,
         )
     }.

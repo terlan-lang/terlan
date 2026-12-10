@@ -7,12 +7,10 @@ module release_promotion.OwnerHistory.
 import release_promotion.{OwnerArtifacts, OwnerStorage}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.data.Json.
 import std.io.File.{NotFound}.
 import std.io.{Directory, File}.
-
-import type std.core.Result.
 
 prior(root: String, path: String): Result[String, String] ->
     case File.size(OwnerStorage.child(root, path)) {

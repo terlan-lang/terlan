@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLVertexArrayObjectTest.
 
-import type std.js.Dom.WebGLVertexArrayObject.
+import std.js.Dom.WebGLVertexArrayObject.

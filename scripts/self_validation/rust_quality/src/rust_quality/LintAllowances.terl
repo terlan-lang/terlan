@@ -4,17 +4,16 @@
  */
 module rust_quality.LintAllowances.
 
+import rust_quality.RustAllowances.Allowance.
+import rust_quality.SourceInventory.{RustSource, SourceDiscovery}.
 import rust_quality.{RustAllowances, SourceInventory}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
-
-import type rust_quality.RustAllowances.Allowance.
-import type rust_quality.SourceInventory.{RustSource, SourceDiscovery}.
 
 struct RegistryRow {
     valid: Bool,

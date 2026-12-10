@@ -12,4 +12,4 @@
  */
 module std.js.Dom.RTCRtpReceiveParametersTest.
 
-import type std.js.Dom.RTCRtpReceiveParameters.
+import std.js.Dom.RTCRtpReceiveParameters.

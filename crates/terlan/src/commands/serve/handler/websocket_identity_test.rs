@@ -20,7 +20,7 @@ fn open_endpoint_with_policy(
     let application = r#"
 module app.Main.
 import std.http.WebSocket.
-import type std.http.WebSocket.Endpoint.
+import std.http.WebSocket.Endpoint.
 import std.core.Unit.
 import std.core.Int.
 import std.vm.Process.

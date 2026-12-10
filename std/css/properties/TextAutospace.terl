@@ -27,9 +27,8 @@
  */
 module std.css.properties.TextAutospace.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, IdeographAlpha, IdeographNumeric, Insert, NoAutospace, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_autospace: Normal | NoAutospace | IdeographAlpha | IdeographNumeric | Insert | Auto | Inherit | Initial | Unset | Revert | RevertLayer,

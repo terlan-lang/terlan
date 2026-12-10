@@ -1,10 +1,8 @@
 /** Positive and negative annotation-schema contracts. */
 module self_host.AnnotationSchemaLoweringTest.
 
+import self_host.{AnnotationSchemaLowering, CanonicalSurface, DeclarationLowering}.
 import std.collections.List.
-import self_host.AnnotationSchemaLowering.
-import self_host.CanonicalSurface.
-import self_host.DeclarationLowering.
 
 @pure
 positive_schema(): Bool ->

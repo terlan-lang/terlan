@@ -9,9 +9,7 @@ import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.data.Json.
-
-import type std.data.Json.
-import type std.data.Json.RequiredFieldRow.
+import std.data.Json.RequiredFieldRow.
 
 pub struct DomainMetric {
     /**

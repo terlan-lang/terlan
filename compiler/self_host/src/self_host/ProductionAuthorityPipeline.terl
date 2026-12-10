@@ -1,8 +1,7 @@
 /** End-to-end artifact aggregation and production-authority publication. */
 module self_host.ProductionAuthorityPipeline.
 
-import self_host.ProductionAuthorityCatalog.
-import self_host.ProductionAuthorityTool.
+import self_host.{ProductionAuthorityCatalog, ProductionAuthorityTool}.
 
 /** Builds canonical evidence before evaluating and publishing authority. */
 pub run(

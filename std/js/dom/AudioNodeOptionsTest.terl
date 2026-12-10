@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AudioNodeOptionsTest.
 
-import type std.js.Dom.AudioNodeOptions.
+import std.js.Dom.AudioNodeOptions.
 
 pub channel_count_typechecks(receiver: AudioNodeOptions): std.core.Option[std.js.Number.JsNumber] ->
     receiver.channel_count().

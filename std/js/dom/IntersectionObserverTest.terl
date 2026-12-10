@@ -12,9 +12,9 @@
  */
 module std.js.Dom.IntersectionObserverTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{Element, IntersectionObserver}.
-import type std.js.{Array}.
+import std.core.{Unit}.
+import std.js.Dom.{Element, IntersectionObserver}.
+import std.js.{Array}.
 
 pub root_typechecks(receiver: IntersectionObserver): std.core.Option[std.js.Dom.Document | Element] ->
     receiver.root().

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ImageBitmapRenderingContextTest.
 
-import type std.js.Dom.ImageBitmapRenderingContext.
+import std.js.Dom.ImageBitmapRenderingContext.
 
 pub canvas_typechecks(
     receiver: ImageBitmapRenderingContext,

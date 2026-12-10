@@ -12,7 +12,7 @@
  */
 module std.js.Dom.FileSystemTest.
 
-import type std.js.Dom.FileSystem.
+import std.js.Dom.FileSystem.
 
 pub name_typechecks(receiver: FileSystem): std.js.String.JsString ->
     receiver.name().

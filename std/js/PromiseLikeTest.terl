@@ -12,4 +12,4 @@
  */
 module std.js.PromiseLikeTest.
 
-import type std.js.PromiseLike.
+import std.js.PromiseLike.

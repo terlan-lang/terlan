@@ -12,8 +12,8 @@
  */
 module std.js.Dom.AnimationPlaybackEventTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.{AnimationPlaybackEvent, CSSNumberish}.
+import std.core.{Option}.
+import std.js.Dom.{AnimationPlaybackEvent, CSSNumberish}.
 
 pub current_time_typechecks(receiver: AnimationPlaybackEvent): Option[CSSNumberish] ->
     receiver.current_time().

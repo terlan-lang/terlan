@@ -6,8 +6,6 @@ module self_host.SelfHostConvergenceEvidence.
 import std.collections.List.
 import std.data.Json.
 
-import type std.data.Json.Json.
-
 pub struct StageEvidence {
     tokens: String,
     syntax: String,

@@ -7,7 +7,6 @@ import self_host.ProjectedBodySyntax.{ProjectedBodies}.
 import self_host.ProjectedParserSyntax.{ProjectedSurfaceModule}.
 import self_host.ProjectedSignatureSyntax.{ProjectedSignatureDocument}.
 import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
-
 import std.collections.List.
 import std.core.String.
 

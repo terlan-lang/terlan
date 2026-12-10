@@ -1,8 +1,7 @@
 /** Declaration-only native body projection contracts. */
 module self_host.ProjectedBodyParserTest.
 
-import self_host.CanonicalLexer.
-import self_host.ProjectedFrontend.
+import self_host.{CanonicalLexer, ProjectedFrontend}.
 import std.core.Option.{None}.
 
 

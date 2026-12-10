@@ -12,4 +12,4 @@
  */
 module std.js.Dom.FileSystemEntryCallbackTest.
 
-import type std.js.Dom.FileSystemEntryCallback.
+import std.js.Dom.FileSystemEntryCallback.

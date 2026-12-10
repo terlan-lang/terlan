@@ -12,9 +12,9 @@
  */
 module std.js.Dom.PluginArray.
 
-import type std.core.{Option}.
-import type std.js.Dom.{Plugin}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.{Plugin}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The `PluginArray` interface is used to store a list of Plugin objects; it's returned by the Navigator.plugins property.

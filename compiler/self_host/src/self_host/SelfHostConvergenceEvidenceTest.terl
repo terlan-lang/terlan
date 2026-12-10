@@ -6,8 +6,7 @@ module self_host.SelfHostConvergenceEvidenceTest.
 import self_host.SelfHostConvergenceEvidence.
 import self_host.SelfHostConvergenceEvidence.{StageEvidence}.
 import std.core.Result.
-
-import type std.data.Json.{Json}.
+import std.data.Json.
 
 @pure
 stage(value: String): StageEvidence ->

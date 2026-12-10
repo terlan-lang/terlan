@@ -1,8 +1,8 @@
 /** Canonical lexical evidence contracts anchored to the Rust boundary fixture. */
 module self_host.TokenEvidenceTest.
 
-import std.core.String.
 import self_host.TokenEvidence.
+import std.core.String.
 
 @pure
 module_boundary_fixture(): Bool ->

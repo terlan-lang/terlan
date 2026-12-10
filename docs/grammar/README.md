@@ -464,7 +464,7 @@ Receiver calls need no separate function import, and static calls use the local
 type name. Constructors remain explicit value imports:
 
 ```terlan
-import type std.core.Option.
+import std.core.Option.
 import std.core.Option.{Some}.
 
 pub present(): Option[Int] -> Some(7).

@@ -32,7 +32,7 @@ fn build_command_rejects_erlang_target_for_std_vm_runtime_fixture() {
 module app.Main.\n\
 \n\
 import std.vm.Task.\n\
-import type std.vm.Task.Task.\n\
+import std.vm.Task.Task.\n\
 \n\
 pub stop(task: Task[Int]): Unit ->\n\
 task.cancel().\n\

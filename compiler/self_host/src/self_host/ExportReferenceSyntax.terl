@@ -2,7 +2,6 @@
 module self_host.ExportReferenceSyntax.
 
 import self_host.Syntax.{SyntaxSpan}.
-
 import std.core.{Int, String}.
 
 

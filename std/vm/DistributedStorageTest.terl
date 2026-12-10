@@ -3,9 +3,8 @@ module std.vm.DistributedStorageTest.
 import std.collections.{Map, Set}.
 import std.test.Test.{assert_equal, assert_true}.
 import std.vm.BitString.{from_uint_be}.
+import std.vm.DistributedStorage.{Adapter, AtomicAppendProof, CompareAndSwapToken, DurableFlushProof, Mode, Outcome, Policy, ResourceHandleValidationProof, SchemaMigrationProof, Snapshot, SnapshotIsolationProof, TransactionalBatchProof}.
 import std.vm.{DistributedState, DistributedStorage}.
-
-import type std.vm.DistributedStorage.{Adapter, AtomicAppendProof, CompareAndSwapToken, DurableFlushProof, Mode, Outcome, Policy, ResourceHandleValidationProof, SchemaMigrationProof, Snapshot, SnapshotIsolationProof, TransactionalBatchProof}.
 
 @test
 pub encoded_checkpoint_restores_typed_state_and_isolates_later_writes(): Bool ->

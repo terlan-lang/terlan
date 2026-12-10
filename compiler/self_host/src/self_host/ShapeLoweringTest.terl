@@ -2,11 +2,8 @@
 module self_host.ShapeLoweringTest.
 
 import self_host.PatternSyntax.{MapPattern}.
-
+import self_host.{DeclarationLowering, Parser, ShapeLowering}.
 import std.collections.List.
-import self_host.DeclarationLowering.
-import self_host.Parser.
-import self_host.ShapeLowering.
 
 @pure
 positive_shape(): Bool ->

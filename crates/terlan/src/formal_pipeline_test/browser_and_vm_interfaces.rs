@@ -17,7 +17,7 @@ fn compile_syntax_module_with_browser_profile_resolves_generated_dom_summary() {
     let source = "\
 module js_dom_summary_accept.
 
-import type std.js.Dom.Document.Document.
+import std.js.Dom.Document.Document.
 
 pub accepts(value: Document): Document ->
   value.
@@ -54,7 +54,7 @@ fn adversarial_compile_with_shared_js_profile_rejects_generated_dom_summary() {
     let source = "\
 module js_dom_summary_reject_shared.
 
-import type std.js.Dom.Document.Document.
+import std.js.Dom.Document.Document.
 
 pub accepts(value: Document): Document ->
   value.

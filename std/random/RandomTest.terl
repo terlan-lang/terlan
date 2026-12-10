@@ -1,12 +1,10 @@
 module std.random.RandomTest.
 
-import std.core.Result.{Err, Ok}.
+import std.collections.List.
+import std.core.Result.{Err, Ok, Result}.
 import std.random.Random.
+import std.random.Random.{Generator, RandomError}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.collections.List.
-import type std.core.Result.
-import type std.random.Random.{Generator, RandomError}.
 
 pub accepts_generator(value: Generator): Generator ->
     value.

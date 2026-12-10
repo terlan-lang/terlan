@@ -6,11 +6,9 @@ module compilation_benchmark.CacheControl.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.io.Directory.{entries}.
 import std.io.File.{delete, exists}.
-
-import type std.core.Option.
 
 pub prepare(cache: String, retain: Bool): Option[Int] ->
     let directory = String.append(cache, "/native-aot");

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.MediaMetadataTest.
 
-import type std.js.Dom.MediaMetadata.
-import type std.js.String.{JsString}.
+import std.js.Dom.MediaMetadata.
+import std.js.String.{JsString}.
 
 pub album_typechecks(receiver: MediaMetadata): JsString ->
     receiver.album().

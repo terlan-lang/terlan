@@ -24,9 +24,8 @@
  */
 module std.css.properties.CaretColor.
 
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 import std.css.keywords.Auto.
-
-import type std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub struct Property {
     caret_color: Auto | Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer,

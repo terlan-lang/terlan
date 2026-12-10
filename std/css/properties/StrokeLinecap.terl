@@ -31,9 +31,8 @@
  */
 module std.css.properties.StrokeLinecap.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Butt, Round, Square}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     stroke_linecap: Butt | Round | Square | Inherit | Initial | Unset | Revert | RevertLayer,

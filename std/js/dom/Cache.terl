@@ -12,9 +12,9 @@
  */
 module std.js.Dom.Cache.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{CacheQueryOptions, RequestInfo, Response, URL}.
-import type std.js.{Array, Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{CacheQueryOptions, RequestInfo, Response, URL}.
+import std.js.{Array, Promise}.
 
 /**
  * The **`Cache`** interface provides a persistent storage mechanism for Request / Response object pairs that are cached in long lived memory.

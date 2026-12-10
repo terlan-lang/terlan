@@ -12,9 +12,9 @@
  */
 module std.js.Dom.AudioWorkletNodeOptionsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.AudioWorkletNodeOptions.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.AudioWorkletNodeOptions.
+import std.js.Number.{JsNumber}.
 
 pub number_of_inputs_typechecks(receiver: AudioWorkletNodeOptions): Option[JsNumber] ->
     receiver.number_of_inputs().

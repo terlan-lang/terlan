@@ -837,7 +837,7 @@ fn embedded_std_interfaces_include_js_std_contracts() {
 fn compile_syntax_module_with_js_profile_resolves_js_string_summary() {
     let source = r#"module js_summary_accept.
 
-import type std.js.String.JsString.
+import std.js.String.JsString.
 
 pub accepts(value: String): JsString ->
   value.

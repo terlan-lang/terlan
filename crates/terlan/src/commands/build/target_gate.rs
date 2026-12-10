@@ -15,7 +15,7 @@ use crate::validation::target_profile::{
 /// - `Err(String)` with the first stable target-profile diagnostic.
 ///
 /// Transformation:
-/// - Extracts top-level `module`, executable `import`, and `import type`
+/// - Extracts top-level `module`, ordinary `import`
 ///   declaration paths from raw source text, then delegates std-family support
 ///   decisions to target-profile validation. Type-only imports are included
 ///   because generated platform bindings can still leak target-specific type
@@ -48,8 +48,7 @@ pub(super) fn reject_unsupported_target_std_source(
 ///
 /// Transformation:
 /// - Performs a lightweight line-oriented scan and normalizes trailing
-///   statement dots or selective-import braces. It handles `import type`
-///   explicitly so platform-specific type contracts are checked against the
+///   statement dots or selective-import braces. Platform contracts are checked against the
 ///   selected build target before the formal parser and interface loader run.
 fn source_declared_or_imported_modules(source: &str) -> Vec<String> {
     source
@@ -57,8 +56,6 @@ fn source_declared_or_imported_modules(source: &str) -> Vec<String> {
         .filter_map(|line| {
             let trimmed = line.trim();
             if let Some(rest) = trimmed.strip_prefix("module ") {
-                source_declaration_path(rest)
-            } else if let Some(rest) = trimmed.strip_prefix("import type ") {
                 source_declaration_path(rest)
             } else if let Some(rest) = trimmed.strip_prefix("import ") {
                 source_declaration_path(rest)

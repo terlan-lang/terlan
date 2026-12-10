@@ -1,17 +1,9 @@
 /** Tests for self-hosted documentation validation policy. */
 module self_host.SelfHostDocumentationValidationTest.
 
+import self_host.SelfHostDocumentationValidation.{allowed_fence_language, callable_arity, fence_events, local_link_targets, validate, validate_fences, validate_local_anchors}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import self_host.SelfHostDocumentationValidation.{
-    allowed_fence_language,
-    callable_arity,
-    fence_events,
-    local_link_targets,
-    validate,
-    validate_fences,
-    validate_local_anchors
-}.
 
 @test
 accepts_documented_fence_languages(): Bool ->

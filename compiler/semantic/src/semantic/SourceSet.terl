@@ -8,13 +8,10 @@ import semantic.{CompilerBridge, Snapshot, SnapshotStore}.
 import std.collections.List.
 import std.core.Ordering.{Gt, Lt}.
 import std.core.Result.{Err, Ok}.
-import std.core.{String, Unit}.
+import std.core.{Result, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
-
-import type std.core.Result.
-import type std.data.Json.
 
 /**
  * Paths are relative to the supplied compiler source root, not host paths.

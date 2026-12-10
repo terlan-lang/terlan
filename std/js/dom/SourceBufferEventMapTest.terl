@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SourceBufferEventMapTest.
 
-import type std.js.Dom.{Event, SourceBufferEventMap}.
+import std.js.Dom.{Event, SourceBufferEventMap}.
 
 pub abort_typechecks(receiver: SourceBufferEventMap): Event ->
     receiver.abort().

@@ -30,8 +30,8 @@
  */
 module std.vm.Cluster.
 
-import type std.collections.List.
-import type std.core.Option.
+import std.collections.List.
+import std.core.Option.
 
 /**
  * Profile represents one VM node identity in a cluster.

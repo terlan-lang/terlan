@@ -23,7 +23,7 @@ import std.core.Float.{from_string as float_from_string}.\n\
 import std.core.Int.{from_string as int_from_string, from_string_base as int_from_string_base, to_string as int_to_string, to_string_base as int_to_string_base}.\n\
 import std.core.Option.{None, Some}.\n\
 \n\
-import type std.core.Option.\n\
+import std.core.Option.\n\
 \n\
 pub values(): List[Int] -> [104, 101, 106, 115, 97, 110].\n\
 pub empty(): List[Int] -> [].\n\

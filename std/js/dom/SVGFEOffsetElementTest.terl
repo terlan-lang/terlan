@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFEOffsetElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGFEOffsetElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGFEOffsetElement}.
+import std.js.String.{JsString}.
 
 pub dx_typechecks(receiver: SVGFEOffsetElement): SVGAnimatedNumber ->
     receiver.dx().

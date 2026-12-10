@@ -1,9 +1,9 @@
 /** Positive and negative bootstrap-workaround classification contracts. */
 module self_host.SelfHostCompatibilityAuthorityTest.
 
-import std.core.Option.{None, Some}.
-import self_host.SelfHostCompatibilityAuthority.{CompatibilitySource}.
 import self_host.SelfHostCompatibilityAuthority.
+import self_host.SelfHostCompatibilityAuthority.{CompatibilitySource}.
+import std.core.Option.{None, Some}.
 
 
 @test

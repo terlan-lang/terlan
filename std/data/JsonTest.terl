@@ -6,14 +6,12 @@
  */
 module std.data.JsonTest.
 
-import std.core.Atom.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.{Atom, Option, Result}.
 import std.data.Json.
+import std.data.Json.{Json, JsonError, NestedStringFieldRow, StringFieldRow}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.core.{Option, Result}.
-import type std.data.Json.{Json, JsonError, NestedStringFieldRow, StringFieldRow}.
 
 /**
  * Accepts one JSON value and returns it unchanged.

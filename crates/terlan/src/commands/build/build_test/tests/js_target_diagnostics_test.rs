@@ -141,10 +141,10 @@ fn build_command_rejects_postgres_std_import_for_js_target() {
 module build_js_reject_postgres_std.
 
 import std.db.Postgres.
-import type std.db.Postgres.Config.
-import type std.db.Postgres.Pool.
-import type std.core.Error.Error.
-import type std.core.Result.Result.
+import std.db.Postgres.Config.
+import std.db.Postgres.Pool.
+import std.core.Error.Error.
+import std.core.Result.Result.
 
 pub connect(config: Config): Result[Pool, Error] ->
     Postgres.connect(config).
@@ -174,7 +174,7 @@ fn build_command_rejects_browser_dom_import_for_shared_js_target() {
         "\
 module build_js_shared_reject_dom_std.
 
-import type std.js.Dom.Document.Document.
+import std.js.Dom.Document.Document.
 
 pub accepts(value: Document): Document ->
     value.

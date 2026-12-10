@@ -12,4 +12,4 @@
  */
 module std.js.Dom.HTMLOrSVGScriptElementTest.
 
-import type std.js.Dom.HTMLOrSVGScriptElement.
+import std.js.Dom.HTMLOrSVGScriptElement.

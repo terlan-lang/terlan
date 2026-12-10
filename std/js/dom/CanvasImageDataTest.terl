@@ -12,9 +12,9 @@
  */
 module std.js.Dom.CanvasImageDataTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{CanvasImageData, ImageData, ImageDataSettings}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{CanvasImageData, ImageData, ImageDataSettings}.
+import std.js.Number.{JsNumber}.
 
 pub create_image_data_typechecks(
     receiver: CanvasImageData,

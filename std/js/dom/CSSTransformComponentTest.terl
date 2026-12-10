@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSTransformComponentTest.
 
-import type std.js.Dom.CSSTransformComponent.
+import std.js.Dom.CSSTransformComponent.
 
 pub is2_d_typechecks(receiver: CSSTransformComponent): Bool ->
     receiver.is2_d().

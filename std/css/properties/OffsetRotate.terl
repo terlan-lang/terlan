@@ -23,9 +23,8 @@
  */
 module std.css.properties.OffsetRotate.
 
+import std.css.Values.{Angle, Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Reverse}.
-
-import type std.css.Values.{Angle, Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     offset_rotate: Auto | Reverse | Angle | Inherit | Initial | Unset | Revert | RevertLayer,

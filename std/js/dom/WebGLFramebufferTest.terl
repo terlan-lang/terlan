@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLFramebufferTest.
 
-import type std.js.Dom.WebGLFramebuffer.
+import std.js.Dom.WebGLFramebuffer.

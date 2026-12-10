@@ -1,8 +1,7 @@
 /** Structured metadata attached to one source declaration. */
 module self_host.DeclarationMetadataSyntax.
 
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
-
+import self_host.DeclarationSyntax.
 import std.collections.List.
 import std.core.String.
 

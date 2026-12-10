@@ -12,10 +12,10 @@
  */
 module std.js.Dom.ServiceWorkerContainer.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorkerRegistration, URL}.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorkerRegistration, URL}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 /**
  * The **`ServiceWorkerContainer`** interface of the Service Worker API provides an object representing the service worker as an overall unit in the network ecosystem, including facilities to register, unregister and update service workers, and access the state of service workers and their registrations.

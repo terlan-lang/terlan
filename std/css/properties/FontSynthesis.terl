@@ -28,9 +28,8 @@
  */
 module std.css.properties.FontSynthesis.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{None, Position, SmallCaps, Style, Weight}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_synthesis: None | Weight | Style | SmallCaps | Position | Inherit | Initial | Unset | Revert | RevertLayer,

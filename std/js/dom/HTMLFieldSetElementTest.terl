@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLFieldSetElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLFieldSetElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLFieldSetElement}.
+import std.js.String.{JsString}.
 
 pub disabled_typechecks(receiver: HTMLFieldSetElement): Bool ->
     receiver.disabled().

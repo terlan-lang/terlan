@@ -2,7 +2,7 @@
 
 #[test]
 fn source_session_lifetime_controls_allocation_and_is_retained_for_rotation() {
-    let request = "module std.http.Request. import std.core.Option.{None}. pub struct Request { value: Int }. pub new(): Request -> Request { value: 0 }. pub (request: Request) cookie(name: String): Option[String] -> None.";
+    let request = "module std.http.Request. import std.core.Option.{None, Option}. pub struct Request { value: Int }. pub new(): Request -> Request { value: 0 }. pub (request: Request) cookie(name: String): Option[String] -> None.";
     for owner in ["std.http.Session", "app.Sessions"] {
         for seconds in [7, 86400] {
             let provider = super::super::source_constructor_test::replace_integer_literal(
@@ -70,7 +70,7 @@ pub check(): Bool ->
 fn session_cookie_selection_normalization_and_pending_identity_follow_source_bodies() {
     let request = r#"
 module std.http.Request.
-import std.core.Option.{None}.
+import std.core.Option.{None, Option}.
 pub struct Request { value: Option[String] }.
 pub new(value: Option[String]): Request -> Request { value: value }.
 pub (request: Request) cookie(name: String): Option[String] ->

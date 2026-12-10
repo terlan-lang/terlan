@@ -8,6 +8,7 @@ import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.SelfHostLintReadability.
 import self_host.SelfHostLintReadability.DestructureBinding.
 import self_host.SelfHostToolingDocument.{ToolingDocument, ToolingToken}.
+import std.core.Option.
 import std.core.Option.{None, Some}.
 
 append[T](left: List[T], right: List[T]): List[T] ->

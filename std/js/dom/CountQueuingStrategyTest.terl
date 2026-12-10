@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CountQueuingStrategyTest.
 
-import type std.js.Dom.CountQueuingStrategy.
+import std.js.Dom.CountQueuingStrategy.
 
 pub high_water_mark_typechecks(receiver: CountQueuingStrategy): std.js.Number.JsNumber ->
     receiver.high_water_mark().

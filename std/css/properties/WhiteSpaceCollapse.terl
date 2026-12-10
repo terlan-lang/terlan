@@ -32,9 +32,8 @@
  */
 module std.css.properties.WhiteSpaceCollapse.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{BreakSpaces, Collapse, Preserve, PreserveBreaks, PreserveSpaces}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     white_space_collapse: Collapse | Preserve | PreserveBreaks | PreserveSpaces | BreakSpaces | Inherit | Initial | Unset | Revert | RevertLayer,

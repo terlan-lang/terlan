@@ -12,9 +12,9 @@
  */
 module std.js.Dom.PaymentDetailsBaseTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.PaymentDetailsBase.
-import type std.js.{Array}.
+import std.core.{Option}.
+import std.js.Dom.PaymentDetailsBase.
+import std.js.{Array}.
 
 pub display_items_typechecks(receiver: PaymentDetailsBase): Option[Array[std.js.Dom.PaymentItem]] ->
     receiver.display_items().

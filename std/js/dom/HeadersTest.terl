@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HeadersTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.Headers.
-import type std.js.String.{JsString}.
+import std.core.{Unit}.
+import std.js.Dom.Headers.
+import std.js.String.{JsString}.
 
 pub append_typechecks(receiver: Headers, name: JsString, value: JsString): Unit ->
     receiver.append(name, value).

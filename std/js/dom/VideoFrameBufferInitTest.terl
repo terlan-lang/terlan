@@ -12,9 +12,9 @@
  */
 module std.js.Dom.VideoFrameBufferInitTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.VideoFrameBufferInit.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.VideoFrameBufferInit.
+import std.js.Number.{JsNumber}.
 
 pub coded_height_typechecks(receiver: VideoFrameBufferInit): JsNumber ->
     receiver.coded_height().

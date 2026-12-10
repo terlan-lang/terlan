@@ -2,9 +2,8 @@ module std.package.RegistryTest.
 
 import std.core.Result.{Err}.
 import std.package.Registry.
+import std.package.Registry.{PublishRequestProjection, RegistryProtocolError}.
 import std.test.Test.{assert_equal}.
-
-import type std.package.Registry.{PublishRequestProjection, RegistryProtocolError}.
 
 pub accepts_projection(value: PublishRequestProjection): PublishRequestProjection ->
     value.

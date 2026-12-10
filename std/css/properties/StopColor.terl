@@ -18,7 +18,7 @@
  */
 module std.css.properties.StopColor.
 
-import type std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
+import std.css.Values.{Color, CurrentColor, Inherit, Initial, Revert, RevertLayer, Transparent, Unset}.
 
 pub struct Property {
     stop_color: Color | Transparent | CurrentColor | Inherit | Initial | Unset | Revert | RevertLayer,

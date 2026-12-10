@@ -33,7 +33,7 @@ fn response_builders_execute_declarations_with_provider_owned_defaults() {
         "app_Builders",
         r#"module app.Builders.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub literal(value: String, status: Int = 219): Response -> Response.text(value, status).
 pub handle(kind: Int, body: String): Response ->
     case kind {
@@ -108,7 +108,7 @@ fn source_security_policy_covers_dynamic_options_and_hsts_boundaries() {
         "app_Policy",
         r#"module app.Policy.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 import std.http.Response.{SecurityHeaders, Deny, SameOrigin, NoReferrer, StrictOriginWhenCrossOrigin}.
 pub handle(content: Bool, alternate: Bool, age: Int, subdomains: Bool): Response ->
     let policy = SecurityHeaders(

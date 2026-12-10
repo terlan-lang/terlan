@@ -220,8 +220,8 @@ fn run_check_single_file_accepts_vm_gen_server_operation_before_runtime_executio
 module vm_gen_server_operation.\n\
 \n\
 import std.vm.GenServer.{start}.\n\
-import type std.vm.GenServer.{GenServerCommand, ServerRef}.\n\
-import type std.vm.Process.Process.\n\
+import std.vm.GenServer.{GenServerCommand, ServerRef}.\n\
+import std.vm.Process.Process.\n\
 \n\
 pub start_server(process: Process[GenServerCommand[Int]]): ServerRef[Int] ->\n\
     start[Int](process, 0).\n",
@@ -272,8 +272,8 @@ fn run_check_single_file_accepts_vm_task_operation_before_runtime_execution() {
 module vm_task_operation.\n\
 \n\
 import std.vm.Task.\n\
-import type std.vm.Process.Process.\n\
-import type std.vm.Task.{Task, TaskCommand}.\n\
+import std.vm.Process.Process.\n\
+import std.vm.Task.{Task, TaskCommand}.\n\
 \n\
 pub start_work(process: Process[TaskCommand[Int]]): Task[Int] ->\n\
     Task.start[Int](process, 0).\n",
@@ -326,7 +326,7 @@ module vm_native_bridge_operation.\n\
 \n\
 import std.vm.NativeBridge.\n\
 import std.vm.NativeBridge.{NativeTransfer}.\n\
-import type std.vm.NativeBridge.NativeBridge.\n\
+import std.vm.NativeBridge.NativeBridge.\n\
 \n\
 pub start_bridge(resource: String): Dynamic ->\n\
     NativeBridge.start(resource).\n",

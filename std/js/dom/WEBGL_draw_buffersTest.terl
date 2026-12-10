@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WEBGL_draw_buffersTest.
 
-import type std.js.Dom.WEBGL_draw_buffers.
+import std.js.Dom.WEBGL_draw_buffers.
 
 pub draw_buffers_webgl_typechecks(
     receiver: WEBGL_draw_buffers,

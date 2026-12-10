@@ -12,4 +12,4 @@
  */
 module std.js.Dom.XMLHttpRequestBodyInitTest.
 
-import type std.js.Dom.XMLHttpRequestBodyInit.
+import std.js.Dom.XMLHttpRequestBodyInit.

@@ -157,7 +157,7 @@ fn lint_accepts_imports_before_declarations() {
 module sample.
 
 import std.io.Console.{println}.
-import type std.collections.List.
+import std.collections.List.
 
 pub main(): Unit ->
     println("hello").

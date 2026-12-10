@@ -12,7 +12,7 @@
  */
 module std.js.Dom.Screen.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The `Screen` interface represents a screen, usually the one on which the current window is being rendered, and is obtained using window.screen.

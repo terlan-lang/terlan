@@ -7,7 +7,7 @@ use tungstenite::{client, Error, Message};
 const SOURCE: &str = r#"module app.Pairing.
 import std.core.Unit.
 import std.http.{Router, WebSocket}.
-import type std.http.Router.Router.
+import std.http.Router.Router.
 pub cancelled(_reason: String): Unit -> Unit.
 pub router(): Router ->
     let prefix = "source:";

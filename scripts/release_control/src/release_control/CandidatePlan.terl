@@ -5,14 +5,11 @@ module release_control.CandidatePlan.
 
 import release_control.Support.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Result, String}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.time.Clock.
-
-import type std.core.Result.
-import type std.data.Json.
 
 input_paths(): List[String] ->
     [

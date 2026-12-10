@@ -61,9 +61,8 @@
  */
 module std.css.properties.BorderBlockStyle.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, None, Outset, Ridge, Solid}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub type Component =
       None

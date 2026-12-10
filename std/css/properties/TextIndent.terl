@@ -17,7 +17,7 @@
  */
 module std.css.properties.TextIndent.
 
-import type std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_indent: Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

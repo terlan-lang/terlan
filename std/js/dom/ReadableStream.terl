@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ReadableStream.
 
-import type std.core.{Option}.
-import type std.js.Dom.{StreamPipeOptions}.
+import std.core.{Option}.
+import std.js.Dom.{StreamPipeOptions}.
 
 /**
  * The `ReadableStream` interface of the Streams API represents a readable stream of byte data.

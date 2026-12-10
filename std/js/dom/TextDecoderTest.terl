@@ -12,7 +12,7 @@
  */
 module std.js.Dom.TextDecoderTest.
 
-import type std.js.Dom.TextDecoder.
+import std.js.Dom.TextDecoder.
 
 pub decode_typechecks(receiver: TextDecoder): std.js.String.JsString ->
     receiver.decode().

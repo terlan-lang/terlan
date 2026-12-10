@@ -12,4 +12,4 @@
  */
 module std.js.WeakKeyTypesTest.
 
-import type std.js.WeakKeyTypes.
+import std.js.WeakKeyTypes.

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.Console.
 
-import type std.core.{Option, Unit}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.String.{JsString}.
 
 /**
  * The **`console`** object provides access to the debugging console (e.g., the Web console in Firefox).

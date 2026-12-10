@@ -4,12 +4,9 @@
 module release_control.Support.
 
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.data.Json.
 import std.system.Process.
-
-import type std.core.Result.
-import type std.data.Json.
 
 /**
  * Runs a child with closed stdin and bounded captured output.

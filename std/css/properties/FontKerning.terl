@@ -24,9 +24,8 @@
  */
 module std.css.properties.FontKerning.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, None, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_kerning: Auto | Normal | None | Inherit | Initial | Unset | Revert | RevertLayer,

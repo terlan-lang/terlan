@@ -2,14 +2,12 @@ module tvm_aot_platform_matrix.ReleasePackageTest.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.data.Json.
 import std.io.Console.{eprintln}.
 import std.io.{Directory, File, Path}.
 import std.system.{Environment, Process}.
 import tvm_aot_platform_matrix.{ReleasePackage, ReleasePayload, ReleasePlatform}.
-
-import type std.core.Option.
 
 @test
 pub release_payload_keeps_api_contracts_and_excludes_disposable_caches(): Bool ->

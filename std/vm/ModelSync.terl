@@ -8,7 +8,7 @@
  */
 module std.vm.ModelSync.
 
-import type std.vm.PersistentActor.{ActorId}.
+import std.vm.PersistentActor.{ActorId}.
 
 /**
  * Key represents one synchronized model row.

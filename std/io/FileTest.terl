@@ -2,14 +2,11 @@ module std.io.FileTest.
 
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
-import std.core.Unit.
+import std.core.{Result, Unit}.
 import std.io.Directory.{create_all, remove_all}.
-import std.io.File.{BytesWritePlan, CopyPlan, InvalidLimit, LimitExceeded, NotFound, TextWritePlan, append_text, copy, copy_many, delete, exists, is_executable, read_bytes, read_bytes_bounded, read_text, read_text_bounded, read_text_directory, read_text_many, read_text_tree_excluding, read_text_tree_matching, set_executable, set_timestamps, size, timestamps, write_bytes, write_bytes_many, write_text, write_text_many}.
+import std.io.File.{BytesWritePlan, CopyPlan, FileError, InvalidLimit, LimitExceeded, NotFound, TextWritePlan, append_text, copy, copy_many, delete, exists, is_executable, read_bytes, read_bytes_bounded, read_text, read_text_bounded, read_text_directory, read_text_many, read_text_tree_excluding, read_text_tree_matching, set_executable, set_timestamps, size, timestamps, write_bytes, write_bytes_many, write_text, write_text_many}.
 import std.test.Test.{assert_equal}.
 import std.vm.Bytes.{from_list, from_utf8}.
-
-import type std.core.Result.
-import type std.io.File.{CopyPlan, FileError}.
 
 @test
 pub text_write_plan_retains_both_string_fields(): Bool ->

@@ -19,7 +19,7 @@ extracts_multiline_selective_imports(): Bool ->
 @test
 extracts_type_and_aliased_module_imports(): Bool ->
     SelfHostPackageDependencies.imports(
-    "module probe.\nimport type std.core.Result.\nimport self_host.Syntax as Syntax.\n",
+    "module probe.\nimport std.core.Result.\nimport self_host.Syntax as Syntax.\n",
 ) == ["std.core.Result", "self_host.Syntax"].
 
 @test
@@ -27,7 +27,7 @@ selects_only_own_and_directly_imported_interfaces(): Bool ->
     let selected =
         SelfHostPackageDependencies.select(
             "probe",
-            "module probe.\nimport self_host.{Foo}.\nimport type std.core.Result.\n",
+            "module probe.\nimport self_host.{Foo}.\nimport std.core.Result.\n",
             [
                 ModuleInterface("v1", "unrelated.Provider", []),
                 ModuleInterface("v1", "probe", []),

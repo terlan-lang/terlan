@@ -12,8 +12,8 @@
  */
 module std.js.Dom.HTMLOrSVGElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.HTMLOrSVGElement.
+import std.core.{Option, Unit}.
+import std.js.Dom.HTMLOrSVGElement.
 
 pub autofocus_typechecks(receiver: HTMLOrSVGElement): Bool ->
     receiver.autofocus().

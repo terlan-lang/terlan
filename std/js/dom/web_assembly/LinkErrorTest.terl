@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebAssembly.LinkErrorTest.
 
-import type std.js.Dom.WebAssembly.LinkError.
+import std.js.Dom.WebAssembly.LinkError.

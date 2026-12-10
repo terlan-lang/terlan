@@ -1,11 +1,11 @@
 /**
- * Self-hosted lowering for module, type, selected, and asset imports.
+ * Self-hosted lowering for module, selected, and asset imports.
  */
 module self_host.ImportLowering.
 
 import self_host.ImportSyntax.{CssImport, FileImport, ImportItemSyntax, ImportKind, ImportSyntax, MarkdownImport, ModuleImport}.
 import self_host.Syntax.{ImportDeclaration}.
-import self_host.{DeclarationSyntax, Delimited}.
+import self_host.{DeclarationSyntax, Delimited, ImportPath}.
 import std.collections.List.
 import std.core.{Bool, Int, String}.
 
@@ -133,18 +133,10 @@ lower_asset(source: DeclarationSyntax, body: String): ImportSyntax ->
         asset_alias(payload, alias_at, valid),
         valid,
         false,
-        false,
         List[ImportItemSyntax](),
         source.span,
         asset_message(valid),
     ).
-
-@pure
-module_body(original: String, is_type: Bool): String ->
-    if {
-        is_type -> drop_prefix(original, 5);
-        _ -> original
-    }.
 
 @pure
 module_alias_at(body: String, selector_at: Int): Int ->
@@ -197,14 +189,13 @@ module_message(valid: Bool): String ->
 
 @pure
 lower_module(source: DeclarationSyntax, original: String): ImportSyntax ->
-    let is_type = String.starts_with(original, "type ");
-    let body = module_body(original, is_type);
+    let body = original;
     let selector_at = Delimited.top_level_text(body, ".{");
     let alias_at = module_alias_at(body, selector_at);
     let module_name = import_module_name(body, selector_at, alias_at);
     let selected_text = module_selected_text(body, selector_at);
     let selected_items = module_selected_items(selected_text, selector_at);
-    let valid = module_name != "" and (selector_at < 0 or String.ends_with(body, "}"));
+    let valid = ImportPath.valid(module_name) and (selector_at < 0 or String.ends_with(body, "}"));
     ImportSyntax(
         valid,
         ModuleImport,
@@ -212,7 +203,6 @@ lower_module(source: DeclarationSyntax, original: String): ImportSyntax ->
         "",
         module_alias(body, alias_at),
         alias_at >= 0,
-        is_type,
         selector_at >= 0,
         selected_items,
         source.span,
@@ -249,7 +239,6 @@ pub lower(source: DeclarationSyntax): ImportSyntax ->
             "",
             "",
             "",
-            false,
             false,
             false,
             List[ImportItemSyntax](),

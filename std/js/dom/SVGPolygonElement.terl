@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGPolygonElement.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 /**
  * The **`SVGPolygonElement`** interface provides access to the properties of polygon elements, as well as methods to manipulate them.

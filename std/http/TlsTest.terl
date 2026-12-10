@@ -1,12 +1,9 @@
 module std.http.TlsTest.
 
-import std.core.Option.{None, Some}.
-import std.http.Tls.{Auto, Internal, LetsEncrypt, Manual, ZeroSsl, auto, internal, manual}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.http.Tls.{Auto, Config, Internal, LetsEncrypt, Manual, Mode, Provider, ZeroSsl, auto, internal, manual}.
 import std.test.Test.{assert}.
-
-import type std.collections.List.
-import type std.core.Option.
-import type std.http.Tls.{Config, Mode, Provider}.
 
 pub accepts_mode(value: Mode): Mode ->
     value.

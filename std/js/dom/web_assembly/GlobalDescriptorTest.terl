@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WebAssembly.GlobalDescriptorTest.
 
-import type std.js.Dom.WebAssembly.GlobalDescriptor.
+import std.js.Dom.WebAssembly.GlobalDescriptor.
 
 pub mutable_typechecks[T](receiver: GlobalDescriptor[T]): std.core.Option[Bool] ->
     receiver.mutable().

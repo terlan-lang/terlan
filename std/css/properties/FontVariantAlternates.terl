@@ -29,9 +29,8 @@
  */
 module std.css.properties.FontVariantAlternates.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{HistoricalForms, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_variant_alternates: Normal | HistoricalForms | Inherit | Initial | Unset | Revert | RevertLayer,

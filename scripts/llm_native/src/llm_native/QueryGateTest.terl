@@ -6,14 +6,11 @@ module llm_native.QueryGateTest.
 import llm_native.{Evidence, QueryGate, QueryInventory}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.Unit.
+import std.core.{Result, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.Environment.
-
-import type std.core.Result.
-import type std.data.Json.
 
 inventory(): Result[Json, Bool] ->
     QueryInventory.load(Environment.current_directory()).

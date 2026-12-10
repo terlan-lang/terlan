@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFESpotLightElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGFESpotLightElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedNumber, SVGFESpotLightElement}.
+import std.js.String.{JsString}.
 
 pub limiting_cone_angle_typechecks(receiver: SVGFESpotLightElement): SVGAnimatedNumber ->
     receiver.limiting_cone_angle().

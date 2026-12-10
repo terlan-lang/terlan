@@ -363,30 +363,30 @@ fn generic_shape(params: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Rejects unknown names and arities in interface and native signatures rather
+/// Rejects unknown names and arities in declared signatures rather
 /// than interpreting a misspelled declared type as an inferred variable.
 pub(super) fn check_interface_annotations(
     module: &SyntaxModuleOutput,
     resolved: &ResolvedModule,
 ) -> Vec<Diagnostic> {
     let is_interface = module.source_kind == crate::terlan_syntax::SyntaxSourceKind::Interface;
-    if !is_interface
-        && !module.declarations.iter().any(|declaration| {
-            crate::compiler::native_bindings::declaration_operation(
-                &module.module_name,
-                declaration,
-            )
-            .is_some()
-        })
-    {
-        return Vec::new();
-    }
     let mut names = collect_syntax_type_names(module);
     names.extend(resolved.imported_types.keys().cloned());
+    names.extend(resolved.imported_traits.keys().cloned());
+    names.extend(
+        module
+            .declarations
+            .iter()
+            .filter_map(|declaration| match &declaration.payload {
+                SyntaxDeclarationPayload::Trait { name, .. } => Some(name.clone()),
+                _ => None,
+            }),
+    );
     names.extend(primitive_type_names());
     names.extend(
         [
             "Binary", "Number", "Atom", "Term", "Dynamic", "Never", "Text", "List", "Array",
+            "Type", "Html", "Ast",
         ]
         .map(str::to_string),
     );
@@ -396,6 +396,8 @@ pub(super) fn check_interface_annotations(
         .collect::<HashMap<_, _>>();
     arities.insert("List".to_string(), 1);
     arities.insert("Array".to_string(), 2);
+    arities.insert("Html".to_string(), 1);
+    arities.insert("Ast".to_string(), 1);
     let own = syntax_module_output_to_interface(module);
     for interface in resolved.interface_map.values().chain(std::iter::once(&own)) {
         for name in &interface.public_types {
@@ -404,6 +406,18 @@ pub(super) fn check_interface_annotations(
                 crate::terlan_hir::public_type_path(&interface.module, name),
             ] {
                 arities.insert(path, interface.type_params.get(name).map_or(0, Vec::len));
+            }
+        }
+    }
+    for (alias, provider) in
+        super::import_maps::collect_syntax_module_aliases(module, &resolved.interface_map)
+    {
+        if let Some(interface) = resolved.interface_map.get(&provider) {
+            for name in &interface.public_types {
+                arities.insert(
+                    format!("{alias}.{name}"),
+                    interface.type_params.get(name).map_or(0, Vec::len),
+                );
             }
         }
     }
@@ -423,21 +437,27 @@ pub(super) fn check_interface_annotations(
             arities.insert(name.clone(), params.len());
         }
     }
+    for declaration in &module.declarations {
+        let declared = match &declaration.payload {
+            SyntaxDeclarationPayload::Type { name, params, .. }
+            | SyntaxDeclarationPayload::Trait { name, params, .. } => Some((name, params)),
+            SyntaxDeclarationPayload::Struct {
+                name,
+                generic_params,
+                ..
+            } => Some((name, generic_params)),
+            _ => None,
+        };
+        if let Some((name, params)) = declared {
+            arities.insert(name.clone(), params.len());
+        }
+    }
     let mut diagnostics = if is_interface {
         check_interface_imports(module, resolved)
     } else {
         Vec::new()
     };
     for declaration in &module.declarations {
-        if !is_interface
-            && crate::compiler::native_bindings::declaration_operation(
-                &module.module_name,
-                declaration,
-            )
-            .is_none()
-        {
-            continue;
-        }
         let mut annotations = Vec::new();
         let mut generics = Vec::new();
         match &declaration.payload {
@@ -459,8 +479,20 @@ pub(super) fn check_interface_annotations(
                 if let SyntaxDeclarationPayload::Method { receiver, .. } = &declaration.payload {
                     annotations.push(&receiver.annotation);
                     if let Some((owner, _)) = split_named_type(&receiver.annotation.text) {
-                        if let Some(params) = own.type_params.get(owner) {
-                            generics.extend(params.iter().cloned());
+                        if names.contains(owner) || arities.contains_key(owner) {
+                            let mut receiver_vars = generics
+                                .iter()
+                                .enumerate()
+                                .map(|(index, name)| (normalize_type_param_name(name), index))
+                                .collect::<HashMap<_, _>>();
+                            let mut next = receiver_vars.len();
+                            let _ = parse_type_expr(
+                                &receiver.annotation.text,
+                                &names,
+                                &mut receiver_vars,
+                                &mut next,
+                            );
+                            generics.extend(receiver_vars.into_keys());
                         }
                     }
                 }
@@ -520,14 +552,51 @@ pub(super) fn check_interface_annotations(
             SyntaxDeclarationPayload::TraitImpl {
                 generic_params,
                 for_type,
+                trait_ref,
                 methods,
                 ..
             } => {
                 generics.extend(generic_params.iter().cloned());
                 annotations.push(for_type);
+                // Implementation heads bind their free type parameters, just as
+                // receiver patterns do. The declared trait and target roots still
+                // resolve through the ordinary type environment.
+                let mut head_vars = HashMap::new();
+                let mut next = 0;
+                for head in [trait_ref, for_type] {
+                    let _ = parse_type_expr(&head.text, &names, &mut head_vars, &mut next);
+                }
+                generics.extend(head_vars.into_keys());
+                let root = split_named_type(&trait_ref.text)
+                    .map_or(trait_ref.text.as_str(), |(name, _)| name);
+                let trait_signature = own.traits.get(root).or_else(|| {
+                    let imported = resolved.imported_traits.get(root)?;
+                    resolved
+                        .interface_map
+                        .get(&imported.source_module)?
+                        .traits
+                        .get(&imported.source_name)
+                });
                 for method in methods {
-                    annotations.extend(method.params.iter().map(|param| &param.annotation));
-                    annotations.push(&method.return_type);
+                    let mut method_generics = generics.clone();
+                    if let Some(signature) = trait_signature.and_then(|trait_| {
+                        find_trait_method(trait_, &method.name, &own, resolved, &mut HashSet::new())
+                    }) {
+                        method_generics.extend(signature.generic_params.iter().cloned());
+                    }
+                    let mut types = method
+                        .params
+                        .iter()
+                        .map(|param| &param.annotation)
+                        .collect::<Vec<_>>();
+                    types.push(&method.return_type);
+                    validate_annotations(
+                        types,
+                        &method_generics,
+                        &names,
+                        &arities,
+                        &mut diagnostics,
+                    );
                 }
             }
             _ => {}
@@ -535,6 +604,45 @@ pub(super) fn check_interface_annotations(
         validate_annotations(annotations, &generics, &names, &arities, &mut diagnostics);
     }
     diagnostics
+}
+
+fn find_trait_method<'a>(
+    signature: &'a crate::terlan_hir::TraitSignature,
+    method: &str,
+    own: &'a ModuleInterface,
+    resolved: &'a ResolvedModule,
+    visited: &mut HashSet<String>,
+) -> Option<&'a crate::terlan_hir::TraitMethodSignature> {
+    if !visited.insert(signature.name.clone()) {
+        return None;
+    }
+    if let Some(method) = signature.methods.get(method) {
+        return Some(method);
+    }
+    for parent in &signature.super_traits {
+        let root = split_named_type(parent).map_or(parent.as_str(), |(name, _)| name);
+        let parent = own
+            .traits
+            .get(root)
+            .or_else(|| {
+                let imported = resolved.imported_traits.get(root)?;
+                resolved
+                    .interface_map
+                    .get(&imported.source_module)?
+                    .traits
+                    .get(&imported.source_name)
+            })
+            .or_else(|| {
+                let (provider, name) = root.rsplit_once('.')?;
+                resolved.interface_map.get(provider)?.traits.get(name)
+            });
+        if let Some(found) =
+            parent.and_then(|parent| find_trait_method(parent, method, own, resolved, visited))
+        {
+            return Some(found);
+        }
+    }
+    None
 }
 
 /// Bodyless declarations still need valid imports. Ordinary function-call
@@ -549,7 +657,6 @@ fn check_interface_imports(
             import_kind: crate::terlan_syntax::SyntaxImportKind::Module,
             module_name,
             items,
-            is_type,
             ..
         } = &declaration.payload
         else {
@@ -565,33 +672,30 @@ fn check_interface_imports(
                         item.name == "*"
                             || interface.public_types.contains(&item.name)
                             || interface.traits.contains_key(&item.name)
-                            || (!is_type
-                                && (interface.constants.contains_key(&item.name)
-                                    || interface
-                                        .const_functions
-                                        .keys()
-                                        .any(|(name, _)| name == &item.name)
-                                    || interface
-                                        .expression_macros
-                                        .keys()
-                                        .any(|(name, _)| name == &item.name)
-                                    || interface.shapes.contains_key(&item.name)
-                                    || interface.constructors.get(&item.name).is_some_and(
-                                        |signatures| {
-                                            signatures.iter().any(|signature| signature.public)
-                                        },
-                                    )
-                                    || interface.function_overloads.iter().any(
-                                        |((name, _), signatures)| {
-                                            name == &item.name
-                                                && signatures
-                                                    .iter()
-                                                    .any(|signature| signature.public)
-                                        },
-                                    )
-                                    || interface.functions.iter().any(|((name, _), signature)| {
-                                        name == &item.name && signature.public
-                                    })))
+                            || (interface.constants.contains_key(&item.name)
+                                || interface
+                                    .const_functions
+                                    .keys()
+                                    .any(|(name, _)| name == &item.name)
+                                || interface
+                                    .expression_macros
+                                    .keys()
+                                    .any(|(name, _)| name == &item.name)
+                                || interface.shapes.contains_key(&item.name)
+                                || interface.constructors.get(&item.name).is_some_and(
+                                    |signatures| {
+                                        signatures.iter().any(|signature| signature.public)
+                                    },
+                                )
+                                || interface.function_overloads.iter().any(
+                                    |((name, _), signatures)| {
+                                        name == &item.name
+                                            && signatures.iter().any(|signature| signature.public)
+                                    },
+                                )
+                                || interface.functions.iter().any(|((name, _), signature)| {
+                                    name == &item.name && signature.public
+                                }))
                     })
                 || (item.name == "*"
                     && resolved
@@ -635,7 +739,7 @@ fn validate_annotations(
         let mut errors = vars
             .keys()
             .filter(|name| !declared.contains(*name))
-            .map(|name| format!("unknown type `{name}` in interface signature"))
+            .map(|name| format!("unknown type `{name}` in signature"))
             .collect::<Vec<_>>();
         if let Some(ty) = parsed {
             check_named_type(&ty, names, arities, &mut errors);
@@ -673,14 +777,14 @@ fn check_named_type(
                     ));
                 }
             } else if let Some(arity) = arities.get(&key) {
-                if args.len() != *arity {
+                if !args.is_empty() && args.len() != *arity {
                     errors.push(format!(
                         "interface type `{key}` expects {arity} argument(s), found {}",
                         args.len()
                     ));
                 }
             } else if !names.contains(&key) {
-                errors.push(format!("unknown type `{key}` in interface signature"));
+                errors.push(format!("unknown type `{key}` in signature"));
             }
             for arg in args {
                 check_named_type(arg, names, arities, errors);

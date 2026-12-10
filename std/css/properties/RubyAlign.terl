@@ -27,9 +27,8 @@
  */
 module std.css.properties.RubyAlign.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Center, SpaceAround, SpaceBetween, Start}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     ruby_align: Start | Center | SpaceBetween | SpaceAround | Inherit | Initial | Unset | Revert | RevertLayer,

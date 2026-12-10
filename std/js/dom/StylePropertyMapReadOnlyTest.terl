@@ -12,8 +12,8 @@
  */
 module std.js.Dom.StylePropertyMapReadOnlyTest.
 
-import type std.js.Dom.{CSSStyleValue, StylePropertyMapReadOnly}.
-import type std.js.String.{JsString}.
+import std.js.Dom.{CSSStyleValue, StylePropertyMapReadOnly}.
+import std.js.String.{JsString}.
 
 pub size_typechecks(receiver: StylePropertyMapReadOnly): std.js.Number.JsNumber ->
     receiver.size().

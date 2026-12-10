@@ -1,10 +1,9 @@
 /** Lowers a projected semantic module to the structural native ABI v3. */
 module self_host.ProjectedSemanticAbi.
 
+import self_host.ProjectedBackendAbi.
 import self_host.ProjectedSemanticAbiSyntax.{ProjectedSemanticAbiModule}.
 import self_host.ProjectedSemanticSyntax.{ProjectedSemanticModule}.
-
-import self_host.ProjectedBackendAbi.
 
 
 @pure

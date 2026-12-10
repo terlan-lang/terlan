@@ -56,9 +56,8 @@
  */
 module std.css.properties.DominantBaseline.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Alphabetic, Auto, Central, Hanging, Ideographic, Mathematical, Middle, TextBottom, TextTop}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     dominant_baseline: Auto | TextBottom | Alphabetic | Ideographic | Middle | Central | Mathematical | Hanging | TextTop | Inherit | Initial | Unset | Revert | RevertLayer,

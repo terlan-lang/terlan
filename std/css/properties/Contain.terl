@@ -43,9 +43,8 @@
  */
 module std.css.properties.Contain.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Content, InlineSize, Layout, None, Paint, Size, Strict, Style}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     contain: None | Strict | Content | Size | InlineSize | Layout | Style | Paint | Inherit | Initial | Unset | Revert | RevertLayer,

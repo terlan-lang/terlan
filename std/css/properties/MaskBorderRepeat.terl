@@ -29,9 +29,8 @@
  */
 module std.css.properties.MaskBorderRepeat.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Repeat, Round, Space, Stretch}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub type Component = Stretch | Repeat | Round | Space.
 

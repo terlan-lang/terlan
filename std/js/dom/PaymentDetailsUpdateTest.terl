@@ -12,8 +12,8 @@
  */
 module std.js.Dom.PaymentDetailsUpdateTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.PaymentDetailsUpdate.
+import std.core.{Option}.
+import std.js.Dom.PaymentDetailsUpdate.
 
 pub error_typechecks(receiver: PaymentDetailsUpdate): Option[std.js.String.JsString] ->
     receiver.error().

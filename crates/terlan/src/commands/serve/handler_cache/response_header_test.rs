@@ -13,7 +13,7 @@ fn compiled_response_headers_use_package_admission_without_name_substitution() {
         "app_Headers",
         r#"module app.Headers.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub handle(name: String, value: String): Response ->
     Response.text("source body", 218)
         .with_header("Set-Cookie", "a=1")

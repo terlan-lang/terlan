@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ConstrainULongTest.
 
-import type std.js.Dom.ConstrainULong.
+import std.js.Dom.ConstrainULong.

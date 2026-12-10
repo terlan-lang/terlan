@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SVGAnimatedRectTest.
 
-import type std.js.Dom.SVGAnimatedRect.
+import std.js.Dom.SVGAnimatedRect.
 
 pub anim_val_typechecks(receiver: SVGAnimatedRect): std.js.Dom.DOMRectReadOnly ->
     receiver.anim_val().

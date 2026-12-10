@@ -8,13 +8,9 @@ import release_promotion.ActivityField.{flag, hex, integer, nullable, put_count}
 import release_promotion.OwnerStorage.
 import std.collections.Map.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.String.{contains}.
 import std.data.Json.
-
-import type std.collections.Map.
-import type std.core.Result.
-import type std.data.Json.
 
 struct Event {
     attempt: String,

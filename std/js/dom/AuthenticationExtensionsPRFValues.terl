@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AuthenticationExtensionsPRFValues.
 
-import type std.js.Dom.{BufferSource}.
+import std.js.Dom.{BufferSource}.
 
 pub opaque type AuthenticationExtensionsPRFValues.
 

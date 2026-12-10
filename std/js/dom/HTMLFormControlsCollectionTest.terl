@@ -12,7 +12,7 @@
  */
 module std.js.Dom.HTMLFormControlsCollectionTest.
 
-import type std.js.Dom.HTMLFormControlsCollection.
+import std.js.Dom.HTMLFormControlsCollection.
 
 pub named_item_typechecks(
     receiver: HTMLFormControlsCollection,

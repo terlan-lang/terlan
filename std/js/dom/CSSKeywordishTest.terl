@@ -12,4 +12,4 @@
  */
 module std.js.Dom.CSSKeywordishTest.
 
-import type std.js.Dom.CSSKeywordish.
+import std.js.Dom.CSSKeywordish.

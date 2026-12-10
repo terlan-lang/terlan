@@ -8,8 +8,6 @@ import std.core.Unit.
 import std.vm.Process.{ActorMessage}.
 import std.vm.{Message, Process}.
 
-import type std.core.Unit.
-
 pub type GenServerCall.
 
 pub type GenServerCast.

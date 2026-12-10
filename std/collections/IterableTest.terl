@@ -1,11 +1,9 @@
 module std.collections.IterableTest.
 
 import std.collections.Iterator.{next}.
-import std.collections.{List, Map, Set}.
+import std.collections.{Iterator, List, Map, Set}.
 import std.core.Option.{None, Some}.
 import std.test.Test.{assert_equal}.
-
-import type std.collections.{Iterator, List, Map, Set}.
 
 sum_values(iterator: Iterator[Int], sum: Int): Int ->
     case next(iterator) {

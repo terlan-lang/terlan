@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CanvasUserInterfaceTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{CanvasUserInterface, Element}.
+import std.core.{Unit}.
+import std.js.Dom.{CanvasUserInterface, Element}.
 
 pub draw_focus_if_needed_typechecks(receiver: CanvasUserInterface, element: Element): Unit ->
     receiver.draw_focus_if_needed(element).

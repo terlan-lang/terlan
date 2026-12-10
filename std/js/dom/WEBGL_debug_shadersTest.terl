@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WEBGL_debug_shadersTest.
 
-import type std.js.Dom.WEBGL_debug_shaders.
+import std.js.Dom.WEBGL_debug_shaders.
 
 pub get_translated_shader_source_typechecks(
     receiver: WEBGL_debug_shaders,

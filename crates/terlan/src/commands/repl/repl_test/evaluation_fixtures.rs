@@ -249,7 +249,7 @@ pub(super) fn repl_seed_target_inference_rejects_js_source_evidence() {
         "\
 module app.Main.
 
-import type std.js.Promise.
+import std.js.Promise.
 
 pub accepts(value: Promise[Int]): Promise[Int] ->
     value.

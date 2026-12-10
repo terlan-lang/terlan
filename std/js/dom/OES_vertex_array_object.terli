@@ -12,8 +12,8 @@
  */
 module std.js.Dom.OES_vertex_array_object.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{GLboolean, WebGLVertexArrayObjectOES}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{GLboolean, WebGLVertexArrayObjectOES}.
 
 /**
  * The **OES_vertex_array_object** extension is part of the WebGL API and provides vertex array objects (VAOs) which encapsulate vertex array states.

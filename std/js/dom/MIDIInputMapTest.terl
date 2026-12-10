@@ -12,4 +12,4 @@
  */
 module std.js.Dom.MIDIInputMapTest.
 
-import type std.js.Dom.MIDIInputMap.
+import std.js.Dom.MIDIInputMap.

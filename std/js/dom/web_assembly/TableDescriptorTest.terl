@@ -12,8 +12,8 @@
  */
 module std.js.Dom.WebAssembly.TableDescriptorTest.
 
-import type std.js.Dom.WebAssembly.TableDescriptor.
-import type std.js.Number.{JsNumber}.
+import std.js.Dom.WebAssembly.TableDescriptor.
+import std.js.Number.{JsNumber}.
 
 pub initial_typechecks(receiver: TableDescriptor): JsNumber ->
     receiver.initial().

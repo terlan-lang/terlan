@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CanvasStateTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.CanvasState.
+import std.core.{Unit}.
+import std.js.Dom.CanvasState.
 
 pub is_context_lost_typechecks(receiver: CanvasState): Bool ->
     receiver.is_context_lost().

@@ -20,9 +20,8 @@
  */
 module std.css.properties.CornerShape.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Bevel, Notch, Round, Scoop, Square, Squircle}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub type Component = Round | Scoop | Bevel | Notch | Square | Squircle.
 

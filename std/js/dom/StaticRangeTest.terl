@@ -12,4 +12,4 @@
  */
 module std.js.Dom.StaticRangeTest.
 
-import type std.js.Dom.StaticRange.
+import std.js.Dom.StaticRange.

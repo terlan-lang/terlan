@@ -12,7 +12,7 @@
  */
 module std.js.ArrayLikeTest.
 
-import type std.js.ArrayLike.
+import std.js.ArrayLike.
 
 pub length_typechecks[T](receiver: ArrayLike[T]): std.js.Number.JsNumber ->
     receiver.length().

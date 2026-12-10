@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLFormElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLFormElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLFormElement}.
+import std.js.String.{JsString}.
 
 pub accept_charset_typechecks(receiver: HTMLFormElement): JsString ->
     receiver.accept_charset().

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebAssembly.ExportValueTest.
 
-import type std.js.Dom.WebAssembly.ExportValue.
+import std.js.Dom.WebAssembly.ExportValue.

@@ -21,13 +21,10 @@
  */
 module std.css.properties.AnimationIterationCount.
 
-import std.core.Float.
 import std.core.Option.{None as Absent, Some}.
-import std.css.Values.{serialize}.
+import std.core.{Float, Option}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
 import std.css.keywords.Infinite.
-
-import type std.core.Option.
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset}.
 
 pub opaque type Checked = SerializedValue.
 

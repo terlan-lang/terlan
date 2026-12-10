@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCStatsTest.
 
-import type std.js.Dom.RTCStats.
+import std.js.Dom.RTCStats.
 
 pub id_typechecks(receiver: RTCStats): std.js.String.JsString ->
     receiver.id().

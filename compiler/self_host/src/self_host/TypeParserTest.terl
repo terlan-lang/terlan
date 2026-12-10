@@ -2,12 +2,10 @@
 module self_host.TypeParserTest.
 
 
-import std.core.Result.{Result}.
-import self_host.TypeSyntax.{AppliedType, ExistentialType, FunctionType, ImplicationType, MapType, UnionType}.
-
-import std.collections.List.
-import std.core.String.
 import self_host.TypeParser.
+import self_host.TypeSyntax.{AppliedType, ExistentialType, FunctionType, ImplicationType, MapType, UnionType}.
+import std.collections.List.
+import std.core.{Result, String}.
 
 @pure
 positive_types(): Bool ->

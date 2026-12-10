@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ImageBitmapSourceTest.
 
-import type std.js.Dom.ImageBitmapSource.
+import std.js.Dom.ImageBitmapSource.

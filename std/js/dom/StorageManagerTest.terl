@@ -12,8 +12,8 @@
  */
 module std.js.Dom.StorageManagerTest.
 
-import type std.js.Dom.StorageManager.
-import type std.js.{Promise}.
+import std.js.Dom.StorageManager.
+import std.js.{Promise}.
 
 pub estimate_typechecks(receiver: StorageManager): Promise[std.js.Dom.StorageEstimate] ->
     receiver.estimate().

@@ -3,7 +3,7 @@
  */
 module std.vm.Debugger.
 
-import type std.core.Unit.
+import std.core.Unit.
 
 /**
  * Stops the current actor at an AOT continuation boundary.

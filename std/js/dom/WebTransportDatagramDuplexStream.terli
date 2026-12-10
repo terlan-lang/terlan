@@ -12,8 +12,8 @@
  */
 module std.js.Dom.WebTransportDatagramDuplexStream.
 
-import type std.core.{Option}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`WebTransportDatagramDuplexStream`** interface of the WebTransport API represents a duplex stream that can be used for unreliable transport of datagrams between client and server.

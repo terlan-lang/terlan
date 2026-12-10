@@ -3,22 +3,18 @@
  */
 module tvm_aot_platform_matrix.ReleaseGeneratedArtifacts.
 
-import std.collections.List.{concat, length}.
+import std.collections.List.{List, concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.
+import std.crypto.Hash.LabeledFilePattern.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
+import std.io.File.TextFile.
 import std.io.{Directory, File}.
 import tvm_aot_platform_matrix.ReleasePayload.{child}.
-
-import type std.collections.List.
-import type std.core.Option.
-import type std.crypto.Hash.LabeledFilePattern.
-import type std.data.Json.
-import type std.io.File.TextFile.
 
 struct Artifact {
     id: String,

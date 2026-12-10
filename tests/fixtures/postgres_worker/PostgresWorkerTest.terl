@@ -3,15 +3,12 @@
  */
 module tests.fixtures.postgres_worker.PostgresWorkerTest.
 
-import std.core.Error.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.{Error, Result}.
 import std.data.Json.
-import std.db.Postgres.{connect, execute, query, query_one, transaction}.
+import std.db.Postgres.{Connection, Pool, connect, execute, query, query_one, transaction}.
 import std.system.Environment.
-
-import type std.core.{Error, Result}.
-import type std.db.Postgres.{Connection, Pool}.
 
 pub type Rollback = Atom["fixture.rollback"].
 

@@ -39,8 +39,8 @@ fn trait_contracts_retain_imported_and_generic_identities() {
     let syntax = parse_module_as_syntax_output(
         r#"
 module contract.Consumer.
-import type dependency.Types.{Payload, State, Value}.
-import type dependency.Capability.{Capability}.
+import dependency.Types.{Payload, State, Value}.
+import dependency.Capability.{Capability}.
 pub const DEFAULT: Value = 0.
 pub type Status: Value = ACTIVE = 1.
 pub identity[State](value: Value)[Capability[State]]: Value -> value.

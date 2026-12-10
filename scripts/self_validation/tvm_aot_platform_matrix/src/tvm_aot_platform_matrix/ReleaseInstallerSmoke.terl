@@ -6,20 +6,15 @@ module tvm_aot_platform_matrix.ReleaseInstallerSmoke.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{String, Unit}.
+import std.core.{Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.File.{CopyPlan}.
 import std.io.{Archive, Directory, File}.
+import std.system.Process.{EnvironmentEntry, Output}.
 import std.system.{Environment, Process}.
 import tvm_aot_platform_matrix.{ReleaseCleanup, ReleasePayload, ReleasePlatform, ReleaseSmoke}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.io.File.CopyPlan.
-import type std.system.Process.{EnvironmentEntry, Output}.
-import type tvm_aot_platform_matrix.ReleasePlatform.
 
 failure(code: String, message: String): Bool ->
     let _printed = eprintln(String.concat(["error[release_installer_smoke.", code, "]: ", message]));

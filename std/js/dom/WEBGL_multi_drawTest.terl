@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WEBGL_multi_drawTest.
 
-import type std.js.Dom.WEBGL_multi_draw.
+import std.js.Dom.WEBGL_multi_draw.

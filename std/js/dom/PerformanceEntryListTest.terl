@@ -12,4 +12,4 @@
  */
 module std.js.Dom.PerformanceEntryListTest.
 
-import type std.js.Dom.PerformanceEntryList.
+import std.js.Dom.PerformanceEntryList.

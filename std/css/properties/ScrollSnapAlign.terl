@@ -30,9 +30,8 @@
  */
 module std.css.properties.ScrollSnapAlign.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Center, End, None, Start}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub type Component = None | Start | End | Center.
 

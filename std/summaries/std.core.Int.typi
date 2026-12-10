@@ -29,7 +29,7 @@ pub (value: Int) abs(): Int.
 /// `Int.MIN` returns `None`; every other value returns its exact magnitude.
 
 @pure
-pub (value: Int) checked_abs(): Option[Int].
+pub (value: Int) checked_abs(): std.core.Option[Int].
 
 /// Adds two integers when the exact result fits in `Int`.
 ///
@@ -37,21 +37,21 @@ pub (value: Int) checked_abs(): Option[Int].
 /// primitive addition operation.
 
 @pure
-pub (left: Int) checked_add(right: Int): Option[Int].
+pub (left: Int) checked_add(right: Int): std.core.Option[Int].
 
 /// Divides two integers when the operation is defined and fits in `Int`.
 ///
 /// Division by zero and `Int.MIN / -1` return `None` instead of trapping.
 
 @pure
-pub (left: Int) checked_div(right: Int): Option[Int].
+pub (left: Int) checked_div(right: Int): std.core.Option[Int].
 
 /// Multiplies two integers when the exact result fits in `Int`.
 ///
 /// Sign-specific division bounds prove the product safe before multiplication.
 
 @pure
-pub (left: Int) checked_mul(right: Int): Option[Int].
+pub (left: Int) checked_mul(right: Int): std.core.Option[Int].
 
 /// Multiplies and then divides with a widened intermediate value.
 ///
@@ -60,7 +60,7 @@ pub (left: Int) checked_mul(right: Int): Option[Int].
 /// in `Int`. Division truncates toward zero.
 
 @pure
-pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): Option[Int].
+pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): std.core.Option[Int].
 
 /// Multiplies and divides through a widened intermediate, rounding to nearest.
 ///
@@ -68,7 +68,7 @@ pub (left: Int) checked_mul_div(multiplier: Int, divisor: Int): Option[Int].
 /// or when the rounded result does not fit in `Int`.
 
 @pure
-pub (left: Int) checked_mul_div_round(multiplier: Int, divisor: Int): Option[Int].
+pub (left: Int) checked_mul_div_round(multiplier: Int, divisor: Int): std.core.Option[Int].
 
 /// Subtracts an integer when the exact result fits in `Int`.
 ///
@@ -76,7 +76,7 @@ pub (left: Int) checked_mul_div_round(multiplier: Int, divisor: Int): Option[Int
 /// primitive subtraction operation.
 
 @pure
-pub (left: Int) checked_sub(right: Int): Option[Int].
+pub (left: Int) checked_sub(right: Int): std.core.Option[Int].
 
 /// Compares two `Int` values using numeric total ordering.
 ///
@@ -134,7 +134,7 @@ pub (left: Int) equal(right: Int): Bool.
 /// ```
 
 @pure
-pub from_string(value: String): Option[Int].
+pub from_string(value: String): std.core.Option[Int].
 
 /// Parses a complete signed integer string using a base from 2 through 36.
 ///
@@ -152,7 +152,7 @@ pub from_string(value: String): Option[Int].
 /// ```
 
 @pure
-pub from_string_base(value: String, base: Int): Option[Int].
+pub from_string_base(value: String, base: Int): std.core.Option[Int].
 
 /// Returns the larger of two `Int` values.
 ///
@@ -223,4 +223,4 @@ pub (value: Int) to_string(): String.
 /// ```
 
 @pure
-pub (value: Int) to_string_base(base: Int): Option[String].
+pub (value: Int) to_string_base(base: Int): std.core.Option[String].

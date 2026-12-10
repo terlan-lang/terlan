@@ -28,9 +28,8 @@
  */
 module std.css.properties.ImageOrientation.
 
+import std.css.Values.{Angle, Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Flip, FromImage, None}.
-
-import type std.css.Values.{Angle, Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     image_orientation: FromImage | None | Flip | Angle | Inherit | Initial | Unset | Revert | RevertLayer,

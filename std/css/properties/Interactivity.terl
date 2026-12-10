@@ -25,9 +25,8 @@
  */
 module std.css.properties.Interactivity.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Inert}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     interactivity: Auto | Inert | Inherit | Initial | Unset | Revert | RevertLayer,

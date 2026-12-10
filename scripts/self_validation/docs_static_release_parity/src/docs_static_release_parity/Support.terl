@@ -3,20 +3,17 @@
  */
 module docs_static_release_parity.Support.
 
-import std.collections.List.{length}.
+import std.collections.List.{List, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.crypto.Hash.
 import std.data.Json.
+import std.data.Json.{Json, NestedStringFieldRow, StringFieldRow}.
 import std.io.File.{exists, read_text, write_text}.
 import std.io.{Directory, Path}.
 import std.regex.Regex.
 import std.system.{Environment, Platform, Process}.
-
-import type std.collections.List.
-import type std.core.Option.
-import type std.data.Json.{Json, NestedStringFieldRow, StringFieldRow}.
 
 pub struct Coverage {
     modules: Int,

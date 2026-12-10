@@ -7,8 +7,8 @@
  */
 module std.vm.Process.
 
-import type std.core.Unit.
-import type std.vm.{Bytes, Message}.
+import std.core.Unit.
+import std.vm.{Bytes, Message}.
 
 /**
  * Process represents a typed runtime process handle.

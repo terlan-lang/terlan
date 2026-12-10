@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AuthenticationExtensionsPRFValuesJSONTest.
 
-import type std.js.Dom.{AuthenticationExtensionsPRFValuesJSON, Base64URLString}.
+import std.js.Dom.{AuthenticationExtensionsPRFValuesJSON, Base64URLString}.
 
 pub first_typechecks(receiver: AuthenticationExtensionsPRFValuesJSON): Base64URLString ->
     receiver.first().

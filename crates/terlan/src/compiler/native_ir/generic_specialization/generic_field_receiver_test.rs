@@ -26,7 +26,7 @@ pub (execution: Execution) latest_sequence(): Int -> execution.sequence.
 "#,
         r#"
 module tf4.State.
-import type tf4.Execution.{Execution}.
+import tf4.Execution.{Execution}.
 pub struct State[StrategyState] {
     strategy_state: StrategyState,
     execution: Execution,
@@ -39,7 +39,7 @@ pub (state: State[StrategyState]) execution_state(): Execution -> state.executio
 "#,
         r#"
 module tf4.Batch.
-import type tf4.State.{State}.
+import tf4.State.{State}.
 pub struct Batch[StrategyState] { state: State[StrategyState] }.
 pub constructor Batch[StrategyState] {
     (state: State[StrategyState]): Batch[StrategyState] -> Batch {state: state}
@@ -77,7 +77,7 @@ pub check(): Bool ->
 "#,
         r#"
 module receiver_result.Contract.
-import type receiver_result.Timestamp.{Timestamp}.
+import receiver_result.Timestamp.{Timestamp}.
 pub trait ObservationContract[ObservationValue] {
     (observation: ObservationValue) observed_at(): Timestamp.
 }.
@@ -93,7 +93,7 @@ pub (timestamp: Timestamp) value(): Int -> timestamp.value.
         r#"
 module receiver_result.Observation.
 import receiver_result.Contract.{ObservationContract}.
-import type receiver_result.Timestamp.{Timestamp}.
+import receiver_result.Timestamp.{Timestamp}.
 pub struct Observation implements ObservationContract[Observation] {
     observed_at: Timestamp,
 }.
@@ -104,7 +104,7 @@ pub (observation: Observation) observed_at(): Timestamp -> observation.observed_
 "#,
         r#"
 module receiver_result.State.
-import type receiver_result.Timestamp.{Timestamp}.
+import receiver_result.Timestamp.{Timestamp}.
 pub struct State[StrategyState, ExecutionState] {
     strategy_state: StrategyState,
     execution_state: ExecutionState,
@@ -137,8 +137,8 @@ fn receiver_process_send_specializes_to_vm_intrinsic() {
         r#"
 module receiver_process_send.Check.
 import std.vm.Process.{send}.
-import type std.vm.Message.{Message}.
-import type std.vm.Process.{Process}.
+import std.vm.Message.{Message}.
+import std.vm.Process.{Process}.
 pub deliver(process: Process[Int], message: Message[Int]): Unit ->
     process.send(message).
 "#,
@@ -148,7 +148,7 @@ pub opaque type Message[T].
 "#,
         r#"
 module std.vm.Process.
-import type std.vm.Message.{Message}.
+import std.vm.Message.{Message}.
 pub opaque type Process[T].
 pub trait ActorMessage[T] {
     (value: T) message(): T.

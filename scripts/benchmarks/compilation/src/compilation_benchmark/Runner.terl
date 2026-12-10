@@ -7,7 +7,7 @@ import compilation_benchmark.{CacheControl, Corpus, Evidence}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.{sha256_file, sha256_tree}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
@@ -15,9 +15,6 @@ import std.io.Directory.{create_all, remove_all}.
 import std.io.File.{exists, read_text, write_text}.
 import std.system.{Environment, Process}.
 import std.time.Clock.{monotonic_time_ns, unix_time_ns}.
-
-import type std.core.Option.
-import type std.data.Json.
 
 struct Session {
     compiler: String,

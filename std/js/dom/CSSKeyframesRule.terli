@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CSSKeyframesRule.
 
-import type std.core.{Unit}.
-import type std.js.String.{JsString}.
+import std.core.{Unit}.
+import std.js.String.{JsString}.
 
 /**
  * The **`CSSKeyframesRule`** interface describes an object representing a complete set of keyframes for a CSS animation.

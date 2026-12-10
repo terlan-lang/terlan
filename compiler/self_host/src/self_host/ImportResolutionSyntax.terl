@@ -1,46 +1,44 @@
-/** Cross-module import resolution result. */
+/**
+ * Cross-module import resolution result.
+ */
 module self_host.ImportResolutionSyntax.
 
 import self_host.CompilationBundleSyntax.{CompilationBundle}.
 import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.Syntax.{SyntaxSpan}.
-
 import std.collections.List.
 import std.core.String.
 
-
 pub type InvalidImportReference.
+
 pub type MissingImportedModule.
+
 pub type MissingImportedSymbol.
+
 pub type DuplicateImportedSymbol.
-pub type ImportedSymbolKindMismatch.
 
 pub type ImportDiagnosticClass =
-    InvalidImportReference
+      InvalidImportReference
     | MissingImportedModule
     | MissingImportedSymbol
-    | DuplicateImportedSymbol
-    | ImportedSymbolKindMismatch.
+    | DuplicateImportedSymbol.
 
 pub struct ResolvedImport {
     owner_module: String,
     source_module: String,
     local_name: String,
-    is_type: Bool,
     span: SyntaxSpan,
 }.
 
 pub constructor ResolvedImport {
-    (owner_module: String, source_module: String, local_name: String, is_type: Bool, span: SyntaxSpan): ResolvedImport ->
+    (owner_module: String, source_module: String, local_name: String, span: SyntaxSpan): ResolvedImport ->
         ResolvedImport {
             owner_module: owner_module,
             source_module: source_module,
             local_name: local_name,
-            is_type: is_type,
             span: span,
         }
 }.
-
 
 pub struct ImportDiagnostic {
     class: self_host.ImportResolutionSyntax.ImportDiagnosticClass,
@@ -61,7 +59,6 @@ pub constructor ImportDiagnostic {
         }
 }.
 
-
 pub struct ResolvedCompilationBundle {
     valid: Bool,
     bundle: CompilationBundle,
@@ -80,4 +77,3 @@ pub constructor ResolvedCompilationBundle {
             diagnostics: diagnostics,
         }
 }.
-

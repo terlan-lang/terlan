@@ -42,7 +42,7 @@ pub cases(): List[CorpusCase] ->
         ),
         CorpusCase(
             "imports-and-types",
-            "module sample.Types.\nimport std.core.{String, Unit}.\nimport type std.core.Option.\n\npub type Name = String.\npub struct Row { value: String }.\n",
+            "module sample.Types.\nimport std.core.{String, Unit}.\nimport std.core.Option.\n\npub type Name = String.\npub struct Row { value: String }.\n",
             true,
             "sample.Types",
             2,

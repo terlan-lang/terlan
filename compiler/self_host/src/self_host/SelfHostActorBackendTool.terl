@@ -1,14 +1,12 @@
 /** Filesystem adapter that compiles with persisted dependency actor profiles. */
 module self_host.SelfHostActorBackendTool.
 
+import self_host.SelfHostActorBackendCompile.{ActorBackendCompilation, ActorBackendRequest}.
+import self_host.{SelfHostActorBackendCompile, SelfHostActorProfileCatalog}.
 import std.collections.List.
 import std.core.Option.{None}.
 import std.core.Result.{Err, Ok}.
 import std.core.{String}.
-
-import self_host.SelfHostActorBackendCompile.{ActorBackendCompilation, ActorBackendRequest}.
-import self_host.SelfHostActorBackendCompile.
-import self_host.SelfHostActorProfileCatalog.
 
 
 @pure

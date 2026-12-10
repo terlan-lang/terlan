@@ -12,4 +12,4 @@
  */
 module std.js.Dom.RequestInfoTest.
 
-import type std.js.Dom.RequestInfo.
+import std.js.Dom.RequestInfo.

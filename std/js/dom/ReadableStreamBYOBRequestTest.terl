@@ -12,9 +12,9 @@
  */
 module std.js.Dom.ReadableStreamBYOBRequestTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.ReadableStreamBYOBRequest.
-import type std.js.{ArrayBuffer, ArrayBufferView}.
+import std.core.{Unit}.
+import std.js.Dom.ReadableStreamBYOBRequest.
+import std.js.{ArrayBuffer, ArrayBufferView}.
 
 pub view_typechecks(
     receiver: ReadableStreamBYOBRequest,

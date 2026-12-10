@@ -1,10 +1,8 @@
 /** Preserves native declarations for the ABI backend without interpreting foreign source. */
 module self_host.NativeLowering.
 
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
-import self_host.NativeSyntax.{NativeSyntax}.
 import self_host.Syntax.{NativeDeclaration}.
-
+import self_host.{DeclarationSyntax, NativeSyntax}.
 import std.core.String.
 
 

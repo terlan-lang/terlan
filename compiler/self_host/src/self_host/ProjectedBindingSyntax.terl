@@ -4,8 +4,8 @@
 module self_host.ProjectedBindingSyntax.
 
 
-import std.core.Option.{Option}.
 import std.collections.List.
+import std.core.Option.
 pub struct BindingEvent {
     kind: String,
     name: String,

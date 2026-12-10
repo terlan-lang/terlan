@@ -4,22 +4,19 @@
 module self_host.AgentReference.
 
 import self_host.CanonicalToken.{EndToken, LowerIdentifierToken}.
-import self_host.{CanonicalLexer, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedLocalSemantic, ProjectedSemanticCompile}.
+import self_host.ModuleInterfaceSyntax.ModuleInterface.
+import self_host.ProjectedBindingSyntax.{BindingDeclaration, BindingReference}.
+import self_host.ProjectedInterfaceCatalog.InterfaceCatalog.
+import self_host.{CanonicalLexer, CanonicalToken, ProjectedFrontend, ProjectedInterfaceCatalog, ProjectedLocalSemantic, ProjectedSemanticCompile}.
 import std.collections.List.
 import std.core.Option.{None, Some, with_default}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Bool, Int, String, Unit}.
+import std.core.{Bool, Int, Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.println.
 import std.io.File.
 import std.system.Arguments.
-
-import type self_host.CanonicalToken.CanonicalToken.
-import type self_host.ModuleInterfaceSyntax.ModuleInterface.
-import type self_host.ProjectedBindingSyntax.{BindingDeclaration, BindingReference}.
-import type self_host.ProjectedInterfaceCatalog.InterfaceCatalog.
-import type std.data.Json.
 
 failure(code: String, message: String): Json ->
     Json.object()

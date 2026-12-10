@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLScriptElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLScriptElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLScriptElement}.
+import std.js.String.{JsString}.
 
 pub async_typechecks(receiver: HTMLScriptElement): Bool ->
     receiver.async().

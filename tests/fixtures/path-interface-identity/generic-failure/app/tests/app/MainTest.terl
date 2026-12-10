@@ -2,10 +2,8 @@ module app.MainTest.
 
 import app.Main.{execute, execute_mixed}.
 import fixture.Driver.{AdapterFailed}.
-import fixture.Provider.{ConfigMismatch, DetailedFailure}.
+import fixture.Provider.{ConfigMismatch, DetailedFailure, ImportedFailure}.
 import std.core.Result.{Err, Ok}.
-
-import type fixture.Provider.{ImportedFailure}.
 
 @test
 pub imported_trait_failure_keeps_concrete_constructor_argument(): Bool ->

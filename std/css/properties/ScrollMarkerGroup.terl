@@ -33,9 +33,8 @@
  */
 module std.css.properties.ScrollMarkerGroup.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{After, Before, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     scroll_marker_group: None | Before | After | Inherit | Initial | Unset | Revert | RevertLayer,

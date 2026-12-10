@@ -12,8 +12,8 @@
  */
 module std.js.Dom.MediaCapabilities.
 
-import type std.js.Dom.{MediaCapabilitiesDecodingInfo, MediaCapabilitiesEncodingInfo, MediaDecodingConfiguration, MediaEncodingConfiguration}.
-import type std.js.{Promise}.
+import std.js.Dom.{MediaCapabilitiesDecodingInfo, MediaCapabilitiesEncodingInfo, MediaDecodingConfiguration, MediaEncodingConfiguration}.
+import std.js.{Promise}.
 
 /**
  * The **`MediaCapabilities`** interface of the Media Capabilities API provides information about the decoding abilities of the device, system and browser.

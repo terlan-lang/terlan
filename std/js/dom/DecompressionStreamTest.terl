@@ -12,7 +12,7 @@
  */
 module std.js.Dom.DecompressionStreamTest.
 
-import type std.js.Dom.DecompressionStream.
+import std.js.Dom.DecompressionStream.
 
 pub readable_typechecks(
     receiver: DecompressionStream,

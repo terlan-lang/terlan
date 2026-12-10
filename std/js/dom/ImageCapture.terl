@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ImageCapture.
 
-import type std.js.Dom.{PhotoSettings}.
-import type std.js.{Promise}.
+import std.js.Dom.{PhotoSettings}.
+import std.js.{Promise}.
 
 /**
  * The **`ImageCapture`** interface of the MediaStream Image Capture API provides methods to enable the capture of images or photos from a camera or other photographic device.

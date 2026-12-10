@@ -3,21 +3,16 @@
  */
 module tvm_aot_platform_matrix.ReleaseMetadata.
 
-import std.collections.List.{length}.
+import std.collections.List.{List, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{String, Unit}.
+import std.core.{Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
+import tvm_aot_platform_matrix.ReleasePayload.Payload.
 import tvm_aot_platform_matrix.{LinuxCompatibility, ReleasePayload, ReleasePlatform}.
-
-import type std.collections.List.
-import type std.core.Option.
-import type std.data.Json.
-import type tvm_aot_platform_matrix.ReleasePayload.Payload.
-import type tvm_aot_platform_matrix.ReleasePlatform.
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[release_artifact.metadata]: ", message));

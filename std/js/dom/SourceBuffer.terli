@@ -12,10 +12,10 @@
  */
 module std.js.Dom.SourceBuffer.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject}.
-import type std.js.Number.{JsNumber}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
 
 /**
  * The **`SourceBuffer`** interface represents a chunk of media to be passed into an HTMLMediaElement and played, via a MediaSource object.

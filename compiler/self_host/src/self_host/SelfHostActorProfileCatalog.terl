@@ -9,11 +9,9 @@ import self_host.SelfHostActorCallPlan.{ActorCalleeEntry}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
-import std.core.{Bool, Int, String}.
+import std.core.{Bool, Int, Option, String}.
 import std.data.Json.
 import std.io.File.
-
-import type std.data.Json.{Json}.
 
 struct ActorOutwardEntry {
     module_name: String,

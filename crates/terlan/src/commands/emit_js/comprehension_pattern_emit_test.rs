@@ -63,7 +63,7 @@ module js_comprehension_structural_pattern_filter.
 
 import std.core.Option.{Option, Some}.
 
-import type std.core.Option.
+import std.core.Option.
 
 pub struct User {
     name: String

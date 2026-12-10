@@ -12,8 +12,8 @@
  */
 module std.js.Dom.BiquadFilterNode.
 
-import type std.js.Dom.{AudioParam}.
-import type std.js.{ArrayBuffer, Float32Array}.
+import std.js.Dom.{AudioParam}.
+import std.js.{ArrayBuffer, Float32Array}.
 
 /**
  * The `BiquadFilterNode` interface represents a simple low-order filter, and is created using the BaseAudioContext/createBiquadFilter method.

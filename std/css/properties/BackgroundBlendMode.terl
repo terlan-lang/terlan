@@ -44,9 +44,8 @@
  */
 module std.css.properties.BackgroundBlendMode.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{ColorBurn, ColorDodge, ColorKeyword, Darken, Difference, Exclusion, HardLight, Hue, Lighten, Luminosity, Multiply, Normal, Overlay, Saturation, Screen, SoftLight}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     background_blend_mode: Normal | Darken | Multiply | ColorBurn | Lighten | Screen | ColorDodge | Overlay | SoftLight | HardLight | Difference | Exclusion | Hue | Saturation | ColorKeyword | Luminosity | Inherit | Initial | Unset | Revert | RevertLayer,

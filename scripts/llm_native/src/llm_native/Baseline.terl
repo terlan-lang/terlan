@@ -7,16 +7,13 @@ import llm_native.{Evidence, LegacyLsp}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.Process.{Cancelled, OutputLimitExceeded, TimedOut}.
 import std.system.{Environment, Platform, Process}.
 import std.time.Clock.
-
-import type std.core.Option.
-import type std.data.Json.
 
 save(path: String, value: Json): Bool ->
     File.write_text(path, String.append(Json.to_string(value), "\n")) == Ok(Unit).

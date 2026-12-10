@@ -12,4 +12,4 @@
  */
 module std.js.PropertyDescriptorMapTest.
 
-import type std.js.PropertyDescriptorMap.
+import std.js.PropertyDescriptorMap.

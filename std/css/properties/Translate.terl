@@ -22,9 +22,8 @@
  */
 module std.css.properties.Translate.
 
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 import std.css.keywords.None.
-
-import type std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     translate: None | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

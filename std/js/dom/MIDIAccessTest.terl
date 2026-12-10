@@ -12,9 +12,9 @@
  */
 module std.js.Dom.MIDIAccessTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, MIDIAccess}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MIDIAccess}.
+import std.js.String.{JsString}.
 
 pub inputs_typechecks(receiver: MIDIAccess): std.js.Dom.MIDIInputMap ->
     receiver.inputs().

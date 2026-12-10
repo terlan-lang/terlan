@@ -4,21 +4,18 @@
  */
 module rust_quality.WorkspacePolicy.
 
+import rust_quality.SourceInventory.SourceDiscovery.
+import rust_quality.WorkspacePolicyInput.Allowance.
 import rust_quality.{SourceInventory, WorkspacePolicyInput}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, Result, String}.
 import std.data.{Json, Toml}.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
-
-import type rust_quality.SourceInventory.SourceDiscovery.
-import type rust_quality.WorkspacePolicyInput.Allowance.
-import type std.core.{Option, Result}.
-import type std.data.Json.
-import type std.io.File.TextFile.
+import std.io.File.TextFile.
 
 struct Manifest {
     relative: String,

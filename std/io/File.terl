@@ -8,10 +8,8 @@
 module std.io.File.
 
 import std.core.Result.{Err}.
-import std.core.Unit.
-
-import type std.core.{Error, Result}.
-import type std.vm.Bytes.
+import std.core.{Error, Result, Unit}.
+import std.vm.Bytes.
 
 /**
  * The file path did not resolve to an existing file.

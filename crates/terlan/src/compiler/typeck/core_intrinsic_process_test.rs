@@ -34,7 +34,7 @@ fn syntax_output_lowering_canonicalizes_process_receive_int_transition() {
 fn syntax_output_lowering_canonicalizes_typed_mailbox_operations() {
     let module = parse_module_as_syntax_output(
         concat!(
-            "module core_process_typed.\n\nimport std.vm.Process.\nimport std.vm.Message.\nimport type std.vm.Process.{Process}.\nimport type std.vm.Message.{Message}.\n\n",
+            "module core_process_typed.\n\nimport std.vm.Bytes.\nimport std.vm.Process.\nimport std.vm.Message.\nimport std.vm.Process.{Process}.\nimport std.vm.Message.{Message}.\n\n",
             "pub struct Pair {left: Int, right: Int}.\n",
             "pub send_string(recipient: Int, payload: String): Unit -> Process.send_string(recipient, payload).\n",
             "pub receive_string(): String -> Process.receive_string().\n",
@@ -177,7 +177,7 @@ fn syntax_output_lowering_canonicalizes_typed_mailbox_operations() {
 fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
     let module = parse_module_as_syntax_output(concat!(
         "module core_process_lifecycle.\n\nimport std.vm.Process.\n",
-        "import type std.vm.Process.{Entry, ExitReason, Monitor, Process as ProcessHandle, Resource, ResourceKind, SchedulingClass, Timer}.\n\n",
+        "import std.vm.Process.{Entry, ExitReason, Monitor, Process as ProcessHandle, Resource, ResourceKind, SchedulingClass, Timer}.\n\n",
         "pub spawn_child(entry: Entry[Int]): ProcessHandle[Int] -> Process.spawn[Int](entry).\n",
         "pub sleep(timer: Timer): Unit -> Process.sleep(timer).\n",
         "pub link(peer: ProcessHandle[Int]): Unit -> Process.link[Int](peer).\n",
@@ -291,7 +291,7 @@ fn syntax_output_lowering_canonicalizes_typed_process_lifecycle_transitions() {
 fn syntax_output_lowering_keeps_entry_and_exit_reason_identity() {
     let module = parse_module_as_syntax_output(concat!(
         "module core_process_descriptors.\n\nimport std.vm.Process.\n",
-        "import type std.vm.Process.{Entry, ExitReason, ResourceKind, SchedulingClass, Timer}.\n\n",
+        "import std.vm.Process.{Entry, ExitReason, ResourceKind, SchedulingClass, Timer}.\n\n",
         "pub entry(tag: Int): Entry[Int] -> Process.entry[Int](tag).\n",
         "pub timer(ticks: Int): Timer -> Process.timer(ticks).\n",
         "pub kind(tag: Int): ResourceKind[Int] -> Process.resource_kind[Int](tag).\n",

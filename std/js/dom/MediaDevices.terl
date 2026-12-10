@@ -12,10 +12,10 @@
  */
 module std.js.Dom.MediaDevices.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, MediaStream}.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MediaStream}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 /**
  * The **`MediaDevices`** interface of the Media Capture and Streams API provides access to connected media input devices like cameras and microphones, as well as screen sharing.

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ClientRectTest.
 
-import type std.js.Dom.ClientRect.
+import std.js.Dom.ClientRect.

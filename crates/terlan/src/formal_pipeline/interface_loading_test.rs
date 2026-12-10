@@ -219,7 +219,7 @@ fn scoped_loading_expands_module_default_value_and_type_imports() {
         "module scoped_script_interfaces.\n\
          import std.core.{String}.\n\
          import std.data.Json.\n\
-         import type std.data.Json.\n\
+         import std.data.Json.\n\
          pub run(): Json -> Json.string(String.append(\"a\", \"b\")).\n",
     )
     .expect("parse script interface fixture");

@@ -29,9 +29,8 @@
  */
 module std.css.properties.TableLayout.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Fixed}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     table_layout: Auto | Fixed | Inherit | Initial | Unset | Revert | RevertLayer,

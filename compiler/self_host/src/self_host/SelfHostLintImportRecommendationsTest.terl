@@ -1,8 +1,7 @@
 /** TL0608/TL0609 tooling-document contracts. */
 module self_host.SelfHostLintImportRecommendationsTest.
 
-import self_host.SelfHostLintImportRecommendations.
-import self_host.SelfHostToolingDocument.
+import self_host.{SelfHostLintImportRecommendations, SelfHostToolingDocument}.
 
 @test
 pub reports_redundant_qualified_selected_calls_once_per_line(): Bool ->
@@ -17,7 +16,7 @@ pub reports_redundant_qualified_selected_calls_once_per_line(): Bool ->
 @test
 pub ignores_selected_types_and_constructor_shaped_items(): Bool ->
     let document = SelfHostToolingDocument.build(
-        "module sample.\nimport type std.text.Codec.{decode}.\nimport std.text.Codec.{Value}.\nvalue(input: String): Value -> Codec.decode(input).\n",
+        "module sample.\nimport std.text.Codec.{decode}.\nimport std.text.Codec.{Value}.\nvalue(input: String): Value -> Codec.decode(input).\n",
     );
     SelfHostLintImportRecommendations.lint("Sample.terl", document) == [].
 

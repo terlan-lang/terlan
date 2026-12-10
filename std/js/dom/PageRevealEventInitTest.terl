@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PageRevealEventInitTest.
 
-import type std.js.Dom.PageRevealEventInit.
+import std.js.Dom.PageRevealEventInit.
 
 pub view_transition_typechecks(
     receiver: PageRevealEventInit,

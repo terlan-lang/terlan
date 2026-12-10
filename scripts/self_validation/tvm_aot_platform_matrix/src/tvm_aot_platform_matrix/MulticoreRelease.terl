@@ -5,7 +5,7 @@ module tvm_aot_platform_matrix.MulticoreRelease.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.crypto.Hash.{sha256, sha256_domain_framed, sha256_file}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
@@ -13,14 +13,10 @@ import std.io.Directory.{create_all}.
 import std.io.File.{read_text}.
 import std.regex.Regex.
 import std.system.Environment.
-import std.vcs.Git.{source_tree_identity}.
+import std.vcs.Git.{SourceTreeIdentity, source_tree_identity}.
 import tvm_aot_platform_matrix.Core.{child, fragments_present, is_sha256, json_bool, json_equals, json_string, json_value, load_json, occurrences, release_audit_before_platform_text_valid, string_array, write_json}.
 import tvm_aot_platform_matrix.ReleaseCloseout.{list_equal, make_list_variable}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.vcs.Git.SourceTreeIdentity.
 
 pub schema(): String -> "terlan.vm-multicore-release-closeout.v4".
 

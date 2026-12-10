@@ -1,7 +1,7 @@
 module std.js.Record.
 
-import type std.js.Object.{Object}.
-import type std.js.String.{JsString}.
+import std.js.Object.
+import std.js.String.{JsString}.
 
 /**
  * A JavaScript object with string keys and a common value type.

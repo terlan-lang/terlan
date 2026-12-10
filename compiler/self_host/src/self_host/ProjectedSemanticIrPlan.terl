@@ -4,6 +4,7 @@
 module self_host.ProjectedSemanticIrPlan.
 
 import self_host.BackendSyntax.{BackendDeclaration}.
+import self_host.DeclarationMetadataSyntax.{AnnotationUse}.
 import self_host.DeclarationPayloadSyntax.{StructFieldSyntax}.
 import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
 import self_host.ProjectedBodySyntax.{ProjectedBody}.
@@ -28,8 +29,6 @@ import self_host.{BackendSyntax, FunctionSyntax, MethodSyntax, ParameterSyntax, 
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, Int, String}.
-
-import type self_host.DeclarationMetadataSyntax.{AnnotationUse}.
 
 function_plan(
     module_name: String,

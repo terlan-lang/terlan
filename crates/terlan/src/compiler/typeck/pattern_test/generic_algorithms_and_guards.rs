@@ -23,7 +23,7 @@ module generic_bubble_pass_typecheck.\n\
 import std.native.collections.Vector.\n\
 import std.core.Ordering.{Comparison, Lt, Eq, Gt}.\n\
 \n\
-pub bubble_pass(items: Vector[T], compare: (T, T) -> Comparison, index: Int, last: Int): Unit ->\n\
+pub bubble_pass[T](items: Vector[T], compare: (T, T) -> Comparison, index: Int, last: Int): Unit ->\n\
     if {\n\
         index >= last -> Unit;\n\
         _ ->\n\
@@ -36,7 +36,7 @@ pub bubble_pass(items: Vector[T], compare: (T, T) -> Comparison, index: Int, las
             }\n\
     }.\n\
 \n\
-pub swap_then_bubble(items: Vector[T], compare: (T, T) -> Comparison, index: Int, last: Int): Unit ->\n\
+pub swap_then_bubble[T](items: Vector[T], compare: (T, T) -> Comparison, index: Int, last: Int): Unit ->\n\
     let _swap = items.swap(index, index + 1);\n\
     bubble_pass(items, compare, index + 1, last).\n\
 ",
@@ -74,7 +74,7 @@ module generic_insertion_shift_typecheck.\n\
 import std.native.collections.Vector.\n\
 import std.core.Ordering.{Comparison, Lt, Eq, Gt}.\n\
 \n\
-pub insert_at(items: Vector[T], value: T, compare: (T, T) -> Comparison, index: Int): Unit ->\n\
+pub insert_at[T](items: Vector[T], value: T, compare: (T, T) -> Comparison, index: Int): Unit ->\n\
     if {\n\
         index <= 0 -> items.set_at(0, value);\n\
         _ ->\n\
@@ -86,7 +86,7 @@ pub insert_at(items: Vector[T], value: T, compare: (T, T) -> Comparison, index: 
             }\n\
     }.\n\
 \n\
-pub shift_then_insert(items: Vector[T], value: T, compare: (T, T) -> Comparison, index: Int, previous: T): Unit ->\n\
+pub shift_then_insert[T](items: Vector[T], value: T, compare: (T, T) -> Comparison, index: Int, previous: T): Unit ->\n\
     let _move = items.set_at(index, previous);\n\
     insert_at(items, value, compare, index - 1).\n\
 ",
@@ -123,11 +123,11 @@ module generic_selection_sort_driver_typecheck.\n\
 import std.native.collections.Vector.\n\
 import std.core.Ordering.{Comparison, Lt, Eq, Gt}.\n\
 \n\
-pub selection_sort(values: Vector[T], compare: (T, T) -> Comparison): Vector[T] ->\n\
+pub selection_sort[T](values: Vector[T], compare: (T, T) -> Comparison): Vector[T] ->\n\
     let n = values.len();\n\
     selection_pass(values, compare, 0, n).\n\
 \n\
-pub selection_pass(values: Vector[T], compare: (T, T) -> Comparison, index: Int, length: Int): Vector[T] ->\n\
+pub selection_pass[T](values: Vector[T], compare: (T, T) -> Comparison, index: Int, length: Int): Vector[T] ->\n\
     if {\n\
         index >= length - 1 -> values;\n\
         _ ->\n\
@@ -135,11 +135,11 @@ pub selection_pass(values: Vector[T], compare: (T, T) -> Comparison, index: Int,
             selection_swap_then_pass(values, compare, index, best, length)\n\
     }.\n\
 \n\
-pub selection_swap_then_pass(values: Vector[T], compare: (T, T) -> Comparison, index: Int, best: Int, length: Int): Vector[T] ->\n\
+pub selection_swap_then_pass[T](values: Vector[T], compare: (T, T) -> Comparison, index: Int, best: Int, length: Int): Vector[T] ->\n\
     let _swap = values.swap(index, best);\n\
     selection_pass(values, compare, index + 1, length).\n\
 \n\
-pub min_index(values: Vector[T], compare: (T, T) -> Comparison, best: Int, cursor: Int, length: Int): Int ->\n\
+pub min_index[T](values: Vector[T], compare: (T, T) -> Comparison, best: Int, cursor: Int, length: Int): Int ->\n\
     if {\n\
         cursor >= length -> best;\n\
         _ ->\n\
@@ -185,11 +185,11 @@ module generic_insertion_sort_driver_typecheck.\n\
 import std.native.collections.Vector.\n\
 import std.core.Ordering.{Comparison, Lt, Eq, Gt}.\n\
 \n\
-pub insertion_sort(values: Vector[T], compare: (T, T) -> Comparison): Vector[T] ->\n\
+pub insertion_sort[T](values: Vector[T], compare: (T, T) -> Comparison): Vector[T] ->\n\
     let length = values.len();\n\
     insertion_outer(values, compare, 1, length).\n\
 \n\
-pub insertion_outer(values: Vector[T], compare: (T, T) -> Comparison, index: Int, length: Int): Vector[T] ->\n\
+pub insertion_outer[T](values: Vector[T], compare: (T, T) -> Comparison, index: Int, length: Int): Vector[T] ->\n\
     if {\n\
         index >= length -> values;\n\
         _ ->\n\
@@ -197,11 +197,11 @@ pub insertion_outer(values: Vector[T], compare: (T, T) -> Comparison, index: Int
             insertion_shift_then_outer(values, value, compare, index, length)\n\
     }.\n\
 \n\
-pub insertion_shift_then_outer(values: Vector[T], value: T, compare: (T, T) -> Comparison, index: Int, length: Int): Vector[T] ->\n\
+pub insertion_shift_then_outer[T](values: Vector[T], value: T, compare: (T, T) -> Comparison, index: Int, length: Int): Vector[T] ->\n\
     let _inserted = insert_at(values, value, compare, index);\n\
     insertion_outer(values, compare, index + 1, length).\n\
 \n\
-pub insert_at(values: Vector[T], value: T, compare: (T, T) -> Comparison, index: Int): Unit ->\n\
+pub insert_at[T](values: Vector[T], value: T, compare: (T, T) -> Comparison, index: Int): Unit ->\n\
     if {\n\
         index <= 0 -> values.set_at(0, value);\n\
         _ ->\n\
@@ -213,7 +213,7 @@ pub insert_at(values: Vector[T], value: T, compare: (T, T) -> Comparison, index:
             }\n\
     }.\n\
 \n\
-pub insertion_shift_step(values: Vector[T], value: T, compare: (T, T) -> Comparison, index: Int, previous: T): Unit ->\n\
+pub insertion_shift_step[T](values: Vector[T], value: T, compare: (T, T) -> Comparison, index: Int, previous: T): Unit ->\n\
     let _move = values.set_at(index, previous);\n\
     insert_at(values, value, compare, index - 1).\n\
 ",

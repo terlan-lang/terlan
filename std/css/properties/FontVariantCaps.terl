@@ -36,9 +36,8 @@
  */
 module std.css.properties.FontVariantCaps.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{AllPetiteCaps, AllSmallCaps, Normal, PetiteCaps, SmallCaps, TitlingCaps, Unicase}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_variant_caps: Normal | SmallCaps | AllSmallCaps | PetiteCaps | AllPetiteCaps | Unicase | TitlingCaps | Inherit | Initial | Unset | Revert | RevertLayer,

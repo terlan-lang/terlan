@@ -24,9 +24,8 @@
  */
 module std.css.properties.TextDecorationSkip.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_decoration_skip: None | Auto | Inherit | Initial | Unset | Revert | RevertLayer,

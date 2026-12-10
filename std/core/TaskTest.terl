@@ -1,11 +1,9 @@
 module std.core.TaskTest.
 
 import std.core.Result.{Ok}.
-import std.core.Task.
+import std.core.{Error, Result, Task}.
 import std.test.Test.{assert_equal}.
 import std.vm.Process.
-
-import type std.core.{Error, Result, Task}.
 
 pub completed_task(): Task[Int] ->
     Task.done(7).

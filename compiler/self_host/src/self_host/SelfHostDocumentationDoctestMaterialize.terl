@@ -1,14 +1,12 @@
 /** Authenticated filesystem materialization for documentation backend units. */
 module self_host.SelfHostDocumentationDoctestMaterialize.
 
-import self_host.SelfHostDocumentationDoctestEvidenceDecode.{DecodedDoctests}.
 import self_host.SelfHostDocumentationDoctestEvidenceDecode.
-import std.core.Int.
+import self_host.SelfHostDocumentationDoctestEvidenceDecode.{DecodedDoctests}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Int, String}.
 import std.crypto.Hash.
-import std.io.Directory.
-import std.io.File.
+import std.io.{Directory, File}.
 
 @pure
 pub unit_path(output: String, index: Int): String ->

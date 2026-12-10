@@ -12,8 +12,8 @@
  */
 module std.js.Dom.SVGLengthList.
 
-import type std.js.Dom.{SVGLength}.
-import type std.js.Number.{JsNumber}.
+import std.js.Dom.{SVGLength}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`SVGLengthList`** interface defines a list of SVGLength objects.

@@ -10,7 +10,7 @@ import self_host.SelfHostIrSyntax.{IrFunction}.
 import self_host.{SelfHostActorEffects, SelfHostActorIdentity}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.core.{Bool, String}.
+import std.core.{Bool, Option, String}.
 
 @pure
 same_identity(left: ActorSuspensionProfile, right: ActorSuspensionProfile): Bool ->

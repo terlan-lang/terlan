@@ -4,17 +4,14 @@
  */
 module release_promotion.PreparationGraph.
 
+import release_promotion.PreparationOwner.{Admission, Owner}.
 import release_promotion.{NativeCycle, OwnerArtifacts, OwnerStorage, PreparationOwner}.
-import std.collections.List.{concat, subtract}.
+import std.collections.List.{List, concat, subtract}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, Result, String}.
 import std.data.Json.
 import std.io.{Console, Directory}.
-
-import type release_promotion.PreparationOwner.{Admission, Owner}.
-import type std.collections.List.
-import type std.core.{Option, Result}.
 
 /**
  * One declared producer and its explicit predecessor owner names.

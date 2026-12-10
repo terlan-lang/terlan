@@ -5,11 +5,9 @@ module scripts.self_validation.HttpAcmeLiveTest.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.io.{Directory, File}.
 import std.system.{Environment, Process}.
-
-import type std.core.Option.
 
 const DEFAULT_HOST: String = "0.0.0.0".
 

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.Base64URLStringTest.
 
-import type std.js.Dom.Base64URLString.
+import std.js.Dom.Base64URLString.

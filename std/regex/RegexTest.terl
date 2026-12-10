@@ -1,13 +1,12 @@
 module std.regex.RegexTest.
 
+import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.{Option, Result}.
 import std.regex.Regex.
+import std.regex.Regex.{Regex, RegexError}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.collections.List.
-import type std.core.{Option, Result}.
-import type std.regex.Regex.{Regex, RegexError}.
 
 pub accepts_regex(value: Regex): Regex ->
     value.

@@ -7,9 +7,7 @@
 module std.io.Console.
 
 import std.core.Result.{Err}.
-import std.core.{Error, Unit}.
-
-import type std.core.{Error, Option, Result}.
+import std.core.{Error, Option, Result, Unit}.
 
 /**
  * Writes a string followed by one line terminator.

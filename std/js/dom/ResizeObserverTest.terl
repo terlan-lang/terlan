@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ResizeObserverTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{Element, ResizeObserver}.
+import std.core.{Unit}.
+import std.js.Dom.{Element, ResizeObserver}.
 
 pub disconnect_typechecks(receiver: ResizeObserver): Unit ->
     receiver.disconnect().

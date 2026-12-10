@@ -12,9 +12,9 @@
  */
 module std.js.Dom.LocationTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{Location, URL}.
-import type std.js.String.{JsString}.
+import std.core.{Unit}.
+import std.js.Dom.{Location, URL}.
+import std.js.String.{JsString}.
 
 pub ancestor_origins_typechecks(receiver: Location): std.js.Dom.DOMStringList ->
     receiver.ancestor_origins().

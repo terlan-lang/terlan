@@ -3,7 +3,7 @@
  */
 module tests.js.JsConstructorTypesTest.
 
-import type std.js.{MapConstructor, SetConstructor, WeakMapConstructor, WeakSetConstructor}.
+import std.js.{MapConstructor, SetConstructor, WeakMapConstructor, WeakSetConstructor}.
 
 pub accepts_map_constructor(value: MapConstructor): MapConstructor ->
     value.

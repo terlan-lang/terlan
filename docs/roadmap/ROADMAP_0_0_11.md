@@ -40,6 +40,7 @@ validation or publication. Authority transfer is a later release decision made
 only after the self-hosted compiler is functional and convergent.
 - [x] Add `Int.checked_mul_div` with widened, overflow-safe intermediate
 - [x] Add atomic bounded file reads that enforce their allocation limit across
+- [x] Include type providers and transitively imported non-test support
 - [x] Make a type import admit its provider's receiver and static operation
   namespace while keeping unqualified calls behind explicit function imports
   and constructors behind explicit value imports.

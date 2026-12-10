@@ -12,7 +12,7 @@
  */
 module std.js.Dom.TextTrackListEventMapTest.
 
-import type std.js.Dom.{TextTrackListEventMap, TrackEvent}.
+import std.js.Dom.{TextTrackListEventMap, TrackEvent}.
 
 pub addtrack_typechecks(receiver: TextTrackListEventMap): TrackEvent ->
     receiver.addtrack().

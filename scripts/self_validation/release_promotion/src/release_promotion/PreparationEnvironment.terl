@@ -5,9 +5,8 @@ module release_promotion.PreparationEnvironment.
 
 import std.collections.List.
 import std.core.Option.{None, Some}.
+import std.system.Process.EnvironmentEntry.
 import std.system.{Environment, Process}.
-
-import type std.system.Process.EnvironmentEntry.
 
 /**
  * Preserve explicit Cargo resource controls across the owner's env -i boundary.

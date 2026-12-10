@@ -12,4 +12,4 @@
  */
 module std.js.Dom.CustomStateSetTest.
 
-import type std.js.Dom.CustomStateSet.
+import std.js.Dom.CustomStateSet.

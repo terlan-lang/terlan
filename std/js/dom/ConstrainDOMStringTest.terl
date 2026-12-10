@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ConstrainDOMStringTest.
 
-import type std.js.Dom.ConstrainDOMString.
+import std.js.Dom.ConstrainDOMString.

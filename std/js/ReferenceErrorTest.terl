@@ -12,4 +12,4 @@
  */
 module std.js.ReferenceErrorTest.
 
-import type std.js.ReferenceError.
+import std.js.ReferenceError.

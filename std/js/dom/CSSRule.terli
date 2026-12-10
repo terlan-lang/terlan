@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSRule.
 
-import type std.core.{Option}.
+import std.core.{Option}.
 
 /**
  * The **`CSSRule`** interface represents a single CSS rule.

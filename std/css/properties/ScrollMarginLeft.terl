@@ -21,7 +21,7 @@
  */
 module std.css.properties.ScrollMarginLeft.
 
-import type std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     scroll_margin_left: Length | Inherit | Initial | Unset | Revert | RevertLayer,

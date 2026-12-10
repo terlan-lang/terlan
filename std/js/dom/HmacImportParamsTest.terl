@@ -12,7 +12,7 @@
  */
 module std.js.Dom.HmacImportParamsTest.
 
-import type std.js.Dom.HmacImportParams.
+import std.js.Dom.HmacImportParams.
 
 pub hash_typechecks(receiver: HmacImportParams): std.js.Dom.HashAlgorithmIdentifier ->
     receiver.hash().

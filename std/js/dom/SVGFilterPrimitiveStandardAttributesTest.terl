@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SVGFilterPrimitiveStandardAttributesTest.
 
-import type std.js.Dom.{SVGAnimatedLength, SVGFilterPrimitiveStandardAttributes}.
+import std.js.Dom.{SVGAnimatedLength, SVGFilterPrimitiveStandardAttributes}.
 
 pub height_typechecks(receiver: SVGFilterPrimitiveStandardAttributes): SVGAnimatedLength ->
     receiver.height().

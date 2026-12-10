@@ -1,8 +1,6 @@
 module fixture.StateTest.
 
-import fixture.State.{Offline as Lost, Ready, availability, retry, sequence}.
-
-import type fixture.State.{Availability, State}.
+import fixture.State.{Availability, Offline as Lost, Ready, State, availability, retry, sequence}.
 
 pub inspect(state: State): Int ->
     case state {

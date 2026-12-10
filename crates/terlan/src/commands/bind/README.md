@@ -396,7 +396,7 @@ per-function and per-symbol records before the existing validation pipeline,
 and the normalized generated manifest retains that explicit expanded evidence.
 Generated modules may declare `type_imports` for opaque or copied types owned by
 a sibling module. Imports must resolve uniquely inside the same manifest and
-cannot name the importing module; emitted Terlan uses `import type` while the
+cannot name the importing module; emitted Terlan uses ordinary selected imports while the
 native helper retains one canonical resource identity and handle table for the
 whole package.
 The binding manifest separately owns a structured adapter build plan. It

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SVGElementTagNameMapTest.
 
-import type std.js.Dom.SVGElementTagNameMap.
+import std.js.Dom.SVGElementTagNameMap.
 
 pub a_typechecks(receiver: SVGElementTagNameMap): std.js.Dom.SVGAElement ->
     receiver.a().

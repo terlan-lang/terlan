@@ -1,12 +1,10 @@
 module fixture.Worker.
 
-import fixture.Messages.{AttachObserver}.
+import fixture.Messages.{AttachObserver, Envelope}.
+import std.core.Result.
 import std.core.Result.{Err, Ok}.
-import std.vm.Process.{ActorMessage}.
+import std.vm.Process.{ActorMessage, Entry, Process}.
 import std.vm.{Message, Process}.
-
-import type fixture.Messages.{Envelope}.
-import type std.vm.Process.{Entry, Process}.
 
 pub entry(): Entry[Envelope[Int]] ->
     Process.entry[Envelope[Int]](9_012).

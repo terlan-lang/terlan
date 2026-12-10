@@ -24,9 +24,8 @@
  */
 module std.css.properties.ScrollInitialTarget.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Nearest, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     scroll_initial_target: None | Nearest | Inherit | Initial | Unset | Revert | RevertLayer,

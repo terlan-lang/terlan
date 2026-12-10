@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSFontFeatureValuesRuleTest.
 
-import type std.js.Dom.CSSFontFeatureValuesRule.
+import std.js.Dom.CSSFontFeatureValuesRule.
 
 pub font_family_typechecks(receiver: CSSFontFeatureValuesRule): std.js.String.JsString ->
     receiver.font_family().

@@ -49,7 +49,7 @@ fn escaping_callbacks_resume_non_tail_calls_and_direct_yields() {
         r#"
 module closure_resume.
 import std.vm.Process.
-import type std.collections.List.
+import std.collections.List.
 park(value: Int): Int -> let _parked = Process.yield_now(); value.
 park_values(value: Int): List[Int] -> let _parked = Process.yield_now(); [value].
 consume(values: List[Int], offset: Int): Int ->
@@ -142,7 +142,7 @@ fn escaping_callbacks_preserve_declared_result_variants() {
 module closure_result.
 import std.vm.Process.
 import std.core.Result.{Ok, Err}.
-import type std.core.Result.
+import std.core.Result.
 make(captured: String): ((Int) -> Result[String, String]) ->
     (number) ->
         let _parked = Process.yield_now();

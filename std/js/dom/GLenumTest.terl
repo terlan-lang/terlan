@@ -12,4 +12,4 @@
  */
 module std.js.Dom.GLenumTest.
 
-import type std.js.Dom.GLenum.
+import std.js.Dom.GLenum.

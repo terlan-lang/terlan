@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CryptoKeyPairTest.
 
-import type std.js.Dom.{CryptoKey, CryptoKeyPair}.
+import std.js.Dom.{CryptoKey, CryptoKeyPair}.
 
 pub private_key_typechecks(receiver: CryptoKeyPair): CryptoKey ->
     receiver.private_key().

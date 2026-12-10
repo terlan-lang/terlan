@@ -164,7 +164,7 @@ fn conditional_option_results_keep_context_after_source_helper_inlining() {
         r#"
 module conditional_option_context.
 import std.core.Option.{Some, None, with_default}.
-import type std.core.Option.
+import std.core.Option.
 pub struct Value { #text: String, #present: Bool }.
 optional(value: Value): Option[String] ->
     if { value.#present -> Some(value.#text); true -> None }.
@@ -188,8 +188,8 @@ module nested_option_capture.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.vm.Process.
-import type std.core.Option.{Option}.
-import type std.core.Result.{Result}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
 pub type Failure: Int = INVALID = 1.
 pub struct Payload { value: Int }.
 pub struct Assurance { payload: Option[Payload] }.

@@ -6,15 +6,12 @@ module release_promotion.PublicationBundle.
 
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Result, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
+import std.data.Json.RequiredFieldRow.
 import std.io.File.{CopyPlan}.
 import std.io.{Directory, File}.
-
-import type std.data.Json.
-import type std.data.Json.RequiredFieldRow.
-import type std.io.File.CopyPlan.
 
 child(parent: String, relative: String): String ->
     if {

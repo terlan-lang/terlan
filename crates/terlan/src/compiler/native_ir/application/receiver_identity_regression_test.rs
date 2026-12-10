@@ -37,8 +37,8 @@ pub trait Validate[T] { (value: T) validate(): Bool. }.
 "#,
         r#"
 module receiver_provider.Left.
-import type receiver_provider.Contract.{Validate}.
-import type receiver_provider.Right.{Right}.
+import receiver_provider.Contract.{Validate}.
+import receiver_provider.Right.{Right}.
 pub struct Left implements Validate[Left] { value: Int }.
 pub constructor Left { (value: Int): Left -> Left {value: value} }.
 pub (left: Left) validate(): Bool -> left.value == 1.
@@ -50,7 +50,7 @@ pub (left: Left) compare(right: Right): Bool ->
 "#,
         r#"
 module receiver_provider.Right.
-import type receiver_provider.Contract.{Validate}.
+import receiver_provider.Contract.{Validate}.
 pub struct Right implements Validate[Right] { value: Int }.
 pub constructor Right { (value: Int): Right -> Right {value: value} }.
 pub (right: Right) validate(): Bool -> right.value == 2.
@@ -77,7 +77,7 @@ pub (dispatch: Dispatch[Handler, Output]) emitted_output(): Output -> dispatch.o
 "#,
         r#"
 module receiver_result.Transition.
-import type receiver_result.Target.{Target}.
+import receiver_result.Target.{Target}.
 pub struct Transition[State] { state: State, target_value: Target }.
 pub constructor Transition[State] {
     (state: State, target: Target): Transition[State] ->
@@ -96,8 +96,8 @@ module receiver_result.Service.
 import receiver_result.Dispatch.{Dispatch}.
 import receiver_result.Target.{Target}.
 import receiver_result.Transition.{Transition}.
-import type receiver_result.Dispatch.{Dispatch}.
-import type receiver_result.Transition.{Transition}.
+import receiver_result.Dispatch.{Dispatch}.
+import receiver_result.Transition.{Transition}.
 pub dispatch(): Dispatch[Int, Transition[Bool]] ->
     Dispatch(7, Transition(true, Target(42))).
 "#,
@@ -123,7 +123,7 @@ pub constructor Value { (value: Int): Inner -> {ValueTag, value} }.
         r#"
 module nested_union.Outer.
 import nested_union.Inner.{ValueTag}.
-import type nested_union.Inner.{Inner}.
+import nested_union.Inner.{Inner}.
 pub type WrappedTag = Atom["wrapped"].
 pub type Outer = {WrappedTag, Inner}.
 pub constructor Wrapped { (inner: Inner): Outer -> {WrappedTag, inner} }.
@@ -155,23 +155,23 @@ pub trait Validate[T] { (value: T) validate(): Bool. }.
 "#,
         r#"
 module closed_union.Command.
-import type closed_union.Contract.{Validate}.
+import closed_union.Contract.{Validate}.
 pub struct Command implements Validate[Command] { value: Int }.
 pub constructor Command { (value: Int): Command -> Command {value: value} }.
 pub (command: Command) validate(): Bool -> command.value > 0.
 "#,
         r#"
 module closed_union.Proof.
-import type closed_union.Contract.{Validate}.
+import closed_union.Contract.{Validate}.
 pub struct Proof implements Validate[Proof] { value: Int }.
 pub constructor Proof { (value: Int): Proof -> Proof {value: value} }.
 pub (proof: Proof) validate(): Bool -> proof.value > 0.
 "#,
         r#"
 module closed_union.Action.
-import type closed_union.Contract.{Validate}.
-import type closed_union.Command.{Command}.
-import type closed_union.Proof.{Proof}.
+import closed_union.Contract.{Validate}.
+import closed_union.Command.{Command}.
+import closed_union.Proof.{Proof}.
 pub type DispatchTag = Atom["dispatch"].
 pub type RecordRejectionTag = Atom["record_rejection"].
 pub type PermitRetryTag = Atom["permit_retry"].
@@ -219,9 +219,9 @@ pub trait Validate[T] { (value: T) validate(): Bool. }.
         r#"
 module imported_list_option.Bar.
 import imported_list_option.Timestamp.{Timestamp}.
-import type imported_list_option.Contract.{Validate}.
-import type imported_list_option.Instrument.{Instrument}.
-import type imported_list_option.Timestamp.{Timestamp}.
+import imported_list_option.Contract.{Validate}.
+import imported_list_option.Instrument.{Instrument}.
+import imported_list_option.Timestamp.{Timestamp}.
 pub struct Bar implements Validate[Bar] {
     instrument: Instrument,
     sequence: Int,
@@ -235,7 +235,7 @@ pub (bar: Bar) validate(): Bool -> bar.sequence >= 0.
 "#,
         r#"
 module imported_list_option.Instrument.
-import type imported_list_option.Contract.{Validate}.
+import imported_list_option.Contract.{Validate}.
 pub struct Instrument implements Validate[Instrument] { value: Int }.
 pub constructor Instrument { (value: Int): Instrument -> Instrument {value: value} }.
 pub (instrument: Instrument) validate(): Bool -> instrument.value >= 0.
@@ -248,9 +248,9 @@ pub constructor Timestamp { (value: Int): Timestamp -> Timestamp {value: value} 
         r#"
 module imported_list_option.Marker.
 import std.core.Option.{None, Option, Some}.
-import type imported_list_option.Bar.{Bar}.
-import type imported_list_option.Instrument.{Instrument}.
-import type std.collections.List.{List}.
+import imported_list_option.Bar.{Bar}.
+import imported_list_option.Instrument.{Instrument}.
+import std.collections.List.{List}.
 pub checked_next(value: Int): Option[Int] -> Some(value + 1).
 pub valid_bars(bars: List[Bar], instrument: Instrument, expected: Int): Bool ->
     case bars {

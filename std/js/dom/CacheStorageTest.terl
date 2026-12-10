@@ -12,10 +12,10 @@
  */
 module std.js.Dom.CacheStorageTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.CacheStorage.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option}.
+import std.js.Dom.CacheStorage.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 pub delete_typechecks(receiver: CacheStorage, cache_name: JsString): Promise[Bool] ->
     receiver.delete(cache_name).

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.GLfloatTest.
 
-import type std.js.Dom.GLfloat.
+import std.js.Dom.GLfloat.

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.DecodeErrorCallbackTest.
 
-import type std.js.Dom.DecodeErrorCallback.
+import std.js.Dom.DecodeErrorCallback.

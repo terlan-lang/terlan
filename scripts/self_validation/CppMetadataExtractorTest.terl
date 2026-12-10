@@ -7,16 +7,13 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.{Lt}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.Directory.
 import std.io.File.{exists, read_text, write_text}.
+import std.system.Process.EnvironmentEntry.
 import std.system.{Environment, Process}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.system.Process.EnvironmentEntry.
 
 struct IncludeEnvironment {
     valid: Bool,

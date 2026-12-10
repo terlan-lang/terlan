@@ -111,8 +111,8 @@ pub (text_decoration_line: TextDecorationLinePart) compose(text_decoration_thick
 
 /// Checks the text-decoration length range. Returns Some when amount >= 0; otherwise returns None.
 
-pub length(value: std.css.Values.Length): Option[Checked].
+pub length(value: std.css.Values.Length): std.core.Option[Checked].
 
 /// Checks the text-decoration length range. Returns Some when amount >= 0; otherwise returns None.
 
-pub text_decoration_thickness_length(value: std.css.Values.Length): Option[CheckedTextDecorationThickness].
+pub text_decoration_thickness_length(value: std.css.Values.Length): std.core.Option[CheckedTextDecorationThickness].

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MIDIMessageEventInitTest.
 
-import type std.js.Dom.MIDIMessageEventInit.
+import std.js.Dom.MIDIMessageEventInit.
 
 pub data_typechecks(
     receiver: MIDIMessageEventInit,

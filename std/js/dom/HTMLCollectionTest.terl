@@ -12,7 +12,7 @@
  */
 module std.js.Dom.HTMLCollectionTest.
 
-import type std.js.Dom.HTMLCollection.
+import std.js.Dom.HTMLCollection.
 
 pub named_item_typechecks(
     receiver: HTMLCollection,

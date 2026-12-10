@@ -6,9 +6,7 @@ module std.css.Values.
 import std.core.Float.{to_string as float_text}.
 import std.core.Int.{to_string as int_text}.
 import std.core.Option.{None, Some}.
-import std.core.{Atom, Float, Int}.
-
-import type std.core.Option.
+import std.core.{Atom, Float, Int, Option}.
 
 /**
  * Uses the parent element's computed value for this property.

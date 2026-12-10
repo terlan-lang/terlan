@@ -37,9 +37,8 @@
  */
 module std.css.properties.WritingMode.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{HorizontalTb, SidewaysLr, SidewaysRl, VerticalLr, VerticalRl}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     writing_mode: HorizontalTb | VerticalRl | VerticalLr | SidewaysRl | SidewaysLr | Inherit | Initial | Unset | Revert | RevertLayer,

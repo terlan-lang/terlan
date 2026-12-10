@@ -839,7 +839,7 @@ pub(super) fn generated_owned_value_adapter_accepts_borrowed_char_vector_bytes()
     assert!(source.contains("std::vector<char>(delta.begin(), delta.end())"));
     assert!(bridge.contains("delta: &[u8]"));
     let source = fs::read_to_string(out.join("src/cpp_fixture/NativeBoundary.terl")).unwrap();
-    assert!(source.contains("import type std.vm.Bytes."));
+    assert!(source.contains("import std.vm.Bytes."));
     fs::remove_dir_all(manifest.parent().unwrap()).unwrap();
     fs::remove_dir_all(out).unwrap();
 }

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ProcessingInstructionTest.
 
-import type std.js.Dom.ProcessingInstruction.
+import std.js.Dom.ProcessingInstruction.
 
 pub owner_document_typechecks(receiver: ProcessingInstruction): std.js.Dom.Document ->
     receiver.owner_document().

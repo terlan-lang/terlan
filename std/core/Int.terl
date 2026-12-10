@@ -6,10 +6,8 @@
  */
 module std.core.Int.
 
-import std.core.Option.{None, Some}.
+import std.core.Option.{None, Option, Some}.
 import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
-
-import type std.core.Option.
 
 @pure
 minimum_value(): Int ->

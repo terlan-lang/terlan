@@ -12,4 +12,4 @@
  */
 module std.js.Dom.AudioParamMapTest.
 
-import type std.js.Dom.AudioParamMap.
+import std.js.Dom.AudioParamMap.

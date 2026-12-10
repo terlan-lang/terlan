@@ -32,7 +32,7 @@ pub fn expand_syntax_shape_imports(
             import_kind: SyntaxImportKind::Module,
             module_name,
             items,
-            is_type: false,
+
             is_selected,
             ..
         } = &declaration.payload

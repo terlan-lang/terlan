@@ -1,10 +1,8 @@
 /** Positive and negative template-lowering contracts. */
 module self_host.TemplateLoweringTest.
 
+import self_host.{DeclarationLowering, Parser, TemplateLowering}.
 import std.collections.List.
-import self_host.DeclarationLowering.
-import self_host.Parser.
-import self_host.TemplateLowering.
 
 @pure
 positive_template(): Bool ->

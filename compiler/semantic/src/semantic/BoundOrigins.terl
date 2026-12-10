@@ -7,12 +7,9 @@ import semantic.CompilerBridge.{Failure}.
 import semantic.EntityLookup.{Selection}.
 import semantic.ImportOrigins.{Found}.
 import semantic.{DeclarationEntities, EntityLookup, ImportOrigins}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
-
-import type std.core.Result.
-import type std.data.Json.
 
 pub struct Selected {
     origins: Json,

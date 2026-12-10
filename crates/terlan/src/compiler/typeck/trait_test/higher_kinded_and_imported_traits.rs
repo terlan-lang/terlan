@@ -80,7 +80,7 @@ module imported_constructor_hkt_trait_impl_dispatch.\n\
 \n\
 import provider_map.{Map, new}.\n\
 \n\
-import type provider_map.Map.\n\
+import provider_map.Map.\n\
 \n\
 pub trait SecondMap[F[_, _]] {\n\
     (value: F[K, V]) map[K, V, U](f: (V) -> U): F[K, U].\n\
@@ -246,7 +246,7 @@ pub opaque type Box[T].\n\
         "\
 module imported_trait_impl_aliases.\n\
 \n\
-import type provider_box.{Box}.\n\
+import provider_box.{Box}.\n\
 \n\
 pub trait Visit[C, T] {\n\
     (collection: C) visit(callback: (T) -> Box[T]): Box[T].\n\

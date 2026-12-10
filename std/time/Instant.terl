@@ -8,7 +8,7 @@
  */
 module std.time.Instant.
 
-import type std.time.Duration.
+import std.time.Duration.
 
 /**
  * Instant represents a millisecond timestamp from a producer-defined origin.

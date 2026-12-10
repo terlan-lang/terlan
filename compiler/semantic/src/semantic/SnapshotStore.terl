@@ -5,13 +5,10 @@ module semantic.SnapshotStore.
 
 import semantic.CompilerBridge.{Failure}.
 import std.core.Result.{Err, Ok}.
-import std.core.{String, Unit}.
+import std.core.{Result, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
-
-import type std.core.Result.
-import type std.data.Json.
 
 text(value: Json, key: String): String ->
     when {

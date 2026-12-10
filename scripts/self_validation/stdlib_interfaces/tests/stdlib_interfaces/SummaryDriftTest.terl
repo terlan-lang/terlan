@@ -3,19 +3,15 @@
  */
 module stdlib_interfaces.SummaryDriftTest.
 
-import std.collections.Set.
-import std.collections.Set.{ToSet}.
+import std.collections.Set.{Set, ToSet}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String, Unit}.
 import std.io.Console.{println}.
 import std.io.Directory.{create_temporary, entries, remove_all}.
-import std.io.File.{read_text_directory, read_text_many}.
+import std.io.File.{TextFile, read_text_directory, read_text_many}.
 import std.system.Environment.
 import stdlib_interfaces.Build.
-
-import type std.collections.Set.
-import type std.io.File.TextFile.
 
 struct ArtifactCheck {
     relative: String,

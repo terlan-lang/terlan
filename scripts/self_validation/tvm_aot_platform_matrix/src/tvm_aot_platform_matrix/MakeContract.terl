@@ -10,10 +10,8 @@ module tvm_aot_platform_matrix.MakeContract.
 
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.io.Console.{eprintln}.
-
-import type std.core.Option.
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[make_contract]: ", message));

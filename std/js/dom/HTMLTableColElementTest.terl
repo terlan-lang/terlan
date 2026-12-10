@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLTableColElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLTableColElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLTableColElement}.
+import std.js.String.{JsString}.
 
 pub align_typechecks(receiver: HTMLTableColElement): JsString ->
     receiver.align().

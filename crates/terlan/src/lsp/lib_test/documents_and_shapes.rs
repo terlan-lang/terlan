@@ -539,7 +539,7 @@ pub(super) fn open_document_loads_local_typi_interfaces_for_resolution() {
     let uri = crate::lsp::uri::from_file_path(temp_dir.join("consumer.terl")).expect("file uri");
     store.open(
         uri.clone(),
-        "module consumer.\n\nimport type provider.{Item}.\n".to_string(),
+        "module consumer.\n\nimport provider.{Item}.\n".to_string(),
         1,
         "terlan".to_string(),
     );

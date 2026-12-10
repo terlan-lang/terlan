@@ -3,23 +3,18 @@
  */
 module tvm_aot_platform_matrix.ReleasePackage.
 
-import std.collections.List.{concat, length}.
+import std.collections.List.{List, concat, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.{Archive, Directory, File}.
 import std.system.Process.
+import std.system.Process.Output.
+import tvm_aot_platform_matrix.ReleasePayload.{GeneratedMetadata, Payload}.
 import tvm_aot_platform_matrix.{LinuxCompatibility, ReleaseMetadata, ReleasePayload, ReleasePlatform}.
-
-import type std.collections.List.
-import type std.core.Option.
-import type std.data.Json.
-import type std.system.Process.Output.
-import type tvm_aot_platform_matrix.ReleasePayload.{GeneratedMetadata, Payload}.
-import type tvm_aot_platform_matrix.ReleasePlatform.
 
 struct ReleaseBinaries {
     compiler: String,

@@ -4,11 +4,10 @@ import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.crypto.Hash.
+import std.crypto.Hash.LabeledFile.
 import std.io.{Directory, File}.
 import std.test.Test.{assert_equal}.
 import tvm_aot_platform_matrix.ReleaseChecksums.
-
-import type std.crypto.Hash.LabeledFile.
 
 digest(): String -> "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".
 

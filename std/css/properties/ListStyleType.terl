@@ -23,9 +23,8 @@
  */
 module std.css.properties.ListStyleType.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.None.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     list_style_type: None | Inherit | Initial | Unset | Revert | RevertLayer,

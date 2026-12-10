@@ -12,4 +12,4 @@
  */
 module std.js.ImportMetaTest.
 
-import type std.js.ImportMeta.
+import std.js.ImportMeta.

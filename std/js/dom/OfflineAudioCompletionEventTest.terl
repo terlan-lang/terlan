@@ -12,7 +12,7 @@
  */
 module std.js.Dom.OfflineAudioCompletionEventTest.
 
-import type std.js.Dom.OfflineAudioCompletionEvent.
+import std.js.Dom.OfflineAudioCompletionEvent.
 
 pub rendered_buffer_typechecks(receiver: OfflineAudioCompletionEvent): std.js.Dom.AudioBuffer ->
     receiver.rendered_buffer().

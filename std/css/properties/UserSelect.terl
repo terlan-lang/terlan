@@ -34,9 +34,8 @@
  */
 module std.css.properties.UserSelect.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{All, Auto, None, TextKeyword}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     user_select: Auto | TextKeyword | None | All | Inherit | Initial | Unset | Revert | RevertLayer,

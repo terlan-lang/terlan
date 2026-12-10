@@ -1,14 +1,11 @@
 module tests.language.VmServiceActorTest.
 
 import std.test.Test.{assert_equal}.
-import std.vm.Process.{ActorMessage}.
+import std.vm.Agent.{Agent, AgentCommand, AgentReply}.
+import std.vm.GenServer.{GenServerCommand, ServerRef}.
+import std.vm.Process.{ActorMessage, Entry, Process}.
+import std.vm.Task.{Task, TaskCommand}.
 import std.vm.{Agent, GenServer, Message, Process, Task}.
-
-import type std.vm.Agent.{Agent, AgentCommand, AgentReply}.
-import type std.vm.GenServer.{GenServerCommand, ServerRef}.
-import type std.vm.Message.
-import type std.vm.Process.{Entry, Process}.
-import type std.vm.Task.{Task, TaskCommand}.
 
 pub spawn_36(): Unit ->
     let reply_message = Process.receive[Process[Int]]();

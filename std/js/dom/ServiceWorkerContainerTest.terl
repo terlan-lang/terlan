@@ -12,10 +12,10 @@
  */
 module std.js.Dom.ServiceWorkerContainerTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorkerContainer, ServiceWorkerRegistration, URL}.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorkerContainer, ServiceWorkerRegistration, URL}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 pub controller_typechecks(receiver: ServiceWorkerContainer): Option[std.js.Dom.ServiceWorker] ->
     receiver.controller().

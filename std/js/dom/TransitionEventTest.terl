@@ -12,8 +12,8 @@
  */
 module std.js.Dom.TransitionEventTest.
 
-import type std.js.Dom.TransitionEvent.
-import type std.js.String.{JsString}.
+import std.js.Dom.TransitionEvent.
+import std.js.String.{JsString}.
 
 pub elapsed_time_typechecks(receiver: TransitionEvent): std.js.Number.JsNumber ->
     receiver.elapsed_time().

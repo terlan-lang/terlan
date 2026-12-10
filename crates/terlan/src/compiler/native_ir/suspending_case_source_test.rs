@@ -59,7 +59,7 @@ module imported_none_resume_source.
 
 import std.core.Option.{None}.
 import std.vm.Process.
-import type std.core.Option.{Option}.
+import std.core.Option.{Option}.
 
 pub evaluate(value: Option[Int]): Bool ->
     Process.yield_now();

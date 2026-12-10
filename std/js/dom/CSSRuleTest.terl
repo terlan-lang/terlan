@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CSSRuleTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.CSSRule.
+import std.core.{Option}.
+import std.js.Dom.CSSRule.
 
 pub css_text_typechecks(receiver: CSSRule): std.js.String.JsString ->
     receiver.css_text().

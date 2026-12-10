@@ -10,13 +10,9 @@ module std.http.Response.
 import std.collections.List.
 import std.core.Int.{to_string}.
 import std.core.{String, Unit}.
-import std.data.Json.{to_string as json_to_string}.
-import std.http.Cookies.{delete_header, headers, set_header, set_header_with_options}.
+import std.data.Json.{Json, to_string as json_to_string}.
+import std.http.Cookies.{Jar, delete_header, headers, set_header, set_header_with_options}.
 import std.template.Template.{to_string as html_to_string}.
-
-import type std.collections.List.
-import type std.data.Json.
-import type std.http.Cookies.Jar.
 
 /**
  * Deny represents the strict frame-ancestor policy for secure responses.

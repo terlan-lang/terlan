@@ -14,7 +14,7 @@
  */
 module std.core.Task.
 
-import type std.core.{Error, Result}.
+import std.core.{Error, Result}.
 
 /**
  * Task represents asynchronous work that produces `T`.

@@ -12,9 +12,9 @@
  */
 module std.js.Dom.MimeTypeArray.
 
-import type std.core.{Option}.
-import type std.js.Dom.{MimeType}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.{MimeType}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`MimeTypeArray`** interface returns an array of MimeType instances, each of which contains information about a supported browser plugins.

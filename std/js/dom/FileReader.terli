@@ -12,9 +12,9 @@
  */
 module std.js.Dom.FileReader.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{Blob, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{Blob, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 /**
  * The **`FileReader`** interface lets web applications asynchronously read the contents of files (or raw data buffers) stored on the user's computer, using File or Blob objects to specify the file or data to read.

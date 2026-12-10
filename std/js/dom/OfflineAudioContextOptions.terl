@@ -12,7 +12,7 @@
  */
 module std.js.Dom.OfflineAudioContextOptions.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 pub opaque type OfflineAudioContextOptions.
 

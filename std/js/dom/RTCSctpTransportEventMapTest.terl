@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCSctpTransportEventMapTest.
 
-import type std.js.Dom.RTCSctpTransportEventMap.
+import std.js.Dom.RTCSctpTransportEventMap.
 
 pub statechange_typechecks(receiver: RTCSctpTransportEventMap): std.js.Dom.Event ->
     receiver.statechange().

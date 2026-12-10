@@ -24,9 +24,8 @@
  */
 module std.css.properties.RubyOverhang.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Spaces}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     ruby_overhang: Auto | Spaces | Inherit | Initial | Unset | Revert | RevertLayer,

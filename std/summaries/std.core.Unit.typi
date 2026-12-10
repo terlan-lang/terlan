@@ -76,7 +76,7 @@ pub (_left: Unit) equal(_right: Unit): Bool.
 ///    std.core.Unit.from_string("unit").
 /// ```
 
-pub from_string(value: String): Option[Unit].
+pub from_string(value: String): std.core.Option[Unit].
 
 /// Renders `Unit` as its canonical UTF-8 `String`.
 ///

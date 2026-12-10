@@ -11,8 +11,6 @@ import std.collections.{Iterator, List, Set}.
 import std.core.Option.{None, Some}.
 import std.core.Unit.
 
-import type std.collections.{List, Set}.
-
 /**
  * Enumerable connects a unary collection constructor `C[_]` to the item type
  * it contains.

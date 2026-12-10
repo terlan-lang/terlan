@@ -12,4 +12,4 @@
  */
 module std.js.Dom.SpeechSynthesisErrorEventTest.
 
-import type std.js.Dom.SpeechSynthesisErrorEvent.
+import std.js.Dom.SpeechSynthesisErrorEvent.

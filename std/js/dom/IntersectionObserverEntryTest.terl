@@ -12,7 +12,7 @@
  */
 module std.js.Dom.IntersectionObserverEntryTest.
 
-import type std.js.Dom.{DOMRectReadOnly, IntersectionObserverEntry}.
+import std.js.Dom.{DOMRectReadOnly, IntersectionObserverEntry}.
 
 pub bounding_client_rect_typechecks(receiver: IntersectionObserverEntry): DOMRectReadOnly ->
     receiver.bounding_client_rect().

@@ -10,8 +10,6 @@ import self_host.{ProjectedBindingSyntax, ProjectedSemanticEventSyntax, Projecte
 import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 
-import type std.collections.Map.
-
 struct OuterFactIndex {
     nodes: Map[Int, Int],
     types: Map[Int, String],

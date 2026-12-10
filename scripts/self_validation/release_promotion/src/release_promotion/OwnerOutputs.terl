@@ -4,13 +4,10 @@
 module release_promotion.OwnerOutputs.
 
 import release_promotion.{OwnerDirectory, OwnerStorage}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
 import std.io.File.
 import std.io.File.{NotFound}.
-
-import type std.core.Result.
-import type std.data.Json.
 
 absent(path: String): Json ->
     Json.object().put("path", Json.string(path)).put("absent", Json.bool(true)).

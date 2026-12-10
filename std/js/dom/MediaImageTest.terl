@@ -12,9 +12,9 @@
  */
 module std.js.Dom.MediaImageTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.MediaImage.
-import type std.js.String.{JsString}.
+import std.core.{Option}.
+import std.js.Dom.MediaImage.
+import std.js.String.{JsString}.
 
 pub sizes_typechecks(receiver: MediaImage): Option[JsString] ->
     receiver.sizes().

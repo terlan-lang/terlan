@@ -2,8 +2,7 @@
 module self_host.ProjectedPatternBindingSemanticsTest.
 
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
-import self_host.ProjectedExpressionSupportIrPlan.
-import self_host.ProjectedPatternSemantics.
+import self_host.{ProjectedExpressionSupportIrPlan, ProjectedPatternSemantics}.
 import std.core.Option.{Some}.
 
 node(kind: String, text: String): ProjectedExpressionNode ->

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.VideoEncoderEncodeOptionsForAvcTest.
 
-import type std.js.Dom.VideoEncoderEncodeOptionsForAvc.
+import std.js.Dom.VideoEncoderEncodeOptionsForAvc.
 
 pub quantizer_typechecks(
     receiver: VideoEncoderEncodeOptionsForAvc,

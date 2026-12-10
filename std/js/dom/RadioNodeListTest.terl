@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RadioNodeListTest.
 
-import type std.js.Dom.RadioNodeList.
+import std.js.Dom.RadioNodeList.
 
 pub value_typechecks(receiver: RadioNodeList): std.js.String.JsString ->
     receiver.value().

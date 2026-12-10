@@ -32,9 +32,8 @@
  */
 module std.css.properties.OutlineStyle.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Dashed, Dotted, Double, Groove, Inset, None, Outset, Ridge, Solid}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     outline_style: Auto | None | Dotted | Dashed | Solid | Double | Groove | Ridge | Inset | Outset | Inherit | Initial | Unset | Revert | RevertLayer,

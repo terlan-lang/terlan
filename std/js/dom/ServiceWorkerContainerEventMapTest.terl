@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ServiceWorkerContainerEventMapTest.
 
-import type std.js.Dom.{MessageEvent, ServiceWorkerContainerEventMap}.
+import std.js.Dom.{MessageEvent, ServiceWorkerContainerEventMap}.
 
 pub controllerchange_typechecks(receiver: ServiceWorkerContainerEventMap): std.js.Dom.Event ->
     receiver.controllerchange().

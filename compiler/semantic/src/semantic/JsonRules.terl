@@ -7,11 +7,8 @@ import semantic.CompilerBridge.{Failure}.
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Float, Int}.
+import std.core.{Float, Int, Result}.
 import std.data.Json.
-
-import type std.core.Result.
-import type std.data.Json.
 
 pub text(value: Json, key: String): Result[String, Failure] ->
     when {

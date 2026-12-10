@@ -3,7 +3,7 @@
  */
 module std.service.Context.
 
-import type std.core.Option.
+import std.core.Option.
 
 pub struct Source {
     module_name: String,

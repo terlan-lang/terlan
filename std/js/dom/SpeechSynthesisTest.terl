@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SpeechSynthesisTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SpeechSynthesis}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SpeechSynthesis}.
+import std.js.String.{JsString}.
 
 pub paused_typechecks(receiver: SpeechSynthesis): Bool ->
     receiver.paused().

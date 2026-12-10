@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WebAssembly.TableTest.
 
-import type std.js.Dom.WebAssembly.Table.
+import std.js.Dom.WebAssembly.Table.
 
 pub length_typechecks(receiver: Table): std.js.Number.JsNumber ->
     receiver.length().

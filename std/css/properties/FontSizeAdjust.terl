@@ -26,13 +26,10 @@
  */
 module std.css.properties.FontSizeAdjust.
 
-import std.core.Float.
 import std.core.Option.{None as Absent, Some}.
-import std.css.Values.{serialize}.
+import std.core.{Float, Option}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset, serialize}.
 import std.css.keywords.{FromFont, None}.
-
-import type std.core.Option.
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, SerializedValue, Unset}.
 
 pub opaque type Checked = SerializedValue.
 

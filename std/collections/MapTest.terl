@@ -2,11 +2,9 @@ module std.collections.MapTest.
 
 import std.collections.Iterator.{next}.
 import std.collections.Map.{ToMap}.
-import std.collections.{List, Map}.
+import std.collections.{Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.collections.Iterator.
 
 pub count_entries(iterator: Iterator[{Int, Int}], count: Int, total: Int): {Int, Int} ->
     case next(iterator) {

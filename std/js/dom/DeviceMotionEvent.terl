@@ -12,8 +12,8 @@
  */
 module std.js.Dom.DeviceMotionEvent.
 
-import type std.core.{Option}.
-import type std.js.Dom.{DeviceMotionEventAcceleration}.
+import std.core.{Option}.
+import std.js.Dom.{DeviceMotionEventAcceleration}.
 
 /**
  * The **`DeviceMotionEvent`** interface of the Device Orientation Events provides web developers with information about the speed of changes for the device's position and orientation.

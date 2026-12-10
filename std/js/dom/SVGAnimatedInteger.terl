@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SVGAnimatedInteger.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`SVGAnimatedInteger`** interface is used for attributes of basic type \<integer> which can be animated.

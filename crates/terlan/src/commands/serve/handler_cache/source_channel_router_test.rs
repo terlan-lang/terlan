@@ -27,7 +27,7 @@ pub transition(state: String, role: Int, frame: String, first: String, second: S
 const ROUTER: &str = r#"module app.Channels.
 import app.Callbacks.{opened, received, writable, closed, cancelled, inbound, waiting, peer_left, matched, restored, transition}.
 import std.http.{Router, Sse, WebSocket}.
-import type std.http.Router.Router.
+import std.http.Router.Router.
 pub router(): Router ->
     let prefix = "/computed";
     Router()

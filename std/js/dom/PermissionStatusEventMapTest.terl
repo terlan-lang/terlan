@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PermissionStatusEventMapTest.
 
-import type std.js.Dom.PermissionStatusEventMap.
+import std.js.Dom.PermissionStatusEventMap.
 
 pub change_typechecks(receiver: PermissionStatusEventMap): std.js.Dom.Event ->
     receiver.change().

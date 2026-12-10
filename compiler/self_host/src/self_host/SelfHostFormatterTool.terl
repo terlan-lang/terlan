@@ -1,11 +1,10 @@
 /** Stale-safe filesystem publication adapter for the self-hosted formatter. */
 module self_host.SelfHostFormatterTool.
 
+import self_host.SelfHostFormatter.
 import std.core.Result.{Err, Ok}.
 import std.core.{Bool, String}.
 import std.io.File.
-
-import self_host.SelfHostFormatter.
 
 
 write_failure(diagnostics_path: String, marker_path: String, message: String): Bool ->

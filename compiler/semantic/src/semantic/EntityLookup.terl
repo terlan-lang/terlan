@@ -6,12 +6,9 @@ module semantic.EntityLookup.
 import semantic.CompilerBridge.{Failure}.
 import semantic.QueryRequest.{Request}.
 import semantic.{Catalog, DeclarationEntities, Entities, JsonRules, PatternLookup, QueryRequest}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
-
-import type std.core.Result.
-import type std.data.Json.
 
 pub struct Selection {
     entity: Json,

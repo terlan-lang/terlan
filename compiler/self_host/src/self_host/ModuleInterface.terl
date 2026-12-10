@@ -9,15 +9,13 @@ import self_host.DeclarationMetadataSyntax.{AnnotationUse}.
 import self_host.DeclarationPayloadSyntax.{StructFieldSyntax, TypeDeclarationSyntax}.
 import self_host.ModuleInterfaceSyntax.{ExportedStructField, ExportedSymbol, ModuleInterface}.
 import self_host.SemanticSyntax.{InterfaceSource, ModuleSource, SemanticModule, SemanticSymbol}.
-import self_host.Syntax.{ConstantDeclaration, ExportDeclaration, FunctionDeclaration, MethodDeclaration, TraitImplDeclaration, TypeDeclaration}.
+import self_host.Syntax.{ConstantDeclaration, ExportDeclaration, FunctionDeclaration, MethodDeclaration, SyntaxSpan, TraitImplDeclaration, TypeDeclaration}.
 import self_host.TraitSyntax.{TraitConstantSyntax, TraitMethodSyntax, TraitSyntax}.
 import self_host.TypedModuleSyntax.{ConstructorPayload, FunctionPayload, MethodPayload, StructPayload, TraitImplPayload, TraitPayload, TypePayload, TypedDeclaration, TypedDeclarationPayload, TypedModule}.
 import self_host.{Delimited, ExportReferenceLowering, FunctionSyntax, ParameterSyntax, TraitImplSyntax}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Bool, Int, String}.
-
-import type self_host.Syntax.{SyntaxSpan}.
 
 @pure
 reverse_at[T](values: List[T], output: List[T]): List[T] ->

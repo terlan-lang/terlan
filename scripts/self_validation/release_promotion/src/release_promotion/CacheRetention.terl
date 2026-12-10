@@ -5,10 +5,8 @@
  */
 module release_promotion.CacheRetention.
 
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.core.String.{contains as string_contains}.
-
-import type std.core.Result.
 
 /**
  * One immutable generation measured while holding its storage owner's lock.

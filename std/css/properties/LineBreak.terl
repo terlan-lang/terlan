@@ -29,9 +29,8 @@
  */
 module std.css.properties.LineBreak.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Anywhere, Auto, Loose, Normal, Strict}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     line_break: Auto | Loose | Normal | Strict | Anywhere | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.TextTrackCueListTest.
 
-import type std.js.Dom.TextTrackCueList.
+import std.js.Dom.TextTrackCueList.
 
 pub length_typechecks(receiver: TextTrackCueList): std.js.Number.JsNumber ->
     receiver.length().

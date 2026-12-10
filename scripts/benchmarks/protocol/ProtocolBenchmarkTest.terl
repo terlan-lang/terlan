@@ -6,15 +6,12 @@ module scripts.benchmarks.protocol.ProtocolBenchmarkTest.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Float, Int, String, Unit}.
+import std.core.{Float, Int, Option, String, Unit}.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.Directory.{create_all}.
 import std.io.File.{read_text, write_text}.
 import std.system.{Environment, Process}.
-
-import type std.core.Option.
-import type std.data.Json.
 
 pub struct BenchmarkRow {
     runtime_lane: String,

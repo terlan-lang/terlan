@@ -12,9 +12,9 @@
  */
 module std.js.DateConstructorTest.
 
-import type std.core.{Option}.
-import type std.js.DateConstructor.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.DateConstructor.
+import std.js.Number.{JsNumber}.
 
 pub prototype_typechecks(receiver: DateConstructor): std.js.Date ->
     receiver.prototype().

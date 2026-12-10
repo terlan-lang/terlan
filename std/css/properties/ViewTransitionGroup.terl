@@ -18,9 +18,8 @@
  */
 module std.css.properties.ViewTransitionGroup.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Contain, Nearest, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     view_transition_group: Normal | Contain | Nearest | Inherit | Initial | Unset | Revert | RevertLayer,

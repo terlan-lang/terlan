@@ -12,7 +12,7 @@
  */
 module std.js.Dom.FontFaceSetLoadEventInitTest.
 
-import type std.js.Dom.FontFaceSetLoadEventInit.
+import std.js.Dom.FontFaceSetLoadEventInit.
 
 pub fontfaces_typechecks(
     receiver: FontFaceSetLoadEventInit,

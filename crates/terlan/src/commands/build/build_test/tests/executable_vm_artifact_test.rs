@@ -70,7 +70,7 @@ fn build_command_emits_single_service_executable_without_main_entrypoint() {
         r#"module app.Web.
 
 import std.http.{Request, Response, Router}.
-import type std.http.{Request, Response, Router}.
+import std.http.{Request, Response, Router}.
 
 pub health(_request: Request): Response -> Response.text("ok", 200).
 pub router(): Router -> Router().get("/health", health).

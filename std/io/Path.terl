@@ -8,7 +8,7 @@
  */
 module std.io.Path.
 
-import type std.core.{Error, Option, Result}.
+import std.core.{Error, Option, Result}.
 
 /**
  * Path represents a lexical filesystem path value.

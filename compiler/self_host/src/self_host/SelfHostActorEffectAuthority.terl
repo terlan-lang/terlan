@@ -1,16 +1,14 @@
 /** Connects fixed-point callable effects to actor backend suspension profiles. */
 module self_host.SelfHostActorEffectAuthority.
 
+import self_host.SelfHostActorCallFacts.{ActorSuspensionProfile}.
+import self_host.SelfHostActorEffects.{ActorCallableEffect, ActorCallableIdentity, ActorSuspensionCatalog}.
+import self_host.SelfHostIrSyntax.{IrFunction}.
+import self_host.{SelfHostActorCallFacts, SelfHostActorEffects}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok, Result}.
 import std.core.{Bool, Int, String}.
-
-import self_host.SelfHostActorCallFacts.{ActorSuspensionProfile}.
-import self_host.SelfHostActorEffects.{ActorCallableEffect, ActorCallableIdentity, ActorSuspensionCatalog}.
-import self_host.SelfHostIrSyntax.{IrFunction}.
-import self_host.SelfHostActorEffects.
-import self_host.SelfHostActorCallFacts.
 
 
 @pure

@@ -1,9 +1,8 @@
 /** Function-span complexity projection contracts. */
 module self_host.SelfHostLintComplexityProjectionTest.
 
+import self_host.{SelfHostLintComplexityProjection, SelfHostToolingDocument}.
 import std.core.String.
-import self_host.SelfHostLintComplexityProjection.
-import self_host.SelfHostToolingDocument.
 
 repeat(value: String, remaining: Int, output: String): String ->
     if {

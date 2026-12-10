@@ -8,14 +8,11 @@ import semantic.SourceSet.{Input}.
 import semantic.{Catalog, JsonRules, Query, QueryRequest, Snapshot, SourceSet}.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.Unit.
+import std.core.{Result, Unit}.
 import std.data.Json.
 import std.io.Console.{eprintln}.
 import std.io.{Directory, File}.
 import std.system.Environment.
-
-import type std.core.Result.
-import type std.data.Json.
 
 struct Fixture {
     root: String,
@@ -587,7 +584,7 @@ pub imported_include_aliases_resolve_to_exact_provider_snapshot_entities(): Bool
                     ),
                     Input(
                         path = "main.terl",
-                        contents = "module main.\nimport type library.{Base as Parent}.\npub struct Child includes Parent { label: String }.\n",
+                        contents = "module main.\nimport library.{Base as Parent}.\npub struct Child includes Parent { label: String }.\n",
                         document_version = 3,
                     ),
                 ],
@@ -625,7 +622,7 @@ pub include_origins_outside_snapshot_remain_partial_with_resolved_alias_evidence
     when {
         Ok(context) <-
             fixture(
-                "module sample.\nimport type std.core.Error.{Error}.\npub struct LocalError includes Error { detail: String }.\n",
+                "module sample.\nimport std.core.Error.{Error}.\npub struct LocalError includes Error { detail: String }.\n",
             );
         Ok(entity) <- selected(context, "type", "LocalError", 0);
         Ok(result) <- run(context, entity, "type", 65_536, 10_000, Json.null());

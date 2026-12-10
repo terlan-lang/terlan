@@ -2,14 +2,12 @@
 module self_host.Canonical.
 
 
-import std.core.Result.{Result}.
 import self_host.Interface.{Import, ModuleInterface, PublicDeclaration}.
 import self_host.Source.{Span}.
 import self_host.Token.{Token, kind_name}.
-
+import std.core.Result.
 import std.data.Json.
-
-import type std.data.Json.{Json, JsonError}.
+import std.data.Json.{Json, JsonError}.
 
 imports_json(values: List[Import], output: Json): Json ->
     case values {

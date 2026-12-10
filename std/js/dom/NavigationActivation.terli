@@ -12,7 +12,7 @@
  */
 module std.js.Dom.NavigationActivation.
 
-import type std.js.Dom.{NavigationHistoryEntry}.
+import std.js.Dom.{NavigationHistoryEntry}.
 
 /**
  * The **`NavigationActivation`** interface of the Navigation API represents a recent cross-document navigation.

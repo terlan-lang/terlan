@@ -1,8 +1,6 @@
 module terlan.registry.Http.
 
-import std.http.{Response, Router}.
-
-import type std.http.{Request, Response, Router}.
+import std.http.{Request, Response, Router}.
 
 pub router(): Router ->
     let router = Router.get(Router(), "/health", health);

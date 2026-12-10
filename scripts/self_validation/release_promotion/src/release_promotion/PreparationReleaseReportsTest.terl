@@ -8,10 +8,9 @@ import release_promotion.{OwnerStorage, PreparationAotTest, PreparationCandidate
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.
+import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.vcs.Git.
-
-import type std.data.Json.
 
 stage(root: String, label: String): Bool ->
     let _printed = Console.println(label);

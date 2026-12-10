@@ -7,10 +7,9 @@ import release_promotion.{OwnerNative, OwnerStorage, PreparationFixture, Prepare
 import std.core.Option.{Some}.
 import std.core.Result.{Ok}.
 import std.core.String.
+import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.vcs.Git.
-
-import type std.data.Json.
 
 pub fixture(root: String): Bool ->
     when {

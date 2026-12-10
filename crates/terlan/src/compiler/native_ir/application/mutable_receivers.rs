@@ -148,7 +148,11 @@ pub(in crate::compiler::native_ir) fn receiver_targets(cores: &[CoreModule]) -> 
             .or_default()
             .insert(core.module.clone());
         for import in &core.imports {
-            if import.kind == crate::terlan_typeck::CoreImportKind::TypeModule {
+            if matches!(
+                import.kind,
+                crate::terlan_typeck::CoreImportKind::Module
+                    | crate::terlan_typeck::CoreImportKind::TypeModule
+            ) {
                 preferred_callers
                     .entry(import.module.clone())
                     .or_default()

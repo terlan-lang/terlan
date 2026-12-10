@@ -12,7 +12,7 @@
  */
 module std.js.ReadonlyMapTest.
 
-import type std.js.ReadonlyMap.
+import std.js.ReadonlyMap.
 
 pub get_typechecks[K, V](receiver: ReadonlyMap[K, V], key: K): std.core.Option[V] ->
     receiver.get(key).

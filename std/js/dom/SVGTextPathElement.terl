@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGTextPathElement.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration}.
+import std.js.String.{JsString}.
 
 /**
  * The **`SVGTextPathElement`** interface corresponds to the textPath element.

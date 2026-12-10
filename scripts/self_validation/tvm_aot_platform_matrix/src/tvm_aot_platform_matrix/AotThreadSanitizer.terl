@@ -5,17 +5,14 @@ module tvm_aot_platform_matrix.AotThreadSanitizer.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all}.
 import std.io.File.{write_text}.
+import std.system.Process.{EnvironmentEntry, Output}.
 import std.system.{Environment, Platform, Process}.
 import tvm_aot_platform_matrix.Core.{json_int, json_string, official_repository, provenance, provenance_input}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.system.Process.{EnvironmentEntry, Output}.
 
 schema(): String -> "terlan.tvm-aot-thread-sanitizer.v1".
 

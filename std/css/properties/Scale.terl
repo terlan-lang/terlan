@@ -22,9 +22,8 @@
  */
 module std.css.properties.Scale.
 
+import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, Unset}.
 import std.css.keywords.None.
-
-import type std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     scale: None | Float | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaDecodingConfigurationTest.
 
-import type std.js.Dom.MediaDecodingConfiguration.
+import std.js.Dom.MediaDecodingConfiguration.
 
 pub key_system_configuration_typechecks(
     receiver: MediaDecodingConfiguration,

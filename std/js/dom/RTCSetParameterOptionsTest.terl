@@ -12,4 +12,4 @@
  */
 module std.js.Dom.RTCSetParameterOptionsTest.
 
-import type std.js.Dom.RTCSetParameterOptions.
+import std.js.Dom.RTCSetParameterOptions.

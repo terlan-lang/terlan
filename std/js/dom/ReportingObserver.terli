@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ReportingObserver.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{ReportList}.
+import std.core.{Unit}.
+import std.js.Dom.{ReportList}.
 
 /**
  * The `ReportingObserver` interface of the Reporting API allows you to collect and access reports.

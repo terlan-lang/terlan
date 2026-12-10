@@ -37,7 +37,7 @@ fn adversarial_typecheck_rejects_unresolved_constructor_value() {
         "\
 module adversarial_constructor_value.\n\
 \n\
-import type std.core.Option.{Option}.\n\
+import std.core.Option.{Option}.\n\
 \n\
 pub missing(value: Option[Int]): Bool ->\n\
     value == None.\n\
@@ -107,7 +107,7 @@ fn adversarial_typecheck_rejects_private_imported_field_pattern() {
         "\
 module consumer.\n\
 \n\
-import type provider.User.User.\n\
+import provider.User.User.\n\
 \n\
 pub read(user: User): Int ->\n\
     case user {\n\

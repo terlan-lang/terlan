@@ -7,17 +7,14 @@ import rust_quality.SourceInventory.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, Result, String}.
 import std.crypto.Hash.
 import std.data.Json.
+import std.data.Json.RequiredFieldRow.
 import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.Process.
 import std.time.Clock.
-
-import type std.core.{Option, Result}.
-import type std.data.Json.
-import type std.data.Json.RequiredFieldRow.
 
 pub struct TimingRow {
     name: String,

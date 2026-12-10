@@ -12,4 +12,4 @@
  */
 module std.js.Dom.DOMHighResTimeStampTest.
 
-import type std.js.Dom.DOMHighResTimeStamp.
+import std.js.Dom.DOMHighResTimeStamp.

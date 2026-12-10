@@ -1,6 +1,6 @@
 module fixture.Messages.
 
-import type std.vm.Process.{Process}.
+import std.vm.Process.
 
 pub type AttachTag = Atom["attach_observer"].
 

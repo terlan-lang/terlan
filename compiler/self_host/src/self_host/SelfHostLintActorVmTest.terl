@@ -1,8 +1,8 @@
 /** Positive and negative actor/VM lint contracts. */
 module self_host.SelfHostLintActorVmTest.
 
-import self_host.SelfHostLintActorVm.{ActorFunction, ActorParameter, TagEquality, TagOperand}.
 import self_host.SelfHostLintActorVm.
+import self_host.SelfHostLintActorVm.{ActorFunction, ActorParameter, TagEquality, TagOperand}.
 
 @pure
 message_kind(): TagOperand -> TagOperand("field-access", "", "message", "kind").

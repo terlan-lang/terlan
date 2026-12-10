@@ -3,14 +3,12 @@
  */
 module rust_quality.DependencyImpactGraph.
 
+import rust_quality.CargoMetadata.GraphNode.
+import rust_quality.DependencyImpactSource.{DomainMetric, Edge}.
 import rust_quality.{CargoMetadata, DependencyImpactSource, SourceInventory}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.core.{Int, String}.
-
-import type rust_quality.CargoMetadata.GraphNode.
-import type rust_quality.DependencyImpactSource.{DomainMetric, Edge}.
-import type std.core.Option.
+import std.core.{Int, Option, String}.
 
 pub struct Cycle {
     /**

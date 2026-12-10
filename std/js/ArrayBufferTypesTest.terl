@@ -12,7 +12,7 @@
  */
 module std.js.ArrayBufferTypesTest.
 
-import type std.js.ArrayBufferTypes.
+import std.js.ArrayBufferTypes.
 
 pub array_buffer_typechecks(receiver: ArrayBufferTypes): std.js.ArrayBuffer ->
     receiver.array_buffer().

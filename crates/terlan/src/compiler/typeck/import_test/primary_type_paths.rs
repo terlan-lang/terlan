@@ -6,7 +6,7 @@ fn primary_type_paths_preserve_opaque_generic_identity() {
     let diagnostics = check_syntax_output_with_interface(
         r#"
 module primary_consumer.
-import type sample.Box as Container.
+import sample.Box as Container.
 pub direct(value: Container[Int]): sample.Box[Int] -> value.
 pub legacy(value: sample.Box[Int]): sample.Box.Box[Int] -> value.
 pub nested(value: List[Container[Int]]): List[sample.Box[Int]] -> value.
@@ -28,7 +28,7 @@ fn primary_type_paths_round_trip_imported_signatures() {
         r#"
 module primary_signature_consumer.
 import sample.Factory.
-import type sample.Box.
+import sample.Box.
 pub make(value: Int): Box[Int] -> Factory.make(value).
 "#,
         &[
@@ -45,8 +45,8 @@ fn primary_type_paths_support_external_package_facades() {
     let diagnostics = super::super::test_support::check_syntax_output_with_interfaces(
         r#"
 module package_consumer.
-import type polars.DataFrame as Frame.
-import type pytorch.Tensor.
+import polars.DataFrame as Frame.
+import pytorch.Tensor.
 pub frame(value: Frame): polars.DataFrame -> value.
 pub tensor(value: Tensor): pytorch.Tensor -> value.
 pub series(value: polars.DataFrame.Series): polars.DataFrame.Series -> value.
@@ -66,8 +66,8 @@ fn primary_type_paths_reject_cross_provider_values() {
     let diagnostics = super::super::test_support::check_syntax_output_with_interfaces(
         r#"
 module distinct_primary_consumer.
-import type left.Box as Left.
-import type right.Box as Right.
+import left.Box as Left.
+import right.Box as Right.
 pub invalid(value: Left): right.Box -> value.
 "#,
         &[
@@ -113,7 +113,7 @@ fn primary_type_paths_validate_interface_signature_arities() {
         syntax_module_output_to_interface(&provider),
     )]);
     for (arguments, valid) in [("Int", true), ("Int, Int", false)] {
-        let module = parse_interface_module_as_syntax_output(&format!("module sample.Api. import type sample.Box. pub echo(value: sample.Box[{arguments}]): sample.Box[{arguments}].")).expect("interface signature");
+        let module = parse_interface_module_as_syntax_output(&format!("module sample.Api. import sample.Box. pub echo(value: sample.Box[{arguments}]): sample.Box[{arguments}].")).expect("interface signature");
         let resolved = resolve_syntax_module_output_with_interfaces(&module, &interfaces).module;
         let diagnostics = type_check_syntax_module_output(&module, &resolved);
         if valid {
@@ -149,7 +149,7 @@ fn primary_type_paths_preserve_higher_kinded_constructor_metadata() {
     let diagnostics = check_syntax_output_with_interface(
         r#"
 module primary_hkt.
-import type sample.Box.
+import sample.Box.
 pub trait Keep[F[_]] { keep[T](value: F[T]): F[T]. }.
 pub impl Keep[sample.Box] for sample.Box {
     keep[T](value: sample.Box[T]): sample.Box[T] -> value.
@@ -166,7 +166,7 @@ fn primary_type_paths_reject_wrong_higher_kinded_constructor_arity() {
     let diagnostics = check_syntax_output_with_interface(
         r#"
 module primary_hkt_mismatch.
-import type sample.Box.
+import sample.Box.
 pub trait Keep[F[_, _]] { keep[T, U](value: F[T, U]): F[T, U]. }.
 pub impl Keep[sample.Box] for sample.Box {
     keep[T](value: sample.Box[T]): sample.Box[T] -> value.

@@ -20,7 +20,7 @@
  */
 module std.css.properties.OutlineOffset.
 
-import type std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     outline_offset: Length | Inherit | Initial | Unset | Revert | RevertLayer,

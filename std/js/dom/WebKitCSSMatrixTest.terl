@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebKitCSSMatrixTest.
 
-import type std.js.Dom.WebKitCSSMatrix.
+import std.js.Dom.WebKitCSSMatrix.

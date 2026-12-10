@@ -20,9 +20,8 @@
  */
 module std.css.properties.TransformOrigin.
 
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Bottom, Center, Left, Right, Top}.
-
-import type std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     transform_origin: Left | Center | Right | Top | Bottom | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

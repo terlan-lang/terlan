@@ -34,9 +34,8 @@
  */
 module std.css.properties.TextAnchor.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{End, Middle, Start}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_anchor: Start | Middle | End | Inherit | Initial | Unset | Revert | RevertLayer,

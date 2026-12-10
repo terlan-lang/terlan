@@ -12,9 +12,9 @@
  */
 module std.js.Dom.DOMMatrix.
 
-import type std.core.{Option}.
-import type std.js.Dom.{DOMMatrixInit}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.{DOMMatrixInit}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`DOMMatrix`** interface represents 4×4 matrices, suitable for 2D and 3D operations including rotation and translation.

@@ -32,9 +32,8 @@
  */
 module std.css.properties.Content.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{CloseQuote, NoCloseQuote, NoOpenQuote, None, Normal, OpenQuote}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     content: Normal | None | OpenQuote | CloseQuote | NoOpenQuote | NoCloseQuote | Inherit | Initial | Unset | Revert | RevertLayer,

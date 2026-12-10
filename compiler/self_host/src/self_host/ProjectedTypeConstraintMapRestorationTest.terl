@@ -1,9 +1,9 @@
 /** Regression contracts for the restored map-backed constraint index. */
 module self_host.ProjectedTypeConstraintMapRestorationTest.
 
-import std.core.Option.{Some}.
 import self_host.ProjectedTypeConstraintResolution.
 import self_host.ProjectedTypeConstraintSyntax.TypeConstraintEvent.
+import std.core.Option.{Some}.
 
 @test
 pub latest_node_fact_replaces_the_map_index_value(): Bool ->

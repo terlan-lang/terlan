@@ -12,10 +12,10 @@
  */
 module std.js.Dom.HTMLTableSectionElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLTableRowElement, HTMLTableSectionElement}.
-import type std.js.Number.{JsNumber}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLTableRowElement, HTMLTableSectionElement}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
 
 pub align_typechecks(receiver: HTMLTableSectionElement): JsString ->
     receiver.align().

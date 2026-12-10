@@ -1,10 +1,8 @@
 module std.core.OrderingTraitTest.
 
 import std.core.Ordering.
-import std.core.Ordering.{Eq, Gt, Lt, Ordering}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt, Ordering}.
 import std.test.Test.{assert_equal}.
-
-import type std.core.Ordering.Comparison.
 
 pub ordering_compare(left: Comparison, right: Comparison): Comparison ->
     left.compare(right).

@@ -187,7 +187,7 @@ pub local_receiver(): Bool -> Direction.BACKWARD.matches(Direction.BACKWARD).
         "tests/app/ConstantsTest.terl",
         r#"module app.ConstantsTest.
 import app.Constants.{accepts, matches, local_receiver}.
-import type app.Constants.{Direction as Heading, Mode}.
+import app.Constants.{Direction as Heading, Mode}.
 @test
 pub imported_signed_arm_executes(): Bool ->
     accepts(Heading.BACKWARD, Mode.FAST).
@@ -237,7 +237,7 @@ pub constructor Frame2D {
         "tests/app/EventsTest.terl",
         r#"module app.EventsTest.
 import app.Events.{Frame2D, HTTPError, Idle, SendPacket, payload}.
-import type app.Events.{Reason, Payload, Message}.
+import app.Events.{Reason, Payload, Message}.
 pub inspect(message: Message): Bool -> case message {
     Idle(sequence, reason) -> sequence == 7 and reason == Reason.READY;
     SendPacket(payload) -> payload.value == 9;
@@ -268,7 +268,7 @@ fn project_vm_tests_preserve_generic_trait_result_layouts() {
             (
                 "src/app/Handler.terl",
                 r#"module app.Handler.
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 pub trait Handler[Implementation, Message, Output, Failure] {
     (implementation: Implementation) handle(message: Message): Result[Output, Failure].
 }.
@@ -291,9 +291,9 @@ pub (output: Output) value(): Int -> output.value.
 import std.core.Result.{Ok}.
 import app.Handler.{Handler}.
 import app.Values.{Message, Output}.
-import type app.Handler.{Handler}.
-import type app.Values.{Message, Output}.
-import type std.core.Result.{Result}.
+import app.Handler.{Handler}.
+import app.Values.{Message, Output}.
+import std.core.Result.{Result}.
 pub struct Implementation implements Handler[Implementation, Message, Output, Int] {}.
 pub constructor Implementation { (): Implementation -> Implementation {} }.
 pub (implementation: Implementation) handle(message: Message): Result[Output, Int] ->

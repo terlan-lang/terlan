@@ -12,7 +12,7 @@
  */
 module std.js.Dom.VideoEncoderEventMapTest.
 
-import type std.js.Dom.VideoEncoderEventMap.
+import std.js.Dom.VideoEncoderEventMap.
 
 pub dequeue_typechecks(receiver: VideoEncoderEventMap): std.js.Dom.Event ->
     receiver.dequeue().

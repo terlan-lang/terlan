@@ -154,9 +154,9 @@ fn admits_vm_owned_json_std_module_for_vm_profile() {
 module profile_json_operation.\n\
 \n\
 import std.data.Json.\n\
-import type std.data.Json.Json.\n\
-import type std.data.Json.JsonError.\n\
-import type std.core.Result.Result.\n\
+import std.data.Json.Json.\n\
+import std.data.Json.JsonError.\n\
+import std.core.Result.Result.\n\
 \n\
 pub parse_value(text: String): Result[Json, JsonError] ->\n\
 Json.parse(text).\n",
@@ -399,7 +399,7 @@ fn rejects_vm_std_module_for_core_v0_profile() {
         "\
 module profile_vm_process_contract.\n\
 \n\
-import type std.vm.Process.Process.\n\
+import std.vm.Process.Process.\n\
 import std.core.Unit.{Unit}.\n\
 \n\
 pub observe(process: Process[String]): Unit ->\n\
@@ -447,7 +447,7 @@ fn rejects_vm_native_bridge_contract_for_core_v0_profile() {
         "\
 module profile_vm_native_bridge_contract.\n\
 \n\
-import type std.vm.NativeBridge.NativeBridge.\n\
+import std.vm.NativeBridge.NativeBridge.\n\
 import std.core.Unit.{Unit}.\n\
 \n\
 pub observe(bridge: NativeBridge[String]): Unit ->\n\
@@ -498,15 +498,15 @@ fn rejects_all_vm_bridge_contract_modules_for_core_v0_profile() {
         "\
 module profile_vm_bridge_family_contract.\n\
 \n\
-import type std.vm.Agent.Agent.\n\
-import type std.vm.Backpressure.Credit.\n\
-import type std.vm.GenServer.CallReply.\n\
-import type std.vm.Message.Message.\n\
-import type std.vm.NativeBridge.NativeBridge.\n\
-import type std.vm.Process.Process.\n\
-import type std.vm.Supervisor.ChildSpec.\n\
-import type std.vm.Supervisor.Supervisor.\n\
-import type std.vm.Task.Task.\n\
+import std.vm.Agent.Agent.\n\
+import std.vm.Backpressure.Credit.\n\
+import std.vm.GenServer.CallReply.\n\
+import std.vm.Message.Message.\n\
+import std.vm.NativeBridge.NativeBridge.\n\
+import std.vm.Process.Process.\n\
+import std.vm.Supervisor.ChildSpec.\n\
+import std.vm.Supervisor.Supervisor.\n\
+import std.vm.Task.Task.\n\
 import std.core.Unit.{Unit}.\n\
 \n\
 pub observe(\n\
@@ -572,7 +572,7 @@ fn accepts_vm_agent_get_and_update_operation_for_vm_profile() {
 module profile_vm_agent_operation.\n\
 \n\
 import std.vm.Agent.\n\
-import type std.vm.Agent.Agent.\n\
+import std.vm.Agent.Agent.\n\
 pub queue_update(agent: Agent[Int]): Int ->\n\
 Agent.get_and_update[Int](agent, 1, 7).\n",
         "src/profile_vm_agent_operation.terl",
@@ -608,7 +608,7 @@ fn accepts_vm_gen_server_operation_for_vm_profile() {
 module profile_vm_gen_server_operation.\n\
 \n\
 import std.vm.GenServer.\n\
-import type std.vm.GenServer.ServerRef.\n\
+import std.vm.GenServer.ServerRef.\n\
 \n\
 pub request(server: ServerRef[Int]): Int ->\n\
 GenServer.call[Int](server, 1, 7).\n",
@@ -648,9 +648,9 @@ module profile_vm_native_bridge_operation.\n\
 \n\
 import std.vm.NativeBridge.\n\
 import std.vm.NativeBridge.{NativeTransfer}.\n\
-import type std.vm.NativeBridge.NativeBridge.\n\
-import type std.core.Result.Result.\n\
-import type std.core.Error.Error.\n\
+import std.vm.NativeBridge.NativeBridge.\n\
+import std.core.Result.Result.\n\
+import std.core.Error.Error.\n\
 \n\
 pub start_bridge(resource: String): Result[NativeBridge[String], Error] ->\n\
 NativeBridge.start(resource).\n",
@@ -727,7 +727,7 @@ fn accepts_vm_task_operation_for_vm_profile() {
 module profile_vm_task_operation.\n\
 \n\
 import std.vm.Task.\n\
-import type std.vm.Task.Task.\n\
+import std.vm.Task.Task.\n\
 \n\
 pub await_work(task: Task[Int]): Int ->\n\
 Task.result[Int](task, 1).\n",
@@ -768,12 +768,12 @@ module profile_web_data_operation.\n\
 import std.encoding.Base64.\n\
 import std.io.Path.\n\
 import std.net.Uri.\n\
-import type std.core.Result.Result.\n\
-import type std.encoding.Base64.Base64Error.\n\
-import type std.io.Path.Path.\n\
-import type std.io.Path.PathError.\n\
-import type std.net.Uri.Uri.\n\
-import type std.net.Uri.UriError.\n\
+import std.core.Result.Result.\n\
+import std.encoding.Base64.Base64Error.\n\
+import std.io.Path.Path.\n\
+import std.io.Path.PathError.\n\
+import std.net.Uri.Uri.\n\
+import std.net.Uri.UriError.\n\
 \n\
 pub encode(text: String): String ->\n\
 Base64.encode(text).\n\
@@ -832,8 +832,8 @@ module profile_http_operation.\n\
 \n\
 import std.http.Request.\n\
 import std.http.Response.\n\
-import type std.http.Request.Request.\n\
-import type std.http.Response.Response.\n\
+import std.http.Request.Request.\n\
+import std.http.Response.Response.\n\
 \n\
 pub handle(_request: Request): Response ->\n\
 Response.text(\"ok\").\n",
@@ -864,7 +864,7 @@ Response.text(\"ok\").\n",
 #[test]
 fn os_entropy_is_vm_only_not_a_browser_randomness_substitution() {
     let module = lower(
-        "module profile_entropy. import std.crypto.Entropy. import type std.vm.Bytes.
+        "module profile_entropy. import std.crypto.Entropy. import std.vm.Bytes.
          pub bytes(): Bytes -> Entropy.bytes(32).",
         "src/profile_entropy.terl",
     );
@@ -907,10 +907,10 @@ fn accepts_postgres_std_module_for_vm_profile() {
 module profile_postgres_operation.\n\
 \n\
 import std.db.Postgres.\n\
-import type std.db.Postgres.Config.\n\
-import type std.db.Postgres.Pool.\n\
-import type std.core.Error.Error.\n\
-import type std.core.Result.Result.\n\
+import std.db.Postgres.Config.\n\
+import std.db.Postgres.Pool.\n\
+import std.core.Error.Error.\n\
+import std.core.Result.Result.\n\
 \n\
 pub connect(config: Config): Result[Pool, Error] ->\n\
 Postgres.connect(config).\n",

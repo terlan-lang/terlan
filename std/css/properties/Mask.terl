@@ -105,9 +105,8 @@
  */
 module std.css.properties.Mask.
 
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Add, Alpha, BorderBox, Bottom, Center, ContentBox, Exclude, FillBox, Intersect, Left, Luminance, MarginBox, MatchSource, NoClip, NoRepeat, None, PaddingBox, Repeat, RepeatX, RepeatY, Right, Round, Space, StrokeBox, Subtract, Top, ViewBox, XEnd, XStart, YEnd, YStart}.
-
-import type std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     mask: None | Left | Center | Right | Top | Bottom | XStart | XEnd | YStart | YEnd | RepeatX | RepeatY | Repeat | Space | Round | NoRepeat | ContentBox | PaddingBox | BorderBox | MarginBox | FillBox | StrokeBox | ViewBox | NoClip | Add | Subtract | Intersect | Exclude | Alpha | Luminance | MatchSource | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

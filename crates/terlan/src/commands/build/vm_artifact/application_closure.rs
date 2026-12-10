@@ -11,7 +11,7 @@ use super::compile::{compile_vm_module, CompiledVmModule};
 /// Compiles the selected application entry and its project-local import closure.
 ///
 /// Interfaces for all project roots must already be prepared. Dependencies come
-/// from checked CoreIR, including resolved grouped and type-only imports. Other
+/// from checked CoreIR, including resolved grouped imports and type providers. Other
 /// backends' modules may coexist in the project without entering this image.
 pub(super) fn compile_application_closure(
     paths: &[PathBuf],

@@ -4,13 +4,11 @@
  */
 module release_promotion.PrepareReleaseReports.
 
+import release_promotion.PreparationGraph.Node.
 import release_promotion.{OwnerStorage, OwnerTools, PreparationContext, PreparationGraph, PrepareAotRelease, PrepareManagedList, PrepareMulticoreRelease}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Result, String}.
 import std.io.Console.
-
-import type release_promotion.PreparationGraph.Node.
-import type std.core.Result.
 
 pub declare(root: String, vm: String, image: String): Result[List[Node], String] ->
     when {

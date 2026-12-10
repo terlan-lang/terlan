@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ValidityStateTest.
 
-import type std.js.Dom.ValidityState.
+import std.js.Dom.ValidityState.
 
 pub bad_input_typechecks(receiver: ValidityState): Bool ->
     receiver.bad_input().

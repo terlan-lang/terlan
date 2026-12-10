@@ -6,9 +6,7 @@
  */
 module std.vm.Timeout.
 
-import std.core.Option.{None, Some}.
-
-import type std.core.Option.
+import std.core.Option.{None, Option, Some}.
 
 /**
  * Timeout represents a millisecond timeout value.

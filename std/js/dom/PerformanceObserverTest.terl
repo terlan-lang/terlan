@@ -12,8 +12,8 @@
  */
 module std.js.Dom.PerformanceObserverTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.PerformanceObserver.
+import std.core.{Unit}.
+import std.js.Dom.PerformanceObserver.
 
 pub disconnect_typechecks(receiver: PerformanceObserver): Unit ->
     receiver.disconnect().

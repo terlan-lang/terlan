@@ -12,9 +12,9 @@
  */
 module std.js.Dom.XSLTProcessor.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{Document, DocumentFragment, Node}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{Document, DocumentFragment, Node}.
+import std.js.String.{JsString}.
 
 /**
  * An **`XSLTProcessor`** applies an XSLT stylesheet transformation to an XML document to produce a new XML document as output.

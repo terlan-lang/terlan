@@ -21,9 +21,8 @@
  */
 module std.css.properties.GridTemplateAreas.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.None.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     grid_template_areas: None | Inherit | Initial | Unset | Revert | RevertLayer,

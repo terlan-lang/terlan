@@ -12,9 +12,9 @@
  */
 module std.js.Dom.WebTransport.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{ReadableStream, WebTransportCloseInfo, WebTransportSendStreamOptions}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{ReadableStream, WebTransportCloseInfo, WebTransportSendStreamOptions}.
+import std.js.{Promise}.
 
 /**
  * The **`WebTransport`** interface of the WebTransport API provides functionality to enable a user agent to connect to an HTTP/3 server, initiate reliable and unreliable transport in either or both directions, and close the connection once it is no longer needed.

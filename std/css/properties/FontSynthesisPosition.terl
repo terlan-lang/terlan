@@ -25,9 +25,8 @@
  */
 module std.css.properties.FontSynthesisPosition.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_synthesis_position: Auto | None | Inherit | Initial | Unset | Revert | RevertLayer,

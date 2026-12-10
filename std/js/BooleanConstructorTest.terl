@@ -12,7 +12,7 @@
  */
 module std.js.BooleanConstructorTest.
 
-import type std.js.BooleanConstructor.
+import std.js.BooleanConstructor.
 
 pub prototype_typechecks(receiver: BooleanConstructor): std.js.Boolean ->
     receiver.prototype().

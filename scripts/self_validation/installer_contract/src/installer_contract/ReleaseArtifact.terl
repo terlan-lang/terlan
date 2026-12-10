@@ -4,9 +4,7 @@
 module installer_contract.ReleaseArtifact.
 
 import std.core.Option.{None, Some}.
-import std.core.String.
-
-import type std.core.Option.
+import std.core.{Option, String}.
 
 pub struct Platform {
     /**

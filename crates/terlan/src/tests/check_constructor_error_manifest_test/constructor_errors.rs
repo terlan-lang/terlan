@@ -80,7 +80,7 @@ pub(super) fn run_check_single_file_rejects_imported_raw_struct_construction_bef
     let source = dir.join("imported_raw_struct_construction.terl");
     fs::write(
             &source,
-            "module imported_raw_struct_construction.\n\nimport type provider.Point.\n\npub value(): Dynamic ->\n    Point { x: 1 }.\n",
+            "module imported_raw_struct_construction.\n\nimport provider.Point.\n\npub value(): Dynamic ->\n    Point { x: 1 }.\n",
         )
         .expect("write imported raw struct construction source");
     let manifest = dir.join("imported_raw_struct_construction.phase-manifest.json");

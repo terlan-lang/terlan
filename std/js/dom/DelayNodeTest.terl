@@ -12,7 +12,7 @@
  */
 module std.js.Dom.DelayNodeTest.
 
-import type std.js.Dom.DelayNode.
+import std.js.Dom.DelayNode.
 
 pub delay_time_typechecks(receiver: DelayNode): std.js.Dom.AudioParam ->
     receiver.delay_time().

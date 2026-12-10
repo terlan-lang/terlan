@@ -12,10 +12,10 @@
  */
 module std.js.Dom.ServiceWorkerRegistrationTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker, ServiceWorkerRegistration}.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, ServiceWorker, ServiceWorkerRegistration}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 pub active_typechecks(receiver: ServiceWorkerRegistration): Option[ServiceWorker] ->
     receiver.active().

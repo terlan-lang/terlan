@@ -22,9 +22,8 @@
  */
 module std.css.properties.FontOpticalSizing.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_optical_sizing: Auto | None | Inherit | Initial | Unset | Revert | RevertLayer,

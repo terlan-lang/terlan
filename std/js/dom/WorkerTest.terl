@@ -12,9 +12,9 @@
  */
 module std.js.Dom.WorkerTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, Worker}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, Worker}.
+import std.js.String.{JsString}.
 
 pub terminate_typechecks(receiver: Worker): Unit ->
     receiver.terminate().

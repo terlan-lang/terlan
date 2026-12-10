@@ -34,9 +34,8 @@
  */
 module std.css.properties.FontVariantNumeric.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{DiagonalFractions, LiningNums, Normal, OldstyleNums, Ordinal, ProportionalNums, SlashedZero, StackedFractions, TabularNums}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_variant_numeric: Normal | LiningNums | OldstyleNums | ProportionalNums | TabularNums | DiagonalFractions | StackedFractions | Ordinal | SlashedZero | Inherit | Initial | Unset | Revert | RevertLayer,

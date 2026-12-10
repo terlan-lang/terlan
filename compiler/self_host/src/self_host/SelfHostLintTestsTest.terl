@@ -1,8 +1,8 @@
 /** Positive and negative normalized test lint contracts. */
 module self_host.SelfHostLintTestsTest.
 
-import self_host.SelfHostLintTests.{FakeTestFinding, TestDeclaration}.
 import self_host.SelfHostLintTests.
+import self_host.SelfHostLintTests.{FakeTestFinding, TestDeclaration}.
 
 @test
 pub recognizes_property_names_and_runners(): Bool ->

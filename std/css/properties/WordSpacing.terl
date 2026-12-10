@@ -20,9 +20,8 @@
  */
 module std.css.properties.WordSpacing.
 
+import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 import std.css.keywords.Normal.
-
-import type std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     word_spacing: Normal | Length | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.URLSearchParams.
 
-import type std.core.{Option, Unit}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.String.{JsString}.
 
 /**
  * The **`URLSearchParams`** interface defines utility methods to work with the query string of a URL.

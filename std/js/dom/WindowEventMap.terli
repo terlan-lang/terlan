@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WindowEventMap.
 
-import type std.js.Dom.{DeviceOrientationEvent, Event, GamepadEvent}.
+import std.js.Dom.{DeviceOrientationEvent, Event, GamepadEvent}.
 
 pub opaque type WindowEventMap.
 

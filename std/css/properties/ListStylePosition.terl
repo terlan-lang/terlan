@@ -23,9 +23,8 @@
  */
 module std.css.properties.ListStylePosition.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Inside, Outside}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     list_style_position: Inside | Outside | Inherit | Initial | Unset | Revert | RevertLayer,

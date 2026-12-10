@@ -12,9 +12,9 @@
  */
 module std.js.Dom.RTCRtpEncodingParametersTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.RTCRtpEncodingParameters.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.RTCRtpEncodingParameters.
+import std.js.Number.{JsNumber}.
 
 pub active_typechecks(receiver: RTCRtpEncodingParameters): Option[Bool] ->
     receiver.active().

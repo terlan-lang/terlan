@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLAreaElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLAreaElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLAreaElement}.
+import std.js.String.{JsString}.
 
 pub alt_typechecks(receiver: HTMLAreaElement): JsString ->
     receiver.alt().

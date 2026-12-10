@@ -1,8 +1,6 @@
 /** Stable diagnostic contracts shared with the public Terlan lint command. */
 module self_host.SelfHostLintSyntax.
 
-import std.core.String.
-
 import std.collections.List.
 import std.core.{Bool, Int, String}.
 

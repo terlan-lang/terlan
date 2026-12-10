@@ -22,7 +22,7 @@ pub(super) fn vm_stream_request_dispatches_pattern_head_route_handler_without_hy
     .expect("write js asset");
     fs::write(
         source_dir.join("Api.terl"),
-        "module app.Api.\n\nimport std.collections.Map.\nimport std.core.Option.\nimport std.http.Response.\nimport type std.http.Response.{Response}.\n\npub show(\n    {Atom[\"request\"], _method, _path, params, _body, _query, _query_pairs, _headers, _cookies, _body_file_path}: {Atom[\"request\"], String, String, Map[String, String], String, String, Map[String, String], Map[String, String], Map[String, String], String},\n    id: String,\n    name: String\n): Response ->\n    Response.text(Option.with_default(params.get(\"id\"), \"missing\") + \":\" + id + \":\" + name).with_status(222).\n",
+        "module app.Api.\n\nimport std.collections.Map.\nimport std.core.Option.\nimport std.http.Response.\nimport std.http.Response.{Response}.\n\npub show(\n    {Atom[\"request\"], _method, _path, params, _body, _query, _query_pairs, _headers, _cookies, _body_file_path}: {Atom[\"request\"], String, String, Map[String, String], String, String, Map[String, String], Map[String, String], Map[String, String], String},\n    id: String,\n    name: String\n): Response ->\n    Response.text(Option.with_default(params.get(\"id\"), \"missing\") + \":\" + id + \":\" + name).with_status(222).\n",
     )
     .expect("write handler source");
     fs::write(
@@ -97,7 +97,7 @@ pub(super) fn vm_stream_request_reports_pattern_head_route_handler_miss_without_
     .expect("write js asset");
     fs::write(
         source_dir.join("Api.terl"),
-        "module app.Api.\n\nimport std.collections.Map.\nimport std.http.Response.\nimport type std.http.Response.{Response}.\n\npub show(\n    {Atom[\"not_request\"], _method, _path, _params, _body, _query, _query_pairs, _headers, _cookies, _body_file_path}: {Atom[\"request\"] | Atom[\"not_request\"], String, String, Map[String, String], String, String, Map[String, String], Map[String, String], Map[String, String], String},\n    _id: String,\n    _name: String\n): Response ->\n    Response.text(\"unreachable\").with_status(299).\n",
+        "module app.Api.\n\nimport std.collections.Map.\nimport std.http.Response.\nimport std.http.Response.{Response}.\n\npub show(\n    {Atom[\"not_request\"], _method, _path, _params, _body, _query, _query_pairs, _headers, _cookies, _body_file_path}: {Atom[\"request\"] | Atom[\"not_request\"], String, String, Map[String, String], String, String, Map[String, String], Map[String, String], Map[String, String], String},\n    _id: String,\n    _name: String\n): Response ->\n    Response.text(\"unreachable\").with_status(299).\n",
     )
     .expect("write handler source");
     fs::write(
@@ -175,7 +175,7 @@ pub(super) fn vm_stream_head_request_falls_back_to_get_dynamic_handler_without_b
     .expect("write js asset");
     fs::write(
         source_dir.join("Api.terl"),
-        "module app.Api.\n\nimport std.http.Response.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub show(_request: Request): Response ->\n    Response.text(\"head fallback body\").with_status(219).\n",
+        "module app.Api.\n\nimport std.http.Response.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub show(_request: Request): Response ->\n    Response.text(\"head fallback body\").with_status(219).\n",
     )
     .expect("write handler source");
     fs::write(
@@ -251,7 +251,7 @@ pub(super) fn vm_stream_source_reload_resumes_package_cookie_codec() {
     .expect("write js asset");
     fs::write(
         source_dir.join("Api.terl"),
-        "module app.Api.\n\nimport std.http.Response.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub handle(_request: Request): Response ->\n    Response.text(\"artifact handler\").with_status(209).\n",
+        "module app.Api.\n\nimport std.http.Response.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub handle(_request: Request): Response ->\n    Response.text(\"artifact handler\").with_status(209).\n",
     )
     .expect("write artifact handler source");
 
@@ -274,7 +274,7 @@ pub(super) fn vm_stream_source_reload_resumes_package_cookie_codec() {
 
     fs::write(
         source_dir.join("Api.terl"),
-        "module app.Api.\n\nimport std.http.Request.\nimport std.http.Response.\nimport type std.core.Option.{Option}.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub handle(request: Request): Response ->\n    Response.text(request.query_string())\n        .with_status(210)\n        .with_header(\"Set-Cookie\", \"first=one\")\n        .with_header(\"Set-Cookie\", \"second=two\")\n        .with_cookie(\"session\", \"abc123\", \"/\", true, true)\n        .with_security_headers(Response.production_security_headers()).\n\nlookup(request: Request): Option[String] ->\n    request.query(\"page\").\n",
+        "module app.Api.\n\nimport std.http.Request.\nimport std.http.Response.\nimport std.core.Option.{Option}.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub handle(request: Request): Response ->\n    Response.text(request.query_string())\n        .with_status(210)\n        .with_header(\"Set-Cookie\", \"first=one\")\n        .with_header(\"Set-Cookie\", \"second=two\")\n        .with_cookie(\"session\", \"abc123\", \"/\", true, true)\n        .with_security_headers(Response.production_security_headers()).\n\nlookup(request: Request): Option[String] ->\n    request.query(\"page\").\n",
     )
     .expect("rewrite handler source after artifact build");
     fs::write(
@@ -759,8 +759,8 @@ pub(super) fn vm_stream_sse_route_activates_materialized_router_middleware() {
 import std.core.Option.{Some}.
 import std.http.{Response, Router, Sse}.
 import std.http.Router.{Continue, Respond}.
-import type std.http.{Request, Response, Router}.
-import type std.http.Router.MiddlewareResult.
+import std.http.{Request, Response, Router}.
+import std.http.Router.MiddlewareResult.
 
 pub gate(request: Request): MiddlewareResult ->
     case request.header("x-deny-stream") {

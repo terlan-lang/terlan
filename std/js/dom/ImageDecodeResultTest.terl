@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ImageDecodeResultTest.
 
-import type std.js.Dom.ImageDecodeResult.
+import std.js.Dom.ImageDecodeResult.
 
 pub complete_typechecks(receiver: ImageDecodeResult): Bool ->
     receiver.complete().

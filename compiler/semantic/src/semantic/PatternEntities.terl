@@ -5,12 +5,9 @@ module semantic.PatternEntities.
 
 import semantic.CompilerBridge.{Failure}.
 import semantic.{DeclarationEntities, SnapshotStore}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.crypto.Hash.
 import std.data.Json.
-
-import type std.core.Result.
-import type std.data.Json.
 
 struct Context {
     snapshot: String,

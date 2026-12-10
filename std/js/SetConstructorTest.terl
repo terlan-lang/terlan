@@ -12,4 +12,4 @@
  */
 module std.js.SetConstructorTest.
 
-import type std.js.SetConstructor.
+import std.js.SetConstructor.

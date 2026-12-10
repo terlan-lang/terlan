@@ -600,7 +600,7 @@ pub type Option[T].
         text: "\
 module consumer.
 
-import type std.core.Option.{Option}.
+import std.core.Option.{Option}.
 
 pub id(value: Option[Int]): Option[Int] ->
   value.
@@ -667,7 +667,7 @@ pub type ExternalUser.
         text: "\
 module consumer.
 
-import type provider.{ExternalUser}.
+import provider.{ExternalUser}.
 
 pub id(value: ExternalUser): ExternalUser ->
   value.
@@ -739,7 +739,7 @@ pub struct ExternalUser {
         text: "\
 module consumer.
 
-import type provider.{ExternalUser}.
+import provider.{ExternalUser}.
 
 pub user_name(user: ExternalUser): String ->
   user.name.

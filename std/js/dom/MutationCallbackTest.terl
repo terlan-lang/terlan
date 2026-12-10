@@ -12,4 +12,4 @@
  */
 module std.js.Dom.MutationCallbackTest.
 
-import type std.js.Dom.MutationCallback.
+import std.js.Dom.MutationCallback.

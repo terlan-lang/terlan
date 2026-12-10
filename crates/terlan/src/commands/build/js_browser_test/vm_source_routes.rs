@@ -31,19 +31,19 @@ fn vm_service_routes_execute_computed_imported_and_captured_handlers_with_middle
         app.join("Pages.terl"),
         r#"module app.Pages.
 import app.Rendering.
-import type std.http.Request.{Request as Incoming}.
-import type std.http.Response.{Response as Outgoing}.
+import std.http.Request.{Request as Incoming}.
+import std.http.Response.{Response as Outgoing}.
 pub home(_request: Incoming): Outgoing -> Rendering.body("imported").
 "#,
     )
     .unwrap();
-    fs::write(app.join("Rendering.terl"), "module app.Rendering.\nimport std.http.Response.\nimport type std.http.Response.{Response as Outgoing}.\npub body(text: String): Outgoing -> Response.text(text).\n").unwrap();
+    fs::write(app.join("Rendering.terl"), "module app.Rendering.\nimport std.http.Response.\nimport std.http.Response.{Response as Outgoing}.\npub body(text: String): Outgoing -> Response.text(text).\n").unwrap();
     fs::write(app.join("Model.terl"), "module app.Model.\npub type Request = Int.\npub type Response = String.\npub convert(value: Request): Response -> \"unrelated\".\n").unwrap();
     let source = r#"module app.Http.
 import app.Pages.{home as start}.
 import std.http.Router as Routing.
 import std.http.{Response, Sse, WebSocket}.
-import type std.http.Router.Router.
+import std.http.Router.Router.
 pub router(): Router ->
     let prefix = "/v1";
     let _unused = Routing.new().get("/ghost", start);
@@ -128,8 +128,8 @@ fn vm_service_packaging_resolves_relative_dependencies_from_source_project() {
         shared.join("Pages.terl"),
         r#"module shared.Pages.
 import std.http.Response.
-import type std.http.Request.{Request as Incoming}.
-import type std.http.Response.{Response as Outgoing}.
+import std.http.Request.{Request as Incoming}.
+import std.http.Response.{Response as Outgoing}.
 pub home(_request: Incoming): Outgoing -> Response.text("dependency").
 "#,
     )

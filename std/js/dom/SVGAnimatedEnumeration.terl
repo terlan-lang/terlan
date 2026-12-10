@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SVGAnimatedEnumeration.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`SVGAnimatedEnumeration`** interface describes attribute values which are constants from a particular enumeration and which can be animated.

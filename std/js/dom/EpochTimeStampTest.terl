@@ -12,4 +12,4 @@
  */
 module std.js.Dom.EpochTimeStampTest.
 
-import type std.js.Dom.EpochTimeStamp.
+import std.js.Dom.EpochTimeStamp.

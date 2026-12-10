@@ -68,7 +68,6 @@ module.exports = grammar({
     import_declaration: ($) =>
       seq(
         "import",
-        optional("type"),
         field("path", $.qualified_identifier),
         optional(seq(".", $.import_selection)),
         "."

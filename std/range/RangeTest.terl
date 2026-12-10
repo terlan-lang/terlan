@@ -3,10 +3,8 @@ module std.range.RangeTest.
 import std.collections.Iterator.{next}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.range.Range.{InvalidStep, contains, exclusive, inclusive, is_empty, iterator, length, stepped, to_list}.
+import std.range.Range.{InvalidStep, Range, contains, exclusive, inclusive, is_empty, iterator, length, stepped, to_list}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.range.Range.
 
 @test
 pub inclusive_range_contains_bounds(): Bool ->

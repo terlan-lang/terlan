@@ -26,10 +26,10 @@ pub(super) fn render_module_test(
     if module.is_esm_module() {
         output.push_str(&format!("import {}.\n\n", module.module_path));
     } else if module.module_path.rsplit('.').next() == Some(type_name.as_str()) {
-        output.push_str(&format!("import type {}.\n\n", module.module_path));
+        output.push_str(&format!("import {}.\n\n", module.module_path));
     } else {
         output.push_str(&format!(
-            "import type {}.{{{type_name}}}.\n\n",
+            "import {}.{{{type_name}}}.\n\n",
             module.module_path,
         ));
     }

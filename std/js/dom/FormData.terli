@@ -12,9 +12,9 @@
  */
 module std.js.Dom.FormData.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{Blob, FormDataEntryValue}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{Blob, FormDataEntryValue}.
+import std.js.String.{JsString}.
 
 /**
  * The **`FormData`** interface provides a way to construct a set of key/value pairs representing form fields and their values, which can be sent using the Window/fetch, XMLHttpRequest.send() or navigator.sendBeacon() methods.

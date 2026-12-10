@@ -1,9 +1,9 @@
 /** Typed dynamic-call result projection contracts. */
 module self_host.ProjectedDynamicCallTypeTest.
 
-import std.core.Option.{None, Some}.
 import self_host.ProjectedTypeConstraintResolution.
 import self_host.ProjectedTypeConstraintSyntax.TypeConstraintEvent.
+import std.core.Option.{None, Some}.
 
 @test
 pub projects_nested_generic_function_return_type(): Bool ->

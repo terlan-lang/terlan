@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AnimationTimelineTest.
 
-import type std.js.Dom.AnimationTimeline.
+import std.js.Dom.AnimationTimeline.
 
 pub current_time_typechecks(receiver: AnimationTimeline): std.core.Option[std.js.Dom.CSSNumberish] ->
     receiver.current_time().

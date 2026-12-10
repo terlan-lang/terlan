@@ -12,7 +12,7 @@
  */
 module std.js.Dom.XMLHttpRequestEventMapTest.
 
-import type std.js.Dom.XMLHttpRequestEventMap.
+import std.js.Dom.XMLHttpRequestEventMap.
 
 pub readystatechange_typechecks(receiver: XMLHttpRequestEventMap): std.js.Dom.Event ->
     receiver.readystatechange().

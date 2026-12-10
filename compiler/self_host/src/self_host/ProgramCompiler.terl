@@ -3,11 +3,9 @@ module self_host.ProgramCompiler.
 
 import self_host.ImportResolutionSyntax.{ResolvedCompilationBundle}.
 import self_host.ModuleInterfaceSyntax.{ModuleInterface}.
-
+import self_host.{CompilationBundle, ImportResolution}.
 import std.collections.List.
 import std.core.String.
-import self_host.CompilationBundle.
-import self_host.ImportResolution.
 
 
 /** Compiles all modules and resolves imports against local and external interfaces. */

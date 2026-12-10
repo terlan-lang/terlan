@@ -23,9 +23,8 @@
  */
 module std.css.properties.Direction.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Ltr, Rtl}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     direction: Ltr | Rtl | Inherit | Initial | Unset | Revert | RevertLayer,

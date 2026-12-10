@@ -30,7 +30,7 @@ pub opaque type Item.
     );
 }
 
-/// Verifies type-only imports support module-default type exports.
+/// Verifies ordinary imports support module-default type exports.
 ///
 /// Inputs:
 /// - A provider interface named `std.core.Task` that exports public opaque
@@ -686,7 +686,7 @@ pub(super) fn interface_rendering_qualifies_default_imported_hkt_impl_type_heads
 module default_imported_hkt_impl.\n\
 \n\
 import std.collections.List.\n\
-import type std.collections.List.\n\
+import std.collections.List.\n\
 \n\
 pub trait Functor[F[_]] {\n\
     map[A, B](value: F[A], f: (A) -> B): F[B].\n\
@@ -713,7 +713,7 @@ pub impl Functor[List] for List {\n\
 pub(super) fn interface_rendering_qualifies_selected_types_in_function_signatures() {
     let module = parse_module_as_syntax_output(
         "module selected_type_signature.\n\
-import type std.core.Ordering.{Comparison}.\n\
+import std.core.Ordering.{Comparison}.\n\
 pub compare_with(callback: (Int, Int) -> Comparison): Comparison ->\n\
     callback(1, 2).\n",
     )
@@ -755,7 +755,7 @@ pub struct CanonicalLexOutput { tokens: List[self_host.CanonicalToken] }.\n",
 pub(super) fn interface_rendering_distinguishes_namespace_and_selected_type_imports() {
     let module = parse_module_as_syntax_output(
         "module collapsed_type_signature.\n\
-import type std.core.{Option}.\n\
+import std.core.{Option}.\n\
 import std.core.Result.{Err, Result}.\n\
 pub keep(value: Option[Int]): Option[Int] ->\n\
     value.\n\

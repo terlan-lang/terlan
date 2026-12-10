@@ -112,7 +112,6 @@ fn collect_imported_expression_macros(
             module_name,
             items,
             is_selected: true,
-            is_type: false,
             ..
         } = &declaration.payload
         else {

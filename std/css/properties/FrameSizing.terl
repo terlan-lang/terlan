@@ -31,9 +31,8 @@
  */
 module std.css.properties.FrameSizing.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, ContentBlockSize, ContentHeight, ContentInlineSize, ContentWidth}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     frame_sizing: Auto | ContentWidth | ContentHeight | ContentBlockSize | ContentInlineSize | Inherit | Initial | Unset | Revert | RevertLayer,

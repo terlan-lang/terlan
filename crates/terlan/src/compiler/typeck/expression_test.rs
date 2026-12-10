@@ -19,3 +19,6 @@ mod finite_coverage;
 #[cfg(test)]
 #[path = "expression_test/operators_fields_and_control.rs"]
 mod operators_fields_and_control;
+#[cfg(test)]
+#[path = "expression_test/signature_names.rs"]
+mod signature_names;

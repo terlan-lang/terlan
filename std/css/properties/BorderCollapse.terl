@@ -22,9 +22,8 @@
  */
 module std.css.properties.BorderCollapse.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Collapse, Separate}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     border_collapse: Separate | Collapse | Inherit | Initial | Unset | Revert | RevertLayer,

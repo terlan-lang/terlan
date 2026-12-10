@@ -12,4 +12,4 @@
  */
 module std.js.Dom.RTCStatsReportTest.
 
-import type std.js.Dom.RTCStatsReport.
+import std.js.Dom.RTCStatsReport.

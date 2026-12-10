@@ -7,9 +7,9 @@ import std.core.String.
 import std.io.Console.{eprintln, println}.
 import std.system.{Arguments, Process}.
 
-import type std.collections.List.
-import type std.core.Option.
-import type std.system.Process.{BatchCompletion, Command}.
+import std.collections.List.
+import std.core.Option.{Option}.
+import std.system.Process.{BatchCompletion, Command}.
 
 lines(text: String): List[String] ->
     let trimmed = String.trim(text);

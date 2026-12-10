@@ -1,8 +1,7 @@
 module typed_css.RawSerializedValue.
 
 import std.css.Values.{serialize}.
-
-import type std.css.properties.Width.{Property as BaseProperty}.
+import std.css.properties.Width.{Property as BaseProperty}.
 
 pub struct Style includes BaseProperty {
 }.

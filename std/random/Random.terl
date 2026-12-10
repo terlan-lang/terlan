@@ -8,8 +8,8 @@
  */
 module std.random.Random.
 
-import type std.collections.List.
-import type std.core.{Error, Result}.
+import std.collections.List.
+import std.core.{Error, Result}.
 
 /**
  * Generator represents explicit random generator state.

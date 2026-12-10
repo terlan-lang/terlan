@@ -12,8 +12,8 @@
  */
 module std.js.Dom.OES_vertex_array_objectTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{OES_vertex_array_object, WebGLVertexArrayObjectOES}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{OES_vertex_array_object, WebGLVertexArrayObjectOES}.
 
 pub bind_vertex_array_oes_typechecks(
     receiver: OES_vertex_array_object,

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ReadableByteStreamController.
 
-import type std.core.{Option, Unit}.
+import std.core.{Option, Unit}.
 
 /**
  * The **`ReadableByteStreamController`** interface of the Streams API represents a controller for a readable byte stream.

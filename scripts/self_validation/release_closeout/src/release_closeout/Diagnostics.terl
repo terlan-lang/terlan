@@ -4,6 +4,7 @@
 module release_closeout.Diagnostics.
 
 import release_closeout.Support.
+import release_closeout.Support.{Candidate, CommandResult}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
@@ -12,10 +13,6 @@ import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.File.
-
-import type release_closeout.Support.{Candidate, CommandResult}.
-import type std.collections.List.
-import type std.data.Json.
 
 struct DiagnosticCase {
     id: String,

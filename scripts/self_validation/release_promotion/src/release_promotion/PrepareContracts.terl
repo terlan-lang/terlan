@@ -4,16 +4,14 @@
  */
 module release_promotion.PrepareContracts.
 
+import release_promotion.PreparationContext.Context.
+import release_promotion.PreparationOwner.{Decision, Owner}.
 import release_promotion.{OwnerStorage, PreparationContext, PreparationOwner}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.io.Console.
 import std.system.Arguments.
-
-import type release_promotion.PreparationContext.Context.
-import type release_promotion.PreparationOwner.{Decision, Owner}.
-import type std.core.Result.
 
 pub commands(): List[String] ->
     ["self-test", "tsan-self-test", "release-self-test", "multicore-release-self-test"].

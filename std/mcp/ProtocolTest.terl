@@ -8,8 +8,6 @@ import std.data.Json.
 import std.mcp.Protocol.
 import std.mcp.Protocol.{Session}.
 
-import type std.data.Json.
-
 text(value: Json, key: String): String ->
     when {
         Ok(field) <- value.get(key);

@@ -56,9 +56,8 @@
  */
 module std.css.properties.PlaceContent.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Baseline, Center, End, FlexEnd, FlexStart, Normal, SpaceAround, SpaceBetween, SpaceEvenly, Start, Stretch}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     place_content: Normal | Baseline | SpaceBetween | SpaceAround | SpaceEvenly | Stretch | Center | Start | End | FlexStart | FlexEnd | Inherit | Initial | Unset | Revert | RevertLayer,

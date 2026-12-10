@@ -1,12 +1,9 @@
 module std.core.UnitTest.
 
 import std.core.Option.{None, Some}.
-import std.core.Ordering.{Eq, Ordering}.
-import std.core.Unit.{compare, equal, from_string, to_string}.
+import std.core.Ordering.{Comparison, Eq, Ordering}.
+import std.core.Unit.{Unit, compare, equal, from_string, to_string}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.core.Ordering.Comparison.
-import type std.core.Unit.
 
 pub value(): Unit ->
     Unit.

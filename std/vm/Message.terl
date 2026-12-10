@@ -7,7 +7,7 @@
  */
 module std.vm.Message.
 
-import type std.core.Unit.
+import std.core.Unit.
 
 /**
  * Message represents one typed runtime process message.

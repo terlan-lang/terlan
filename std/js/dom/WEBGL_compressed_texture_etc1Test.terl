@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WEBGL_compressed_texture_etc1Test.
 
-import type std.js.Dom.WEBGL_compressed_texture_etc1.
+import std.js.Dom.WEBGL_compressed_texture_etc1.

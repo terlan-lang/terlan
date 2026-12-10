@@ -1,10 +1,10 @@
 /** Recursive pattern binding selectors follow ABI preorder, not source offsets. */
 module self_host.ProjectedPatternBindingOrdinalTest.
 
-import std.collections.List.
-import std.core.Option.{None, Some}.
 import self_host.ProjectedExpressionSupportIrPlan.
 import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
+import std.collections.List.
+import std.core.Option.{None, Some}.
 
 @test
 pub nested_bindings_use_dense_preorder_selectors(): Bool ->

@@ -37,9 +37,8 @@
  */
 module std.css.properties.ContentVisibility.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Hidden, Visible}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     content_visibility: Visible | Auto | Hidden | Inherit | Initial | Unset | Revert | RevertLayer,

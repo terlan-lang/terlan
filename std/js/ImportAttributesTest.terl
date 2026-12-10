@@ -12,4 +12,4 @@
  */
 module std.js.ImportAttributesTest.
 
-import type std.js.ImportAttributes.
+import std.js.ImportAttributes.

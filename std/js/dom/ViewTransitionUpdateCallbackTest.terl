@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ViewTransitionUpdateCallbackTest.
 
-import type std.js.Dom.ViewTransitionUpdateCallback.
+import std.js.Dom.ViewTransitionUpdateCallback.

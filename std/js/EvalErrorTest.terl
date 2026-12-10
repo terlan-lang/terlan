@@ -12,4 +12,4 @@
  */
 module std.js.EvalErrorTest.
 
-import type std.js.EvalError.
+import std.js.EvalError.

@@ -3,20 +3,17 @@
  */
 module release_closeout.SupplyChain.
 
+import release_closeout.SupplyChainMetadata.Inventory.
+import release_closeout.Support.Candidate.
 import release_closeout.{SupplyChainMetadata, Support}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.println.
 import std.io.{Directory, File}.
-
-import type release_closeout.SupplyChainMetadata.Inventory.
-import type release_closeout.Support.Candidate.
-import type std.collections.List.
-import type std.core.Option.
 
 unsafe_construct(source: String): Bool ->
     String.contains(source, "unsafe {")

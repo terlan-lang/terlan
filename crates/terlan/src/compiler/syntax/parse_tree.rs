@@ -89,7 +89,7 @@ pub struct ImportDecl {
     pub kind: ImportKind,
     pub module_name: String,
     pub items: Vec<ImportItem>,
-    pub is_type: bool,
+
     pub is_selected: bool,
     pub source_path: Option<String>,
     pub span: Span,

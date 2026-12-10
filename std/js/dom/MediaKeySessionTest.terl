@@ -12,10 +12,10 @@
  */
 module std.js.Dom.MediaKeySessionTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{BufferSource, EventListenerOrEventListenerObject, MediaKeySession}.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{BufferSource, EventListenerOrEventListenerObject, MediaKeySession}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 pub expiration_typechecks(receiver: MediaKeySession): std.js.Number.JsNumber ->
     receiver.expiration().

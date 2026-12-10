@@ -4,7 +4,7 @@
  */
 module std.crypto.Entropy.
 
-import type std.vm.Bytes.
+import std.vm.Bytes.
 
 /**
  * Acquires fresh entropy from the operating system.

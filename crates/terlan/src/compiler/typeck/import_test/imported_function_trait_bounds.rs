@@ -26,7 +26,7 @@ pub score_with[T](value: T)[Score[T]]: Int ->
         r#"
 module fixture.Provider.
 
-import type fixture.Contract.{Score}.
+import fixture.Contract.{Score}.
 
 pub struct Value implements Score[Value] {
     amount: Int,
@@ -148,7 +148,7 @@ fn imported_generic_provider_refines_result_in_declaration_order() {
         r#"
 module fixture.Lookup.
 
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 
 pub trait Lookup[Provider, Value, Failure] {
     (provider: Provider) lookup(): Result[Value, Failure].
@@ -163,8 +163,8 @@ module fixture.Provider.
 import std.core.Result.{Ok}.
 import fixture.Lookup.
 
-import type std.core.Result.{Result}.
-import type fixture.Lookup.{Lookup}.
+import std.core.Result.{Result}.
+import fixture.Lookup.{Lookup}.
 
 pub type LookupFailure: Int = REJECTED = 0.
 
@@ -187,8 +187,8 @@ module fixture.ConsumerContract.
 
 import fixture.Lookup.
 
-import type std.core.Result.{Result}.
-import type fixture.Lookup.{Lookup}.
+import std.core.Result.{Result}.
+import fixture.Lookup.{Lookup}.
 
 pub resolve[Provider, Value, Failure](
     provider: Provider,
@@ -221,8 +221,8 @@ module fixture.Consumer.
 import fixture.ConsumerContract.{resolve}.
 import fixture.Provider.
 
-import type std.core.Result.{Result}.
-import type fixture.Provider.{LookupFailure, Provider}.
+import std.core.Result.{Result}.
+import fixture.Provider.{LookupFailure, Provider}.
 
 pub inferred(): Result[Int, LookupFailure] ->
     resolve(Provider(42)).

@@ -1,13 +1,11 @@
 module std.http.ResponseTest.
 
 import std.core.Unit.
+import std.data.Json.
 import std.http.Response.
-import std.http.Response.{Deny, NoReferrer, SecurityHeaders, StrictOriginWhenCrossOrigin, default_security_headers, production_security_headers}.
+import std.http.Response.{Deny, FrameOptions, NoReferrer, ReferrerPolicy, Response, SecurityHeaders, StrictOriginWhenCrossOrigin, default_security_headers, production_security_headers}.
+import std.template.Template.Html.
 import std.test.Test.{assert}.
-
-import type std.data.Json.
-import type std.http.Response.{FrameOptions, ReferrerPolicy, Response}.
-import type std.template.Template.Html.
 
 pub accepts_response(value: Response): Response ->
     value.

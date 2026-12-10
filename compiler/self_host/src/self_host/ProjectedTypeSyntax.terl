@@ -2,11 +2,9 @@
 module self_host.ProjectedTypeSyntax.
 
 
-import std.core.Option.{Option}.
 import self_host.ProjectionSyntax.{ProjectedCanonicalToken}.
-
 import std.collections.List.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 
 
 pub struct ProjectedTypeNode {

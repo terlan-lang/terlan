@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CompressionStreamTest.
 
-import type std.js.Dom.CompressionStream.
+import std.js.Dom.CompressionStream.
 
 pub readable_typechecks(
     receiver: CompressionStream,

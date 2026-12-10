@@ -12,4 +12,4 @@
  */
 module std.js.Dom.AudioWorkletTest.
 
-import type std.js.Dom.AudioWorklet.
+import std.js.Dom.AudioWorklet.

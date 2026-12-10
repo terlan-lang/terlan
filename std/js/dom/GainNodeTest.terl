@@ -12,7 +12,7 @@
  */
 module std.js.Dom.GainNodeTest.
 
-import type std.js.Dom.GainNode.
+import std.js.Dom.GainNode.
 
 pub gain_typechecks(receiver: GainNode): std.js.Dom.AudioParam ->
     receiver.gain().

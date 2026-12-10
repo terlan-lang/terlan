@@ -26,9 +26,8 @@
  */
 module std.css.properties.TextFit.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Grow, None, Shrink}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_fit: None | Grow | Shrink | Inherit | Initial | Unset | Revert | RevertLayer,

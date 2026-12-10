@@ -12,7 +12,7 @@
  */
 module std.js.Dom.BlobPropertyBagTest.
 
-import type std.js.Dom.BlobPropertyBag.
+import std.js.Dom.BlobPropertyBag.
 
 pub type__typechecks(receiver: BlobPropertyBag): std.core.Option[std.js.String.JsString] ->
     receiver.type_().

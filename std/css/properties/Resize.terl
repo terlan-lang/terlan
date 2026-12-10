@@ -32,9 +32,8 @@
  */
 module std.css.properties.Resize.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Block, Both, Horizontal, Inline, None, Vertical}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     resize: None | Both | Horizontal | Vertical | Block | Inline | Inherit | Initial | Unset | Revert | RevertLayer,

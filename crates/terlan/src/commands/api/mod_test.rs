@@ -358,7 +358,7 @@ fn api_import_records_unsupported_operation_skips() {
 fn write_router_source(path: &std::path::Path) {
     fs::write(
         path,
-        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport type std.http.Request.Request.\nimport type std.http.Response.Response.\nimport type std.http.Router.Router.\n\npub router(): Router ->\n    let router = Router.get(Router(), \"/\", home);\n    router.get(\"/users/:id\", show_user).\n\npub home(_request: Request): Response ->\n    Response.text(\"home\").\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user\").\n",
+        "module app.Http.\n\nimport std.http.Router.\nimport std.http.Response.\nimport std.http.Request.Request.\nimport std.http.Response.Response.\nimport std.http.Router.Router.\n\npub router(): Router ->\n    let router = Router.get(Router(), \"/\", home);\n    router.get(\"/users/:id\", show_user).\n\npub home(_request: Request): Response ->\n    Response.text(\"home\").\n\npub show_user(_request: Request): Response ->\n    Response.text(\"user\").\n",
     )
     .expect("write router source fixture");
 }

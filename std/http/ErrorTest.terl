@@ -3,8 +3,6 @@ module std.http.ErrorTest.
 import std.http.Error.{HttpError}.
 import std.test.Test.{assert_equal}.
 
-import type std.http.Error.HttpError.
-
 pub type InvalidBody.
 
 pub sample_error(): HttpError ->

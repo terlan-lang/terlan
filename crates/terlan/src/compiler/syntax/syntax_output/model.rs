@@ -89,7 +89,7 @@ pub enum SyntaxDeclarationPayload {
         import_kind: SyntaxImportKind,
         module_name: String,
         items: Vec<SyntaxImportItem>,
-        is_type: bool,
+
         is_selected: bool,
         source_path: Option<String>,
     },

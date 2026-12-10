@@ -9,9 +9,8 @@
 module std.encoding.Base64.
 
 import std.core.Result.{Err, Ok}.
-
-import type std.core.{Error, Result}.
-import type std.vm.Bytes.
+import std.core.{Error, Result}.
+import std.vm.Bytes.
 
 type DecodeFailure = Atom["base64.decode"].
 

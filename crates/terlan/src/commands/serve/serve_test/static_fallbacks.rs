@@ -289,7 +289,7 @@ pub(super) fn hyper_request_handler_recompiles_changed_managed_aot_module() {
         .expect("write js asset");
         fs::write(
             source_dir.join("Api.terl"),
-            "module app.Api.\n\nimport std.http.Response.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub handle(_request: Request): Response ->\n    Response.text(\"artifact handler\").with_status(209).\n",
+            "module app.Api.\n\nimport std.http.Response.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub handle(_request: Request): Response ->\n    Response.text(\"artifact handler\").with_status(209).\n",
         )
         .expect("write artifact handler source");
 
@@ -312,7 +312,7 @@ pub(super) fn hyper_request_handler_recompiles_changed_managed_aot_module() {
 
         fs::write(
             source_dir.join("Api.terl"),
-            "module app.Api.\n\nimport std.http.Response.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub handle(_request: Request): Response ->\n    Response.text(\"managed source handler\").with_status(210).\n",
+            "module app.Api.\n\nimport std.http.Response.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub handle(_request: Request): Response ->\n    Response.text(\"managed source handler\").with_status(210).\n",
         )
         .expect("rewrite handler source after artifact build");
         fs::write(

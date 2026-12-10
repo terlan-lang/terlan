@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLFontElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLFontElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLFontElement}.
+import std.js.String.{JsString}.
 
 pub color_typechecks(receiver: HTMLFontElement): JsString ->
     receiver.color().

@@ -91,7 +91,7 @@ pub type StepReport =
 /// that currently load public std functions only.
 
 @pure
-pub append(left: List[T], right: List[T]): List[T].
+pub append[T](left: List[T], right: List[T]): List[T].
 
 /// Builds the canonical atom generator.
 ///
@@ -147,7 +147,7 @@ pub collect(value: String, property: std.test.Test.Assertion): PropertyObservati
 /// Transformation: stores the value as the only sample.
 
 @pure
-pub constant(value: T): Gen[T].
+pub constant[T](value: T): Gen[T].
 
 /// Counts sample values.
 ///
@@ -157,7 +157,7 @@ pub constant(value: T): Gen[T].
 /// that currently load public std functions only.
 
 @pure
-pub count_values(values: List[T]): Int.
+pub count_values[T](values: List[T]): Int.
 
 /// Enforces a minimum observed coverage count.
 ///
@@ -176,7 +176,7 @@ pub cover(required: Int, observed: Int, name: String, property: std.test.Test.As
 /// Output: number of values where the predicate returns `false`.
 /// Transformation: supports stable discard-limit diagnostics.
 
-pub discard_count(values: List[T], predicate: (T) -> std.test.Test.Assertion): Int.
+pub discard_count[T](values: List[T], predicate: (T) -> std.test.Test.Assertion): Int.
 
 /// Reports whether discarded generated samples stay within a percentage ratio.
 ///
@@ -203,7 +203,7 @@ pub (generator: Gen[T]) discard_report(max_discards: Int, predicate: (T) -> std.
 /// Transformation: keeps caller-provided examples unchanged.
 
 @pure
-pub elements(values: List[T]): Gen[T].
+pub elements[T](values: List[T]): Gen[T].
 
 /// Wraps one value as a typed error result value.
 ///
@@ -220,7 +220,7 @@ pub err_value[T, E](value: E): std.core.Result[T, E].
 /// Transformation: public implementation helper for VM std execution paths
 /// that currently load public std functions only.
 
-pub err_values(values: List[E]): List[std.core.Result[T, E]].
+pub err_values[E, T](values: List[E]): List[std.core.Result[T, E]].
 
 /// Expects a property to fail.
 ///
@@ -249,7 +249,7 @@ pub (generator: Gen[T]) filter(predicate: (T) -> std.test.Test.Assertion): Gen[T
 /// Transformation: public implementation helper for VM std execution paths
 /// that currently load public std functions only.
 
-pub filter_values(values: List[T], predicate: (T) -> std.test.Test.Assertion): List[T].
+pub filter_values[T](values: List[T], predicate: (T) -> std.test.Test.Assertion): List[T].
 
 /// Builds the canonical finite float generator.
 ///
@@ -288,7 +288,7 @@ pub (generator: Gen[T]) for_all_limit(max_success: Int, property: (T) -> std.tes
 /// negative weights contribute no samples.
 
 @pure
-pub frequency(weighted: List[{Int, Gen[T]}]): Gen[T].
+pub frequency[T](weighted: List[{Int, Gen[T]}]): Gen[T].
 
 /// Expands weighted generator rows into sample values.
 ///
@@ -298,7 +298,7 @@ pub frequency(weighted: List[{Int, Gen[T]}]): Gen[T].
 /// that currently load public std functions only.
 
 @pure
-pub frequency_values(weighted: List[{Int, Gen[T]}]): List[T].
+pub frequency_values[T](weighted: List[{Int, Gen[T]}]): List[T].
 
 /// Applies a conditional property precondition.
 ///
@@ -347,7 +347,7 @@ pub label(name: String, property: std.test.Test.Assertion): PropertyObservation.
 /// shrink paths.
 
 @pure
-pub last_or_default(default: T, values: List[T]): T.
+pub last_or_default[T](default: T, values: List[T]): T.
 
 /// Builds a list generator from one element generator.
 ///
@@ -385,7 +385,7 @@ pub (keys: Gen[K]) map_of[V](values: Gen[V]): Gen[std.collections.Map[K, V]].
 /// Transformation: public implementation helper for VM std execution paths
 /// that currently load public std functions only.
 
-pub map_values(values: List[A], mapper: (A) -> B): List[B].
+pub map_values[A, B](values: List[A], mapper: (A) -> B): List[B].
 
 /// Returns a typed missing optional value.
 ///
@@ -394,7 +394,7 @@ pub map_values(values: List[A], mapper: (A) -> B): List[B].
 /// Transformation: gives generic list construction an explicit option type.
 
 @pure
-pub none_value(): std.core.Option[T].
+pub none_value[T](): std.core.Option[T].
 
 /// Builds an object generator from string-key and value generators.
 ///
@@ -421,7 +421,7 @@ pub ok_value[T, E](value: T): std.core.Result[T, E].
 /// Transformation: public implementation helper for VM std execution paths
 /// that currently load public std functions only.
 
-pub ok_values(values: List[T]): List[std.core.Result[T, E]].
+pub ok_values[E, T](values: List[T]): List[std.core.Result[T, E]].
 
 /// Combines two deterministic generators.
 ///
@@ -450,7 +450,7 @@ pub (generator: Gen[T]) option_of(): Gen[std.core.Option[T]].
 /// that currently load public std functions only.
 
 @pure
-pub pair_left(left: A, right_values: List[B]): List[{A, B}].
+pub pair_left[A, B](left: A, right_values: List[B]): List[{A, B}].
 
 /// Builds a pair generator from two generators.
 ///
@@ -471,7 +471,7 @@ pub (left: Gen[A]) pair_of[B](right: Gen[B]): Gen[{A, B}].
 /// that currently load public std functions only.
 
 @pure
-pub pair_values(left_values: List[A], right_values: List[B]): List[{A, B}].
+pub pair_values[A, B](left_values: List[A], right_values: List[B]): List[{A, B}].
 
 /// Builds a generator for public range values.
 ///
@@ -490,7 +490,7 @@ pub range_of(start: Int, stop: Int): Gen[std.range.Range].
 /// Transformation: makes recursive generation explicit and finite so property
 /// tests cannot accidentally create unbounded sample spaces.
 
-pub recursive(depth: Int, base: Gen[T], step: (Gen[T]) -> Gen[T]): Gen[T].
+pub recursive[T](depth: Int, base: Gen[T], step: (Gen[T]) -> Gen[T]): Gen[T].
 
 /// Repeats a sample list by a deterministic count.
 ///
@@ -500,7 +500,7 @@ pub recursive(depth: Int, base: Gen[T], step: (Gen[T]) -> Gen[T]): Gen[T].
 /// that currently load public std functions only.
 
 @pure
-pub repeat_samples(count: Int, values: List[T]): List[T].
+pub repeat_samples[T](count: Int, values: List[T]): List[T].
 
 /// Replays a generator with deterministic seed-based sample order.
 ///
@@ -510,7 +510,7 @@ pub repeat_samples(count: Int, values: List[T]): List[T].
 /// finite and deterministic.
 
 @pure
-pub replay(seed: Int, generator: Gen[T]): Gen[T].
+pub replay[T](seed: Int, generator: Gen[T]): Gen[T].
 
 /// Rotates sample values by a deterministic seed.
 ///
@@ -520,7 +520,7 @@ pub replay(seed: Int, generator: Gen[T]): Gen[T].
 /// that currently load public std functions only.
 
 @pure
-pub replay_values(seed: Int, values: List[T]): List[T].
+pub replay_values[T](seed: Int, values: List[T]): List[T].
 
 /// Runs a property and returns a stable report.
 ///
@@ -528,7 +528,7 @@ pub replay_values(seed: Int, values: List[T]): List[T].
 /// Output: report containing pass/fail, seed, and reproduction command.
 /// Transformation: applies deterministic replay before evaluating the property.
 
-pub report(seed: Int, generator: Gen[T], property: (T) -> std.test.Test.Assertion): PropertyReport.
+pub report[T](seed: Int, generator: Gen[T], property: (T) -> std.test.Test.Assertion): PropertyReport.
 
 /// Builds a stable reproduction command for a property seed.
 ///
@@ -566,7 +566,7 @@ pub result_values[T, E](ok_payloads: List[T], err_payloads: List[E]): List[std.c
 /// Transformation: applies deterministic replay once, evaluates the property,
 /// and records the replayed sample count used by the run.
 
-pub run_report(seed: Int, generator: Gen[T], property: (T) -> std.test.Test.Assertion): PropertyRunReport.
+pub run_report[T](seed: Int, generator: Gen[T], property: (T) -> std.test.Test.Assertion): PropertyRunReport.
 
 /// Returns all generated samples.
 ///
@@ -594,7 +594,7 @@ pub (generator: Gen[T]) shrink_failure(property: (T) -> std.test.Test.Assertion,
 /// Transformation: public implementation helper for VM std execution paths
 /// that currently load public std functions only.
 
-pub shrink_failure_values(values: List[T], property: (T) -> std.test.Test.Assertion, shrinker: (T) -> List[T]): List[T].
+pub shrink_failure_values[T](values: List[T], property: (T) -> std.test.Test.Assertion, shrinker: (T) -> List[T]): List[T].
 
 /// Runs a property and returns deterministic shrink diagnostics.
 ///
@@ -613,7 +613,7 @@ pub (generator: Gen[T]) shrink_report(property: (T) -> std.test.Test.Assertion, 
 /// Transformation: public implementation helper for VM std execution paths
 /// that currently load public std functions only.
 
-pub shrink_report_values(values: List[T], property: (T) -> std.test.Test.Assertion, shrinker: (T) -> List[T]): PropertyShrinkReport[T].
+pub shrink_report_values[T](values: List[T], property: (T) -> std.test.Test.Assertion, shrinker: (T) -> List[T]): PropertyShrinkReport[T].
 
 /// Builds a generator from an explicit size.
 ///
@@ -622,7 +622,7 @@ pub shrink_report_values(values: List[T], property: (T) -> std.test.Test.Asserti
 /// Transformation: threads deterministic size control through source-level
 /// callbacks without hidden randomness.
 
-pub sized(size: Int, builder: (Int) -> Gen[T]): Gen[T].
+pub sized[T](size: Int, builder: (Int) -> Gen[T]): Gen[T].
 
 /// Wraps one value as a typed present optional value.
 ///
@@ -630,7 +630,7 @@ pub sized(size: Int, builder: (Int) -> Gen[T]): Gen[T].
 /// Output: `Some(value)` as `Option[T]`.
 /// Transformation: gives generic list construction an explicit option type.
 
-pub some_value(value: T): std.core.Option[T].
+pub some_value[T](value: T): std.core.Option[T].
 
 /// Wraps payload samples as `Some` option values.
 ///
@@ -639,7 +639,7 @@ pub some_value(value: T): std.core.Option[T].
 /// Transformation: public implementation helper for VM std execution paths
 /// that currently load public std functions only.
 
-pub some_values(values: List[T]): List[std.core.Option[T]].
+pub some_values[T](values: List[T]): List[std.core.Option[T]].
 
 /// Runs a property with a deterministic step limit.
 ///
@@ -668,4 +668,4 @@ pub strings(): Gen[String].
 /// test-runner-specific selection semantics.
 
 @pure
-pub take_values(max: Int, values: List[T]): List[T].
+pub take_values[T](max: Int, values: List[T]): List[T].

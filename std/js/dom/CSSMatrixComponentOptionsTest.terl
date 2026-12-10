@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSMatrixComponentOptionsTest.
 
-import type std.js.Dom.CSSMatrixComponentOptions.
+import std.js.Dom.CSSMatrixComponentOptions.
 
 pub is2_d_typechecks(receiver: CSSMatrixComponentOptions): std.core.Option[Bool] ->
     receiver.is2_d().

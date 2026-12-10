@@ -1,8 +1,8 @@
 /** Homogeneous array inference contracts. */
 module self_host.ProjectedArrayTypeMergeTest.
 
-import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.ProjectedArrayTypeMerge.
+import self_host.ProjectedExpressionSyntax.ProjectedExpressionNode.
 import self_host.ProjectedTypeConstraintSyntax.{InferredTypeFact, TypeConstraintDiagnostic, TypeConstraintResolution}.
 import std.core.Option.{None, Some}.
 

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.Permissions.
 
-import type std.js.Dom.{PermissionDescriptor, PermissionStatus}.
-import type std.js.{Promise}.
+import std.js.Dom.{PermissionDescriptor, PermissionStatus}.
+import std.js.{Promise}.
 
 /**
  * The **`Permissions`** interface of the Permissions API provides the core Permission API functionality, such as methods for querying and revoking permissions - Permissions.query - : Returns the user permission status for a given API.

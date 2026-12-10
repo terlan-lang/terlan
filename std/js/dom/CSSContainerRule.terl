@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSContainerRule.
 
-import type std.js.String.{JsString}.
+import std.js.String.{JsString}.
 
 /**
  * The **`CSSContainerRule`** interface represents a single CSS @container rule.

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.NavigatorContentUtilsTest.
 
-import type std.js.Dom.NavigatorContentUtils.
-import type std.js.String.{JsString}.
+import std.js.Dom.NavigatorContentUtils.
+import std.js.String.{JsString}.
 
 pub register_protocol_handler_typechecks(
     receiver: NavigatorContentUtils,

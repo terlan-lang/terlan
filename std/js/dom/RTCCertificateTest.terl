@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCCertificateTest.
 
-import type std.js.Dom.RTCCertificate.
+import std.js.Dom.RTCCertificate.
 
 pub expires_typechecks(receiver: RTCCertificate): std.js.Dom.EpochTimeStamp ->
     receiver.expires().

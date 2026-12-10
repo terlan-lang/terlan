@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WEBGL_color_buffer_floatTest.
 
-import type std.js.Dom.WEBGL_color_buffer_float.
+import std.js.Dom.WEBGL_color_buffer_float.

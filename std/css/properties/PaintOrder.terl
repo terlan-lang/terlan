@@ -21,9 +21,8 @@
  */
 module std.css.properties.PaintOrder.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Fill, Markers, Normal, Stroke}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     paint_order: Normal | Fill | Stroke | Markers | Inherit | Initial | Unset | Revert | RevertLayer,

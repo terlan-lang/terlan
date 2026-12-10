@@ -5,17 +5,13 @@ module scripts.self_validation.LeanProofCounterexampleTest.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.Directory.{create_all, entries}.
-import std.io.File.{exists, read_text_many, write_text}.
+import std.io.File.{TextFile, exists, read_text_many, write_text}.
+import std.system.Process.Output.
 import std.system.{Environment, Process}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.io.File.TextFile.
-import type std.system.Process.Output.
 
 struct Inputs {
     policy: String,

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ComputedKeyframeTest.
 
-import type std.js.Dom.ComputedKeyframe.
-import type std.js.Number.{JsNumber}.
+import std.js.Dom.ComputedKeyframe.
+import std.js.Number.{JsNumber}.
 
 pub computed_offset_typechecks(receiver: ComputedKeyframe): JsNumber ->
     receiver.computed_offset().

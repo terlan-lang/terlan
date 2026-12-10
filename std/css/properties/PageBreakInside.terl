@@ -22,9 +22,8 @@
  */
 module std.css.properties.PageBreakInside.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Avoid}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     page_break_inside: Avoid | Auto | Inherit | Initial | Unset | Revert | RevertLayer,

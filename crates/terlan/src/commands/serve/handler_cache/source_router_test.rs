@@ -27,10 +27,10 @@ fn computed_router_and_captured_callbacks_execute_from_source() {
 import std.core.Unit.
 import std.http.{Router, Response, Sse, WebSocket, Error}.
 import std.http.Router.{Continue}.
-import type std.http.Router.Router.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
-import type std.http.Error.HttpError.
+import std.http.Router.Router.
+import std.http.Request.Request.
+import std.http.Response.Response.
+import std.http.Error.HttpError.
 
 pub idle(): Unit -> Unit.
 pub event(_value: String): Unit -> Unit.
@@ -215,8 +215,8 @@ fn source_router_persisted_generations_reexecute_source_and_keep_captures_isolat
         format!(
             r#"module app.RouterGeneration.
 import std.http.{{Router, Response}}.
-import type std.http.Router.Router.
-import type std.http.Request.Request.
+import std.http.Router.Router.
+import std.http.Request.Request.
 marker(): String -> "{marker}".
 pub router(): Router ->
     let value = marker();
@@ -320,10 +320,10 @@ fn source_router_rejects_invalid_executed_policy_before_admission() {
                 r#"module {module}.
 import std.core.Unit.
 import std.http.{{Router, Response, Sse, WebSocket}}.
-import type std.http.Router.Router.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
-import type std.http.Error.HttpError.
+import std.http.Router.Router.
+import std.http.Request.Request.
+import std.http.Response.Response.
+import std.http.Error.HttpError.
 pub idle(): Unit -> Unit.
 pub event(_value: String): Unit -> Unit.
 pub handle(_request: Request): Response -> Response.text("unused").
@@ -361,9 +361,9 @@ fn source_group_composes_nested_paths_channels_and_fallbacks_before_admission() 
         r#"module app.Groups.
 import std.http.{Router, Response, Sse, WebSocket}.
 import std.http.Router.{Continue}.
-import type std.http.Router.Router.
-import type std.http.Request.Request.
-import type std.http.Response.Response.
+import std.http.Router.Router.
+import std.http.Request.Request.
+import std.http.Response.Response.
 pub handle(_request: Request): Response -> Response.text("group").
 pub router(): Router ->
     Router()

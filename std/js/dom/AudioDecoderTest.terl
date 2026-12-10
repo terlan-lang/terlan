@@ -12,9 +12,9 @@
  */
 module std.js.Dom.AudioDecoderTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{AudioDecoder, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{AudioDecoder, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 pub decode_queue_size_typechecks(receiver: AudioDecoder): std.js.Number.JsNumber ->
     receiver.decode_queue_size().

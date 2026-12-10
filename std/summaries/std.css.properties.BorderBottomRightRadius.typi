@@ -29,9 +29,9 @@ pub struct Property {
 /// Checks the border-bottom-right-radius length range. Returns Some when amount >= 0; otherwise
 /// returns None.
 
-pub length(value: std.css.Values.Length): Option[Checked].
+pub length(value: std.css.Values.Length): std.core.Option[Checked].
 
 /// Checks the border-bottom-right-radius percentage range. Returns Some when amount >= 0; otherwise
 /// returns None.
 
-pub percentage(value: std.css.Values.Percentage): Option[Checked].
+pub percentage(value: std.css.Values.Percentage): std.core.Option[Checked].

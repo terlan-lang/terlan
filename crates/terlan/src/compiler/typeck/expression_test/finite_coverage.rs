@@ -57,7 +57,7 @@ fn unmatched_open_case_keeps_alias_domains_open() {
 
 fn option_case(branches: &str) -> Vec<Diagnostic> {
     check_syntax_output_with_std_interfaces(
-        &format!("module fixture.Coverage.\nimport std.core.Option.{{None, Some}}.\nimport type std.core.Option.\npub value(flag: Option[Bool]): Bool -> case flag {{ {branches} }}.\n"),
+        &format!("module fixture.Coverage.\nimport std.core.Option.{{None, Some}}.\nimport std.core.Option.\npub value(flag: Option[Bool]): Bool -> case flag {{ {branches} }}.\n"),
         "std/core/Option.terl",
     )
 }
@@ -166,7 +166,7 @@ fn wide_boolean_tuple_does_not_expand_its_cartesian_product() {
 /// Finite unions nested inside another constructor retain their full payload coverage.
 #[test]
 fn doubly_nested_boolean_constructor_cases_are_exhaustive() {
-    let source = "module fixture.NestedCoverage.\nimport std.core.Option.{None, Some}.\nimport type std.core.Option.\npub value(flag: Option[Option[Bool]]): Bool -> case flag { None -> false; Some(None) -> false; Some(Some(true)) -> true; Some(Some(false)) -> false }.\n";
+    let source = "module fixture.NestedCoverage.\nimport std.core.Option.{None, Some}.\nimport std.core.Option.\npub value(flag: Option[Option[Bool]]): Bool -> case flag { None -> false; Some(None) -> false; Some(Some(true)) -> true; Some(Some(false)) -> false }.\n";
     let diagnostics = check_syntax_output_with_std_interfaces(source, "std/core/Option.terl");
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
@@ -174,7 +174,7 @@ fn doubly_nested_boolean_constructor_cases_are_exhaustive() {
 /// Constructed nested aliases must inhabit the same type the matcher accepts.
 #[test]
 fn nested_boolean_constructor_values_can_be_passed_to_typed_functions() {
-    let source = "module fixture.NestedCalls.\nimport std.core.Option.{None, Some}.\nimport type std.core.Option.\npub value(flag: Option[Option[Bool]]): Bool -> case flag { None -> false; Some(None) -> false; Some(Some(true)) -> true; Some(Some(false)) -> false }.\npub example(): Bool -> value(Some(Some(true))) and not value(Some(Some(false))) and not value(Some(None)).\n";
+    let source = "module fixture.NestedCalls.\nimport std.core.Option.{None, Some}.\nimport std.core.Option.\npub value(flag: Option[Option[Bool]]): Bool -> case flag { None -> false; Some(None) -> false; Some(Some(true)) -> true; Some(Some(false)) -> false }.\npub example(): Bool -> value(Some(Some(true))) and not value(Some(Some(false))) and not value(Some(None)).\n";
     let diagnostics = check_syntax_output_with_std_interfaces(source, "std/core/Option.terl");
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }

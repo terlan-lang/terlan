@@ -3,14 +3,11 @@
  */
 module self_host.ProjectedSemanticEventSyntax.
 
-import std.collections.List.
-import self_host.ProjectedBindingSyntax.
 import self_host.ProjectedBindingSyntax.{BindingEvent}.
-import self_host.ProjectedCallableSyntax.
 import self_host.ProjectedCallableSyntax.{CallableUse}.
-import self_host.ProjectedTypeConstraintSyntax.
-
 import self_host.ProjectedTypeConstraintSyntax.{TypeConstraintEvent}.
+import self_host.{ProjectedBindingSyntax, ProjectedCallableSyntax, ProjectedTypeConstraintSyntax}.
+import std.collections.List.
 pub struct BindingTypeLink {
     declaration_offset: Int,
     source_offset: Int,

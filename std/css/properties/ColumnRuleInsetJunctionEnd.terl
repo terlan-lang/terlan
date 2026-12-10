@@ -21,9 +21,8 @@
  */
 module std.css.properties.ColumnRuleInsetJunctionEnd.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.OverlapJoin.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     column_rule_inset_junction_end: OverlapJoin | Inherit | Initial | Unset | Revert | RevertLayer,

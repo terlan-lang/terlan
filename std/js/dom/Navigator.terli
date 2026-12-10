@@ -12,10 +12,10 @@
  */
 module std.js.Dom.Navigator.
 
-import type std.core.{Option}.
-import type std.js.Dom.{ShareData}.
-import type std.js.String.{JsString}.
-import type std.js.{Array, Promise}.
+import std.core.{Option}.
+import std.js.Dom.{ShareData}.
+import std.js.String.{JsString}.
+import std.js.{Array, Promise}.
 
 /**
  * The **`Navigator`** interface represents the state and the identity of the user agent.

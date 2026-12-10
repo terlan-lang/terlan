@@ -12,8 +12,8 @@
  */
 module std.js.Dom.NavigatorIDTest.
 
-import type std.js.Dom.NavigatorID.
-import type std.js.String.{JsString}.
+import std.js.Dom.NavigatorID.
+import std.js.String.{JsString}.
 
 pub app_code_name_typechecks(receiver: NavigatorID): JsString ->
     receiver.app_code_name().

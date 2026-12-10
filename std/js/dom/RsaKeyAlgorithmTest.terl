@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RsaKeyAlgorithmTest.
 
-import type std.js.Dom.RsaKeyAlgorithm.
+import std.js.Dom.RsaKeyAlgorithm.
 
 pub modulus_length_typechecks(receiver: RsaKeyAlgorithm): std.js.Number.JsNumber ->
     receiver.modulus_length().

@@ -30,9 +30,8 @@
  */
 module std.css.properties.FontPalette.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Dark, Light, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_palette: Normal | Light | Dark | Inherit | Initial | Unset | Revert | RevertLayer,

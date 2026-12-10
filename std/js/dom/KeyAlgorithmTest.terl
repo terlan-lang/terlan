@@ -12,7 +12,7 @@
  */
 module std.js.Dom.KeyAlgorithmTest.
 
-import type std.js.Dom.KeyAlgorithm.
+import std.js.Dom.KeyAlgorithm.
 
 pub name_typechecks(receiver: KeyAlgorithm): std.js.String.JsString ->
     receiver.name().

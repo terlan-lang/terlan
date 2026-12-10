@@ -4,16 +4,13 @@
  */
 module release_promotion.PreparationAotTest.
 
+import release_promotion.PreparationOwner.Decision.
 import release_promotion.{OwnerStorage, PreparationMulticoreTest, PrepareAotRelease}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.vcs.Git.
-
-import type release_promotion.PreparationOwner.Decision.
-import type std.core.Result.
-import type std.data.Json.
 
 output(): String -> "target/quality/tvm-aot-release-closeout-report.json".
 

@@ -12,7 +12,7 @@
  */
 module std.js.SymbolTest.
 
-import type std.js.Symbol.
+import std.js.Symbol.
 
 pub to_string_typechecks(receiver: Symbol): std.js.String.JsString ->
     receiver.to_string().

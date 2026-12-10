@@ -1,10 +1,9 @@
 /** Produces the recursive ABI 2 handoff from a complete projected frontend. */
 module self_host.ProjectedBackendAbi.
 
+import self_host.BackendAbi.
 import self_host.ProjectedBackendAbiSyntax.{ProjectedBackendAbiModule}.
 import self_host.ProjectedFrontendSyntax.{ProjectedFrontendModule}.
-
-import self_host.BackendAbi.
 
 
 @pure

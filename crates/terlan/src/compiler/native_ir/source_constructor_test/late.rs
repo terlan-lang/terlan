@@ -8,9 +8,9 @@ module contextual_option_identity.
 import contextual_option_identity.Evidence.make_evidence.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import type contextual_option_identity.Evidence.{Evidence}.
-import type std.core.Option.{Option}.
-import type std.core.Result.{Result}.
+import contextual_option_identity.Evidence.{Evidence}.
+import std.core.Option.{Option}.
+import std.core.Result.{Result}.
 pub struct Holder { latest: Option[Evidence] }.
 score(warm: Bool): Option[Int] ->
     if { warm -> Some(1); true -> None }.
@@ -43,7 +43,7 @@ pub check(): Bool ->
         r#"
 module contextual_option_identity.Evidence.
 import std.core.Result.{Err, Ok}.
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 pub struct Evidence { value: Int }.
 pub make_evidence(accepted: Bool): Result[Evidence, Int] ->
     if { accepted -> Ok(Evidence {value: 42}); true -> Err(1) }.
@@ -59,7 +59,7 @@ fn contextual_option_identity_survives_nested_cases_and_direct_return() {
         r#"
 module contextual_option_direct_return.
 import std.core.Option.{None, Some}.
-import type std.core.Option.{Option}.
+import std.core.Option.{Option}.
 pub struct Evidence { value: Int }.
 sample(): Option[Evidence] ->
     let evidence = case true {
@@ -85,9 +85,9 @@ module mixed_union_result.
 import mixed_union_result.Failure.{ConfigMismatch, DetailedFailure}.
 import mixed_union_result.Transition.
 import std.core.Result.{Err, Ok}.
-import type mixed_union_result.Failure.{Failure}.
-import type mixed_union_result.Transition.{Transition}.
-import type std.core.Result.{Result}.
+import mixed_union_result.Failure.{Failure}.
+import mixed_union_result.Transition.{Transition}.
+import std.core.Result.{Result}.
 pub struct Model { config: Int }.
 pub struct State { config: Int, value: Int }.
 pub struct Observation { value: Int }.
@@ -467,8 +467,8 @@ fn source_constructor_infers_phantom_union_argument_from_result_context() {
 module constructor_phantom_union_test.
 import sample.phantom.Failure.{GeneralFailure}.
 import std.core.Result.{Err}.
-import type sample.phantom.Failure.{Failure}.
-import type std.core.Result.{Result}.
+import sample.phantom.Failure.{Failure}.
+import std.core.Result.{Result}.
 pub trait Provider[Source, Value, Reason] {
     (source: Source) failure_code(): Reason.
 }.
@@ -538,7 +538,7 @@ fn result_recursively_registers_concrete_generic_nominal_payload() {
         r#"
 module generic_result_payload.
 import std.core.Result.{Ok}.
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 pub struct Transition[State, Observation] {
     state: State,
     observation: Observation,
@@ -615,7 +615,7 @@ fn loaded_primitive_providers_do_not_execute_receiver_placeholder_bodies() {
 module loaded_string_primitives.
 import std.core.String.
 import std.core.Option.{Some, None}.
-import type std.core.Option.
+import std.core.Option.
 clean(value: String): String -> value.trim().
 from_option(value: Option[String]): String ->
     case value { Some(text) -> text.trim(); None -> "" }.

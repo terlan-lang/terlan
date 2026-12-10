@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WorkletTest.
 
-import type std.js.Dom.Worklet.
+import std.js.Dom.Worklet.
 
 pub add_module_typechecks(
     receiver: Worklet,

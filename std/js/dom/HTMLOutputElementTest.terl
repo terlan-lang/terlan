@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLOutputElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLOutputElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLOutputElement}.
+import std.js.String.{JsString}.
 
 pub default_value_typechecks(receiver: HTMLOutputElement): JsString ->
     receiver.default_value().

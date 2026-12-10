@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CloseEventTest.
 
-import type std.js.Dom.CloseEvent.
+import std.js.Dom.CloseEvent.
 
 pub code_typechecks(receiver: CloseEvent): std.js.Number.JsNumber ->
     receiver.code().

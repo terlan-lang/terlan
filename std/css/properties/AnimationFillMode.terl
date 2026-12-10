@@ -33,9 +33,8 @@
  */
 module std.css.properties.AnimationFillMode.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Backwards, Both, Forwards, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     animation_fill_mode: None | Forwards | Backwards | Both | Inherit | Initial | Unset | Revert | RevertLayer,

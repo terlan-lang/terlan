@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ValidityStateFlags.
 
-import type std.core.{Option}.
+import std.core.{Option}.
 
 pub opaque type ValidityStateFlags.
 

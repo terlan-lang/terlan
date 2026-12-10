@@ -67,7 +67,7 @@ fn type_only_error_provider_retains_its_canonical_layout() {
     let root = crate::formal_pipeline::compile_syntax_module_through_phases_with_profile(
         "task_type_closure.terl",
         "module task_type_closure. import std.core.Task. \
-         import type std.core.{Error, Result, Task}. \
+         import std.core.{Error, Result, Task}. \
          pub observe(task: Task[Int]): Result[Int, Error] -> task.result().",
         state.diagnostic_format,
         None,
@@ -140,7 +140,7 @@ fn selected_standard_receiver_import_keeps_its_implementation() {
         "selected_standard_receiver.terl",
         r#"module selected_standard_receiver.
 import std.core.Int.{checked_add}.
-import type std.core.Option.{Option}.
+import std.core.Option.{Option}.
 pub increment(value: Int): Option[Int] -> value.checked_add(1).
 "#,
         state.diagnostic_format,

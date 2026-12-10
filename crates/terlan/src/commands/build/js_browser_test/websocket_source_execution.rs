@@ -116,7 +116,7 @@ fn websocket_metadata_denies_external_services_in_either_export() {
         let source = format!(
             r#"module app.WebSocket.
 import std.core.Option.
-import type std.core.Option.
+import std.core.Option.
 @compiler.native {{std.http.session.lookup}}
 lookup(identity: String): Option[String].
 pub route(): String -> {}.

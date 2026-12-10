@@ -12,7 +12,7 @@
  */
 module std.js.Dom.Path2DTest.
 
-import type std.js.Dom.Path2D.
+import std.js.Dom.Path2D.
 
 pub add_path_typechecks(
     receiver: Path2D,

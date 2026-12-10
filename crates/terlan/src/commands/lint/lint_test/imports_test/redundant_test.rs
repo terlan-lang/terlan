@@ -105,7 +105,7 @@ fn lint_accepts_type_and_constructor_selected_imports_for_redundant_qualifier_ru
 module sample.
 
 import std.core.Option.{None, Some}.
-import type std.collections.{List}.
+import std.collections.{List}.
 
 pub main(items: List[Int]): Unit ->
     Option.Some(items.length()).

@@ -28,9 +28,8 @@
  */
 module std.css.properties.FlexDirection.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Column, ColumnReverse, Row, RowReverse}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     flex_direction: Row | RowReverse | Column | ColumnReverse | Inherit | Initial | Unset | Revert | RevertLayer,

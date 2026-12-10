@@ -12,9 +12,9 @@
  */
 module std.js.Dom.MediaStreamTrack.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, MediaTrackConstraints}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MediaTrackConstraints}.
+import std.js.String.{JsString}.
 
 /**
  * The **`MediaStreamTrack`** interface of the Media Capture and Streams API represents a single media track within a stream; typically, these are audio or video tracks, but other track types may exist as well.

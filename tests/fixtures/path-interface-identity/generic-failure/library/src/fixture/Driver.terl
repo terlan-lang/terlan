@@ -1,10 +1,9 @@
 module fixture.Driver.
 
 import fixture.Adapter.
+import fixture.Adapter.{Adapter, Transition}.
+import std.core.Result.
 import std.core.Result.{Err, Ok}.
-
-import type fixture.Adapter.{Adapter, Transition}.
-import type std.core.Result.{Result}.
 
 pub type AdapterFailureTag = Atom["adapter_failure"].
 

@@ -36,9 +36,8 @@
  */
 module std.css.properties.Overflow.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Clip, Hidden, Scroll, Visible}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub type Component = Visible | Hidden | Clip | Scroll | Auto.
 

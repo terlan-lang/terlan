@@ -8,9 +8,8 @@
  */
 module std.template.Template.
 
+import std.collections.List.
 import std.core.String.{join as join_strings}.
-
-import type std.collections.List.
 
 /**
  * Html represents a trusted HTML fragment.

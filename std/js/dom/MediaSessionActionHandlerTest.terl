@@ -12,4 +12,4 @@
  */
 module std.js.Dom.MediaSessionActionHandlerTest.
 
-import type std.js.Dom.MediaSessionActionHandler.
+import std.js.Dom.MediaSessionActionHandler.

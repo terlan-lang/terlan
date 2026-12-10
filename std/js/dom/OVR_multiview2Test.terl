@@ -12,7 +12,7 @@
  */
 module std.js.Dom.OVR_multiview2Test.
 
-import type std.js.Dom.{GLenum, GLint, OVR_multiview2}.
+import std.js.Dom.{GLenum, GLint, OVR_multiview2}.
 
 pub framebuffer_texture_multiview_ovr_typechecks(
     receiver: OVR_multiview2,

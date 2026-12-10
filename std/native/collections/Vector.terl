@@ -8,10 +8,8 @@
 module std.native.collections.Vector.
 
 import std.collections.Index.{IndexGet, IndexSet}.
-import std.collections.List.{first}.
+import std.collections.List.{List, first}.
 import std.core.{Option, Unit}.
-
-import type std.collections.List.
 
 /**
  * Vector represents a native indexed collection.

@@ -8,8 +8,8 @@
  */
 module std.data.Toml.
 
-import type std.core.{Error, Result}.
-import type std.data.Json.
+import std.core.{Error, Result}.
+import std.data.Json.
 
 /**
  * Stable portable TOML parser error.

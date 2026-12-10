@@ -23,9 +23,8 @@
  */
 module std.css.properties.FontSynthesisWeight.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_synthesis_weight: Auto | None | Inherit | Initial | Unset | Revert | RevertLayer,

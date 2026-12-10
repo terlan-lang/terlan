@@ -33,9 +33,8 @@
  */
 module std.css.properties.StrokeLinejoin.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Arcs, Bevel, Miter, Round}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     stroke_linejoin: Arcs | Miter | Bevel | Round | Inherit | Initial | Unset | Revert | RevertLayer,

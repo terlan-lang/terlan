@@ -5,8 +5,6 @@ import std.core.Option.{None, Option, Some}.
 import std.core.Unit.
 import std.test.Test.{assert_equal}.
 
-import type std.collections.{List, Map, Set}.
-
 value_of(entry: {String, Int}): Int ->
     case entry {
         {_key, value} -> value

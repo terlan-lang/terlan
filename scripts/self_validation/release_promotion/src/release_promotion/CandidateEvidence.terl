@@ -8,10 +8,8 @@
 module release_promotion.CandidateEvidence.
 
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.io.Directory.
-
-import type std.core.Result.
 
 @pure
 excluded_record(path: String): Bool ->

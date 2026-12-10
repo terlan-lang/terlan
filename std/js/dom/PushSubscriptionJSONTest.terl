@@ -12,8 +12,8 @@
  */
 module std.js.Dom.PushSubscriptionJSONTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.PushSubscriptionJSON.
+import std.core.{Option}.
+import std.js.Dom.PushSubscriptionJSON.
 
 pub endpoint_typechecks(receiver: PushSubscriptionJSON): Option[std.js.String.JsString] ->
     receiver.endpoint().

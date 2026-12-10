@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ChannelMergerNodeTest.
 
-import type std.js.Dom.ChannelMergerNode.
+import std.js.Dom.ChannelMergerNode.

@@ -8,11 +8,10 @@ module std.net.UriPropertyTest.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
+import std.core.{Option, Result}.
 import std.net.Uri.{parse}.
 import std.test.Gen.{elements, for_all}.
 import std.test.Test.{assert_equal}.
-
-import type std.core.{Option, Result}.
 
 pub option_text_equals(left: Option[String], right: Option[String]): Bool ->
     case left {

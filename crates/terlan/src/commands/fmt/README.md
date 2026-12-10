@@ -22,7 +22,7 @@ Its behavior stays intentionally small:
   before formatter output can normalize it; `.terli` interface export summaries
   remain valid interface metadata.
 - collapse redundant default-export type imports such as
-  `import type std.core.Error.Error.` into `import type std.core.Error.` while
+  `import std.core.Error.Error.` into `import std.core.Error.` while
   preserving aliases and multi-import lists.
 - print formatted output for single files when no mode flag is supplied;
 - migrate retired implicit continuation bindings without changing surrounding

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.StyleSheetList.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The `StyleSheetList` interface represents a list of CSSStyleSheet objects.

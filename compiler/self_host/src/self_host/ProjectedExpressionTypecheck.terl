@@ -21,8 +21,6 @@ import std.collections.{List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.{Float, Int, String}.
 
-import type std.collections.Map.
-
 struct FactIndex {
     offsets: Map[Int, String],
     nodes: Map[Int, String],

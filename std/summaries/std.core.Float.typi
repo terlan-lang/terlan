@@ -84,7 +84,7 @@ pub (value: Float) ceil(): Float.
 ///
 /// Returns `None` when `lower` is greater than `upper`.
 
-pub (value: Float) clamp(lower: Float, upper: Float): Option[Float].
+pub (value: Float) clamp(lower: Float, upper: Float): std.core.Option[Float].
 
 /// Compares two supported finite `Float` values using numeric ordering.
 ///
@@ -193,7 +193,7 @@ pub (value: Float) fract(): Float.
 /// ```
 
 @pure
-pub from_string(value: String): Option[Float].
+pub from_string(value: String): std.core.Option[Float].
 
 /// Returns the finite Euclidean length of a two-dimensional finite vector.
 
@@ -387,7 +387,7 @@ pub tau(): Float.
 /// rounding, saturation, or precision loss.
 
 @pure
-pub (value: Float) to_int_exact(): Option[Int].
+pub (value: Float) to_int_exact(): std.core.Option[Int].
 
 /// Renders a finite `Float` as its canonical UTF-8 `String`.
 ///

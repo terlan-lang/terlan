@@ -21,9 +21,8 @@
  */
 module std.css.properties.OverflowClipMargin.
 
+import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 import std.css.keywords.{BorderBox, ContentBox, PaddingBox}.
-
-import type std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, Unset}.
 
 pub type VisualBoxPart = ContentBox | PaddingBox | BorderBox.
 

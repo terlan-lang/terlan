@@ -43,15 +43,11 @@ pub fn resolve_syntax_module_output_with_interfaces(
     for declaration in &module.declarations {
         match &declaration.payload {
             SyntaxDeclarationPayload::Import {
-                module_name,
-                items,
-                is_type,
-                ..
+                module_name, items, ..
             } => {
                 resolve_syntax_import(
                     module_name,
                     items,
-                    *is_type,
                     &interfaces,
                     &mut ImportResolutionTables {
                         types: &mut imported_types,

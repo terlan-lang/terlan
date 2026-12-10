@@ -12,4 +12,4 @@
  */
 module std.js.Dom.OnErrorEventHandlerTest.
 
-import type std.js.Dom.OnErrorEventHandler.
+import std.js.Dom.OnErrorEventHandler.

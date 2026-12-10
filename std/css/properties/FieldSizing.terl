@@ -23,9 +23,8 @@
  */
 module std.css.properties.FieldSizing.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Content, Fixed}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     field_sizing: Fixed | Content | Inherit | Initial | Unset | Revert | RevertLayer,

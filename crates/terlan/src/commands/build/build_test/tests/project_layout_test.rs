@@ -218,7 +218,7 @@ fn build_command_compiles_project_template_backed_http_handler() {
     .expect("failed to write page template fixture");
     fs::write(
         app_dir.join("Http.terl"),
-        "module app.Http.\n\nimport std.http.Response.\nimport std.template.Template.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\ntemplate Page from \"../../templates/page.terl.html\" {\n    title: String\n}.\n\npub page(): Template.Html ->\n    Page(title = \"Terlan Cloud\").\n\npub dashboard(_request: Request): Response ->\n    Response.html(page()).\n",
+        "module app.Http.\n\nimport std.http.Response.\nimport std.template.Template.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\ntemplate Page from \"../../templates/page.terl.html\" {\n    title: String\n}.\n\npub page(): Template.Html ->\n    Page(title = \"Terlan Cloud\").\n\npub dashboard(_request: Request): Response ->\n    Response.html(page()).\n",
     )
     .expect("failed to write template-backed http handler module");
 

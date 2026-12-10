@@ -12,4 +12,4 @@
  */
 module std.js.Dom.GLsizeiTest.
 
-import type std.js.Dom.GLsizei.
+import std.js.Dom.GLsizei.

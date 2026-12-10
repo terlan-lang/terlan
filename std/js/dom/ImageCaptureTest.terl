@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ImageCaptureTest.
 
-import type std.js.Dom.{ImageCapture, PhotoSettings}.
-import type std.js.{Promise}.
+import std.js.Dom.{ImageCapture, PhotoSettings}.
+import std.js.{Promise}.
 
 pub track_typechecks(receiver: ImageCapture): std.js.Dom.MediaStreamTrack ->
     receiver.track().

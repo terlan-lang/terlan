@@ -12,9 +12,9 @@
  */
 module std.js.Dom.RTCRtpSender.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{MediaStreamTrack, RTCRtpSendParameters}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{MediaStreamTrack, RTCRtpSendParameters}.
+import std.js.{Promise}.
 
 /**
  * The **`RTCRtpSender`** interface provides the ability to control and obtain details about how a particular MediaStreamTrack is encoded and sent to a remote peer.

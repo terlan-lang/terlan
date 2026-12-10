@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ConstrainBooleanParametersTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.ConstrainBooleanParameters.
+import std.core.{Option}.
+import std.js.Dom.ConstrainBooleanParameters.
 
 pub exact_typechecks(receiver: ConstrainBooleanParameters): Option[Bool] ->
     receiver.exact().

@@ -31,9 +31,8 @@
  */
 module std.css.properties.BoxDecorationBreak.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Clone, Slice}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     box_decoration_break: Slice | Clone | Inherit | Initial | Unset | Revert | RevertLayer,

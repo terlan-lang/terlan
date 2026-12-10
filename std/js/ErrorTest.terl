@@ -12,8 +12,8 @@
  */
 module std.js.ErrorTest.
 
-import type std.js.Error.
-import type std.js.String.{JsString}.
+import std.js.Error.
+import std.js.String.{JsString}.
 
 pub name_typechecks(receiver: Error): JsString ->
     receiver.name().

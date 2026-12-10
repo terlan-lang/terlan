@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PopoverInvokerElementTest.
 
-import type std.js.Dom.PopoverInvokerElement.
+import std.js.Dom.PopoverInvokerElement.
 
 pub popover_target_action_typechecks(receiver: PopoverInvokerElement): std.js.String.JsString ->
     receiver.popover_target_action().

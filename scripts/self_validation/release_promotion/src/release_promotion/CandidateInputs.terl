@@ -4,13 +4,10 @@
 module release_promotion.CandidateInputs.
 
 import release_promotion.{CandidateEvidence, CandidateFiles, PublishableDocs}.
-import std.collections.List.{is_empty}.
-import std.core.Result.{Err, Ok}.
+import std.collections.List.{List, is_empty}.
+import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
 import std.io.File.{read_text}.
-
-import type std.collections.List.
-import type std.core.Result.
 
 /**
  * Candidate identity read from the retained distribution metadata.

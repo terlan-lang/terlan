@@ -12,7 +12,7 @@
  */
 module std.js.Dom.LockTest.
 
-import type std.js.Dom.Lock.
+import std.js.Dom.Lock.
 
 pub name_typechecks(receiver: Lock): std.js.String.JsString ->
     receiver.name().

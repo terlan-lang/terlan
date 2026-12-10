@@ -22,7 +22,7 @@ pub (current: Direction) matches(other: Direction): Bool -> current == other.
 #[test]
 fn imported_signed_values_survive_interface_round_trip() {
     let interfaces = signed_interfaces();
-    for import_prefix in ["import", "import type"] {
+    for import_prefix in ["import"] {
         let consumer = parse_module_as_syntax_output(&format!(
             r#"
 module lifecycle.signed_consumer.
@@ -81,7 +81,7 @@ fn imported_signed_union_still_rejects_wrong_nominal_type() {
     let consumer = parse_module_as_syntax_output(
         r#"
 module lifecycle.signed_wrong_type.
-import type lifecycle.signed.{Direction, Mode}.
+import lifecycle.signed.{Direction, Mode}.
 pub invalid(): Mode -> Direction.BACKWARD.
 "#,
     )
@@ -114,7 +114,7 @@ fn imported_signed_union_constant_receiver_calls_resolve() {
         let source = format!(
             "module lifecycle.receiver_consumer.\n\
              import lifecycle.signed.{{matches}}.\n\
-             import type lifecycle.signed.{{Direction as Heading}}.\n\
+             import lifecycle.signed.{{Direction as Heading}}.\n\
              pub sample(): Bool -> {receiver}.matches(Heading.BACKWARD).\n"
         );
         for source in [
@@ -151,7 +151,7 @@ fn imported_signed_union_receiver_rejects_wrong_union() {
         let consumer = parse_module_as_syntax_output(&format!(
             "module lifecycle.receiver_wrong_type.\n\
              import lifecycle.signed.{{matches}}.\n\
-             import type lifecycle.signed.{{Direction as Heading, Mode}}.\n\
+             import lifecycle.signed.{{Direction as Heading, Mode}}.\n\
              pub invalid(): Bool -> {call}.\n"
         ))
         .expect("parse invalid constant receiver");

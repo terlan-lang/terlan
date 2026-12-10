@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SubmitEventInitTest.
 
-import type std.js.Dom.SubmitEventInit.
+import std.js.Dom.SubmitEventInit.
 
 pub submitter_typechecks(receiver: SubmitEventInit): std.core.Option[std.js.Dom.HTMLElement] ->
     receiver.submitter().

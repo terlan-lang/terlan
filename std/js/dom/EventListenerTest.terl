@@ -12,4 +12,4 @@
  */
 module std.js.Dom.EventListenerTest.
 
-import type std.js.Dom.EventListener.
+import std.js.Dom.EventListener.

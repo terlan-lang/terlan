@@ -12,10 +12,10 @@
  */
 module std.js.Dom.ChildNodeTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{ChildNode, Node}.
-import type std.js.String.{JsString}.
-import type std.js.{Array}.
+import std.core.{Unit}.
+import std.js.Dom.{ChildNode, Node}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
 
 pub after__typechecks(receiver: ChildNode, nodes: Array[Node | JsString]): Unit ->
     receiver.after_(nodes).

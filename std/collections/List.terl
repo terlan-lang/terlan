@@ -10,8 +10,6 @@ import std.collections.Iterator.
 import std.core.Option.{None, Option}.
 import std.core.Unit.
 
-import type std.collections.Iterator.
-
 /**
  * List represents an ordered collection of values.
  *

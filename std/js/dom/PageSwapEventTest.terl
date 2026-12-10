@@ -12,8 +12,8 @@
  */
 module std.js.Dom.PageSwapEventTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.PageSwapEvent.
+import std.core.{Option}.
+import std.js.Dom.PageSwapEvent.
 
 pub activation_typechecks(receiver: PageSwapEvent): Option[std.js.Dom.NavigationActivation] ->
     receiver.activation().

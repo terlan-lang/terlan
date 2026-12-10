@@ -12,7 +12,7 @@
  */
 module std.js.Dom.XMLSerializerTest.
 
-import type std.js.Dom.XMLSerializer.
+import std.js.Dom.XMLSerializer.
 
 pub serialize_to_string_typechecks(
     receiver: XMLSerializer,

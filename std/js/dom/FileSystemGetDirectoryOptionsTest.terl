@@ -12,7 +12,7 @@
  */
 module std.js.Dom.FileSystemGetDirectoryOptionsTest.
 
-import type std.js.Dom.FileSystemGetDirectoryOptions.
+import std.js.Dom.FileSystemGetDirectoryOptions.
 
 pub create_typechecks(receiver: FileSystemGetDirectoryOptions): std.core.Option[Bool] ->
     receiver.create().

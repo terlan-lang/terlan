@@ -20,7 +20,7 @@
  */
 module std.css.properties.StrokeOpacity.
 
-import type std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     stroke_opacity: Float | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

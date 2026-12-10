@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSPageRuleTest.
 
-import type std.js.Dom.CSSPageRule.
+import std.js.Dom.CSSPageRule.
 
 pub selector_text_typechecks(receiver: CSSPageRule): std.js.String.JsString ->
     receiver.selector_text().

@@ -318,7 +318,7 @@ pub(super) fn ordered_declarations_for_format(module: &Module) -> Vec<(&Decl, &[
 ///   written to disk.
 pub(super) fn import_sort_key(decl: &Decl) -> (u8, String) {
     match decl {
-        Decl::Import(import) => (u8::from(import.is_type), format_import(import)),
+        Decl::Import(import) => (0, format_import(import)),
         _ => (0, String::new()),
     }
 }

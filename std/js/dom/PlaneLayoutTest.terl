@@ -12,8 +12,8 @@
  */
 module std.js.Dom.PlaneLayoutTest.
 
-import type std.js.Dom.PlaneLayout.
-import type std.js.Number.{JsNumber}.
+import std.js.Dom.PlaneLayout.
+import std.js.Number.{JsNumber}.
 
 pub offset_typechecks(receiver: PlaneLayout): JsNumber ->
     receiver.offset().

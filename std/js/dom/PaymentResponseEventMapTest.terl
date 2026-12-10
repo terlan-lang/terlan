@@ -12,7 +12,7 @@
  */
 module std.js.Dom.PaymentResponseEventMapTest.
 
-import type std.js.Dom.PaymentResponseEventMap.
+import std.js.Dom.PaymentResponseEventMap.
 
 pub payerdetailchange_typechecks(
     receiver: PaymentResponseEventMap,

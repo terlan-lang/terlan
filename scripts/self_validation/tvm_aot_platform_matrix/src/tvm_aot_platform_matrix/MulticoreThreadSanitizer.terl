@@ -5,20 +5,17 @@ module tvm_aot_platform_matrix.MulticoreThreadSanitizer.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.crypto.Hash.{sha256_file}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all}.
 import std.io.File.{delete, read_text}.
+import std.system.Process.{EnvironmentEntry, Output}.
 import std.system.{Environment, Platform, Process}.
 import std.vcs.Git.{source_tree_identity}.
 import tvm_aot_platform_matrix.Core.{child, current_provenance_input, is_sha256, json_bool, json_int, json_string, json_value, load_json, official_repository, provenance, write_json}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
-
-import type std.core.Option.
-import type std.data.Json.
-import type std.system.Process.{EnvironmentEntry, Output}.
 
 pub schema(): String -> "terlan.vm-multicore-thread-sanitizer.v1".
 

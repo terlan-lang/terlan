@@ -7,10 +7,8 @@ module release_promotion.CandidateFiles.
 import std.collections.List.
 import std.core.Ordering.Lt.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.io.Directory.
-
-import type std.core.Result.
 
 /**
  * Joins the release root and a repository-relative path.

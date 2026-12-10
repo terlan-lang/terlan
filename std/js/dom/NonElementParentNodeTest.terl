@@ -12,7 +12,7 @@
  */
 module std.js.Dom.NonElementParentNodeTest.
 
-import type std.js.Dom.NonElementParentNode.
+import std.js.Dom.NonElementParentNode.
 
 pub get_element_by_id_typechecks(
     receiver: NonElementParentNode,

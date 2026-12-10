@@ -12,9 +12,9 @@
  */
 module std.js.Dom.RTCRtpTransceiverInitTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.RTCRtpTransceiverInit.
-import type std.js.{Array}.
+import std.core.{Option}.
+import std.js.Dom.RTCRtpTransceiverInit.
+import std.js.{Array}.
 
 pub send_encodings_typechecks(
     receiver: RTCRtpTransceiverInit,

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RsaHashedImportParamsTest.
 
-import type std.js.Dom.RsaHashedImportParams.
+import std.js.Dom.RsaHashedImportParams.
 
 pub hash_typechecks(receiver: RsaHashedImportParams): std.js.Dom.HashAlgorithmIdentifier ->
     receiver.hash().

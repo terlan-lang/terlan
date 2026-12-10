@@ -12,4 +12,4 @@
  */
 module std.js.Dom.VoidFunctionTest.
 
-import type std.js.Dom.VoidFunction.
+import std.js.Dom.VoidFunction.

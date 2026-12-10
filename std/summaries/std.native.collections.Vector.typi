@@ -46,7 +46,7 @@ pub (vector: Vector[T]) get_at(index: Int): T.
 /// Transformation: uses a bridge-stable list shape to carry a generic optional
 /// value atomically across NativeBoundary.
 
-pub (vector: Vector[T]) get_optional_values[T](index: Int): List[T].
+pub (vector: Vector[T]) get_optional_values[T](index: Int): std.collections.List[T].
 
 /// Returns the number of values in a vector.
 ///
@@ -98,7 +98,7 @@ pub (mut vector: Vector[T]) swap(left: Int, right: Int): Unit.
 /// Transformation: copies or transfers target-native indexed storage into the
 /// portable collection representation.
 
-pub (vector: Vector[T]) to_list(): List[T].
+pub (vector: Vector[T]) to_list(): std.collections.List[T].
 
 /// Copies the list values into a native indexed vector in source order.
 

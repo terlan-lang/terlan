@@ -4,11 +4,10 @@ import std.core.Option.{None, Some}.
 import std.css.Values.
 import std.css.Values.{Inherit}.
 import std.css.keywords.Auto.{Auto as MarginAuto, Auto as WidthAuto}.
+import std.css.properties.MarginLeft.{Property as MarginProperty}.
+import std.css.properties.Width.{Property as WidthProperty}.
 import std.css.properties.{Border, Gap, GridRowStart, Height, Margin, MarginLeft, Padding, Width}.
 import std.test.Test.{assert_equal}.
-
-import type std.css.properties.MarginLeft.{Property as MarginProperty}.
-import type std.css.properties.Width.{Property as WidthProperty}.
 
 pub struct MarginStyle includes MarginProperty {
 }.

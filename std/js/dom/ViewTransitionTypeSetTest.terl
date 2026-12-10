@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ViewTransitionTypeSetTest.
 
-import type std.js.Dom.ViewTransitionTypeSet.
+import std.js.Dom.ViewTransitionTypeSet.

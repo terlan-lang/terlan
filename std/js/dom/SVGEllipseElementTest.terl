@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGEllipseElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength, SVGEllipseElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedLength, SVGEllipseElement}.
+import std.js.String.{JsString}.
 
 pub cx_typechecks(receiver: SVGEllipseElement): SVGAnimatedLength ->
     receiver.cx().

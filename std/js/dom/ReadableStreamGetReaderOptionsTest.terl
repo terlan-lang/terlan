@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ReadableStreamGetReaderOptionsTest.
 
-import type std.js.Dom.ReadableStreamGetReaderOptions.
+import std.js.Dom.ReadableStreamGetReaderOptions.

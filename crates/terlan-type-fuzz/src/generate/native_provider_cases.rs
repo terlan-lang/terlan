@@ -83,7 +83,7 @@ fn provider_source(namespace: &str) -> String {
     format!(
         concat!(
             "module {namespace}.Provider.\n\n",
-            "import type std.vm.Bytes.{{Bytes}}.\n\n",
+            "import std.vm.Bytes.{{Bytes}}.\n\n",
             "@compiler.native\n",
             "pub inspect(payload: Bytes): Int.\n",
         ),

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.BeforeUnloadEventTest.
 
-import type std.js.Dom.BeforeUnloadEvent.
+import std.js.Dom.BeforeUnloadEvent.

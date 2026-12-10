@@ -12,8 +12,8 @@
  */
 module std.js.Dom.OES_draw_buffers_indexed.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{GLboolean, GLenum, GLuint}.
+import std.core.{Unit}.
+import std.js.Dom.{GLboolean, GLenum, GLuint}.
 
 /**
  * The **`OES_draw_buffers_indexed`** extension is part of the WebGL API and enables the use of different blend options when writing to multiple color buffers simultaneously.

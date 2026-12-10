@@ -23,9 +23,8 @@
  */
 module std.css.properties.InterestDelayStart.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
 import std.css.keywords.Normal.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Time, Unset}.
 
 pub struct Property {
     interest_delay_start: Normal | Time | Inherit | Initial | Unset | Revert | RevertLayer,

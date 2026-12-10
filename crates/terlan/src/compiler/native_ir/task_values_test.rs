@@ -77,7 +77,7 @@ module completed_task_result_boundaries.
 import std.core.Task.
 import std.core.Result.{Ok}.
 import std.test.Test.{assert_equal}.
-import type std.core.{Error, Result, Task}.
+import std.core.{Error, Result, Task}.
 observe(task: Task[Int]): Result[Int, Error] -> task.result().
 pub check(): Bool -> assert_equal(Ok(7), observe(Task.done(7))).
 "#,
@@ -91,7 +91,7 @@ fn completed_task_results_keep_union_context_in_generic_calls() {
 module completed_task_generic_results.
 import std.core.Task.
 import std.core.Result.{Ok}.
-import type std.core.{Error, Result, Task}.
+import std.core.{Error, Result, Task}.
 observe(task: Task[Int]): Result[Int, Error] -> task.result().
 equal[T](left: T, right: T): Bool -> left == right.
 pub check(): Bool ->
@@ -118,7 +118,7 @@ fn type_only_task_import_retains_completed_operations() {
     check(
         r#"
 module completed_task_type_import.
-import type std.core.Task.
+import std.core.Task.
 import std.core.Result.{Ok}.
 pub check(): Bool -> Task.done(42).result() == Ok(42).
 "#,

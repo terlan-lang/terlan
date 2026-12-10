@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ElementCSSInlineStyleTest.
 
-import type std.js.Dom.ElementCSSInlineStyle.
+import std.js.Dom.ElementCSSInlineStyle.
 
 pub attribute_style_map_typechecks(receiver: ElementCSSInlineStyle): std.js.Dom.StylePropertyMap ->
     receiver.attribute_style_map().

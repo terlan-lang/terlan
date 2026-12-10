@@ -12,8 +12,8 @@
  */
 module std.js.Dom.Transformer.
 
-import type std.core.{Option}.
-import type std.js.{Undefined}.
+import std.core.{Option}.
+import std.js.{Undefined}.
 
 pub opaque type Transformer[I, O].
 

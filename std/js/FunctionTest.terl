@@ -12,7 +12,7 @@
  */
 module std.js.FunctionTest.
 
-import type std.js.Function.
+import std.js.Function.
 
 pub to_string_typechecks(receiver: Function): std.js.String.JsString ->
     receiver.to_string().

@@ -58,15 +58,10 @@ declaration_modules(declaration: String): List[String] ->
     if {
         not normalized.starts_with("import ") -> List[String]();
         _ -> let imported = normalized.utf8_slice(7, normalized.byte_size() - 7).trim();
-        let typed =
-            if {
-                imported.starts_with("type ") -> imported.utf8_slice(5, imported.byte_size() - 5).trim();
-                _ -> imported
-            };
         let body =
             if {
-                typed.ends_with(".") -> typed.utf8_slice(0, typed.byte_size() - 1).trim();
-                _ -> typed
+                imported.ends_with(".") -> imported.utf8_slice(0, imported.byte_size() - 1).trim();
+                _ -> imported
             };
         case body.split(".{") {
             [parent, selected] ->

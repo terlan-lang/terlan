@@ -13,7 +13,7 @@ fn write(root: &Path, name: &str, source: &str) -> PathBuf {
 fn closure_follows_resolved_imports_and_excludes_unrelated_backends() {
     let root = tempfile::tempdir().unwrap();
     let mut paths = vec![
-        write(root.path(), "Root", "module app.Root.\nimport app.{Middle, Shared}.\nimport type app.Types.Token.\npub value(): Int -> Middle.value() + Shared.value()."),
+        write(root.path(), "Root", "module app.Root.\nimport app.{Middle, Shared}.\nimport app.Types.Token.\npub value(): Int -> Middle.value() + Shared.value()."),
         write(root.path(), "Middle", "module app.Middle.\nimport app.Shared as Provider.\nimport app.Root.\npub value(): Int -> Provider.value()."),
         write(root.path(), "Shared", "module app.Shared.\npub value(): Int -> 3."),
         write(root.path(), "Types", "module app.Types.\npub type Token."),

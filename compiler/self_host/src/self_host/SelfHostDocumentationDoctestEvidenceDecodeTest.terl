@@ -1,9 +1,7 @@
 /** Positive and negative documentation doctest evidence decoder contracts. */
 module self_host.SelfHostDocumentationDoctestEvidenceDecodeTest.
 
-import self_host.SelfHostDocumentationDoctest.
-import self_host.SelfHostDocumentationDoctestEvidence.
-import self_host.SelfHostDocumentationDoctestEvidenceDecode.
+import self_host.{SelfHostDocumentationDoctest, SelfHostDocumentationDoctestEvidence, SelfHostDocumentationDoctestEvidenceDecode}.
 import std.core.String.
 
 evidence(): String ->

@@ -57,9 +57,8 @@
  */
 module std.css.properties.BorderRightStyle.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, None, Outset, Ridge, Solid}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     border_right_style: None | Hidden | Dotted | Dashed | Solid | Double | Groove | Ridge | Inset | Outset | Inherit | Initial | Unset | Revert | RevertLayer,

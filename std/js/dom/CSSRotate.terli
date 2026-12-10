@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSRotate.
 
-import type std.js.Dom.{CSSNumberish}.
+import std.js.Dom.{CSSNumberish}.
 
 /**
  * The **`CSSRotate`** interface of the CSS Typed Object Model API represents the rotate value of the individual transform property in CSS.

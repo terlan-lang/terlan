@@ -6,14 +6,11 @@
  */
 module std.encoding.Base64Test.
 
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.encoding.Base64.
+import std.encoding.Base64.Base64Error.
 import std.test.Test.{assert, assert_equal, each, row}.
-import std.vm.Bytes.{from_list}.
-
-import type std.core.Result.
-import type std.encoding.Base64.Base64Error.
-import type std.vm.Bytes.
+import std.vm.Bytes.{Bytes, from_list}.
 
 /**
  * Accepts one Base64 error value and returns it unchanged.

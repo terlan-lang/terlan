@@ -2,7 +2,11 @@ use super::Variance;
 
 /// Normalizes generic type parameter text.
 pub(super) fn normalize_type_param_name(param: &str) -> String {
-    let trimmed = param.trim().trim_start_matches('-').trim_start_matches('+');
+    let trimmed = param
+        .trim()
+        .trim_start_matches('-')
+        .trim_start_matches('+')
+        .trim();
     if let Some(rest) = trimmed.strip_prefix("const ") {
         return rest
             .split_once(':')

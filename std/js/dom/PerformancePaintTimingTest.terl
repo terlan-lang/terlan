@@ -12,4 +12,4 @@
  */
 module std.js.Dom.PerformancePaintTimingTest.
 
-import type std.js.Dom.PerformancePaintTiming.
+import std.js.Dom.PerformancePaintTiming.

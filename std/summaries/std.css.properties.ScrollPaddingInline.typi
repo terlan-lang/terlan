@@ -40,17 +40,17 @@ pub struct Property {
 /// Checks the scroll-padding-inline length range. Returns Some when amount >= 0; otherwise returns
 /// None.
 
-pub component_length(value: std.css.Values.Length): Option[CheckedComponent].
+pub component_length(value: std.css.Values.Length): std.core.Option[CheckedComponent].
 
 /// Checks the scroll-padding-inline percentage range. Returns Some when amount >= 0; otherwise
 /// returns None.
 
-pub component_percentage(value: std.css.Values.Percentage): Option[CheckedComponent].
+pub component_percentage(value: std.css.Values.Percentage): std.core.Option[CheckedComponent].
 
 /// Checks the scroll-padding-inline length range. Returns Some when amount >= 0; otherwise returns
 /// None.
 
-pub length(value: std.css.Values.Length): Option[Checked].
+pub length(value: std.css.Values.Length): std.core.Option[Checked].
 
 /// Supplies 2 components in grammar order.
 
@@ -59,7 +59,7 @@ pub (first: Component) pair(second: Component): Checked.
 /// Checks the scroll-padding-inline percentage range. Returns Some when amount >= 0; otherwise
 /// returns None.
 
-pub percentage(value: std.css.Values.Percentage): Option[Checked].
+pub percentage(value: std.css.Values.Percentage): std.core.Option[Checked].
 
 /// Supplies 1 components in grammar order.
 

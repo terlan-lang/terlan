@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WebTransportSendOptionsTest.
 
-import type std.js.Dom.WebTransportSendOptions.
+import std.js.Dom.WebTransportSendOptions.
 
 pub send_order_typechecks(
     receiver: WebTransportSendOptions,

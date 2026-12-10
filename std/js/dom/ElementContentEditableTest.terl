@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ElementContentEditableTest.
 
-import type std.js.Dom.ElementContentEditable.
-import type std.js.String.{JsString}.
+import std.js.Dom.ElementContentEditable.
+import std.js.String.{JsString}.
 
 pub content_editable_typechecks(receiver: ElementContentEditable): JsString ->
     receiver.content_editable().

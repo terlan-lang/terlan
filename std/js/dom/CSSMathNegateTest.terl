@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSMathNegateTest.
 
-import type std.js.Dom.CSSMathNegate.
+import std.js.Dom.CSSMathNegate.
 
 pub value_typechecks(receiver: CSSMathNegate): std.js.Dom.CSSNumericValue ->
     receiver.value().

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.PhotoCapabilities.
 
-import type std.core.{Option}.
-import type std.js.Dom.{MediaSettingsRange}.
+import std.core.{Option}.
+import std.js.Dom.{MediaSettingsRange}.
 
 pub opaque type PhotoCapabilities.
 

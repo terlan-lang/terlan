@@ -18,7 +18,7 @@
  */
 module std.css.properties.OffsetDistance.
 
-import type std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     offset_distance: Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

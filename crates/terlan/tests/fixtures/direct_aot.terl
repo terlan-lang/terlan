@@ -1,10 +1,7 @@
 module direct_aot.
 
-import std.vm.Process.{ActorMessage}.
+import std.vm.Process.{ActorMessage, Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.
 import std.vm.{Message, Process}.
-
-import type std.vm.Message.
-import type std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.
 
 pub type Ready.
 

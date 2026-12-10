@@ -7,8 +7,6 @@ module std.collections.Iterable.
 
 import std.collections.{Iterator, List, Map, Set}.
 
-import type std.collections.{List, Map, Set}.
-
 /**
  * Iterable connects a collection type `C` to the item type `T` it yields.
  *

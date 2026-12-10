@@ -10,8 +10,7 @@ import std.collections.List.
 import std.core.Result.
 import std.crypto.Hash.
 import std.data.Json.
-
-import type std.data.Json.{Json, JsonError}.
+import std.data.Json.{Json, JsonError}.
 
 lexical_errors(values: List[LexicalError], output: Json): Json ->
     case values {

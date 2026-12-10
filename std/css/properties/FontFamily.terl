@@ -45,9 +45,8 @@
  */
 module std.css.properties.FontFamily.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Cursive, Fantasy, Math, Monospace, SansSerif, Serif, SystemUi, UiMonospace, UiRounded, UiSansSerif, UiSerif}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_family: Serif | SansSerif | SystemUi | Cursive | Fantasy | Math | Monospace | UiSerif | UiSansSerif | UiMonospace | UiRounded | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -34,9 +34,8 @@
  */
 module std.css.properties.PositionAnchor.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, MatchParent, None, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     position_anchor: Normal | None | Auto | MatchParent | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.RenderingContextTest.
 
-import type std.js.Dom.RenderingContext.
+import std.js.Dom.RenderingContext.

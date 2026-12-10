@@ -12,9 +12,9 @@
  */
 module std.js.Dom.WakeLockSentinelTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, WakeLockSentinel}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, WakeLockSentinel}.
+import std.js.String.{JsString}.
 
 pub released_typechecks(receiver: WakeLockSentinel): Bool ->
     receiver.released().

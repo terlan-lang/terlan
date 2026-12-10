@@ -12,9 +12,9 @@
  */
 module std.js.Dom.RTCEncodedFrameMetadataTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.RTCEncodedFrameMetadata.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.RTCEncodedFrameMetadata.
+import std.js.Number.{JsNumber}.
 
 pub contributing_sources_typechecks(
     receiver: RTCEncodedFrameMetadata,

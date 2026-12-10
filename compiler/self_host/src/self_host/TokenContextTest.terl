@@ -1,12 +1,9 @@
 /** Positive and negative contracts for contextual terminal projection. */
 module self_host.TokenContextTest.
 
-import self_host.CanonicalToken.{CanonicalToken}.
-
+import self_host.{CanonicalLexer, CanonicalToken, TokenContext}.
 import std.collections.List.
 import std.core.String.
-import self_host.CanonicalLexer.
-import self_host.TokenContext.
 
 
 @pure

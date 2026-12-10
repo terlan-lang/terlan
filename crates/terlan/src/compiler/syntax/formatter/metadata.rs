@@ -187,9 +187,6 @@ pub(super) fn format_import(import: &ImportDecl) -> String {
     }
 
     let mut out = String::from("import ");
-    if import.is_type {
-        out.push_str("type ");
-    }
     out.push_str(&import.module_name);
     out.push('.');
 

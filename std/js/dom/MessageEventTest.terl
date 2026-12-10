@@ -12,8 +12,8 @@
  */
 module std.js.Dom.MessageEventTest.
 
-import type std.js.Dom.MessageEvent.
-import type std.js.String.{JsString}.
+import std.js.Dom.MessageEvent.
+import std.js.String.{JsString}.
 
 pub data_typechecks[T](receiver: MessageEvent[T]): T ->
     receiver.data().

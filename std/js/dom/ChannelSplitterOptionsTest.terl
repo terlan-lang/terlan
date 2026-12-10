@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ChannelSplitterOptionsTest.
 
-import type std.js.Dom.ChannelSplitterOptions.
+import std.js.Dom.ChannelSplitterOptions.
 
 pub number_of_outputs_typechecks(
     receiver: ChannelSplitterOptions,

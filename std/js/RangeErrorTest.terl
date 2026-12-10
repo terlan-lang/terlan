@@ -12,4 +12,4 @@
  */
 module std.js.RangeErrorTest.
 
-import type std.js.RangeError.
+import std.js.RangeError.

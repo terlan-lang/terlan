@@ -12,4 +12,4 @@
  */
 module std.js.Dom.AvcEncoderConfigTest.
 
-import type std.js.Dom.AvcEncoderConfig.
+import std.js.Dom.AvcEncoderConfig.

@@ -12,9 +12,9 @@
  */
 module std.js.Dom.FontFaceTest.
 
-import type std.js.Dom.FontFace.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.js.Dom.FontFace.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 pub ascent_override_typechecks(receiver: FontFace): JsString ->
     receiver.ascent_override().

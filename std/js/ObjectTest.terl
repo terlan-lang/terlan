@@ -12,8 +12,8 @@
  */
 module std.js.ObjectTest.
 
-import type std.js.String.{JsString}.
-import type std.js.{Object, PropertyKey}.
+import std.js.String.{JsString}.
+import std.js.{Object, PropertyKey}.
 
 pub constructor__typechecks(receiver: Object): std.js.Function ->
     receiver.constructor_().

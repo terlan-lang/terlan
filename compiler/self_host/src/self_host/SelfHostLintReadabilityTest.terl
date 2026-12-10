@@ -1,8 +1,8 @@
 /** Positive and negative contracts for self-hosted readability policy. */
 module self_host.SelfHostLintReadabilityTest.
 
-import self_host.SelfHostLintReadability.{DestructureBinding, ForwardingLambda, GroupedBindingCandidate, PublicApiSubject, ReadabilityLine}.
 import self_host.SelfHostLintReadability.
+import self_host.SelfHostLintReadability.{DestructureBinding, ForwardingLambda, GroupedBindingCandidate, PublicApiSubject, ReadabilityLine}.
 
 forwarding(start_byte: Int, arguments: List[String]): ForwardingLambda ->
     ForwardingLambda(

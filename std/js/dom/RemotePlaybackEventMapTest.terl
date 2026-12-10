@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RemotePlaybackEventMapTest.
 
-import type std.js.Dom.{Event, RemotePlaybackEventMap}.
+import std.js.Dom.{Event, RemotePlaybackEventMap}.
 
 pub connect_typechecks(receiver: RemotePlaybackEventMap): Event ->
     receiver.connect().

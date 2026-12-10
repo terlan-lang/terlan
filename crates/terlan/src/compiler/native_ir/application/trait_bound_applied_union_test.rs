@@ -11,8 +11,8 @@ import applied_union.Handler.{Handler}.
 import applied_union.Message.{Close, Open}.
 import applied_union.MessageHandler.
 import std.core.Result.{Ok}.
-import type applied_union.MessageHandler.{MessageHandler}.
-import type std.core.Result.{Result}.
+import applied_union.MessageHandler.{MessageHandler}.
+import std.core.Result.{Result}.
 handle_with[Handler, Message, Output, Failure](
     handler: Handler,
     message: Message,
@@ -24,7 +24,7 @@ pub check(): Bool ->
 "#,
         r#"
 module applied_union.MessageHandler.
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 pub trait MessageHandler[Handler, Message, Output, Failure] {
     (handler: Handler) handle(message: Message): Result[Output, Failure].
 }.
@@ -46,9 +46,9 @@ module applied_union.Handler.
 import applied_union.MessageHandler.
 import applied_union.Message.{Close, Open}.
 import std.core.Result.{Ok}.
-import type applied_union.Message.{Message}.
-import type applied_union.MessageHandler.{MessageHandler}.
-import type std.core.Result.{Result}.
+import applied_union.Message.{Message}.
+import applied_union.MessageHandler.{MessageHandler}.
+import std.core.Result.{Result}.
 pub type Failure: Int = Invalid = 1.
 pub struct Handler implements MessageHandler[Handler, Message[String], Int, Failure] {
     count: Int,
@@ -73,8 +73,8 @@ import chained_handler.Handlers.{First, Second}.
 import chained_handler.Message.{Close, Open}.
 import chained_handler.MessageHandler.
 import std.core.Result.{Ok}.
-import type chained_handler.MessageHandler.{MessageHandler}.
-import type std.core.Result.{Result}.
+import chained_handler.MessageHandler.{MessageHandler}.
+import std.core.Result.{Result}.
 handle_with[Handler, Message, Output, Failure](
     handler: Handler,
     message: Message,
@@ -96,7 +96,7 @@ pub check(): Bool ->
 "#,
         r#"
 module chained_handler.MessageHandler.
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 pub trait MessageHandler[Handler, Message, Output, Failure] {
     (handler: Handler) handle(message: Message): Result[Output, Failure].
 }.
@@ -132,10 +132,10 @@ import chained_handler.MessageHandler.
 import chained_handler.Message.{Close, Open}.
 import chained_handler.Transition.{Transition}.
 import std.core.Result.{Ok}.
-import type chained_handler.Message.{Message}.
-import type chained_handler.MessageHandler.{MessageHandler}.
-import type chained_handler.Transition.{Transition}.
-import type std.core.Result.{Result}.
+import chained_handler.Message.{Message}.
+import chained_handler.MessageHandler.{MessageHandler}.
+import chained_handler.Transition.{Transition}.
+import std.core.Result.{Result}.
 pub struct First implements MessageHandler[First, Message[String], Transition[First, Int], Int] {
     value: Int,
 }.

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ReadableWritablePairTest.
 
-import type std.js.Dom.ReadableWritablePair.
+import std.js.Dom.ReadableWritablePair.
 
 pub readable_typechecks[R, W](receiver: ReadableWritablePair[R, W]): std.js.Dom.ReadableStream[R] ->
     receiver.readable().

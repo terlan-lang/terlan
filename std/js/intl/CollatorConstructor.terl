@@ -12,8 +12,8 @@
  */
 module std.js.Intl.CollatorConstructor.
 
-import type std.js.String.{JsString}.
-import type std.js.{Array}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
 
 pub opaque type CollatorConstructor.
 

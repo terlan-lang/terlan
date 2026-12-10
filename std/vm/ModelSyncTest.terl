@@ -1,10 +1,9 @@
 module std.vm.ModelSyncTest.
 
 import std.test.Test.{assert_true}.
+import std.vm.ModelSync.{AdapterContract, Capability, Conflict, Delete, Key, PackageStoreAdapter, PersistentActorAdapter, SyncableModel, Version, Write}.
+import std.vm.PersistentActor.{ActorId}.
 import std.vm.{ModelSync, PersistentActor}.
-
-import type std.vm.ModelSync.{AdapterContract, Capability, Conflict, Delete, Key, PackageStoreAdapter, PersistentActorAdapter, SyncableModel, Version, Write}.
-import type std.vm.PersistentActor.{ActorId}.
 
 pub user_key(): Key ->
     ModelSync.key("User", "alice").

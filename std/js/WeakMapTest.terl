@@ -12,7 +12,7 @@
  */
 module std.js.WeakMapTest.
 
-import type std.js.WeakMap.
+import std.js.WeakMap.
 
 pub delete_typechecks[K, V](receiver: WeakMap[K, V], key: K): Bool ->
     receiver.delete(key).

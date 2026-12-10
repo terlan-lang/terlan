@@ -10,9 +10,7 @@ module std.http.Cookies.
 
 import std.collections.{List, Map}.
 import std.core.Option.{None, Some}.
-import std.core.{String, Unit}.
-
-import type std.core.Option.
+import std.core.{Option, String, Unit}.
 
 /**
  * Lax represents the default practical SameSite cookie policy.

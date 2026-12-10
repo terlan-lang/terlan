@@ -7,10 +7,8 @@ import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Ordering.Lt.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.io.File.
-
-import type std.core.Option.
 
 pub struct Manifest {
     /**

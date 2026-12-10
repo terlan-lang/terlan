@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CSSNamespaceRuleTest.
 
-import type std.js.Dom.CSSNamespaceRule.
-import type std.js.String.{JsString}.
+import std.js.Dom.CSSNamespaceRule.
+import std.js.String.{JsString}.
 
 pub namespace_uri_typechecks(receiver: CSSNamespaceRule): JsString ->
     receiver.namespace_uri().

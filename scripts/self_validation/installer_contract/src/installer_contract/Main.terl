@@ -7,16 +7,14 @@ import installer_contract.ReleaseArtifact.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.
 import std.io.Archive.
 import std.io.Console.{println}.
 import std.io.Directory.{create_all, create_temporary, remove_all}.
 import std.io.File.{delete, exists, is_executable, read_text, set_executable, write_text}.
+import std.system.Process.{Command, EnvironmentEntry, Output}.
 import std.system.{Environment, Process}.
-
-import type std.collections.List.
-import type std.system.Process.{Command, EnvironmentEntry, Output}.
 
 struct InstallerCase {
     raw_os: String,

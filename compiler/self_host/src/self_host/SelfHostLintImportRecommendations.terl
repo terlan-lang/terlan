@@ -10,7 +10,7 @@ import self_host.SelfHostToolingDocument.ToolingDocument.
 import self_host.Syntax.ImportDeclaration.
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.core.String.
+import std.core.{Option, String}.
 
 struct SelectedValueImport {
     module_name: String,
@@ -155,7 +155,7 @@ selected_items(values: List[String], module_name: String): List[SelectedValueImp
 selected_import(value: String): List[SelectedValueImport] ->
     let body = import_body(value);
     if {
-        body == "" or String.starts_with(body, "type ") -> [];
+        body == "" -> [];
         _ -> case String.split_once(body, ".{") {
             None -> [];
             Some({module_name, selected}) ->
@@ -179,7 +179,7 @@ ordinary_import(value: ProjectedSurfaceDeclaration, source: String): Option[Ordi
         );
     let body = import_body(text);
     if {
-        body == "" or String.starts_with(body, "type ") or String.contains(body, "{") -> None;
+        body == "" or String.contains(body, "{") -> None;
         _ -> case String.split_once(body, " as ") {
             Some({module_name, alias}) ->
                 Some(

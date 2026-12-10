@@ -12,9 +12,9 @@
  */
 module std.js.Dom.TextTrackListTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, TextTrackList}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, TextTrackList}.
+import std.js.String.{JsString}.
 
 pub length_typechecks(receiver: TextTrackList): std.js.Number.JsNumber ->
     receiver.length().

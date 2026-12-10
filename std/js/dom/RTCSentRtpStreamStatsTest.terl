@@ -12,9 +12,9 @@
  */
 module std.js.Dom.RTCSentRtpStreamStatsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.RTCSentRtpStreamStats.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.RTCSentRtpStreamStats.
+import std.js.Number.{JsNumber}.
 
 pub bytes_sent_typechecks(receiver: RTCSentRtpStreamStats): Option[JsNumber] ->
     receiver.bytes_sent().

@@ -4,24 +4,21 @@
 module docs_static_release_parity.editor_release_parity.Main.
 
 import docs_static_release_parity.Artifact.
+import docs_static_release_parity.Artifact.ReleasePlatform.
+import docs_static_release_parity.editor_release_parity.Editor.{EditorSummary, TreeSummary}.
+import docs_static_release_parity.editor_release_parity.Lsp.LspSummary.
 import docs_static_release_parity.editor_release_parity.{Adversarial, Editor, Lsp, Support}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Option, String}.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.Directory.
 import std.io.File.{size}.
+import std.system.Process.{BatchCompletion, Command, EnvironmentEntry}.
 import std.system.{Environment, Process}.
 import std.vm.Process.{exit_reason, fail}.
-
-import type docs_static_release_parity.Artifact.ReleasePlatform.
-import type docs_static_release_parity.editor_release_parity.Editor.{EditorSummary, TreeSummary}.
-import type docs_static_release_parity.editor_release_parity.Lsp.LspSummary.
-import type std.core.Option.
-import type std.data.Json.
-import type std.system.Process.{BatchCompletion, Command, EnvironmentEntry}.
 
 struct Smoke {
     root: String,

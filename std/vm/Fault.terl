@@ -11,8 +11,8 @@
  */
 module std.vm.Fault.
 
-import type std.collections.List.
-import type std.core.Option.
+import std.collections.List.
+import std.core.Option.
 
 /**
  * Policy represents distributed fault detection thresholds.

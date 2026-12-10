@@ -12,7 +12,7 @@
  */
 module std.js.Dom.NodeListOfTest.
 
-import type std.js.Dom.NodeListOf.
+import std.js.Dom.NodeListOf.
 
 pub item_typechecks[TNode](receiver: NodeListOf[TNode], index: std.js.Number.JsNumber): TNode ->
     receiver.item(index).

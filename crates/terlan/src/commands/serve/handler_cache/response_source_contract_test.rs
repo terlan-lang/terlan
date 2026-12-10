@@ -14,7 +14,7 @@ fn source_builders_mutation_and_wire_conversion_share_one_response_contract() {
         "app_ResponseContract",
         r#"module app.ResponseContract.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub handle(kind: Int, body: String, status: Int, content_type: String, name: String, value: String): Response ->
     let response = case kind {
         0 -> Response.text(body);

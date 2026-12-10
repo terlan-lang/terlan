@@ -4,10 +4,8 @@
 module std.time.Date.
 
 import std.core.Option.{None, Some}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.time.Clock.
-
-import type std.core.Option.
 
 /**
  * One proleptic-Gregorian calendar date.

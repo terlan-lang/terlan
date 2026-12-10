@@ -24,9 +24,8 @@
  */
 module std.css.properties.ColumnWrap.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Nowrap, Wrap}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     column_wrap: Auto | Nowrap | Wrap | Inherit | Initial | Unset | Revert | RevertLayer,

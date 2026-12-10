@@ -539,7 +539,7 @@ pub trait Second[T] {\n\
 }.\n";
     let value = "\
 module multi.Value.\n\
-import type multi.Contract.{First, Second}.\n\
+import multi.Contract.{First, Second}.\n\
 pub struct Value implements First[Value], Second[Value] {\n\
     number: Int\n\
 }.\n\
@@ -585,8 +585,8 @@ pub struct Transition[S, O] { state: S, observation: O }.
 "#;
     let contract = r#"
 module generic.Streaming.
-import type generic.Outcome.{Outcome}.
-import type generic.Transition.{Transition}.
+import generic.Outcome.{Outcome}.
+import generic.Transition.{Transition}.
 pub trait Streaming[M, S, I, O, F] {
     (model: M) initial(): Outcome[S, F].
     (model: M) observe(state: S, input: I): Outcome[Transition[S, O], F].
@@ -594,9 +594,9 @@ pub trait Streaming[M, S, I, O, F] {
 "#;
     let model = r#"
 module generic.Model.
-import type generic.Streaming.{Streaming}.
-import type generic.Outcome.{Outcome}.
-import type generic.Transition.{Transition}.
+import generic.Streaming.{Streaming}.
+import generic.Outcome.{Outcome}.
+import generic.Transition.{Transition}.
 pub struct Model implements Streaming[Model, State, Input, Observation, Failure] {}.
 pub struct State { value: Int }.
 pub struct Input { value: Int }.
@@ -610,10 +610,10 @@ pub (model: Model) observe(state: State, input: Input): Outcome[Transition[State
 module generic.Consumer.
 import generic.Streaming.{Streaming}.
 import generic.Model.{Model}.
-import type generic.Streaming.{Streaming}.
-import type generic.Model.{Failure, Input, Model, Observation, State}.
-import type generic.Outcome.{Outcome}.
-import type generic.Transition.{Transition}.
+import generic.Streaming.{Streaming}.
+import generic.Model.{Failure, Input, Model, Observation, State}.
+import generic.Outcome.{Outcome}.
+import generic.Transition.{Transition}.
 observe_with[M, S, I, O, F](
     model: M,
     state: S,
@@ -649,8 +649,8 @@ pub struct Envelope { value: Int }.
         r#"
 module message.Consumer.
 import message.Handler.{Handler}.
-import type message.Envelope.{Envelope}.
-import type message.Handler.{Handler}.
+import message.Envelope.{Envelope}.
+import message.Handler.{Handler}.
 pub struct Inbox implements Handler[Inbox, Envelope, Int, Bool] {}.
 pub (inbox: Inbox) handle(message: Envelope): Int -> message.value.
 handle_with[Owner, Message, Output, Failure](

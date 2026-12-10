@@ -12,4 +12,4 @@
  */
 module std.js.Intl.NumberFormatOptionsStyleRegistryTest.
 
-import type std.js.Intl.NumberFormatOptionsStyleRegistry.
+import std.js.Intl.NumberFormatOptionsStyleRegistry.

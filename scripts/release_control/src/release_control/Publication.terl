@@ -5,11 +5,8 @@ module release_control.Publication.
 
 import release_control.Support.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.data.Json.
-
-import type std.core.Result.
-import type std.data.Json.
 
 find(releases: Json, tag: String, index: Int, count: Int): Json ->
     if {

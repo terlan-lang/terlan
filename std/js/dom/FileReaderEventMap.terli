@@ -12,7 +12,7 @@
  */
 module std.js.Dom.FileReaderEventMap.
 
-import type std.js.Dom.{FileReader, ProgressEvent}.
+import std.js.Dom.{FileReader, ProgressEvent}.
 
 pub opaque type FileReaderEventMap.
 

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCLocalSessionDescriptionInitTest.
 
-import type std.js.Dom.RTCLocalSessionDescriptionInit.
+import std.js.Dom.RTCLocalSessionDescriptionInit.
 
 pub sdp_typechecks(
     receiver: RTCLocalSessionDescriptionInit,

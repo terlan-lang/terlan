@@ -12,10 +12,10 @@
  */
 module std.js.Dom.DOMMatrixReadOnlyTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.{DOMMatrix, DOMMatrixReadOnly}.
-import type std.js.Number.{JsNumber}.
-import type std.js.{ArrayBuffer}.
+import std.core.{Option}.
+import std.js.Dom.{DOMMatrix, DOMMatrixReadOnly}.
+import std.js.Number.{JsNumber}.
+import std.js.{ArrayBuffer}.
 
 pub a_typechecks(receiver: DOMMatrixReadOnly): JsNumber ->
     receiver.a().

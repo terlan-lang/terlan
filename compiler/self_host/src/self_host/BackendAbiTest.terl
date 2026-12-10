@@ -1,8 +1,7 @@
 /** Structural backend ABI handoff contracts. */
 module self_host.BackendAbiTest.
 
-import self_host.BackendAbi.
-import self_host.Compiler.
+import self_host.{BackendAbi, Compiler}.
 
 @pure
 module_handoff(): Bool ->

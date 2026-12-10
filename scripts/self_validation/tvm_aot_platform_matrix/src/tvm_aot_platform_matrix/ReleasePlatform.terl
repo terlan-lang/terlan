@@ -5,14 +5,11 @@ module tvm_aot_platform_matrix.ReleasePlatform.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{String}.
+import std.core.{Option, String}.
 import std.data.Json.
 import std.io.File.{read_text}.
 import std.system.{Environment, Platform}.
 import std.vcs.Git.
-
-import type std.core.Option.
-import type std.data.Json.
 
 /**
  * Normalized release platform and every public executable/artifact name.

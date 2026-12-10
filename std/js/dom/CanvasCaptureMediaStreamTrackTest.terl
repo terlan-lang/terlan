@@ -12,9 +12,9 @@
  */
 module std.js.Dom.CanvasCaptureMediaStreamTrackTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{CanvasCaptureMediaStreamTrack, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{CanvasCaptureMediaStreamTrack, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 pub canvas_typechecks(receiver: CanvasCaptureMediaStreamTrack): std.js.Dom.HTMLCanvasElement ->
     receiver.canvas().

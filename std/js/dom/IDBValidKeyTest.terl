@@ -12,4 +12,4 @@
  */
 module std.js.Dom.IDBValidKeyTest.
 
-import type std.js.Dom.IDBValidKey.
+import std.js.Dom.IDBValidKey.

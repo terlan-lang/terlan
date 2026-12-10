@@ -61,9 +61,8 @@
  */
 module std.css.properties.Rule.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Dashed, Dotted, Double, Groove, Hidden, Inset, Medium, None, Outset, Ridge, Solid, Thick, Thin}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     rule: Thin | Medium | Thick | None | Hidden | Dotted | Dashed | Solid | Double | Groove | Ridge | Inset | Outset | Inherit | Initial | Unset | Revert | RevertLayer,

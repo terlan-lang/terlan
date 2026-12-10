@@ -12,4 +12,4 @@
  */
 module std.js.PropertyKeyTest.
 
-import type std.js.PropertyKey.
+import std.js.PropertyKey.

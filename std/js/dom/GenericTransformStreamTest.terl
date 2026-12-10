@@ -12,7 +12,7 @@
  */
 module std.js.Dom.GenericTransformStreamTest.
 
-import type std.js.Dom.GenericTransformStream.
+import std.js.Dom.GenericTransformStream.
 
 pub readable_typechecks(receiver: GenericTransformStream): std.js.Dom.ReadableStream ->
     receiver.readable().

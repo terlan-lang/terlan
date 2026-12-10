@@ -8,11 +8,9 @@
 module std.core.OrderingPropertyTest.
 
 import std.core.Option.{None, Some}.
-import std.core.Ordering.{Eq, Gt, Lt, compare, from_string, to_string}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt, compare, from_string, to_string}.
 import std.test.Gen.{elements, for_all}.
 import std.test.Test.{each}.
-
-import type std.core.Ordering.Comparison.
 
 /**
  * Builds the closed comparison-result generator.

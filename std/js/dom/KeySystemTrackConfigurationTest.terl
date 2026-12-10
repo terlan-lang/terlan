@@ -12,7 +12,7 @@
  */
 module std.js.Dom.KeySystemTrackConfigurationTest.
 
-import type std.js.Dom.KeySystemTrackConfiguration.
+import std.js.Dom.KeySystemTrackConfiguration.
 
 pub robustness_typechecks(
     receiver: KeySystemTrackConfiguration,

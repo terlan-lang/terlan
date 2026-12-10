@@ -12,7 +12,7 @@
  */
 module std.js.Dom.TextEncoderStreamTest.
 
-import type std.js.Dom.TextEncoderStream.
+import std.js.Dom.TextEncoderStream.
 
 pub readable_typechecks(
     receiver: TextEncoderStream,

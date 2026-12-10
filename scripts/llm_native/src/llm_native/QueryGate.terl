@@ -7,14 +7,11 @@ import llm_native.{Baseline, Evidence, QueryInventory}.
 import std.collections.List.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.Unit.
+import std.core.{Result, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.{Directory, File}.
 import std.system.{Environment, Process}.
-
-import type std.core.Result.
-import type std.data.Json.
 
 load(path: String): Result[Json, Bool] ->
     when {

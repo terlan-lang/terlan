@@ -12,4 +12,4 @@
  */
 module std.js.Dom.SVGRectTest.
 
-import type std.js.Dom.SVGRect.
+import std.js.Dom.SVGRect.

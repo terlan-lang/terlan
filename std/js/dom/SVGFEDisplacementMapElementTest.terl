@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFEDisplacementMapElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedString, SVGFEDisplacementMapElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedString, SVGFEDisplacementMapElement}.
+import std.js.String.{JsString}.
 
 pub in1_typechecks(receiver: SVGFEDisplacementMapElement): SVGAnimatedString ->
     receiver.in1().

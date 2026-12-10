@@ -12,4 +12,4 @@
  */
 module std.js.Dom.PermissionDescriptorTest.
 
-import type std.js.Dom.PermissionDescriptor.
+import std.js.Dom.PermissionDescriptor.

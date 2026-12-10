@@ -221,7 +221,7 @@ pub check(): Bool ->
                 .replacen(
                     &format!("module {owner}."),
                     &format!(
-                        "module {owner}.\n\nimport type std.http.Router.{{Continue, LifecycleAllow}}."
+                        "module {owner}.\n\nimport std.http.Router.{{Continue, LifecycleAllow}}."
                     ),
                     1,
                 );

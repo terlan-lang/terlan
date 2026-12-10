@@ -12,7 +12,7 @@
  */
 module std.js.Dom.DocumentEventMapTest.
 
-import type std.js.Dom.{DocumentEventMap, Event}.
+import std.js.Dom.{DocumentEventMap, Event}.
 
 pub dom_content_loaded_typechecks(receiver: DocumentEventMap): Event ->
     receiver.dom_content_loaded().

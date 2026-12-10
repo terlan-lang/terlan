@@ -12,7 +12,7 @@
  */
 module std.js.Dom.TextTrackListEventMap.
 
-import type std.js.Dom.{TrackEvent}.
+import std.js.Dom.{TrackEvent}.
 
 pub opaque type TextTrackListEventMap.
 

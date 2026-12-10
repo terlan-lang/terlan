@@ -24,9 +24,8 @@
  */
 module std.css.properties.BaselineShift.
 
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Bottom, Center, Sub, Super, Top}.
-
-import type std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     baseline_shift: Sub | Super | Top | Center | Bottom | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -6,17 +6,13 @@ module scripts.self_validation.ReleaseVersionChannelTest.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.data.Json.
 import std.io.Console.{println}.
 import std.io.Directory.{create_all, create_temporary, remove_all}.
 import std.io.File.{read_text, write_text}.
 import std.regex.Regex.
 import std.system.{Environment, Process}.
-
-import type std.collections.List.
-import type std.core.Option.
-import type std.data.Json.
 
 pub struct CheckedField {
     path: String,

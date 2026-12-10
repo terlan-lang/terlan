@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ResizeObserver.
 
-import type std.core.{Unit}.
-import type std.js.Dom.{Element}.
+import std.core.{Unit}.
+import std.js.Dom.{Element}.
 
 /**
  * The **`ResizeObserver`** interface reports changes to the dimensions of an Element's content or border box, or the bounding box of an SVGElement.

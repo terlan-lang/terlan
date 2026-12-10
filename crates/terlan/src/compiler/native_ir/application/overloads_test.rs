@@ -251,7 +251,7 @@ pub check(): Bool -> Position.position(7).matches(Mark.mark(7)).
         r#"
 module receiver_identity.Position.
 import receiver_identity.Mark.
-import type receiver_identity.Mark.{Mark}.
+import receiver_identity.Mark.{Mark}.
 pub struct Position { value: Int }.
 pub position(value: Int): Position -> Position { value: value }.
 pub (position: Position) identity(): Int -> position.value.
@@ -827,7 +827,7 @@ pub trait Second[T] { (value: T) second(increment: Int): Int. }.
 "#,
         r#"
 module multi.Value.
-import type multi.Contract.{First, Second}.
+import multi.Contract.{First, Second}.
 pub struct Value implements First[Value], Second[Value] { number: Int }.
 pub constructor Value { (number: Int): Value -> Value {number: number} }.
 pub (value: Value) first(): Int -> value.number.
@@ -844,7 +844,7 @@ fn imported_generic_declaration_site_owner_dispatches() {
 module generic_owner.Consumer.
 import generic_owner.Contract.{Validate}.
 import generic_owner.Value.{Generic}.
-import type generic_owner.Contract.{Validate}.
+import generic_owner.Contract.{Validate}.
 validate_with[T](value: T)[Validate[T]]: Bool -> value.validate().
 pub check(): Bool ->
     let value = Generic(42);
@@ -856,7 +856,7 @@ pub trait Validate[T] { (value: T) validate(): Bool. }.
 "#,
         r#"
 module generic_owner.Value.
-import type generic_owner.Contract.{Validate}.
+import generic_owner.Contract.{Validate}.
 pub struct Generic[T] implements Validate[Generic[T]] { value: T }.
 pub constructor Generic[T] { (value: T): Generic[T] -> Generic {value: value} }.
 pub (value: Generic[T]) validate(): Bool -> true.
@@ -875,8 +875,8 @@ module bound.Consumer.
 import std.core.Option.{Some}.
 import bound.Producer.{Producer}.
 import bound.Model.{Model}.
-import type bound.Producer.{Producer}.
-import type std.core.Option.{Option}.
+import bound.Producer.{Producer}.
+import std.core.Option.{Option}.
 same[M, S](model: M, state: S)[Producer[M, S]]: S -> state.
 pub check(): Bool ->
     let model = Model();
@@ -887,7 +887,7 @@ pub check(): Bool ->
 "#,
         r#"
 module bound.Producer.
-import type std.core.Option.{Option}.
+import std.core.Option.{Option}.
 pub trait Producer[M, S] {
     (model: M) initial(): Option[S].
 }.
@@ -895,8 +895,8 @@ pub trait Producer[M, S] {
         r#"
 module bound.Model.
 import std.core.Option.{Some}.
-import type bound.Producer.{Producer}.
-import type std.core.Option.{Option}.
+import bound.Producer.{Producer}.
+import std.core.Option.{Option}.
 pub struct Model implements Producer[Model, State] {}.
 pub struct State { value: Int }.
 pub constructor Model { (): Model -> Model {} }.
@@ -916,9 +916,9 @@ module handler.Consumer.
 import std.core.Result.{Ok}.
 import handler.Contract.{Handler}.
 import handler.Values.{Message, Output}.
-import type handler.Contract.{Handler}.
-import type handler.Values.{Message, Output}.
-import type std.core.Result.{Result}.
+import handler.Contract.{Handler}.
+import handler.Values.{Message, Output}.
+import std.core.Result.{Result}.
 pub struct Implementation implements Handler[Implementation, Message, Output, Int] {}.
 pub constructor Implementation { (): Implementation -> Implementation {} }.
 pub (implementation: Implementation) handle(message: Message): Result[Output, Int] ->
@@ -936,7 +936,7 @@ pub check(): Bool ->
 "#,
         r#"
 module handler.Contract.
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 pub trait Handler[Implementation, Message, Output, Failure] {
     (implementation: Implementation) handle(message: Message): Result[Output, Failure].
 }.
@@ -980,8 +980,8 @@ pub check(): Bool ->
 "#,
         r#"
 module composed.Contract.
-import type composed.Values.{Transition}.
-import type std.core.Result.{Result}.
+import composed.Values.{Transition}.
+import std.core.Result.{Result}.
 pub trait Stream[Model, ModelState, Input, Observation, Failure] {
     (model: Model) observe(
         state: ModelState,
@@ -1013,9 +1013,9 @@ module composed.Provider.
 import composed.Contract.
 import composed.Values.{Transition}.
 import std.core.Result.{Ok}.
-import type composed.Contract.{Decide, Stream}.
-import type composed.Values.{Transition}.
-import type std.core.Result.{Result}.
+import composed.Contract.{Decide, Stream}.
+import composed.Values.{Transition}.
+import std.core.Result.{Result}.
 pub struct Model implements Stream[Model, ModelState, Input, Observation, Int] {}.
 pub struct ModelState { value: Int }.
 pub struct Input { value: Int }.
@@ -1045,9 +1045,9 @@ module composed.OtherProvider.
 import composed.Contract.
 import composed.Values.{Transition}.
 import std.core.Result.{Ok}.
-import type composed.Contract.{Decide, Stream}.
-import type composed.Values.{Transition}.
-import type std.core.Result.{Result}.
+import composed.Contract.{Decide, Stream}.
+import composed.Values.{Transition}.
+import std.core.Result.{Result}.
 pub struct OtherModel implements Stream[OtherModel, OtherState, OtherInput, OtherObservation, Int] {}.
 pub struct OtherState { value: Int }.
 pub struct OtherInput { value: Int }.
@@ -1078,9 +1078,9 @@ module generic_result.Consumer.
 import generic_result.Contract.{Lookup}.
 import generic_result.Provider.{Provider}.
 import std.core.Result.{Ok}.
-import type generic_result.Contract.{Lookup}.
-import type generic_result.Provider.{Failure, Provider}.
-import type std.core.Result.{Result}.
+import generic_result.Contract.{Lookup}.
+import generic_result.Provider.{Failure, Provider}.
+import std.core.Result.{Result}.
 resolve[ProviderType, Value, FailureType](
     provider: ProviderType,
 )[Lookup[ProviderType, Value, FailureType]]: Result[Value, FailureType] ->
@@ -1093,7 +1093,7 @@ pub check(): Bool ->
 "#,
         r#"
 module generic_result.Contract.
-import type std.core.Result.{Result}.
+import std.core.Result.{Result}.
 pub trait Lookup[ProviderType, Value, FailureType] {
     (provider: ProviderType) lookup(): Result[Value, FailureType].
 }.
@@ -1102,8 +1102,8 @@ pub trait Lookup[ProviderType, Value, FailureType] {
 module generic_result.Provider.
 import generic_result.Contract.
 import std.core.Result.{Ok}.
-import type generic_result.Contract.{Lookup}.
-import type std.core.Result.{Result}.
+import generic_result.Contract.{Lookup}.
+import std.core.Result.{Result}.
 pub type Failure: Int = REJECTED = 0.
 pub struct Provider[Value] implements Lookup[Provider[Value], Value, Failure] {
     stored: Value,

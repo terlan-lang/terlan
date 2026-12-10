@@ -3,21 +3,18 @@
  */
 module rust_quality.DependencyImpact.
 
+import rust_quality.CargoMetadata.GraphNode.
+import rust_quality.DependencyImpactCargo.{CargoAnalysis, DependencyFeature, Duplicate, PackageFanout}.
+import rust_quality.DependencyImpactGraph.{BlastRadius, Cycle}.
+import rust_quality.DependencyImpactSource.{DomainMetric, Edge, SourceAnalysis}.
 import rust_quality.{CargoMetadata, DependencyImpactCargo, DependencyImpactGraph, DependencyImpactSource, SourceInventory}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.File.
-
-import type rust_quality.CargoMetadata.GraphNode.
-import type rust_quality.DependencyImpactCargo.{CargoAnalysis, DependencyFeature, Duplicate, PackageFanout}.
-import type rust_quality.DependencyImpactGraph.{BlastRadius, Cycle}.
-import type rust_quality.DependencyImpactSource.{DomainMetric, Edge, SourceAnalysis}.
-import type std.core.Option.
-import type std.data.Json.
 
 struct TimingRow {
     scenario: String,

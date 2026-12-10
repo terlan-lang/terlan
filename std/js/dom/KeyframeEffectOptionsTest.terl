@@ -12,7 +12,7 @@
  */
 module std.js.Dom.KeyframeEffectOptionsTest.
 
-import type std.js.Dom.KeyframeEffectOptions.
+import std.js.Dom.KeyframeEffectOptions.
 
 pub pseudo_element_typechecks(
     receiver: KeyframeEffectOptions,

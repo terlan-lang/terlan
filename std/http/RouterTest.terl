@@ -1,11 +1,8 @@
 module std.http.RouterTest.
 
-import std.http.Router.{run_request_pipeline, run_response_pipeline}.
+import std.http.Error.HttpError.
+import std.http.Router.{LifecycleDecision, LifecycleEvent, MiddlewareResult, run_request_pipeline, run_response_pipeline}.
 import std.http.{Request, Response, Router, Sse, WebSocket}.
-
-import type std.http.Error.HttpError.
-import type std.http.Router.{LifecycleDecision, LifecycleEvent, MiddlewareResult}.
-import type std.http.{Request, Response, Router}.
 
 pub home(_request: Request): Response ->
     Response.text("home").

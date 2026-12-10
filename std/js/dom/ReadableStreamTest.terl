@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ReadableStreamTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.{ReadableStream, StreamPipeOptions}.
+import std.core.{Option}.
+import std.js.Dom.{ReadableStream, StreamPipeOptions}.
 
 pub locked_typechecks[R](receiver: ReadableStream[R]): Bool ->
     receiver.locked().

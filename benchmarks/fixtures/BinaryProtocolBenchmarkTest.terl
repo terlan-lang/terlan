@@ -10,10 +10,9 @@ import std.binary.Binary.{BigEndian, BinaryCodec, BinaryConstructError, BinaryDe
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
+import std.core.{Option, Result}.
 import std.test.Test.{assert_equal}.
 import std.vm.{BitString, Bytes}.
-
-import type std.core.{Option, Result}.
 
 option_int_equals(value: Option[Int], expected: Int): Bool ->
     case value {

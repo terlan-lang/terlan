@@ -31,9 +31,8 @@
  */
 module std.css.properties.MaskClip.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{BorderBox, ContentBox, FillBox, NoClip, PaddingBox, StrokeBox, ViewBox}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     mask_clip: ContentBox | PaddingBox | BorderBox | FillBox | StrokeBox | ViewBox | NoClip | Inherit | Initial | Unset | Revert | RevertLayer,

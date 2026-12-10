@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCSessionDescriptionInitTest.
 
-import type std.js.Dom.RTCSessionDescriptionInit.
+import std.js.Dom.RTCSessionDescriptionInit.
 
 pub sdp_typechecks(receiver: RTCSessionDescriptionInit): std.core.Option[std.js.String.JsString] ->
     receiver.sdp().

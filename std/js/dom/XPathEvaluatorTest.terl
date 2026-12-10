@@ -12,4 +12,4 @@
  */
 module std.js.Dom.XPathEvaluatorTest.
 
-import type std.js.Dom.XPathEvaluator.
+import std.js.Dom.XPathEvaluator.

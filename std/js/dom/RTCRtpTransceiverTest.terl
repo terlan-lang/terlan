@@ -12,8 +12,8 @@
  */
 module std.js.Dom.RTCRtpTransceiverTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.RTCRtpTransceiver.
+import std.core.{Unit}.
+import std.js.Dom.RTCRtpTransceiver.
 
 pub mid_typechecks(receiver: RTCRtpTransceiver): std.core.Option[std.js.String.JsString] ->
     receiver.mid().

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AuthenticationExtensionsPRFValuesJSON.
 
-import type std.js.Dom.{Base64URLString}.
+import std.js.Dom.{Base64URLString}.
 
 pub opaque type AuthenticationExtensionsPRFValuesJSON.
 

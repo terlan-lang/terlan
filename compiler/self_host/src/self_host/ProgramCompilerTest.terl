@@ -12,7 +12,7 @@ local_dependency(): Bool ->
     ProgramCompiler.compile(
     [
         "module demo.Provider.\npub struct User { id: Int }.\n",
-        "module demo.Consumer.\nimport type demo.Provider.{User}.\n",
+        "module demo.Consumer.\nimport demo.Provider.{User}.\n",
     ],
     List[ModuleInterface](),
 ).valid.
@@ -20,7 +20,7 @@ local_dependency(): Bool ->
 @pure
 missing_dependency(): Bool ->
     not ProgramCompiler.compile(
-    ["module demo.Consumer.\nimport type demo.Missing.{User}.\n"],
+    ["module demo.Consumer.\nimport demo.Missing.{User}.\n"],
     List[ModuleInterface](),
 ).valid.
 

@@ -28,7 +28,7 @@ fn captured_callbacks_use_serving_admission_resume_and_cancellation() {
         &source,
         r#"
 module callbacks.
-import type std.http.Router.Handler.
+import std.http.Router.Handler.
 import std.http.Response.
 import std.vm.Process.
 import std.http.Request.

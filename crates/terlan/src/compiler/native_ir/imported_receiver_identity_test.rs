@@ -20,8 +20,8 @@ pub (endpoint: Endpoint) read(): Int -> endpoint.value * 5.
             r#"
 module selected_receivers.
 import app.{Left, Right}.
-import type app.Left.{Endpoint}.
-import type app.Right.{Endpoint as Other}.
+import app.Left.{Endpoint}.
+import app.Right.{Endpoint as Other}.
 left(): Endpoint -> Left.new().
 right(): Other -> Right.new().
 pub check(): Bool -> left().read() == 21 and right().read() == 35.
@@ -38,7 +38,7 @@ fn renamed_imports_keep_receiver_identity_inside_captured_lambdas() {
         r#"
 module captured_receiver.
 import app.{Left, Right}.
-import type app.Left.{Endpoint as Value, Outcome as Output}.
+import app.Left.{Endpoint as Value, Outcome as Output}.
 factory(offset: Int): (Value) -> Output ->
     (value: Value) -> value.read() + offset.
 pub check(): Bool ->
@@ -68,7 +68,7 @@ fn primary_type_paths_keep_native_receiver_and_lambda_identity() {
 module primary_receiver_paths.
 import polars.DataFrame as Frame.
 import pytorch.Tensor.
-import type polars.DataFrame as Table.
+import polars.DataFrame as Table.
 identity(value: Table): polars.DataFrame.DataFrame -> value.
 callback(): (polars.DataFrame) -> Int ->
     (value: polars.DataFrame) -> value.read().

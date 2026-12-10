@@ -31,9 +31,8 @@
  */
 module std.css.properties.TextAlign.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Center, End, Justify, Left, MatchParent, Right, Start}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_align: Start | End | Left | Right | Center | Justify | MatchParent | Inherit | Initial | Unset | Revert | RevertLayer,

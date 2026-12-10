@@ -113,8 +113,8 @@ fn syntax_output_accepts_release_core_task_contract_usage() {
 module task_contract_usage.\n\
 \n\
 import std.core.Task.\n\
-import type std.core.Result.Result.\n\
-import type std.core.Error.Error.\n\
+import std.core.Result.Result.\n\
+import std.core.Error.Error.\n\
 \n\
 pub join(task: Task[Int]): Result[Int, Error] ->\n\
     task.result().\n\
@@ -154,7 +154,7 @@ module response_template_usage.\n\
 \n\
 import std.http.Response.\n\
 import std.template.Template.\n\
-import type std.http.Response.Response.\n\
+import std.http.Response.Response.\n\
 \n\
 pub page(): Template.Html ->\n\
     Template.trusted(\"<main>Hello</main>\").\n\
@@ -192,8 +192,8 @@ fn syntax_output_accepts_tls_helper_config_return_usage() {
 module tls_helper_usage.\n\
 \n\
 import std.http.Tls.{auto}.\n\
-import type std.collections.List.\n\
-import type std.http.Tls.Config.\n\
+import std.collections.List.\n\
+import std.http.Tls.Config.\n\
 \n\
 pub config(domains: List[String]): Config ->\n\
     auto(domains, \"admin@example.com\").\n\

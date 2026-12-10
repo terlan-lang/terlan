@@ -12,4 +12,4 @@
  */
 module std.js.TypeErrorTest.
 
-import type std.js.TypeError.
+import std.js.TypeError.

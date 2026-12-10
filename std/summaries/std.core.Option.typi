@@ -113,7 +113,7 @@ pub (value: Option[A]) and_then[A, B](f: (A) -> Option[B]): Option[B].
 /// ```terlan
 /// module option_compare_example.
 ///
-/// import type std.core.Ordering.Comparison.
+/// import std.core.Ordering.Comparison.
 ///
 /// pub compare_int(left: Int, right: Int): Comparison ->
 ///    std.core.Int.compare(left, right).

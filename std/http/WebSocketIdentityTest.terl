@@ -4,10 +4,8 @@
 module std.http.WebSocketIdentityTest.
 
 import std.core.Option.{None, Some}.
-import std.core.Result.{Ok}.
+import std.core.Result.{Ok, Result}.
 import std.http.WebSocketIdentity.{resolve}.
-
-import type std.core.Result.
 
 @test
 pub fresh_or_restored_identity_follows_source_policy(): Bool ->

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AesKeyAlgorithmTest.
 
-import type std.js.Dom.AesKeyAlgorithm.
+import std.js.Dom.AesKeyAlgorithm.
 
 pub length_typechecks(receiver: AesKeyAlgorithm): std.js.Number.JsNumber ->
     receiver.length().

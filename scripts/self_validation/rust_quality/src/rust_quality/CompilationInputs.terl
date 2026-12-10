@@ -8,8 +8,7 @@ import std.collections.List.
 import std.core.Result.{Err, Ok}.
 import std.core.{Int, String}.
 import std.crypto.Hash.
-
-import type std.crypto.Hash.LabeledFile.
+import std.crypto.Hash.LabeledFile.
 
 pub struct DigestResult {
     /**

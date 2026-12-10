@@ -24,9 +24,8 @@
  */
 module std.css.properties.RuleWidth.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Medium, Thick, Thin}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     rule_width: Thin | Medium | Thick | Inherit | Initial | Unset | Revert | RevertLayer,

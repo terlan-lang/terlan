@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SpeechSynthesisEventMapTest.
 
-import type std.js.Dom.SpeechSynthesisEventMap.
+import std.js.Dom.SpeechSynthesisEventMap.
 
 pub voiceschanged_typechecks(receiver: SpeechSynthesisEventMap): std.js.Dom.Event ->
     receiver.voiceschanged().

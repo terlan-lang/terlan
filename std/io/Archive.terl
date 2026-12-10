@@ -3,7 +3,7 @@
  */
 module std.io.Archive.
 
-import type std.core.{Error, Result}.
+import std.core.{Error, Result}.
 
 pub type UnsupportedFormat.
 

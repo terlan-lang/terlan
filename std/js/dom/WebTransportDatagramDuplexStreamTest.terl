@@ -12,9 +12,9 @@
  */
 module std.js.Dom.WebTransportDatagramDuplexStreamTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.WebTransportDatagramDuplexStream.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.WebTransportDatagramDuplexStream.
+import std.js.Number.{JsNumber}.
 
 pub incoming_high_water_mark_typechecks(receiver: WebTransportDatagramDuplexStream): JsNumber ->
     receiver.incoming_high_water_mark().

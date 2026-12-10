@@ -13,8 +13,6 @@ import std.io.File.{delete, exists, read_text, set_timestamps, size, timestamps,
 import std.system.Environment.
 import std.time.Clock.
 
-import type std.collections.List.
-
 pub struct CleanupOutcome {
     reclaimed_bytes: Int,
     removed_count: Int,

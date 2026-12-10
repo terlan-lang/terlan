@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebAssembly.RuntimeErrorTest.
 
-import type std.js.Dom.WebAssembly.RuntimeError.
+import std.js.Dom.WebAssembly.RuntimeError.

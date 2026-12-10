@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLTextureTest.
 
-import type std.js.Dom.WebGLTexture.
+import std.js.Dom.WebGLTexture.

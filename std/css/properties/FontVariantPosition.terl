@@ -25,9 +25,8 @@
  */
 module std.css.properties.FontVariantPosition.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Normal, Sub, Super}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_variant_position: Normal | Sub | Super | Inherit | Initial | Unset | Revert | RevertLayer,

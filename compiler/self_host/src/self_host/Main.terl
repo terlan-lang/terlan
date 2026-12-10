@@ -3,6 +3,7 @@
  */
 module self_host.Main.
 
+import self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
 import self_host.SelfHostMainFrontend.{analyze_file, ensure_directory, frontend_file, report_false, report_unit, write_exact_or_print}.
 import self_host.SelfHostParallelBackendDriver.{BackendWorkerJob}.
 import self_host.SelfHostParallelInterfaceDriver.{InterfaceWorkerJob}.
@@ -15,8 +16,6 @@ import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.Arguments.
-
-import type self_host.ProjectedInterfaceCatalog.{InterfaceCatalog}.
 
 pub main(): Unit ->
     main_argument(Arguments.get(0)).

@@ -1,14 +1,12 @@
 /** Fail-closed evidence publication for compiler self-analysis resource bounds. */
 module self_host.SelfHostAnalysisResourcesTool.
 
-import std.core.Result.{Err, Ok}.
+import self_host.SelfHostAnalysisResources.{AnalysisResourceLimits, AnalysisResourceUsage}.
+import self_host.{SelfHostAnalysisResources, SelfHostAnalysisResourcesManifest}.
 import std.core.Option.{None, Some}.
+import std.core.Result.{Err, Ok}.
 import std.core.{Bool, String}.
 import std.io.File.
-
-import self_host.SelfHostAnalysisResources.{AnalysisResourceLimits, AnalysisResourceUsage}.
-import self_host.SelfHostAnalysisResources.
-import self_host.SelfHostAnalysisResourcesManifest.
 
 
 /** Writes evidence only for a complete observation within every configured limit. */

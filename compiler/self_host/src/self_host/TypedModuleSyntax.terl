@@ -1,24 +1,10 @@
 /** Unified typed declaration handoff for the self-hosted frontend. */
 module self_host.TypedModuleSyntax.
 
-import self_host.AnnotationSchemaSyntax.{AnnotationSchemaSyntax}.
-import self_host.ConfigSyntax.{ConfigSyntax}.
-import self_host.ConstructorSyntax.{ConstructorSyntax}.
 import self_host.DeclarationMetadataSyntax.{AnnotationUse}.
 import self_host.DeclarationPayloadSyntax.{ConstantSyntax, StructSyntax, TypeDeclarationSyntax}.
-import self_host.DeclarationSyntax.{DeclarationSyntax}.
-import self_host.ExportSyntax.{ExportSyntax}.
-import self_host.FunctionSyntax.{FunctionSyntax}.
-import self_host.ImportSyntax.{ImportSyntax}.
-import self_host.MethodSyntax.{MethodSyntax}.
-import self_host.NativeSyntax.{NativeSyntax}.
-import self_host.ShapeSyntax.{ShapeSyntax}.
 import self_host.Syntax.{DeclarationClass, ParseError, SyntaxSpan}.
-import self_host.TemplateSyntax.{TemplateSyntax}.
-import self_host.TraitImplSyntax.{TraitImplSyntax}.
-import self_host.TraitSyntax.{TraitSyntax}.
-import self_host.ValuedUnionSyntax.{ValuedUnionSyntax}.
-
+import self_host.{AnnotationSchemaSyntax, ConfigSyntax, ConstructorSyntax, DeclarationSyntax, ExportSyntax, FunctionSyntax, ImportSyntax, MethodSyntax, NativeSyntax, ShapeSyntax, TemplateSyntax, TraitImplSyntax, TraitSyntax, ValuedUnionSyntax}.
 import std.collections.List.
 import std.core.String.
 

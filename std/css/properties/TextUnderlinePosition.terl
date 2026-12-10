@@ -35,9 +35,8 @@
  */
 module std.css.properties.TextUnderlinePosition.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, FromFont, Left, Right, Under}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_underline_position: Auto | FromFont | Under | Left | Right | Inherit | Initial | Unset | Revert | RevertLayer,

@@ -1,9 +1,8 @@
 module std.sync.ResourceTest.
 
 import std.sync.Resource.
+import std.sync.Resource.{Change, ChangeKind, Deleted, Inserted, Resource, Updated}.
 import std.test.Test.{assert_equal}.
-
-import type std.sync.Resource.{Change, ChangeKind, Deleted, Inserted, Resource, Updated}.
 
 pub accepts_resource(value: Resource[Int]): Resource[Int] ->
     value.

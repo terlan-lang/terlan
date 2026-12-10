@@ -66,7 +66,7 @@ pub type Pure[T] =
 /// Creates a cooperatively cancelled effect description.
 
 @pure
-pub cancelled(): Effect[T].
+pub cancelled[T](): Effect[T].
 
 /// Creates an inert typed failure description.
 /// At `run`, a supported failure terminates the owning actor and preserves its
@@ -74,7 +74,7 @@ pub cancelled(): Effect[T].
 /// executable functions and opaque resource handles are not supported as errors.
 
 @pure
-pub fail(error: E): Effect[T].
+pub fail[E, T](error: E): Effect[T].
 
 /// Chains an effect into another effect-producing computation.
 ///
@@ -117,4 +117,4 @@ pub (effect: Effect[T]) run(): T.
 /// Transformation: wraps the value without executing runtime work.
 
 @pure
-pub succeed(value: T): Effect[T].
+pub succeed[T](value: T): Effect[T].

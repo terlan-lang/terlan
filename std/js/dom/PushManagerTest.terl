@@ -12,9 +12,9 @@
  */
 module std.js.Dom.PushManagerTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.{PushManager, PushSubscription}.
-import type std.js.{Promise}.
+import std.core.{Option}.
+import std.js.Dom.{PushManager, PushSubscription}.
+import std.js.{Promise}.
 
 pub get_subscription_typechecks(receiver: PushManager): Promise[Option[PushSubscription]] ->
     receiver.get_subscription().

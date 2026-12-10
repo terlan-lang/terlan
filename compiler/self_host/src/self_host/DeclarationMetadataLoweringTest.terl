@@ -1,9 +1,7 @@
 /** Positive and negative declaration metadata contracts. */
 module self_host.DeclarationMetadataLoweringTest.
 
-import self_host.CanonicalSurface.
-import self_host.DeclarationLowering.
-import self_host.DeclarationMetadataLowering.
+import self_host.{CanonicalSurface, DeclarationLowering, DeclarationMetadataLowering}.
 
 @pure
 positive_metadata(): Bool ->

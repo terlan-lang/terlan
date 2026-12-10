@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCEncodedVideoFrameTest.
 
-import type std.js.Dom.RTCEncodedVideoFrame.
+import std.js.Dom.RTCEncodedVideoFrame.
 
 pub data_typechecks(receiver: RTCEncodedVideoFrame): std.js.ArrayBuffer ->
     receiver.data().

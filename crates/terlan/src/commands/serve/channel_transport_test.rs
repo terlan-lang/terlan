@@ -17,7 +17,7 @@ const WEBSOCKET_SOURCE: &str = r#"module app.SocketTransport.
 import std.core.Unit.
 import std.http.{Router, WebSocket}.
 import std.vm.Process.
-import type std.http.Router.
+import std.http.Router.
 
 pub websocket_opened(): Unit -> Unit.
 pub consume(_value: String): Unit -> Unit.
@@ -45,7 +45,7 @@ const SSE_SOURCE: &str = r#"module app.SseTransport.
 import std.core.Unit.
 import std.http.{Router, Sse}.
 import std.vm.Process.
-import type std.http.Router.
+import std.http.Router.
 
 pub sse_opened(): Unit -> Unit.
 pub consume(_value: String): Unit -> Unit.

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ReadableStreamBYOBReader.
 
-import type std.core.{Unit}.
+import std.core.{Unit}.
 
 /**
  * The `ReadableStreamBYOBReader` interface of the Streams API defines a reader for a ReadableStream that supports zero-copy reading from an underlying byte source.

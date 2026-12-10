@@ -1,10 +1,7 @@
 module tests.js.std.ArrayTest.
 
-import std.js.Array.
-import std.js.Array.{ToArray}.
-
-import type std.collections.List.
-import type std.js.Array.
+import std.collections.List.
+import std.js.Array.{Array, ToArray}.
 
 pub accepts_array(value: Array[Int]): Array[Int] ->
     value.

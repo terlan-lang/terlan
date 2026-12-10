@@ -334,7 +334,7 @@ fn managed_semantics_collapse_repeated_recursive_union_unrolling() {
 fn typed_public_lifecycle_operations_lower_to_existing_vm_transitions() {
     let syntax = parse_module_as_syntax_output(concat!(
         "module typed_lifecycle.\n\nimport std.vm.Process.\n",
-        "import type std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.\n\n",
+        "import std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.\n\n",
         "pub spawn(entry: Entry[Int]): Process[Int] -> Process.spawn[Int](entry).\n",
         "pub sleep(timer: Timer): Unit -> Process.sleep(timer).\n",
         "pub link(peer: Process[Int]): Unit -> Process.link[Int](peer).\n",
@@ -492,7 +492,7 @@ fn polymorphic_with_default_infers_the_checked_default_native_type() {
 fn typed_public_mailbox_operations_lower_to_fixed_native_transition_frames() {
     let syntax = parse_module_as_syntax_output(
         concat!(
-            "module typed_mailbox.\n\nimport std.core.String.\nimport std.vm.Process.\nimport std.vm.Message.\nimport type std.vm.Process.{Process}.\nimport type std.vm.Message.{Message}.\n\n",
+            "module typed_mailbox.\n\nimport std.core.String.\nimport std.vm.Process.\nimport std.vm.Message.\nimport std.vm.Process.{Process}.\nimport std.vm.Message.{Message}.\n\n",
             "pub struct Pair {left: Int, right: Int}.\n",
             "pub send_string(recipient: Int, payload: String): Unit -> Process.send_string(recipient, payload).\n",
             "pub receive_string(): String -> Process.receive_string().\n",
@@ -739,7 +739,7 @@ fn exit_reason_receivers_lower_to_failure_transitions() {
         r#"
 module receiver_failure.
 import std.vm.Process.
-import type std.vm.Process.ExitReason.
+import std.vm.Process.ExitReason.
 pub direct(code: Int): Unit -> (Process.exit_reason(code)).fail().
 pub bound(code: Int): Unit -> let reason = Process.exit_reason(code); reason.fail().
 pub typed(reason: ExitReason): Unit -> reason.fail().

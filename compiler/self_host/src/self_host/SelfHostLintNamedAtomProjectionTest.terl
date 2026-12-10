@@ -1,8 +1,7 @@
 /** Named atom tooling-document projection contracts. */
 module self_host.SelfHostLintNamedAtomProjectionTest.
 
-import self_host.SelfHostLintNamedAtomProjection.
-import self_host.SelfHostToolingDocument.
+import self_host.{SelfHostLintNamedAtomProjection, SelfHostToolingDocument}.
 
 @test
 pub reports_raw_use_of_a_local_singleton_atom_type(): Bool ->

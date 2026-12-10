@@ -34,9 +34,8 @@
  */
 module std.css.properties.BaselineSource.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, First, Last}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     baseline_source: Auto | First | Last | Inherit | Initial | Unset | Revert | RevertLayer,

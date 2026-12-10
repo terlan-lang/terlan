@@ -29,6 +29,12 @@ pub(crate) fn checked_in_std_interfaces_for_module(
         .into_iter()
         .filter(|module_name| module_name.starts_with("std."))
         .collect::<Vec<_>>();
+    pending.extend(
+        crate::terlan_hir::syntax_module_output_to_interface(module)
+            .dependency_modules
+            .into_iter()
+            .filter(|module_name| module_name.starts_with("std.")),
+    );
     pending.extend(collapsed_std_module_candidates(module));
     let mut selected = HashSet::new();
     let mut interfaces = HashMap::new();

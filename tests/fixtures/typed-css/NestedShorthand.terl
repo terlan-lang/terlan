@@ -1,5 +1,5 @@
 module typed_css.NestedShorthand.
 
+import std.css.keywords.Auto.
 import std.css.properties.Margin.
-import std.css.keywords.Auto.{Auto}.
 pub invalid(): Margin.Checked -> Margin.pair(Margin.pair(Auto, Auto), Auto).

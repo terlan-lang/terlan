@@ -6,12 +6,10 @@
  */
 module std.range.RangePropertyTest.
 
-import std.range.Range.{contains, length, to_list}.
+import std.collections.List.
+import std.range.Range.{Range, contains, length, to_list}.
 import std.test.Gen.{for_all, range_of}.
 import std.test.Test.{assert, assert_equal, each}.
-
-import type std.collections.List.
-import type std.range.Range.
 
 /**
  * Verifies generated ranges materialize the same number of values they report.

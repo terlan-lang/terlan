@@ -12,4 +12,4 @@
  */
 module std.js.Dom.EXT_float_blendTest.
 
-import type std.js.Dom.EXT_float_blend.
+import std.js.Dom.EXT_float_blend.

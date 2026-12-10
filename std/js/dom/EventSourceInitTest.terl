@@ -12,7 +12,7 @@
  */
 module std.js.Dom.EventSourceInitTest.
 
-import type std.js.Dom.EventSourceInit.
+import std.js.Dom.EventSourceInit.
 
 pub with_credentials_typechecks(receiver: EventSourceInit): std.core.Option[Bool] ->
     receiver.with_credentials().

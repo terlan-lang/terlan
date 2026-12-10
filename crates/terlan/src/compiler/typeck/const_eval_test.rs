@@ -492,7 +492,7 @@ pub type Direction: Int = FORWARD = 1 | REVERSE = -1.
         r#"
 module lifecycle.direction_consumer.
 import lifecycle.direction_provider.{FORWARD as SELECTED}.
-import type lifecycle.direction_provider.{Direction}.
+import lifecycle.direction_provider.{Direction}.
 pub selected(): Direction -> SELECTED.
 "#,
     )

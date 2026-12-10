@@ -24,13 +24,10 @@
  */
 module std.css.properties.TextSizeAdjust.
 
-import std.core.Option.{None as Absent, Some}.
+import std.core.Option.{None as Absent, Option, Some}.
 import std.css.Values.
-import std.css.Values.{percentage_amount, percentage_css, serialize}.
+import std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, SerializedValue, Unset, percentage_amount, percentage_css, serialize}.
 import std.css.keywords.{Auto, None}.
-
-import type std.core.Option.
-import type std.css.Values.{Inherit, Initial, Percentage, Revert, RevertLayer, SerializedValue, Unset}.
 
 pub opaque type Checked = SerializedValue.
 

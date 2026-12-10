@@ -1,10 +1,9 @@
 /** Positive and negative normalized naming diagnostic contracts. */
 module self_host.SelfHostLintNamingDiagnosticsTest.
 
-import std.core.String.
-
-import self_host.SelfHostLintNamingDiagnostics.{NamingSubject}.
 import self_host.SelfHostLintNamingDiagnostics.
+import self_host.SelfHostLintNamingDiagnostics.{NamingSubject}.
+import std.core.String.
 
 @test
 pub emits_exact_rule_metadata_in_family_order(): Bool ->

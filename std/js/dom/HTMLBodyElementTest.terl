@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLBodyElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLBodyElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLBodyElement}.
+import std.js.String.{JsString}.
 
 pub a_link_typechecks(receiver: HTMLBodyElement): JsString ->
     receiver.a_link().

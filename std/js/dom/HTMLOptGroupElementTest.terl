@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLOptGroupElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLOptGroupElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLOptGroupElement}.
+import std.js.String.{JsString}.
 
 pub disabled_typechecks(receiver: HTMLOptGroupElement): Bool ->
     receiver.disabled().

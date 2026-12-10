@@ -12,8 +12,8 @@
  */
 module std.js.Dom.OscillatorOptions.
 
-import type std.core.{Option}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Number.{JsNumber}.
 
 pub opaque type OscillatorOptions.
 

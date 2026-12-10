@@ -3,14 +3,12 @@
  */
 module release_promotion.PreparationMulticoreTest.
 
+import release_promotion.PreparationOwner.Decision.
 import release_promotion.{OwnerStorage, PreparationFixture, PrepareMulticoreRelease}.
-import std.core.Result.{Err, Ok}.
+import std.core.Result.{Err, Ok, Result}.
 import std.data.Json.
 import std.io.{Console, Directory, File}.
 import std.vcs.Git.
-
-import type release_promotion.PreparationOwner.Decision.
-import type std.core.Result.
 
 vm_path(): String -> "target/tools/terlan-vm".
 

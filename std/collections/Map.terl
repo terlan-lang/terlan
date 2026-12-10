@@ -6,11 +6,9 @@
  */
 module std.collections.Map.
 
-import std.collections.Iterator.
+import std.collections.{Iterator, List}.
 import std.core.Option.{None, Option}.
 import std.core.Unit.
-
-import type std.collections.List.
 
 /**
  * Map represents a collection of values addressed by keys.

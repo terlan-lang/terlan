@@ -19,12 +19,9 @@
  */
 module std.css.properties.PaddingBlockEnd.
 
-import std.core.Option.{None as Absent, Some}.
+import std.core.Option.{None as Absent, Option, Some}.
 import std.css.Values.
-import std.css.Values.{length_amount, length_css, percentage_amount, percentage_css, serialize}.
-
-import type std.core.Option.
-import type std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset}.
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, percentage_amount, percentage_css, serialize}.
 
 pub opaque type Checked = SerializedValue.
 

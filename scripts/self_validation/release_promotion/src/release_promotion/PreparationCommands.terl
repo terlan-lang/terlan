@@ -4,9 +4,7 @@
 module release_promotion.PreparationCommands.
 
 import release_promotion.{NativeActivity, OwnerDirectoryOwnerTest, OwnerDirectoryTest, PreparationAotTest, PreparationCandidateTest, PreparationContractTest, PreparationGraphTest, PreparationLocalReportsTest, PreparationMulticoreTest, PreparationOwnerTest, PreparationReadinessTest, PreparationReleaseReportsTest, PreparationStagedDistributionTest, PrepareAotRelease, PrepareContracts, PrepareLocalReports, PrepareManagedList, PrepareMulticoreRelease, PrepareReadiness, PrepareReleaseReports, PrepareStagedDistribution, ProcessActivityTest, PublicationCache, PublicationCacheTest}.
-import std.core.Option.{None, Some}.
-
-import type std.core.Option.
+import std.core.Option.{None, Option, Some}.
 
 pub run(root: String, command: String, first: String, second: String, third: String): Option[Bool] ->
     case command {

@@ -1,14 +1,9 @@
 /** Stable preorder evidence for projected type trees. */
 module self_host.ProjectedTypeEvidence.
 
-import std.core.String.
-
-
-import std.core.Option.{None, Option, Some}.
 import self_host.ProjectedTypeSyntax.{ProjectedTypeNode, ProjectedTypeResult}.
-
-
 import std.collections.List.
+import std.core.Option.{None, Option, Some}.
 import std.core.{Int, String}.
 
 

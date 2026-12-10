@@ -4,18 +4,15 @@
 module self_host.ProjectedParityEvidence.
 
 
-import std.core.Result.{Result}.
-import std.data.Json.
-import std.collections.List.
-import type std.data.Json.{Json, JsonError}.
-import self_host.BackendAbi.
-import self_host.BackendSyntax.
-
 import self_host.BackendSyntax.{BackendDeclaration, BackendModule}.
 import self_host.DeclarationSyntax.{DeclarationSyntax, ModuleSyntax}.
 import self_host.ProjectedParserSyntax.{ProjectedSurfaceDeclaration, ProjectedSurfaceModule}.
 import self_host.Syntax.{AnnotationSchemaDeclaration, ConfigDeclaration, ConstFunctionDeclaration, ConstantDeclaration, ConstructorDeclaration, DeclarationClass, ExportDeclaration, FunctionDeclaration, ImportDeclaration, MethodDeclaration, NativeDeclaration, OpaqueTypeDeclaration, ShapeDeclaration, StructDeclaration, TemplateDeclaration, TraitDeclaration, TraitImplDeclaration, TypeDeclaration}.
-import self_host.Parser.
+import self_host.{BackendAbi, BackendSyntax, Parser}.
+import std.collections.List.
+import std.core.Result.
+import std.data.Json.
+import std.data.Json.{Json, JsonError}.
 
 surface_class_native(value: DeclarationClass): String ->
     if { value == NativeDeclaration -> "NativeDecl"; _ -> "UnknownDecl" }.

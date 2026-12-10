@@ -12,10 +12,8 @@ module std.binary.Binary.
 import std.collections.{Enumerable, Iterator, List, Map}.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
+import std.vm.Bytes.{Bytes as VmBytes}.
 import std.vm.{BitString, Bytes}.
-
-import type std.collections.{Iterator, List, Map}.
-import type std.vm.Bytes.{Bytes as VmBytes}.
 
 /**
  * UIntSegment marks an unsigned integer segment descriptor.

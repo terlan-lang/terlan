@@ -24,9 +24,8 @@
  */
 module std.css.properties.MarginTrim.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Block, BlockEnd, BlockStart, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     margin_trim: None | Block | BlockStart | BlockEnd | Inherit | Initial | Unset | Revert | RevertLayer,

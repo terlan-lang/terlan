@@ -1,9 +1,8 @@
 /** Ten-layer convergence materialization contracts. */
 module self_host.SelfHostConvergenceMaterializeTest.
 
+import self_host.{SelfHostConvergenceMaterialize, SelfHostConvergenceTool}.
 import std.core.Option.{None, Some}.
-import self_host.SelfHostConvergenceMaterialize.
-import self_host.SelfHostConvergenceTool.
 
 manifest(): String ->
     "schema\tterlan.self-host.convergence-input/v1\n"

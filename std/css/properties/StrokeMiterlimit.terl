@@ -21,7 +21,7 @@
  */
 module std.css.properties.StrokeMiterlimit.
 
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     stroke_miterlimit: Float | Inherit | Initial | Unset | Revert | RevertLayer,

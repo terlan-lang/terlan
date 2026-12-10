@@ -27,9 +27,8 @@
  */
 module std.css.properties.DynamicRangeLimit.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Constrained, NoLimit, Standard}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     dynamic_range_limit: Standard | NoLimit | Constrained | Inherit | Initial | Unset | Revert | RevertLayer,

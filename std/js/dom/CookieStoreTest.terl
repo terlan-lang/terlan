@@ -12,10 +12,10 @@
  */
 module std.js.Dom.CookieStoreTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{CookieList, CookieListItem, CookieStore, CookieStoreGetOptions, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{CookieList, CookieListItem, CookieStore, CookieStoreGetOptions, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 pub delete_typechecks(receiver: CookieStore, name: JsString): Promise[Unit] ->
     receiver.delete(name).

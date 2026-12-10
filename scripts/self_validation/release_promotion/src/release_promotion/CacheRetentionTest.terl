@@ -4,12 +4,10 @@
 module release_promotion.CacheRetentionTest.
 
 import release_promotion.CacheRetention.
-import release_promotion.CacheRetention.{Budget, Generation}.
+import release_promotion.CacheRetention.{Budget, Generation, Plan}.
 import std.core.Result.{Err, Ok}.
 import std.core.String.{append}.
 import std.crypto.Hash.{sha256}.
-
-import type release_promotion.CacheRetention.{Budget, Generation, Plan}.
 
 generation(name: String, bytes: Int, modified_ns: Int): Generation ->
     Generation(key = sha256(name), bytes = bytes, modified_ns = modified_ns).

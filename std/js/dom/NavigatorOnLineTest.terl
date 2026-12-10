@@ -12,7 +12,7 @@
  */
 module std.js.Dom.NavigatorOnLineTest.
 
-import type std.js.Dom.NavigatorOnLine.
+import std.js.Dom.NavigatorOnLine.
 
 pub on_line_typechecks(receiver: NavigatorOnLine): Bool ->
     receiver.on_line().

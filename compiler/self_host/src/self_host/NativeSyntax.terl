@@ -2,7 +2,6 @@
 module self_host.NativeSyntax.
 
 import self_host.Syntax.{SyntaxSpan}.
-
 import std.core.String.
 
 

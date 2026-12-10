@@ -12,7 +12,7 @@
  */
 module std.js.Dom.CSSSkewXTest.
 
-import type std.js.Dom.CSSSkewX.
+import std.js.Dom.CSSSkewX.
 
 pub ax_typechecks(receiver: CSSSkewX): std.js.Dom.CSSNumericValue ->
     receiver.ax().

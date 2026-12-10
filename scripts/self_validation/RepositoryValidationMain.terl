@@ -6,19 +6,15 @@ module scripts.self_validation.RepositoryValidationMain.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String, Unit}.
+import std.core.{Int, Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
+import std.io.File.TextFile.
 import std.io.{Directory, File}.
 import std.regex.Regex.
+import std.system.Process.{Command, Output}.
 import std.system.{Arguments, Environment, Process}.
-
-import type std.collections.List.
-import type std.core.Option.
-import type std.io.File.TextFile.
-import type std.regex.Regex.
-import type std.system.Process.{Command, Output}.
 
 struct JobScan {
     valid: Bool,

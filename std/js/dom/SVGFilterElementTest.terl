@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGFilterElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedLength, SVGFilterElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedLength, SVGFilterElement}.
+import std.js.String.{JsString}.
 
 pub filter_units_typechecks(receiver: SVGFilterElement): SVGAnimatedEnumeration ->
     receiver.filter_units().

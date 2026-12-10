@@ -12,9 +12,9 @@
  */
 module std.js.Dom.EventSourceTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, EventSource}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, EventSource}.
+import std.js.String.{JsString}.
 
 pub ready_state_typechecks(receiver: EventSource): std.js.Number.JsNumber ->
     receiver.ready_state().

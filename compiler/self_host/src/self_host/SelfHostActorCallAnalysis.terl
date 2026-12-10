@@ -1,13 +1,12 @@
 /** Ordered actor call analysis between typed Core IR and CFG projection. */
 module self_host.SelfHostActorCallAnalysis.
 
+import self_host.SelfHostActorCallFacts.
+import self_host.SelfHostActorCallFacts.{ActorCallTarget, ActorStaticCallEdge, ActorSuspendingCallFact, ActorSuspensionProfile}.
 import std.collections.List.
 import std.core.Option.{None, Option, Some}.
 import std.core.Result.{Err, Ok, Result}.
-
 import std.core.{Int, String}.
-import self_host.SelfHostActorCallFacts.
-import self_host.SelfHostActorCallFacts.{ActorCallTarget, ActorStaticCallEdge, ActorSuspendingCallFact, ActorSuspensionProfile}.
 
 
 /**

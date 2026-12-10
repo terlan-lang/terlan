@@ -12,9 +12,9 @@
  */
 module std.js.Dom.FileSystemDirectoryEntryTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{ErrorCallback, FileSystemDirectoryEntry, FileSystemEntryCallback, FileSystemFlags}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{ErrorCallback, FileSystemDirectoryEntry, FileSystemEntryCallback, FileSystemFlags}.
+import std.js.String.{JsString}.
 
 pub create_reader_typechecks(
     receiver: FileSystemDirectoryEntry,

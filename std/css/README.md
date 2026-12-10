@@ -6,7 +6,7 @@ application style:
 
 ```terlan
 import std.css.keywords.BorderBox.
-import type std.css.properties.BoxSizing.{Property as SizingProperty}.
+import std.css.properties.BoxSizing.{Property as SizingProperty}.
 
 pub struct TileStyle includes SizingProperty {}.
 
@@ -65,7 +65,7 @@ import std.core.Option.{None, Some}.
 import std.css.Values.{px, rgb}.
 import std.css.properties.Border.
 import std.css.keywords.Solid.
-import type std.core.Option.
+import std.core.Option.
 
 pub unit_border(): Option[Border.Checked] ->
     case {Border.line_width_length(px(2.0)), rgb(127, 136, 26)} {

@@ -12,9 +12,9 @@
  */
 module std.js.Dom.GlobalEventHandlersTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, GlobalEventHandlers}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, GlobalEventHandlers}.
+import std.js.String.{JsString}.
 
 pub onerror_typechecks(receiver: GlobalEventHandlers): std.js.Dom.OnErrorEventHandler ->
     receiver.onerror().

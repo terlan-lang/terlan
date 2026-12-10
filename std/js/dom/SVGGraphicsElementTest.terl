@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGGraphicsElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{DOMMatrix, EventListenerOrEventListenerObject, SVGGraphicsElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{DOMMatrix, EventListenerOrEventListenerObject, SVGGraphicsElement}.
+import std.js.String.{JsString}.
 
 pub transform_typechecks(receiver: SVGGraphicsElement): std.js.Dom.SVGAnimatedTransformList ->
     receiver.transform().

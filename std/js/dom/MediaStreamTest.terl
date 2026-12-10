@@ -12,10 +12,10 @@
  */
 module std.js.Dom.MediaStreamTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, MediaStream, MediaStreamTrack}.
-import type std.js.String.{JsString}.
-import type std.js.{Array}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MediaStream, MediaStreamTrack}.
+import std.js.String.{JsString}.
+import std.js.{Array}.
 
 pub active_typechecks(receiver: MediaStream): Bool ->
     receiver.active().

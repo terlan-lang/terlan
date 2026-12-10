@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WebGLContextEventTest.
 
-import type std.js.Dom.WebGLContextEvent.
+import std.js.Dom.WebGLContextEvent.
 
 pub status_message_typechecks(receiver: WebGLContextEvent): std.js.String.JsString ->
     receiver.status_message().

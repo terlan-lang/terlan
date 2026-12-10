@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AssignedNodesOptionsTest.
 
-import type std.js.Dom.AssignedNodesOptions.
+import std.js.Dom.AssignedNodesOptions.
 
 pub flatten_typechecks(receiver: AssignedNodesOptions): std.core.Option[Bool] ->
     receiver.flatten().

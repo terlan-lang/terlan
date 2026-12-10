@@ -12,11 +12,10 @@
  */
 module std.db.Postgres.
 
+import std.collections.List.
 import std.core.Result.{Err, Ok}.
-
-import type std.collections.List.
-import type std.core.{Error, Option, Result}.
-import type std.data.Json.
+import std.core.{Error, Option, Result}.
+import std.data.Json.
 
 /**
  * Pool represents a configured Postgres connection pool.

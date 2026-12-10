@@ -5,16 +5,13 @@ module scripts.self_validation.AcceleratorPackageMetadata.
 
 import std.core.Option.{None, Some}.
 import std.core.Result.{Ok}.
-import std.core.{String, Unit}.
+import std.core.{Option, String, Unit}.
 import std.crypto.Hash.
 import std.data.Json.
 import std.io.Directory.{create_all, create_temporary, remove_all}.
 import std.io.File.{read_text, write_text}.
 import std.io.Path.
 import std.system.{Environment, Process}.
-
-import type std.core.Option.
-import type std.data.Json.
 
 struct CapabilityOwner {
     capability: String,

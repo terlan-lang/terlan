@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLLIElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLLIElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLLIElement}.
+import std.js.String.{JsString}.
 
 pub type__typechecks(receiver: HTMLLIElement): JsString ->
     receiver.type_().

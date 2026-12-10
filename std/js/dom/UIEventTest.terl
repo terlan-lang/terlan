@@ -12,9 +12,9 @@
  */
 module std.js.Dom.UIEventTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.{UIEvent, Window}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.{UIEvent, Window}.
+import std.js.Number.{JsNumber}.
 
 pub detail_typechecks(receiver: UIEvent): JsNumber ->
     receiver.detail().

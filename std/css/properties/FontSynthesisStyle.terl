@@ -25,9 +25,8 @@
  */
 module std.css.properties.FontSynthesisStyle.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, None, ObliqueOnly}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_synthesis_style: Auto | None | ObliqueOnly | Inherit | Initial | Unset | Revert | RevertLayer,

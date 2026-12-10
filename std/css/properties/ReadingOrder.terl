@@ -19,7 +19,7 @@
  */
 module std.css.properties.ReadingOrder.
 
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     reading_order: Int | Inherit | Initial | Unset | Revert | RevertLayer,

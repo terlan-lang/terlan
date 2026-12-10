@@ -12,8 +12,8 @@
  */
 module std.js.Dom.VideoEncoderSupportTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.VideoEncoderSupport.
+import std.core.{Option}.
+import std.js.Dom.VideoEncoderSupport.
 
 pub config_typechecks(receiver: VideoEncoderSupport): Option[std.js.Dom.VideoEncoderConfig] ->
     receiver.config().

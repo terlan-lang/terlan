@@ -10,13 +10,11 @@ module std.http.Request.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Error, String}.
+import std.core.{Error, Option, Result, String}.
 import std.data.Json.
 import std.http.Cookies.
+import std.http.Cookies.Jar.
 import std.net.Uri.
-
-import type std.core.{Option, Result}.
-import type std.http.Cookies.Jar.
 
 type InvalidBody = Atom["http.body_json"].
 

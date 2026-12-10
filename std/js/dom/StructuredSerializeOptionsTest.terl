@@ -12,7 +12,7 @@
  */
 module std.js.Dom.StructuredSerializeOptionsTest.
 
-import type std.js.Dom.StructuredSerializeOptions.
+import std.js.Dom.StructuredSerializeOptions.
 
 pub transfer_typechecks(
     receiver: StructuredSerializeOptions,

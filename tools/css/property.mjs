@@ -46,7 +46,7 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
     const constrained=values.filter(bounded);if(!constrained.length)return false;
     types.add('SerializedValue');helpers.add('serialize');
     declarations.push(`pub opaque type ${type} = SerializedValue.`);
-    imports.add('import std.core.Option.{None as Absent, Some}.');imports.add('import type std.core.Option.');
+    imports.add('import std.core.Option.{None as Absent, Some}.');imports.add('import std.core.Option.');
     const byPrimitive=Map.groupBy(constrained,atom=>atom.name);
     for(const alternatives of byPrimitive.values()){
       const atom=alternatives[0],parameter=sharedType(atom);
@@ -111,7 +111,7 @@ export function renderProperty(property, definitions, adoptedAtoms, context) {
   if(payloads.length)declarations.push(`pub opaque type Checked = ${unique(payloads).join(' | ')}.`);
   const fieldChoices=unique([...choices(atoms,null),...globals,...(payloads.length?['Checked']:[])]);
   for(const name of globals)types.add(name);
-  if(types.size)imports.add(`import type std.css.Values.{${[...types].sort().join(', ')}}.`);
+  if(types.size)imports.add(`import std.css.Values.{${[...types].sort().join(', ')}}.`);
   if(helpers.size)imports.add(`import std.css.Values.{${[...helpers].sort().join(', ')}}.`);
   const meanings=keywordModule?keywords.filter(k=>docs?.values[k]).map(k=>`- ${k}: ${docs.values[k]}${docs.valueSources?.[k]?' See '+docs.valueSources[k]:''}`).join('\n'):'';
   const overview=[docs?.description,propertyFacts(property.name),meanings&&'Keyword effects:\n'+meanings,`Grammar: ${property.syntax}`,`Specification: ${property.href}`,...(docs?[`Author guide: ${docs.source}`,...(docs.license?['Purpose and value descriptions adapted from MDN contributors (CC-BY-SA-2.5).']:[]),...(docs.microsoftValues?['Additional value descriptions: Microsoft (MIT).']:[])]:[]),'Generated from @webref/css 8.7.8. Do not edit.'].filter(Boolean).join('\n\n');

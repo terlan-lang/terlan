@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaStreamTrackEventTest.
 
-import type std.js.Dom.MediaStreamTrackEvent.
+import std.js.Dom.MediaStreamTrackEvent.
 
 pub track_typechecks(receiver: MediaStreamTrackEvent): std.js.Dom.MediaStreamTrack ->
     receiver.track().

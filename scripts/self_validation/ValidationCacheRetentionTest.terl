@@ -13,8 +13,6 @@ import std.io.File.{exists, read_text, set_timestamps, timestamps, write_text}.
 import std.system.Environment.
 import std.time.Clock.
 
-import type std.collections.List.
-
 pub struct CacheEntry {
     path: String,
     bytes: Int,

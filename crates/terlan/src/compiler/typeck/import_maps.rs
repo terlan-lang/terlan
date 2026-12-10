@@ -390,14 +390,37 @@ fn interface_identity_type_alias(interface: &ModuleInterface, name: &str) -> Opt
 ///   as binding `Set` to `std.collections.Set`.
 /// - Treats selected module aliases such as `import std.text.{format as fmt}.`
 ///   as binding `fmt` to `std.text.format`.
-/// - Binds type-only imports to their provider namespace so importing a type
+/// - Binds selected types to their provider namespace so importing a type
 ///   also admits its receiver and static operations. Selected functions and
-///   constructors remain unavailable without their explicit value imports.
+///   constructors remain unavailable without their explicit selections.
 /// - Skips asset imports because they do not create module call targets.
-fn collect_syntax_module_aliases(
+pub(super) fn collect_syntax_module_aliases(
     module: &SyntaxModuleOutput,
     interfaces: &HashMap<String, ModuleInterface>,
 ) -> HashMap<String, String> {
+    let imported_traits = module
+        .declarations
+        .iter()
+        .filter_map(|declaration| {
+            let SyntaxDeclarationPayload::Import {
+                import_kind: SyntaxImportKind::Module,
+                module_name,
+                items,
+                ..
+            } = &declaration.payload
+            else {
+                return None;
+            };
+            let interface = interfaces.get(module_name)?;
+            Some(
+                items
+                    .iter()
+                    .filter(|item| interface.traits.contains_key(&item.name))
+                    .map(|item| item.as_alias.as_deref().unwrap_or(&item.name).to_string()),
+            )
+        })
+        .flatten()
+        .collect::<HashSet<_>>();
     let mut aliases = HashMap::new();
 
     for declaration in &module.declarations {
@@ -405,29 +428,28 @@ fn collect_syntax_module_aliases(
             import_kind: SyntaxImportKind::Module,
             module_name,
             items,
-            is_type,
+            is_selected,
             ..
         } = &declaration.payload
         else {
             continue;
         };
 
-        if !*is_type {
-            if let Some(interface) = interfaces.get(module_name) {
-                if let Some(leaf) = module_name.rsplit('.').next().filter(|leaf| {
-                    !leaf.is_empty()
-                        && !items.iter().any(|item| {
-                            interface.traits.contains_key(&item.name)
-                                && item.as_alias.as_deref().unwrap_or(&item.name) == *leaf
-                        })
-                }) {
-                    // A selected member import keeps its provider leaf available
-                    // as a convenience, but that implicit binding must not replace
-                    // an explicit whole-module import with the same leaf.
-                    aliases
-                        .entry(leaf.to_string())
-                        .or_insert_with(|| module_name.clone());
-                }
+        if let Some(interface) = interfaces.get(module_name) {
+            if let Some(leaf) = module_name.rsplit('.').next().filter(|leaf| {
+                !leaf.is_empty()
+                    && !imported_traits.contains(*leaf)
+                    && !items.iter().any(|item| {
+                        interface.traits.contains_key(&item.name)
+                            && item.as_alias.as_deref().unwrap_or(&item.name) == *leaf
+                    })
+            }) {
+                // A selected member import keeps its provider leaf available
+                // as a convenience, but that implicit binding must not replace
+                // an explicit whole-module import with the same leaf.
+                aliases
+                    .entry(leaf.to_string())
+                    .or_insert_with(|| module_name.clone());
             }
         }
 
@@ -443,30 +465,6 @@ fn collect_syntax_module_aliases(
         }
 
         for item in items {
-            if *is_type {
-                let full_module_name = format!("{}.{}", module_name, item.name);
-                let provider = interfaces
-                    .get(module_name)
-                    .filter(|interface| {
-                        interface.public_types.contains(&item.name)
-                            || interface.opaque_types.contains(&item.name)
-                    })
-                    .map(|_| module_name.clone())
-                    .or_else(|| {
-                        interfaces
-                            .contains_key(&full_module_name)
-                            .then_some(full_module_name)
-                    });
-                if let Some(provider) = provider {
-                    // A type import makes its provider operations available,
-                    // but it must not shadow an explicitly imported module
-                    // that owns the same source-visible name.
-                    aliases
-                        .entry(item.as_alias.clone().unwrap_or_else(|| item.name.clone()))
-                        .or_insert(provider);
-                }
-                continue;
-            }
             if interfaces
                 .get(module_name)
                 .is_some_and(|interface| interface.traits.contains_key(&item.name))
@@ -475,6 +473,15 @@ fn collect_syntax_module_aliases(
             }
             let full_module_name = format!("{}.{}", module_name, item.name);
             let imports_module = interfaces.contains_key(&full_module_name);
+            let provider = if !imports_module
+                && interfaces.get(module_name).is_some_and(|interface| {
+                    interface.public_types.contains(&item.name)
+                        || interface.opaque_types.contains(&item.name)
+                }) {
+                module_name.clone()
+            } else {
+                full_module_name.clone()
+            };
             if interfaces.get(&full_module_name).is_some_and(|interface| {
                 interface.traits.contains_key(&item.name)
                     && !interface
@@ -490,7 +497,13 @@ fn collect_syntax_module_aliases(
                 continue;
             }
             if let Some(alias) = &item.as_alias {
-                aliases.insert(alias.clone(), full_module_name);
+                if *is_selected && !imports_module {
+                    aliases
+                        .entry(alias.clone())
+                        .or_insert_with(|| provider.clone());
+                } else {
+                    aliases.insert(alias.clone(), provider.clone());
+                }
             } else if imports_module
                 || item
                     .name
@@ -498,7 +511,13 @@ fn collect_syntax_module_aliases(
                     .next()
                     .is_some_and(|ch| ch.is_ascii_uppercase())
             {
-                aliases.insert(item.name.clone(), full_module_name);
+                if *is_selected && !imports_module {
+                    aliases
+                        .entry(item.name.clone())
+                        .or_insert_with(|| provider.clone());
+                } else {
+                    aliases.insert(item.name.clone(), provider.clone());
+                }
             }
         }
     }
@@ -516,7 +535,7 @@ fn collect_syntax_module_aliases(
 ///
 /// Transformation:
 /// - Scans module imports such as `import foo.Bar.{baz}` and
-///   `import foo.Bar.{baz as qux}`, skips type-only imports and non-module
+///   `import foo.Bar.{baz as qux}`, skips non-module
 ///   asset imports, and preserves aliases so local calls can be checked
 ///   against the provider interface.
 fn collect_syntax_function_imports(
@@ -529,7 +548,6 @@ fn collect_syntax_function_imports(
             import_kind: SyntaxImportKind::Module,
             module_name,
             items,
-            is_type: false,
             ..
         } = &declaration.payload
         else {

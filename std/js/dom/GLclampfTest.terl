@@ -12,4 +12,4 @@
  */
 module std.js.Dom.GLclampfTest.
 
-import type std.js.Dom.GLclampf.
+import std.js.Dom.GLclampf.

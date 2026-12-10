@@ -70,7 +70,7 @@ fn maps_present_and_absent_options_with_an_imported_function() {
 module option_map_smoke.
 import std.core.Option.{None, Some, map, with_default}.
 import std.core.String.
-import type std.core.Option.{Option}.
+import std.core.Option.{Option}.
 
 is_present_empty(value: Option[String]): Bool ->
     value.map(String.is_empty).with_default(false).
@@ -97,7 +97,7 @@ fn defaults_union_valued_options_with_one_arm() {
     let source = r#"
 module option_union_default.
 import std.core.Option.{None, Some, with_default}.
-import type std.core.Option.{Option}.
+import std.core.Option.{Option}.
 
 default_first[A](fallback: A, value: Option[A]): A ->
     value.with_default(fallback).
@@ -174,16 +174,16 @@ pub unused(): Int -> 123.
 }
 
 #[test]
-fn source_linker_preserves_implicit_long_named_generic_exports() {
+fn source_linker_preserves_explicit_long_named_generic_exports() {
     let mut cores = checked_cores(&[r#"
 module generic_export.
 pub opaque type View[TArrayBuffer].
-pub buffer_typechecks(_receiver: View[TArrayBuffer], value: TArrayBuffer): TArrayBuffer ->
+pub buffer_typechecks[TArrayBuffer](_receiver: View[TArrayBuffer], value: TArrayBuffer): TArrayBuffer ->
     value.
 "#]);
     crate::commands::emit_js::js_bindings::materialize(&mut cores[0]);
 
-    let linked = link_cores(cores).expect("link implicit generic export");
+    let linked = link_cores(cores).expect("link explicit generic export");
 
     assert!(linked
         .functions

@@ -7,7 +7,7 @@ fn case_returns_box_nullary_variants_and_preserve_payloads_and_guards() {
     check_sources(&[
         r#"module case_boundary.
 import std.core.Option.{Some, None}.
-import type std.core.Option.
+import std.core.Option.
 type Skipped.
 type Chosen = {Atom["chosen"], value: Int}.
 type Decision = Skipped | Chosen.
@@ -37,7 +37,7 @@ fn escaping_case_callback_preserves_managed_result_contract() {
     check_sources(&[
         r#"module case_callback_boundary.
 import std.core.Option.{Some, None}.
-import type std.core.Option.
+import std.core.Option.
 type Skipped.
 type Chosen = {Atom["chosen"], value: Int}.
 type Decision = Skipped | Chosen.

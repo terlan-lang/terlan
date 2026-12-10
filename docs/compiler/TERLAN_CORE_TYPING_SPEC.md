@@ -30,6 +30,29 @@ diagnostic that rejects the form before backend lowering.
 
 ## Core Rule Families
 
+### Imports and declared type names
+
+An ordinary import selects exported declarations. A declaration can supply a
+value, a type, or both; its use determines which facet is required. There is
+no separate source import category for types.
+
+```terlan
+import app.domain.{Customer}.
+import std.core.Result.{Err, Ok, Result}.
+import std.http.{Request, Response}.
+```
+
+`Err` and `Ok` name types and their constructors. `Result` names the union type.
+One selection makes every exported facet of that declaration available. The
+formatter merges repeated selections from the same provider into one import.
+
+Every type name in a declared signature must resolve to a local declaration,
+an explicitly imported declaration, a valid qualified provider declaration,
+a compiler primitive, or a type parameter bound by the declaration's syntax.
+Unknown and unimported names are errors; capitalization does not introduce an
+inferred type parameter. Ordinary generic functions bind parameters with
+square brackets, for example `identity[T](value: T): T`.
+
 ### Literals
 
 Integer literals have type `Int`.

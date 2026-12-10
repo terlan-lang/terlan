@@ -57,7 +57,7 @@ pub type TableResultFailure[E] =
 /// the first mismatched row.
 
 pub type TableResultReport[E] =
-    {Assertion, Option[TableResultFailure[E]]}.
+    {Assertion, std.core.Option[TableResultFailure[E]]}.
 
 /// Returns the condition as an assertion result.
 ///

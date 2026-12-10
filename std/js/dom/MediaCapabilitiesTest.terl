@@ -12,8 +12,8 @@
  */
 module std.js.Dom.MediaCapabilitiesTest.
 
-import type std.js.Dom.MediaCapabilities.
-import type std.js.{Promise}.
+import std.js.Dom.MediaCapabilities.
+import std.js.{Promise}.
 
 pub decoding_info_typechecks(
     receiver: MediaCapabilities,

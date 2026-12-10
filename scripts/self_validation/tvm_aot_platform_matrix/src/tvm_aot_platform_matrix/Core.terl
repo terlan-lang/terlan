@@ -3,25 +3,21 @@
  */
 module tvm_aot_platform_matrix.Core.
 
-import std.collections.List.{length}.
+import std.collections.List.{List, length}.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.data.Json.
 import std.io.Console.{eprintln, println}.
 import std.io.Directory.{create_all, files_recursive}.
 import std.io.File.{exists, read_text, write_text}.
 import std.regex.Regex.
+import std.system.Process.Output.
 import std.system.{Environment, Platform, Process}.
 import tvm_aot_platform_matrix.ReleaseInstallerSmoke.{smoke as smoke_release_installer}.
 import tvm_aot_platform_matrix.ReleasePackage.{package as package_release}.
 import tvm_aot_platform_matrix.ReleaseSmoke.{smoke as smoke_release}.
 import tvm_aot_platform_matrix.RepositoryMake.{source as repository_make_source}.
-
-import type std.collections.List.
-import type std.core.Option.
-import type std.data.Json.
-import type std.system.Process.Output.
 
 pub struct Target {
     id: String,

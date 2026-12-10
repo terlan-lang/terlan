@@ -12,4 +12,4 @@
  */
 module std.js.Dom.ReportListTest.
 
-import type std.js.Dom.ReportList.
+import std.js.Dom.ReportList.

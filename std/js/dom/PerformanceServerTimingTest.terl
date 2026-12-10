@@ -12,8 +12,8 @@
  */
 module std.js.Dom.PerformanceServerTimingTest.
 
-import type std.js.Dom.PerformanceServerTiming.
-import type std.js.String.{JsString}.
+import std.js.Dom.PerformanceServerTiming.
+import std.js.String.{JsString}.
 
 pub description_typechecks(receiver: PerformanceServerTiming): JsString ->
     receiver.description().

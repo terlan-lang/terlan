@@ -10,8 +10,8 @@ import std.io.Console.{eprintln, println}.
 import std.io.{Directory, File}.
 import std.system.Arguments.
 
-import type std.core.Option.
-import type std.io.File.FileError.
+import std.core.Option.{Option}.
+import std.io.File.FileError.
 
 failure(message: String): Bool ->
     let _printed = eprintln(String.append("error[self_validation.checkout]: ", message));

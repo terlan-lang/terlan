@@ -21,7 +21,7 @@ pub(crate) fn core_syntax_imports(module: &SyntaxModuleOutput) -> Vec<CoreImport
                 module_name,
                 items,
                 source_path,
-                is_type,
+
                 is_selected,
             } => Some(CoreImport {
                 module: core_import_identity(
@@ -31,7 +31,7 @@ pub(crate) fn core_syntax_imports(module: &SyntaxModuleOutput) -> Vec<CoreImport
                     source_path,
                     *is_selected,
                 ),
-                kind: core_import_kind(*import_kind, *is_type),
+                kind: core_import_kind(*import_kind),
             }),
             _ => None,
         })
@@ -94,7 +94,6 @@ pub(crate) fn core_resolved_executable_modules(
                 import_kind: SyntaxImportKind::Module,
                 module_name,
                 items,
-                is_type: false,
                 ..
             } => Some((module_name, items)),
             _ => None,
@@ -208,21 +207,19 @@ pub(crate) fn core_syntax_trait_conformances(
 ///
 /// Inputs:
 /// - `kind`: parser-preserved syntax import kind.
-/// - `is_type`: whether the source used `import type`.
 ///
 /// Output:
 /// - Matching CoreIR import kind.
 ///
 /// Transformation:
-/// - Copies the import family tag while preserving type-only module imports as
-///   non-executable CoreIR dependencies.
-fn core_import_kind(kind: SyntaxImportKind, is_type: bool) -> CoreImportKind {
-    match (kind, is_type) {
-        (SyntaxImportKind::Module, true) => CoreImportKind::TypeModule,
-        (SyntaxImportKind::Module, false) => CoreImportKind::Module,
-        (SyntaxImportKind::File, _) => CoreImportKind::File,
-        (SyntaxImportKind::Css, _) => CoreImportKind::Css,
-        (SyntaxImportKind::Markdown, _) => CoreImportKind::Markdown,
+/// - Copies the source import family tag. Type provider dependencies are
+///   recorded separately from resolved interface identities.
+fn core_import_kind(kind: SyntaxImportKind) -> CoreImportKind {
+    match kind {
+        SyntaxImportKind::Module => CoreImportKind::Module,
+        SyntaxImportKind::File => CoreImportKind::File,
+        SyntaxImportKind::Css => CoreImportKind::Css,
+        SyntaxImportKind::Markdown => CoreImportKind::Markdown,
     }
 }
 

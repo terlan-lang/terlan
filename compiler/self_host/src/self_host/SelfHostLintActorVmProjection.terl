@@ -10,7 +10,7 @@ import self_host.SelfHostLintActorVm.
 import self_host.SelfHostLintActorVm.{ActorFunction, ActorParameter, TagEquality, TagOperand}.
 import self_host.SelfHostToolingDocument.{ToolingDocument, ToolingToken}.
 import std.core.Option.{None, Some}.
-import std.core.String.
+import std.core.{Option, String}.
 
 append[T](left: List[T], right: List[T]): List[T] ->
     case left {

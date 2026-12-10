@@ -1,9 +1,7 @@
 module std.vm.PersistentActorTest.
 
 import std.vm.PersistentActor.
-import std.vm.PersistentActor.{Persistable}.
-
-import type std.vm.PersistentActor.{ActorFamilyRetentionDefaults, ActorId, AuditRetentionPlan, DurableAdapterSchemaMetadata, EventVariantSchemaId, MailboxCheckpoint, MailboxRestorePlan, MigrationRollbackPlan, ModelSyncRetentionContinuityPlan, PackageMigrationRegistration, PackageRetentionPolicyBinding, PackageStoreBinding, PersistentActorDeclaration, RedactionPolicy, ReplayPlan, ResourceCheckpoint, ResourceRestorePlan, RetentionPolicy, SchemaDeclaration, SchemaId, SnapshotPlan, TimerCheckpoint, TimerRestorePlan}.
+import std.vm.PersistentActor.{ActorFamilyRetentionDefaults, ActorId, AuditRetentionPlan, DurableAdapterSchemaMetadata, EventVariantSchemaId, MailboxCheckpoint, MailboxRestorePlan, MigrationRollbackPlan, ModelSyncRetentionContinuityPlan, PackageMigrationRegistration, PackageRetentionPolicyBinding, PackageStoreBinding, Persistable, PersistentActorDeclaration, RedactionPolicy, ReplayPlan, ResourceCheckpoint, ResourceRestorePlan, RetentionPolicy, SchemaDeclaration, SchemaId, SnapshotPlan, TimerCheckpoint, TimerRestorePlan}.
 
 pub order_actor(): ActorId ->
     PersistentActor.actor_id("OrderActor", "order-100").

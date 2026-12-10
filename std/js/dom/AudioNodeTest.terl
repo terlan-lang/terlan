@@ -12,9 +12,9 @@
  */
 module std.js.Dom.AudioNodeTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{AudioNode, AudioParam}.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{AudioNode, AudioParam}.
+import std.js.Number.{JsNumber}.
 
 pub channel_count_typechecks(receiver: AudioNode): JsNumber ->
     receiver.channel_count().

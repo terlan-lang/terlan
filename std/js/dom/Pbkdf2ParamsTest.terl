@@ -12,7 +12,7 @@
  */
 module std.js.Dom.Pbkdf2ParamsTest.
 
-import type std.js.Dom.Pbkdf2Params.
+import std.js.Dom.Pbkdf2Params.
 
 pub hash_typechecks(receiver: Pbkdf2Params): std.js.Dom.HashAlgorithmIdentifier ->
     receiver.hash().

@@ -12,4 +12,4 @@
  */
 module std.js.Dom.MediaCapabilitiesEncodingInfoTest.
 
-import type std.js.Dom.MediaCapabilitiesEncodingInfo.
+import std.js.Dom.MediaCapabilitiesEncodingInfo.

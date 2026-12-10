@@ -12,4 +12,4 @@
  */
 module std.js.Dom.GLbooleanTest.
 
-import type std.js.Dom.GLboolean.
+import std.js.Dom.GLboolean.

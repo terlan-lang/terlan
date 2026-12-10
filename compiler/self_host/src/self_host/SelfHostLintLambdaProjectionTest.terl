@@ -1,8 +1,7 @@
 /** Tooling-document lambda lint projection contracts. */
 module self_host.SelfHostLintLambdaProjectionTest.
 
-import self_host.SelfHostLintLambdaProjection.
-import self_host.SelfHostToolingDocument.
+import self_host.{SelfHostLintLambdaProjection, SelfHostToolingDocument}.
 
 @test
 pub reports_weak_multi_expression_callback_names(): Bool ->

@@ -216,7 +216,7 @@ pub(super) fn format_module_inner(module: &Module) -> String {
 /// Output:
 /// - A cloned module with repeated references such as
 ///   `std.js.Number.JsNumber` shortened to `JsNumber`, plus a synthesized
-///   `import type std.js.Number.{JsNumber}.` when needed.
+///   `import std.js.Number.{JsNumber}.` when needed.
 ///
 /// Transformation:
 /// - Counts formatter-visible type expressions, keeps only repeated
@@ -227,7 +227,7 @@ pub(super) fn promote_repeated_direct_type_imports(module: &Module) -> Module {
     let mut counts = BTreeMap::new();
     collect_type_refs_from_module(module, &mut counts);
     let blocked_names = blocked_type_promotion_names(module);
-    let mut existing_type_imports = existing_type_imports(module);
+    let mut existing_type_imports = existing_imports(module);
     let mut replacements = BTreeMap::new();
     let mut imports = BTreeSet::new();
 
@@ -269,7 +269,7 @@ pub(super) fn promote_repeated_direct_type_imports(module: &Module) -> Module {
                 as_alias: None,
                 span: promoted.span,
             }],
-            is_type: true,
+
             is_selected: true,
             source_path: None,
             span: promoted.span,
@@ -283,7 +283,7 @@ pub(super) fn promote_repeated_direct_value_imports(module: &Module) -> Module {
     let mut counts = BTreeMap::new();
     collect_value_call_refs_from_module(module, &mut counts);
     let blocked_names = blocked_value_promotion_names(module);
-    let existing_value_imports = existing_value_imports(module);
+    let existing_value_imports = existing_imports(module);
     let selected_value_import_modules = selected_value_import_modules(module);
     let mut replacements = BTreeMap::new();
     let mut imports = BTreeSet::new();
@@ -325,7 +325,7 @@ pub(super) fn promote_repeated_direct_value_imports(module: &Module) -> Module {
                 as_alias: None,
                 span: promoted.span,
             }],
-            is_type: false,
+
             is_selected: true,
             source_path: None,
             span: promoted.span,
@@ -337,6 +337,12 @@ pub(super) fn promote_repeated_direct_value_imports(module: &Module) -> Module {
 }
 
 pub(super) fn collapse_compatible_imports(module: &Module) -> Module {
+    // Merge explicit selections before shortening a default declaration import.
+    // Otherwise M.{M} would move to its parent before M.{values} can join it.
+    collapse_import_pass(&collapse_import_pass(module, false), true)
+}
+
+fn collapse_import_pass(module: &Module, normalize_defaults: bool) -> Module {
     let mut collapsed = module.clone();
     let mut declarations = Vec::new();
     let mut annotations = Vec::new();
@@ -359,8 +365,12 @@ pub(super) fn collapse_compatible_imports(module: &Module) -> Module {
             continue;
         }
 
-        let import = normalize_default_selected_import(import);
-        let key = (import.is_type, import.module_name.clone());
+        let import = if normalize_defaults {
+            normalize_default_selected_import(import)
+        } else {
+            import.clone()
+        };
+        let key = import.module_name.clone();
         if let Some(existing_index) = import_indexes.get(&key).copied() {
             let Decl::Import(existing) = &mut declarations[existing_index] else {
                 unreachable!("import index points at non-import declaration");

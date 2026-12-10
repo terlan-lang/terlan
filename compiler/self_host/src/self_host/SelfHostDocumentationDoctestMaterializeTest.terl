@@ -1,10 +1,7 @@
 /** Positive and negative documentation backend-unit manifest contracts. */
 module self_host.SelfHostDocumentationDoctestMaterializeTest.
 
-import self_host.SelfHostDocumentationDoctest.
-import self_host.SelfHostDocumentationDoctestEvidence.
-import self_host.SelfHostDocumentationDoctestEvidenceDecode.
-import self_host.SelfHostDocumentationDoctestMaterialize.
+import self_host.{SelfHostDocumentationDoctest, SelfHostDocumentationDoctestEvidence, SelfHostDocumentationDoctestEvidenceDecode, SelfHostDocumentationDoctestMaterialize}.
 import std.core.String.
 
 decoded(): self_host.SelfHostDocumentationDoctestEvidenceDecode.DecodedDoctests ->

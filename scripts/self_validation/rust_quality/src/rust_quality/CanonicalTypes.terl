@@ -12,12 +12,9 @@ import rust_quality.SourceInventory.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, String}.
+import std.core.{Int, Option, String}.
 import std.data.Json.
 import std.io.File.
-
-import type std.core.Option.
-import type std.data.Json.
 
 pub struct CanonicalResult {
     valid: Bool,

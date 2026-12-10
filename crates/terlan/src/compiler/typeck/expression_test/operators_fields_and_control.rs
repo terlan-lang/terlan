@@ -26,7 +26,7 @@ fn option_of_struct_field_does_not_pollute_following_field_type() {
         "\
 module option_struct_field.\n\
 import std.core.Option.{None, Some}.\n\
-import type std.core.Option.\n\
+import std.core.Option.\n\
 pub struct Payload { value: Int }.\n\
 pub type Mode: Int = FAST = 1 | SAFE = 2.\n\
 pub struct Container { payload: Option[Payload], mode: Mode }.\n\
@@ -41,7 +41,7 @@ pub build(input: Payload, mode: Mode): Container ->\n\
 
 #[test]
 fn generic_calls_keep_unrelated_locals_across_field_orders_and_bindings() {
-    let prefix = "module generic_field_scope.\nimport std.core.Option.{None, Some}.\nimport type std.core.Option.\npub struct Payload { value: Int }.\npub type Mode: Int = FAST = 1 | SAFE = 2.\npub struct Container { payload: Option[Payload], mode: Mode }.\npub identity[T](value: T): T -> value.\npub build(input: Payload, mode: Mode): Container -> ";
+    let prefix = "module generic_field_scope.\nimport std.core.Option.{None, Some}.\nimport std.core.Option.\npub struct Payload { value: Int }.\npub type Mode: Int = FAST = 1 | SAFE = 2.\npub struct Container { payload: Option[Payload], mode: Mode }.\npub identity[T](value: T): T -> value.\npub build(input: Payload, mode: Mode): Container -> ";
     for body in [
         "Container {mode: mode, payload: Some(input)}.",
         "let value = Some(input); Container {payload: value, mode: mode}.",
@@ -68,7 +68,7 @@ fn generic_calls_keep_unrelated_locals_across_field_orders_and_bindings() {
 
 #[test]
 fn fresh_generics_preserve_shared_constraints_and_independent_unbound_results() {
-    let source = "module generic_scope.Main.\nimport std.core.Option.{None, Some}.\nimport type std.core.Option.\npub struct Pair[T] { first: T, second: T }.\npub pair[T](left: T, right: T): Pair[T] -> Pair {first: left, second: right}.\npub independent(): {Option[Int], Option[String]} -> {None, None}.\n";
+    let source = "module generic_scope.Main.\nimport std.core.Option.{None, Some}.\nimport std.core.Option.\npub struct Pair[T] { first: T, second: T }.\npub pair[T](left: T, right: T): Pair[T] -> Pair {first: left, second: right}.\npub independent(): {Option[Int], Option[String]} -> {None, None}.\n";
     let diagnostics = check_syntax_output_with_std_interfaces(source, "std/core/Option.terl");
     assert!(
         diagnostics.is_empty(),

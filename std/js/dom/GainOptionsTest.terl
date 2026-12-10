@@ -12,7 +12,7 @@
  */
 module std.js.Dom.GainOptionsTest.
 
-import type std.js.Dom.GainOptions.
+import std.js.Dom.GainOptions.
 
 pub gain_typechecks(receiver: GainOptions): std.core.Option[std.js.Number.JsNumber] ->
     receiver.gain().

@@ -12,7 +12,7 @@
  */
 module std.js.Dom.AnimationEffectTest.
 
-import type std.js.Dom.AnimationEffect.
+import std.js.Dom.AnimationEffect.
 
 pub get_computed_timing_typechecks(receiver: AnimationEffect): std.js.Dom.ComputedEffectTiming ->
     receiver.get_computed_timing().

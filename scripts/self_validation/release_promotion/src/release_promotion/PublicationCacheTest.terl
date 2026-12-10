@@ -6,12 +6,9 @@ module release_promotion.PublicationCacheTest.
 import release_promotion.CacheRetention.{Budget, Generation}.
 import release_promotion.{CacheRetentionTest, OwnerStorage, PublicationCache}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.crypto.Hash.{sha256}.
 import std.io.{Console, Directory, File}.
-
-import type release_promotion.CacheRetention.{Budget, Generation}.
-import type std.core.Result.
 
 path(root: String, key: String): String ->
     OwnerStorage.child(root, String.append("target/publication-downloads/", key)).

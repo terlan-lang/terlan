@@ -12,4 +12,4 @@
  */
 module std.js.Dom.BufferSourceTest.
 
-import type std.js.Dom.BufferSource.
+import std.js.Dom.BufferSource.

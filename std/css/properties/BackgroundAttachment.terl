@@ -30,9 +30,8 @@
  */
 module std.css.properties.BackgroundAttachment.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Fixed, Local, Scroll}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     background_attachment: Scroll | Fixed | Local | Inherit | Initial | Unset | Revert | RevertLayer,

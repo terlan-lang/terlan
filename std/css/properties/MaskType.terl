@@ -25,9 +25,8 @@
  */
 module std.css.properties.MaskType.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Alpha, Luminance}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     mask_type: Luminance | Alpha | Inherit | Initial | Unset | Revert | RevertLayer,

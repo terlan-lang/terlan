@@ -276,7 +276,7 @@ mod tests {
 module generated.Sample.
 
 import std.http.Client.
-import type std.core.Result.
+import std.core.Result.
 import std.core.Option.{Some}.
 pub const PORT: Int = 8080.
 pub type UserId = Int.

@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLDetailsElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLDetailsElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLDetailsElement}.
+import std.js.String.{JsString}.
 
 pub name_typechecks(receiver: HTMLDetailsElement): JsString ->
     receiver.name().

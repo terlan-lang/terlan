@@ -13,7 +13,7 @@ import self_host.SelfHostToolingDocument.{ToolingDocument, ToolingToken}.
 import self_host.Syntax.{FunctionDeclaration, MethodDeclaration}.
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.core.String.
+import std.core.{Option, String}.
 
 struct CallInfo {
     valid: Bool,

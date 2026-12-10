@@ -1,13 +1,10 @@
 module std.core.OptionTest.
 
 import std.core.Option.{None, Some}.
-import std.core.Ordering.{Eq, Gt, Lt}.
+import std.core.Ordering.{Comparison, Eq, Gt, Lt}.
 import std.core.Result.{Err, Ok}.
-import std.core.{Int, Option}.
+import std.core.{Int, Option, Result}.
 import std.test.Test.{assert, assert_equal}.
-
-import type std.core.Ordering.{Comparison}.
-import type std.core.{Option, Result}.
 
 result_option(result: Result[String, Int]): Option[String] ->
     case result {

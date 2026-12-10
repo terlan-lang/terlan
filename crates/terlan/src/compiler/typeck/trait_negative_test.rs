@@ -345,7 +345,7 @@ fn syntax_output_rejects_actor_message_with_denied_delivery() {
 import std.vm.Message.\n\
 import std.vm.Process.\n\
 import std.vm.Process.{ActorMessage}.\n\
-import type std.vm.Process.{Process as ProcessHandle}.\n\
+import std.vm.Process.{Process as ProcessHandle}.\n\
 pub struct LocalOnlyMessage { value: Int }.\n\
 pub impl not ActorMessage[LocalOnlyMessage].\n\
 pub deliver(process: ProcessHandle[LocalOnlyMessage], value: LocalOnlyMessage): Unit ->\n\
@@ -403,7 +403,7 @@ import std.vm.Cluster.{Frame, SendAcrossNode, SendResult, Session}.\n\
 import std.vm.Message.\n\
 import std.vm.Process.\n\
 import std.vm.Process.{ActorMessage}.\n\
-import type std.vm.Process.{Process as ProcessHandle}.\n\
+import std.vm.Process.{Process as ProcessHandle}.\n\
 pub actor(process: ProcessHandle[String], value: String): Unit ->\n\
     Process.send[String](process, Message.wrap[String](value)).\n\
 pub node(session: Session, value: String): SendResult ->\n\

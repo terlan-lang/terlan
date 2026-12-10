@@ -214,7 +214,7 @@ pub(super) fn blocked_type_promotion_names(module: &Module) -> BTreeSet<String> 
             Decl::Trait(decl) => {
                 blocked.insert(decl.name.clone());
             }
-            Decl::Import(import) if !import.is_type => {
+            Decl::Import(import) => {
                 for item in &import.items {
                     blocked.insert(import_local_name(item));
                 }
@@ -225,15 +225,12 @@ pub(super) fn blocked_type_promotion_names(module: &Module) -> BTreeSet<String> 
     blocked
 }
 
-pub(super) fn existing_type_imports(module: &Module) -> BTreeMap<String, String> {
+pub(super) fn existing_imports(module: &Module) -> BTreeMap<String, String> {
     let mut imports = BTreeMap::new();
     for decl in &module.declarations {
         let Decl::Import(import) = decl else {
             continue;
         };
-        if !import.is_type {
-            continue;
-        }
         for item in &import.items {
             imports.insert(import_local_name(item), import.module_name.clone());
         }
@@ -251,7 +248,7 @@ pub(super) fn blocked_value_promotion_names(module: &Module) -> BTreeSet<String>
             Decl::Method(decl) => {
                 blocked.insert(decl.name.clone());
             }
-            Decl::Import(import) if import.is_type => {
+            Decl::Import(import) => {
                 for item in &import.items {
                     blocked.insert(import_local_name(item));
                 }
@@ -262,29 +259,13 @@ pub(super) fn blocked_value_promotion_names(module: &Module) -> BTreeSet<String>
     blocked
 }
 
-pub(super) fn existing_value_imports(module: &Module) -> BTreeMap<String, String> {
-    let mut imports = BTreeMap::new();
-    for decl in &module.declarations {
-        let Decl::Import(import) = decl else {
-            continue;
-        };
-        if import.is_type {
-            continue;
-        }
-        for item in &import.items {
-            imports.insert(import_local_name(item), import.module_name.clone());
-        }
-    }
-    imports
-}
-
 pub(super) fn selected_value_import_modules(module: &Module) -> BTreeSet<String> {
     let mut modules = BTreeSet::new();
     for decl in &module.declarations {
         let Decl::Import(import) = decl else {
             continue;
         };
-        if import.is_type || !matches!(import.kind, ImportKind::Module) {
+        if !matches!(import.kind, ImportKind::Module) {
             continue;
         }
         if import.is_selected || import.items.len() > 1 {
@@ -301,9 +282,8 @@ pub(super) fn is_collapsible_import(import: &ImportDecl) -> bool {
 }
 
 pub(super) fn normalize_default_selected_import(import: &ImportDecl) -> ImportDecl {
-    // Explicit type selection carries the provider identity into interfaces.
-    // A namespace import is resolver-owned and cannot replace it during fmt.
-    if import.is_type || import.items.len() != 1 || import.items[0].as_alias.is_some() {
+    // A sole unaliased default declaration can use the module shorthand.
+    if import.items.len() != 1 || import.items[0].as_alias.is_some() {
         return import.clone();
     }
     let item = &import.items[0];

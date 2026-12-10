@@ -14,7 +14,7 @@
  */
 module std.css.properties.GlyphOrientationVertical.
 
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     glyph_orientation_vertical: Inherit | Initial | Unset | Revert | RevertLayer,

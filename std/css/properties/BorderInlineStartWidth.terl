@@ -30,13 +30,10 @@
  */
 module std.css.properties.BorderInlineStartWidth.
 
-import std.core.Option.{None as Absent, Some}.
+import std.core.Option.{None as Absent, Option, Some}.
 import std.css.Values.
-import std.css.Values.{length_amount, length_css, serialize}.
+import std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Unset, length_amount, length_css, serialize}.
 import std.css.keywords.{Medium, Thick, Thin}.
-
-import type std.core.Option.
-import type std.css.Values.{Inherit, Initial, Length, Revert, RevertLayer, SerializedValue, Unset}.
 
 pub opaque type Checked = SerializedValue.
 

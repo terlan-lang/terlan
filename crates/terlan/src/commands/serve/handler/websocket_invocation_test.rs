@@ -17,7 +17,7 @@ const SOURCE: &str = r#"module app.SocketCallbacks.
 import std.core.Unit.
 import std.http.{Router, WebSocket}.
 import std.vm.Process.
-import type std.http.Router.
+import std.http.Router.
 pub opened(): Unit -> Unit.
 pub inbound(_frame: String): Unit ->
     let _wake = Process.receive_string();

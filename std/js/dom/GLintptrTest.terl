@@ -12,4 +12,4 @@
  */
 module std.js.Dom.GLintptrTest.
 
-import type std.js.Dom.GLintptr.
+import std.js.Dom.GLintptr.

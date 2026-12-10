@@ -1,11 +1,8 @@
 module self_host.LexerTest.
 
-import self_host.Lexer.
-import self_host.Token.{Identifier, IntegerLiteral, Keyword, StringLiteral, Symbol}.
+import self_host.Token.{Identifier, IntegerLiteral, Keyword, StringLiteral, Symbol, TokenKind}.
+import self_host.{Lexer, Token}.
 import std.collections.List.
-
-import type self_host.Token.{TokenKind}.
-import type self_host.{Token}.
 
 lexemes(tokens: List[Token], output: List[String]): List[String] ->
     case tokens {

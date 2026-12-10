@@ -12,9 +12,9 @@
  */
 module std.js.Dom.DataTransfer.
 
-import type std.core.{Unit}.
-import type std.js.Number.{JsNumber}.
-import type std.js.String.{JsString}.
+import std.core.{Unit}.
+import std.js.Number.{JsNumber}.
+import std.js.String.{JsString}.
 
 /**
  * The **`DataTransfer`** object is used to hold any data transferred between contexts, such as a drag and drop operation, or clipboard read/write.

@@ -12,8 +12,8 @@
  */
 module std.js.Dom.CSSFontPaletteValuesRuleTest.
 
-import type std.js.Dom.CSSFontPaletteValuesRule.
-import type std.js.String.{JsString}.
+import std.js.Dom.CSSFontPaletteValuesRule.
+import std.js.String.{JsString}.
 
 pub base_palette_typechecks(receiver: CSSFontPaletteValuesRule): JsString ->
     receiver.base_palette().

@@ -318,7 +318,7 @@ fn syntax_output_selects_imported_receiver_overloads_by_receiver_type_on_formal_
         "\
 module overload.Consumer.\n\
 \n\
-import type overload.Provider.{JsArray, JsString}.\n\
+import overload.Provider.{JsArray, JsString}.\n\
 import overload.Provider.\n\
 \n\
 pub string_length(value: JsString): Int ->\n\
@@ -459,8 +459,8 @@ module typed_process_specialization.\n\
 \n\
 import std.vm.Process.\n\
 import std.vm.Message.\n\
-import type std.vm.Process.{Entry, Monitor, Process, Resource, ResourceKind}.\n\
-import type std.vm.Message.{Message}.\n\
+import std.vm.Process.{Entry, Monitor, Process, Resource, ResourceKind}.\n\
+import std.vm.Message.{Message}.\n\
 \n\
 pub struct Pair {left: Int, right: Int}.\n\
 \n\
@@ -526,7 +526,7 @@ fn syntax_output_accepts_explicit_typed_process_lifecycle_operations() {
 module typed_process_lifecycle.\n\
 \n\
 import std.vm.Process.\n\
-import type std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.\n\
+import std.vm.Process.{Entry, ExitReason, Monitor, Process, Resource, ResourceKind, SchedulingClass, Timer}.\n\
 \n\
 pub spawn(entry: Entry[Int]): Process[Int] -> Process.spawn[Int](entry).\n\
 pub sleep(timer: Timer): Unit -> Process.sleep(timer).\n\
@@ -859,7 +859,7 @@ fn syntax_output_vector_constructor_shorthand_infers_element_type() {
 module native.VectorConstructorShorthand.\n\
 \n\
 import std.native.collections.Vector.\n\
-import type std.native.collections.Vector.Vector.\n\
+import std.native.collections.Vector.Vector.\n\
 \n\
 pub values(): Vector[String] ->\n\
     Vector(\"Alice\", \"Bob\").\n\
@@ -898,7 +898,7 @@ fn syntax_output_empty_vector_constructor_uses_return_context() {
 module native.EmptyVectorConstructorReturnContext.\n\
 \n\
 import std.native.collections.Vector.\n\
-import type std.native.collections.Vector.Vector.\n\
+import std.native.collections.Vector.Vector.\n\
 \n\
 pub values(): Vector[String] ->\n\
     Vector().\n\
@@ -938,9 +938,9 @@ module collections.EmptyConstructorsReturnContext.\n\
 import std.collections.List.\n\
 import std.collections.Set.\n\
 import std.collections.Map.\n\
-import type std.collections.List.List.\n\
-import type std.collections.Set.Set.\n\
-import type std.collections.Map.Map.\n\
+import std.collections.List.List.\n\
+import std.collections.Set.Set.\n\
+import std.collections.Map.Map.\n\
 \n\
 pub list_values(): List[String] ->\n\
     List().\n\

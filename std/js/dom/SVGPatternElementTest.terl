@@ -12,9 +12,9 @@
  */
 module std.js.Dom.SVGPatternElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedLength, SVGPatternElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, SVGAnimatedEnumeration, SVGAnimatedLength, SVGPatternElement}.
+import std.js.String.{JsString}.
 
 pub height_typechecks(receiver: SVGPatternElement): SVGAnimatedLength ->
     receiver.height().

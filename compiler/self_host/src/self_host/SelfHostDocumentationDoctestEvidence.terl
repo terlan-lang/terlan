@@ -3,9 +3,8 @@ module self_host.SelfHostDocumentationDoctestEvidence.
 
 import self_host.SelfHostDocumentationDoctest.{DoctestExtraction}.
 import self_host.SelfHostDocumentationDoctestCompile.
-import std.core.Int.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Int, String}.
 import std.crypto.Hash.
 import std.io.File.
 

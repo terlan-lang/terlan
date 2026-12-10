@@ -12,8 +12,8 @@
  */
 module std.js.Dom.ReadableByteStreamControllerTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.ReadableByteStreamController.
+import std.core.{Option, Unit}.
+import std.js.Dom.ReadableByteStreamController.
 
 pub byob_request_typechecks(
     receiver: ReadableByteStreamController,

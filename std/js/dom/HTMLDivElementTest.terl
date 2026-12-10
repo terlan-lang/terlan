@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLDivElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLDivElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLDivElement}.
+import std.js.String.{JsString}.
 
 pub align_typechecks(receiver: HTMLDivElement): JsString ->
     receiver.align().

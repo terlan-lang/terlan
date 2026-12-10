@@ -175,7 +175,7 @@ pub result_payload_reference_satisfies_callable_argument(): Bool ->
         String.concat(
             [
                 "module demo.ResultPayloadReference.\n",
-                "import type std.core.Result.\n",
+                "import std.core.Result.\n",
                 "parse(value: String): Result[String, Int] -> native.\n",
                 "consume(value: String): Bool -> value != \"\".\n",
                 "pub run(value: String): Bool -> case parse(value) {\n",

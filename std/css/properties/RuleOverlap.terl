@@ -19,9 +19,8 @@
  */
 module std.css.properties.RuleOverlap.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{ColumnOverRow, RowOverColumn}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     rule_overlap: RowOverColumn | ColumnOverRow | Inherit | Initial | Unset | Revert | RevertLayer,

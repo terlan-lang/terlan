@@ -69,7 +69,7 @@ pub (Left: Bool) equal(Right: Bool): Bool.
 ///    std.core.Bool.from_string("true").
 /// ```
 
-pub from_string(value: String): Option[Bool].
+pub from_string(value: String): std.core.Option[Bool].
 
 /// Returns whether a `Bool` value is false.
 ///

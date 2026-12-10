@@ -12,9 +12,9 @@
  */
 module std.js.Dom.AbortSignalTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{AbortSignal, EventListenerOrEventListenerObject}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{AbortSignal, EventListenerOrEventListenerObject}.
+import std.js.String.{JsString}.
 
 pub aborted_typechecks(receiver: AbortSignal): Bool ->
     receiver.aborted().

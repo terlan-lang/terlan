@@ -12,7 +12,7 @@
  */
 module std.js.Dom.SpeechSynthesisUtteranceEventMap.
 
-import type std.js.Dom.{SpeechSynthesisEvent}.
+import std.js.Dom.{SpeechSynthesisEvent}.
 
 pub opaque type SpeechSynthesisUtteranceEventMap.
 

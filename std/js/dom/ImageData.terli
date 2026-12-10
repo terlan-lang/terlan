@@ -12,7 +12,7 @@
  */
 module std.js.Dom.ImageData.
 
-import type std.js.Number.{JsNumber}.
+import std.js.Number.{JsNumber}.
 
 /**
  * The **`ImageData`** interface represents the underlying pixel data of an area of a canvas element.

@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLBaseElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLBaseElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLBaseElement}.
+import std.js.String.{JsString}.
 
 pub href_typechecks(receiver: HTMLBaseElement): JsString ->
     receiver.href().

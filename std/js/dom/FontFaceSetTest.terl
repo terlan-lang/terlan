@@ -12,10 +12,10 @@
  */
 module std.js.Dom.FontFaceSetTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, FontFaceSet}.
-import type std.js.String.{JsString}.
-import type std.js.{Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, FontFaceSet}.
+import std.js.String.{JsString}.
+import std.js.{Promise}.
 
 pub ready_typechecks(receiver: FontFaceSet): Promise[FontFaceSet] ->
     receiver.ready().

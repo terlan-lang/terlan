@@ -1,9 +1,8 @@
 /** Complete self-hosted lint dispatcher contracts. */
 module self_host.SelfHostLintPipelineTest.
 
-import std.core.String.
-
 import self_host.SelfHostLint.
+import std.core.String.
 
 rule_index(values: List[self_host.SelfHostLintSyntax.LintDiagnostic], rule_id: String, index: Int): Int ->
     case values {

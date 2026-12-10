@@ -33,9 +33,8 @@
  */
 module std.css.properties.TextJustify.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, InterCharacter, InterWord, None}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     text_justify: Auto | None | InterWord | InterCharacter | Inherit | Initial | Unset | Revert | RevertLayer,

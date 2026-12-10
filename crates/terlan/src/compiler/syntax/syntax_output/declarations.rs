@@ -25,7 +25,7 @@ pub(super) fn declaration_payload(declaration: &Decl) -> SyntaxDeclarationPayloa
                     span: item.span.into(),
                 })
                 .collect(),
-            is_type: decl.is_type,
+
             is_selected: decl.is_selected,
             source_path: decl.source_path.clone(),
         },

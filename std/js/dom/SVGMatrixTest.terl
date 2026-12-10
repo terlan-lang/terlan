@@ -12,4 +12,4 @@
  */
 module std.js.Dom.SVGMatrixTest.
 
-import type std.js.Dom.SVGMatrix.
+import std.js.Dom.SVGMatrix.

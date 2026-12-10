@@ -77,8 +77,8 @@ pub struct Property {
 
 /// Checks the font-size length range. Returns Some when amount >= 0; otherwise returns None.
 
-pub length(value: std.css.Values.Length): Option[Checked].
+pub length(value: std.css.Values.Length): std.core.Option[Checked].
 
 /// Checks the font-size percentage range. Returns Some when amount >= 0; otherwise returns None.
 
-pub percentage(value: std.css.Values.Percentage): Option[Checked].
+pub percentage(value: std.css.Values.Percentage): std.core.Option[Checked].

@@ -12,9 +12,9 @@
  */
 module std.js.Dom.DoubleRangeTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.DoubleRange.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.DoubleRange.
+import std.js.Number.{JsNumber}.
 
 pub max_typechecks(receiver: DoubleRange): Option[JsNumber] ->
     receiver.max().

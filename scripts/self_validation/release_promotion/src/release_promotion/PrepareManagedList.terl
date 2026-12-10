@@ -4,16 +4,14 @@
  */
 module release_promotion.PrepareManagedList.
 
+import release_promotion.OwnerTools.BuildIdentity.
+import release_promotion.PreparationContext.Context.
+import release_promotion.PreparationOwner.Owner.
 import release_promotion.{OwnerTools, PreparationContext, PreparationOwner}.
 import std.collections.List.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.io.Console.
-
-import type release_promotion.OwnerTools.BuildIdentity.
-import type release_promotion.PreparationContext.Context.
-import type release_promotion.PreparationOwner.Owner.
-import type std.core.Result.
 
 source_inputs(paths: List[String]): List[String] ->
     source_inputs_at(paths, List[String]()).

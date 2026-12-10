@@ -12,10 +12,10 @@
  */
 module std.js.Dom.RTCPeerConnection.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, MediaStreamTrack, RTCConfiguration, RTCIceCandidateInit, RTCLocalSessionDescriptionInit, RTCOfferOptions, RTCPeerConnectionErrorCallback, RTCRtpSender, RTCRtpTransceiver, RTCSessionDescription, RTCSessionDescriptionCallback, RTCSessionDescriptionInit, VoidFunction}.
-import type std.js.String.{JsString}.
-import type std.js.{Array, Promise}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, MediaStreamTrack, RTCConfiguration, RTCIceCandidateInit, RTCLocalSessionDescriptionInit, RTCOfferOptions, RTCPeerConnectionErrorCallback, RTCRtpSender, RTCRtpTransceiver, RTCSessionDescription, RTCSessionDescriptionCallback, RTCSessionDescriptionInit, VoidFunction}.
+import std.js.String.{JsString}.
+import std.js.{Array, Promise}.
 
 /**
  * The **`RTCPeerConnection`** interface represents a WebRTC connection between the local computer and a remote peer.

@@ -12,7 +12,7 @@
  */
 module std.js.RegExpExecArrayTest.
 
-import type std.js.RegExpExecArray.
+import std.js.RegExpExecArray.
 
 pub index_typechecks(receiver: RegExpExecArray): std.js.Number.JsNumber ->
     receiver.index().

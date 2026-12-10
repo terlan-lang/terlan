@@ -34,9 +34,8 @@
  */
 module std.css.properties.ObjectFit.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Contain, Cover, Fill, None, ScaleDown}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     object_fit: Fill | None | Contain | Cover | ScaleDown | Inherit | Initial | Unset | Revert | RevertLayer,

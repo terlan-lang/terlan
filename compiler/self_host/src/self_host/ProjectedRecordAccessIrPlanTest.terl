@@ -9,6 +9,7 @@ import self_host.ProjectedTypeConstraintSyntax.InferredTypeFact.
 import self_host.SelfHostIrSyntax.IrParameter.
 import self_host.SelfHostSemanticIrSyntax.SemanticInstructionPlan.
 import std.collections.List.
+import std.core.Option.
 import std.core.Option.{None, Some}.
 
 last_instruction(

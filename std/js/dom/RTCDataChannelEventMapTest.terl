@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCDataChannelEventMapTest.
 
-import type std.js.Dom.{Event, RTCDataChannelEventMap}.
+import std.js.Dom.{Event, RTCDataChannelEventMap}.
 
 pub bufferedamountlow_typechecks(receiver: RTCDataChannelEventMap): Event ->
     receiver.bufferedamountlow().

@@ -22,9 +22,8 @@
  */
 module std.css.properties.OffsetAnchor.
 
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Bottom, Center, Left, Right, Top, XEnd, XStart, YEnd, YStart}.
-
-import type std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     offset_anchor: Auto | Left | Center | Right | Top | Bottom | XStart | XEnd | YStart | YEnd | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

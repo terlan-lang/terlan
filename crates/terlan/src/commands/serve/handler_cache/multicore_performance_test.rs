@@ -48,7 +48,7 @@ const WARMUP_SAMPLE_COUNT: usize = 5;
 const SOURCE: &str = r#"module app.MulticoreBenchmark.
 
 import std.http.Response.
-import type std.http.{Request, Response}.
+import std.http.{Request, Response}.
 
 pub ready(): Bool ->
     true.

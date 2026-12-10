@@ -12,9 +12,9 @@
  */
 module std.js.Dom.FileReaderTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{Blob, EventListenerOrEventListenerObject, FileReader}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{Blob, EventListenerOrEventListenerObject, FileReader}.
+import std.js.String.{JsString}.
 
 pub error_typechecks(receiver: FileReader): Option[std.js.Dom.DOMException] ->
     receiver.error().

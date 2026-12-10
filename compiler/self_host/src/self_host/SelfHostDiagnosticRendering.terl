@@ -1,8 +1,6 @@
 /** Canonical text rendering for self-hosted compiler and tooling diagnostics. */
 module self_host.SelfHostDiagnosticRendering.
 
-import std.core.String.
-
 import std.collections.List.
 import std.core.{Int, String}.
 

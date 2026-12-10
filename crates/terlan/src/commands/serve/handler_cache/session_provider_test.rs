@@ -158,7 +158,7 @@ fn compiled_session_capabilities_reject_incompatible_context_results() {
         "app_SessionBoundary",
         r#"module app.SessionBoundary.
 import std.core.Option.
-import type std.vm.Bytes.
+import std.vm.Bytes.
 @compiler.native {std.http.session.lookup}
 pub lookup(identity: String): Option[String].
 @compiler.native {std.crypto.entropy.bytes}

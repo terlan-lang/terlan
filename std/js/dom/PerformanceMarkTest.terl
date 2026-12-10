@@ -12,4 +12,4 @@
  */
 module std.js.Dom.PerformanceMarkTest.
 
-import type std.js.Dom.PerformanceMark.
+import std.js.Dom.PerformanceMark.

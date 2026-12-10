@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebGLShaderTest.
 
-import type std.js.Dom.WebGLShader.
+import std.js.Dom.WebGLShader.

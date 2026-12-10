@@ -1,6 +1,6 @@
 module typed_css.RawString.
 
-import type std.css.properties.Width.{Property as BaseProperty}.
+import std.css.properties.Width.{Property as BaseProperty}.
 
 pub struct Style includes BaseProperty {
 }.

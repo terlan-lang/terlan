@@ -12,9 +12,9 @@
  */
 module std.js.Dom.MediaSessionActionDetailsTest.
 
-import type std.core.{Option}.
-import type std.js.Dom.MediaSessionActionDetails.
-import type std.js.Number.{JsNumber}.
+import std.core.{Option}.
+import std.js.Dom.MediaSessionActionDetails.
+import std.js.Number.{JsNumber}.
 
 pub fast_seek_typechecks(receiver: MediaSessionActionDetails): Option[Bool] ->
     receiver.fast_seek().

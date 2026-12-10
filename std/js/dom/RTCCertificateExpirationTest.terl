@@ -12,7 +12,7 @@
  */
 module std.js.Dom.RTCCertificateExpirationTest.
 
-import type std.js.Dom.RTCCertificateExpiration.
+import std.js.Dom.RTCCertificateExpiration.
 
 pub expires_typechecks(receiver: RTCCertificateExpiration): std.core.Option[std.js.Number.JsNumber] ->
     receiver.expires().

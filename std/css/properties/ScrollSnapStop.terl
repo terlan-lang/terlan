@@ -24,9 +24,8 @@
  */
 module std.css.properties.ScrollSnapStop.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Always, Normal}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     scroll_snap_stop: Normal | Always | Inherit | Initial | Unset | Revert | RevertLayer,

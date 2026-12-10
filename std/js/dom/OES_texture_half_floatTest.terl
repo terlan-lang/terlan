@@ -12,4 +12,4 @@
  */
 module std.js.Dom.OES_texture_half_floatTest.
 
-import type std.js.Dom.OES_texture_half_float.
+import std.js.Dom.OES_texture_half_float.

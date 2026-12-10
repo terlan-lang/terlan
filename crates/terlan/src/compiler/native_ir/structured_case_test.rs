@@ -237,7 +237,7 @@ fn recursive_nominal_list_keeps_type_across_receiver_and_option_cases() {
     let modules = lower(
         "module structured_nominal_list_option.\n\n\
          import std.core.Option.{None, Option, Some}.\n\
-         import type std.collections.List.{List}.\n\n\
+         import std.collections.List.{List}.\n\n\
          pub trait Validate[T] { validate(value: T): Bool. }.\n\n\
          pub struct Bar implements Validate[Bar] { sequence: Int }.\n\n\
          pub (bar: Bar) validate(): Bool -> bar.sequence >= 0.\n\n\

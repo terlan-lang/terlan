@@ -12,7 +12,7 @@
  */
 module std.js.Dom.TextDecoderCommonTest.
 
-import type std.js.Dom.TextDecoderCommon.
+import std.js.Dom.TextDecoderCommon.
 
 pub encoding_typechecks(receiver: TextDecoderCommon): std.js.String.JsString ->
     receiver.encoding().

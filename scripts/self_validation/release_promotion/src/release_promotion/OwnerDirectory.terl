@@ -7,13 +7,10 @@ module release_promotion.OwnerDirectory.
 import release_promotion.OwnerStorage.
 import std.core.Option.{Some}.
 import std.core.Result.{Err, Ok}.
-import std.core.String.
+import std.core.{Result, String}.
 import std.data.Json.
 import std.io.Directory.
 import std.io.Directory.{NotFound}.
-
-import type std.core.Result.
-import type std.data.Json.
 
 safe_member(name: String): Bool ->
     name != ""

@@ -68,7 +68,7 @@ pub type Effect[T] = Pure[T] | Mapped | FlatMap | Failed | Cancelled.
  * Transformation: wraps the value without executing runtime work.
  */
 @pure
-pub succeed(value: T): Effect[T] ->
+pub succeed[T](value: T): Effect[T] ->
     Pure(value).
 
 /**
@@ -102,14 +102,14 @@ pub (effect: Effect[A]) flat_map[A, B](next: (A) -> Effect[B]): Effect[B] ->
  * executable functions and opaque resource handles are not supported as errors.
  */
 @pure
-pub fail(error: E): Effect[T] ->
+pub fail[E, T](error: E): Effect[T] ->
     Failed(error).
 
 /**
  * Creates a cooperatively cancelled effect description.
  */
 @pure
-pub cancelled(): Effect[T] ->
+pub cancelled[T](): Effect[T] ->
     Cancelled(Unit).
 
 /**

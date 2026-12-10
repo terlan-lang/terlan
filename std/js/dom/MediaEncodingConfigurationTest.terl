@@ -12,4 +12,4 @@
  */
 module std.js.Dom.MediaEncodingConfigurationTest.
 
-import type std.js.Dom.MediaEncodingConfiguration.
+import std.js.Dom.MediaEncodingConfiguration.

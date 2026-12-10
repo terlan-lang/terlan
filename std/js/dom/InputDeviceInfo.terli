@@ -12,7 +12,7 @@
  */
 module std.js.Dom.InputDeviceInfo.
 
-import type std.js.Dom.{MediaTrackCapabilities}.
+import std.js.Dom.{MediaTrackCapabilities}.
 
 /**
  * The **`InputDeviceInfo`** interface of the Media Capture and Streams API gives access to the capabilities of the input device that it represents.

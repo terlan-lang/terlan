@@ -380,7 +380,7 @@ fn admitted_source_body_handler_uses_record_ingress_and_returns_source_response(
     fs::create_dir_all(&web_root).expect("create native output directory");
     fs::write(
         &source_path,
-        "module app.RequestProjection.\n\nimport std.http.Response.\nimport type std.http.Request.{Request}.\nimport type std.http.Response.{Response}.\n\npub handle(request: Request): Response ->\n    Response.text(request.body_text()).\n",
+        "module app.RequestProjection.\n\nimport std.http.Response.\nimport std.http.Request.{Request}.\nimport std.http.Response.{Response}.\n\npub handle(request: Request): Response ->\n    Response.text(request.body_text()).\n",
     )
     .expect("write request handler");
 

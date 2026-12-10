@@ -4,11 +4,9 @@
 module self_host.ParserTest.
 
 import self_host.Parser.
-import self_host.Syntax.{FunctionDeclaration, ImportDeclaration, ShapeDeclaration}.
+import self_host.Syntax.{DeclarationClass, FunctionDeclaration, ImportDeclaration, ShapeDeclaration}.
 import std.collections.List.
 import std.core.String.
-
-import type self_host.Syntax.{DeclarationClass}.
 
 @pure
 declaration_classes(values: List[self_host.Syntax.SurfaceDeclaration]): List[DeclarationClass] ->

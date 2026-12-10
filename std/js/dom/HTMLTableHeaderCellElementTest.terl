@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLTableHeaderCellElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLTableHeaderCellElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLTableHeaderCellElement}.
+import std.js.String.{JsString}.
 
 pub add_event_listener_typechecks(
     receiver: HTMLTableHeaderCellElement,

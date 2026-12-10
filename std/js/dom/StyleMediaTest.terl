@@ -12,8 +12,8 @@
  */
 module std.js.Dom.StyleMediaTest.
 
-import type std.js.Dom.StyleMedia.
-import type std.js.String.{JsString}.
+import std.js.Dom.StyleMedia.
+import std.js.String.{JsString}.
 
 pub type__typechecks(receiver: StyleMedia): JsString ->
     receiver.type_().

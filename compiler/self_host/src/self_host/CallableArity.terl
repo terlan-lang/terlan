@@ -1,17 +1,12 @@
 /** Computes callable arity from a canonical declaration header. */
 module self_host.CallableArity.
 
-import std.core.String.
-
-
-import std.core.Option.{None, Option, Some}.
 import self_host.ConstructorSyntax.{ConstructorClauseSyntax}.
-import self_host.TypedModuleSyntax.{ConstructorPayload, FunctionPayload, MethodPayload, TypedDeclaration}.
-
-
-import std.collections.List.
-import std.core.{Int, String}.
 import self_host.Delimited.
+import self_host.TypedModuleSyntax.{ConstructorPayload, FunctionPayload, MethodPayload, TypedDeclaration}.
+import std.collections.List.
+import std.core.Option.{None, Option, Some}.
+import std.core.{Int, String}.
 
 
 @pure

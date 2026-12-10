@@ -12,9 +12,9 @@
  */
 module std.js.Dom.HTMLAnchorElementTest.
 
-import type std.core.{Option, Unit}.
-import type std.js.Dom.{EventListenerOrEventListenerObject, HTMLAnchorElement}.
-import type std.js.String.{JsString}.
+import std.core.{Option, Unit}.
+import std.js.Dom.{EventListenerOrEventListenerObject, HTMLAnchorElement}.
+import std.js.String.{JsString}.
 
 pub charset_typechecks(receiver: HTMLAnchorElement): JsString ->
     receiver.charset().

@@ -7,9 +7,7 @@
 module std.io.Directory.
 
 import std.core.Result.{Err}.
-import std.core.Unit.
-
-import type std.core.{Error, Result}.
+import std.core.{Error, Result, Unit}.
 
 pub type NotFound = std.io.File.NotFound.
 

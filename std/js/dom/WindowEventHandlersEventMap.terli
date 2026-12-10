@@ -12,7 +12,7 @@
  */
 module std.js.Dom.WindowEventHandlersEventMap.
 
-import type std.js.Dom.{Event, GamepadEvent, MessageEvent, PageTransitionEvent, PromiseRejectionEvent}.
+import std.js.Dom.{Event, GamepadEvent, MessageEvent, PageTransitionEvent, PromiseRejectionEvent}.
 
 pub opaque type WindowEventHandlersEventMap.
 

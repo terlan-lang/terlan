@@ -16,7 +16,7 @@ fn delegated_router_is_discovered_without_a_router_provider_import() {
 
 #[test]
 fn grouped_router_import_marks_a_route_source_module() {
-    let source = "module app.Http.\n\nimport std.http.{Response, Router}.\n\nimport type std.http.Router.\n\npub router(): Router -> Router().\n";
+    let source = "module app.Http.\n\nimport std.http.{Response, Router}.\n\nimport std.http.Router.\n\npub router(): Router -> Router().\n";
     let syntax = parse_module_as_syntax_output(source).expect("parse grouped router fixture");
 
     assert!(is_web_route_source_module(&syntax));
@@ -24,7 +24,7 @@ fn grouped_router_import_marks_a_route_source_module() {
 
 #[test]
 fn default_router_import_marks_a_route_source_module() {
-    let source = "module app.Http.\n\nimport std.http.Router.\nimport type std.http.Router.Router.\n\npub router(): Router -> Router().\n";
+    let source = "module app.Http.\n\nimport std.http.Router.\nimport std.http.Router.Router.\n\npub router(): Router -> Router().\n";
     let syntax = parse_module_as_syntax_output(source).expect("parse default router fixture");
 
     assert!(is_web_route_source_module(&syntax));
@@ -32,7 +32,7 @@ fn default_router_import_marks_a_route_source_module() {
 
 #[test]
 fn imported_http_handler_is_a_dependency_not_a_route_entrypoint() {
-    let source = "module app.handlers.Pages.\n\nimport type std.http.{Request, Response}.\n\npub index(request: Request): Response -> request.respond().\n";
+    let source = "module app.handlers.Pages.\n\nimport std.http.{Request, Response}.\n\npub index(request: Request): Response -> request.respond().\n";
     let syntax = parse_module_as_syntax_output(source).expect("parse handler provider fixture");
 
     assert!(!is_web_route_source_module(&syntax));
@@ -42,7 +42,7 @@ fn imported_http_handler_is_a_dependency_not_a_route_entrypoint() {
 fn unrelated_request_and_response_types_do_not_mark_route_sources() {
     for source in [
         "module app.Model.\npub type Request = Int.\npub type Response = String.\npub convert(value: Request): Response -> \"model\".",
-        "module app.Pages.\nimport type std.http.Request.{Request as Incoming}.\nimport type std.http.Response.{Response as Outgoing}.\npub home(request: Incoming): Outgoing -> request.respond().",
+        "module app.Pages.\nimport std.http.Request.{Request as Incoming}.\nimport std.http.Response.{Response as Outgoing}.\npub home(request: Incoming): Outgoing -> request.respond().",
     ] {
         let syntax = parse_module_as_syntax_output(source).unwrap();
         assert!(!is_web_route_source_module(&syntax));

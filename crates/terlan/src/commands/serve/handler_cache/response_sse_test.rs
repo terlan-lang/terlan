@@ -19,7 +19,7 @@ fn source_sse_response_uses_package_codec_and_generic_stream_transport() {
         r#"module app.Events.
 import std.http.Sse.
 import std.http.Response.
-import type std.http.Response.{Response}.
+import std.http.Response.{Response}.
 pub handle(data: String): Response ->
     Sse.response([Sse.data(data).with_id("42").with_name("update").with_retry_ms(1500),
         Sse.data("end")], 201).with_header("X-Source", "kept").

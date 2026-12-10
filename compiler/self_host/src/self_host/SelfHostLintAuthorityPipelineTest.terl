@@ -1,10 +1,8 @@
 /** End-to-end lint authority evidence planning contracts. */
 module self_host.SelfHostLintAuthorityPipelineTest.
 
+import self_host.{SelfHostLintAuthorityEvidence, SelfHostLintAuthorityPipeline, SelfHostLintRegistry}.
 import std.core.Result.{Err, Ok}.
-import self_host.SelfHostLintAuthorityEvidence.
-import self_host.SelfHostLintAuthorityPipeline.
-import self_host.SelfHostLintRegistry.
 
 @test
 pub canonical_evidence_reaches_the_live_authority_plan(): Bool ->

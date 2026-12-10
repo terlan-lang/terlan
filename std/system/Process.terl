@@ -6,8 +6,7 @@ module std.system.Process.
 import std.collections.List.
 import std.core.Option.{None, Some}.
 import std.core.Result.{Err}.
-
-import type std.core.{Option, Result}.
+import std.core.{Option, Result}.
 
 /**
  * One environment variable overlaid on the child process environment.

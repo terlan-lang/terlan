@@ -12,7 +12,7 @@
  */
 module std.js.Dom.MediaKeyMessageEventInitTest.
 
-import type std.js.Dom.MediaKeyMessageEventInit.
+import std.js.Dom.MediaKeyMessageEventInit.
 
 pub message_typechecks(receiver: MediaKeyMessageEventInit): std.js.ArrayBuffer ->
     receiver.message().

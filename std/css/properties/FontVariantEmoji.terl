@@ -27,9 +27,8 @@
  */
 module std.css.properties.FontVariantEmoji.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Emoji, Normal, TextKeyword, Unicode}.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     font_variant_emoji: Normal | TextKeyword | Emoji | Unicode | Inherit | Initial | Unset | Revert | RevertLayer,

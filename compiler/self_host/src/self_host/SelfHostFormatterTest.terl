@@ -1,9 +1,8 @@
 /** Positive, negative, and convergence contracts for the self-hosted formatter. */
 module self_host.SelfHostFormatterTest.
 
-import std.core.String.
-
 import self_host.SelfHostFormatter.
+import std.core.String.
 
 
 @test

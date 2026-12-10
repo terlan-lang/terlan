@@ -3,7 +3,6 @@ module self_host.SemanticSyntax.
 
 import self_host.Syntax.{DeclarationClass, SyntaxSpan}.
 import self_host.TypedModuleSyntax.{TypedDeclaration}.
-
 import std.collections.List.
 import std.core.String.
 

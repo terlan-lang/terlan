@@ -26,9 +26,8 @@
  */
 module std.css.properties.OffsetPosition.
 
+import std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 import std.css.keywords.{Auto, Bottom, Center, Left, Normal, Right, Top, XEnd, XStart, YEnd, YStart}.
-
-import type std.css.Values.{Inherit, Initial, Length, Percentage, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     offset_position: Normal | Auto | Left | Center | Right | Top | Bottom | XStart | XEnd | YStart | YEnd | Length | Percentage | Inherit | Initial | Unset | Revert | RevertLayer,

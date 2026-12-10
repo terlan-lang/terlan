@@ -12,4 +12,4 @@
  */
 module std.js.Dom.WebAssembly.GlobalTest.
 
-import type std.js.Dom.WebAssembly.Global.
+import std.js.Dom.WebAssembly.Global.

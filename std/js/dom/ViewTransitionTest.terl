@@ -12,9 +12,9 @@
  */
 module std.js.Dom.ViewTransitionTest.
 
-import type std.core.{Unit}.
-import type std.js.Dom.ViewTransition.
-import type std.js.{Promise}.
+import std.core.{Unit}.
+import std.js.Dom.ViewTransition.
+import std.js.{Promise}.
 
 pub finished_typechecks(receiver: ViewTransition): Promise[Unit] ->
     receiver.finished().

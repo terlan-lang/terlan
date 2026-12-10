@@ -8,12 +8,8 @@ module std.test.TableTest.
 
 import std.collections.List.
 import std.core.Option.{None, Some}.
-import std.core.Result.{Err}.
-import std.test.Test.{assert_equal, assert_false, cases, cross_cases, each, each_iterator, each_result, each_result_iterator, each_result_report, row}.
-
-import type std.collections.List.
-import type std.core.Result.
-import type std.test.Test.{Row}.
+import std.core.Result.{Err, Result}.
+import std.test.Test.{Row, assert_equal, assert_false, cases, cross_cases, each, each_iterator, each_result, each_result_iterator, each_result_report, row}.
 
 /**
  * Verifies named rows compare callback output with expected values.

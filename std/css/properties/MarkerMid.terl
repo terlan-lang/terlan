@@ -25,9 +25,8 @@
  */
 module std.css.properties.MarkerMid.
 
+import std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 import std.css.keywords.None.
-
-import type std.css.Values.{Inherit, Initial, Revert, RevertLayer, Unset}.
 
 pub struct Property {
     marker_mid: None | Inherit | Initial | Unset | Revert | RevertLayer,
