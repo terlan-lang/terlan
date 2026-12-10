@@ -15,6 +15,10 @@ terlan_cache_dir=${TERLAN_HOOK_TERLAN_CACHE_DIR:-}
 receipt_dir=${TERLAN_HOOK_VALIDATION_RECEIPT_DIR:-}
 receipt_schema=terlan-hook-validation-v3
 compiler_identity=${TERLAN_HOOK_COMPILER_INPUT_KEY:-}
+compiler_semantics_changed=false
+if grep -Eq '^crates/terlan/src/compiler/.*\.rs$' "$changes"; then
+  compiler_semantics_changed=true
+fi
 # Native application planning grows with the union of every test root. Keep
 # default admission images isolated; checked dependency artifacts are reused
 # across commands without creating a nonlinear aggregate closure.
@@ -264,13 +268,17 @@ while IFS= read -r path; do
       continue
     fi
     if bash scripts/git_hooks/formatting_only.sh "$base" "$path" "$terlc"; then
-      # Formatting-only tests do not enter the executable test queue, so retain
-      # a cheap source check without linking a separate native image.
-      if [[ "$path" == *Test.terl ]]; then
-        queue_check "$path"
+      if [[ "$compiler_semantics_changed" == true && "$path" == *Test.terl ]]; then
+        echo "pre-commit: compiler changed; execute formatting-only test: $path"
+      else
+        # Formatting-only tests do not enter the executable test queue, so retain
+        # a cheap source check without linking a separate native image.
+        if [[ "$path" == *Test.terl ]]; then
+          queue_check "$path"
+        fi
+        echo "pre-commit: canonical formatting only: $path"
+        continue
       fi
-      echo "pre-commit: canonical formatting only: $path"
-      continue
     fi
     if [[ "$path" == *Test.terl && -f "$path" ]]; then
       owner=${path%Test.terl}.terl

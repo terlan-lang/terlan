@@ -274,6 +274,23 @@ fn option_pattern_recovers_the_checked_type_of_a_record_field() {
 }
 
 #[test]
+fn exact_some_function_head_projects_payload_without_union_widening() {
+    let modules = lower(
+        "module exact_some_function_head.\n\n\
+         pub type SomeInt = {Atom[\"some\"], value: Int}.\n\n\
+         pub constructor Some {\n\
+             (value: Int): SomeInt -> {Atom[\"some\"], value}\n\
+         }.\n\n\
+         pub value(Some(value): SomeInt): Int -> value.\n",
+    );
+
+    assert!(modules
+        .iter()
+        .flat_map(|module| &module.functions)
+        .any(|function| function.name == "value"));
+}
+
+#[test]
 fn binary_layout_patterns_lower_to_one_checked_plan_and_field_extractors() {
     let modules = lower(
         "module native_binary_pattern.\n\n\

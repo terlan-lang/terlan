@@ -1398,6 +1398,7 @@ CHECK
 mkdir -p "$temporary/terlan-lane/scripts/git_hooks" "$temporary/terlan-lane/src"
 cat > "$temporary/terlan-lane/scripts/git_hooks/formatting_only.sh" <<'FORMAT'
 #!/usr/bin/env bash
+if [[ $2 == src/FormattingTest.terl ]]; then exit 0; fi
 exit 1
 FORMAT
 cat > "$temporary/terlan-lane/terlc" <<'TERLC'
@@ -1437,6 +1438,17 @@ module fixture.SpecializedTest.
 @test
 specialized_test(): Bool -> true.
 SOURCE
+cat > "$temporary/terlan-lane/src/Formatting.terl" <<'SOURCE'
+module fixture.Formatting.
+SOURCE
+cat > "$temporary/terlan-lane/src/FormattingTest.terl" <<'SOURCE'
+module fixture.FormattingTest.
+@test
+formatting_test(): Bool -> true.
+SOURCE
+mkdir -p "$temporary/terlan-lane/crates/terlan/src/compiler/native_ir"
+printf 'compiler change\n' \
+  > "$temporary/terlan-lane/crates/terlan/src/compiler/native_ir/change.rs"
 cat > "$temporary/terlan-lane/terlan.toml" <<'MANIFEST'
 [package]
 name = "hook-fixture"
@@ -1445,7 +1457,7 @@ version = "0.0.1"
 [build]
 source_roots = ["src"]
 MANIFEST
-printf '%s\n' src/Legacy.terl src/Declared.terl src/Second.terl src/Prechecked.terls src/SpecializedTest.terl > "$temporary/terlan-lane/changes.txt"
+printf '%s\n' src/Legacy.terl src/Declared.terl src/Second.terl src/Prechecked.terls src/SpecializedTest.terl src/FormattingTest.terl crates/terlan/src/compiler/native_ir/change.rs > "$temporary/terlan-lane/changes.txt"
 printf '%s\n' src/Prechecked.terls > "$temporary/terlan-lane/prechecked.txt"
 printf '%s\n' src/SpecializedTest.terl > "$temporary/terlan-lane/specialized.txt"
 chmod +x "$temporary/terlan-lane/terlc" \
@@ -1462,7 +1474,7 @@ git -C "$temporary/terlan-lane" add .
     > "$temporary/terlan-lane.log" 2>&1
 )
 grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} check src/Legacy.terl src/LegacyTest.terl src/SpecializedTest.terl$" "$temporary/terlan-lane.calls"
-grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} test src/DeclaredTest.terl src/SecondTest.terl --coverage --coverage-source src/Declared.terl --coverage-source src/Second.terl --coverage-threshold 100$" "$temporary/terlan-lane.calls"
+grep -Eq -- "^--cache-dir $temporary/terlan-lane-cache/[0-9a-f]{64} test src/DeclaredTest.terl src/SecondTest.terl src/FormattingTest.terl --coverage --coverage-source src/Declared.terl --coverage-source src/Second.terl --coverage-threshold 100$" "$temporary/terlan-lane.calls"
 if grep -Eq -- ' build ' "$temporary/terlan-lane.calls"; then
   echo 'Hook linked a native image during source validation' >&2; exit 1
 fi
@@ -1472,6 +1484,8 @@ fi
 grep -Fq 'compiled legacy self-test module: src/LegacyTest.terl' "$temporary/terlan-lane.log"
 grep -Fq 'reused earlier Terlan validation: src/Prechecked.terls' "$temporary/terlan-lane.log"
 grep -Fq 'specialized owner will execute: src/SpecializedTest.terl' "$temporary/terlan-lane.log"
+grep -Fq 'compiler changed; execute formatting-only test: src/FormattingTest.terl' \
+  "$temporary/terlan-lane.log"
 if grep -Fq 'test src/SpecializedTest.terl' "$temporary/terlan-lane.calls"; then
   echo 'Hook executed a specialized integration contract without its owner' >&2; exit 1
 fi

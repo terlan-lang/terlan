@@ -48,8 +48,8 @@ use tagged_union::{
     TaggedUnionPattern,
 };
 pub(super) use type_support::{
-    canonical_atom_union, canonical_control_type, control_type_covers, control_types_equivalent,
-    merge_control_types,
+    canonical_atom_union, canonical_control_type, canonical_scrutinee_type, control_type_covers,
+    control_types_equivalent, merge_control_types,
 };
 use type_support::{
     list_element_type, list_variant_type, map_key, map_types, native_core_type,
@@ -320,6 +320,39 @@ fn tuple_plan(
     constructors: &NativeConstructorLayouts,
     depth: usize,
 ) -> Result<PatternPlan, String> {
+    if let (Some(CoreType::Tuple(elements)), Some(CorePattern::Atom(pattern_tag))) =
+        (core_type, patterns.first())
+    {
+        let (tag, fields) = elements
+            .split_first()
+            .ok_or("error[native_ir.tuple_pattern_arity]: tagged tuple is empty")?;
+        if pattern_tag == "some"
+            && matches!(tuple_element_type(tag), CoreType::AtomLiteral(tag) if tag == pattern_tag)
+            && patterns.len() == elements.len()
+        {
+            let semantic = managed_semantic(value_type)?;
+            let mut plans = vec![PatternPlan {
+                predicate: NativeExpr::ManagedOperation {
+                    encoded: Arc::from(encode_managed_type_is_operation(semantic)),
+                    args: vec![value.clone()],
+                },
+                bindings: vec![],
+            }];
+            for (index, (pattern, element)) in patterns.iter().skip(1).zip(fields).enumerate() {
+                let element = tuple_element_type(element);
+                let native = native_core_type(element)?;
+                plans.push(pattern_plan(
+                    pattern,
+                    project(value.clone(), semantic, index, native)?,
+                    native,
+                    Some(element),
+                    constructors,
+                    depth + 1,
+                )?);
+            }
+            return merge(plans);
+        }
+    }
     if let (Some(element), Some(CorePattern::Atom(tag))) =
         (option_element_type(core_type), patterns.first())
     {
