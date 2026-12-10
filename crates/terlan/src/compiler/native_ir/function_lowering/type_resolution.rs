@@ -71,6 +71,24 @@ pub(in crate::compiler::native_ir) fn native_type_with_constructors(
         .filter(|core| core_type_contains_dynamic(core))
         .and_then(|_| concrete_textual_core_type(text, constructors));
     let core = refined_core.as_ref().or(core);
+    let canonical_variant = core.and_then(|core| {
+        let CoreType::Tuple(elements) = core else {
+            return None;
+        };
+        let first = elements.first()?;
+        let tagged_some = matches!(
+            first,
+            crate::terlan_typeck::CoreTupleTypeElem::Type(CoreType::AtomLiteral(tag))
+                | crate::terlan_typeck::CoreTupleTypeElem::Field {
+                    ty: CoreType::AtomLiteral(tag),
+                    ..
+                } if tag == "some"
+        );
+        tagged_some.then(|| {
+            super::super::structured_case::canonical_control_type(core.clone(), constructors)
+        })
+    });
+    let core = canonical_variant.as_ref().or(core);
     if let Some(core @ CoreType::Apply { .. }) = core {
         let canonical = super::super::expression::managed_semantic_contract(core);
         if let Some(layout) = constructors

@@ -491,6 +491,19 @@ pub(in crate::compiler::native_ir) fn canonical_control_type(
     canonical_control_type_at_boundary(ty, constructors, true)
 }
 
+/// Canonicalizes one matched value without widening an exact union variant.
+///
+/// Control results may infer `Some[T]` from one arm and must recover the
+/// enclosing `Option[T]`. A scrutinee annotated as `Some[T]`, however, already
+/// has an exact ABI identity. Widening that parameter before matching changes
+/// its managed semantic type and manufactures an invalid representation cast.
+pub(in crate::compiler::native_ir) fn canonical_scrutinee_type(
+    ty: CoreType,
+    constructors: &NativeConstructorLayouts,
+) -> CoreType {
+    canonical_control_type_at_boundary(ty, constructors, false)
+}
+
 fn canonical_control_type_at_boundary(
     ty: CoreType,
     constructors: &NativeConstructorLayouts,

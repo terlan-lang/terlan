@@ -1,7 +1,8 @@
 //! Disjointness must prove every closed alternative impossible before pruning.
 
 use super::type_support::{
-    canonical_control_type, control_type_covers, core_expr_type, type_excludes_pattern,
+    canonical_control_type, canonical_scrutinee_type, control_type_covers, core_expr_type,
+    type_excludes_pattern,
 };
 use crate::compiler::native_ir::constructors::NativeConstructorLayouts;
 use crate::terlan_typeck::{CoreExpr, CoreIfClause, CorePattern, CoreTupleTypeElem, CoreType};
@@ -263,6 +264,21 @@ fn canonical_control_unions_preserve_nested_non_option_variants() {
         canonical_control_type(nested.clone(), &constructors),
         nested
     );
+}
+
+#[test]
+fn canonical_scrutinee_preserves_exact_some_variant_identity() {
+    let some = tagged("some", CoreType::Int);
+    let option = CoreType::Union(vec![
+        CoreType::AtomLiteral("none".to_string()),
+        some.clone(),
+    ]);
+    let mut constructors = NativeConstructorLayouts::new();
+    super::super::constructors::install_structural_type_layouts([&option], &mut constructors)
+        .expect("install option layouts");
+
+    assert_eq!(canonical_control_type(some.clone(), &constructors), option);
+    assert_eq!(canonical_scrutinee_type(some.clone(), &constructors), some);
 }
 
 #[test]

@@ -410,7 +410,7 @@ fn lower_case(
     }
     let scrutinee_core =
         core_expr_type_with_constructors(scrutinee, core_types, function_core_types, constructors)
-            .map(|ty| super::canonical_control_type(ty, constructors));
+            .map(|ty| super::canonical_scrutinee_type(ty, constructors));
     let checked_scrutinee_type = || {
         scrutinee_core.as_ref().and_then(|ty| {
             crate::compiler::native_ir::native_type_with_constructors(
