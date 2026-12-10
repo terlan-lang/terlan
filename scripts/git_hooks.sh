@@ -51,6 +51,16 @@ if [[ "$tree" == "$(git rev-parse "$base^{tree}")" ]]; then
   exit 0
 fi
 
+# Remember the last tree that completed this hook. A commit made with
+# `--no-verify` cannot advance this ref, so the next ordinary commit validates
+# every Terlan source changed since the last admitted tree instead of only its
+# newest staged delta.
+validated_tree_ref=refs/terlan/precommit-validated-tree
+validated_tree=$(
+  git rev-parse --verify "$validated_tree_ref^{tree}" 2>/dev/null \
+    || git rev-parse "$base^{tree}"
+)
+
 cache="$root/target/git-hooks"
 test ! -L "$root/target"
 test ! -L "$cache"
@@ -68,7 +78,7 @@ fi
 [[ /dev/fd/8 -ef "$validation_lock" ]] || exit 1
 trap 'exit 130' INT
 trap 'exit 143' TERM
-validation_schema=terlan-staged-tree-validation-v1
+validation_schema=terlan-staged-tree-validation-v2
 validation_receipt_dir="$cache/validation-results/staged-trees"
 test ! -L "$cache/validation-results"
 test ! -L "$validation_receipt_dir"
@@ -91,11 +101,13 @@ if [[ ${TERLAN_TEST_FORCE_RERUN:-0} != 1 \
   && $(wc -l < "$validation_receipt") == 2 \
   && $(sed -n '1p' "$validation_receipt") == "$validation_schema" \
   && $(sed -n '2p' "$validation_receipt") == "$validation_key" ]]; then
+  git update-ref "$validated_tree_ref" "$tree"
   echo "pre-commit: reuse passed staged tree $tree"
   exit 0
 fi
 raw_changes="$cache/changed-paths.raw.txt"
 changes="$cache/changed-paths.txt"
+cumulative_changes="$cache/cumulative-changed-paths.txt"
 git diff --no-renames --name-only -z "$base" "$tree" > "$cache/changed-paths.nul"
 : > "$raw_changes"
 while IFS= read -r -d '' path; do
@@ -105,6 +117,15 @@ while IFS= read -r -d '' path; do
   printf '%s\n' "$path" >> "$raw_changes"
 done < "$cache/changed-paths.nul"
 node scripts/git_hooks/filter_version_changes.cjs "$base" "$tree" "$raw_changes" "$changes"
+git diff --no-renames --name-only -z "$validated_tree" "$tree" \
+  > "$cache/cumulative-changed-paths.nul"
+: > "$cumulative_changes"
+while IFS= read -r -d '' path; do
+  case "$path" in
+    *$'\n'*|*$'\r'*) echo 'Pre-commit paths must not contain newlines.' >&2; exit 1 ;;
+  esac
+  printf '%s\n' "$path" >> "$cumulative_changes"
+done < "$cache/cumulative-changed-paths.nul"
 
 # Rust compilation inputs and the report generator own the checked
 # dependency-impact report. Generate a missing update from the exact staged
@@ -205,9 +226,9 @@ echo "pre-commit: validating staged tree $tree in $snapshot"
     fast_timeout=${TERLAN_HOOK_FAST_TIMEOUT_SECONDS:-60}
     case "$fast_timeout" in ''|*[!0-9]*) echo 'Invalid fast admission timeout' >&2; exit 2 ;; esac
     timeout --kill-after=5s "${fast_timeout}s" \
-      bash scripts/git_hooks/check.sh "$changes" "$base"
+      bash scripts/git_hooks/check.sh "$changes" "$base" "$cumulative_changes"
   else
-    bash scripts/git_hooks/check.sh "$changes" "$base"
+    bash scripts/git_hooks/check.sh "$changes" "$base" "$cumulative_changes"
   fi
   if [[ "$dependency_report_refresh" == true ]] \
     && { ! git diff --quiet -- "$api_inventory_report" \
@@ -243,4 +264,5 @@ fi
 temporary_receipt=$(mktemp "$validation_receipt_dir/.staged-tree.XXXXXX")
 printf '%s\n%s\n' "$validation_schema" "$validation_key" > "$temporary_receipt"
 mv "$temporary_receipt" "$validation_receipt"
+git update-ref "$validated_tree_ref" "$tree"
 echo "pre-commit: passed staged tree $tree"
