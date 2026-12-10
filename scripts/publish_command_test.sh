@@ -104,6 +104,8 @@ if grep -Fq 'Preparing Terlan' <<<"$release_plan_dry_run"; then
 fi
 release_status=$(make_rule release-status)
 grep -Fq '$(TERLAN_RELEASE_CONTROL_SOURCE) status "$(VERSION)"' <<<"$release_status"
+grep -Fq 'vm="$(abspath $(TERLAN_BOOTSTRAP_VM))"' <<<"$release_status"
+grep -Fq 'TERLAN_VM_RUNNER="$$vm"' <<<"$release_status"
 grep -Fq 'if test -x "$$vm" && test -x "$(TERLAN_BOOTSTRAP_COMPILER)"; then' <<<"$release_status"
 grep -Fq 'elif test -x "$$vm" && test -s "$(TERLAN_RELEASE_CONTROL_IMAGE)"; then' <<<"$release_status"
 if grep -Fq 'terlan-release-control-bootstrap' <<<"$release_status"; then
