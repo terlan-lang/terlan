@@ -36,18 +36,7 @@ pub(crate) fn core_syntax_concrete_impl_functions(
             continue;
         };
         let head = trait_ref.text.split('[').next().unwrap_or_default().trim();
-        let trait_name = resolved.imported_traits.get(head).map_or_else(
-            || {
-                if head.contains('.') {
-                    head.to_string()
-                } else {
-                    crate::terlan_hir::public_type_path(&resolved.name, head)
-                }
-            },
-            |imported| {
-                crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
-            },
-        );
+        let trait_name = canonical_trait_name(head, resolved);
         for method in methods {
             let locals = function_value_parameter_names(&method.params);
             let identity = CoreTraitMethodIdentity {
@@ -149,7 +138,7 @@ pub(crate) fn rewrite_concrete_trait_calls(
 }
 
 /// Uses resolver identities for both declaration and call-site trait arguments.
-fn trait_type_refs(resolved: &ResolvedModule) -> HashMap<String, String> {
+pub(super) fn trait_type_refs(resolved: &ResolvedModule) -> HashMap<String, String> {
     let mut refs = imported_type_text_refs(&imported_type_names(resolved));
     let primitives = primitive_type_names();
     for name in resolved.local_type_names.keys() {
@@ -163,7 +152,7 @@ fn trait_type_refs(resolved: &ResolvedModule) -> HashMap<String, String> {
     refs
 }
 
-fn trait_type_arguments(
+pub(super) fn trait_type_arguments(
     reference: &str,
     refs: &HashMap<String, String>,
     generic_params: &[String],
@@ -177,6 +166,21 @@ fn trait_type_arguments(
         CoreType::Named(_) => Some(Vec::new()),
         _ => None,
     }
+}
+
+pub(super) fn canonical_trait_name(head: &str, resolved: &ResolvedModule) -> String {
+    resolved.imported_traits.get(head).map_or_else(
+        || {
+            if head.contains('.') {
+                head.to_string()
+            } else {
+                crate::terlan_hir::public_type_path(&resolved.name, head)
+            }
+        },
+        |imported| {
+            crate::terlan_hir::public_type_path(&imported.source_module, &imported.source_name)
+        },
+    )
 }
 
 fn rewrite_trait_summary(

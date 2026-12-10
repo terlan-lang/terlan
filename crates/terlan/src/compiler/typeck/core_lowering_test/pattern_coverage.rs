@@ -778,9 +778,9 @@ pub(super) fn syntax_output_lowering_to_core_remote_call_policy_switch_stays_pro
     assert!(!core_expr_is_lean_modeled(&remote_call));
 }
 
-/// Verifies a local structural generic impl is erased into one private CoreIR
-/// function and its checked receiver call remains available for typed native
-/// dispatch.
+/// Verifies a local structural generic impl is erased into one compiler-owned
+/// CoreIR function while its checked receiver and trait identities remain
+/// available for typed native dispatch.
 #[test]
 pub(super) fn syntax_output_lowering_retains_structural_impl_receiver_dispatch() {
     let source = r#"
@@ -809,8 +809,19 @@ pub display(profile: Profile): String ->
         .functions
         .iter()
         .find(|function| function.name == "__terlan_structural_impl_Render_render_1")
-        .expect("private structural impl function");
-    assert!(!implementation.public);
+        .expect("structural impl function");
+    assert!(implementation.public);
+    assert_eq!(implementation.generic_parameter_names(), ["T"]);
+    let trait_method = implementation
+        .trait_method
+        .as_ref()
+        .expect("structural implementation trait identity");
+    assert_eq!(
+        trait_method.trait_name,
+        "structural_impl_core_dispatch.Render"
+    );
+    assert_eq!(trait_method.type_args, [CoreType::Named("T".into())]);
+    assert_eq!(trait_method.method, "render");
     let origin = implementation
         .source
         .as_ref()

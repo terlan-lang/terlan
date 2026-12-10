@@ -3,6 +3,26 @@
 use crate::compiler::native_ir::source_constructor_test::check_sources;
 
 #[test]
+fn structural_generic_trait_receivers_execute_locally_and_across_modules() {
+    check_sources(&[
+        r#"
+module structural_receiver.Consumer.
+import structural_receiver.Provider.{Profile, Render}.
+pub check(): Bool -> Profile("Imported").render() == "Imported".
+"#,
+        r#"
+module structural_receiver.Provider.
+pub struct Profile { title: String }.
+pub constructor Profile { (title: String): Profile -> Profile {title: title} }.
+pub trait Render[T] { (value: T) render(): String. }.
+pub impl Render[T => {title: String}] for T {
+    (value: T) render(): String -> value.title.
+}.
+"#,
+    ]);
+}
+
+#[test]
 fn distinct_nominal_trait_receivers_keep_their_providers() {
     check_sources(&[
         r#"

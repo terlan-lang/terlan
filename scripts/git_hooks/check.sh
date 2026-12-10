@@ -856,6 +856,7 @@ run_affected_rust_lane() {
       fi
       run_template_contract_lane
       run_collection_contract_lane
+      run_shape_implication_contract_lane
       ;;
     native-construction)
       run_terlan_rust_tests compiler::native_ir::source_constructor_test::
@@ -998,6 +999,10 @@ run_collection_contract_lane() {
     --coverage-source std/collections/Map.terl \
     --coverage-source std/collections/Set.terl \
     --coverage-threshold 100
+}
+
+run_shape_implication_contract_lane() {
+  "$terlc" test tests/language/ShapeImplicationTest.terl
 }
 
 rust_lane_receipt_schema=terlan-affected-rust-lane-v1

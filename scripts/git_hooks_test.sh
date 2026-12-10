@@ -1062,6 +1062,7 @@ native_ir_lane=$(sed -n '/^    native-ir)/,/^      ;;/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq 'if lane_has phase; then' <<< "$native_ir_lane"
 grep -Fq 'run_terlan_rust_tests compiler::native_ir::' <<< "$native_ir_lane"
+grep -Fq 'run_shape_implication_contract_lane' <<< "$native_ir_lane"
 terlan_test_helper=$(sed -n '/^run_terlan_rust_tests()/,/^}/p' \
   "$(dirname "$driver")/git_hooks/check.sh")
 grep -Fq -- '--features validation-union "$@"' <<< "$terlan_test_helper"
