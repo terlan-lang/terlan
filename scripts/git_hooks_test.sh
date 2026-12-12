@@ -2199,6 +2199,7 @@ fi
   sed -n '/^run_specialized_rust_test_owners()/,/^}/p' \
     "$(dirname "$driver")/git_hooks/check.sh" > owners.sh
   source owners.sh
+  lane_has() { return 1; }
   orchestrator_path="$PWD/resolve"
   cat > "$orchestrator_path" <<'RESOLVER'
 #!/usr/bin/env bash
@@ -2232,6 +2233,39 @@ RESOLVER
     test "$status" != 0
     unset "OWNER_${failure}_FAIL"
   done
+  # A complete local workspace run owns the union inventory exactly once,
+  # while the incompatible PostgreSQL feature profile remains mandatory.
+  lane_has() { [[ "$1" == workspace ]]; }
+  : > calls
+  : > inventory-calls
+  : > postgres-calls
+  run_specialized_rust_test_owners
+  test ! -s calls
+  ! grep -q validation-union inventory-calls
+  grep -Fq -- '--features native-codegen,postgres-libpq' inventory-calls
+  test -s postgres-calls
+  OWNER_PG_FAIL=1
+  status=0
+  run_specialized_rust_test_owners || status=$?
+  test "$status" != 0
+  unset OWNER_PG_FAIL
+  for setting in partial delegated_workspace delegated_lanes alternate_profile; do
+    : > calls
+    TERLAN_TEST_SUITE_SCOPE=complete
+    hosted_workspace_suite_mode=complete
+    hosted_affected_rust_lanes=run
+    TERLAN_CARGO_TEST_PROFILE=dev
+    case "$setting" in
+      partial) TERLAN_TEST_SUITE_SCOPE=compiler-integration ;;
+      delegated_workspace) hosted_workspace_suite_mode=skip ;;
+      delegated_lanes) hosted_affected_rust_lanes=skip ;;
+      alternate_profile) TERLAN_CARGO_TEST_PROFILE=test ;;
+    esac
+    run_specialized_rust_test_owners
+    test "$(cat calls)" = actual::tests::
+  done
+  unset TERLAN_TEST_SUITE_SCOPE hosted_workspace_suite_mode
+  unset hosted_affected_rust_lanes TERLAN_CARGO_TEST_PROFILE
   printf '%s\n' old/deleted_test.rs > "$specialized_rust_tests"
   : > calls
   : > inventory-calls
