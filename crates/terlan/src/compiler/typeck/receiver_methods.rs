@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
+mod import_aliases;
+
 use crate::terlan_hir::ResolvedModule;
 use crate::terlan_syntax::{
     span::Span, SyntaxDeclarationPayload, SyntaxModuleOutput, SyntaxParamOutput, SyntaxTypeOutput,
@@ -29,6 +31,7 @@ use super::{
 #[derive(Debug, Clone)]
 pub(super) struct ReceiverMethodDispatchSignature {
     pub(super) imported_from: Option<String>,
+    pub(super) source_name: Option<String>,
     pub(super) overload: Option<(usize, String)>,
     pub(super) receiver_type: Type,
     pub(super) scheme: FunctionScheme,
@@ -266,6 +269,7 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                         (name, params.len()),
                         ReceiverMethodDispatchSignature {
                             imported_from: Some(interface.module.clone()),
+                            source_name: None,
                             overload,
                             receiver_type,
                             scheme: FunctionScheme {
@@ -318,6 +322,8 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
         imported.extend(aliases);
     }
 
+    import_aliases::extend(module, &mut imported);
+
     for (key, signature) in imported {
         let candidates = methods.entry(key).or_default();
         if candidates.iter().any(|candidate| {
@@ -325,6 +331,8 @@ fn extend_receiver_method_dispatch_with_imported_receiver_methods(
                 && candidate.receiver_mutable == signature.receiver_mutable
                 && candidate.scheme.params == signature.scheme.params
                 && candidate.overload == signature.overload
+                && candidate.imported_from == signature.imported_from
+                && candidate.source_name == signature.source_name
         }) {
             continue;
         }
@@ -504,6 +512,7 @@ fn extend_receiver_method_dispatch_with_imported_struct_includes(
                         (signature.name.clone(), params.len()),
                         ReceiverMethodDispatchSignature {
                             imported_from: None,
+                            source_name: None,
                             overload: None,
                             receiver_type: Type::Named {
                                 module: None,
@@ -776,6 +785,7 @@ fn receiver_method_dispatch_signature(
 
     Some(ReceiverMethodDispatchSignature {
         imported_from: None,
+        source_name: None,
         overload: None,
         receiver_type,
         scheme: FunctionScheme {
