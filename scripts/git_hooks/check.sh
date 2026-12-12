@@ -957,7 +957,7 @@ run_affected_rust_lane() {
 }
 
 run_workspace_suite() {
-  local status shard shard_count pid
+  local status shard shard_count shard_jobs pid
   local report="$PWD/target/quality/rust-test-suite-report.json"
   local metadata="$PWD/target/quality/rust-cargo-metadata.json"
   local receipts="${TERLAN_RUST_PHASE_RECEIPT_DIR:-${CARGO_TARGET_DIR:-$PWD/target}/validation-results/rust-phases}"
@@ -978,7 +978,17 @@ run_workspace_suite() {
     mkdir -p "$shard_reports"
     shard_count=$("$orchestrator_path" --library-shard-count)
     case "$shard_count" in ''|*[!0-9]*|0) echo 'Invalid Rust library shard count' >&2; return 2 ;; esac
+    shard_jobs=$("$orchestrator_path" --local-library-shard-jobs) || return $?
+    if [[ ! "$shard_jobs" =~ ^[1-9][0-9]*$ ]]; then
+      echo 'Invalid local Rust library shard concurrency' >&2; return 2
+    fi
+    echo "pre-commit: Rust library shards: $shard_count owners, at most $shard_jobs concurrent"
+    status=0
     for ((shard = 1; shard <= shard_count; shard++)); do
+      if (( ${#pids[@]} >= shard_jobs )); then
+        if ! wait "${pids[0]}"; then status=1; fi
+        pids=("${pids[@]:1}")
+      fi
       TERLC="$TERLAN_RUST_SUITE_TERLC" \
       TERLAN_VALIDATION_BOOTSTRAPPED=1 \
       TERLAN_RUST_ORCHESTRATOR="$orchestrator_path" \
@@ -989,7 +999,6 @@ run_workspace_suite() {
         "$orchestrator_path" &
       pids+=("$!")
     done
-    status=0
     for pid in "${pids[@]}"; do
       if ! wait "$pid"; then status=1; fi
     done

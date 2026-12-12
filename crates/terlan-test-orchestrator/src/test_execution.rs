@@ -14,6 +14,14 @@ use terlan_process_owner::ProcessControl;
 // threads shared access to process-global compiler state.
 const MAX_FAST_UNIT_PROCESSES: usize = 8;
 
+/// Bounds local shard owners by the same process width used by fast-unit execution.
+/// A single owner remains possible on small hosts; explicit larger thread budgets
+/// are respected without multiplying them across additional owners.
+pub(super) fn local_shard_jobs(host_threads: usize, test_threads: usize) -> usize {
+    (host_threads / MAX_FAST_UNIT_PROCESSES.max(test_threads))
+        .clamp(1, crate::phase_plan::LIBRARY_SHARD_COUNT)
+}
+
 /// Exact runnable and ignored names selected from a byte-admitted harness.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ExpectedTests {

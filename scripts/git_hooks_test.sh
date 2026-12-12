@@ -2187,4 +2187,90 @@ RESOLVER
   test ! -s inventory-calls
 )
 
+# Local workspace owners stay bounded while preserving every shard and receipt gate.
+(
+  mkdir -p "$temporary/workspace-concurrency"
+  cd "$temporary/workspace-concurrency"
+  sed -n '/^run_workspace_suite()/,/^}/p' \
+    "$(dirname "$driver")/git_hooks/check.sh" > suite.sh
+  source suite.sh
+  orchestrator_path="$PWD/orchestrator"
+  TERLAN_RUST_SUITE_TERLC="$PWD/compiler"
+  ensure_test_program_snapshots() { :; }
+  cargo() { :; }
+  cat > "$orchestrator_path" <<'ORCHESTRATOR'
+#!/usr/bin/env python3
+import fcntl, json, os, pathlib, sys, time
+args = sys.argv[1:]
+if args and args[0] == '--cargo-metadata':
+    pathlib.Path(args[1]).parent.mkdir(parents=True, exist_ok=True)
+    pathlib.Path(args[1]).write_text('{}')
+    sys.exit(0)
+if args == ['--library-shard-count']:
+    print(5)
+    sys.exit(0)
+if args == ['--local-library-shard-jobs']:
+    print(os.environ.get('MOCK_JOBS', '2'))
+    sys.exit(int(os.environ.get('MOCK_QUERY_STATUS', '0')))
+scope = os.environ.get('TERLAN_TEST_SUITE_SCOPE', '')
+if scope.startswith('library-shard-'):
+    shard = int(scope.rsplit('-', 1)[1])
+    with open('state', 'a+') as state:
+        fcntl.flock(state, fcntl.LOCK_EX)
+        state.seek(0)
+        data = json.loads(state.read() or '{"active":0,"peak":0,"seen":[]}')
+        data['active'] += 1
+        data['peak'] = max(data['peak'], data['active'])
+        data['seen'].append(shard)
+        state.seek(0); state.truncate(); json.dump(data, state)
+    time.sleep(0.06 if shard % 2 else 0.02)
+    with open('state', 'r+') as state:
+        fcntl.flock(state, fcntl.LOCK_EX)
+        data = json.load(state)
+        data['active'] -= 1
+        state.seek(0); state.truncate(); json.dump(data, state)
+    sys.exit(19 if str(shard) == os.environ.get('MOCK_FAIL_SHARD') else 0)
+assert os.environ['TERLAN_TEST_REQUIRE_SHARD_RECEIPTS'] == '1'
+assert json.loads(pathlib.Path('state').read_text())['active'] == 0
+pathlib.Path('closed').write_text('verified')
+report = pathlib.Path(os.environ['TERLAN_RUST_SUITE_REPORT'])
+report.parent.mkdir(parents=True, exist_ok=True)
+report.write_text('{}')
+ORCHESTRATOR
+  chmod +x "$orchestrator_path"
+  for failed_shard in '' 2; do
+    rm -f state closed
+    export MOCK_FAIL_SHARD="$failed_shard"
+    status=0
+    run_workspace_suite || status=$?
+    python3 - <<'CHECK'
+import json
+state = json.load(open('state'))
+assert state['active'] == 0, state
+assert 1 <= state['peak'] <= 2, state
+assert sorted(state['seen']) == [1, 2, 3, 4, 5], state
+CHECK
+    if [[ -z "$failed_shard" ]]; then
+      test "$status" = 0
+      test -s closed
+    else
+      test "$status" != 0
+      test ! -e closed
+    fi
+  done
+  for setting in zero failed-query; do
+    rm -f state closed
+    if [[ "$setting" == zero ]]; then
+      export MOCK_JOBS=0 MOCK_QUERY_STATUS=0
+    else
+      export MOCK_JOBS=2 MOCK_QUERY_STATUS=29
+    fi
+    status=0
+    run_workspace_suite || status=$?
+    test "$status" != 0
+    test ! -e state
+    test ! -e closed
+  done
+)
+
 echo 'Git hook regression tests passed.'
