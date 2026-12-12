@@ -915,6 +915,19 @@ jobs:
     outputs:
       coverage-artifact-id: ${{ needs.clippy.outputs.coverage-artifact-id }}
     steps:
+      - name: Require a complete change classification
+        env:
+          CLASSIFICATION_RESULT: ${{ needs.changes.result }}
+          COMPILER_CHANGED: ${{ needs.changes.outputs.compiler }}
+        run: |
+          case "$CLASSIFICATION_RESULT:$COMPILER_CHANGED" in
+            success:true|success:false) ;;
+            *)
+              echo 'Change classification must succeed with an explicit compiler-change decision' >&2
+              exit 1
+              ;;
+          esac
+
       - name: Require the exact candidate plan
         if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
         env:
@@ -935,14 +948,14 @@ jobs:
           test "$SUITE_RESULT" = success
 
       - name: Checkout unchanged compiler revision
-        if: ${{ needs.changes.outputs.compiler != 'true' && github.event_name == 'workflow_dispatch' }}
+        if: ${{ needs.changes.outputs.compiler == 'false' && github.event_name == 'workflow_dispatch' }}
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Reuse unchanged compiler validation
-        if: ${{ needs.changes.outputs.compiler != 'true' && github.event_name == 'workflow_dispatch' }}
+        if: ${{ needs.changes.outputs.compiler == 'false' && github.event_name == 'workflow_dispatch' }}
         env:
           VALIDATED_REVISION: ${{ needs.changes.outputs.validation-base }}
         run: |
@@ -952,7 +965,7 @@ jobs:
           echo "Compiler inputs unchanged since validated revision $VALIDATED_REVISION"
 
       - name: Skip unchanged compiler push
-        if: ${{ needs.changes.outputs.compiler != 'true' && github.event_name != 'workflow_dispatch' }}
+        if: ${{ needs.changes.outputs.compiler == 'false' && github.event_name != 'workflow_dispatch' }}
         run: echo 'Compiler inputs are unchanged'
 
   attest-compiler-coverage:

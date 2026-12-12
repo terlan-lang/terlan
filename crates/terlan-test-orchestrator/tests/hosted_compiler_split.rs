@@ -153,3 +153,50 @@ fn compiler_profiles_bound_codegen_fragmentation() {
     assert_eq!(manifest.matches("codegen-units = 64").count(), 3);
     assert!(!manifest.contains("codegen-units = 256"));
 }
+
+#[test]
+fn final_compiler_gate_rejects_failed_or_missing_change_classification() {
+    let workflow = fs::read_to_string(repository_root().join(".github/workflows/ci.yml")).unwrap();
+    let check = workflow
+        .split("  check:\n")
+        .nth(1)
+        .unwrap()
+        .split("  attest-compiler-coverage:\n")
+        .next()
+        .unwrap();
+    let guard = check
+        .split("      - name: Require a complete change classification\n")
+        .nth(1)
+        .unwrap()
+        .split("      - name:")
+        .next()
+        .unwrap();
+    assert!(!guard.contains("        if:"));
+    assert!(guard.contains("CLASSIFICATION_RESULT: ${{ needs.changes.result }}"));
+    assert!(guard.contains("COMPILER_CHANGED: ${{ needs.changes.outputs.compiler }}"));
+    assert!(!check.contains("needs.changes.outputs.compiler != 'true'"));
+    let script = guard
+        .split("        run: |\n")
+        .nth(1)
+        .unwrap()
+        .lines()
+        .map(|line| line.strip_prefix("          ").unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for result in ["success", "failure", "cancelled", "skipped", ""] {
+        for changed in ["true", "false", "", "unexpected"] {
+            let output = Command::new("bash")
+                .args(["-euc", &script])
+                .env("CLASSIFICATION_RESULT", result)
+                .env("COMPILER_CHANGED", changed)
+                .output()
+                .unwrap();
+            assert_eq!(
+                output.status.success(),
+                result == "success" && matches!(changed, "true" | "false"),
+                "classification={result:?}, compiler={changed:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+}
