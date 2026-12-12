@@ -1067,6 +1067,52 @@ early_proof_line=$(grep -n -F 'pre-commit: early proof evidence' \
 test -n "$early_proof_line"
 test "$early_proof_line" -lt "$specialized_rust_owner_line"
 
+# Workflow cache and publication contracts fail before any Rust test owner.
+early_workflow_line=$(grep -n -F 'pre-commit: early workflow contract' \
+  "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
+test -n "$early_workflow_line"
+test "$early_workflow_line" -lt "$specialized_rust_owner_line"
+workflow_contract_block=$(sed -n '/^if preflight_has workflow-contract; then$/,/^fi$/p' \
+  "$(dirname "$driver")/git_hooks/check.sh")
+test "$(grep -c '^if preflight_has workflow-contract; then$' \
+  "$(dirname "$driver")/git_hooks/check.sh")" = 1
+mkdir -p "$temporary/workflow-preflight"
+cat > "$temporary/workflow-preflight/compiler" <<'WORKFLOW_COMPILER'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$WORKFLOW_PREFLIGHT_CALLS"
+exit "${WORKFLOW_PREFLIGHT_STATUS:-0}"
+WORKFLOW_COMPILER
+chmod +x "$temporary/workflow-preflight/compiler"
+(
+  cd "$temporary/workflow-preflight"
+  export WORKFLOW_PREFLIGHT_CALLS="$PWD/calls"
+  export terlc="$PWD/compiler" CARGO_TARGET_DIR="$PWD/build"
+  export prechecked_terlan="$PWD/prechecked"
+  {
+    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+    printf '%s\n' 'preflight_has() { [[ "${WORKFLOW_PREFLIGHT_SELECTED:-1}" == 1 ]]; }'
+    printf '%s\n' "$workflow_contract_block"
+    printf '%s\n' 'printf "rust\n" >> "$WORKFLOW_PREFLIGHT_CALLS"'
+  } > driver.sh
+  export WORKFLOW_PREFLIGHT_STATUS=9
+  status=0
+  bash driver.sh || status=$?
+  test "$status" = 9
+  ! grep -qx rust calls
+  test ! -e "$prechecked_terlan"
+  : > calls
+  export WORKFLOW_PREFLIGHT_STATUS=0
+  bash driver.sh
+  test "$(wc -l < calls)" = 2
+  grep -Fq -- '--coverage --coverage-threshold 100' calls
+  test "$(tail -1 calls)" = rust
+  test "$(wc -l < "$prechecked_terlan")" = 3
+  : > calls
+  export WORKFLOW_PREFLIGHT_SELECTED=0
+  bash driver.sh
+  test "$(cat calls)" = rust
+)
+
 # Proof semantics depend on the exact staged compiler inputs, not Cargo's
 # optimization profile. Reuse the already validated candidate compiler so the
 # earliest proof gate cannot trigger a redundant release-profile rebuild.
