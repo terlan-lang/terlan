@@ -41,6 +41,7 @@ mod hosted_producer;
 mod launch_ledger;
 mod library_filter;
 mod library_selection;
+mod local_concurrency;
 mod make_coverage;
 mod make_environment;
 mod native_coverage;
@@ -266,16 +267,7 @@ pub fn run_cli() -> ExitCode {
             return cargo_metadata_owner::main(arguments);
         }
         Some(value) if value == std::ffi::OsStr::new("--local-library-shard-jobs") => {
-            return match local_library_shard_jobs(arguments) {
-                Ok(count) => {
-                    println!("{count}");
-                    ExitCode::SUCCESS
-                }
-                Err(error) => {
-                    eprintln!("[rust-test-suite] {error}");
-                    ExitCode::from(2)
-                }
-            };
+            return local_concurrency::main(arguments);
         }
         Some(value) if value == std::ffi::OsStr::new("--library-shard-count") => {
             return match library_shard_count(arguments) {
@@ -339,7 +331,8 @@ pub fn run_cli() -> ExitCode {
         }
     };
     let environment = environment.with_temporary_root(temporary_root.path());
-    let test_threads = test_thread_count(environment.value("TERLAN_TEST_THREADS"));
+    let test_threads =
+        local_concurrency::test_thread_count(environment.value("TERLAN_TEST_THREADS"));
     let timeout = phase_timeout(&environment);
     let shutdown = match shutdown::Shutdown::install() {
         Ok(shutdown) => shutdown,
@@ -668,27 +661,6 @@ pub fn run_cli() -> ExitCode {
         started.elapsed().as_secs_f64()
     );
     ExitCode::SUCCESS
-}
-
-fn test_thread_count(value: Option<std::ffi::OsString>) -> usize {
-    value
-        .and_then(|value| value.into_string().ok())
-        .and_then(|value| value.parse::<usize>().ok())
-        .filter(|threads| *threads > 0)
-        .unwrap_or(DEFAULT_TEST_THREADS)
-}
-
-fn local_library_shard_jobs(
-    mut arguments: impl Iterator<Item = std::ffi::OsString>,
-) -> Result<usize, &'static str> {
-    if arguments.next().is_some() {
-        return Err("--local-library-shard-jobs accepts no arguments");
-    }
-    let host_threads = std::thread::available_parallelism().map_or(1, usize::from);
-    Ok(test_execution::local_shard_jobs(
-        host_threads,
-        test_thread_count(env::var_os("TERLAN_TEST_THREADS")),
-    ))
 }
 
 fn library_shard_count(
