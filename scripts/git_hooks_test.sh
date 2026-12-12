@@ -1067,6 +1067,48 @@ early_proof_line=$(grep -n -F 'pre-commit: early proof evidence' \
 test -n "$early_proof_line"
 test "$early_proof_line" -lt "$specialized_rust_owner_line"
 
+# Public API documentation is checked before expensive Rust execution.
+early_rustdoc_line=$(grep -n -F 'pre-commit: early Rust documentation' \
+  "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
+test -n "$early_rustdoc_line"
+test "$early_rustdoc_line" -lt "$specialized_rust_owner_line"
+rustdoc_preflight_block=$(sed -n '/^if preflight_has rust-docs; then$/,/^fi$/p' \
+  "$(dirname "$driver")/git_hooks/check.sh")
+test "$(grep -c '^if preflight_has rust-docs; then$' \
+  "$(dirname "$driver")/git_hooks/check.sh")" = 1
+mkdir -p "$temporary/rustdoc-preflight"
+cat > "$temporary/rustdoc-preflight/quality" <<'RUSTDOC_QUALITY'
+#!/usr/bin/env bash
+[[ "$*" == rust-docs ]] || exit 2
+printf 'docs\n' >> "$RUSTDOC_PREFLIGHT_CALLS"
+exit "${RUSTDOC_PREFLIGHT_STATUS:-0}"
+RUSTDOC_QUALITY
+chmod +x "$temporary/rustdoc-preflight/quality"
+(
+  cd "$temporary/rustdoc-preflight"
+  export RUSTDOC_PREFLIGHT_CALLS="$PWD/calls" quality_path="$PWD/quality"
+  {
+    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail'
+    printf '%s\n' 'preflight_has() { [[ "${RUSTDOC_PREFLIGHT_SELECTED:-1}" == 1 ]]; }'
+    printf '%s\n' 'ensure_quality_tools() { printf "tool\n" >> "$RUSTDOC_PREFLIGHT_CALLS"; }'
+    printf '%s\n' "$rustdoc_preflight_block"
+    printf '%s\n' 'printf "rust\n" >> "$RUSTDOC_PREFLIGHT_CALLS"'
+  } > driver.sh
+  export RUSTDOC_PREFLIGHT_STATUS=9
+  status=0
+  bash driver.sh || status=$?
+  test "$status" = 9
+  test "$(cat calls)" = $'tool\ndocs'
+  : > calls
+  export RUSTDOC_PREFLIGHT_STATUS=0
+  bash driver.sh
+  test "$(cat calls)" = $'tool\ndocs\nrust'
+  : > calls
+  export RUSTDOC_PREFLIGHT_SELECTED=0
+  bash driver.sh
+  test "$(cat calls)" = rust
+)
+
 # Workflow cache and publication contracts fail before any Rust test owner.
 early_workflow_line=$(grep -n -F 'pre-commit: early workflow contract' \
   "$(dirname "$driver")/git_hooks/check.sh" | cut -d: -f1)
